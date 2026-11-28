@@ -111,6 +111,25 @@ function lastVastGeneration(manifest: string): string | undefined {
   return last;
 }
 
+/** The project and series folders whose clips or lip-sync run on vast; an unreadable configuration is left out. */
+export async function vastProjects(root: string): Promise<string[]> {
+  const folders = [
+    ...(await projectDirs(root)).map((dir) => ({ dir, config: 'project.yaml' })),
+    ...(await seriesDirs(root)).map((dir) => ({ dir, config: 'series.yaml' })),
+  ];
+  const found: string[] = [];
+  for (const { dir, config } of folders) {
+    let providers: Providers;
+    try {
+      providers = providersOf(parseYaml((await readText(join(dir, config))) ?? ''));
+    } catch {
+      continue;
+    }
+    if ((providers.providers.video as string) === VAST || (providerForRole(providers, 'video.lipsync') as string) === VAST) found.push(dir);
+  }
+  return found;
+}
+
 /** Every queue and manifest of the workspace's projects and series canons. */
 export async function vastActivity(root: string): Promise<VastActivity> {
   const activity: VastActivity = { busy: false, unreadable: [] };

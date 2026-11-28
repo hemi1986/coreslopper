@@ -10,7 +10,7 @@ depends_on: [ST-070]
 labels: [feature:vast-gpu]
 feature: vast-gpu
 sources: [docs/research/vast-gpu-rental.md]
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -34,10 +34,10 @@ Feature `vast-gpu`, decided by the user on 2026-11-28. Turn the template workflo
   `vast` provider; `doctor` reports a missing `VAST_API_KEY` only for a workspace with a `vast` project.
 
 ## Acceptance Criteria
-- [ ] `comfyui/vast/` holds one tagged API export per operation (text-, image-, first/last-frame-, reference-to-video, lip-sync) and the runtime build ships it
-- [ ] Each export passes the adapter's tag and model-lock checks in a test with a mocked server
-- [ ] `config/models.yaml` gives every video role an `alternatives.vast` entry at price 0, `video.lipsync` included
-- [ ] A `lipSync` item of a project with `providers.lipsync: vast` runs the lip-sync workflow; the adapter rejects a graph without the guide at frame 0 or with the vocal on `ref_audios` (test with a mocked server)
-- [ ] The `ai-clips` skill has the plain MiniMax H3 prompt section (loaded `writing-for-agents` first)
-- [ ] `.env.example`, `docs/providers.md` and `comfyui/README.md` describe the `vast` provider and its settings
-- [ ] `doctor` warns about a missing `VAST_API_KEY` in a workspace with a `vast` project, and says nothing otherwise
+- [x] `comfyui/vast/` holds one tagged API export per operation (text-, image-, first/last-frame-, reference-to-video, lip-sync) and the runtime build ships it
+- [x] Each export passes the adapter's tag and model-lock checks in a test with a mocked server
+- [x] `config/models.yaml` gives every video role an `alternatives.vast` entry at price 0, `video.lipsync` included
+- [x] A `lipSync` item of a project with `providers.lipsync: vast` runs the lip-sync workflow; the adapter rejects a graph without the guide at frame 0 or with the vocal on `ref_audios` (test with a mocked server)
+- [x] The `ai-clips` skill has the plain MiniMax H3 prompt section (loaded `writing-for-agents` first)
+- [x] `.env.example`, `docs/providers.md` and `comfyui/README.md` describe the `vast` provider and its settings
+- [x] `doctor` warns about a missing `VAST_API_KEY` in a workspace with a `vast` project, and says nothing otherwise
