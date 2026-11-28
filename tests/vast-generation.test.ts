@@ -1,8 +1,9 @@
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import type { FlexPromptInput } from '@coreslopper/core';
 import { BatchSchema, runBatch, type BatchTarget } from '../packages/cli/src/generate.js';
 import {
   ComfyUIProvider,
@@ -126,4 +127,86 @@ describe('the vast provider', () => {
     const [line] = readFileSync(project.paths.manifest, 'utf8').trim().split('\n').map((text) => JSON.parse(text) as Record<string, unknown>);
     expect(line).toMatchObject({ provider: 'vast', costUsd: 0 });
   });
+
+  it('ST-074: A Flex prompt is rejected on vast', async () => {
+    const project = target({ image: 'comfyui', video: 'vast' });
+    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const local = fakeComfy({ node: '9', file: 'still.png', kind: 'images' });
+    const { prompt: _plain, ...withoutPrompt } = referenceItem;
+    const flexItem = { ...withoutPrompt, flex: flexPrompt };
+    await expect(
+      runBatch(project, BatchSchema.parse([flexItem]), {
+        log: false,
+        providerFactory: factory(vast.fetchImpl, local.fetchImpl),
+        cacheKey: { test: randomUUID() },
+      }),
+    ).rejects.toThrow('vast takes a plain-text prompt');
+    expect(vast.calls).toEqual([]);
+    expect(local.calls).toEqual([]);
+    expect(existsSync(project.paths.manifest)).toBe(false);
+  });
+
+  it('ST-074: Without a ready rental nothing is queued', async () => {
+    const project = target({ image: 'comfyui', video: 'vast' });
+    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const local = fakeComfy({ node: '5', file: 'still.png', kind: 'images' });
+    const workflows = localWorkflows();
+    await expect(
+      runBatch(project, BatchSchema.parse([keyframeItem, referenceItem]), {
+        log: false,
+        providerFactory: factory(vast.fetchImpl, local.fetchImpl, {}, workflows),
+        cacheKey: { test: randomUUID() },
+      }),
+    ).rejects.toThrow('No vast GPU is ready. Rent one with gpu up or Rent GPU in the board.');
+    expect(vast.calls).toEqual([]);
+    expect(local.calls).toEqual([]);
+    expect(existsSync(project.paths.manifest)).toBe(false);
+  });
+
+  it('ST-074: Stills of a vast project stay on the local ComfyUI', async () => {
+    const project = target({ image: 'comfyui', video: 'vast' });
+    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const local = fakeComfy({ node: '5', file: 'still.png', kind: 'images' });
+    const [entry] = await runBatch(project, BatchSchema.parse([keyframeItem]), {
+      log: false,
+      providerFactory: factory(vast.fetchImpl, local.fetchImpl, READY, localWorkflows()),
+      cacheKey: { test: randomUUID() },
+    });
+    expect(entry?.result).toMatchObject({ provider: 'comfyui', model: 'qwen-t2i', cached: false });
+    expect(local.calls.some((call) => call.url === 'http://127.0.0.1:8188/prompt')).toBe(true);
+    // The local server never sees the rental's token, and the rental is not asked.
+    expect(local.calls.every((call) => call.authorization === undefined)).toBe(true);
+    expect(vast.calls).toEqual([]);
+  });
 });
+
+const keyframeItem = {
+  operation: 'generateImage',
+  role: 'image.keyframe',
+  id: 'keyframe:shot-001',
+  prompt: 'A woman at a night window, cool blue light.',
+};
+
+/** A minimal local text-to-image export named like the keyframe role's comfyui alternative. */
+function localWorkflows(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'cs-vast-local-'));
+  const workflow: ComfyWorkflow = {
+    '1': { class_type: 'PrimitiveStringMultiline', inputs: { value: 'demo' }, _meta: { title: 'cs_prompt' } },
+    '4': { class_type: 'RandomNoise', inputs: { noise_seed: 1 }, _meta: { title: 'cs_seed' } },
+    '5': { class_type: 'SaveImageAdvanced', inputs: { filename_prefix: 'q' }, _meta: { title: 'cs_output' } },
+  };
+  writeFileSync(join(dir, 'qwen-t2i.json'), JSON.stringify(workflow));
+  return dir;
+}
+
+const flexPrompt: FlexPromptInput = {
+  subjects: [
+    { is: 'the woman', picture: 1, role: 'identity anchor', features: 'dark hair, a grey coat', avoid: 'the white backdrop of <Picture 1>' },
+  ],
+  summary: 'A five-second single shot: she lifts her head.',
+  retention: [{ subject: 1, appears: '[Shot 1]', label: 'fully_preserved', note: 'face, hair, coat' }],
+  backgrounds: [{ picture: 1, label: 'weak_reference', note: 'its backdrop is discarded' }],
+  style: 'Realistic live-action look, cool night light.',
+  shots: [['The camera holds on <Subject 1>.', 'At about three seconds she lifts her head.']],
+  soundscape: 'Soft room tone.',
+};
