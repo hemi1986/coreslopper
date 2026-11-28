@@ -99,3 +99,11 @@ export async function recordGpuShutDown(
   });
   return closed;
 }
+
+/** EVT-GpuReady: the time the rental became ready, on its open record. A closed or missing record stays as it is. */
+export async function recordGpuReady(root: string, instanceId: string, at: Date): Promise<void> {
+  await updateRentals(root, (rentals) => {
+    if (recordOf(rentals, instanceId)?.shut_down_at) return rentals;
+    return rentals.map((entry) => (entry.instance_id === instanceId && !entry.shut_down_at ? { ...entry, ready_at: at.toISOString() } : entry));
+  });
+}

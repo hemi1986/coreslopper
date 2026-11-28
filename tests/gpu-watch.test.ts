@@ -89,3 +89,66 @@ describe('gpu watchdog', () => {
     expect(record).toMatchObject({ shutdown_reason: 'max runtime', running_seconds: 8 * 3600 + 60 });
   });
 });
+
+describe('gpu watchdog – idle time', () => {
+  it('counts idle time from when the rental became ready, not from the rent', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    await rent(vast, root);
+    expect((await readGpuRentals(root))[0]!.ready_at).toBe(vast.now().toISOString());
+    vast.advance(25 * 60_000);
+
+    const result = await watch(vast, root);
+
+    expect(result.kept).toEqual(['4242']);
+    expect(vast.destroyed).toEqual([]);
+  });
+
+  it('counts idle time from the end of the last vast generation', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    await rent(vast, root);
+    const dir = await vastProject(root, [{ id: 'shot-01', status: 'passed' }]);
+    vast.advance(20 * 60_000);
+    const line = { id: 'gen_1', provider: 'vast', role: 'video.i2v', status: 'ok', createdAt: vast.now().toISOString() };
+    await writeFile(join(dir, 'assets', 'manifest.jsonl'), `${JSON.stringify(line)}\n`);
+    vast.advance(29 * 60_000);
+    expect((await watch(vast, root)).kept).toEqual(['4242']);
+
+    vast.advance(2 * 60_000);
+    expect((await watch(vast, root)).shutDown.map((entry) => entry.reason)).toEqual(['idle']);
+  });
+
+  it('keeps a rental while a queue cannot be read, but not past its max runtime', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    await rent(vast, root);
+    const dir = await vastProject(root, []);
+    await writeFile(join(dir, 'assets', 'queue.json'), '{ torn');
+    vast.advance(60 * 60_000);
+    expect((await watch(vast, root)).kept).toEqual(['4242']);
+
+    vast.advance(7 * 3_600_000);
+    expect((await watch(vast, root)).shutDown.map((entry) => entry.reason)).toEqual(['max runtime']);
+  });
+
+  it('shuts down a stopped rental that still carries the label, counted from vast.ai\'s start time', async () => {
+    const vast = fakeVast({
+      instances: [{ id: 77, label: 'coreslopper:demo-workspace', actual_status: 'exited', dph_total: 1.2, start_date: Date.parse('2026-11-28T09:00:00Z') / 1000 }],
+    });
+    const root = await workspace();
+
+    const result = await watch(vast, root);
+
+    expect(vast.destroyed).toEqual(['77']);
+    expect(result.shutDown.map((entry) => [entry.instanceId, entry.reason])).toEqual([['77', 'idle']]);
+    expect((await readGpuRentals(root))[0]).toMatchObject({ instance_id: '77', shutdown_reason: 'idle', running_seconds: 3600 });
+  });
+
+  it('asks nothing more of vast.ai when no rental is active', async () => {
+    const vast = fakeVast();
+    const root = await workspace();
+    expect(await watch(vast, root)).toEqual({ shutDown: [], kept: [] });
+    expect(vast.requests.map((request) => request.method)).toEqual(['GET']);
+  });
+});

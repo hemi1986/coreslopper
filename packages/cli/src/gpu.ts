@@ -17,7 +17,7 @@ import {
   type GpuShutdownReason,
 } from '@coreslopper/core';
 import { VastApiError, VastClient, VastUncertainError, type FetchLike, type VastInstance } from '@coreslopper/providers';
-import { readGpuRental, readGpuRentals, recordGpuRented, recordGpuShutDown } from './gpu-rentals.js';
+import { readGpuRental, readGpuRentals, recordGpuReady, recordGpuRented, recordGpuShutDown } from './gpu-rentals.js';
 
 /** CMD-RentGpu (ST-071, ADR 0059): `gpu up` rents one GPU on vast.ai for the `vast` provider. */
 
@@ -310,7 +310,10 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
           if (serverUrl) {
             const readiness = await client.comfyReadiness(serverUrl, token);
             if (readiness === 'ready') {
-              const bootMs = now().getTime() - rentedAt.getTime();
+              const readyAt = now();
+              const bootMs = readyAt.getTime() - rentedAt.getTime();
+              // A ready rental is never shut down for its record: without ready_at, idle time counts from the rent.
+              await recordGpuReady(options.root, instanceId, readyAt).catch((error: unknown) => log(`The ready time could not be recorded: ${asErrorMessage(error)}`));
               log(`GPU ready at ${serverUrl} after ${clock(bootMs)}.`);
               return {
                 instanceId,
