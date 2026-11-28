@@ -37,7 +37,7 @@ import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
 import { formatMediaInfo, makeSheet, mediaInfo } from './image-ops.js';
 import { comfyRestart, comfyRestartIfStuck, comfyStatus, formatComfyStatus } from './comfy.js';
-import { gpuUp } from './gpu.js';
+import { gpuDown, gpuUp } from './gpu.js';
 import {
   acceptItem,
   addToQueue,
@@ -1501,6 +1501,17 @@ gpu
     run(async () => {
       const rental = await gpuUp({ root: workspaceRoot ?? repoRoot(), log: options.json ? () => undefined : console.log });
       if (options.json) console.log(JSON.stringify(rental));
+    }),
+  );
+
+gpu
+  .command('down')
+  .description('Shut the rented vast GPU down: destroy the rental labelled for this workspace and record its running time and cost.')
+  .option('--json', 'Print the shut-down rentals as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const result = await gpuDown({ root: workspaceRoot ?? repoRoot(), log: options.json ? () => undefined : console.log });
+      if (options.json) console.log(JSON.stringify(result));
     }),
   );
 
