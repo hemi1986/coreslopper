@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "329 changed files in recent history",
+        "323 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,16 +170,16 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "75 changed files in recent history",
+        "71 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
     },
     {
       "path": "packages/providers",
-      "score": 0.01,
+      "score": 0.02,
       "reasons": [
-        "22 changed files in recent history",
+        "27 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -924,16 +924,18 @@
       ]
     },
     {
-      "name": "contact",
+      "name": "queue",
       "terms": [
-        "contact",
-        "sheet"
+        "characterization",
+        "queue",
+        "vast"
       ],
       "tables": [],
       "files": [
-        "packages/cli/src/board/contact-sheet.js",
-        "packages/cli/src/contact-sheet.ts",
-        "tests/contact-sheet.test.ts"
+        "packages/cli/src/queue.ts",
+        "tests/queue-characterization.test.ts",
+        "tests/queue-vast.test.ts",
+        "tests/queue.test.ts"
       ],
       "packages": [
         "?",
@@ -943,11 +945,11 @@
         "cli",
         "tests"
       ],
-      "score": 11,
+      "score": 12,
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "3 files"
+        "4 files"
       ]
     },
     {
