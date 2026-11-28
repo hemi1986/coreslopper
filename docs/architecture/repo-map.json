@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "323 changed files in recent history",
+        "337 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "71 changed files in recent history",
+        "66 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -297,16 +297,20 @@
         "gpu",
         "rental",
         "server",
+        "statu",
         "watch"
       ],
       "tables": [],
       "files": [
+        "packages/cli/src/board/gpu.js",
         "packages/cli/src/gpu-rentals.ts",
         "packages/cli/src/gpu-server.ts",
+        "packages/cli/src/gpu-status.ts",
         "packages/cli/src/gpu-watch.ts",
         "packages/cli/src/gpu.ts",
         "packages/core/src/gpu-rental.ts",
         "tests/gpu-down.test.ts",
+        "tests/gpu-status.test.ts",
         "tests/gpu-up.test.ts",
         "tests/gpu-watch.test.ts"
       ],
@@ -324,7 +328,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "8 files"
+        "11 files"
       ]
     },
     {
@@ -667,6 +671,7 @@
         "contact",
         "demo",
         "feedback",
+        "gpu",
         "http",
         "look",
         "nav",
@@ -685,6 +690,7 @@
       "tables": [],
       "files": [
         "packages/cli/src/board-contact-sheet.ts",
+        "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
@@ -694,6 +700,7 @@
         "tests/board-contact-sheet.test.ts",
         "tests/board-demos.test.ts",
         "tests/board-feedback.test.ts",
+        "tests/board-gpu.test.ts",
         "tests/board-library-selection.test.ts",
         "tests/board-look.test.ts",
         "tests/board-nav.test.ts",
@@ -722,7 +729,7 @@
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "25 files"
+        "27 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
