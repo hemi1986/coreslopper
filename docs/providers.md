@@ -47,7 +47,9 @@ Per batch item, `params` choose how a local clip is made: `video_model` (`ltx` o
 - **Workflows.** Each video role's `alternatives.vast.model` names a tagged export in `comfyui/vast/`: `h3-t2v`, `h3-i2v`, `h3-flf2v`, `h3-ref2va`, and `h3-ref2va-lipsync`. They ship with the workspace; see [comfyui/README.md](../comfyui/README.md#vasts-minimax-h3-workflows).
 - **Prompts.** Plain text in the template's form; Flex and FL2VA prompts are for the Pika workflows. The `ai-clips` skill's `vast.md` has the form and a lip-sync example.
 - **Cost.** A vast clip costs $0 against the project budget. The rental is billed by the hour (price × running time) and recorded per rental in `gpu/rentals.json`.
-- **Access.** The rental's ComfyUI sits behind the instance portal's token check; every request carries the rental's own token over the HTTPS tunnel URL, never `COMFYUI_URL`.
+- **Access.** The rental's ComfyUI sits behind the instance portal's token check; every request carries the rental's own token over the HTTPS tunnel URL, never `COMFYUI_URL`. `gpu up` writes the tunnel URL and the token to `.env` (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`) once the rental is ready; `gpu down` and the watchdog's shutdown remove them. They are never in `gpu/rentals.json`, and you do not set them by hand.
+- **No rental.** Without a ready rental a batch with vast items fails before anything is queued: "No vast GPU is ready. Rent one with gpu up or Rent GPU in the board." Stills, audio, and local workflows of the same project keep running on your own ComfyUI. A clip on vast gets no restore pass.
+- **Busy.** While a vast batch runs – in a queue, or from `generate`, `patch`, or `voice-track` – the watchdog does not shut the rental down as idle (a marker under `.cache/vast-running/`).
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -58,6 +60,8 @@ Per batch item, `params` choose how a local clip is made: `video_model` (`ltx` o
 | `VAST_IDLE_MINUTES` | `30` | The watchdog shuts down a rental no vast generation used for this long |
 | `VAST_MAX_HOURS` | `8` | The watchdog shuts down a rental after this running time |
 | `VAST_TEMPLATE` | `6c54167e40e8ceed220393d585126a1c` | vast's MiniMax H3 ComfyUI template |
+| `VAST_COMFYUI_URL` | written by `gpu up` | The ready rental's ComfyUI tunnel URL; removed by `gpu down` and the watchdog |
+| `VAST_COMFYUI_TOKEN` | written by `gpu up` | The ready rental's access token; removed with the URL |
 
 ## Audio roles and episode speech
 

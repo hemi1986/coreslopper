@@ -32,11 +32,25 @@ export function workspaceEnvPath(): string {
  * re-reads the file under a lock and replaces it atomically, so no writer loses another's value.
  */
 export async function saveEnvValue(key: string, value: string, envPath = workspaceEnvPath()): Promise<void> {
+  await updateEnvFile({ [key]: value }, envPath);
+  process.env[key] = value;
+}
+
+/**
+ * Set (a string) or remove (undefined) values in `.env` in one write, under the same lock and atomic replace as
+ * `saveEnvValue`. The running process is not changed; a missing file is created only to set a value.
+ */
+export async function updateEnvFile(changes: Record<string, string | undefined>, envPath = workspaceEnvPath()): Promise<void> {
   await withFileLock(`${envPath}.lock`, async () => {
-    const content = existsSync(envPath) ? await readFile(envPath, 'utf8') : '# Local secrets. This file is gitignored.\n';
+    const exists = existsSync(envPath);
+    if (!exists && Object.values(changes).every((value) => value === undefined)) return;
+    let content = exists ? await readFile(envPath, 'utf8') : '# Local secrets. This file is gitignored.\n';
+    for (const [key, value] of Object.entries(changes)) {
+      content = value === undefined ? removeEnv(content, key) : upsertEnv(content, key, value);
+    }
     const temporary = `${envPath}.tmp-${process.pid}-${Date.now()}`;
     try {
-      await writeFile(temporary, upsertEnv(content, key, value), { encoding: 'utf8', mode: 0o600 });
+      await writeFile(temporary, content, { encoding: 'utf8', mode: 0o600 });
       await chmod(temporary, 0o600).catch(() => undefined);
       await rename(temporary, envPath);
     } catch (error) {
@@ -44,7 +58,15 @@ export async function saveEnvValue(key: string, value: string, envPath = workspa
       throw error;
     }
   });
-  process.env[key] = value;
+}
+
+/** The `.env` content without the lines that set `key`. */
+export function removeEnv(content: string, key: string): string {
+  if (!/^[A-Z_][A-Z0-9_]*$/.test(key)) throw new ConfigError(`Invalid environment variable name: ${key}`);
+  return content
+    .split('\n')
+    .filter((line) => !new RegExp(`^\\s*(export\\s+)?${key}\\s*=`).test(line))
+    .join('\n');
 }
 
 export interface PublishAuthOptions {

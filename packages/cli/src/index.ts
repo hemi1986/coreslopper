@@ -1105,8 +1105,8 @@ program
   .requiredOption('--batch <path>', 'Batch JSON/YAML file')
   .option('--series <series>', 'Run the batch for a series canon (budget and manifest of projects/<series>/) instead of a project')
   .option('--dry-run', 'Estimate and print the batch without generating')
-  .option('--provider <provider>', 'Provider override for this batch: fal | higgsfield | topview | comfyui | mock (lip-sync keeps its own provider)')
-  .option('--lipsync-provider <provider>', 'Lip-sync provider override for the lipSync items of this batch: fal | higgsfield | topview | comfyui | mock')
+  .option('--provider <provider>', 'Provider override for this batch: fal | higgsfield | topview | comfyui | vast | mock (lip-sync keeps its own provider)')
+  .option('--lipsync-provider <provider>', 'Lip-sync provider override for the lipSync items of this batch: fal | higgsfield | topview | comfyui | vast | mock')
   .action((project: string | undefined, options: { batch: string; series?: string; dryRun?: boolean; provider?: string; lipsyncProvider?: string }) =>
     run(async () => {
       await generateBatch({
@@ -1115,10 +1115,10 @@ program
         batchPath: options.batch,
         dryRun: options.dryRun,
         provider: options.provider
-          ? validateChoice(options.provider, ['fal', 'higgsfield', 'topview', 'comfyui', 'mock'] as const, 'provider')
+          ? validateChoice(options.provider, ['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock'] as const, 'provider')
           : undefined,
         lipsyncProvider: options.lipsyncProvider
-          ? validateChoice(options.lipsyncProvider, ['fal', 'higgsfield', 'topview', 'comfyui', 'mock'] as const, 'lipsync-provider')
+          ? validateChoice(options.lipsyncProvider, ['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock'] as const, 'lipsync-provider')
           : undefined,
       });
     }),

@@ -58,8 +58,8 @@ export function resolveModelRole(
           `Add alternatives.${provider} to config/models.yaml or set models.${roleName}.model in project.yaml.`,
       );
     }
-    // A local backend has no price; everything else needs one.
-    if (!overridePricing && provider !== 'comfyui') {
+    // A local backend and the rented GPU have no price per generation; everything else needs one.
+    if (!overridePricing && provider !== 'comfyui' && provider !== 'vast') {
       throw new ConfigError(
         `Role "${roleName}" has no pricing for provider "${provider}". ` +
           `Add alternatives.${provider}.pricing to config/models.yaml or set models.${roleName}.pricing in project.yaml.`,
@@ -86,10 +86,13 @@ export function resolveModelRole(
 /**
  * The lip-sync provider a project gets when `providers.lipsync` is not set: its video provider, except
  * Topview, whose Avatar 4 needs separate OpenAPI credentials (TOPVIEW_UID, TOPVIEW_OPENAPI_KEY) and so
- * stays on fal unless the project opts in. A ComfyUI project lip-syncs locally (ADR 0053).
+ * stays on fal unless the project opts in. A ComfyUI project lip-syncs locally (ADR 0053), and so does a
+ * vast project: lip-sync on the rental is opt-in with `providers.lipsync: vast` (ADR 0059).
  */
 export function defaultLipSyncProvider(video: VideoProviderKind): LipSyncProviderKind {
-  return video === 'topview' ? 'fal' : video;
+  if (video === 'topview') return 'fal';
+  if (video === 'vast') return 'comfyui';
+  return video;
 }
 
 /** The provider a role uses in a given project. */

@@ -6,6 +6,7 @@ import {
   gpuRentalOverdue,
   providerForRole,
   GPU_BOOT_LIMIT_MS,
+  ProvidersSchema,
   readVastWatchConfig,
   type GpuRentalRecord,
   type GpuRentalOverdue,
@@ -14,6 +15,7 @@ import {
 import { VastClient, type FetchLike } from '@coreslopper/providers';
 import { shutDownRental, workspaceRentalLabel, type GpuShutDown } from './gpu.js';
 import { readGpuRental } from './gpu-rentals.js';
+import { vastRunning } from './gpu-server.js';
 import { projectDirs, seriesDirs } from './workspace-dirs.js';
 
 /**
@@ -69,19 +71,14 @@ async function readText(path: string): Promise<string | undefined> {
 
 type Providers = Pick<ProjectConfig, 'providers'>;
 
-/** The providers of a project or series as written, without the schema, so a provider it does not know yet reads. */
-function providersOf(raw: unknown): Providers {
+/**
+ * The providers of a project or series, read with the schema; undefined when they are not valid, so the folder
+ * cannot generate at all (loading the project fails the same way).
+ */
+function providersOf(raw: unknown): Providers | undefined {
   const providers = raw && typeof raw === 'object' ? (raw as { providers?: unknown }).providers : undefined;
-  const value = providers && typeof providers === 'object' ? (providers as Record<string, unknown>) : {};
-  const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : undefined);
-  return {
-    providers: {
-      image: text('image') ?? 'mock',
-      video: text('video') ?? 'mock',
-      ...(text('lipsync') ? { lipsync: text('lipsync') } : {}),
-      ...(text('audio') ? { audio: text('audio') } : {}),
-    },
-  } as Providers;
+  const parsed = ProvidersSchema.safeParse(providers);
+  return parsed.success ? { providers: parsed.data } : undefined;
 }
 
 type QueueFile = { items?: Array<{ status?: unknown; provider?: unknown; item?: { role?: unknown } }> };
@@ -91,7 +88,7 @@ function isVastItem(entry: NonNullable<QueueFile['items']>[number], config: Prov
   if (typeof entry.provider === 'string' && entry.provider) return entry.provider === VAST;
   const role = typeof entry.item?.role === 'string' ? entry.item.role : undefined;
   if (!role) return false;
-  return (providerForRole(config, role) as string) === VAST;
+  return providerForRole(config, role) === VAST;
 }
 
 /** The newest `createdAt` of a vast generation in a manifest. */
@@ -119,13 +116,14 @@ export async function vastProjects(root: string): Promise<string[]> {
   ];
   const found: string[] = [];
   for (const { dir, config } of folders) {
-    let providers: Providers;
+    let providers: Providers | undefined;
     try {
       providers = providersOf(parseYaml((await readText(join(dir, config))) ?? ''));
     } catch {
       continue;
     }
-    if ((providers.providers.video as string) === VAST || (providerForRole(providers, 'video.lipsync') as string) === VAST) found.push(dir);
+    if (!providers) continue;
+    if (providers.providers.video === VAST || providerForRole(providers, 'video.lipsync') === VAST) found.push(dir);
   }
   return found;
 }
@@ -133,6 +131,13 @@ export async function vastProjects(root: string): Promise<string[]> {
 /** Every queue and manifest of the workspace's projects and series canons. */
 export async function vastActivity(root: string): Promise<VastActivity> {
   const activity: VastActivity = { busy: false, unreadable: [] };
+  // A vast generation outside a queue (generate, patch, voice-track) leaves a marker while it runs.
+  try {
+    if (await vastRunning(root)) activity.busy = true;
+  } catch {
+    activity.unreadable.push(join(root, '.cache', 'vast-running'));
+    activity.busy = true;
+  }
   const folders = [
     ...(await projectDirs(root)).map((dir) => ({ dir, config: 'project.yaml' })),
     ...(await seriesDirs(root)).map((dir) => ({ dir, config: 'series.yaml' })),
@@ -141,7 +146,8 @@ export async function vastActivity(root: string): Promise<VastActivity> {
     try {
       const providers = providersOf(parseYaml((await readText(join(dir, config))) ?? ''));
       const queueText = await readText(join(dir, 'assets', 'queue.json'));
-      if (queueText !== undefined) {
+      // Providers the schema rejects cannot generate: their queue waits for nothing.
+      if (queueText !== undefined && providers) {
         const queue = JSON.parse(queueText) as QueueFile;
         if (!Array.isArray(queue.items)) throw new Error('queue.json has no items');
         if (queue.items.some((entry) => typeof entry.status === 'string' && WAITING.has(entry.status) && isVastItem(entry, providers))) activity.busy = true;

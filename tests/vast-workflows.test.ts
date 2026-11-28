@@ -221,8 +221,7 @@ describe('the vast MiniMax H3 workflows', () => {
 
 describe('lip-sync on vast', () => {
   it('a lipSync item of a project with providers.lipsync vast runs the lip-sync workflow', async () => {
-    // The project file as written; the `vast` provider kind itself comes with ST-074.
-    const project = { providers: { image: 'comfyui', video: 'comfyui', lipsync: 'vast' } } as unknown as Pick<ProjectConfig, 'providers'>;
+    const project: Pick<ProjectConfig, 'providers'> = { providers: { image: 'comfyui', video: 'comfyui', lipsync: 'vast' } };
     const provider = providerForRole(project, 'video.lipsync');
     expect(provider).toBe('vast');
     const config = await loadModelsConfig();
