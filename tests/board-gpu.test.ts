@@ -130,6 +130,17 @@ describe('the vast GPU chip', () => {
     expect(offered('ready')).toEqual(['Shut down']);
   });
 
+  it('offers Shut down for a rental left behind mid-boot', () => {
+    const panel = panelOf(gpu.gpuChip({ shown: true, state: 'starting', chip: 'vast GPU: starting…', bootOverdue: true, waiting: 0 })!);
+    expect(panel.text()).toContain('Not ready after 20 minutes, and no gpu up is waiting for it: shut it down.');
+    expect(buttons(panel).map((b) => b.text())).toEqual(['Shut down']);
+  });
+
+  it('has German strings for the panel', async () => {
+    const source = await readFile('packages/cli/src/board/gpu.js', 'utf8');
+    expect(source).toMatch(/de: \{[\s\S]*gpuRent: 'GPU mieten'[\s\S]*gpuShutDown: 'Herunterfahren'/);
+  });
+
   it('says that the key is missing, without an action', () => {
     const panel = panelOf(gpu.gpuChip({ shown: true, state: 'off', chip: 'vast GPU: off', missingKey: 'VAST_API_KEY is missing in .env.', waiting: 0 })!);
     expect(panel.text()).toContain('VAST_API_KEY is missing in .env.');
@@ -180,6 +191,13 @@ describe('Shut down', () => {
     expect(log(node).map(([text]) => text)).toEqual(['The GPU is shut down. Refresh to update the chip.']);
   });
 
+  it('names what was shut down when another rental could not be', async () => {
+    answer = () => new Response(JSON.stringify({ shutDown: [{ instanceId: '77', recorded: true }], error: 'rental 78: Shutting the rental down failed.' }));
+    const node = gpu.gpuChip(ready)!;
+    await buttons(panelOf(node))[0]!.click();
+    expect(log(node)).toEqual([['rental 78: Shutting the rental down failed.', 'error'], ['The GPU is shut down. Refresh to update the chip.', '']]);
+  });
+
   it('asks nothing when no vast item is waiting', async () => {
     answer = () => new Response(JSON.stringify({ shutDown: [{ instanceId: '4242', recorded: true }] }));
     await buttons(panelOf(gpu.gpuChip(ready)!))[0]!.click();
@@ -190,13 +208,26 @@ describe('Shut down', () => {
 
 describe('the notice on the production page', () => {
   it('a vast project shows "No vast GPU is ready" with Rent GPU while no rental is ready, and not once one is', () => {
-    for (const state of ['off', 'starting', 'stopping']) {
-      const notice = gpu.gpuNotice({ slug: 'vast-video', vast: true }, { shown: true, state, chip: '', waiting: 0 })!;
-      expect(notice.text()).toContain('No vast GPU is ready');
-      expect(buttons(notice).map((b) => b.text())).toEqual(['Rent GPU']);
-    }
+    const notice = gpu.gpuNotice({ slug: 'vast-video', vast: true }, { shown: true, state: 'off', chip: 'vast GPU: off', waiting: 0 })!;
+    expect(notice.text()).toContain('No vast GPU is ready');
+    expect(buttons(notice).map((b) => b.text())).toEqual(['Rent GPU']);
     expect(gpu.gpuNotice({ slug: 'vast-video', vast: true }, ready)).toBeNull();
     expect(gpu.gpuNotice({ slug: 'local-video' }, { shown: true, state: 'off', chip: '', waiting: 0 })).toBeNull();
+  });
+
+  it('offers no Rent GPU while a rental starts or stops, the state is unknown or the key is missing', () => {
+    const cases: [Status, string][] = [
+      [{ shown: true, state: 'starting', chip: 'vast GPU: starting…', waiting: 0 }, 'vast GPU: starting…'],
+      [{ shown: true, state: 'stopping', chip: 'vast GPU: stopping…', waiting: 0 }, 'vast GPU: stopping…'],
+      [{ shown: true, state: 'off', chip: 'vast GPU: unknown', error: 'fetch failed', waiting: 0 }, 'vast.ai could not be asked: fetch failed'],
+      [{ shown: true, state: 'off', chip: 'vast GPU: off', missingKey: 'VAST_API_KEY is missing in .env.', waiting: 0 }, 'VAST_API_KEY is missing in .env.'],
+    ];
+    for (const [status, text] of cases) {
+      const notice = gpu.gpuNotice({ slug: 'vast-video', vast: true }, status)!;
+      expect(notice.text()).toContain('No vast GPU is ready');
+      expect(notice.text()).toContain(text);
+      expect(buttons(notice)).toEqual([]);
+    }
   });
 
   it('its Rent GPU streams into the notice', async () => {
