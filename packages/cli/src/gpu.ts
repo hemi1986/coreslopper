@@ -42,7 +42,12 @@ export interface GpuUpOptions {
   pollMs?: number;
   /** Where SIGINT and SIGTERM come from; defaults to the process. */
   signals?: SignalSource;
+  /** Each step of the rent as it happens, with its line (the board streams it as the answer to Rent GPU, ST-077). */
+  progress?: (step: GpuUpStep, line: string) => void;
 }
+
+/** The steps of a rent the board shows while it waits (G9 amended). */
+export type GpuUpStep = 'rented' | 'booting' | 'ready';
 
 /** EVT-GpuRented and EVT-GpuReady of one rental. */
 export interface GpuRental {
@@ -178,6 +183,11 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
   const now = options.now ?? (() => new Date());
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const log = options.log ?? console.log;
+  /** A step's line; `terminalOnly` is said in the terminal, not in the board. */
+  const step = (name: GpuUpStep, line: string, terminalOnly = '') => {
+    log(line + terminalOnly);
+    options.progress?.(name, line);
+  };
   const pollMs = options.pollMs ?? 15_000;
   const signals = options.signals ?? process;
   const label = workspaceRentalLabel(options.root);
@@ -237,8 +247,8 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
       }
       const rentedAt = now();
       const deadline = rentedAt.getTime() + GPU_BOOT_LIMIT_MS;
-      log(`GPU rented: ${offer.gpu} at ${usd(offer.hourlyPrice)}/h (rental ${instanceId}, ${label}).`);
-      log('Booting – vast.ai downloads the MiniMax H3 models, about 12 minutes. Ctrl-C shuts the rental down.');
+      step('rented', `GPU rented: ${offer.gpu} at ${usd(offer.hourlyPrice)}/h (rental ${instanceId}, ${label}).`);
+      step('booting', 'Booting – vast.ai downloads the MiniMax H3 models, about 12 minutes.', ' Ctrl-C shuts the rental down.');
 
       /** The rental's own hourly price once vast.ai names it (it may differ from the offer's, F10). */
       let hourlyPrice = offer.hourlyPrice;
@@ -307,7 +317,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
               const bootMs = readyAt.getTime() - rentedAt.getTime();
               // A ready rental is never shut down for its record: without ready_at, idle time counts from the rent.
               await recordGpuReady(options.root, instanceId, readyAt).catch((error: unknown) => log(`The ready time could not be recorded: ${asErrorMessage(error)}`));
-              log(`GPU ready at ${serverUrl} after ${clock(bootMs)}.`);
+              step('ready', `GPU ready at ${serverUrl} after ${clock(bootMs)}.`);
               return {
                 instanceId,
                 label,

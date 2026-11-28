@@ -33,9 +33,9 @@ and `gpu status` on the CLI from the same read model.
   panel says "VAST_API_KEY is missing in .env."
 
 ## Acceptance Criteria
-- [ ] The chip shows each of the four states with the G11 texts, read from a mocked vast.ai
-- [ ] Rent GPU streams rented → booting → ready, and a refusal shows its G11 text
-- [ ] Shut down with two pending vast items asks "2 vast items are waiting. Shut down anyway?" before it calls gpu down
-- [ ] The production page of a `vast` project shows the notice with Rent GPU while no rental is ready, and not once one is
-- [ ] `gpu status` prints the same state, price, running time, cost so far and idle time left
-- [ ] No polling: apart from the streamed Rent GPU answer, nothing on the page changes without Refresh (G9)
+- [x] The chip shows each of the four states with the G11 texts, read from a mocked vast.ai
+- [x] Rent GPU streams rented → booting → ready, and a refusal shows its G11 text
+- [x] Shut down with two pending vast items asks "2 vast items are waiting. Shut down anyway?" before it calls gpu down
+- [x] The production page of a `vast` project shows the notice with Rent GPU while no rental is ready, and not once one is
+- [x] `gpu status` prints the same state, price, running time, cost so far and idle time left
+- [x] No polling: apart from the streamed Rent GPU answer, nothing on the page changes without Refresh (G9)

@@ -1523,6 +1523,19 @@ gpu
     }),
   );
 
+gpu
+  .command('status')
+  .description('Show the rented vast GPU read from vast.ai by its label: state, price, running time, cost so far, and idle time left.')
+  .option('--json', 'Print the status as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { formatGpuStatus, gpuStatus } = await import('./gpu-status.js');
+      const status = await gpuStatus({ root: workspaceRoot ?? repoRoot() });
+      console.log(options.json ? JSON.stringify(status) : formatGpuStatus(status));
+      if (status.missingKey || status.error) process.exitCode = 1;
+    }),
+  );
+
 const queue = program
   .command('queue')
   .description('The generation queue of a project (assets/queue.json): generate in order, review every result in the background, requeue failed images.');

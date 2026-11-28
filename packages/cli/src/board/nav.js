@@ -2,6 +2,7 @@
 // group, then + New as the one primary button, and Guide and Refresh set apart. It lists no project and no series;
 // the project list (#/projects) does.
 import { addStrings, el, go, t } from './lib.js';
+import { gpuChip } from './gpu.js';
 
 addStrings({
   de: { board: 'Board', navWork: 'Arbeit', navLibrary: 'Bibliothek', navProduction: 'Produktion', navProjects: 'Projekte', navCalendar: 'Release-Kalender', navCharacters: 'Figuren', navSets: 'Sets', navSounds: 'Sounds', navNew: '+ Neu', navGuide: 'Anleitung', refresh: 'Aktualisieren', refreshKept: 'Ansicht behalten: ein Video läuft oder eine Eingabe ist nicht gespeichert.' },
@@ -24,8 +25,11 @@ function entry(text, hash, selected, className) {
   return el('button', { class: className + (selected ? ' active' : ''), 'aria-current': selected ? 'page' : null, onclick: function () { go(hash); } }, [text]);
 }
 
-/** Draw the bar into `container`: `active` is the route's view key, `kept` whether the last refresh kept the view. */
-export function renderNav(container, active, kept, onRefresh) {
+/**
+ * Draw the bar into `container`: `active` is the route's view key, `kept` whether the last refresh kept the view,
+ * `gpu` the vast GPU status the last load or Refresh read (its chip sits right of Refresh, G11).
+ */
+export function renderNav(container, active, kept, onRefresh, gpu) {
   const current = activeEntry(active);
   container.innerHTML = '';
   container.appendChild(el('span', { class: 'brand', text: t('board') }));
@@ -39,7 +43,8 @@ export function renderNav(container, active, kept, onRefresh) {
     entry(t('navNew'), '#/new', current === 'new', 'primary nav-new'),
     el('span', { class: 'nav-apart' }, [
       entry(t('navGuide'), '#/guide', current === 'guide', 'small nav-guide'),
-      el('button', { class: 'small refresh', text: '↻ ' + t('refresh'), onclick: onRefresh })
+      el('button', { class: 'small refresh', text: '↻ ' + t('refresh'), onclick: onRefresh }),
+      gpuChip(gpu)
     ])
   ]));
   if (kept) container.appendChild(el('p', { class: 'refresh-kept', role: 'status', text: t('refreshKept') }));
