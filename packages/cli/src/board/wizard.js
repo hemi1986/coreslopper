@@ -13,7 +13,7 @@ addStrings({
   de: {
     newTitle: 'Neu anlegen', newVideo: 'Musikvideo', newVideoSub: 'Zu einem fertigen Song: Projektdaten, Lyrics, Song, Referenzen, Figuren.',
     newSeries: 'Serie', newSeriesSub: 'Der Canon einer Serie: Daten und Referenzen für Figuren, Sets, Look.', newEpisode: 'Episode', newEpisodeSub: 'Eine Episode einer Serie, deren Canon fertig ist.',
-    title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', imageProvider: 'Bilder', videoProvider: 'Clips', audioProvider: 'Stimmen und Sounds',
+    title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', imageProvider: 'Bilder', videoProvider: 'Clips', providerVast: 'vast – MiniMax H3 auf vast.ai', audioProvider: 'Stimmen und Sounds',
     language: 'Gesungene Sprache (ISO, z. B. de)', rights: 'Rechte (wem gehört der Song?)', license: 'Lizenz', format: 'Hauptformat',
     create: 'Anlegen', noKey: '(kein Zugang in .env)', minimum: function (v) { return 'mindestens $' + v; }, taken: 'Diesen Slug gibt es schon.',
     stepData: 'Projekt', stepLyrics: 'Lyrics', stepSong: 'Song und Vocal-Stem', stepRefs: 'Referenzen', stepChars: 'Figuren aus der Bibliothek', stepSets: 'Sets aus der Bibliothek', stepDone: 'Fertig',
@@ -41,7 +41,7 @@ addStrings({
   en: {
     newTitle: 'Create', newVideo: 'Music video', newVideoSub: 'For a finished song: project data, lyrics, song, references, characters.',
     newSeries: 'Series', newSeriesSub: 'A series canon: data and references for characters, sets, and look.', newEpisode: 'Episode', newEpisodeSub: 'An episode of a series whose canon is complete.',
-    title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', imageProvider: 'Images', videoProvider: 'Clips', audioProvider: 'Voices and sounds',
+    title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', imageProvider: 'Images', videoProvider: 'Clips', providerVast: 'vast – MiniMax H3 on vast.ai', audioProvider: 'Voices and sounds',
     language: 'Sung language (ISO, e.g. en)', rights: 'Rights (who owns the song?)', license: 'License', format: 'Master format',
     create: 'Create', noKey: '(no access in .env)', minimum: function (v) { return 'at least $' + v; }, taken: 'This slug exists already.',
     stepData: 'Project', stepLyrics: 'Lyrics', stepSong: 'Song and vocal stem', stepRefs: 'References', stepChars: 'Characters from the library', stepSets: 'Sets from the library', stepDone: 'Done',
@@ -84,8 +84,12 @@ function input(attrs) { return el('input', Object.assign({ class: 'text' }, attr
 function select(values, labels, selected) {
   return el('select', { class: 'text' }, values.map(function (v, i) { return el('option', { value: v, selected: v === selected ? true : undefined, text: labels[i] }); }));
 }
+/** Image providers; clips also run on `vast`, MiniMax H3 on a rented vast.ai GPU (ADR 0059), never preselected. */
+const IMAGE_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'];
+const VIDEO_PROVIDERS = IMAGE_PROVIDERS.concat(['vast']);
+const PROVIDER_LABELS = { vast: 'providerVast' };
 function providerSelect(kinds, selected) {
-  return select(kinds, kinds.map(function (k) { return k + (k !== 'mock' && options.providers[k] === false ? ' ' + t('noKey') : ''); }), selected);
+  return select(kinds, kinds.map(function (k) { return (PROVIDER_LABELS[k] ? t(PROVIDER_LABELS[k]) : k) + (k !== 'mock' && options.providers[k] === false ? ' ' + t('noKey') : ''); }), selected);
 }
 /** The command to type in Claude Code; `link` (the project or series page) is the way out of the wizard. */
 function commandBox(text, command, link) {
@@ -169,9 +173,8 @@ function videoForm() {
   node.appendChild(el('h2', { text: t('newVideo'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({ required: true }), artist = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: '50' });
-  const providers = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'];
   const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const image = providerSelect(providers, best), video = providerSelect(providers, options.providers.comfyui ? 'comfyui' : best);
+  const image = providerSelect(IMAGE_PROVIDERS, best), video = providerSelect(VIDEO_PROVIDERS, options.providers.comfyui ? 'comfyui' : best);
   const language = input({ value: navigator.language ? navigator.language.slice(0, 2) : 'en' });
   const rights = input({}), license = input({});
   const internal = internalBox();
@@ -269,9 +272,8 @@ function seriesForm() {
   node.appendChild(el('h2', { text: t('newSeries'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({}), slug = input({ pattern: '[a-z0-9][a-z0-9-]*' }), budget = input({ type: 'number', min: 1, step: '1', value: '100' });
   const format = select(options.formats, options.formats, '9x16');
-  const providers = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'];
   const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const image = providerSelect(providers, best), video = providerSelect(providers, options.providers.comfyui ? 'comfyui' : best);
+  const image = providerSelect(IMAGE_PROVIDERS, best), video = providerSelect(VIDEO_PROVIDERS, options.providers.comfyui ? 'comfyui' : best);
   const audio = select(['comfyui', 'mock'], ['comfyui', 'mock'], options.providers.comfyui ? 'comfyui' : 'mock');
   let slugEdited = false;
   title.oninput = function () { if (!slugEdited) slug.value = slugify(title.value); };
@@ -354,9 +356,8 @@ function memeForm() {
   node.appendChild(el('h2', { text: t('newMeme'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: String(Math.max(options.memeDefaultBudgetUsd, options.minimumBudgetUsd)) });
-  const providers = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'];
   const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const image = providerSelect(providers, best), video = providerSelect(providers, options.providers.comfyui ? 'comfyui' : best);
+  const image = providerSelect(IMAGE_PROVIDERS, best), video = providerSelect(VIDEO_PROVIDERS, options.providers.comfyui ? 'comfyui' : best);
   const idea = el('textarea', { class: 'note-input', rows: 4, required: true });
   const setting = input({});
   const internal = internalBox();

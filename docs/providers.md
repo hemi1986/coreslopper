@@ -43,6 +43,8 @@ Per batch item, `params` choose how a local clip is made: `video_model` (`ltx` o
 
 `providers.video: vast` runs a project's clips on one rented vast.ai GPU with vast's own MiniMax H3 ComfyUI template: plain MiniMax H3, no Pika LoRA ([ADR 0059](adr/0059-rented-gpu-on-vast.md)). Your own ComfyUI stays the `comfyui` provider for stills, audio, the restore pass, and every local workflow; the two servers coexist. `providers.lipsync: vast` puts lip-sync on the rental as well; without it lip-sync stays where `providers.lipsync` says.
 
+A new production chooses it as "vast – MiniMax H3 on vast.ai" for clips in the board wizard, or with `new --video-provider vast` and `new-series --video-provider vast`; an episode copies it from its `series.yaml`. Each writes `providers.lipsync: comfyui` unless you pick another lip-sync provider (`--lipsync-provider`). An existing project switches by editing `providers.video` in `project.yaml`.
+
 - **Rent first.** `gpu up` (or Rent GPU in the board) rents the GPU and waits until its ComfyUI answers, about 12 minutes; `gpu down` destroys it. A production never rents on its own. The watchdog round destroys a rental idle for `VAST_IDLE_MINUTES` or running for `VAST_MAX_HOURS`.
 - **Workflows.** Each video role's `alternatives.vast.model` names a tagged export in `comfyui/vast/`: `h3-t2v`, `h3-i2v`, `h3-flf2v`, `h3-ref2va`, and `h3-ref2va-lipsync`. They ship with the workspace; see [comfyui/README.md](../comfyui/README.md#vasts-minimax-h3-workflows).
 - **Prompts.** Plain text in the template's form; Flex and FL2VA prompts are for the Pika workflows. The `ai-clips` skill's `vast.md` has the form and a lip-sync example.
