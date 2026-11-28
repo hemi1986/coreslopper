@@ -50,7 +50,7 @@
       "roleReasons": [
         "generic package name (@coreslopper/core)",
         "25 concept stems in this package",
-        "14 shared with other packages"
+        "15 shared with other packages"
       ]
     },
     {
@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "349 changed files in recent history",
+        "328 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "77 changed files in recent history",
+        "70 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -179,7 +179,7 @@
       "path": "packages/providers",
       "score": 0.01,
       "reasons": [
-        "16 changed files in recent history",
+        "18 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -496,6 +496,38 @@
       ]
     },
     {
+      "name": "gpu",
+      "terms": [
+        "down",
+        "gpu",
+        "rental"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/gpu-rentals.ts",
+        "packages/cli/src/gpu.ts",
+        "packages/core/src/gpu-rental.ts",
+        "tests/gpu-down.test.ts",
+        "tests/gpu-up.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "5 files"
+      ]
+    },
+    {
       "name": "review",
       "terms": [
         "characterization",
@@ -590,35 +622,6 @@
         "3 layers: cli, core, tests",
         "3 packages",
         "4 files"
-      ]
-    },
-    {
-      "name": "gpu",
-      "terms": [
-        "gpu",
-        "rental"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/gpu.ts",
-        "packages/core/src/gpu-rental.ts",
-        "tests/gpu-up.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/core"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "tests"
-      ],
-      "score": 15,
-      "reasons": [
-        "3 layers: cli, core, tests",
-        "3 packages",
-        "3 files"
       ]
     },
     {
