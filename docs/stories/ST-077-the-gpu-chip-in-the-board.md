@@ -10,7 +10,7 @@ depends_on: [ST-071, ST-072]
 labels: [feature:vast-gpu]
 feature: vast-gpu
 sources: [docs/research/vast-gpu-rental.md]
-status: ready
+status: in-progress
 ---
 
 ## Task
