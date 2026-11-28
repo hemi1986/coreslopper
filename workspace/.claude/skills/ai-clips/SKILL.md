@@ -18,6 +18,7 @@ license: MIT
 - `assets/references/` for user-provided moodboards and composition references
 - `config/models.yaml` and `project.yaml`
 - `comfyui/README.md` when any provider is `comfyui`
+- [`vast.md`](vast.md) when `providers.video` or `providers.lipsync` is `vast`: the plain MiniMax H3 prompt and lip-sync on the rented GPU
 - `packages/providers` and the `npm run cli -- generate` command
 - `docs/glossary.md`
 
@@ -41,6 +42,8 @@ license: MIT
    Prompts are short and concrete; long scene descriptions make the result worse. The local LTX models run distilled at CFG 1, so a negative prompt has no effect: write what should happen instead ("her mouth stays closed", "static camera", "calm, natural expression"). A batch item's `negativePrompt` reaches the cloud models (`negative_prompt`; Higgsfield and Topview need `send_negative_prompt: true`) and local stills (`cs_negative`); `generate` rejects it for local clips.
    - Non-lip-sync prompts start with "Preserve the exact characters, faces, clothing and lighting from the input image." and describe motion precisely and calmly ("smooth, natural movement, steady camera"). These workflows generate their own sound, which the edit discards; where nobody speaks, add "Nobody speaks, mouths stay closed."
    - Cloud and LTX lip-sync prompts are 2–3 sentences (Pika lip-sync takes a Flex prompt, see below): shot size and camera, "speaks/sings the audio with accurate lip sync", the exact words in quotes, one note on expression. Template: `Close-up, static camera. She softly speaks the audio with accurate lip sync: "<text>". Calm, natural expression, eyes on camera.` Frame close-up or medium close-up, face large, static camera.
+
+   With `vast` as the video or lip-sync provider, the clip runs plain MiniMax H3 on the rented GPU and takes a plain-text prompt in the template's form; Flex and FL2VA prompts are for the Pika workflows only. Read [`vast.md`](vast.md) before writing those items.
 
    With a `comfyui` provider the generation runs locally from the workflow the role names (`comfyui/workflows/<model>.json`). It costs $0; stills take seconds, LTX clips about a minute per 3 s, Pika clips 1.5–4 min each, so keep clip batches small. Run `npm run cli -- doctor` first; if ComfyUI is unreachable or the workflow is missing, stop with a credential-class hard stop. Local specifics:
    - `editImage` on `qwen-edit` takes up to 16 references; `references[0]` is the image that is edited and sets the output size. On a 16 GB GPU keep `qwen-edit-quality` items at 4 references or fewer: with 5 its reference cache grows past the VRAM and ComfyUI fails sporadically with `Fault failed: 2`. Split a heavier edit into two passes. A single `Fault failed` passes on retry; when the queue stops moving, restart ComfyUI (`comfyui/README.md`).

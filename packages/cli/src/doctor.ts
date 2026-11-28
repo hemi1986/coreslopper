@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import {
   checkComfyUI,
   inspectWorkflowDir,
@@ -18,6 +18,7 @@ import { loadReleaseSchedule, scheduleZoneWarning } from '@coreslopper/core';
 import { detectTools, type ToolCheck } from './tools.js';
 import { isWorkspace, loadWorkspaceEnv } from './workspace.js';
 import { LEGACY_LAYOUT_HINT, legacySeries } from './migrate-layout.js';
+import { vastProjects } from './gpu-watch.js';
 
 export interface DoctorCheck {
   id: string;
@@ -183,6 +184,29 @@ export function autopilotChecks(env: NodeJS.ProcessEnv = process.env, now = new 
   ];
 }
 
+/**
+ * The vast.ai key (ADR 0059): checked only in a workspace where a project or series runs clips or lip-sync on
+ * `vast`; any other workspace gets no row.
+ */
+export async function vastChecks(root: string, env: NodeJS.ProcessEnv = process.env): Promise<DoctorCheck[]> {
+  const projects = await vastProjects(root);
+  if (projects.length === 0) return [];
+  const names = projects.map((dir) => relative(root, dir)).join(', ');
+  const key = Boolean(env.VAST_API_KEY?.trim());
+  return [
+    {
+      id: 'vast-key',
+      name: 'VAST_API_KEY',
+      ok: key,
+      detail: key
+        ? `set (from environment or .env); used by ${names}`
+        : `not set: ${names} ${projects.length === 1 ? 'runs' : 'run'} on vast; add VAST_API_KEY to .env (see docs/providers.md)`,
+      required: false,
+      group: 'credentials',
+    },
+  ];
+}
+
 /** Series canons belong in projects/ (ADR 0035); a workspace from before still has them in series/. */
 function layoutCheck(root: string): DoctorCheck {
   const legacy = legacySeries(root);
@@ -278,6 +302,7 @@ export async function runDoctor(root: string, options: DoctorOptions = {}): Prom
       required: false,
       group: 'credentials',
     },
+    ...(await vastChecks(root)),
     ...publishChecks(),
     ...detectTools(root).map(toolCheck),
     ...(await comfyUIChecks(root)),

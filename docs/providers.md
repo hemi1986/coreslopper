@@ -39,6 +39,26 @@ Set `providers.video: comfyui` to render clips on your own GPU. Stills stay on `
 
 Per batch item, `params` choose how a local clip is made: `video_model` (`ltx` or `wan`; Wan 2.2 is image-to-video only and never lip-syncs), `quality` (`draft` or `final`), and after a final clip the **Restore Pass** (`seedvr2`: `restore`, `upscale`, or `off`; `color_correction`: `lab` or `wavelet`). `params.workflow` runs one item on another workflow, such as a slower `-quality` variant. Cloud providers ignore these keys.
 
+## Clips on a rented GPU (vast)
+
+`providers.video: vast` runs a project's clips on one rented vast.ai GPU with vast's own MiniMax H3 ComfyUI template: plain MiniMax H3, no Pika LoRA ([ADR 0059](adr/0059-rented-gpu-on-vast.md)). Your own ComfyUI stays the `comfyui` provider for stills, audio, the restore pass, and every local workflow; the two servers coexist. `providers.lipsync: vast` puts lip-sync on the rental as well; without it lip-sync stays where `providers.lipsync` says.
+
+- **Rent first.** `gpu up` (or Rent GPU in the board) rents the GPU and waits until its ComfyUI answers, about 12 minutes; `gpu down` destroys it. A production never rents on its own. The watchdog round destroys a rental idle for `VAST_IDLE_MINUTES` or running for `VAST_MAX_HOURS`.
+- **Workflows.** Each video role's `alternatives.vast.model` names a tagged export in `comfyui/vast/`: `h3-t2v`, `h3-i2v`, `h3-flf2v`, `h3-ref2va`, and `h3-ref2va-lipsync`. They ship with the workspace; see [comfyui/README.md](../comfyui/README.md#vasts-minimax-h3-workflows).
+- **Prompts.** Plain text in the template's form; Flex and FL2VA prompts are for the Pika workflows. The `ai-clips` skill's `vast.md` has the form and a lip-sync example.
+- **Cost.** A vast clip costs $0 against the project budget. The rental is billed by the hour (price × running time) and recorded per rental in `gpu/rentals.json`.
+- **Access.** The rental's ComfyUI sits behind the instance portal's token check; every request carries the rental's own token over the HTTPS tunnel URL, never `COMFYUI_URL`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VAST_API_KEY` | none | vast.ai API key; `doctor` warns when a project uses `vast` without it |
+| `VAST_GPU` | `RTX PRO 6000 S` | GPU names to rent, comma-separated (`RTX PRO 6000 WS` is the same 96 GB GPU) |
+| `VAST_MAX_PRICE_PER_HOUR` | `1.50` | Only on-demand, verified offers at most this price |
+| `VAST_DISK_GB` | `150` | Disk of the rental (the template needs at least 65 GB) |
+| `VAST_IDLE_MINUTES` | `30` | The watchdog shuts down a rental no vast generation used for this long |
+| `VAST_MAX_HOURS` | `8` | The watchdog shuts down a rental after this running time |
+| `VAST_TEMPLATE` | `6c54167e40e8ceed220393d585126a1c` | vast's MiniMax H3 ComfyUI template |
+
 ## Audio roles and episode speech
 
 `providers.audio` selects the provider for the `audio.*` roles: `comfyui` (the default) or `mock`. A song is never generated; these roles make stingers, effects, ambience, and, for episodes, speech:
@@ -71,6 +91,9 @@ TOPVIEW_API_PLATFORM_KEY=...
 # topview.ai > API Settings, separate from the platform key
 TOPVIEW_UID=...
 TOPVIEW_OPENAPI_KEY=...
+
+# vast.ai (providers.video: vast): the API key from cloud.vast.ai > Keys
+VAST_API_KEY=...
 ```
 
 Publishing to YouTube and TikTok uses separate OAuth credentials (`YOUTUBE_CLIENT_ID`, `TIKTOK_CLIENT_KEY`, ...) and its own publish adapters, not these providers; see [publishing.md](publishing.md).
@@ -116,6 +139,7 @@ A lip-sync item animates a face (`references[0]`) with a cut vocal segment (`aud
 | `topview` | Avatar 4 (`avatar4`, `avatar4Fast`, `avatar2`) | MP3, WAV, or M4A | plan credits per generated second (avatar4 0.1 credits/s) | Topview OpenAPI on `api.topview.ai`; needs `TOPVIEW_UID` and `TOPVIEW_OPENAPI_KEY`. |
 | `comfyui` | `pika-h3-ref2va-lipsync` | a cut segment, or the stem with `audioStartSeconds` | $0, up to 10 s; length from the audio, rounded up to 17n+5 frames | Local Pika H3: the vocal is anchored as the soundtrack from frame 0; Flex prompt, 1–4 references. The first local choice. |
 | `comfyui` | `ltx25-lipsync-flf2v` (`params.workflow`) | the stem with `audioStartSeconds` | $0, up to 10 s | Local LTX fallback. |
+| `vast` | `h3-ref2va-lipsync` | a cut segment, or the stem with `audioStartSeconds` | $0 per clip (the rental bills by the hour), up to 10 s; length from the audio, rounded up to 17n+5 frames | Plain MiniMax H3 on the rented GPU: the vocal anchored from frame 0, the keyframe as `<Picture 1>`, a plain prompt naming the words and their timing. |
 
 Higgsfield's Speak v2 is a model route of the current API: the adapter uploads face and audio, posts `{ image_url, audio_url, prompt, duration, seed, quality }`, and polls the request like any other model. `duration` is the audio length rounded up to `durations` (Speak cuts longer audio). Because `quality` is the local draft/final option in a batch item, Speak's own quality is set as `model_quality` (`high` or `mid`). The legacy routes `v1/speak/<model>` (Kling Avatar: `v1/speak/kling`, `mode: std|pro`) take `request_format: job_set`: the body is `{ params: { input_image, input_audio, prompt, ... } }` and the adapter polls `/v1/job-sets/<id>`. Audio-driven Wan (`wan/v2.6/image-to-video`, `wan/v2.7/image-to-video`, field `audio_url`) uses the flat format; `audio_field` names another audio field. Select these through a project override of `models.video.lipsync`. InfiniteTalk and a separate Wan 2.5 Speak route are not exposed on the Higgsfield API.
 

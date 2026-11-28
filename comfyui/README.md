@@ -4,7 +4,7 @@ Put ComfyUI workflow exports here to generate locally instead of on fal.ai or Hi
 
 ## Tested workflows
 
-The repository ships no graphs: node names change between ComfyUI and model releases, and you own your workflows. `config/models.yaml` expects these file names; put a tagged export under each name, or point the role at your own file.
+The repository ships no graphs for `workflows/` (only the `vast` provider's, below): node names change between ComfyUI and model releases, and you own your workflows. `config/models.yaml` expects these file names; put a tagged export under each name, or point the role at your own file.
 
 | File | Operations | Default roles | Built from |
 |---|---|---|---|
@@ -158,6 +158,22 @@ Set these under `params` in `config/models.yaml`, or in a project override (`mod
 | `node_inputs` | Set any other value: `{"cs_sampler.steps": 30, "12.cfg": 3.5}`. Keys are `<node title tag or node id>.<input>`. |
 
 Any other param is an error, so typos do not pass silently.
+
+## vast's MiniMax H3 workflows
+
+`vast/` holds the workflows of the `vast` provider ([ADR 0059](../docs/adr/0059-rented-gpu-on-vast.md)), which runs vast.ai's MiniMax H3 ComfyUI template on a rented GPU. Unlike `workflows/`, they ship with the workspace: the template's own graphs (Export API from a rental of template `6c54167e40e8ceed220393d585126a1c`, ComfyUI 0.44.0, workflow templates 0.11.101), unchanged except for their `cs:` title tags. When vast changes its template, export and tag them again.
+
+| File | Operations | Role (`alternatives.vast`) | Built from |
+|---|---|---|---|
+| `h3-t2v.json` | `textToVideo` | `video.text_to_video` | `video_minimax_h3_t2v` (the FL2VA graph without a frame) |
+| `h3-i2v.json` | `imageToVideo` | `video.image_to_video.*`, `video.premium.veo` | `video_minimax_h3_i2v` |
+| `h3-flf2v.json` | `firstLastFrameToVideo`, `imageToVideo` | `video.first_last_frame` | `video_minimax_h3_i2v` plus a `LoadImage` `cs:end_image` on `last_frame` (the template ships no first/last-frame graph) |
+| `h3-ref2va.json` | `referenceToVideo` (1–4 reference images, up to 9) | `video.reference_to_video` | `video_minimax_h3_r2v` |
+| `h3-ref2va-lipsync.json` | `lipSync` | `video.lipsync` (`providers.lipsync: vast`) | `video_minimax_h3_r2v` with one reference slot, plus `LoadAudio` (`cs:audio`), `TrimAudioDuration` (`cs:audio_start`, its duration linked to `cs:duration`), and a `MiniMaxH3AddGuide` at `frame_idx` 0 between the reference-to-video conditioning and the guider: ADR 0027's graph without the Pika LoRA |
+
+Tags: `cs:prompt` on the MiniMax H3 node (t2v, i2v) or the prompt string (r2v), `cs:seed` on `RandomNoise`, `cs:duration` on the duration float, `cs:aspect` on `ResolutionSelector`, `cs:output` on `SaveVideo`, `cs:start_image`/`cs:end_image` on the frames, `cs:ref_<n>` on the reference images.
+
+The adapter tells these graphs from Pika's by their sigmas: a MiniMax H3 graph without `ManualSigmas` is plain H3. It checks their tags like Pika's (a frame tag only where the graph loads that frame), keeps sampler `res_multistep` on one `BasicScheduler` `simple`, and loads only the files in `comfyui_locks.h3-ref2va` and `h3-fl2va` of `config/models.yaml`: the diffusion models, text encoder, VAEs, and Lightning LoRAs the template downloads. The Lightning switch stays off. A lip-sync graph needs the vocal on the frame-0 guide into the guider, never on `ref_audios`. Size: `ResolutionSelector` in the master format's aspect at `params.megapixels` (0.9 in the roles, as ST-070 ran it; the template exports 0.4); length: the shot's `durationSeconds`, rounded by the graph to 17n+5 frames at 24 fps. `node_inputs` reach only `cs:` tags.
 
 ## Server
 

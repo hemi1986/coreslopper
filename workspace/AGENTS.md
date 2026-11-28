@@ -58,7 +58,7 @@ Or open Claude Code and run `/new-video`, which asks for the project data itself
 AGENTS.md          This file: the project description agents read
 CLAUDE.md          @AGENTS.md + Claude Code specifics
 config/            models.yaml and defaults.yaml
-comfyui/           README + workflows/ (tagged API exports) + sources/ for local ComfyUI generation
+comfyui/           README + workflows/ (tagged API exports) + sources/ for local ComfyUI generation; vast/ ships the MiniMax H3 workflows of the vast provider
 compose.yaml       The board and its watchdog in a container (image in docker/)
 docs/              glossary.md, architecture.md, pipeline.md, ADRs, third-party notices
 packages/
