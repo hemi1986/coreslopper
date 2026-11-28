@@ -43,6 +43,12 @@ export interface FakeOptions {
   createUncertain?: 'network' | '502' | 'no-contract';
   /** Every destroy fails with this status. */
   destroyFails?: number;
+  /** The statuses the first destroys answer, in order (e.g. [502, 404]); later ones succeed. */
+  destroyStatuses?: number[];
+  /** A destroyed instance stays in the instance list (vast.ai lists it late as gone). */
+  keepListedAfterDestroy?: boolean;
+  /** The rental's own hourly price (`dph_total` of the instance), when it differs from the offer's. */
+  rentalPrice?: number;
   /** The tunnel URL the portal names for ComfyUI. */
   tunnelUrl?: string;
   /** vast.ai's actual_status once the container would run. */
@@ -78,6 +84,7 @@ export function fakeVast(options: FakeOptions = {}) {
   const tunnel = options.tunnelUrl ?? TUNNEL;
   let portalAnswers = 0;
   let hideNew = 0;
+  const destroyStatuses = [...(options.destroyStatuses ?? [])];
 
   const fetchImpl = async (input: string, init: RequestInit = {}): Promise<Response> => {
     const method = (init.method ?? 'GET').toUpperCase();
@@ -111,7 +118,7 @@ export function fakeVast(options: FakeOptions = {}) {
         created.push({ offerId: ask[1]!, body });
         rentedAt = clock;
         token = (body.env as Record<string, string>).WEB_PASSWORD;
-        instances.push({ id: 4242, label: body.label, actual_status: 'loading' });
+        instances.push({ id: 4242, label: body.label, actual_status: 'loading', ...(options.rentalPrice ? { dph_total: options.rentalPrice } : {}) });
         hideNew = options.listHidesNewFor ?? 0;
         if (options.createUncertain === 'network') throw new TypeError('fetch failed');
         if (options.createUncertain === '502') return json({ error: 'bad gateway' }, 502);
@@ -120,12 +127,14 @@ export function fakeVast(options: FakeOptions = {}) {
       }
       const instance = /^\/instances\/(\w+)\/$/.exec(path);
       if (method === 'GET' && instance) {
+        if (destroyed.includes(instance[1]!)) return json({ error: 'no_such_instance' }, 404);
         const running = rentedAt !== undefined && clock - rentedAt > 120_000;
         return json({
           instances: {
             id: 4242,
             label: created[0]?.body.label,
             actual_status: running ? (options.runningStatus ?? 'running') : 'loading',
+            ...(options.rentalPrice ? { dph_total: options.rentalPrice } : {}),
             public_ipaddr: running ? '203.0.113.7' : undefined,
             ports: running
               ? { '1111/tcp': [{ HostIp: '0.0.0.0', HostPort: '40111' }], '8188/tcp': [{ HostIp: '0.0.0.0', HostPort: '40188' }] }
@@ -135,9 +144,11 @@ export function fakeVast(options: FakeOptions = {}) {
       }
       if (method === 'DELETE' && instance) {
         if (options.destroyFails) return json({ msg: 'destroy refused' }, options.destroyFails);
+        const answer = destroyStatuses.shift();
+        if (answer !== undefined) return json({ msg: answer === 404 ? 'no_such_instance' : 'destroy failed' }, answer);
         destroyed.push(instance[1]!);
         const index = instances.findIndex((entry) => String(entry.id) === instance[1]);
-        if (index >= 0) instances.splice(index, 1);
+        if (index >= 0 && !options.keepListedAfterDestroy) instances.splice(index, 1);
         return json({ success: true });
       }
       return json({ error: 'not found' }, 404);

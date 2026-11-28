@@ -17,7 +17,7 @@ import {
   type GpuShutdownReason,
 } from '@coreslopper/core';
 import { VastApiError, VastClient, VastUncertainError, type FetchLike, type VastInstance } from '@coreslopper/providers';
-import { recordGpuRented, recordGpuShutDown } from './gpu-rentals.js';
+import { readGpuRental, readGpuRentals, recordGpuRented, recordGpuShutDown } from './gpu-rentals.js';
 
 /** CMD-RentGpu (ST-071, ADR 0059): `gpu up` rents one GPU on vast.ai for the `vast` provider. */
 
@@ -166,6 +166,19 @@ export function recordFailedText(reason: unknown): string {
 
 class Interrupted extends Error {}
 
+/** A booting rental that was shut down by someone else (`gpu down`, the board): nothing is left to destroy. */
+class GoneElsewhere extends Error {}
+
+export const GPU_SHUT_DOWN_ELSEWHERE = 'The GPU rental was shut down by gpu down.';
+
+/** `gpu up` ended because the rental was shut down while it booted; not a failure – the command exits 0. */
+export class GpuShutDownElsewhere extends Error {
+  constructor(readonly instanceId: string) {
+    super(GPU_SHUT_DOWN_ELSEWHERE);
+    this.name = 'GpuShutDownElsewhere';
+  }
+}
+
 /** A boot failure whose rental was already shut down (or tried to be); its message is final. */
 class BootEnded extends Error {}
 
@@ -186,6 +199,8 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
 
   const release = await takeRentLock(options.root);
   try {
+    // A record file that cannot be read would fail the record after the rent: refuse before vast.ai is asked.
+    await readGpuRentals(options.root);
     if ((await client.instancesLabelled(label)).length) throw new ValidationError(GPU_ALREADY_ACTIVE);
 
     const choice = pickGpuOffer(await client.searchOffers(config.gpus, config.diskGb), config);
@@ -234,7 +249,9 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
       log(`GPU rented: ${offer.gpu} at ${usd(offer.hourlyPrice)}/h (rental ${instanceId}, ${label}).`);
       log('Booting – vast.ai downloads the MiniMax H3 models, about 12 minutes. Ctrl-C shuts the rental down.');
 
-      const costSoFar = () => gpuRentalCost(offer.hourlyPrice, now().getTime() - rentedAt.getTime());
+      /** The rental's own hourly price once vast.ai names it (it may differ from the offer's, F10). */
+      let hourlyPrice = offer.hourlyPrice;
+      const costSoFar = () => gpuRentalCost(hourlyPrice, now().getTime() - rentedAt.getTime());
       const record: GpuRentalRecord = {
         instance_id: instanceId,
         label,
@@ -254,7 +271,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
           return new BootEnded(`${message(costSoFar())} ${shutdownFailedText(error)}`);
         }
         try {
-          await recordGpuShutDown(options.root, record, reason, now());
+          await recordGpuShutDown(options.root, { ...record, hourly_price: hourlyPrice }, reason, now());
         } catch (error) {
           return new BootEnded(`${message(costSoFar())}${whenShutDown} ${recordFailedText(error)}`);
         }
@@ -266,7 +283,10 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
         let serverUrl: string | undefined;
         while (now().getTime() < deadline) {
           if (interrupted) throw new Interrupted();
+          if ((await readGpuRental(options.root, instanceId))?.shut_down_at) throw new GoneElsewhere();
           const instance = await client.instance(instanceId);
+          if (!instance) throw new GoneElsewhere();
+          if (instance.hourlyPrice !== undefined) hourlyPrice = instance.hourlyPrice;
           if (instance.status && DEAD_STATES.has(instance.status)) {
             const status = instance.status;
             const ended = await shutDown(
@@ -288,7 +308,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
                 instanceId,
                 label,
                 gpu: offer.gpu,
-                hourlyPrice: offer.hourlyPrice,
+                hourlyPrice,
                 rentedAt: rentedAt.toISOString(),
                 serverUrl,
                 bootSeconds: Math.round(bootMs / 1000),
@@ -304,6 +324,11 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
         throw ended;
       } catch (error) {
         if (error instanceof BootEnded) throw error;
+        if (error instanceof GoneElsewhere) {
+          shuttingDown = true;
+          log(GPU_SHUT_DOWN_ELSEWHERE);
+          throw new GpuShutDownElsewhere(instanceId);
+        }
         if (error instanceof Interrupted) {
           const ended = await shutDown('user', (cost) => `Interrupted while booting; the GPU rental was shut down; cost so far ${usd(cost)}.`);
           log(`GPU shut down: interrupted (rental ${instanceId}).`);
@@ -372,12 +397,22 @@ export interface GpuShutDown {
   instanceId: string;
   reason: GpuShutdownReason;
   shutDownAt: string;
+  /** Always true here: a rental whose destroy failed is not shut down, and the command fails. */
+  destroyed: true;
+  /** False when the destroy went through but the record could not be written; `error` says why. */
+  recorded: boolean;
+  error?: string;
   runningSeconds?: number;
   cost?: number;
 }
 
 export interface GpuDownResult {
   shutDown: GpuShutDown[];
+}
+
+/** A shutdown that went through but could not be recorded: the command still exits non-zero. */
+export function gpuDownUnrecorded(result: GpuDownResult): boolean {
+  return result.shutDown.some((entry) => !entry.recorded);
 }
 
 /** What vast.ai knows of a rental without a local record (left behind by a crash). */
@@ -430,15 +465,17 @@ export async function gpuDown(options: GpuDownOptions): Promise<GpuDownResult> {
     try {
       closed = await recordGpuShutDown(options.root, recordFromVast(instance, label), reason, at);
     } catch (error) {
-      log(`GPU shut down (rental ${instance.id}). ${recordFailedText(error)}`);
-      failures.push(`rental ${instance.id} was shut down. ${recordFailedText(error)}`);
-      shutDown.push({ instanceId: instance.id, reason, shutDownAt: at.toISOString() });
+      const text = recordFailedText(error);
+      log(`GPU shut down (rental ${instance.id}). ${text}`);
+      shutDown.push({ instanceId: instance.id, reason, shutDownAt: at.toISOString(), destroyed: true, recorded: false, error: text });
       continue;
     }
     const entry: GpuShutDown = {
       instanceId: instance.id,
       reason,
       shutDownAt: at.toISOString(),
+      destroyed: true,
+      recorded: true,
       ...(closed.running_seconds !== undefined ? { runningSeconds: closed.running_seconds } : {}),
       ...(closed.cost_usd !== undefined ? { cost: closed.cost_usd } : {}),
     };

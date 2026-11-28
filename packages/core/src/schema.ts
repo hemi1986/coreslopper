@@ -1961,7 +1961,7 @@ export const GpuRentalRecordSchema = z.object({
   cost_usd: z.number().nonnegative().optional(),
 });
 
-/** `.cache/gpu-rentals.json`: the workspace's GPU rentals, oldest first. `gpu up` and `gpu down` write it. */
+/** `gpu/rentals.json`: the workspace's GPU rentals, oldest first. `gpu up` and `gpu down` write it. */
 export const GpuRentalsSchema = z.object({
   version: z.literal(1),
   rentals: z.array(GpuRentalRecordSchema).default([]),

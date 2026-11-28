@@ -37,7 +37,7 @@ import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
 import { formatMediaInfo, makeSheet, mediaInfo } from './image-ops.js';
 import { comfyRestart, comfyRestartIfStuck, comfyStatus, formatComfyStatus } from './comfy.js';
-import { gpuDown, gpuUp } from './gpu.js';
+import { GpuShutDownElsewhere, gpuDown, gpuDownUnrecorded, gpuUp } from './gpu.js';
 import {
   acceptItem,
   addToQueue,
@@ -1499,8 +1499,14 @@ gpu
   .option('--json', 'Print the ready rental as machine-readable JSON')
   .action((options: { json?: boolean }) =>
     run(async () => {
-      const rental = await gpuUp({ root: workspaceRoot ?? repoRoot(), log: options.json ? () => undefined : console.log });
-      if (options.json) console.log(JSON.stringify(rental));
+      try {
+        const rental = await gpuUp({ root: workspaceRoot ?? repoRoot(), log: options.json ? () => undefined : console.log });
+        if (options.json) console.log(JSON.stringify(rental));
+      } catch (error) {
+        // Shut down by gpu down while it booted: the message is printed, and that is no failure.
+        if (!(error instanceof GpuShutDownElsewhere)) throw error;
+        if (options.json) console.log(JSON.stringify({ instanceId: error.instanceId, shutDownElsewhere: true, message: error.message }));
+      }
     }),
   );
 
@@ -1512,6 +1518,8 @@ gpu
     run(async () => {
       const result = await gpuDown({ root: workspaceRoot ?? repoRoot(), log: options.json ? () => undefined : console.log });
       if (options.json) console.log(JSON.stringify(result));
+      // The GPU is down, but its cost was not recorded: the message is already out, the exit says it failed.
+      if (gpuDownUnrecorded(result)) process.exitCode = 1;
     }),
   );
 
