@@ -172,4 +172,106 @@ describe('gpu up', () => {
     await gpuUp({ root: await workspace(), env, fetchImpl: second.fetchImpl, now: second.now, sleep: second.sleep, log: () => undefined });
     expect((second.created[0]!.body.env as Record<string, string>).WEB_PASSWORD).not.toBe(token);
   });
+
+  it('ST-071: No offer under the price cap rents nothing', async () => {
+    const vast = fakeVast({ offers: [offer(1.89), offer(2.4, 'RTX PRO 6000 S', 1002)] });
+
+    await expect(
+      gpuUp({
+        root: await workspace(),
+        env: { ...env, VAST_MAX_PRICE_PER_HOUR: '1.50' },
+        fetchImpl: vast.fetchImpl,
+        now: vast.now,
+        sleep: vast.sleep,
+        log: () => undefined,
+      }),
+    ).rejects.toThrow('No RTX PRO 6000 S under $1.50/h. Cheapest now: $1.89/h.');
+    expect(vast.created).toEqual([]);
+  });
+
+  it('ST-071: An active rental is not rented twice', async () => {
+    const vast = fakeVast({
+      offers: [offer(1.2)],
+      instances: [{ id: 77, label: 'coreslopper:demo-workspace', actual_status: 'running' }],
+    });
+
+    await expect(
+      gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined }),
+    ).rejects.toThrow('a vast GPU is already active');
+    expect(vast.created).toEqual([]);
+  });
+
+  it('ST-071: A rental not ready within 20 minutes is shut down', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY });
+    const lines: string[] = [];
+
+    await expect(
+      gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: (line) => lines.push(line) }),
+    ).rejects.toThrow('The GPU did not become ready within 20 min and was shut down; cost so far $0.40.');
+    expect(vast.destroyed).toEqual(['4242']);
+    expect(lines.at(-1)).toContain('boot timeout');
+  });
+});
+
+describe('gpu up – configuration and vast.ai answers', () => {
+  it('refuses without VAST_API_KEY before vast.ai is asked', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await expect(gpuUp({ root: await workspace(), env: {}, fetchImpl: vast.fetchImpl, log: () => undefined })).rejects.toThrow(
+      'VAST_API_KEY is missing in .env.',
+    );
+    expect(vast.requests).toEqual([]);
+  });
+
+  it.each(['abc', '0', '-1'])('refuses VAST_DISK_GB=%s before vast.ai is asked', async (value) => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await expect(
+      gpuUp({ root: await workspace(), env: { ...env, VAST_DISK_GB: value }, fetchImpl: vast.fetchImpl, log: () => undefined }),
+    ).rejects.toThrow(`VAST_DISK_GB must be a positive number in .env (got "${value}").`);
+    expect(vast.requests).toEqual([]);
+  });
+
+  it('waits out a 429 instead of failing the rental', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], tooFrequent: 3 });
+    const rental = await gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined });
+    expect(rental.hourlyPrice).toBe(1.2);
+    expect(vast.requests.filter((request) => request.url.endsWith('/bundles/'))).toHaveLength(4);
+  });
+
+  it('does not call a server ready that answers without the token, and shuts it down at the limit', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], unprotected: true });
+    await expect(
+      gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined }),
+    ).rejects.toThrow('The GPU did not become ready within 20 min');
+    expect(vast.destroyed).toEqual(['4242']);
+  });
+
+  it('rents only a verified on-demand offer of a wanted GPU, cheapest first, from a comma list', async () => {
+    const vast = fakeVast({
+      offers: [
+        { ...offer(0.5, 'RTX 4090', 1), verified: true },
+        { ...offer(0.9, 'RTX PRO 6000 WS', 2), verified: false },
+        offer(1.4, 'RTX PRO 6000 S', 3),
+        offer(1.3, 'RTX PRO 6000 WS', 4),
+      ],
+    });
+    const rental = await gpuUp({
+      root: await workspace(),
+      env: { ...env, VAST_GPU: 'RTX PRO 6000 S, RTX PRO 6000 WS' },
+      fetchImpl: vast.fetchImpl,
+      now: vast.now,
+      sleep: vast.sleep,
+      log: () => undefined,
+    });
+    expect(vast.created[0]!.offerId).toBe('4');
+    expect(rental.gpu).toBe('RTX PRO 6000 WS');
+    expect(rental.hourlyPrice).toBe(1.3);
+    expect(vast.created[0]!.body.disk).toBe(150);
+  });
+
+  it('passes vast.ai\'s message for too little credit through with the way out', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], createError: { status: 400, body: { msg: 'Insufficient credit balance' } } });
+    await expect(
+      gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined }),
+    ).rejects.toThrow('Insufficient credit balance. Top up your vast.ai credit.');
+  });
 });
