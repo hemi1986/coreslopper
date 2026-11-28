@@ -285,7 +285,15 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
           if (interrupted) throw new Interrupted();
           if ((await readGpuRental(options.root, instanceId))?.shut_down_at) throw new GoneElsewhere();
           const instance = await client.instance(instanceId);
-          if (!instance) throw new GoneElsewhere();
+          if (!instance) {
+            // Only a closed record means someone shut it down; a 404 alone is a failed boot, shut down and recorded.
+            const ended = await shutDown(
+              'boot timeout',
+              (cost) => `The GPU rental vanished on vast.ai while booting (404) and was shut down; cost so far ${usd(cost)}.`,
+            );
+            log(`GPU shut down: boot failed (rental ${instanceId}).`);
+            throw ended;
+          }
           if (instance.hourlyPrice !== undefined) hourlyPrice = instance.hourlyPrice;
           if (instance.status && DEAD_STATES.has(instance.status)) {
             const status = instance.status;
@@ -397,8 +405,8 @@ export interface GpuShutDown {
   instanceId: string;
   reason: GpuShutdownReason;
   shutDownAt: string;
-  /** Always true here: a rental whose destroy failed is not shut down, and the command fails. */
-  destroyed: true;
+  /** Whether vast.ai destroyed it; a rental whose destroy failed is not listed here, and the command fails. */
+  destroyed: boolean;
   /** False when the destroy went through but the record could not be written; `error` says why. */
   recorded: boolean;
   error?: string;

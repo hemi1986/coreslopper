@@ -199,6 +199,23 @@ describe('gpu down – review round 1', () => {
     expect(records[0]!.shutdown_reason).toBe('user');
   });
 
+  it.each([[[] as number[]], [[404]]])(
+    'a 404 for the booting instance with an open record is a failed boot, shut down and recorded once (destroy answers %j)',
+    async (statuses) => {
+      const vast = fakeVast({ offers: [offer(1.2)], instanceVanishes: true, destroyStatuses: statuses });
+      const root = await workspace();
+
+      const booting = rent(vast, root);
+
+      await expect(booting).rejects.toThrow(/^The GPU rental vanished on vast\.ai while booting \(404\) and was shut down; cost so far \$0\.00\.$/);
+      await expect(booting).rejects.not.toBeInstanceOf(GpuShutDownElsewhere);
+      expect(vast.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1);
+      const records = await readGpuRentals(root);
+      expect(records).toHaveLength(1);
+      expect(records[0]!.shutdown_reason).toBe('boot timeout');
+    },
+  );
+
   it.each([[[404]], [[502, 404]]])('a destroy answered %j counts as destroyed and closes the record', async (statuses) => {
     const vast = fakeVast({ offers: [offer(1.2)], destroyStatuses: statuses });
     const root = await workspace();

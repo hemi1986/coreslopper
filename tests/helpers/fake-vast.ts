@@ -47,6 +47,8 @@ export interface FakeOptions {
   destroyStatuses?: number[];
   /** A destroyed instance stays in the instance list (vast.ai lists it late as gone). */
   keepListedAfterDestroy?: boolean;
+  /** vast.ai answers 404 for the new instance, although nobody destroyed it. */
+  instanceVanishes?: boolean;
   /** The rental's own hourly price (`dph_total` of the instance), when it differs from the offer's. */
   rentalPrice?: number;
   /** The tunnel URL the portal names for ComfyUI. */
@@ -127,7 +129,7 @@ export function fakeVast(options: FakeOptions = {}) {
       }
       const instance = /^\/instances\/(\w+)\/$/.exec(path);
       if (method === 'GET' && instance) {
-        if (destroyed.includes(instance[1]!)) return json({ error: 'no_such_instance' }, 404);
+        if (destroyed.includes(instance[1]!) || options.instanceVanishes) return json({ error: 'no_such_instance' }, 404);
         const running = rentedAt !== undefined && clock - rentedAt > 120_000;
         return json({
           instances: {
