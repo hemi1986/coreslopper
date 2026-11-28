@@ -61,6 +61,7 @@ import {
 } from './clip-options.js';
 import { muxOriginalAudio, probeDuration } from './media.js';
 import { committedEpisodeBudgets } from './series.js';
+import { vastServerEnv } from './gpu-server.js';
 
 export const BatchItemSchema = z
   .object({
@@ -184,7 +185,13 @@ function checkVocalSource(audio: string, projectRoot: string): void {
 }
 
 /** Lip-sync providers that are told the length of the driving audio as durationSeconds. */
-const LENGTH_FROM_AUDIO = new Set<ProviderKind>(['comfyui', 'higgsfield', 'topview']);
+const LENGTH_FROM_AUDIO = new Set<ProviderKind>(['comfyui', 'vast', 'higgsfield', 'topview']);
+
+/** Providers that cost nothing per generation: the local ComfyUI, the rented GPU (its rental carries the cost), the mock. */
+const FREE_PER_GENERATION = new Set<ProviderKind>(['comfyui', 'vast', 'mock']);
+
+/** Why a vast item cannot take a structured prompt (feature vast-gpu, ADR 0059). */
+export const VAST_PLAIN_PROMPT = 'vast takes a plain-text prompt';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
 
@@ -326,7 +333,7 @@ export function quoteRole(roleName: string, options: RoleQuoteOptions): RoleQuot
     options.provider ?? (options.config ? providerForRole(options.config, roleName) : (role.provider as ProviderKind));
   const override = options.override ?? (options.config ? roleOverride(options.config, roleName) : {});
   const resolved = resolveModelRole(role, provider, override, roleName);
-  const local = provider === 'comfyui' || provider === 'mock';
+  const local = FREE_PER_GENERATION.has(provider);
   const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : resolved.pricing;
   if (!pricing) {
     throw new ConfigError(
@@ -359,8 +366,20 @@ function resolveItem(
     item.operation === 'lipSync'
       ? (lipsyncOverride ?? providerForRole(config, item.role))
       : (providerOverride ?? providerForRole(config, item.role));
-  // Reference-to-video exists only as the local Pika H3 Flex workflow; the mock keeps CI offline.
-  const provider: ProviderKind = item.operation === 'referenceToVideo' && chosen !== 'mock' ? 'comfyui' : chosen;
+  // Reference-to-video runs on the local Pika H3 Flex workflow or on the rented GPU's plain MiniMax H3; the mock
+  // keeps CI offline.
+  const provider: ProviderKind =
+    item.operation === 'referenceToVideo' && chosen !== 'mock' && chosen !== 'vast' ? 'comfyui' : chosen;
+  const vast = provider === 'vast';
+  if (vast && (item.flex || item.fl2va)) {
+    throw new ValidationError(
+      `${VAST_PLAIN_PROMPT}: ${item.id ?? item.role} gives "${item.flex ? 'flex' : 'fl2va'}", which is for the Pika workflows. ` +
+        'Write the prompt as plain text in the template form (ai-clips skill, vast.md).',
+    );
+  }
+  if (vast && !VIDEO_OPERATIONS.has(item.operation)) {
+    throw new ConfigError(`The vast GPU runs clips and lip-sync only; ${item.operation} of role "${item.role}" resolved to vast.`);
+  }
   if (item.operation === 'generateAudio' && provider !== 'comfyui' && provider !== 'mock') {
     throw new ConfigError(`Only the ComfyUI backend generates audio, but role "${item.role}" resolved to ${provider}.`);
   }
@@ -371,7 +390,7 @@ function resolveItem(
         'Drop negativePrompt and say what should happen instead, e.g. "her mouth stays closed", "static camera".',
     );
   }
-  if (item.audioStartSeconds !== undefined && provider !== 'comfyui' && provider !== 'mock') {
+  if (item.audioStartSeconds !== undefined && provider !== 'comfyui' && provider !== 'vast' && provider !== 'mock') {
     throw new ValidationError(
       `audioStartSeconds needs the local lip-sync workflow; ${provider} takes a cut segment. ` +
         'Cut the line with `audio-segment` and drop audioStartSeconds.',
@@ -425,8 +444,11 @@ function resolveItem(
         'Set params.workflow: "pika-h3-flf2va", or give a plain prompt.',
     );
   }
-  // Pika lip-sync takes its length from the vocal segment when the item gives none.
+  // Pika lip-sync takes its length from the vocal segment when the item gives none; so does lip-sync on vast.
   if (pika && item.durationSeconds === undefined && !(pikaLipSync && item.audio)) {
+    throw new ValidationError(`${resolved.model} needs durationSeconds; it would fall back to the template's length.`);
+  }
+  if (vast && item.durationSeconds === undefined && !(item.operation === 'lipSync' && item.audio)) {
     throw new ValidationError(`${resolved.model} needs durationSeconds; it would fall back to the template's length.`);
   }
 
@@ -487,10 +509,11 @@ function resolveItem(
     }
   }
 
-  if (item.operation === 'referenceToVideo' || pikaLipSync) {
-    checkFlexPrompt(item.prompt, references.length);
+  // MiniMax H3 reference-to-video renders 16:9 or 9:16, on the local Pika graph and on vast alike.
+  if (item.operation === 'referenceToVideo' || pikaLipSync || (vast && item.operation === 'lipSync')) {
+    if (!vast) checkFlexPrompt(item.prompt, references.length);
     if (config.kind) {
-      const what = pikaLipSync ? 'Pika lip-sync' : 'referenceToVideo';
+      const what = vast ? `${item.operation} on vast` : pikaLipSync ? 'Pika lip-sync' : 'referenceToVideo';
       const master = config.formats.master;
       const want = ref2vaAspect(master.width, master.height);
       if (!want) {
@@ -640,7 +663,7 @@ function resolveItem(
     ...(localVideo ? { clip } : {}),
     ...(restore ? { restore } : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
-    // A local lip-sync workflow sets its clip length from the driving audio, and
+    // A local or vast lip-sync workflow sets its clip length from the driving audio, and
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
     durationSeconds:
       item.durationSeconds ??
@@ -721,6 +744,11 @@ export function resolveOut(root: string, out: string, canon?: string): string {
   return target;
 }
 
+/** The adapter of a provider; the vast one on the rental the workspace's `.env` names now. */
+function defaultProviderFactory(kind: ProviderKind): Provider {
+  return kind === 'vast' ? createProvider('vast', { env: vastServerEnv(repoRoot()) }) : createProvider(kind);
+}
+
 /**
  * Run batch items through estimate, budget, cache, and manifest. Every
  * command that generates media goes through here. Returns one entry per item,
@@ -773,7 +801,7 @@ export async function runBatch(
     runners.set(
       provider,
       new GenerationRunner({
-        provider: (options.providerFactory ?? createProvider)(provider),
+        provider: (options.providerFactory ?? defaultProviderFactory)(provider),
         cacheDir,
         manifestPath: project.paths.manifest,
         ...(options.cacheKey ? { cacheKey: options.cacheKey } : {}),

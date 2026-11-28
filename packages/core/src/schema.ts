@@ -7,14 +7,17 @@ export const FormatSchema = z.object({
   fps: z.number().int().positive().default(30),
 });
 
-/** Every generation provider. `comfyui` is a local backend that runs tagged workflow exports. */
-export const ProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'mock']);
+/**
+ * Every generation provider. `comfyui` is a local backend that runs tagged workflow exports; `vast` runs the
+ * MiniMax H3 exports of `comfyui/vast/` on the rented vast GPU's ComfyUI (ADR 0059).
+ */
+export const ProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
 /** Providers that can generate and edit stills. */
 export const ImageProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'mock']);
 /** Providers that can generate video clips. */
-export const VideoProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'mock']);
+export const VideoProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
 /** Providers that can lip-sync a face to a vocal segment. */
-export const LipSyncProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'mock']);
+export const LipSyncProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
 /** Providers that can generate music, stingers, and sound effects (`audio.*` roles). */
 export const AudioProviderKindSchema = z.enum(['comfyui', 'mock']);
 
@@ -50,7 +53,8 @@ export const ProvidersSchema = z
     /**
      * Lip-sync can use a different provider from the rest of the video.
      * Defaults to `video`, or to `fal` when `video` is `topview` (Topview lip-sync
-     * needs its separate OpenAPI credentials, so it is opt-in). `new`, `new-series`,
+     * needs its separate OpenAPI credentials, so it is opt-in), or to `comfyui` when
+     * `video` is `vast` (lip-sync on the rental is opt-in, ADR 0059). `new`, `new-series`,
      * and the board wizard write it explicitly.
      */
     lipsync: LipSyncProviderKindSchema.optional(),

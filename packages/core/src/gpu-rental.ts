@@ -151,6 +151,31 @@ export function gpuCreditMessage(vastMessage: string): string {
 
 export const GPU_NONE_ACTIVE = 'no vast GPU is active';
 
+/** Why a vast generation cannot run: no rental is ready (G11 texts). */
+export const GPU_NOT_READY = 'No vast GPU is ready. Rent one with gpu up or Rent GPU in the board.';
+
+/**
+ * The `.env` keys of the ready rental's ComfyUI: its HTTPS tunnel URL and its access token. `gpu up` writes them once
+ * the rental is ready, `gpu down` and the watchdog's shutdown remove them; they are never put in `gpu/rentals.json`.
+ */
+export const VAST_SERVER_KEYS = { url: 'VAST_COMFYUI_URL', token: 'VAST_COMFYUI_TOKEN' } as const;
+
+/** A batch that needs the vast GPU found no ready rental; nothing was queued. */
+export class GpuNotReadyError extends ConfigError {
+  constructor() {
+    super(GPU_NOT_READY);
+    this.name = 'GpuNotReadyError';
+  }
+}
+
+/** The ready rental's ComfyUI from the environment; a `GpuNotReadyError` without its URL or token. */
+export function readVastServer(env: Record<string, string | undefined>): { serverUrl: string; token: string } {
+  const serverUrl = env[VAST_SERVER_KEYS.url]?.trim();
+  const token = env[VAST_SERVER_KEYS.token]?.trim();
+  if (!serverUrl || !token) throw new GpuNotReadyError();
+  return { serverUrl: serverUrl.replace(/\/+$/, ''), token };
+}
+
 /**
  * A rental record completed by its shutdown: the running time from rented to shut down and its cost. A record
  * without its price or its start keeps the shutdown, but no cost.

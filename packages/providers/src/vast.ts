@@ -1,5 +1,7 @@
 import { Agent, request as httpsRequest } from 'node:https';
-import type { GpuOffer } from '@coreslopper/core';
+import { join } from 'node:path';
+import { ConfigError, readVastServer, repoRoot, type GpuOffer } from '@coreslopper/core';
+import { ComfyUIProvider, type ComfyUIProviderOptions } from './comfyui.js';
 import { delay, type FetchLike } from './http.js';
 
 /**
@@ -352,5 +354,46 @@ export class VastClient {
 
   async comfyReady(serverUrl: string, token: string): Promise<boolean> {
     return (await this.comfyReadiness(serverUrl, token)) === 'ready';
+  }
+}
+
+/** The shipped MiniMax H3 workflows of the vast provider (ST-076). */
+export function vastWorkflowsDir(): string {
+  return join(repoRoot(), 'comfyui', 'vast');
+}
+
+export interface VastProviderOptions extends Omit<ComfyUIProviderOptions, 'baseUrl' | 'name' | 'unreachableHint'> {
+  /** The ready rental's environment (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`); default `process.env`. */
+  env?: Record<string, string | undefined>;
+}
+
+/**
+ * The `vast` provider (ADR 0059, ST-074): the ComfyUI adapter on the ready rental's ComfyUI, with the MiniMax H3
+ * workflows of `comfyui/vast/`. Every request goes to the rental's HTTPS quick tunnel and carries its access token;
+ * `COMFYUI_URL` is never used. Without a ready rental it is not built (`GpuNotReadyError`), so nothing is queued.
+ */
+export class VastProvider extends ComfyUIProvider {
+  constructor(options: VastProviderOptions = {}) {
+    const { serverUrl, token } = readVastServer(options.env ?? process.env);
+    if (!isQuickTunnelUrl(serverUrl)) {
+      throw new ConfigError('VAST_COMFYUI_URL in .env is not the HTTPS tunnel of a vast rental. Shut it down with gpu down and rent again with gpu up.');
+    }
+    const origin = new URL(serverUrl).origin;
+    const inner = options.fetchImpl ?? fetch;
+    // The token goes only to the rental's tunnel, never anywhere else.
+    const fetchImpl: FetchLike = (input, init = {}) => {
+      if (new URL(input).origin !== origin) return Promise.reject(new Error(`The vast provider only calls its rental (${origin}), not ${input}.`));
+      const headers = new Headers(init.headers);
+      headers.set('authorization', `Bearer ${token}`);
+      return inner(input, { ...init, headers });
+    };
+    super({
+      ...options,
+      baseUrl: serverUrl,
+      workflowsDir: options.workflowsDir ?? vastWorkflowsDir(),
+      fetchImpl,
+      name: 'vast',
+      unreachableHint: 'The vast GPU rental may be gone: check it with gpu status, or rent one with gpu up.',
+    });
   }
 }

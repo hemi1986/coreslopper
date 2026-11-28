@@ -160,6 +160,10 @@ export interface ComfyUIProviderOptions {
   fetchImpl?: FetchLike;
   /** Allowed model files of fixed workflows; default `comfyui_locks` from config/models.yaml. */
   locks?: ComfyUILocks;
+  /** The provider name in the cache key and the manifest; default `comfyui`. */
+  name?: string;
+  /** What an unreachable server tells the user to do; default: start ComfyUI or set COMFYUI_URL. */
+  unreachableHint?: string;
 }
 
 export function defaultWorkflowsDir(): string {
@@ -792,7 +796,8 @@ function collectOutputFiles(outputs: Record<string, unknown>, nodeIds?: string[]
 }
 
 export class ComfyUIProvider implements Provider {
-  readonly name = 'comfyui';
+  readonly name: string;
+  private readonly unreachableHint: string;
   private readonly baseUrl: string;
   private readonly workflowsDir: string;
   private readonly requestTimeoutMs: number;
@@ -812,6 +817,8 @@ export class ComfyUIProvider implements Provider {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.clientId = `coreslopper-${process.pid}`;
     if (options.locks) this.locks = Promise.resolve(options.locks);
+    this.name = options.name ?? 'comfyui';
+    this.unreachableHint = options.unreachableHint ?? 'Start ComfyUI or set COMFYUI_URL in .env.';
   }
 
   private comfyuiLocks(): Promise<ComfyUILocks> {
@@ -1275,7 +1282,7 @@ export class ComfyUIProvider implements Provider {
     const message = error instanceof Error ? error.message : String(error);
     if (/fetch failed|ECONNREFUSED|ENOTFOUND|timed? ?out|aborted/i.test(message)) {
       return new ConfigError(
-        `ComfyUI is not reachable at ${this.baseUrl} (${message}). Start ComfyUI or set COMFYUI_URL in .env.`,
+        `ComfyUI is not reachable at ${this.baseUrl} (${message}). ${this.unreachableHint}`,
       );
     }
     return error instanceof Error ? error : new Error(message);
