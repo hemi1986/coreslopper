@@ -1,3 +1,4 @@
+import { Agent, request as httpsRequest } from 'node:https';
 import type { GpuOffer } from '@coreslopper/core';
 import { delay, type FetchLike } from './http.js';
 
@@ -24,14 +25,68 @@ export class VastApiError extends Error {
   }
 }
 
+/**
+ * vast.ai gave no clear answer to a create (network error, timeout, 5xx, or no instance id): a rental may exist
+ * anyway.
+ */
+export class VastUncertainError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'VastUncertainError';
+  }
+}
+
+/**
+ * The instance portal serves HTTPS with a self-signed certificate (`ENABLE_HTTPS=true`, F9). This agent accepts
+ * it, and it is used for the portal call alone – never globally, never for ComfyUI or the vast.ai API.
+ */
+const portalAgent = new Agent({ rejectUnauthorized: false });
+
+/** GET over HTTPS to an instance portal; refuses any other scheme, so the token never goes out in clear text. */
+export const portalHttpsFetch: FetchLike = (input, init = {}) =>
+  new Promise<Response>((resolvePromise, reject) => {
+    const url = new URL(input);
+    if (url.protocol !== 'https:') {
+      reject(new Error(`The instance portal is called over HTTPS only (got ${url.protocol}).`));
+      return;
+    }
+    const headers: Record<string, string> = {};
+    new Headers(init.headers).forEach((value, key) => {
+      headers[key] = value;
+    });
+    const call = httpsRequest(url, { method: init.method ?? 'GET', headers, agent: portalAgent, timeout: 30_000 }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => chunks.push(chunk));
+      response.on('end', () => resolvePromise(new Response(Buffer.concat(chunks), { status: response.statusCode ?? 500 })));
+      response.on('error', reject);
+    });
+    call.on('timeout', () => call.destroy(new Error('instance portal timeout')));
+    call.on('error', reject);
+    init.signal?.addEventListener('abort', () => call.destroy(new Error('aborted')));
+    call.end();
+  });
+
+/** A tunnel URL is trusted only when it is HTTPS on a Cloudflare quick tunnel (F9, F12). */
+export function isQuickTunnelUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname.endsWith('.trycloudflare.com') && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 export interface VastClientOptions {
   apiKey: string;
   baseUrl?: string;
   fetchImpl?: FetchLike;
   sleep?: (ms: number) => Promise<void>;
   timeoutMs?: number;
-  /** Tries per request when vast.ai answers 429; the wait doubles from `backoffMs`, capped at 60 s. */
-  rateLimitAttempts?: number;
+  /** The instance portal's HTTPS client; defaults to `portalHttpsFetch`. */
+  portalFetchImpl?: FetchLike;
+  /** Tries per API request that may be repeated (a 429 always; a network error or 5xx only when idempotent); the wait doubles from `backoffMs`, capped at 60 s. */
+  maxAttempts?: number;
   backoffMs?: number;
 }
 
@@ -85,7 +140,8 @@ export class VastClient {
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly timeoutMs: number;
-  private readonly rateLimitAttempts: number;
+  private readonly portalFetchImpl: FetchLike;
+  private readonly maxAttempts: number;
   private readonly backoffMs: number;
 
   constructor(private readonly options: VastClientOptions) {
@@ -93,18 +149,20 @@ export class VastClient {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.sleep = options.sleep ?? delay;
     this.timeoutMs = options.timeoutMs ?? 30_000;
-    this.rateLimitAttempts = options.rateLimitAttempts ?? 8;
+    this.portalFetchImpl = options.portalFetchImpl ?? portalHttpsFetch;
+    this.maxAttempts = options.maxAttempts ?? 8;
     this.backoffMs = options.backoffMs ?? 1_000;
   }
 
   /**
    * One API call. A 429 is always waited out and tried again (vast.ai sends no Retry-After, F7). A network error
-   * or a 5xx is tried again only for a read or a destroy; a create is never sent twice on an uncertain answer.
+   * or a 5xx is tried again only for an idempotent call (a read or a destroy); a create is never sent twice, and
+   * its uncertain answer is a `VastUncertainError`.
    */
-  private async call(method: string, path: string, body?: unknown, { safe = true } = {}): Promise<unknown> {
+  private async call(method: string, path: string, body?: unknown, { idempotent = true } = {}): Promise<unknown> {
     const url = `${this.baseUrl}${path}`;
     let lastError: unknown;
-    for (let attempt = 0; attempt < this.rateLimitAttempts; attempt += 1) {
+    for (let attempt = 0; attempt < this.maxAttempts; attempt += 1) {
       if (attempt > 0) await this.sleep(Math.min(60_000, this.backoffMs * 2 ** (attempt - 1)));
       let response: Response;
       try {
@@ -119,11 +177,18 @@ export class VastClient {
           signal: AbortSignal.timeout(this.timeoutMs),
         });
       } catch (error) {
-        if (!safe) throw error;
+        if (!idempotent) throw new VastUncertainError(`vast.ai ${method} ${path.split('?')[0]}: ${error instanceof Error ? error.message : String(error)}`);
         lastError = error;
         continue;
       }
-      const parsed = await readBody(response);
+      let parsed: unknown;
+      try {
+        parsed = await readBody(response);
+      } catch (error) {
+        if (!idempotent) throw new VastUncertainError(`vast.ai ${method} ${path.split('?')[0]}: ${error instanceof Error ? error.message : String(error)}`);
+        lastError = error;
+        continue;
+      }
       if (response.ok) return parsed;
       const vastMessage = vastMessageOf(parsed);
       const error = new VastApiError(
@@ -131,7 +196,8 @@ export class VastClient {
         response.status,
         vastMessage,
       );
-      if (response.status === 429 || (safe && response.status >= 500)) {
+      if (!idempotent && response.status >= 500 && response.status !== 429) throw new VastUncertainError(error.message);
+      if (response.status === 429 || (idempotent && response.status >= 500)) {
         lastError = error;
         continue;
       }
@@ -160,8 +226,8 @@ export class VastClient {
       gpu: String(raw.gpu_name ?? ''),
       hourlyPrice: Number(raw.dph_total),
       verified: raw.verified === true,
-      // An offer from an on-demand search is on-demand unless vast.ai says otherwise.
-      onDemand: raw.type === undefined || raw.type === 'ondemand' || raw.type === 'on-demand',
+      // Only an offer that says so is on-demand; one without a type is skipped.
+      onDemand: raw.type === 'ondemand' || raw.type === 'on-demand',
     }));
   }
 
@@ -182,11 +248,17 @@ export class VastClient {
     const body = await this.call(
       'PUT',
       `/asks/${encodeURIComponent(offerId)}/`,
-      { template_hash_id: request.template, label: request.label, disk: request.diskGb, env: { WEB_PASSWORD: request.token } },
-      { safe: false },
+      {
+        template_hash_id: request.template,
+        label: request.label,
+        disk: request.diskGb,
+        // The portal serves HTTPS, so the token is never sent to it in clear text.
+        env: { WEB_PASSWORD: request.token, ENABLE_HTTPS: 'true' },
+      },
+      { idempotent: false },
     );
     const id = (body as { new_contract?: unknown }).new_contract;
-    if (id === undefined || id === null) throw new VastApiError('vast.ai created no instance (no new_contract).', 200);
+    if (id === undefined || id === null || id === '') throw new VastUncertainError('vast.ai answered the rent without an instance id (no new_contract).');
     return String(id);
   }
 
@@ -202,14 +274,15 @@ export class VastClient {
   }
 
   /**
-   * The HTTPS tunnel URL of the rental's ComfyUI, asked from the instance portal with the access token (F12);
-   * undefined while the container, the portal or the tunnel is not up yet.
+   * The HTTPS tunnel URL of the rental's ComfyUI, asked from the instance portal over HTTPS with the access token
+   * (F12); undefined while the container, the portal or the tunnel is not up yet, or when the answer names no
+   * Cloudflare quick tunnel.
    */
   async comfyServerUrl(instance: VastInstance, token: string): Promise<string | undefined> {
     const portalPort = instance.ports[`${PORTAL_PORT}/tcp`];
     if (!instance.publicIp || !portalPort) return undefined;
     try {
-      const response = await this.fetchImpl(`http://${instance.publicIp}:${portalPort}/get-all-quick-tunnels`, {
+      const response = await this.portalFetchImpl(`https://${instance.publicIp}:${portalPort}/get-all-quick-tunnels`, {
         headers: { authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
@@ -220,8 +293,7 @@ export class VastClient {
         (tunnel: { targetUrl?: unknown; tunnelUrl?: unknown }) =>
           typeof tunnel.targetUrl === 'string' &&
           new URL(tunnel.targetUrl).port === COMFY_PORT &&
-          typeof tunnel.tunnelUrl === 'string' &&
-          tunnel.tunnelUrl.startsWith('https://'),
+          isQuickTunnelUrl(tunnel.tunnelUrl),
       ) as { tunnelUrl: string } | undefined;
       return comfy?.tunnelUrl.replace(/\/$/, '');
     } catch {
@@ -231,6 +303,7 @@ export class VastClient {
 
   /** Ready: ComfyUI answers with the access token and refuses a request without it (F11, F13). */
   async comfyReady(serverUrl: string, token: string): Promise<boolean> {
+    if (!isQuickTunnelUrl(serverUrl)) return false;
     const probe = async (headers: Record<string, string>): Promise<number | undefined> => {
       try {
         const response = await this.fetchImpl(`${serverUrl}/system_stats`, { headers, signal: AbortSignal.timeout(this.timeoutMs) });

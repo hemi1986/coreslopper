@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gpuUp } from '../packages/cli/src/gpu.ts';
+import { GPU_RENT_IN_PROGRESS, gpuUp, gpuUpLockPath, type GpuUpOptions } from '../packages/cli/src/gpu.ts';
+import { isQuickTunnelUrl, portalHttpsFetch } from '../packages/providers/src/vast.ts';
 
 const temporary: string[] = [];
 
@@ -20,7 +23,7 @@ afterEach(async () => {
 });
 
 const API = 'https://console.vast.ai/api/v0';
-const PORTAL = 'http://203.0.113.7:40111';
+const PORTAL = 'https://203.0.113.7:40111';
 const TUNNEL = 'https://quiet-words.trycloudflare.com';
 
 function json(body: unknown, status = 200): Response {
@@ -37,6 +40,16 @@ interface FakeOptions {
   /** Answers 429 to the first n requests of the offer search. */
   tooFrequent?: number;
   createError?: { status: number; body: unknown };
+  /** The create reaches vast.ai and creates the rental, but the answer is lost or unclear. */
+  createUncertain?: 'network' | '502' | 'no-contract';
+  /** Every destroy fails with this status. */
+  destroyFails?: number;
+  /** The tunnel URL the portal names for ComfyUI. */
+  tunnelUrl?: string;
+  /** vast.ai's actual_status once the container would run. */
+  runningStatus?: string;
+  /** Called on every sleep, with the fake clock's elapsed time since the rent. */
+  onSleep?: (sinceRentMs: number) => void;
 }
 
 interface Request {
@@ -46,16 +59,18 @@ interface Request {
   authorization?: string;
 }
 
-/** A fake vast.ai REST API, instance portal and ComfyUI behind the portal's token check. */
+/** A fake vast.ai REST API, instance portal (HTTPS) and ComfyUI behind the portal's token check. */
 function fakeVast(options: FakeOptions = {}) {
   let clock = Date.parse('2026-11-28T10:00:00Z');
   const requests: Request[] = [];
   const created: { offerId: string; body: Record<string, unknown> }[] = [];
   const destroyed: string[] = [];
+  const sleeps: number[] = [];
   let rentedAt: number | undefined;
   let token: string | undefined;
   let tooFrequent = options.tooFrequent ?? 0;
   const instances = [...(options.instances ?? [])];
+  const tunnel = options.tunnelUrl ?? TUNNEL;
 
   const fetchImpl = async (input: string, init: RequestInit = {}): Promise<Response> => {
     const method = (init.method ?? 'GET').toUpperCase();
@@ -83,6 +98,9 @@ function fakeVast(options: FakeOptions = {}) {
         rentedAt = clock;
         token = (body.env as Record<string, string>).WEB_PASSWORD;
         instances.push({ id: 4242, label: body.label, actual_status: 'loading' });
+        if (options.createUncertain === 'network') throw new TypeError('fetch failed');
+        if (options.createUncertain === '502') return json({ error: 'bad gateway' }, 502);
+        if (options.createUncertain === 'no-contract') return json({ success: true });
         return json({ success: true, new_contract: 4242 });
       }
       const instance = /^\/instances\/(\w+)\/$/.exec(path);
@@ -92,7 +110,7 @@ function fakeVast(options: FakeOptions = {}) {
           instances: {
             id: 4242,
             label: created[0]?.body.label,
-            actual_status: running ? 'running' : 'loading',
+            actual_status: running ? (options.runningStatus ?? 'running') : 'loading',
             public_ipaddr: running ? '203.0.113.7' : undefined,
             ports: running
               ? { '1111/tcp': [{ HostIp: '0.0.0.0', HostPort: '40111' }], '8188/tcp': [{ HostIp: '0.0.0.0', HostPort: '40188' }] }
@@ -101,6 +119,7 @@ function fakeVast(options: FakeOptions = {}) {
         });
       }
       if (method === 'DELETE' && instance) {
+        if (options.destroyFails) return json({ msg: 'destroy refused' }, options.destroyFails);
         destroyed.push(instance[1]!);
         return json({ success: true });
       }
@@ -112,13 +131,13 @@ function fakeVast(options: FakeOptions = {}) {
       if (url.pathname === '/get-all-quick-tunnels') {
         return json([
           { targetUrl: 'http://localhost:1111', tunnelUrl: 'https://portal-words.trycloudflare.com' },
-          { targetUrl: 'http://localhost:8188', tunnelUrl: TUNNEL },
+          { targetUrl: 'http://localhost:8188', tunnelUrl: tunnel },
         ]);
       }
       return new Response('not found', { status: 404 });
     }
 
-    if (input.startsWith(TUNNEL)) {
+    if (input.startsWith(tunnel)) {
       if (authorization !== `Bearer ${token}` && !options.unprotected) return new Response('unauthorized', { status: 401 });
       const ready = rentedAt !== undefined && clock - rentedAt >= (options.readyAfterMs ?? 600_000);
       if (url.pathname === '/system_stats') return ready ? json({ system: {} }) : new Response('bad gateway', { status: 502 });
@@ -132,11 +151,31 @@ function fakeVast(options: FakeOptions = {}) {
     requests,
     created,
     destroyed,
+    sleeps,
     now: () => new Date(clock),
     sleep: async (ms: number) => {
+      sleeps.push(ms);
       clock += ms;
+      options.onSleep?.(rentedAt === undefined ? 0 : clock - rentedAt);
     },
   };
+}
+
+type Fake = ReturnType<typeof fakeVast>;
+
+/** gpu up against the fake, with the portal's HTTPS client faked as well. */
+async function up(vast: Fake, overrides: Partial<GpuUpOptions> = {}) {
+  return gpuUp({
+    root: overrides.root ?? (await workspace()),
+    env,
+    fetchImpl: vast.fetchImpl,
+    portalFetchImpl: vast.fetchImpl,
+    now: vast.now,
+    sleep: vast.sleep,
+    log: () => undefined,
+    signals: new EventEmitter() as never,
+    ...overrides,
+  });
 }
 
 function offer(price: number, gpu = 'RTX PRO 6000 S', id = 1001): Record<string, unknown> {
@@ -145,12 +184,15 @@ function offer(price: number, gpu = 'RTX PRO 6000 S', id = 1001): Record<string,
 
 const env = { VAST_API_KEY: 'key-123' };
 
+function tokenOf(vast: Fake): string {
+  return (vast.created[0]!.body.env as Record<string, string>).WEB_PASSWORD!;
+}
+
 describe('gpu up', () => {
   it('ST-071: A GPU under the price cap is rented and becomes ready', async () => {
-    const root = await workspace();
     const vast = fakeVast({ offers: [offer(1.2)] });
 
-    const rental = await gpuUp({ root, env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined });
+    const rental = await up(vast);
 
     expect(vast.created).toHaveLength(1);
     expect(vast.created[0]!.offerId).toBe('1001');
@@ -161,7 +203,7 @@ describe('gpu up', () => {
     expect(rental.gpu).toBe('RTX PRO 6000 S');
     expect(rental.serverUrl).toBe(TUNNEL);
 
-    const token = (vast.created[0]!.body.env as Record<string, string>).WEB_PASSWORD;
+    const token = tokenOf(vast);
     expect(token).toMatch(/^[A-Za-z0-9_-]{32,}$/);
     const probes = vast.requests.filter((request) => request.url === `${TUNNEL}/system_stats`);
     expect(probes.some((request) => request.authorization === `Bearer ${token}`)).toBe(true);
@@ -169,23 +211,16 @@ describe('gpu up', () => {
     expect(vast.destroyed).toEqual([]);
 
     const second = fakeVast({ offers: [offer(1.2)] });
-    await gpuUp({ root: await workspace(), env, fetchImpl: second.fetchImpl, now: second.now, sleep: second.sleep, log: () => undefined });
-    expect((second.created[0]!.body.env as Record<string, string>).WEB_PASSWORD).not.toBe(token);
+    await up(second);
+    expect(tokenOf(second)).not.toBe(token);
   });
 
   it('ST-071: No offer under the price cap rents nothing', async () => {
     const vast = fakeVast({ offers: [offer(1.89), offer(2.4, 'RTX PRO 6000 S', 1002)] });
 
-    await expect(
-      gpuUp({
-        root: await workspace(),
-        env: { ...env, VAST_MAX_PRICE_PER_HOUR: '1.50' },
-        fetchImpl: vast.fetchImpl,
-        now: vast.now,
-        sleep: vast.sleep,
-        log: () => undefined,
-      }),
-    ).rejects.toThrow('No RTX PRO 6000 S under $1.50/h. Cheapest now: $1.89/h.');
+    await expect(up(vast, { env: { ...env, VAST_MAX_PRICE_PER_HOUR: '1.50' } })).rejects.toThrow(
+      'No RTX PRO 6000 S under $1.50/h. Cheapest now: $1.89/h.',
+    );
     expect(vast.created).toEqual([]);
   });
 
@@ -195,9 +230,7 @@ describe('gpu up', () => {
       instances: [{ id: 77, label: 'coreslopper:demo-workspace', actual_status: 'running' }],
     });
 
-    await expect(
-      gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined }),
-    ).rejects.toThrow('a vast GPU is already active');
+    await expect(up(vast)).rejects.toThrow('a vast GPU is already active');
     expect(vast.created).toEqual([]);
   });
 
@@ -205,9 +238,9 @@ describe('gpu up', () => {
     const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY });
     const lines: string[] = [];
 
-    await expect(
-      gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: (line) => lines.push(line) }),
-    ).rejects.toThrow('The GPU did not become ready within 20 min and was shut down; cost so far $0.40.');
+    await expect(up(vast, { log: (line) => lines.push(line) })).rejects.toThrow(
+      'The GPU did not become ready within 20 min and was shut down; cost so far $0.40.',
+    );
     expect(vast.destroyed).toEqual(['4242']);
     expect(lines.at(-1)).toContain('boot timeout');
   });
@@ -216,32 +249,28 @@ describe('gpu up', () => {
 describe('gpu up – configuration and vast.ai answers', () => {
   it('refuses without VAST_API_KEY before vast.ai is asked', async () => {
     const vast = fakeVast({ offers: [offer(1.2)] });
-    await expect(gpuUp({ root: await workspace(), env: {}, fetchImpl: vast.fetchImpl, log: () => undefined })).rejects.toThrow(
-      'VAST_API_KEY is missing in .env.',
-    );
+    await expect(up(vast, { env: {} })).rejects.toThrow('VAST_API_KEY is missing in .env.');
     expect(vast.requests).toEqual([]);
   });
 
   it.each(['abc', '0', '-1'])('refuses VAST_DISK_GB=%s before vast.ai is asked', async (value) => {
     const vast = fakeVast({ offers: [offer(1.2)] });
-    await expect(
-      gpuUp({ root: await workspace(), env: { ...env, VAST_DISK_GB: value }, fetchImpl: vast.fetchImpl, log: () => undefined }),
-    ).rejects.toThrow(`VAST_DISK_GB must be a positive number in .env (got "${value}").`);
+    await expect(up(vast, { env: { ...env, VAST_DISK_GB: value } })).rejects.toThrow(
+      `VAST_DISK_GB must be a positive number in .env (got "${value}").`,
+    );
     expect(vast.requests).toEqual([]);
   });
 
   it('waits out a 429 instead of failing the rental', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], tooFrequent: 3 });
-    const rental = await gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined });
+    const rental = await up(vast);
     expect(rental.hourlyPrice).toBe(1.2);
     expect(vast.requests.filter((request) => request.url.endsWith('/bundles/'))).toHaveLength(4);
   });
 
   it('does not call a server ready that answers without the token, and shuts it down at the limit', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], unprotected: true });
-    await expect(
-      gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined }),
-    ).rejects.toThrow('The GPU did not become ready within 20 min');
+    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 20 min');
     expect(vast.destroyed).toEqual(['4242']);
   });
 
@@ -250,28 +279,142 @@ describe('gpu up – configuration and vast.ai answers', () => {
       offers: [
         { ...offer(0.5, 'RTX 4090', 1), verified: true },
         { ...offer(0.9, 'RTX PRO 6000 WS', 2), verified: false },
+        { ...offer(1.0, 'RTX PRO 6000 WS', 5), type: undefined },
         offer(1.4, 'RTX PRO 6000 S', 3),
         offer(1.3, 'RTX PRO 6000 WS', 4),
       ],
     });
-    const rental = await gpuUp({
-      root: await workspace(),
-      env: { ...env, VAST_GPU: 'RTX PRO 6000 S, RTX PRO 6000 WS' },
-      fetchImpl: vast.fetchImpl,
-      now: vast.now,
-      sleep: vast.sleep,
-      log: () => undefined,
-    });
+    const rental = await up(vast, { env: { ...env, VAST_GPU: 'RTX PRO 6000 S, RTX PRO 6000 WS' } });
     expect(vast.created[0]!.offerId).toBe('4');
     expect(rental.gpu).toBe('RTX PRO 6000 WS');
     expect(rental.hourlyPrice).toBe(1.3);
     expect(vast.created[0]!.body.disk).toBe(150);
   });
 
-  it('passes vast.ai\'s message for too little credit through with the way out', async () => {
+  it("passes vast.ai's message for too little credit through with the way out", async () => {
     const vast = fakeVast({ offers: [offer(1.2)], createError: { status: 400, body: { msg: 'Insufficient credit balance' } } });
-    await expect(
-      gpuUp({ root: await workspace(), env, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined }),
-    ).rejects.toThrow('Insufficient credit balance. Top up your vast.ai credit.');
+    await expect(up(vast)).rejects.toThrow('Insufficient credit balance. Top up your vast.ai credit.');
+  });
+});
+
+describe('gpu up – the access token', () => {
+  it('never sends a request with the token to a plain-HTTP URL, and launches the portal with HTTPS', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await up(vast);
+    const token = tokenOf(vast);
+    const carrying = vast.requests.filter((request) => request.authorization === `Bearer ${token}`);
+    expect(carrying.length).toBeGreaterThan(0);
+    expect(carrying.filter((request) => !request.url.startsWith('https://'))).toEqual([]);
+    expect((vast.created[0]!.body.env as Record<string, string>).ENABLE_HTTPS).toBe('true');
+  });
+
+  it('asks the portal only until the tunnel is known', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await up(vast);
+    expect(vast.requests.filter((request) => request.url.endsWith('/get-all-quick-tunnels'))).toHaveLength(1);
+  });
+
+  it('rejects a forged tunnel host and sends it no token', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], tunnelUrl: 'https://quiet-words.trycloudflare.com.evil.example' });
+    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 20 min');
+    expect(vast.requests.filter((request) => request.url.includes('evil.example'))).toEqual([]);
+    expect(vast.destroyed).toEqual(['4242']);
+  });
+
+  it.each([
+    ['https://quiet-words.trycloudflare.com', true],
+    ['http://quiet-words.trycloudflare.com', false],
+    ['https://trycloudflare.com.evil.example', false],
+    ['https://user:pw@quiet-words.trycloudflare.com', false],
+    ['not a url', false],
+  ])('accepts %s as a tunnel URL: %s', (url, accepted) => {
+    expect(isQuickTunnelUrl(url)).toBe(accepted);
+  });
+
+  it('the portal client refuses a plain-HTTP URL before anything is sent', async () => {
+    await expect(portalHttpsFetch('http://203.0.113.7:40111/get-all-quick-tunnels', { headers: { authorization: 'Bearer secret' } })).rejects.toThrow(
+      'The instance portal is called over HTTPS only',
+    );
+  });
+});
+
+describe('gpu up – uncertain rent and failed shutdown', () => {
+  it.each(['network', '502', 'no-contract'] as const)(
+    'after an uncertain create (%s) it destroys what the label finds, sending the create once',
+    async (kind) => {
+      const vast = fakeVast({ offers: [offer(1.2)], createUncertain: kind });
+      await expect(up(vast)).rejects.toThrow(/a rental may have been created and was shut down\.$/);
+      expect(vast.requests.filter((request) => request.method === 'PUT')).toHaveLength(1);
+      expect(vast.destroyed).toEqual(['4242']);
+    },
+  );
+
+  it('after an uncertain create whose destroy fails, it says the rental may still be billing', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], createUncertain: '502', destroyFails: 400 });
+    await expect(up(vast)).rejects.toThrow(
+      /a rental may have been created\. Shutting the rental down failed: .*destroy refused\. It may still be billing – check vast\.ai\.$/,
+    );
+  });
+
+  it('keeps the boot-timeout message and appends a failed shutdown', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY, destroyFails: 400 });
+    await expect(up(vast)).rejects.toThrow(
+      /^The GPU did not become ready within 20 min and was shut down; cost so far \$0\.40\. Shutting the rental down failed: .*destroy refused\. It may still be billing – check vast\.ai\.$/,
+    );
+  });
+});
+
+describe('gpu up – boot', () => {
+  it.each(['exited', 'unknown', 'offline'])('shuts a rental down at once when vast.ai reports %s', async (status) => {
+    const vast = fakeVast({ offers: [offer(1.2)], runningStatus: status });
+    await expect(up(vast)).rejects.toThrow(`The GPU rental failed while booting (vast.ai status "${status}") and was shut down`);
+    expect(vast.destroyed).toEqual(['4242']);
+    expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(5 * 60_000);
+  });
+
+  it('never waits past the 20-minute boot limit', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY });
+    await expect(up(vast, { pollMs: 7 * 60_000 })).rejects.toThrow('The GPU did not become ready within 20 min');
+    expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(20 * 60_000);
+  });
+
+  it('shuts the rental down on SIGINT while booting', async () => {
+    const signals = new EventEmitter();
+    const vast = fakeVast({
+      offers: [offer(1.2)],
+      readyAfterMs: Number.POSITIVE_INFINITY,
+      onSleep: (sinceRent) => {
+        if (sinceRent >= 60_000) signals.emit('SIGINT');
+      },
+    });
+    await expect(up(vast, { signals: signals as never })).rejects.toThrow('Interrupted while booting; the GPU rental was shut down');
+    expect(vast.destroyed).toEqual(['4242']);
+    expect(signals.listenerCount('SIGINT')).toBe(0);
+  });
+});
+
+describe('gpu up – one rent at a time', () => {
+  it('refuses a second gpu up of the same workspace while the first runs', async () => {
+    const root = await workspace();
+    const first = fakeVast({ offers: [offer(1.2)] });
+    const second = fakeVast({ offers: [offer(1.2)] });
+    const results = await Promise.allSettled([up(first, { root }), up(second, { root })]);
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const refused = results.find((result) => result.status === 'rejected') as PromiseRejectedResult;
+    expect(refused.reason.message).toBe(GPU_RENT_IN_PROGRESS);
+    expect(first.created.length + second.created.length).toBe(1);
+    expect(existsSync(gpuUpLockPath(root))).toBe(false);
+  });
+
+  it('refuses while a live process holds the lock, and takes over a stale one', async () => {
+    const root = await workspace();
+    await mkdir(join(root, '.cache'), { recursive: true });
+    await writeFile(gpuUpLockPath(root), String(process.ppid));
+    await expect(up(fakeVast({ offers: [offer(1.2)] }), { root })).rejects.toThrow(GPU_RENT_IN_PROGRESS);
+
+    await writeFile(gpuUpLockPath(root), '999999999');
+    const rental = await up(fakeVast({ offers: [offer(1.2)] }), { root });
+    expect(rental.hourlyPrice).toBe(1.2);
+    expect(existsSync(gpuUpLockPath(root))).toBe(false);
   });
 });
