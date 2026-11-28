@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "328 changed files in recent history",
+        "338 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,16 +170,16 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "70 changed files in recent history",
+        "66 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
     },
     {
       "path": "packages/providers",
-      "score": 0.01,
+      "score": 0.02,
       "reasons": [
-        "18 changed files in recent history",
+        "27 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -288,6 +288,47 @@
         "3 layers: cli, core, tests",
         "3 packages",
         "6 files"
+      ]
+    },
+    {
+      "name": "gpu",
+      "terms": [
+        "down",
+        "gpu",
+        "rental",
+        "server",
+        "statu",
+        "watch"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/board/gpu.js",
+        "packages/cli/src/gpu-rentals.ts",
+        "packages/cli/src/gpu-server.ts",
+        "packages/cli/src/gpu-status.ts",
+        "packages/cli/src/gpu-watch.ts",
+        "packages/cli/src/gpu.ts",
+        "packages/core/src/gpu-rental.ts",
+        "tests/gpu-down.test.ts",
+        "tests/gpu-status.test.ts",
+        "tests/gpu-up.test.ts",
+        "tests/gpu-watch.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "11 files"
       ]
     },
     {
@@ -496,38 +537,6 @@
       ]
     },
     {
-      "name": "gpu",
-      "terms": [
-        "down",
-        "gpu",
-        "rental"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/gpu-rentals.ts",
-        "packages/cli/src/gpu.ts",
-        "packages/core/src/gpu-rental.ts",
-        "tests/gpu-down.test.ts",
-        "tests/gpu-up.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/core"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "tests"
-      ],
-      "score": 17,
-      "reasons": [
-        "3 layers: cli, core, tests",
-        "3 packages",
-        "5 files"
-      ]
-    },
-    {
       "name": "review",
       "terms": [
         "characterization",
@@ -662,6 +671,7 @@
         "contact",
         "demo",
         "feedback",
+        "gpu",
         "http",
         "look",
         "nav",
@@ -680,6 +690,7 @@
       "tables": [],
       "files": [
         "packages/cli/src/board-contact-sheet.ts",
+        "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
@@ -689,6 +700,7 @@
         "tests/board-contact-sheet.test.ts",
         "tests/board-demos.test.ts",
         "tests/board-feedback.test.ts",
+        "tests/board-gpu.test.ts",
         "tests/board-library-selection.test.ts",
         "tests/board-look.test.ts",
         "tests/board-nav.test.ts",
@@ -717,7 +729,7 @@
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "25 files"
+        "27 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -919,16 +931,18 @@
       ]
     },
     {
-      "name": "contact",
+      "name": "queue",
       "terms": [
-        "contact",
-        "sheet"
+        "characterization",
+        "queue",
+        "vast"
       ],
       "tables": [],
       "files": [
-        "packages/cli/src/board/contact-sheet.js",
-        "packages/cli/src/contact-sheet.ts",
-        "tests/contact-sheet.test.ts"
+        "packages/cli/src/queue.ts",
+        "tests/queue-characterization.test.ts",
+        "tests/queue-vast.test.ts",
+        "tests/queue.test.ts"
       ],
       "packages": [
         "?",
@@ -938,11 +952,11 @@
         "cli",
         "tests"
       ],
-      "score": 11,
+      "score": 12,
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "3 files"
+        "4 files"
       ]
     },
     {

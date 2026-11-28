@@ -116,9 +116,9 @@ program
   .option('--format <id>', 'Master format: 16x9 | 9x16 | 1x1 | 4x5 (default: config/defaults.yaml)')
   .option('--brand <kit>', 'Brand kit', 'example')
   .option('--image-provider <provider>', 'mock | fal | higgsfield | topview | comfyui', 'mock')
-  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui', 'mock')
+  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui | vast', 'mock')
   .option('--audio-provider <provider>', 'mock | comfyui', 'mock')
-  .option('--lipsync-provider <provider>', 'mock | fal | higgsfield | topview | comfyui (default: the video provider; fal for topview)')
+  .option('--lipsync-provider <provider>', 'mock | fal | higgsfield | topview | comfyui | vast (default: the video provider; fal for topview, comfyui for vast)')
   .option('--distribution <distribution>', 'public | internal (internal: never released publicly, no release package; default: public, nothing written)')
   .action(
     (
@@ -146,9 +146,9 @@ program
           brand: options.brand,
           providers: {
             image: validateChoice(options.imageProvider, visual, 'image provider'),
-            video: validateChoice(options.videoProvider, visual, 'video provider'),
+            video: validateChoice(options.videoProvider, [...visual, 'vast'] as const, 'video provider'),
             audio: validateChoice(options.audioProvider, ['mock', 'comfyui'] as const, 'audio provider'),
-            lipsync: options.lipsyncProvider ? validateChoice(options.lipsyncProvider, visual, 'lip-sync provider') : undefined,
+            lipsync: options.lipsyncProvider ? validateChoice(options.lipsyncProvider, [...visual, 'vast'] as const, 'lip-sync provider') : undefined,
           },
         });
       }),
@@ -530,8 +530,8 @@ program
   .option('--brand <kit>', 'Brand kit', 'example')
   .option('--visual <provider>', 'mock | fal | higgsfield | topview', 'mock')
   .option('--image-provider <provider>', 'mock | fal | higgsfield | topview')
-  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui')
-  .option('--lipsync-provider <provider>', 'mock | fal | higgsfield | topview | comfyui (default: the video provider; fal for topview)')
+  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui | vast')
+  .option('--lipsync-provider <provider>', 'mock | fal | higgsfield | topview | comfyui | vast (default: the video provider; fal for topview, comfyui for vast)')
   .option('--distribution <distribution>', 'public | internal (internal: never released publicly, no release package; default: public, nothing written)')
   .option('--idea <text>', 'Meme (required): the idea, in your words; written to pitch.md')
   .option('--setting <text>', 'Meme: where it happens; written to pitch.md')
@@ -562,10 +562,10 @@ program
           ? validateChoice(options.imageProvider, visuals, 'image provider')
           : visual;
         const videoProvider = options.videoProvider
-          ? validateChoice(options.videoProvider, [...visuals, 'comfyui'] as const, 'video provider')
+          ? validateChoice(options.videoProvider, [...visuals, 'comfyui', 'vast'] as const, 'video provider')
           : visual;
         const lipsyncProvider = options.lipsyncProvider
-          ? validateChoice(options.lipsyncProvider, [...visuals, 'comfyui'] as const, 'lip-sync provider')
+          ? validateChoice(options.lipsyncProvider, [...visuals, 'comfyui', 'vast'] as const, 'lip-sync provider')
           : undefined;
         const distribution = options.distribution
           ? validateChoice(options.distribution, ['public', 'internal'] as const, 'distribution')
@@ -1105,8 +1105,8 @@ program
   .requiredOption('--batch <path>', 'Batch JSON/YAML file')
   .option('--series <series>', 'Run the batch for a series canon (budget and manifest of projects/<series>/) instead of a project')
   .option('--dry-run', 'Estimate and print the batch without generating')
-  .option('--provider <provider>', 'Provider override for this batch: fal | higgsfield | topview | comfyui | mock (lip-sync keeps its own provider)')
-  .option('--lipsync-provider <provider>', 'Lip-sync provider override for the lipSync items of this batch: fal | higgsfield | topview | comfyui | mock')
+  .option('--provider <provider>', 'Provider override for this batch: fal | higgsfield | topview | comfyui | vast | mock (lip-sync keeps its own provider)')
+  .option('--lipsync-provider <provider>', 'Lip-sync provider override for the lipSync items of this batch: fal | higgsfield | topview | comfyui | vast | mock')
   .action((project: string | undefined, options: { batch: string; series?: string; dryRun?: boolean; provider?: string; lipsyncProvider?: string }) =>
     run(async () => {
       await generateBatch({
@@ -1115,10 +1115,10 @@ program
         batchPath: options.batch,
         dryRun: options.dryRun,
         provider: options.provider
-          ? validateChoice(options.provider, ['fal', 'higgsfield', 'topview', 'comfyui', 'mock'] as const, 'provider')
+          ? validateChoice(options.provider, ['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock'] as const, 'provider')
           : undefined,
         lipsyncProvider: options.lipsyncProvider
-          ? validateChoice(options.lipsyncProvider, ['fal', 'higgsfield', 'topview', 'comfyui', 'mock'] as const, 'lipsync-provider')
+          ? validateChoice(options.lipsyncProvider, ['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock'] as const, 'lipsync-provider')
           : undefined,
       });
     }),
@@ -1520,6 +1520,19 @@ gpu
       if (options.json) console.log(JSON.stringify(result));
       // The GPU is down, but its cost was not recorded: the message is already out, the exit says it failed.
       if (gpuDownUnrecorded(result)) process.exitCode = 1;
+    }),
+  );
+
+gpu
+  .command('status')
+  .description('Show the rented vast GPU read from vast.ai by its label: state, price, running time, cost so far, and idle time left.')
+  .option('--json', 'Print the status as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { formatGpuStatus, gpuStatus } = await import('./gpu-status.js');
+      const status = await gpuStatus({ root: workspaceRoot ?? repoRoot() });
+      console.log(options.json ? JSON.stringify(status) : formatGpuStatus(status));
+      if (status.missingKey || status.error) process.exitCode = 1;
     }),
   );
 

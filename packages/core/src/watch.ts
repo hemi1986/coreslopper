@@ -52,11 +52,13 @@ export type WatchEventKind =
   | 'needs-fix'
   | 'budget'
   | 'unreadable'
-  | 'comfyui-restarted';
+  | 'comfyui-restarted'
+  | 'gpu-shut-down'
+  | 'gpu-config-invalid';
 
 export interface WatchEvent {
   at: string;
-  /** The project's slug; empty for an event of the workspace (a ComfyUI restart). */
+  /** The project's slug; empty for an event of the workspace (a ComfyUI restart, a GPU shutdown). */
   project: string;
   kind: WatchEventKind;
   stage?: string;

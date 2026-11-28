@@ -116,6 +116,10 @@ A project page lists every stage with its attempts, times, and errors, the budge
 
 The next step follows the stages: an open interactive stage is `/new-video <slug>` or `/new-episode <slug>`; an open or failed stage after that is `/video-next <slug>`; a finished project goes to its release view. A series asks for `/new-series <slug>` until every on-screen character and set has a reference and every speaking character a reference voice, then for `/new-episode`.
 
+## The vast GPU
+
+When `VAST_API_KEY` is set, or a project or series uses the `vast` provider, a chip at the right of the navigation, next to **Refresh**, shows the workspace's rented vast GPU: `vast GPU: off`, `vast GPU: starting…`, `vast GPU: ready · $1.23/h · 0:42 · $0.86` (hourly price, running time, cost so far), or `vast GPU: stopping…`. The state is read from vast.ai by the rental's label, so a rental left behind by a crash shows as well. A click opens a panel with the GPU, the hourly price, the running time, the cost so far, the idle time left before the watchdog shuts it down, and the one action: **Rent GPU** while no rental is active, **Shut down** while one is ready. **Rent GPU** shows its progress as the answer to the click – rented, booting, ready – or why it was refused; the chip changes on the next **Refresh**, like everything else on the page. **Shut down** asks first when vast items are generating or pending, and says how many. Without a key the panel says "VAST_API_KEY is missing in .env.". The production page of a project whose video provider is `vast` shows "No vast GPU is ready" with its own **Rent GPU** button while no rental is ready. In a terminal, `npm run cli -- gpu status` prints the same.
+
 ## Review
 
 The **Review** tab of a project plays its renders (newest first) frame by frame:
@@ -142,9 +146,12 @@ One round (`npm run cli -- watch`) runs the release autopilot (`release-run`, se
 - a render is ready, failed, or stopped moving (no progress for 15 minutes);
 - a stage is **stalled**: it is running, but no file of the project changed for an hour, which usually means the Claude Code session ended;
 - queue items wait for a fix; the budget passed 80 %;
-- ComfyUI was restarted because it was stuck.
+- ComfyUI was restarted because it was stuck;
+- the vast GPU was shut down because it was idle or ran too long, or a vast GPU setting in `.env` is invalid.
 
 When `COMFYUI_RESTART_COMMAND` is set in `.env`, each round also checks the ComfyUI server, as `comfy restart --if-stuck` does (see [comfyui/README.md](../comfyui/README.md#stuck-queue)). It restarts the server only when every check of a 3-minute window found it stuck, and logs the restart under **Activity**. A healthy server ends the check at once; a stuck one makes the round up to 3 minutes longer. Without the variable the round skips the check.
+
+When `VAST_API_KEY` is set, each round also checks the workspace's vast GPU rental (found on vast.ai by its label `coreslopper:<workspace folder>`, whatever its state). It shuts the rental down – destroys it and records its cost in `gpu/rentals.json`, as `gpu down` does – once it has run `VAST_MAX_HOURS` (default 8), whatever runs on it, or once no vast item was generating or pending in any queue of the workspace for `VAST_IDLE_MINUTES` (default 30) since the rental became ready or since the last vast generation ended. Idle time starts only once the rental is ready: while `gpu up` still waits for its boot (up to 20 minutes), only the max runtime applies. A queue that cannot be read counts as busy, and a `gpu/rentals.json` that cannot be read leaves the idle limit out and counts the running time from vast.ai's start time; either way the max runtime still ends the rental. An invalid `VAST_MAX_HOURS` falls back to 8 hours and an invalid `VAST_IDLE_MINUTES` leaves the idle limit out; **Activity** names the setting once. A rental with neither a record nor a start time on vast.ai cannot be counted: the round log warns about it every round, and `gpu down` shuts it down. The shutdown appears under **Activity** with its reason, running time, and cost.
 
 The container runs a round every five minutes (`board --watch 5`); on the computer, `release-timer install` runs `watch` on a timer, or run it by hand. `watch --every <minutes>` keeps it running in a terminal.
 

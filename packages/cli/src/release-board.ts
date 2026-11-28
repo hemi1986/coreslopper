@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ValidationError, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { releaseRoutes } from './release-board-routes.js';
+import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
 import { loadEvents, loadSnapshot } from './production-watch.js';
 import { editNote, reviewData, submitRound } from './board-review.js';
 import { SLUG, productionDetail, productionOverview, productionSeries, projectDirs, seriesDirs } from './board-production.js';
@@ -44,6 +45,8 @@ export interface BoardOptions {
   now?: () => Date;
   /** Lay out the texts and the microsite data again after a status change (default: release without rendering). */
   refresh?: (projectDir: string) => Promise<void>;
+  /** The vast GPU routes' clients and clock (tests); the defaults are the process's `.env` and vast.ai. */
+  gpu?: Omit<GpuRoutesOptions, 'root'>;
 }
 
 /** What the board serves from a project, relative to the project: its media folders and its documents. */
@@ -203,6 +206,7 @@ export function boardHandler(options: BoardOptions = {}) {
   const root = options.root ?? repoRoot();
   const now = options.now ?? (() => new Date());
   const release = releaseRoutes({ root, now, ...(options.refresh ? { refresh: options.refresh } : {}) });
+  const gpu = gpuRoutes({ root, ...options.gpu });
   const workspaceDir = async (list: (root: string) => Promise<string[]>, slug: string, what: string) => {
     const dir = SLUG.test(slug) ? (await list(root)).find((entry) => entry.split(sep).at(-1) === slug) : undefined;
     if (!dir) throw new ValidationError(`unknown ${what} ${slug}`);
@@ -515,6 +519,7 @@ export function boardHandler(options: BoardOptions = {}) {
           return json(res, await submitRound(dir, change.video, now()));
         }
       }
+      if (gpu.matches(path) && (await gpu.handle(req, res, path))) return;
       for (const route of libraryKindRoutes) {
         if (!route.matches(path)) continue;
         if (await route.handle(req, res, path, url.searchParams)) return;

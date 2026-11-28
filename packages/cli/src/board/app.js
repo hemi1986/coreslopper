@@ -15,6 +15,7 @@
 //   #/guide[/<doc>]                          the board guide, or another page of docs/
 import { api, decodedHash, go, loading } from './lib.js';
 import { renderNav, viewBusy } from './nav.js';
+import { gpuStatus, loadGpu } from './gpu.js';
 import { PROJECTS_ROUTE, showProjects } from './projects.js';
 import { showDocument, showProduction } from './production.js';
 import { onReleaseChange, showCalendar, showRelease } from './release.js';
@@ -33,9 +34,11 @@ let active = 'overview';
 let kept = false;
 
 // The navigation's entries are fixed (ADR 0058), so reloading it redraws the bar; the views load their own data.
-function loadNav() {
-  renderNav(document.getElementById('nav'), active, kept, refresh);
-  return Promise.resolve();
+// The vast GPU chip's status is read on the first load and on Refresh only (G9, G11), never on a route change.
+function loadNav(withGpu) {
+  const draw = function () { renderNav(document.getElementById('nav'), active, kept, refresh, gpuStatus()); };
+  if (!withGpu) { draw(); return Promise.resolve(); }
+  return loadGpu().then(draw);
 }
 
 function route() {
@@ -80,8 +83,8 @@ const main = document.getElementById('main');
 main.addEventListener('input', function (event) { if (event.target && event.target.setAttribute) event.target.setAttribute('data-edited', ''); });
 
 function refresh() {
-  if (viewBusy(main)) { kept = true; loadNav(); return; }
-  loading(loadNav().then(route));
+  if (viewBusy(main)) { kept = true; loadNav(true); return; }
+  loading(loadNav(true).then(route));
 }
 
-loading(loadNav().then(route));
+loading(loadNav(true).then(route));

@@ -3,6 +3,7 @@
 import { addStrings, ago, api, bytes, copyButton, el, go, local, projectFile, setLang, showError, t, usd, viewTabs } from './lib.js';
 import { renderMarkdown } from './markdown.js';
 import { demoChip, demoSwitch, demosShown, onlyDemos } from './demos.js';
+import { gpuNotice, gpuStatus } from './gpu.js';
 
 addStrings({
   de: {
@@ -38,7 +39,9 @@ addStrings({
       'render-failed': function (e) { return 'Render fehlgeschlagen: ' + e.file; }, 'render-interrupted': function (e) { return 'Render bleibt stehen: ' + e.file; },
       stalled: function (e) { return (e.stage || 'Stage') + ' hängt (keine Dateiänderung)'; }, 'needs-fix': function (e) { return e.detail + ' Queue-Element(e) brauchen einen Fix'; },
       budget: function (e) { return e.detail + ' des Budgets ausgegeben'; }, unreadable: function (e) { return 'nicht lesbar: ' + e.detail; },
-      'comfyui-restarted': function (e) { return 'neu gestartet, ' + e.detail; }
+      'comfyui-restarted': function (e) { return 'neu gestartet, ' + e.detail; },
+      'gpu-shut-down': function (e) { return 'heruntergefahren, ' + e.detail; },
+      'gpu-config-invalid': function (e) { return 'Einstellung ungültig: ' + e.detail; }
     }
   },
   en: {
@@ -74,7 +77,9 @@ addStrings({
       'render-failed': function (e) { return 'Render failed: ' + e.file; }, 'render-interrupted': function (e) { return 'Render stopped moving: ' + e.file; },
       stalled: function (e) { return (e.stage || 'A stage') + ' is stalled (no file changes)'; }, 'needs-fix': function (e) { return e.detail + ' queue item(s) need a fix'; },
       budget: function (e) { return e.detail + ' of the budget spent'; }, unreadable: function (e) { return 'unreadable: ' + e.detail; },
-      'comfyui-restarted': function (e) { return 'restarted, ' + e.detail; }
+      'comfyui-restarted': function (e) { return 'restarted, ' + e.detail; },
+      'gpu-shut-down': function (e) { return 'shut down, ' + e.detail; },
+      'gpu-config-invalid': function (e) { return 'invalid setting: ' + e.detail; }
     }
   }
 });
@@ -131,7 +136,7 @@ function eventLine(e) {
   const words = t('events')[e.kind];
   return el('li', {}, [
     el('span', { class: 'when', text: local(e.at) + ' · ' }),
-    e.project ? el('a', { href: '#/p/' + e.project, text: e.project }) : 'ComfyUI', ': ' + (words ? words(e) : e.kind)
+    e.project ? el('a', { href: '#/p/' + e.project, text: e.project }) : e.kind.indexOf('gpu-') === 0 ? 'vast GPU' : 'ComfyUI', ': ' + (words ? words(e) : e.kind)
   ]);
 }
 
@@ -237,6 +242,8 @@ function renderProject(p) {
     p.updatedAt ? el('span', { class: 'sub', text: t('updated') + ' ' + ago(p.updatedAt) }) : null
   ]));
   main.appendChild(viewTabs(p.slug, 'production', p.hasRelease));
+  const notice = gpuNotice(p, gpuStatus());
+  if (notice) main.appendChild(notice);
   main.appendChild(nextBox(p.next, p.next.stage && stageLabel(p, p.next.stage), p.slug, p.kind));
   const stalled = stalledNote(p);
   if (stalled) main.appendChild(stalled);

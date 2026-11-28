@@ -58,6 +58,8 @@ export interface ProductionProject {
   failedReviews: number;
   /** A release folder exists and the project is released publicly; an internal project never has a release tab. */
   hasRelease: boolean;
+  /** The project's video provider is `vast`: its page shows the GPU notice while no rental is ready (ST-077). */
+  vast?: boolean;
   /** `distribution: internal`: not released publicly. */
   internal: boolean;
   /** `demo: true` in its own project.yaml: a demo production, with no next action; the watchdog skips it. */
@@ -290,6 +292,7 @@ async function collect(projectDir: string, detail: boolean): Promise<ProductionD
     ...(hasQueue ? { queue: queueCounts(queueItems) } : {}),
     failedReviews: verdicts.filter((verdict) => verdict.verdict === 'fail').length,
     hasRelease,
+    ...(config.providers.video === 'vast' ? { vast: true } : {}),
     internal,
     demo,
     approved,

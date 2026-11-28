@@ -1,6 +1,10 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { Agent, request as httpsRequest } from 'node:https';
-import type { GpuOffer } from '@coreslopper/core';
-import { delay, type FetchLike } from './http.js';
+import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
+import { ConfigError, GpuNotReadyError, VAST_SERVER_KEYS, readVastServer, repoRoot, type GpuOffer } from '@coreslopper/core';
+import { ComfyUIProvider, type ComfyUIProviderOptions } from './comfyui.js';
+import { HttpStatusError, delay, type FetchLike } from './http.js';
 
 /**
  * The vast.ai REST API and a rental's instance portal, translated into the GPU rental's words (ADR 0059: an
@@ -352,5 +356,74 @@ export class VastClient {
 
   async comfyReady(serverUrl: string, token: string): Promise<boolean> {
     return (await this.comfyReadiness(serverUrl, token)) === 'ready';
+  }
+}
+
+/** The shipped MiniMax H3 workflows of the vast provider (ST-076). */
+export function vastWorkflowsDir(): string {
+  return join(repoRoot(), 'comfyui', 'vast');
+}
+
+/**
+ * The ready rental's ComfyUI as a vast generation sees it now (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`). `gpu up`
+ * writes them to the workspace's `.env` and `gpu down` removes them, maybe in another process (the board, a terminal)
+ * since this one started, so the file is read again; when it exists it alone decides. Without a `.env` the process
+ * environment names them (a container).
+ */
+export function vastServerEnv(root = repoRoot(), env: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
+  const path = join(resolve(root), '.env');
+  let source: Record<string, string | undefined> = env;
+  if (existsSync(path)) {
+    try {
+      source = parseEnv(readFileSync(path, 'utf8'));
+    } catch {
+      source = {};
+    }
+  }
+  return { [VAST_SERVER_KEYS.url]: source[VAST_SERVER_KEYS.url], [VAST_SERVER_KEYS.token]: source[VAST_SERVER_KEYS.token] };
+}
+
+export interface VastProviderOptions extends Omit<ComfyUIProviderOptions, 'baseUrl' | 'name'> {
+  /** The ready rental's environment (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`); default `vastServerEnv()`. */
+  env?: Record<string, string | undefined>;
+}
+
+/**
+ * The `vast` provider (ADR 0059, ST-074): the ComfyUI adapter on the ready rental's ComfyUI, with the MiniMax H3
+ * workflows of `comfyui/vast/`. Every request goes to the rental's HTTPS quick tunnel and carries its access token;
+ * `COMFYUI_URL` is never used. Without a ready rental it is not built (`GpuNotReadyError`), so nothing is queued.
+ */
+export class VastProvider extends ComfyUIProvider {
+  constructor(options: VastProviderOptions = {}) {
+    const { serverUrl, token } = readVastServer(options.env ?? vastServerEnv());
+    if (!isQuickTunnelUrl(serverUrl)) {
+      throw new ConfigError('VAST_COMFYUI_URL in .env is not the HTTPS tunnel of a vast rental. Shut it down with gpu down and rent again with gpu up.');
+    }
+    const origin = new URL(serverUrl).origin;
+    const inner = options.fetchImpl ?? fetch;
+    // The token goes only to the rental's tunnel, never anywhere else.
+    const fetchImpl: FetchLike = (input, init = {}) => {
+      if (new URL(input).origin !== origin) return Promise.reject(new Error(`The vast provider only calls its rental (${origin}), not ${input}.`));
+      const headers = new Headers(init.headers);
+      headers.set('authorization', `Bearer ${token}`);
+      return inner(input, { ...init, headers });
+    };
+    super({
+      ...options,
+      baseUrl: serverUrl,
+      workflowsDir: options.workflowsDir ?? vastWorkflowsDir(),
+      fetchImpl,
+      name: 'vast',
+    });
+  }
+
+  /**
+   * The rental's tunnel does not answer, or answers Cloudflare's 530 for a tunnel without origin: the rental is gone
+   * (ST-075), so the generation stops with a `GpuNotReadyError` and the hint to rent the GPU again.
+   */
+  protected override connectionError(error: unknown): Error {
+    const unreachable = super.connectionError(error);
+    const gone = unreachable instanceof ConfigError || (error instanceof HttpStatusError && error.status === 530);
+    return gone ? new GpuNotReadyError({ cause: error }) : unreachable;
   }
 }

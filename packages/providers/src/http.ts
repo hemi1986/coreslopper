@@ -59,7 +59,17 @@ export function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 409 || status === 429 || status >= 500;
 }
 
-export class NonRetryableHttpError extends Error {}
+/** A request that got an answer, but not a 2xx one; `status` is the HTTP status. */
+export class HttpStatusError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export class NonRetryableHttpError extends HttpStatusError {}
 
 /** The one retry budget: four attempts, 500 ms base, doubling per attempt. */
 export const HTTP_RETRY = { attempts: 4, backoffMs: 500 } as const;
@@ -122,8 +132,8 @@ export async function fetchJsonWithRetry(
   }
   if (!response.ok) {
     const message = `${label} ${response.status}: ${typeof body === 'string' ? body : JSON.stringify(body)}`;
-    if (!isRetryableStatus(response.status)) throw new NonRetryableHttpError(message);
-    throw new Error(message);
+    if (!isRetryableStatus(response.status)) throw new NonRetryableHttpError(message, response.status);
+    throw new HttpStatusError(message, response.status);
   }
   return body as Record<string, unknown>;
 }

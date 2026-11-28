@@ -86,7 +86,7 @@ describe('gpu down – records and failures', () => {
 
     const records = await readGpuRentals(root);
     expect(records).toEqual([
-      { instance_id: '4242', label: 'coreslopper:demo-workspace', gpu: 'RTX PRO 6000 S', hourly_price: 1.2, rented_at: rental.rentedAt },
+      { instance_id: '4242', label: 'coreslopper:demo-workspace', gpu: 'RTX PRO 6000 S', hourly_price: 1.2, rented_at: rental.rentedAt, ready_at: new Date(Date.parse(rental.rentedAt) + rental.bootSeconds * 1000).toISOString() },
     ]);
     const token = (vast.created[0]!.body.env as Record<string, string>).WEB_PASSWORD!;
     expect(await readFile(gpuRentalsPath(root), 'utf8')).not.toContain(token);
