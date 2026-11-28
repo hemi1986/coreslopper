@@ -40,3 +40,25 @@ describe('gpu down', () => {
     expect(records[0]!.cost_usd).toBeCloseTo(1.8, 10);
   });
 });
+
+describe('gpu down – rentals vast.ai knows of', () => {
+  it('ST-072: A rental left behind by a crash is shut down', async () => {
+    const startedAt = Date.parse('2026-11-28T09:00:00Z');
+    const vast = fakeVast({
+      instances: [
+        { id: 77, label: 'coreslopper:demo-workspace', actual_status: 'running', gpu_name: 'RTX PRO 6000 S', dph_total: 1.2, start_date: startedAt / 1000 },
+      ],
+    });
+    const root = await workspace();
+
+    const result = await down(vast, root);
+
+    expect(vast.destroyed).toEqual(['77']);
+    expect(result.shutDown.map((entry) => [entry.instanceId, entry.reason])).toEqual([['77', 'user']]);
+    const records = await readGpuRentals(root);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ instance_id: '77', hourly_price: 1.2, shutdown_reason: 'user', running_seconds: 3600 });
+    expect(records[0]!.cost_usd).toBeCloseTo(1.2, 10);
+  });
+
+});
