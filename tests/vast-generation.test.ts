@@ -1,13 +1,20 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import type { FlexPromptInput } from '@coreslopper/core';
+import { GpuNotReadyError, ProvidersSchema, providerForRole, repoRoot, type FlexPromptInput } from '@coreslopper/core';
+import { gpuDown, gpuUp } from '../packages/cli/src/gpu.ts';
+import { markVastRunning, vastRunning } from '../packages/cli/src/gpu-server.ts';
+import { gpuWatch } from '../packages/cli/src/gpu-watch.ts';
+import { TUNNEL as VAST_TUNNEL, env as vastEnv, fakeVast, offer, tokenOf, workspace, type Fake } from './helpers/fake-vast.ts';
 import { BatchSchema, runBatch, type BatchTarget } from '../packages/cli/src/generate.js';
 import {
   ComfyUIProvider,
   createProvider,
+  vastServerEnv,
   type ComfyWorkflow,
   type FetchLike,
   type Provider,
@@ -210,3 +217,137 @@ const flexPrompt: FlexPromptInput = {
   shots: [['The camera holds on <Subject 1>.', 'At about three seconds she lifts her head.']],
   soundscape: 'Soft room tone.',
 };
+
+describe("the rental's ComfyUI in .env", () => {
+  async function rent(vast: Fake, root: string) {
+    return gpuUp({
+      root,
+      env: vastEnv,
+      fetchImpl: vast.fetchImpl,
+      portalFetchImpl: vast.fetchImpl,
+      now: vast.now,
+      sleep: vast.sleep,
+      log: () => undefined,
+      signals: new EventEmitter() as never,
+    });
+  }
+
+  it('gpu up writes the tunnel URL and the access token to .env once the rental is ready, never to gpu/rentals.json', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    writeFileSync(join(root, '.env'), 'FAL_KEY=fal-1\n');
+    await rent(vast, root);
+
+    const file = parseEnv(readFileSync(join(root, '.env'), 'utf8'));
+    expect(file).toMatchObject({ FAL_KEY: 'fal-1', VAST_COMFYUI_URL: VAST_TUNNEL, VAST_COMFYUI_TOKEN: tokenOf(vast) });
+    expect(readFileSync(join(root, 'gpu', 'rentals.json'), 'utf8')).not.toContain(tokenOf(vast));
+    expect(vastServerEnv(root, {})).toEqual({ VAST_COMFYUI_URL: VAST_TUNNEL, VAST_COMFYUI_TOKEN: tokenOf(vast) });
+  });
+
+  it('gpu down removes them, and the next vast batch finds no ready rental', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    writeFileSync(join(root, '.env'), 'FAL_KEY=fal-1\n');
+    await rent(vast, root);
+    // A process that loaded .env while the rental was ready still has it in its environment.
+    const stale = { ...vastServerEnv(root, {}) };
+
+    await gpuDown({ root, env: vastEnv, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined });
+
+    const file = parseEnv(readFileSync(join(root, '.env'), 'utf8'));
+    expect(file).toEqual({ FAL_KEY: 'fal-1' });
+    expect(vastServerEnv(root, stale)).toEqual({ VAST_COMFYUI_URL: undefined, VAST_COMFYUI_TOKEN: undefined });
+    expect(() => createProvider('vast', { env: vastServerEnv(root, stale) })).toThrow(GpuNotReadyError);
+  });
+
+  it('the watchdog shutdown removes them as well', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    await rent(vast, root);
+    vast.advance(31 * 60_000);
+
+    const result = await gpuWatch({ root, env: vastEnv, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined });
+
+    expect(result.shutDown.map((entry) => entry.reason)).toEqual(['idle']);
+    expect(readFileSync(join(root, '.env'), 'utf8')).not.toMatch(/VAST_COMFYUI_(URL|TOKEN)/);
+  });
+
+  it('the vast provider sends its token only to the rental and refuses an address that is not its tunnel', async () => {
+    expect(() => createProvider('vast', { env: { VAST_COMFYUI_URL: 'http://203.0.113.7:8188', VAST_COMFYUI_TOKEN: TOKEN } })).toThrow(
+      /not the HTTPS tunnel of a vast rental/,
+    );
+    const server = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const forwarded: string[] = [];
+    const provider = createProvider('vast', {
+      env: READY,
+      fetchImpl: (url, init) => {
+        forwarded.push(url);
+        return server.fetchImpl(url, init);
+      },
+    });
+    expect(provider.name).toBe('vast');
+    // A download URL that left the tunnel would be refused before any request.
+    await expect(
+      (provider as unknown as { fetchImpl: FetchLike }).fetchImpl('https://elsewhere.example/view?filename=x', {}),
+    ).rejects.toThrow(/only calls its rental/);
+    expect(forwarded).toEqual([]);
+  });
+});
+
+describe('a vast generation outside a queue', () => {
+  it('keeps the rental from an idle shutdown while it runs; a marker of a dead process does not', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    await gpuUp({
+      root,
+      env: vastEnv,
+      fetchImpl: vast.fetchImpl,
+      portalFetchImpl: vast.fetchImpl,
+      now: vast.now,
+      sleep: vast.sleep,
+      log: () => undefined,
+      signals: new EventEmitter() as never,
+    });
+    vast.advance(31 * 60_000);
+    const watch = () => gpuWatch({ root, env: vastEnv, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep, log: () => undefined });
+
+    const unmark = await markVastRunning(root);
+    expect((await watch()).kept).toEqual(['4242']);
+    await unmark();
+    mkdirSync(join(root, '.cache', 'vast-running'), { recursive: true });
+    writeFileSync(join(root, '.cache', 'vast-running', 'dead'), '999999999');
+
+    expect((await watch()).shutDown.map((entry) => entry.reason)).toEqual(['idle']);
+    expect(existsSync(join(root, '.cache', 'vast-running', 'dead'))).toBe(false);
+  });
+
+  it('runBatch marks a vast batch as running until it ends', async () => {
+    const project = target({ image: 'comfyui', video: 'vast' });
+    const server = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const marked: boolean[] = [];
+    await runBatch(project, BatchSchema.parse([referenceItem]), {
+      log: false,
+      providerFactory: factory(
+        async (url, init) => {
+          if (url.endsWith('/prompt')) marked.push(await vastRunning(repoRoot()));
+          return server.fetchImpl(url, init);
+        },
+        fakeComfy({ node: '9', file: 'still.png', kind: 'images' }).fetchImpl,
+      ),
+      cacheKey: { test: randomUUID() },
+    });
+    expect(marked).toEqual([true]);
+    expect(readdirSync(join(repoRoot(), '.cache', 'vast-running')).filter((name) => name.startsWith(`${process.pid}-`))).toEqual([]);
+  });
+});
+
+describe('vast in the project providers', () => {
+  it('takes vast for clips and lip-sync, not for stills, and keeps lip-sync local unless the project names vast', () => {
+    const vastVideo = ProvidersSchema.parse({ image: 'comfyui', video: 'vast' });
+    expect(providerForRole({ providers: vastVideo }, 'video.lipsync')).toBe('comfyui');
+    expect(providerForRole({ providers: vastVideo }, 'video.reference_to_video')).toBe('vast');
+    expect(providerForRole({ providers: vastVideo }, 'image.keyframe')).toBe('comfyui');
+    expect(providerForRole({ providers: ProvidersSchema.parse({ image: 'comfyui', video: 'vast', lipsync: 'vast' }) }, 'video.lipsync')).toBe('vast');
+    expect(ProvidersSchema.safeParse({ image: 'vast', video: 'vast' }).success).toBe(false);
+  });
+});

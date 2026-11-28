@@ -1,6 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { Agent, request as httpsRequest } from 'node:https';
-import { join } from 'node:path';
-import { ConfigError, readVastServer, repoRoot, type GpuOffer } from '@coreslopper/core';
+import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
+import { ConfigError, VAST_SERVER_KEYS, readVastServer, repoRoot, type GpuOffer } from '@coreslopper/core';
 import { ComfyUIProvider, type ComfyUIProviderOptions } from './comfyui.js';
 import { delay, type FetchLike } from './http.js';
 
@@ -362,8 +364,27 @@ export function vastWorkflowsDir(): string {
   return join(repoRoot(), 'comfyui', 'vast');
 }
 
+/**
+ * The ready rental's ComfyUI as a vast generation sees it now (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`). `gpu up`
+ * writes them to the workspace's `.env` and `gpu down` removes them, maybe in another process (the board, a terminal)
+ * since this one started, so the file is read again; when it exists it alone decides. Without a `.env` the process
+ * environment names them (a container).
+ */
+export function vastServerEnv(root = repoRoot(), env: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
+  const path = join(resolve(root), '.env');
+  let source: Record<string, string | undefined> = env;
+  if (existsSync(path)) {
+    try {
+      source = parseEnv(readFileSync(path, 'utf8'));
+    } catch {
+      source = {};
+    }
+  }
+  return { [VAST_SERVER_KEYS.url]: source[VAST_SERVER_KEYS.url], [VAST_SERVER_KEYS.token]: source[VAST_SERVER_KEYS.token] };
+}
+
 export interface VastProviderOptions extends Omit<ComfyUIProviderOptions, 'baseUrl' | 'name' | 'unreachableHint'> {
-  /** The ready rental's environment (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`); default `process.env`. */
+  /** The ready rental's environment (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`); default `vastServerEnv()`. */
   env?: Record<string, string | undefined>;
 }
 
@@ -374,7 +395,7 @@ export interface VastProviderOptions extends Omit<ComfyUIProviderOptions, 'baseU
  */
 export class VastProvider extends ComfyUIProvider {
   constructor(options: VastProviderOptions = {}) {
-    const { serverUrl, token } = readVastServer(options.env ?? process.env);
+    const { serverUrl, token } = readVastServer(options.env ?? vastServerEnv());
     if (!isQuickTunnelUrl(serverUrl)) {
       throw new ConfigError('VAST_COMFYUI_URL in .env is not the HTTPS tunnel of a vast rental. Shut it down with gpu down and rent again with gpu up.');
     }

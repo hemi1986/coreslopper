@@ -61,7 +61,7 @@ import {
 } from './clip-options.js';
 import { muxOriginalAudio, probeDuration } from './media.js';
 import { committedEpisodeBudgets } from './series.js';
-import { vastServerEnv } from './gpu-server.js';
+import { markVastRunning } from './gpu-server.js';
 
 export const BatchItemSchema = z
   .object({
@@ -744,11 +744,6 @@ export function resolveOut(root: string, out: string, canon?: string): string {
   return target;
 }
 
-/** The adapter of a provider; the vast one on the rental the workspace's `.env` names now. */
-function defaultProviderFactory(kind: ProviderKind): Provider {
-  return kind === 'vast' ? createProvider('vast', { env: vastServerEnv(repoRoot()) }) : createProvider(kind);
-}
-
 /**
  * Run batch items through estimate, budget, cache, and manifest. Every
  * command that generates media goes through here. Returns one entry per item,
@@ -796,12 +791,29 @@ export async function runBatch(
   }
 
   const cacheDir = join(repoRoot(), '.cache', 'generations');
+  // The watchdog keeps the rented GPU while a vast generation runs, also outside a queue.
+  const unmarkVast = resolved.some((item) => item.provider === 'vast') ? await markVastRunning(repoRoot()) : undefined;
+  try {
+    return await runItems(project, resolved, options, cacheDir, log, committedUsd);
+  } finally {
+    await unmarkVast?.();
+  }
+}
+
+async function runItems(
+  project: BatchTarget,
+  resolved: ResolvedItem[],
+  options: BatchRunOptions,
+  cacheDir: string,
+  log: (...args: unknown[]) => void,
+  committedUsd: number,
+): Promise<BatchRunResult[]> {
   const runners = new Map<ProviderKind, GenerationRunner>();
   for (const provider of new Set(resolved.map((item) => item.provider))) {
     runners.set(
       provider,
       new GenerationRunner({
-        provider: (options.providerFactory ?? defaultProviderFactory)(provider),
+        provider: (options.providerFactory ?? createProvider)(provider),
         cacheDir,
         manifestPath: project.paths.manifest,
         ...(options.cacheKey ? { cacheKey: options.cacheKey } : {}),

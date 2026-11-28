@@ -22,7 +22,7 @@ export * from './publish/index.js';
 export type ProviderKind = 'mock' | 'fal' | 'higgsfield' | 'topview' | 'comfyui' | 'vast';
 
 export interface CreateProviderOptions {
-  /** `vast`: the environment that names the ready rental; default `process.env`. */
+  /** `vast`: the environment that names the ready rental; default the workspace's `.env` (`vastServerEnv`). */
   env?: Record<string, string | undefined>;
   /** `comfyui` and `vast`: the HTTP client, e.g. a test double. */
   fetchImpl?: FetchLike;

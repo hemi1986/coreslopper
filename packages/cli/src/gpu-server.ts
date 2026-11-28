@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { parseEnv } from 'node:util';
 import { VAST_SERVER_KEYS } from '@coreslopper/core';
 import { updateEnvFile } from './publish-auth.js';
 
@@ -26,20 +26,50 @@ export async function removeVastServer(root: string, env: NodeJS.ProcessEnv = pr
   await updateEnvFile({ [VAST_SERVER_KEYS.url]: undefined, [VAST_SERVER_KEYS.token]: undefined }, envPath(root));
 }
 
-/**
- * The rental's ComfyUI as a vast generation sees it now. The workspace's `.env` is read again, because `gpu up` or
- * `gpu down` may have run in another process (the board, a terminal) since this one started; when the file exists it
- * alone decides. Without a `.env` the process environment names it (a container).
- */
-export function vastServerEnv(root: string, env: NodeJS.ProcessEnv = process.env): Record<string, string | undefined> {
-  const path = envPath(root);
-  let source: Record<string, string | undefined> = env;
-  if (existsSync(path)) {
-    try {
-      source = parseEnv(readFileSync(path, 'utf8'));
-    } catch {
-      source = {};
-    }
+/** Whether a process with this id runs (a process of another user counts as running). */
+export function processAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
-  return { [VAST_SERVER_KEYS.url]: source[VAST_SERVER_KEYS.url], [VAST_SERVER_KEYS.token]: source[VAST_SERVER_KEYS.token] };
+}
+
+function runningDir(root: string): string {
+  return join(resolve(root), '.cache', 'vast-running');
+}
+
+/**
+ * A vast generation runs outside a queue (generate, patch, voice-track): a marker under `.cache/vast-running/`
+ * holds this process's id while it runs, so the watchdog does not shut the rental down as idle under it. Returns
+ * the removal.
+ */
+export async function markVastRunning(root: string): Promise<() => Promise<void>> {
+  const dir = runningDir(root);
+  await mkdir(dir, { recursive: true });
+  const path = join(dir, `${process.pid}-${randomBytes(4).toString('hex')}`);
+  await writeFile(path, String(process.pid));
+  return () => rm(path, { force: true });
+}
+
+/** Whether a vast generation runs now: a marker whose process is alive. A marker of a dead process is cleared. */
+export async function vastRunning(root: string): Promise<boolean> {
+  const dir = runningDir(root);
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+  let running = false;
+  for (const name of names) {
+    const path = join(dir, name);
+    const pid = Number((await readFile(path, 'utf8').catch(() => '')).trim());
+    if (processAlive(pid)) running = true;
+    else await rm(path, { force: true }).catch(() => undefined);
+  }
+  return running;
 }

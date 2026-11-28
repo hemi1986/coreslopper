@@ -18,6 +18,7 @@ import {
 } from '@coreslopper/core';
 import { VastApiError, VastClient, VastUncertainError, type FetchLike, type VastInstance } from '@coreslopper/providers';
 import { readGpuRental, readGpuRentals, recordGpuReady, recordGpuRented, recordGpuShutDown } from './gpu-rentals.js';
+import { processAlive, removeVastServer, writeVastServer } from './gpu-server.js';
 
 /** CMD-RentGpu (ST-071, ADR 0059): `gpu up` rents one GPU on vast.ai for the `vast` provider. */
 
@@ -72,16 +73,6 @@ export function workspaceRentalLabel(root: string): string {
 /** The lock that keeps two `gpu up` runs of one workspace apart (git-ignored `.cache/`). */
 export function gpuUpLockPath(root: string): string {
   return join(resolve(root), '.cache', 'gpu-up.lock');
-}
-
-function processAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
 }
 
 async function lockHolder(path: string): Promise<number> {
@@ -310,6 +301,8 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
           if (serverUrl) {
             const readiness = await client.comfyReadiness(serverUrl, token);
             if (readiness === 'ready') {
+              // The vast provider finds the rental's ComfyUI in .env; a rental it cannot find is shut down below.
+              await writeVastServer(options.root, serverUrl, token);
               const readyAt = now();
               const bootMs = readyAt.getTime() - rentedAt.getTime();
               // A ready rental is never shut down for its record: without ready_at, idle time counts from the rent.
@@ -465,6 +458,10 @@ export async function shutDownRental(options: {
     throw new Error(`rental ${instance.id}: ${shutdownFailedText(error)}`);
   }
   const at = options.now();
+  // The rental is gone: no vast generation may call its tunnel or carry its token any more.
+  await removeVastServer(options.root).catch((error: unknown) =>
+    log(`The vast GPU's address could not be removed from .env (${asErrorMessage(error)}); remove VAST_COMFYUI_URL and VAST_COMFYUI_TOKEN by hand.`),
+  );
   let closed: GpuRentalRecord;
   try {
     closed = await recordGpuShutDown(options.root, recordFromVast(instance, options.label), reason, at);
