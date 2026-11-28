@@ -65,7 +65,7 @@ function generateOnVast(fetchImpl: FetchLike): QueueDeps['generate'] {
     const item = BatchItemSchema.parse({ ...entry.item, id: entry.id });
     const [done] = await runBatch(projectTarget(await loadProject(project.paths.root)), [item], {
       log: false,
-      providerFactory: () => createProvider('vast', { env: READY, fetchImpl, pollIntervalMs: 1 }),
+      providerFactory: () => createProvider('vast', { env: READY, fetchImpl }),
       cacheKey: { test: randomUUID() },
     });
     return { file: done!.result!.files[0]!, provider: done!.resolved.provider };
