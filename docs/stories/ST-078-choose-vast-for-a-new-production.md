@@ -10,7 +10,7 @@ depends_on: [ST-074]
 labels: [feature:vast-gpu]
 feature: vast-gpu
 sources: [docs/research/vast-gpu-rental.md]
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -24,6 +24,6 @@ editing `project.yaml` by hand.
 - An existing project switches by editing `providers.video` in `project.yaml`; there is no button for it.
 
 ## Acceptance Criteria
-- [ ] The wizard offers "Video: MiniMax H3 on vast.ai" and the new project's `project.yaml` has `providers.video: vast` and `providers.lipsync: comfyui`
-- [ ] `new --video-provider vast` and `new-series --video-provider vast` write the same
-- [ ] An episode of a `vast` series gets `providers.video: vast`
+- [x] The wizard offers "Video: MiniMax H3 on vast.ai" and the new project's `project.yaml` has `providers.video: vast` and `providers.lipsync: comfyui`
+- [x] `new --video-provider vast` and `new-series --video-provider vast` write the same
+- [x] An episode of a `vast` series gets `providers.video: vast`

@@ -224,7 +224,8 @@ export interface NewVideoInput {
 }
 
 const IMAGE_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const;
-const VIDEO_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const;
+/** `vast`: MiniMax H3 on a rented vast.ai GPU (ADR 0059); its lip-sync stays on the local ComfyUI unless chosen. */
+const VIDEO_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'vast'] as const;
 
 function required(value: unknown, name: string, max = 200): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new ValidationError(`${name} is required (up to ${max} characters)`);
@@ -504,7 +505,7 @@ export async function createMeme(root: string, input: NewMemeInput): Promise<str
 // ------------------------------------------------------------------- options
 
 export interface WizardOptions {
-  providers: Record<'fal' | 'higgsfield' | 'topview' | 'comfyui', boolean>;
+  providers: Record<'fal' | 'higgsfield' | 'topview' | 'comfyui' | 'vast', boolean>;
   minimumBudgetUsd: number;
   formats: string[];
   series: Array<{ slug: string; title: string; canonReady: boolean; remainingUsd?: number; next?: { episode: number; title: string }; created: number[] }>;
@@ -537,6 +538,7 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
       higgsfield: Boolean(resolveHiggsfieldCredentials(env)),
       topview: Boolean(resolveTopviewApiKey(env)),
       comfyui: Boolean(env.COMFYUI_URL) || existsSync(join(root, 'comfyui', 'workflows')),
+      vast: Boolean(env.VAST_API_KEY?.trim()),
     },
     minimumBudgetUsd: (await loadDefaults(root)).budget.minimum_usd,
     formats: Object.keys(FORMAT_SIZES),
