@@ -56,19 +56,24 @@ export async function markVastRunning(root: string): Promise<() => Promise<void>
 
 /** Whether a vast generation runs now: a marker whose process is alive. A marker of a dead process is cleared. */
 export async function vastRunning(root: string): Promise<boolean> {
+  return (await vastRunningCount(root)) > 0;
+}
+
+/** How many vast generations run outside a queue now: the markers whose process is alive. */
+export async function vastRunningCount(root: string): Promise<number> {
   const dir = runningDir(root);
   let names: string[];
   try {
     names = await readdir(dir);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
     throw error;
   }
-  let running = false;
+  let running = 0;
   for (const name of names) {
     const path = join(dir, name);
     const pid = Number((await readFile(path, 'utf8').catch(() => '')).trim());
-    if (processAlive(pid)) running = true;
+    if (processAlive(pid)) running += 1;
     else await rm(path, { force: true }).catch(() => undefined);
   }
   return running;

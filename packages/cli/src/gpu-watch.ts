@@ -15,7 +15,7 @@ import {
 import { VastClient, type FetchLike } from '@coreslopper/providers';
 import { shutDownRental, workspaceRentalLabel, type GpuShutDown } from './gpu.js';
 import { readGpuRental } from './gpu-rentals.js';
-import { vastRunning } from './gpu-server.js';
+import { vastRunningCount } from './gpu-server.js';
 import { projectDirs, seriesDirs } from './workspace-dirs.js';
 
 /**
@@ -55,6 +55,11 @@ export interface GpuWatchResult {
 /** What the workspace's queues and manifests say about vast generations. */
 export interface VastActivity {
   busy: boolean;
+  /**
+   * How many vast items are generating or pending in the workspace's queues, plus the vast generations running
+   * outside a queue (RM-GpuStatus, ST-077).
+   */
+  waiting: number;
   lastEndedAt?: string;
   /** Folders whose configuration or queue could not be read; they count as busy. */
   unreadable: string[];
@@ -130,10 +135,12 @@ export async function vastProjects(root: string): Promise<string[]> {
 
 /** Every queue and manifest of the workspace's projects and series canons. */
 export async function vastActivity(root: string): Promise<VastActivity> {
-  const activity: VastActivity = { busy: false, unreadable: [] };
+  const activity: VastActivity = { busy: false, waiting: 0, unreadable: [] };
   // A vast generation outside a queue (generate, patch, voice-track) leaves a marker while it runs.
   try {
-    if (await vastRunning(root)) activity.busy = true;
+    const running = await vastRunningCount(root);
+    if (running) activity.busy = true;
+    activity.waiting += running;
   } catch {
     activity.unreadable.push(join(root, '.cache', 'vast-running'));
     activity.busy = true;
@@ -150,7 +157,9 @@ export async function vastActivity(root: string): Promise<VastActivity> {
       if (queueText !== undefined && providers) {
         const queue = JSON.parse(queueText) as QueueFile;
         if (!Array.isArray(queue.items)) throw new Error('queue.json has no items');
-        if (queue.items.some((entry) => typeof entry.status === 'string' && WAITING.has(entry.status) && isVastItem(entry, providers))) activity.busy = true;
+        const waiting = queue.items.filter((entry) => typeof entry.status === 'string' && WAITING.has(entry.status) && isVastItem(entry, providers)).length;
+        if (waiting) activity.busy = true;
+        activity.waiting += waiting;
       }
       const ended = lastVastGeneration((await readText(join(dir, 'assets', 'manifest.jsonl'))) ?? '');
       if (ended && (!activity.lastEndedAt || Date.parse(ended) > Date.parse(activity.lastEndedAt))) activity.lastEndedAt = ended;

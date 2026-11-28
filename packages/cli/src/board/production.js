@@ -3,6 +3,7 @@
 import { addStrings, ago, api, bytes, copyButton, el, go, local, projectFile, setLang, showError, t, usd, viewTabs } from './lib.js';
 import { renderMarkdown } from './markdown.js';
 import { demoChip, demoSwitch, demosShown, onlyDemos } from './demos.js';
+import { gpuNotice, gpuStatus } from './gpu.js';
 
 addStrings({
   de: {
@@ -241,6 +242,8 @@ function renderProject(p) {
     p.updatedAt ? el('span', { class: 'sub', text: t('updated') + ' ' + ago(p.updatedAt) }) : null
   ]));
   main.appendChild(viewTabs(p.slug, 'production', p.hasRelease));
+  const notice = gpuNotice(p, gpuStatus());
+  if (notice) main.appendChild(notice);
   main.appendChild(nextBox(p.next, p.next.stage && stageLabel(p, p.next.stage), p.slug, p.kind));
   const stalled = stalledNote(p);
   if (stalled) main.appendChild(stalled);

@@ -116,6 +116,10 @@ A project page lists every stage with its attempts, times, and errors, the budge
 
 The next step follows the stages: an open interactive stage is `/new-video <slug>` or `/new-episode <slug>`; an open or failed stage after that is `/video-next <slug>`; a finished project goes to its release view. A series asks for `/new-series <slug>` until every on-screen character and set has a reference and every speaking character a reference voice, then for `/new-episode`.
 
+## The vast GPU
+
+When `VAST_API_KEY` is set, or a project or series uses the `vast` provider, a chip at the right of the navigation, next to **Refresh**, shows the workspace's rented vast GPU: `vast GPU: off`, `vast GPU: starting…`, `vast GPU: ready · $1.23/h · 0:42 · $0.86` (hourly price, running time, cost so far), or `vast GPU: stopping…`. The state is read from vast.ai by the rental's label, so a rental left behind by a crash shows as well. A click opens a panel with the GPU, the hourly price, the running time, the cost so far, the idle time left before the watchdog shuts it down, and the one action: **Rent GPU** while no rental is active, **Shut down** while one is ready. **Rent GPU** shows its progress as the answer to the click – rented, booting, ready – or why it was refused; the chip changes on the next **Refresh**, like everything else on the page. **Shut down** asks first when vast items are generating or pending, and says how many. Without a key the panel says "VAST_API_KEY is missing in .env.". The production page of a project whose video provider is `vast` shows "No vast GPU is ready" with its own **Rent GPU** button while no rental is ready. In a terminal, `npm run cli -- gpu status` prints the same.
+
 ## Review
 
 The **Review** tab of a project plays its renders (newest first) frame by frame:

@@ -48,6 +48,18 @@ a { color: var(--accent); }
 .nav-apart { display: flex; align-items: center; gap: 8px; padding-left: 18px; border-left: var(--border); }
 .nav-guide.active { border-color: var(--accent); color: var(--accent); }
 .primary.nav-new.active { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The vast GPU chip and its panel (G11): right of Refresh; the panel opens below the chip. */
+.gpu { position: relative; }
+.gpu-chip.ready { border-color: var(--ok); color: var(--ok); }
+.gpu-chip.starting, .gpu-chip.stopping { border-color: var(--warn); color: var(--warn); }
+.gpu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; min-width: 260px; padding: var(--space-3); background: var(--panel); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.gpu-panel[hidden] { display: none; }
+.gpu-row { display: flex; justify-content: space-between; gap: var(--space-3); padding: 2px 0; }
+.gpu-row .sub { display: inline; }
+.gpu-panel > button, .gpu-panel > p { margin-top: var(--space-2); }
+.gpu-log { list-style: none; margin: var(--space-2) 0 0; padding: 0; font-size: var(--fs-sm); }
+.gpu-log li { padding: 2px 0; }
+.gpu-notice { border-left: 3px solid var(--warn); margin: 0 0 var(--space-3); }
 .topbar .refresh-kept { flex-basis: 100%; margin: 0; font-size: var(--fs-xs); color: var(--muted); text-align: right; }
 .sub { color: var(--muted); font-size: var(--fs-xs); display: block; }
 .bar { height: 3px; background: var(--line); border-radius: var(--radius-sm); margin-top: 5px; overflow: hidden; }
