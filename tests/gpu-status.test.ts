@@ -4,7 +4,9 @@ import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gpuUp } from '../packages/cli/src/gpu.ts';
+import { gpuUp, gpuUpLockPath } from '../packages/cli/src/gpu.ts';
+import { markVastRunning } from '../packages/cli/src/gpu-server.ts';
+import { readGpuRentals } from '../packages/cli/src/gpu-rentals.ts';
 import { recordGpuRented, recordGpuShutDown } from '../packages/cli/src/gpu-rentals.ts';
 import { formatGpuStatus, gpuChipText, gpuStatus } from '../packages/cli/src/gpu-status.ts';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
@@ -114,6 +116,60 @@ describe('gpu status – key and projects', () => {
   });
 });
 
+describe('gpu status – busy markers and a rental left mid-boot', () => {
+  it('counts a vast generation running outside a queue as waiting', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    await rent(vast, root);
+    const unmark = await markVastRunning(root);
+    try {
+      expect((await status(vast, root)).waiting).toBe(1);
+    } finally {
+      await unmark();
+    }
+    expect((await status(vast, root)).waiting).toBe(0);
+  });
+
+  it('a rental starting for longer than the boot limit without a gpu up is boot-overdue', async () => {
+    const vast = fakeVast({ instances: [{ id: 4242, label: 'coreslopper:demo-workspace', actual_status: 'running', dph_total: 1.2 }] });
+    const root = await workspace();
+    await recordGpuRented(root, { instance_id: '4242', label: 'coreslopper:demo-workspace', hourly_price: 1.2, rented_at: vast.now().toISOString() });
+    vast.advance(19 * 60_000);
+    expect((await status(vast, root)).bootOverdue).toBeUndefined();
+    vast.advance(2 * 60_000);
+    // A live gpu up still waits for it: not left behind.
+    await mkdir(join(root, '.cache'), { recursive: true });
+    await writeFile(gpuUpLockPath(root), String(process.pid));
+    expect((await status(vast, root)).bootOverdue).toBeUndefined();
+    await writeFile(gpuUpLockPath(root), '999999999');
+    const value = await status(vast, root);
+    expect(value).toMatchObject({ state: 'starting', bootOverdue: true });
+    expect(formatGpuStatus(value)).toContain('shut it down with gpu down');
+  });
+
+  it('a progress callback that throws changes nothing about the rent', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    const rental = await gpuUp({
+      root,
+      env,
+      fetchImpl: vast.fetchImpl,
+      portalFetchImpl: vast.fetchImpl,
+      now: vast.now,
+      sleep: vast.sleep,
+      log: () => undefined,
+      signals: new EventEmitter() as never,
+      progress: () => {
+        throw new Error('the browser went away');
+      },
+    });
+    expect(rental.instanceId).toBe('4242');
+    expect(vast.destroyed).toEqual([]);
+    expect((await readGpuRentals(root))[0]).toMatchObject({ instance_id: '4242' });
+    expect((await readGpuRentals(root))[0]!.ready_at).toBeDefined();
+  });
+});
+
 describe('gpu status – the CLI output', () => {
   it('gpu status prints the same state, price, running time, cost so far and idle time left', async () => {
     const vast = fakeVast({ offers: [offer(1.23)] });
@@ -216,6 +272,60 @@ describe('the board – vast GPU routes', () => {
     expect(answer.status).toBe(200);
     expect(JSON.parse(answer.text).shutDown).toHaveLength(1);
     expect(vast.destroyed).toEqual(['4242']);
+  });
+
+  it('without a key every route answers a 400 refusal naming the key', async () => {
+    const vast = fakeVast();
+    const root = await workspace();
+    await vastProject(root);
+    const handler = boardHandler({ root, gpu: { env: {}, fetchImpl: vast.fetchImpl, now: vast.now, sleep: vast.sleep } });
+    for (const path of ['/api/gpu/up', '/api/gpu/down']) {
+      const answer = await call(handler, 'POST', path);
+      expect([path, answer.status, JSON.parse(answer.text)]).toEqual([path, 400, { error: 'VAST_API_KEY is missing in .env.' }]);
+    }
+    // The status itself is no refusal: the chip shows, and its panel names the key.
+    const status = await call(handler, 'GET', '/api/gpu');
+    expect(status.status).toBe(200);
+    expect(JSON.parse(status.text)).toMatchObject({ shown: true, missingKey: 'VAST_API_KEY is missing in .env.' });
+    expect(vast.requests).toEqual([]);
+  });
+
+  it('a rent already in progress is refused without the lock path', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    await mkdir(join(root, '.cache'), { recursive: true });
+    await writeFile(gpuUpLockPath(root), String(process.pid));
+    const answer = await call(board(vast, root), 'POST', '/api/gpu/up');
+    expect(answer.text.trim().split('\n').map((line) => JSON.parse(line))).toEqual([{ error: 'A GPU is already being rented in this workspace.' }]);
+    expect(answer.text).not.toContain(root);
+  });
+
+  it('Shut down lists the rentals it shut down when another one fails', async () => {
+    const vast = fakeVast({
+      instances: [
+        { id: 77, label: 'coreslopper:demo-workspace', actual_status: 'running', dph_total: 1.2 },
+        { id: 78, label: 'coreslopper:demo-workspace', actual_status: 'running', dph_total: 1.2 },
+      ],
+      onApi: (method, path) => {
+        if (method === 'DELETE' && path === '/instances/78/') failNext = true;
+      },
+    });
+    let failNext = false;
+    const failing: typeof vast.fetchImpl = async (input, init) => {
+      const answer = await vast.fetchImpl(input, init);
+      if (failNext) {
+        failNext = false;
+        return new Response(JSON.stringify({ msg: 'destroy refused' }), { status: 400 });
+      }
+      return answer;
+    };
+    const root = await workspace();
+    const handler = boardHandler({ root, gpu: { env, fetchImpl: failing, now: vast.now, sleep: vast.sleep } });
+    const answer = await call(handler, 'POST', '/api/gpu/down');
+    const body = JSON.parse(answer.text) as { shutDown: { instanceId: string }[]; error: string };
+    expect(answer.status).toBe(200);
+    expect(body.shutDown.map((entry) => entry.instanceId)).toEqual(['77']);
+    expect(body.error).toMatch(/^rental 78: Shutting the rental down failed/);
   });
 
   it('a write from another page is refused', async () => {

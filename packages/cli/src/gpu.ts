@@ -84,6 +84,11 @@ async function lockHolder(path: string): Promise<number> {
   return Number((await readFile(path, 'utf8').catch(() => '')).trim());
 }
 
+/** Whether a live `gpu up` (terminal or board) holds the workspace's rent lock. */
+export async function rentInProgress(root: string): Promise<boolean> {
+  return processAlive(await lockHolder(gpuUpLockPath(root)));
+}
+
 /** A takeover guard older than this belongs to a run that died while taking over. */
 const TAKEOVER_GUARD_MS = 60_000;
 
@@ -186,7 +191,12 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
   /** A step's line; `terminalOnly` is said in the terminal, not in the board. */
   const step = (name: GpuUpStep, line: string, terminalOnly = '') => {
     log(line + terminalOnly);
-    options.progress?.(name, line);
+    // A consumer never changes the rent's outcome: a throwing callback is only logged.
+    try {
+      options.progress?.(name, line);
+    } catch (error) {
+      log(`The rent's progress could not be shown: ${asErrorMessage(error)}`);
+    }
   };
   const pollMs = options.pollMs ?? 15_000;
   const signals = options.signals ?? process;
@@ -424,6 +434,17 @@ export interface GpuDownResult {
   shutDown: GpuShutDown[];
 }
 
+/** Some labelled rentals could not be shut down; `shutDown` lists the ones that were. */
+export class GpuDownFailed extends Error {
+  constructor(
+    message: string,
+    readonly shutDown: GpuShutDown[],
+  ) {
+    super(message);
+    this.name = 'GpuDownFailed';
+  }
+}
+
 /** A shutdown that went through but could not be recorded: the command still exits non-zero. */
 export function gpuDownUnrecorded(result: GpuDownResult): boolean {
   return result.shutDown.some((entry) => !entry.recorded);
@@ -524,6 +545,6 @@ export async function gpuDown(options: GpuDownOptions): Promise<GpuDownResult> {
       failures.push(asErrorMessage(error));
     }
   }
-  if (failures.length) throw new Error(failures.join(' '));
+  if (failures.length) throw new GpuDownFailed(failures.join(' '), shutDown);
   return { shutDown };
 }

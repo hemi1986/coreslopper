@@ -15,7 +15,7 @@ import {
 import { VastClient, type FetchLike } from '@coreslopper/providers';
 import { shutDownRental, workspaceRentalLabel, type GpuShutDown } from './gpu.js';
 import { readGpuRental } from './gpu-rentals.js';
-import { vastRunning } from './gpu-server.js';
+import { vastRunningCount } from './gpu-server.js';
 import { projectDirs, seriesDirs } from './workspace-dirs.js';
 
 /**
@@ -55,7 +55,10 @@ export interface GpuWatchResult {
 /** What the workspace's queues and manifests say about vast generations. */
 export interface VastActivity {
   busy: boolean;
-  /** How many vast items are generating or pending in the workspace's queues (RM-GpuStatus, ST-077). */
+  /**
+   * How many vast items are generating or pending in the workspace's queues, plus the vast generations running
+   * outside a queue (RM-GpuStatus, ST-077).
+   */
   waiting: number;
   lastEndedAt?: string;
   /** Folders whose configuration or queue could not be read; they count as busy. */
@@ -135,7 +138,9 @@ export async function vastActivity(root: string): Promise<VastActivity> {
   const activity: VastActivity = { busy: false, waiting: 0, unreadable: [] };
   // A vast generation outside a queue (generate, patch, voice-track) leaves a marker while it runs.
   try {
-    if (await vastRunning(root)) activity.busy = true;
+    const running = await vastRunningCount(root);
+    if (running) activity.busy = true;
+    activity.waiting += running;
   } catch {
     activity.unreadable.push(join(root, '.cache', 'vast-running'));
     activity.busy = true;
