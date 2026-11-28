@@ -12,6 +12,7 @@ import {
   type WatchSnapshot,
 } from '@coreslopper/core';
 import { productionProject, projectDirs, type ProductionProject } from './board-production.js';
+import type { GpuWatchResult } from './gpu-watch.js';
 
 // The watchdog's production round: read every project as the board does,
 // compare with the last round, and record what changed. It writes only its own
@@ -99,7 +100,9 @@ export async function scanProduction(options: { root: string; now?: Date; every?
 /**
  * One watchdog round: the release autopilot, the production scan, and – when
  * `COMFYUI_RESTART_COMMAND` is set – the ComfyUI check, which restarts the
- * server only when it is stuck. A failing part does not stop the others.
+ * server only when it is stuck – and, when `VAST_API_KEY` is set, the GPU
+ * check, which shuts down an idle or overdue vast rental (ST-073). A failing
+ * part does not stop the others.
  */
 export async function watchRound(options: {
   root: string;
@@ -108,6 +111,8 @@ export async function watchRound(options: {
   autopilot?: boolean;
   /** The ComfyUI check; a test passes a fake. Defaults to `comfyRestartIfStuck`. */
   comfyCheck?: (log: (line: string) => void) => Promise<{ restarted: boolean; message: string }>;
+  /** The GPU check (POL-ShutDownIdleGpu); a test passes a fake. Defaults to `gpuWatch` when VAST_API_KEY is set. */
+  gpuCheck?: (log: (line: string) => void) => Promise<GpuWatchResult>;
 }): Promise<{ events: WatchEvent[]; errors: string[] }> {
   const log = options.log ?? ((line: string) => console.log(line));
   const errors: string[] = [];
@@ -148,8 +153,38 @@ export async function watchRound(options: {
       errors.push(`comfyui: ${(error as Error).message}`);
     }
   }
+  if (options.gpuCheck || process.env.VAST_API_KEY?.trim()) {
+    try {
+      const check =
+        options.gpuCheck ??
+        (async (line: (text: string) => void) => (await import('./gpu-watch.js')).gpuWatch({ root: options.root, log: line }));
+      const result = await check((line) => log(`${stamp} gpu: ${line}`));
+      const shutDown = result.shutDown.map((entry): WatchEvent => ({ at: entry.shutDownAt, project: '', kind: 'gpu-shut-down', detail: gpuShutDownDetail(entry) }));
+      if (shutDown.length) {
+        await mkdir(watchDir(options.root), { recursive: true });
+        await appendEvents(options.root, shutDown);
+        events = [...events, ...shutDown];
+      }
+    } catch (error) {
+      errors.push(`gpu: ${(error as Error).message}`);
+    }
+  }
   for (const error of errors) log(`${stamp} ${error}`);
   return { events, errors };
+}
+
+function runningClock(seconds: number): string {
+  const total = Math.round(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return `${hours}:${String(minutes).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** A GPU shutdown's event detail: which rental, why, how long it ran and what it cost. */
+function gpuShutDownDetail(entry: GpuWatchResult['shutDown'][number]): string {
+  const ran = entry.runningSeconds !== undefined ? `ran ${runningClock(entry.runningSeconds)}` : 'running time unknown';
+  const cost = entry.cost !== undefined ? `cost $${entry.cost.toFixed(2)}` : entry.recorded ? 'cost unknown' : 'cost not recorded';
+  return `rental ${entry.instanceId}, ${entry.reason}, ${ran}, ${cost}`;
 }
 
 /**

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { gpuUp } from '../packages/cli/src/gpu.ts';
 import { readGpuRentals } from '../packages/cli/src/gpu-rentals.ts';
 import { gpuWatch, type GpuWatchOptions } from '../packages/cli/src/gpu-watch.ts';
+import { loadEvents, watchRound } from '../packages/cli/src/production-watch.ts';
 import { env, fakeVast, offer, workspace, type Fake } from './helpers/fake-vast.ts';
 
 /** gpu up against the fake until the rental is ready (the fake's ComfyUI answers 10 min after the rent). */
@@ -150,5 +151,35 @@ describe('gpu watchdog – idle time', () => {
     const root = await workspace();
     expect(await watch(vast, root)).toEqual({ shutDown: [], kept: [] });
     expect(vast.requests.map((request) => request.method)).toEqual(['GET']);
+  });
+});
+
+describe('gpu watchdog – the watchdog round', () => {
+  it('records the shutdown as a production event of the workspace', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    const root = await workspace();
+    await rent(vast, root);
+    vast.advance(31 * 60_000);
+
+    const round = await watchRound({ root, autopilot: false, log: () => undefined, gpuCheck: (log) => watch(vast, root, { log }) });
+
+    expect(round.errors).toEqual([]);
+    expect(vast.destroyed).toEqual(['4242']);
+    expect(await loadEvents(root)).toEqual([
+      expect.objectContaining({ project: '', kind: 'gpu-shut-down', detail: 'rental 4242, idle, ran 0:41:00, cost $0.82' }),
+    ]);
+  });
+
+  it('skips the GPU check without VAST_API_KEY', async () => {
+    const root = await workspace();
+    const saved = process.env.VAST_API_KEY;
+    delete process.env.VAST_API_KEY;
+    try {
+      const round = await watchRound({ root, autopilot: false, log: () => undefined });
+      expect(round.errors).toEqual([]);
+      expect(round.events).toEqual([]);
+    } finally {
+      if (saved !== undefined) process.env.VAST_API_KEY = saved;
+    }
   });
 });
