@@ -353,6 +353,25 @@ export function quoteRole(roleName: string, options: RoleQuoteOptions): RoleQuot
 /** Moved to core with the episode rules; re-exported for existing callers. */
 export { checkSpokenText };
 
+/**
+ * The provider an item generates on: the role's provider from the project, or the override (`--provider`, the
+ * lip-sync provider for lip-sync).
+ */
+export function itemProvider(
+  config: Pick<BatchConfig, 'providers'>,
+  item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role'>,
+  providerOverride?: ProviderKind,
+  lipsyncOverride?: LipSyncProviderKind,
+): ProviderKind {
+  const chosen =
+    item.operation === 'lipSync'
+      ? (lipsyncOverride ?? providerForRole(config, item.role))
+      : (providerOverride ?? providerForRole(config, item.role));
+  // Reference-to-video runs on the local Pika H3 Flex workflow or on the rented GPU's plain MiniMax H3; the mock
+  // keeps CI offline.
+  return item.operation === 'referenceToVideo' && chosen !== 'mock' && chosen !== 'vast' ? 'comfyui' : chosen;
+}
+
 function resolveItem(
   item: z.infer<typeof BatchItemSchema>,
   config: BatchConfig,
@@ -362,14 +381,7 @@ function resolveItem(
   characters: { id: string; name: string; description: string }[] = [],
   lipsyncOverride?: LipSyncProviderKind,
 ): ResolvedItem {
-  const chosen =
-    item.operation === 'lipSync'
-      ? (lipsyncOverride ?? providerForRole(config, item.role))
-      : (providerOverride ?? providerForRole(config, item.role));
-  // Reference-to-video runs on the local Pika H3 Flex workflow or on the rented GPU's plain MiniMax H3; the mock
-  // keeps CI offline.
-  const provider: ProviderKind =
-    item.operation === 'referenceToVideo' && chosen !== 'mock' && chosen !== 'vast' ? 'comfyui' : chosen;
+  const provider = itemProvider(config, item, providerOverride, lipsyncOverride);
   const vast = provider === 'vast';
   if (vast && (item.flex || item.fl2va)) {
     throw new ValidationError(

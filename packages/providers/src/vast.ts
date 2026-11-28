@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Agent, request as httpsRequest } from 'node:https';
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { ConfigError, VAST_SERVER_KEYS, readVastServer, repoRoot, type GpuOffer } from '@coreslopper/core';
+import { ConfigError, GpuNotReadyError, VAST_SERVER_KEYS, readVastServer, repoRoot, type GpuOffer } from '@coreslopper/core';
 import { ComfyUIProvider, type ComfyUIProviderOptions } from './comfyui.js';
-import { delay, type FetchLike } from './http.js';
+import { HttpStatusError, delay, type FetchLike } from './http.js';
 
 /**
  * The vast.ai REST API and a rental's instance portal, translated into the GPU rental's words (ADR 0059: an
@@ -383,7 +383,7 @@ export function vastServerEnv(root = repoRoot(), env: Record<string, string | un
   return { [VAST_SERVER_KEYS.url]: source[VAST_SERVER_KEYS.url], [VAST_SERVER_KEYS.token]: source[VAST_SERVER_KEYS.token] };
 }
 
-export interface VastProviderOptions extends Omit<ComfyUIProviderOptions, 'baseUrl' | 'name' | 'unreachableHint'> {
+export interface VastProviderOptions extends Omit<ComfyUIProviderOptions, 'baseUrl' | 'name'> {
   /** The ready rental's environment (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`); default `vastServerEnv()`. */
   env?: Record<string, string | undefined>;
 }
@@ -414,7 +414,16 @@ export class VastProvider extends ComfyUIProvider {
       workflowsDir: options.workflowsDir ?? vastWorkflowsDir(),
       fetchImpl,
       name: 'vast',
-      unreachableHint: 'The vast GPU rental may be gone: check it with gpu status, or rent one with gpu up.',
     });
+  }
+
+  /**
+   * The rental's tunnel does not answer, or answers Cloudflare's 530 for a tunnel without origin: the rental is gone
+   * (ST-075), so the generation stops with a `GpuNotReadyError` and the hint to rent the GPU again.
+   */
+  protected override connectionError(error: unknown): Error {
+    const unreachable = super.connectionError(error);
+    const gone = unreachable instanceof ConfigError || (error instanceof HttpStatusError && error.status === 530);
+    return gone ? new GpuNotReadyError({ cause: error }) : unreachable;
   }
 }

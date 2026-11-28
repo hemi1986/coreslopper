@@ -49,6 +49,7 @@ Per batch item, `params` choose how a local clip is made: `video_model` (`ltx` o
 - **Cost.** A vast clip costs $0 against the project budget. The rental is billed by the hour (price × running time) and recorded per rental in `gpu/rentals.json`.
 - **Access.** The rental's ComfyUI sits behind the instance portal's token check; every request carries the rental's own token over the HTTPS tunnel URL, never `COMFYUI_URL`. `gpu up` writes the tunnel URL and the token to `.env` (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`) once the rental is ready; `gpu down` and the watchdog's shutdown remove them. They are never in `gpu/rentals.json`, and you do not set them by hand.
 - **No rental.** Without a ready rental a batch with vast items fails before anything is queued: "No vast GPU is ready. Rent one with gpu up or Rent GPU in the board." Stills, audio, and local workflows of the same project keep running on your own ComfyUI. A clip on vast gets no restore pass.
+- **Rental gone.** When the rental vanishes during a generation (the idle shutdown, `gpu down`, or a failure at vast.ai), the generation stops with the same message. In a queue run the item goes back to pending without spending an attempt, and the run stops; rent again and start the run again. `COMFYUI_RESTART_COMMAND` restarts only your own ComfyUI, never for a vast item.
 - **Busy.** While a vast batch runs – in a queue, or from `generate`, `patch`, or `voice-track` – the watchdog does not shut the rental down as idle (a marker under `.cache/vast-running/`).
 
 | Variable | Default | Meaning |
