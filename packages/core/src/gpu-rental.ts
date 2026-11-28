@@ -1,0 +1,114 @@
+import { ConfigError } from './errors.js';
+
+/**
+ * GPU rental (AGG-GpuRental, ADR 0059): the rules of renting one GPU on vast.ai for the `vast` provider. Pure
+ * functions; the vast.ai calls live in `packages/providers/src/vast.ts`, the command in `packages/cli/src/gpu.ts`.
+ */
+
+/** vast.ai's MiniMax H3 ComfyUI template (ST-070, F10 in docs/research/vast-gpu-rental.md). */
+export const VAST_DEFAULT_TEMPLATE = '6c54167e40e8ceed220393d585126a1c';
+
+/** A rental not ready within this time of being rented is shut down. */
+export const GPU_BOOT_LIMIT_MS = 20 * 60_000;
+
+export interface VastConfig {
+  apiKey: string;
+  /** The wanted GPU names, in the order given. */
+  gpus: string[];
+  maxPricePerHour: number;
+  diskGb: number;
+  idleMinutes: number;
+  maxHours: number;
+  template: string;
+}
+
+function positiveNumber(env: Record<string, string | undefined>, name: string, fallback: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new ConfigError(`${name} must be a positive number in .env (got "${raw}").`);
+  }
+  return value;
+}
+
+/** The rental settings from `.env`; a missing key or an invalid value is a configuration error. */
+export function readVastConfig(env: Record<string, string | undefined>): VastConfig {
+  const apiKey = env.VAST_API_KEY?.trim();
+  if (!apiKey) throw new ConfigError('VAST_API_KEY is missing in .env.');
+  const gpus = (env.VAST_GPU ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  return {
+    apiKey,
+    gpus: gpus.length ? gpus : ['RTX PRO 6000 S'],
+    maxPricePerHour: positiveNumber(env, 'VAST_MAX_PRICE_PER_HOUR', 1.5),
+    diskGb: positiveNumber(env, 'VAST_DISK_GB', 150),
+    idleMinutes: positiveNumber(env, 'VAST_IDLE_MINUTES', 30),
+    maxHours: positiveNumber(env, 'VAST_MAX_HOURS', 8),
+    template: env.VAST_TEMPLATE?.trim() || VAST_DEFAULT_TEMPLATE,
+  };
+}
+
+/** The label that marks a workspace's rental on vast.ai. */
+export function gpuRentalLabel(workspaceName: string): string {
+  return `coreslopper:${workspaceName}`;
+}
+
+/** An offer as the rental rules see it. */
+export interface GpuOffer {
+  id: string;
+  gpu: string;
+  hourlyPrice: number;
+  verified: boolean;
+  onDemand: boolean;
+}
+
+function sameGpu(a: string, b: string): boolean {
+  const normal = (name: string) => name.replace(/_/g, ' ').trim().toLowerCase();
+  return normal(a) === normal(b);
+}
+
+export type OfferChoice =
+  | { offer: GpuOffer }
+  | { refused: string; cheapestHourlyPrice?: number };
+
+function usd(value: number): string {
+  return `$${value.toFixed(2)}`;
+}
+
+/**
+ * The cheapest on-demand, verified offer of a wanted GPU at most the price cap; without one, the refusal names
+ * the cheapest offer of the wanted GPUs.
+ */
+export function pickGpuOffer(offers: GpuOffer[], config: Pick<VastConfig, 'gpus' | 'maxPricePerHour'>): OfferChoice {
+  const fitting = offers
+    .filter((offer) => offer.verified && offer.onDemand && config.gpus.some((gpu) => sameGpu(gpu, offer.gpu)))
+    .filter((offer) => Number.isFinite(offer.hourlyPrice) && offer.hourlyPrice > 0)
+    .sort((a, b) => a.hourlyPrice - b.hourlyPrice);
+  const cheapest = fitting[0];
+  if (cheapest && cheapest.hourlyPrice <= config.maxPricePerHour) return { offer: cheapest };
+  const wanted = `No ${config.gpus.join(' or ')} under ${usd(config.maxPricePerHour)}/h.`;
+  if (!cheapest) return { refused: `${wanted} None is offered now. Try later.` };
+  return {
+    refused: `${wanted} Cheapest now: ${usd(cheapest.hourlyPrice)}/h. Raise VAST_MAX_PRICE_PER_HOUR or try later.`,
+    cheapestHourlyPrice: cheapest.hourlyPrice,
+  };
+}
+
+/** A rental's cost: its hourly price times its running time. */
+export function gpuRentalCost(hourlyPrice: number, runningMs: number): number {
+  return (hourlyPrice * Math.max(0, runningMs)) / 3_600_000;
+}
+
+export const GPU_ALREADY_ACTIVE = 'a vast GPU is already active';
+
+export function gpuBootTimeoutMessage(cost: number): string {
+  return `The GPU did not become ready within ${GPU_BOOT_LIMIT_MS / 60_000} min and was shut down; cost so far ${usd(cost)}.`;
+}
+
+/** vast.ai's own refusal for too little credit, with the way out. */
+export function gpuCreditMessage(vastMessage: string): string {
+  return `${vastMessage.trim().replace(/[.\s]*$/, '.')} Top up your vast.ai credit.`;
+}

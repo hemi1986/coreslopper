@@ -145,6 +145,14 @@ provisioning are not in these findings.
 - **Confidence:** high
 - **Domain-model impact:** none
 
+### F17 – The portal over HTTPS with `ENABLE_HTTPS=true` (ST-071) – unverified – check on the first live rental
+- **Statement:** To keep the access token off plain HTTP, `gpu up` (ST-071) launches the rental with `ENABLE_HTTPS=true` beside `WEB_PASSWORD`. It asks the Instance Portal over `https://<public_ipaddr>:<ports["1111/tcp"]>/get-all-quick-tunnels`, accepting the portal's self-signed certificate for that call alone. It trusts only an `https://…trycloudflare.com` tunnel URL for `localhost:8188`. Assumed, not observed: with `ENABLE_HTTPS=true`, the portal still answers that call over HTTPS on the 1111 port and still lists a quick tunnel for 8188. That tunnel is also assumed to still answer 200 with the token and 401 without it. F11 and F12 were measured with the default (plain HTTP). If the assumption is wrong (no tunnel listed, or the tunnel cannot reach its TLS origin), every `gpu up` waits out the 20-minute boot limit and is shut down, at about $0.40 per try at 1.20 $/h.
+- **Source:** design assumption of ST-071 (code review round 2, finding #16); not yet tested on a rental
+- **Retrieved:** 2026-11-28
+- **Tier:** 3
+- **Confidence:** low (unverified – check on the first live rental)
+- **Domain-model impact:** none if it holds. If it fails, the portal discovery needs another way to find the tunnel URL without sending the token in clear text (e.g. a named tunnel, F9).
+
 ## Conflicts, caveats and gaps
 - Two base URLs (`console.vast.ai` in the docs, `cloud.vast.ai` on the developers page) and GET vs POST for offer search.
 - Not found: the MiniMax H3 template's hash as an API `template_hash_id`, its image tag, ComfyUI port and `PORTAL_CONFIG`, whether ComfyUI is behind Caddy or on a direct port, the workflow file names, whether models are in the image or downloaded at boot, the boot time, the disk size, and the hourly price.

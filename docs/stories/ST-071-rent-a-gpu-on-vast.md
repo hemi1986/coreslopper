@@ -14,7 +14,7 @@ depends_on: [ST-070]
 labels: [feature:vast-gpu]
 feature: vast-gpu
 sources: [docs/research/vast-gpu-rental.md]
-status: ready
+status: in-progress
 ---
 
 ## Story
@@ -42,6 +42,11 @@ The entry point here is `gpu up`; the board's Rent GPU button calls the same com
 - vast.ai answers 429 without Retry-After (F7): the client waits and tries again, it never fails the rental on the
   first 429.
 - Tests use a mocked vast.ai API; no key in CI.
+- **Check on the first live run.** The rental launches with `ENABLE_HTTPS=true`, and the portal is asked over HTTPS
+  for the tunnel URL. This is not yet observed live (F17 in `docs/research/vast-gpu-rental.md`, unverified). On the
+  first live `gpu up`, confirm that the portal answers over HTTPS on the 1111 port, lists a `trycloudflare.com`
+  tunnel for 8188, and that the tunnel answers 200 with the token and 401 without. If not, every `gpu up` times
+  out after 20 minutes at about $0.40.
 
 ## Acceptance Criteria
 Scenario: A GPU under the price cap is rented and becomes ready

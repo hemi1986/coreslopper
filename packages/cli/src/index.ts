@@ -37,6 +37,7 @@ import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
 import { formatMediaInfo, makeSheet, mediaInfo } from './image-ops.js';
 import { comfyRestart, comfyRestartIfStuck, comfyStatus, formatComfyStatus } from './comfy.js';
+import { gpuUp } from './gpu.js';
 import {
   acceptItem,
   addToQueue,
@@ -1487,6 +1488,19 @@ comfy
         await comfyRestart();
       }
       console.log(formatComfyStatus(await comfyStatus()));
+    }),
+  );
+
+const gpu = program.command('gpu').description('The rented vast GPU (MiniMax H3 on vast.ai) for the vast provider.');
+
+gpu
+  .command('up')
+  .description('Rent one GPU on vast.ai with the MiniMax H3 ComfyUI template and wait until it is ready (settings: VAST_* in .env).')
+  .option('--json', 'Print the ready rental as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const rental = await gpuUp({ root: workspaceRoot ?? repoRoot(), log: options.json ? () => undefined : console.log });
+      if (options.json) console.log(JSON.stringify(rental));
     }),
   );
 
