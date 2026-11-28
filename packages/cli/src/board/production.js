@@ -39,7 +39,8 @@ addStrings({
       stalled: function (e) { return (e.stage || 'Stage') + ' hängt (keine Dateiänderung)'; }, 'needs-fix': function (e) { return e.detail + ' Queue-Element(e) brauchen einen Fix'; },
       budget: function (e) { return e.detail + ' des Budgets ausgegeben'; }, unreadable: function (e) { return 'nicht lesbar: ' + e.detail; },
       'comfyui-restarted': function (e) { return 'neu gestartet, ' + e.detail; },
-      'gpu-shut-down': function (e) { return 'heruntergefahren, ' + e.detail; }
+      'gpu-shut-down': function (e) { return 'heruntergefahren, ' + e.detail; },
+      'gpu-config-invalid': function (e) { return 'Einstellung ungültig: ' + e.detail; }
     }
   },
   en: {
@@ -76,7 +77,8 @@ addStrings({
       stalled: function (e) { return (e.stage || 'A stage') + ' is stalled (no file changes)'; }, 'needs-fix': function (e) { return e.detail + ' queue item(s) need a fix'; },
       budget: function (e) { return e.detail + ' of the budget spent'; }, unreadable: function (e) { return 'unreadable: ' + e.detail; },
       'comfyui-restarted': function (e) { return 'restarted, ' + e.detail; },
-      'gpu-shut-down': function (e) { return 'shut down, ' + e.detail; }
+      'gpu-shut-down': function (e) { return 'shut down, ' + e.detail; },
+      'gpu-config-invalid': function (e) { return 'invalid setting: ' + e.detail; }
     }
   }
 });
@@ -133,7 +135,7 @@ function eventLine(e) {
   const words = t('events')[e.kind];
   return el('li', {}, [
     el('span', { class: 'when', text: local(e.at) + ' · ' }),
-    e.project ? el('a', { href: '#/p/' + e.project, text: e.project }) : e.kind === 'gpu-shut-down' ? 'vast GPU' : 'ComfyUI', ': ' + (words ? words(e) : e.kind)
+    e.project ? el('a', { href: '#/p/' + e.project, text: e.project }) : e.kind.indexOf('gpu-') === 0 ? 'vast GPU' : 'ComfyUI', ': ' + (words ? words(e) : e.kind)
   ]);
 }
 

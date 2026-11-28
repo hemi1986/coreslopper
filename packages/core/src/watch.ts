@@ -53,7 +53,8 @@ export type WatchEventKind =
   | 'budget'
   | 'unreadable'
   | 'comfyui-restarted'
-  | 'gpu-shut-down';
+  | 'gpu-shut-down'
+  | 'gpu-config-invalid';
 
 export interface WatchEvent {
   at: string;

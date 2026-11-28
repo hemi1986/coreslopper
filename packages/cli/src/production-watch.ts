@@ -160,6 +160,12 @@ export async function watchRound(options: {
         (async (line: (text: string) => void) => (await import('./gpu-watch.js')).gpuWatch({ root: options.root, log: line }));
       const result = await check((line) => log(`${stamp} gpu: ${line}`));
       const shutDown = result.shutDown.map((entry): WatchEvent => ({ at: entry.shutDownAt, project: '', kind: 'gpu-shut-down', detail: gpuShutDownDetail(entry) }));
+      // An invalid limit is shown under Activity once, not every round: only when it differs from the last one shown.
+      const invalid = result.problems.join(' ');
+      if (invalid) {
+        const last = (await loadEvents(options.root, KEEP_EVENTS)).find((event) => event.kind === 'gpu-config-invalid');
+        if (last?.detail !== invalid) shutDown.unshift({ at: new Date().toISOString(), project: '', kind: 'gpu-config-invalid', detail: invalid });
+      }
       if (shutDown.length) {
         await mkdir(watchDir(options.root), { recursive: true });
         await appendEvents(options.root, shutDown);

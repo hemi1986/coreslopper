@@ -52,6 +52,41 @@ export function readVastConfig(env: Record<string, string | undefined>): VastCon
   };
 }
 
+/** The watchdog's settings: the limits it can use, and what was wrong with the others. */
+export interface VastWatchConfig {
+  apiKey: string;
+  /** Undefined when VAST_IDLE_MINUTES is invalid: the idle limit is not applied. */
+  idleMinutes?: number;
+  /** VAST_MAX_HOURS, or its default of 8 when the value is invalid. */
+  maxHours: number;
+  /** The configuration errors behind a limit that was not taken from `.env`. */
+  problems: string[];
+}
+
+/**
+ * The watchdog's reading of `.env`: an invalid limit never switches the guard off. An invalid `VAST_MAX_HOURS`
+ * falls back to 8 hours, an invalid `VAST_IDLE_MINUTES` leaves the idle limit out; both are named in `problems`.
+ * Only a missing key is a configuration error.
+ */
+export function readVastWatchConfig(env: Record<string, string | undefined>): VastWatchConfig {
+  const apiKey = env.VAST_API_KEY?.trim();
+  if (!apiKey) throw new ConfigError('VAST_API_KEY is missing in .env.');
+  const problems: string[] = [];
+  let idleMinutes: number | undefined;
+  try {
+    idleMinutes = positiveNumber(env, 'VAST_IDLE_MINUTES', 30);
+  } catch (error) {
+    problems.push(`${(error as Error).message} The idle limit is not applied.`);
+  }
+  let maxHours = 8;
+  try {
+    maxHours = positiveNumber(env, 'VAST_MAX_HOURS', 8);
+  } catch (error) {
+    problems.push(`${(error as Error).message} The max runtime is 8 h.`);
+  }
+  return { apiKey, ...(idleMinutes !== undefined ? { idleMinutes } : {}), maxHours, problems };
+}
+
 /** The label that marks a workspace's rental on vast.ai. */
 export function gpuRentalLabel(workspaceName: string): string {
   return `coreslopper:${workspaceName}`;
@@ -139,6 +174,11 @@ export interface GpuRentalActivity {
   lastVastGenerationAt?: string;
   /** A vast generation runs or waits in a queue of the workspace (or a queue could not be read). */
   vastBusy: boolean;
+  /**
+   * False when idle time cannot be counted: the rental is still booting (its boot belongs to `gpu up`), its
+   * record could not be read, or `VAST_IDLE_MINUTES` is invalid. The max runtime applies all the same.
+   */
+  countIdle?: boolean;
 }
 
 /** EVT-GpuRentalOverdue: why the rental is due for shutdown, with its idle and running time. */
@@ -157,19 +197,19 @@ function timeOf(value: string | undefined): number | undefined {
 /**
  * POL-ShutDownIdleGpu: a rental is overdue once it has run `maxHours`, whatever runs on it, or once no vast
  * generation ran or waited for `idleMinutes` since it became ready or since the last vast generation ended. A
- * rental without any known start is never due: its time cannot be counted.
+ * rental without any known start is never due here: its time cannot be counted (the watchdog warns about it).
  */
 export function gpuRentalOverdue(
   activity: GpuRentalActivity,
-  config: Pick<VastConfig, 'idleMinutes' | 'maxHours'>,
+  config: { idleMinutes?: number; maxHours: number },
   now: Date,
 ): GpuRentalOverdue | undefined {
   const started = timeOf(activity.startedAt);
   if (started === undefined) return undefined;
   const runningMs = Math.max(0, now.getTime() - started);
   const idleFrom = Math.max(timeOf(activity.readyAt) ?? started, timeOf(activity.lastVastGenerationAt) ?? -Infinity);
-  const idleMs = activity.vastBusy ? undefined : Math.max(0, now.getTime() - idleFrom);
+  const idleMs = activity.vastBusy || activity.countIdle === false ? undefined : Math.max(0, now.getTime() - idleFrom);
   if (runningMs >= config.maxHours * 3_600_000) return { reason: 'max runtime', runningMs, ...(idleMs !== undefined ? { idleMs } : {}) };
-  if (idleMs !== undefined && idleMs >= config.idleMinutes * 60_000) return { reason: 'idle', idleMs, runningMs };
+  if (idleMs !== undefined && config.idleMinutes !== undefined && idleMs >= config.idleMinutes * 60_000) return { reason: 'idle', idleMs, runningMs };
   return undefined;
 }

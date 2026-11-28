@@ -5,7 +5,9 @@ import {
   asErrorMessage,
   gpuRentalOverdue,
   providerForRole,
-  readVastConfig,
+  GPU_BOOT_LIMIT_MS,
+  readVastWatchConfig,
+  type GpuRentalRecord,
   type GpuRentalOverdue,
   type ProjectConfig,
 } from '@coreslopper/core';
@@ -44,6 +46,8 @@ export interface GpuWatchResult {
   shutDown: GpuWatchShutDown[];
   /** Rentals that keep running. */
   kept: string[];
+  /** Configuration errors in the limits; the watchdog applied the defaults named in each. */
+  problems: string[];
 }
 
 /** What the workspace's queues and manifests say about vast generations. */
@@ -137,34 +141,66 @@ function minutes(ms: number | undefined): string {
   return ms === undefined ? '–' : `${Math.floor(ms / 60_000)} min`;
 }
 
-/** One check of the workspace's GPU rentals; shuts down every one that is overdue. */
+/**
+ * One check of the workspace's GPU rentals; shuts down every one that is overdue. No part of the workspace that
+ * cannot be read switches the max runtime off: an invalid limit falls back to its default, a record that cannot be
+ * read falls back to vast.ai's start time, and a queue that cannot be read only keeps the idle limit from applying.
+ */
 export async function gpuWatch(options: GpuWatchOptions): Promise<GpuWatchResult> {
-  const config = readVastConfig(options.env ?? process.env);
+  const config = readVastWatchConfig(options.env ?? process.env);
   const now = options.now ?? (() => new Date());
   const log = options.log ?? console.log;
   const label = workspaceRentalLabel(options.root);
   const client = new VastClient({ apiKey: config.apiKey, fetchImpl: options.fetchImpl, ...(options.sleep ? { sleep: options.sleep } : {}) });
+  const result: GpuWatchResult = { shutDown: [], kept: [], problems: config.problems };
+  for (const problem of config.problems) log(problem);
 
+  // Read before vast.ai is asked, and again right before an idle shutdown.
+  const activity = await vastActivity(options.root);
   const instances = await client.instancesLabelled(label);
-  const result: GpuWatchResult = { shutDown: [], kept: [] };
   if (!instances.length) return result;
 
-  const activity = await vastActivity(options.root);
   for (const dir of activity.unreadable) log(`Could not read the queue of ${dir}; the GPU rental is not shut down as idle.`);
   const failures: string[] = [];
   for (const instance of instances) {
-    const record = await readGpuRental(options.root, instance.id);
+    let record: GpuRentalRecord | undefined;
+    let recordUnreadable = false;
+    try {
+      record = await readGpuRental(options.root, instance.id);
+    } catch (error) {
+      recordUnreadable = true;
+      log(`The GPU rental record could not be read (${asErrorMessage(error)}); rental ${instance.id} counts from vast.ai's start time, and the idle limit is not applied.`);
+    }
+    const startedAt = record?.rented_at ?? instance.startedAt;
+    if (!startedAt) {
+      log(`GPU rental ${instance.id} has no start time, so the watchdog cannot count its running time. Shut it down with gpu down if it is not in use.`);
+      result.kept.push(instance.id);
+      continue;
+    }
+    // Its boot belongs to gpu up, which shuts it down after the boot limit: idle time starts once it is ready.
+    const booting =
+      record !== undefined &&
+      !record.shut_down_at &&
+      !record.ready_at &&
+      record.rented_at !== undefined &&
+      now().getTime() - Date.parse(record.rented_at) < GPU_BOOT_LIMIT_MS;
     const overdue = gpuRentalOverdue(
       {
-        ...((record?.rented_at ?? instance.startedAt) ? { startedAt: record?.rented_at ?? instance.startedAt } : {}),
+        startedAt,
         ...(record?.ready_at ? { readyAt: record.ready_at } : {}),
         ...(activity.lastEndedAt ? { lastVastGenerationAt: activity.lastEndedAt } : {}),
         vastBusy: activity.busy,
+        countIdle: !booting && !recordUnreadable,
       },
       config,
       now(),
     );
     if (!overdue) {
+      result.kept.push(instance.id);
+      continue;
+    }
+    if (overdue.reason === 'idle' && (await vastActivity(options.root)).busy) {
+      log(`GPU rental ${instance.id} is kept: a vast item started waiting while the watchdog checked it.`);
       result.kept.push(instance.id);
       continue;
     }

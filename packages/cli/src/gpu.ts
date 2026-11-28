@@ -473,10 +473,12 @@ export async function shutDownRental(options: {
     log(`GPU shut down (rental ${instance.id}). ${text}`);
     return { instanceId: instance.id, reason, shutDownAt: at.toISOString(), destroyed: true, recorded: false, error: text };
   }
+  // A rental shut down before (gpu down, the board, gpu up's boot path) keeps that shutdown: one rental, one
+  // shutdown, so the reason and time are the closed record's, not this call's.
   const entry: GpuShutDown = {
     instanceId: instance.id,
-    reason,
-    shutDownAt: at.toISOString(),
+    reason: closed.shutdown_reason ?? reason,
+    shutDownAt: closed.shut_down_at ?? at.toISOString(),
     destroyed: true,
     recorded: true,
     ...(closed.running_seconds !== undefined ? { runningSeconds: closed.running_seconds } : {}),
@@ -484,7 +486,7 @@ export async function shutDownRental(options: {
   };
   const ran = entry.runningSeconds !== undefined ? `ran ${runningClock(entry.runningSeconds)}` : 'running time unknown';
   const cost = entry.cost !== undefined ? `cost ${usd(entry.cost)}` : 'cost unknown – see vast.ai';
-  log(`GPU shut down (rental ${instance.id}, ${reason}): ${ran}, ${cost}.`);
+  log(`GPU shut down (rental ${instance.id}, ${entry.reason}): ${ran}, ${cost}.`);
   return entry;
 }
 
