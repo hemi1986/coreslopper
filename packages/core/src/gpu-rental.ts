@@ -128,3 +128,48 @@ export function shutDownGpuRental(record: GpuRentalRecord, reason: GpuShutdownRe
   if (record.hourly_price !== undefined) closed.cost_usd = gpuRentalCost(record.hourly_price, runningMs);
   return closed;
 }
+
+/** What the watchdog round knows of one rental (EVT-GpuRentalOverdue, POL-ShutDownIdleGpu). */
+export interface GpuRentalActivity {
+  /** When the rental was rented; for a rental found only by its label, vast.ai's start time. */
+  startedAt?: string;
+  /** When it became ready; without it, idle time counts from `startedAt`. */
+  readyAt?: string;
+  /** When the last vast generation of the workspace ended. */
+  lastVastGenerationAt?: string;
+  /** A vast generation runs or waits in a queue of the workspace (or a queue could not be read). */
+  vastBusy: boolean;
+}
+
+/** EVT-GpuRentalOverdue: why the rental is due for shutdown, with its idle and running time. */
+export interface GpuRentalOverdue {
+  reason: Extract<GpuShutdownReason, 'idle' | 'max runtime'>;
+  idleMs?: number;
+  runningMs: number;
+}
+
+function timeOf(value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+/**
+ * POL-ShutDownIdleGpu: a rental is overdue once it has run `maxHours`, whatever runs on it, or once no vast
+ * generation ran or waited for `idleMinutes` since it became ready or since the last vast generation ended. A
+ * rental without any known start is never due: its time cannot be counted.
+ */
+export function gpuRentalOverdue(
+  activity: GpuRentalActivity,
+  config: Pick<VastConfig, 'idleMinutes' | 'maxHours'>,
+  now: Date,
+): GpuRentalOverdue | undefined {
+  const started = timeOf(activity.startedAt);
+  if (started === undefined) return undefined;
+  const runningMs = Math.max(0, now.getTime() - started);
+  const idleFrom = Math.max(timeOf(activity.readyAt) ?? started, timeOf(activity.lastVastGenerationAt) ?? -Infinity);
+  const idleMs = activity.vastBusy ? undefined : Math.max(0, now.getTime() - idleFrom);
+  if (runningMs >= config.maxHours * 3_600_000) return { reason: 'max runtime', runningMs, ...(idleMs !== undefined ? { idleMs } : {}) };
+  if (idleMs !== undefined && idleMs >= config.idleMinutes * 60_000) return { reason: 'idle', idleMs, runningMs };
+  return undefined;
+}
