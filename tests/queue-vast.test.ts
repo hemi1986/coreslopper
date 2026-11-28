@@ -90,4 +90,18 @@ describe('the queue run on the vast GPU', () => {
     const [entry] = loadQueue(project.paths.assets).items;
     expect(entry).toMatchObject({ id: 'clip:shot-001', status: 'pending', attempt: 1, attempts: [] });
   });
+
+  it('ST-075: No ComfyUI restart for the vast GPU', async () => {
+    // The rental is gone: the provider says so, or a request to its tunnel fails another way.
+    for (const gone of [new GpuNotReadyError(), new Error('ComfyUI 502: {"raw":"Bad Gateway"}')]) {
+      const project = await vastProject();
+      addToQueue(project, [vastClip]);
+      let restarts = 0;
+      await runQueue(project.paths.root, {
+        tries: 2,
+        deps: { ...quiet, restart: async () => void (restarts += 1), generate: () => Promise.reject(gone) },
+      }).catch(() => undefined);
+      expect(restarts, gone.message).toBe(0);
+    }
+  });
 });

@@ -17,7 +17,7 @@ import {
 } from '@coreslopper/core';
 import { pikaVariantOf } from '@coreslopper/providers';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
-import { BatchItemSchema, projectTarget, resolveOut, runBatch } from './generate.js';
+import { BatchItemSchema, itemProvider, projectTarget, resolveOut, runBatch } from './generate.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -734,6 +734,11 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     reviews.set(entry.id, task);
   };
 
+  const onVast = (entry: QueueEntry): boolean => {
+    const item = BatchItemSchema.safeParse({ ...entry.item, id: entry.id });
+    return item.success && itemProvider(project.config, item.data, entry.provider as ProviderKind | undefined) === 'vast';
+  };
+
   const generate = async (entry: QueueEntry): Promise<void> => {
     patch(entry.id, (current) => {
       current.status = 'generating';
@@ -747,6 +752,8 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         const first = (entry.item.references as string[])[0]!;
         await deps.lastFrame(clip, resolve(project.paths.root, first));
       }
+      // The restart command is the local ComfyUI's; the rented GPU has none (ST-075).
+      const restart = onVast(entry) ? undefined : deps.restart;
       let generated: Generated | undefined;
       let failure: unknown;
       for (let attempt = 1; attempt <= tries && !generated; attempt += 1) {
@@ -759,8 +766,8 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
           if (error instanceof ValidationError || error instanceof z.ZodError) throw error;
           failure = error;
           deps.log(`      ${entry.id}: ${error instanceof Error ? error.message.slice(0, 300) : String(error)}`);
-          if (attempt < tries && deps.restart) await deps.restart();
-          else if (error instanceof Timeout && !deps.restart) break;
+          if (attempt < tries && restart) await restart();
+          else if (error instanceof Timeout && !restart) break;
         }
       }
       if (!generated) throw failure ?? new Error('generation failed');
