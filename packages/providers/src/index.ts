@@ -12,6 +12,7 @@ export * from './fal.js';
 export * from './higgsfield.js';
 export * from './comfyui.js';
 export * from './topview.js';
+export * from './vast.js';
 export * from './runner.js';
 export * from './duration.js';
 export * from './publish/index.js';

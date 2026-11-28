@@ -41,9 +41,9 @@ const ALWAYS_UPSTREAM_FILES = new Set(['package-lock.json']);
 /**
  * Upstream files below these prefixes are added when missing but never
  * overwritten or removed: projects, series canons, the character library, and the model bench's
- * settings and cases belong to the user (the bench's README follows upstream).
+ * settings and cases, and the GPU rental record belong to the user (the bench's README follows upstream).
  */
-const USER_OWNED_PREFIXES = ['projects/', 'series/', 'library/', 'bench/bench.yaml', 'bench/targets.yaml', 'bench/cases/'];
+const USER_OWNED_PREFIXES = ['projects/', 'series/', 'library/', 'bench/bench.yaml', 'bench/targets.yaml', 'bench/cases/', 'gpu/'];
 
 export function isRuntimePath(path: string): boolean {
   if (!path) return true;

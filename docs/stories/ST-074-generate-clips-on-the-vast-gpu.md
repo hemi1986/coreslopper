@@ -33,7 +33,9 @@ Feature `vast-gpu`, decided by the user on 2026-11-28 (ADR 0059 proposed, CMD-Ru
   it is.
 - **Prompt.** A plain-text prompt; a Flex prompt is rejected before any call.
 - **Access.** Every request carries the rental's access token; the server URL and token come from the GPU rental,
-  never from `COMFYUI_URL`.
+  never from `COMFYUI_URL`. The user decided where the token lives (2026-11-28): in the workspace's `.env`, next to
+  every other key. `gpu up` writes it there once the rental is ready, and `gpu down` removes it. It is never put in
+  `gpu/rentals.json`.
 - **Cost.** A vast clip costs 0 per clip and is not billed to the project budget; the rental carries the cost
   (AGG-GpuRental invariant). The cache key includes the workflow file's hash, as for ComfyUI (ADR 0014).
 - **No rental.** Without a ready rental the batch fails as a configuration error before anything is queued, with the

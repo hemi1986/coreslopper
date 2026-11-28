@@ -49,8 +49,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "23 concept stems in this package",
-        "13 shared with other packages"
+        "25 concept stems in this package",
+        "15 shared with other packages"
       ]
     },
     {
@@ -71,7 +71,7 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/providers)",
-        "14 concept stems in this package",
+        "15 concept stems in this package",
         "2 shared with other packages"
       ]
     },
@@ -138,20 +138,20 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "367 changed files in recent history",
+        "328 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
-      "path": "scripts/pose",
-      "score": 0.16,
+      "path": "scripts/audio-analysis",
+      "score": 0.15,
       "reasons": [
-        "6 changed files in recent history"
+        "no churn or consumers recorded"
       ]
     },
     {
-      "path": "scripts/audio-analysis",
+      "path": "scripts/pose",
       "score": 0.15,
       "reasons": [
         "no churn or consumers recorded"
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "83 changed files in recent history",
+        "70 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -179,7 +179,7 @@
       "path": "packages/providers",
       "score": 0.01,
       "reasons": [
-        "12 changed files in recent history",
+        "18 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -493,6 +493,38 @@
         "3 layers: cli, scripts, tests",
         "2 packages",
         "7 files"
+      ]
+    },
+    {
+      "name": "gpu",
+      "terms": [
+        "down",
+        "gpu",
+        "rental"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/gpu-rentals.ts",
+        "packages/cli/src/gpu.ts",
+        "packages/core/src/gpu-rental.ts",
+        "tests/gpu-down.test.ts",
+        "tests/gpu-up.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "5 files"
       ]
     },
     {
@@ -897,33 +929,6 @@
         "packages/cli/src/board/contact-sheet.js",
         "packages/cli/src/contact-sheet.ts",
         "tests/contact-sheet.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli"
-      ],
-      "layers": [
-        "cli",
-        "tests"
-      ],
-      "score": 11,
-      "reasons": [
-        "2 layers: cli, tests",
-        "2 packages",
-        "3 files"
-      ]
-    },
-    {
-      "name": "init",
-      "terms": [
-        "command",
-        "init"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/init-command.ts",
-        "packages/cli/src/init.ts",
-        "tests/init.test.ts"
       ],
       "packages": [
         "?",

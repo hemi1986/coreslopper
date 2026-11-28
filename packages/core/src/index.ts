@@ -21,3 +21,4 @@ export * from './watch.js';
 export * from './review.js';
 export * from './lyrics.js';
 export * from './pose.js';
+export * from './gpu-rental.js';
