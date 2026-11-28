@@ -97,6 +97,11 @@ export interface VastInstance {
   publicIp?: string;
   /** Internal port (`8188/tcp`) → the external port on the public IP. */
   ports: Record<string, string>;
+  gpu?: string;
+  /** `dph_total`: what the rental costs per hour. */
+  hourlyPrice?: number;
+  /** `start_date` (unix seconds) as an ISO time: when vast.ai started the rental. */
+  startedAt?: string;
 }
 
 function vastMessageOf(body: unknown): string | undefined {
@@ -132,6 +137,11 @@ function instanceOf(raw: Record<string, unknown>): VastInstance {
     ...(typeof raw.actual_status === 'string' ? { status: raw.actual_status } : {}),
     ...(typeof raw.public_ipaddr === 'string' && raw.public_ipaddr.trim() ? { publicIp: raw.public_ipaddr.trim() } : {}),
     ports,
+    ...(typeof raw.gpu_name === 'string' && raw.gpu_name.trim() ? { gpu: raw.gpu_name.trim() } : {}),
+    ...(typeof raw.dph_total === 'number' && Number.isFinite(raw.dph_total) && raw.dph_total > 0 ? { hourlyPrice: raw.dph_total } : {}),
+    ...(typeof raw.start_date === 'number' && Number.isFinite(raw.start_date) && raw.start_date > 0
+      ? { startedAt: new Date(raw.start_date * 1000).toISOString() }
+      : {}),
   };
 }
 
@@ -262,15 +272,31 @@ export class VastClient {
     return String(id);
   }
 
-  async instance(id: string): Promise<VastInstance> {
-    const body = await this.call('GET', `/instances/${encodeURIComponent(id)}/`);
+  /** The instance, or undefined when vast.ai answers 404: it no longer has it. */
+  async instance(id: string): Promise<VastInstance | undefined> {
+    let body: unknown;
+    try {
+      body = await this.call('GET', `/instances/${encodeURIComponent(id)}/`);
+    } catch (error) {
+      if (error instanceof VastApiError && error.status === 404) return undefined;
+      throw error;
+    }
+    // An answer without the instance is not taken as gone: right after the rent vast.ai may not know it yet.
     const raw = (body as { instances?: unknown }).instances;
     return instanceOf({ id, ...(raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}) });
   }
 
-  /** Destroy, never stop: a stopped instance keeps costing storage (F6). */
+  /**
+   * Destroy, never stop: a stopped instance keeps costing storage (F6). A 404 – on the first try, or on a retry
+   * after an answer that was lost – means the instance is gone, so it counts as destroyed.
+   */
   async destroyInstance(id: string): Promise<void> {
-    await this.call('DELETE', `/instances/${encodeURIComponent(id)}/`);
+    try {
+      await this.call('DELETE', `/instances/${encodeURIComponent(id)}/`);
+    } catch (error) {
+      if (error instanceof VastApiError && error.status === 404) return;
+      throw error;
+    }
   }
 
   /**

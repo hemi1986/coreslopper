@@ -4,15 +4,20 @@
 
 **Progress: 33 of 37 domain stories done** · scenarios 116 of 128
 
-**78 stories** · In Progress: 0 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 71 · Superseded: 0
+**78 stories** · In Progress: 1 · Ready: 6 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 71 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-072](ST-072-shut-down-the-gpu.md) | Shut down the rented GPU and record its cost | domain | Generation | must | – | – | ST-071 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-072](ST-072-shut-down-the-gpu.md) | Shut down the rented GPU and record its cost | domain | Generation | must | – | – | ST-071 |
 | [ST-073](ST-073-shut-down-an-idle-gpu.md) | The watchdog shuts down an idle or overdue GPU rental | domain | Generation | must | – | – | ST-072 |
 | [ST-076](ST-076-vast-workflows-and-h3-prompting.md) | Ship the tagged MiniMax H3 workflows for vast, lip-sync included, and the H3 prompt guide | task | – | must | – | – | ST-070 |
 | [ST-074](ST-074-generate-clips-on-the-vast-gpu.md) | The vast provider generates MiniMax H3 clips on the rented GPU | domain | Generation | must | – | – | ST-071, ST-076 |

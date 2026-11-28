@@ -187,7 +187,7 @@ npx coreslopper@latest update
 
 Merge each `.coreslopper-new` file into the original and delete it. `--force` writes the upstream version over a file changed on both sides instead; a file only you changed is kept even then.
 
-`projects/`, the old `series/` folder (until `migrate-layout` moved it), `library/`, and the model bench's `bench/bench.yaml`, `bench/targets.yaml` and `bench/cases/` belong to you: `update` adds new upstream files there but never overwrites or deletes anything. `.env`, `.mcp.json` (if you added one), and `GETTING_STARTED.md` are never touched. `package-lock.json` always follows upstream and comes back when you delete it. When `update` changed a file, it runs `npm install` and `uv sync` afterwards; pass `--no-install` to skip them.
+`projects/`, the old `series/` folder (until `migrate-layout` moved it), `library/`, and the model bench's `bench/bench.yaml`, `bench/targets.yaml` and `bench/cases/`, and the GPU rental record `gpu/rentals.json` belong to you: `update` adds new upstream files there but never overwrites or deletes anything. `.env`, `.mcp.json` (if you added one), and `GETTING_STARTED.md` are never touched. `package-lock.json` always follows upstream and comes back when you delete it. When `update` changed a file, it runs `npm install` and `uv sync` afterwards; pass `--no-install` to skip them.
 
 | Flag | Effect |
 |---|---|

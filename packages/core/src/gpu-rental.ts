@@ -1,4 +1,5 @@
 import { ConfigError } from './errors.js';
+import type { GpuRentalRecord, GpuShutdownReason } from './schema.js';
 
 /**
  * GPU rental (AGG-GpuRental, ADR 0059): the rules of renting one GPU on vast.ai for the `vast` provider. Pure
@@ -111,4 +112,19 @@ export function gpuBootTimeoutMessage(cost: number): string {
 /** vast.ai's own refusal for too little credit, with the way out. */
 export function gpuCreditMessage(vastMessage: string): string {
   return `${vastMessage.trim().replace(/[.\s]*$/, '.')} Top up your vast.ai credit.`;
+}
+
+export const GPU_NONE_ACTIVE = 'no vast GPU is active';
+
+/**
+ * A rental record completed by its shutdown: the running time from rented to shut down and its cost. A record
+ * without its price or its start keeps the shutdown, but no cost.
+ */
+export function shutDownGpuRental(record: GpuRentalRecord, reason: GpuShutdownReason, at: Date): GpuRentalRecord {
+  const closed: GpuRentalRecord = { ...record, shut_down_at: at.toISOString(), shutdown_reason: reason };
+  if (!record.rented_at) return closed;
+  const runningMs = Math.max(0, at.getTime() - Date.parse(record.rented_at));
+  closed.running_seconds = runningMs / 1000;
+  if (record.hourly_price !== undefined) closed.cost_usd = gpuRentalCost(record.hourly_price, runningMs);
+  return closed;
 }
