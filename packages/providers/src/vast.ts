@@ -151,6 +151,8 @@ function instanceOf(raw: Record<string, unknown>): VastInstance {
 
 export class VastClient {
   private readonly baseUrl: string;
+  /** The instance list's API version (v1); every other call is on v0. */
+  private readonly listBaseUrl: string;
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly timeoutMs: number;
@@ -160,6 +162,7 @@ export class VastClient {
 
   constructor(private readonly options: VastClientOptions) {
     this.baseUrl = (options.baseUrl ?? VAST_API_URL).replace(/\/$/, '');
+    this.listBaseUrl = this.baseUrl.replace(/\/v0$/, '/v1');
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.sleep = options.sleep ?? delay;
     this.timeoutMs = options.timeoutMs ?? 30_000;
@@ -173,8 +176,8 @@ export class VastClient {
    * or a 5xx is tried again only for an idempotent call (a read or a destroy); a create is never sent twice, and
    * its uncertain answer is a `VastUncertainError`.
    */
-  private async call(method: string, path: string, body?: unknown, { idempotent = true } = {}): Promise<unknown> {
-    const url = `${this.baseUrl}${path}`;
+  private async call(method: string, path: string, body?: unknown, { idempotent = true, base = this.baseUrl } = {}): Promise<unknown> {
+    const url = `${base}${path}`;
     let lastError: unknown;
     for (let attempt = 0; attempt < this.maxAttempts; attempt += 1) {
       if (attempt > 0) await this.sleep(Math.min(60_000, this.backoffMs * 2 ** (attempt - 1)));
@@ -239,16 +242,18 @@ export class VastClient {
       id: String(raw.id),
       gpu: String(raw.gpu_name ?? ''),
       hourlyPrice: Number(raw.dph_total),
-      verified: raw.verified === true,
-      // Only an offer that says so is on-demand; one without a type is skipped.
-      onDemand: raw.type === 'ondemand' || raw.type === 'on-demand',
+      // The search answers `verification: "verified"` and `is_bid: false` (observed 2026-11-29, F18); an offer
+      // that does not say so is skipped.
+      verified: raw.verification === 'verified' || raw.verified === true,
+      onDemand: raw.is_bid === false,
     }));
   }
 
   /** The instances with this label, whatever their state. */
   async instancesLabelled(label: string): Promise<VastInstance[]> {
     const filters = encodeURIComponent(JSON.stringify({ label: { eq: label } }));
-    const body = await this.call('GET', `/instances/?select_filters=${filters}`);
+    // The list is on v1; v0 answers 410 deprecated_endpoint (observed 2026-11-29, F18).
+    const body = await this.call('GET', `/instances/?select_filters=${filters}`, undefined, { base: this.listBaseUrl });
     const instances = (body as { instances?: unknown }).instances;
     if (!Array.isArray(instances)) return [];
     return instances.map((raw: Record<string, unknown>) => instanceOf(raw)).filter((instance) => instance.label === label);
@@ -338,20 +343,26 @@ export class VastClient {
    */
   async comfyReadiness(serverUrl: string, token: string): Promise<'ready' | 'booting' | 'unreachable'> {
     if (!isQuickTunnelUrl(serverUrl)) return 'unreachable';
-    const probe = async (headers: Record<string, string>): Promise<number | undefined> => {
+    const probe = async (headers: Record<string, string>, readBody = false): Promise<{ status?: number; stats?: boolean }> => {
       try {
         const response = await this.fetchImpl(`${serverUrl}/system_stats`, { headers, signal: AbortSignal.timeout(this.timeoutMs) });
-        await response.body?.cancel().catch(() => undefined);
-        return response.status;
+        if (!readBody || response.status !== 200) {
+          await response.body?.cancel().catch(() => undefined);
+          return { status: response.status };
+        }
+        const body = await response.json().catch(() => undefined);
+        return { status: 200, stats: Boolean(body && typeof body === 'object' && 'system' in body) };
       } catch {
-        return undefined;
+        return { status: undefined };
       }
     };
-    const withToken = await probe({ authorization: `Bearer ${token}` });
-    if (withToken === undefined || withToken === 530) return 'unreachable';
-    if (withToken !== 200) return 'booting';
+    const withToken = await probe({ authorization: `Bearer ${token}` }, true);
+    if (withToken.status === undefined || withToken.status === 530) return 'unreachable';
+    // While ComfyUI boots, the portal's proxy answers 200 with a "Loading..." HTML page (observed 2026-11-29, F18):
+    // only ComfyUI's own JSON counts.
+    if (withToken.status !== 200 || !withToken.stats) return 'booting';
     const without = await probe({});
-    return without === 401 || without === 403 ? 'ready' : 'booting';
+    return without.status === 401 || without.status === 403 ? 'ready' : 'booting';
   }
 
   async comfyReady(serverUrl: string, token: string): Promise<boolean> {

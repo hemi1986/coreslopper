@@ -21,6 +21,7 @@ afterEach(async () => {
 });
 
 export const API = 'https://console.vast.ai/api/v0';
+export const API_V1 = 'https://console.vast.ai/api/v1';
 export const PORTAL = 'https://203.0.113.7:40111';
 export const TUNNEL = 'https://quiet-words.trycloudflare.com';
 export const SECOND_TUNNEL = 'https://other-words.trycloudflare.com';
@@ -96,9 +97,14 @@ export function fakeVast(options: FakeOptions = {}) {
     requests.push({ method, url: input, body, authorization });
     const url = new URL(input);
 
-    if (input.startsWith(API)) {
+    if (input.startsWith(API) || input.startsWith(API_V1)) {
       if (authorization !== 'Bearer key-123') return json({ error: 'unauthorized' }, 401);
-      const path = url.pathname.replace('/api/v0', '');
+      const v1 = url.pathname.startsWith('/api/v1/');
+      const path = url.pathname.replace(/^\/api\/v[01]/, '');
+      // As live: the list moved to v1, everything else of the client is still on v0.
+      if (v1 !== (method === 'GET' && path === '/instances/')) {
+        return json({ success: false, error: 'deprecated_endpoint', msg: `${url.pathname} is deprecated.` }, 410);
+      }
       options.onApi?.(method, path);
       if (method === 'POST' && path === '/bundles/') {
         if (tooFrequent > 0) {
@@ -173,7 +179,8 @@ export function fakeVast(options: FakeOptions = {}) {
     if (input.startsWith(tunnel) || (options.rotateTunnel && input.startsWith(SECOND_TUNNEL))) {
       if (authorization !== `Bearer ${token}` && !options.unprotected) return new Response('unauthorized', { status: 401 });
       const ready = rentedAt !== undefined && clock - rentedAt >= (options.readyAfterMs ?? 600_000);
-      if (url.pathname === '/system_stats') return ready ? json({ system: {} }) : new Response('bad gateway', { status: 502 });
+      // As live: while ComfyUI boots, the portal's proxy answers 200 with a "Loading..." HTML page (F18).
+      if (url.pathname === '/system_stats') return ready ? json({ system: {} }) : new Response('<!DOCTYPE html><title>Loading...</title>', { status: 200, headers: { 'content-type': 'text/html' } });
       return new Response('not found', { status: 404 });
     }
     throw new Error(`unexpected request ${method} ${input}`);
@@ -201,7 +208,8 @@ export function fakeVast(options: FakeOptions = {}) {
 export type Fake = ReturnType<typeof fakeVast>;
 
 export function offer(price: number, gpu = 'RTX PRO 6000 S', id = 1001): Record<string, unknown> {
-  return { id, gpu_name: gpu, num_gpus: 1, dph_total: price, verified: true, rentable: true, type: 'ondemand' };
+  // The shape vast.ai's offer search answers with (observed 2026-11-29): no `verified` or `type` field.
+  return { id, gpu_name: gpu, num_gpus: 1, dph_total: price, verification: 'verified', is_bid: false, rentable: true };
 }
 
 export const env = { VAST_API_KEY: 'key-123' };

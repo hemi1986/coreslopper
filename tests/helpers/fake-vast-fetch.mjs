@@ -11,7 +11,7 @@ globalThis.fetch = async (input, init = {}) => {
   const url = new URL(String(input));
   const method = (init.method ?? 'GET').toUpperCase();
   if (url.origin !== 'https://console.vast.ai') throw new Error(`unexpected request ${method} ${url}`);
-  if (method === 'GET' && url.pathname === '/api/v0/instances/') {
+  if (method === 'GET' && url.pathname === '/api/v1/instances/') {
     return json({ instances: destroyed ? [] : [{ id: 77, label, actual_status: 'running', dph_total: 1.2, start_date: Date.now() / 1000 - 3600 }] });
   }
   if (method === 'DELETE' && url.pathname === '/api/v0/instances/77/') {

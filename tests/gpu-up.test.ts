@@ -111,9 +111,10 @@ describe('gpu up – configuration and vast.ai answers', () => {
   it('rents only a verified on-demand offer of a wanted GPU, cheapest first, from a comma list', async () => {
     const vast = fakeVast({
       offers: [
-        { ...offer(0.5, 'RTX 4090', 1), verified: true },
-        { ...offer(0.9, 'RTX PRO 6000 WS', 2), verified: false },
-        { ...offer(1.0, 'RTX PRO 6000 WS', 5), type: undefined },
+        offer(0.5, 'RTX 4090', 1),
+        { ...offer(0.9, 'RTX PRO 6000 WS', 2), verification: 'unverified' },
+        { ...offer(1.0, 'RTX PRO 6000 WS', 5), is_bid: true },
+        { ...offer(1.05, 'RTX PRO 6000 WS', 6), is_bid: undefined },
         offer(1.4, 'RTX PRO 6000 S', 3),
         offer(1.3, 'RTX PRO 6000 WS', 4),
       ],

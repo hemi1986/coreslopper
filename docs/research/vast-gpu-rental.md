@@ -2,7 +2,7 @@
 topic: vast-gpu-rental
 question: "How does a client rent, reach, protect and destroy a vast.ai GPU instance running the MiniMax H3 ComfyUI template through the vast.ai REST API?"
 created: 2026-11-28
-retrieved: 2026-11-28
+retrieved: 2026-11-29
 expires: 2027-11-28
 stack: []
 ---
@@ -145,13 +145,28 @@ provisioning are not in these findings.
 - **Confidence:** high
 - **Domain-model impact:** none
 
-### F17 – The portal over HTTPS with `ENABLE_HTTPS=true` (ST-071) – unverified – check on the first live rental
-- **Statement:** To keep the access token off plain HTTP, `gpu up` (ST-071) launches the rental with `ENABLE_HTTPS=true` beside `WEB_PASSWORD`. It asks the Instance Portal over `https://<public_ipaddr>:<ports["1111/tcp"]>/get-all-quick-tunnels`, accepting the portal's self-signed certificate for that call alone. It trusts only an `https://…trycloudflare.com` tunnel URL for `localhost:8188`. Assumed, not observed: with `ENABLE_HTTPS=true`, the portal still answers that call over HTTPS on the 1111 port and still lists a quick tunnel for 8188. That tunnel is also assumed to still answer 200 with the token and 401 without it. F11 and F12 were measured with the default (plain HTTP). If the assumption is wrong (no tunnel listed, or the tunnel cannot reach its TLS origin), every `gpu up` waits out the 20-minute boot limit and is shut down, at about $0.40 per try at 1.20 $/h.
-- **Source:** design assumption of ST-071 (code review round 2, finding #16); not yet tested on a rental
-- **Retrieved:** 2026-11-28
-- **Tier:** 3
-- **Confidence:** low (unverified – check on the first live rental)
-- **Domain-model impact:** none if it holds. If it fails, the portal discovery needs another way to find the tunnel URL without sending the token in clear text (e.g. a named tunnel, F9).
+### F17 – The portal over HTTPS with `ENABLE_HTTPS=true` (ST-071)
+- **Statement:** Checked on a live rental (instance 63094592, RTX PRO 6000 WS, rented 23:43:09 UTC on 2026-11-28). With `ENABLE_HTTPS=true` beside `WEB_PASSWORD`, `extra_env` holds both. The Instance Portal on `ports["1111/tcp"]` answers `GET /get-all-quick-tunnels` over HTTPS 63 s after the rent: 200 with the bearer token and 401 without it. Over plain HTTP it answers 307 with or without the token, so `ENABLE_HTTPS` switches the portal to HTTPS only. Its certificate is `CN = instance-63094592.vast.ai`, issued by `O = Vast.ai Inc., CN = Vast.ai Jupyter CA`, not a public CA. The list now names HTTPS origins: `[{"targetUrl": "https://localhost:1111", …}, {"targetUrl": "https://localhost:8188", "tunnelUrl": "https://<words>.trycloudflare.com"}]`. The 8188 quick tunnel reaches its TLS origin. It answers 200 with the token, and 401 without it or with a wrong token. The direct port of 8188 answers 307 over HTTP and 502 over HTTPS. The assumption of ST-071 holds. The readiness check does not hold (F18).
+- **Source:** own test (live `gpu up` in the sandbox, after the fixes of F18)
+- **Retrieved:** 2026-11-29
+- **Tier:** 1
+- **Confidence:** high (one rental, one host)
+- **Domain-model impact:** none. The portal discovery of ST-071 works as built. The certificate could be pinned to the Vast.ai Jupyter CA instead of being accepted blindly.
+
+### F18 – What the live API answers, against what the provider assumed
+- **Statement:** The same live run, 2026-11-28/29 UTC:
+  1. `GET /api/v0/instances/` (the list, with or without `select_filters`) answers **410** `{"error": "deprecated_endpoint", "msg": "/api/v0/instances/ is deprecated. Use /api/v1/instances/ instead."}`. `GET /api/v1/instances/?select_filters=…` answers 200 `{"success": true, "total_instances", "label_counts", "instances_found", "instances": [...], "next_token": null}`. `GET /api/v0/instances/{id}/` still answers 200 (`{"instances": null}` for an unknown id). v1 has no single-instance path (404).
+  2. Offers of `POST /api/v0/bundles/` carry no `verified` and no `type` field. They say `verification: "verified"`, `is_bid: false`, `rentable`, `rented`.
+  3. `start_date` is unix seconds as a float when vast.ai started the rental: `1795909388.796` is 23:43:08.8 UTC, and the rent was at 23:43:09. The list and the single instance carry the same value. `actual_status` is `null` at that point, while `cur_state` is `running`.
+  4. The rental's `dph_total` is 1.314 $/h; the offer's was 1.143 $/h (150 GB disk). The difference is presumably storage, which the offer price leaves out.
+  5. While ComfyUI boots, the portal's proxy answers `/system_stats` behind a valid token with **200** and an HTML "Loading..." page, not 502 (F13 saw 502 on the plain-HTTP setup). Without a token it answers 401. Ready can therefore only be ComfyUI's JSON (`{"system": …}`). `gpu up` counted the 200 as ready after 1:31. ComfyUI's JSON came at about 23:55:48 UTC, about 12:40 after the rent; F13 took 11.5 min.
+  6. `ports` was mapped 36 s after the rent.
+  7. `gpu down` destroyed the rental after 13:06 and recorded 0.29 $ at the rental's `dph_total`. The instance list was empty afterwards. The account credit fell from 23.94 to 22.63 $ right after the destroy, 1.31 $, exactly one hour at `dph_total`. Whether vast.ai holds the first hour and settles it later is open.
+- **Source:** own test (live `gpu up` in the sandbox)
+- **Retrieved:** 2026-11-29
+- **Tier:** 1
+- **Confidence:** high for 1, 2, 3, 5 and 6 (observed directly); medium for 4 (the storage share is inferred); low for the credit in 7 (one reading right after the destroy)
+- **Domain-model impact:** 1, 2 and 5 broke `gpu up`, `gpu status`, `gpu down` and the watchdog, and the mocked tests could not see it, because the fakes copied the assumed shapes. The fakes now answer with the observed shapes. 4: a rental's cost counted from the offer price is about 15 % low.
 
 ## Conflicts, caveats and gaps
 - Two base URLs (`console.vast.ai` in the docs, `cloud.vast.ai` on the developers page) and GET vs POST for offer search.
