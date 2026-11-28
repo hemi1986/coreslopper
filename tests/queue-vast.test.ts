@@ -51,13 +51,30 @@ function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 }
 
-/** The rental's ComfyUI takes the prompt; then the rental is destroyed and its tunnel answers Cloudflare's 530. */
-const destroyedWhileGenerating: FetchLike = async (url, init) => {
-  if (url.endsWith('/upload/image')) return json({ name: ((init?.body as FormData).get('image') as File).name, subfolder: 'coreslopper' });
-  if (url.endsWith('/prompt')) return json({ prompt_id: 'p0000000001', number: 1, node_errors: {} });
-  if (url.includes('/object_info/')) return json({});
-  return new Response('error code: 1033', { status: 530 });
-};
+/**
+ * The rental's ComfyUI takes the prompt; then the rental is destroyed while the clip is generated (`/history`) or
+ * downloaded (`/view`). Its tunnel answers Cloudflare's 530, or does not answer at all.
+ */
+function destroyedRental(during: '/history/' | '/view?', how: '530' | 'network'): FetchLike {
+  return async (url, init) => {
+    if (url.endsWith('/upload/image')) return json({ name: ((init?.body as FormData).get('image') as File).name, subfolder: 'coreslopper' });
+    if (url.endsWith('/prompt')) return json({ prompt_id: 'p0000000001', number: 1, node_errors: {} });
+    if (url.includes('/object_info/')) return json({});
+    if (url.includes(during)) {
+      if (how === '530') return new Response('error code: 1033', { status: 530 });
+      throw new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND quiet-words.trycloudflare.com') });
+    }
+    if (url.includes('/history/')) {
+      return json({
+        p0000000001: {
+          status: { status_str: 'success', completed: true },
+          outputs: { '92': { images: [{ filename: 'clip.mp4', subfolder: '', type: 'output' }] } },
+        },
+      });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  };
+}
 
 /** `generate` the way the queue runs it, on the vast provider with the given rental. */
 function generateOnVast(fetchImpl: FetchLike): QueueDeps['generate'] {
@@ -79,20 +96,32 @@ const quiet: Partial<QueueDeps> = {
 };
 
 describe('the queue run on the vast GPU', () => {
-  it('ST-075: A vanished rental puts the item back and stops the run', { timeout: 30_000 }, async () => {
-    const project = await vastProject();
-    addToQueue(project, [vastClip]);
+  it('ST-075: A vanished rental puts the item back and stops the run', { timeout: 60_000 }, async () => {
+    for (const [during, how] of [
+      ['/history/', '530'],
+      ['/history/', 'network'],
+      ['/view?', '530'],
+      ['/view?', 'network'],
+    ] as const) {
+      const project = await vastProject();
+      addToQueue(project, [vastClip]);
 
-    await expect(runQueue(project.paths.root, { deps: { ...quiet, generate: generateOnVast(destroyedWhileGenerating) } })).rejects.toThrow(
-      GpuNotReadyError,
-    );
+      const lines: string[] = [];
+      const run = runQueue(project.paths.root, {
+        deps: { ...quiet, log: (line) => void lines.push(line), generate: generateOnVast(destroyedRental(during, how)) },
+      });
+      await expect(run, `${how} during ${during}`).rejects.toThrow(GpuNotReadyError);
+      await expect(run).rejects.toThrow('No vast GPU is ready. Rent one with gpu up or Rent GPU in the board.');
 
-    const [entry] = loadQueue(project.paths.assets).items;
-    expect(entry).toMatchObject({ id: 'clip:shot-001', status: 'pending', attempt: 1, attempts: [] });
+      const [entry] = loadQueue(project.paths.assets).items;
+      expect(entry, `${how} during ${during}`).toMatchObject({ id: 'clip:shot-001', status: 'pending', attempt: 1, attempts: [] });
+      // The cause is logged, the stop message stays the hint to rent.
+      expect(lines.some((line) => line.startsWith('stop  clip:shot-001: ') && /530|fetch failed/.test(line)), lines.join('\n')).toBe(true);
+    }
   });
 
   it('ST-075: No ComfyUI restart for the vast GPU', async () => {
-    // The rental is gone: the provider says so, or a request to its tunnel fails another way.
+    // The provider reports the rental gone, or a request to the rental fails another way (an ordinary failure).
     for (const gone of [new GpuNotReadyError(), new Error('ComfyUI 502: {"raw":"Bad Gateway"}')]) {
       const project = await vastProject();
       addToQueue(project, [vastClip]);

@@ -18,6 +18,7 @@ import {
   AUDIO_EXTENSIONS,
   IMAGE_EXTENSIONS,
   VIDEO_EXTENSIONS,
+  HttpStatusError,
   delay,
   fetchJsonWithRetry,
   mimeForPath,
@@ -162,8 +163,6 @@ export interface ComfyUIProviderOptions {
   locks?: ComfyUILocks;
   /** The provider name in the cache key and the manifest; default `comfyui`. */
   name?: string;
-  /** What an unreachable server tells the user to do; default: start ComfyUI or set COMFYUI_URL. */
-  unreachableHint?: string;
 }
 
 export function defaultWorkflowsDir(): string {
@@ -797,7 +796,6 @@ function collectOutputFiles(outputs: Record<string, unknown>, nodeIds?: string[]
 
 export class ComfyUIProvider implements Provider {
   readonly name: string;
-  private readonly unreachableHint: string;
   private readonly baseUrl: string;
   private readonly workflowsDir: string;
   private readonly requestTimeoutMs: number;
@@ -818,7 +816,6 @@ export class ComfyUIProvider implements Provider {
     this.clientId = `coreslopper-${process.pid}`;
     if (options.locks) this.locks = Promise.resolve(options.locks);
     this.name = options.name ?? 'comfyui';
-    this.unreachableHint = options.unreachableHint ?? 'Start ComfyUI or set COMFYUI_URL in .env.';
   }
 
   private comfyuiLocks(): Promise<ComfyUILocks> {
@@ -1283,7 +1280,7 @@ export class ComfyUIProvider implements Provider {
     const message = error instanceof Error ? error.message : String(error);
     if (/fetch failed|ECONNREFUSED|ENOTFOUND|timed? ?out|aborted/i.test(message)) {
       return new ConfigError(
-        `ComfyUI is not reachable at ${this.baseUrl} (${message}). ${this.unreachableHint}`,
+        `ComfyUI is not reachable at ${this.baseUrl} (${message}). Start ComfyUI or set COMFYUI_URL in .env.`,
       );
     }
     return error instanceof Error ? error : new Error(message);
@@ -1354,8 +1351,10 @@ export class ComfyUIProvider implements Provider {
       const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder, type: file.type });
       const response = await this.fetchImpl(`${this.baseUrl}/view?${query.toString()}`, {
         signal: AbortSignal.timeout(this.requestTimeoutMs),
+      }).catch((error: unknown) => {
+        throw this.connectionError(error);
       });
-      if (!response.ok) throw new Error(`Failed to download ComfyUI output ${file.filename}: ${response.status}`);
+      if (!response.ok) throw this.connectionError(new HttpStatusError(`Failed to download ComfyUI output ${file.filename}: ${response.status}`, response.status));
       const path = join(outputDir, `comfyui-${promptId.slice(0, 12)}-${index}${extname(file.filename).toLowerCase()}`);
       await writeFile(path, Buffer.from(await response.arrayBuffer()));
       written.push(path);

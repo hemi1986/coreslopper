@@ -798,6 +798,8 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         patch(entry.id, (current) => {
           current.status = 'pending';
         });
+        // What failed underneath, e.g. the request a vanished rental did not answer.
+        if (error.cause !== undefined) deps.log(`stop  ${entry.id}: ${error.cause instanceof Error ? error.cause.message.slice(0, 300) : String(error.cause)}`);
         throw error;
       }
       const message = error instanceof z.ZodError ? error.issues.map((issue) => issue.message).join('; ') : error instanceof Error ? error.message : String(error);

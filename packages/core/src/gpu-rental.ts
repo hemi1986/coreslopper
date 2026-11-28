@@ -160,10 +160,10 @@ export const GPU_NOT_READY = 'No vast GPU is ready. Rent one with gpu up or Rent
  */
 export const VAST_SERVER_KEYS = { url: 'VAST_COMFYUI_URL', token: 'VAST_COMFYUI_TOKEN' } as const;
 
-/** A batch that needs the vast GPU found no ready rental; nothing was queued. */
+/** A batch that needs the vast GPU found no ready rental, or the rental vanished; `cause` is what failed. */
 export class GpuNotReadyError extends ConfigError {
-  constructor() {
-    super(GPU_NOT_READY);
+  constructor(options?: ErrorOptions) {
+    super(GPU_NOT_READY, options);
     this.name = 'GpuNotReadyError';
   }
 }
