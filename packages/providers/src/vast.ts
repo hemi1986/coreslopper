@@ -97,6 +97,11 @@ export interface VastInstance {
   publicIp?: string;
   /** Internal port (`8188/tcp`) → the external port on the public IP. */
   ports: Record<string, string>;
+  gpu?: string;
+  /** `dph_total`: what the rental costs per hour. */
+  hourlyPrice?: number;
+  /** `start_date` (unix seconds) as an ISO time: when vast.ai started the rental. */
+  startedAt?: string;
 }
 
 function vastMessageOf(body: unknown): string | undefined {
@@ -132,6 +137,11 @@ function instanceOf(raw: Record<string, unknown>): VastInstance {
     ...(typeof raw.actual_status === 'string' ? { status: raw.actual_status } : {}),
     ...(typeof raw.public_ipaddr === 'string' && raw.public_ipaddr.trim() ? { publicIp: raw.public_ipaddr.trim() } : {}),
     ports,
+    ...(typeof raw.gpu_name === 'string' && raw.gpu_name.trim() ? { gpu: raw.gpu_name.trim() } : {}),
+    ...(typeof raw.dph_total === 'number' && Number.isFinite(raw.dph_total) && raw.dph_total > 0 ? { hourlyPrice: raw.dph_total } : {}),
+    ...(typeof raw.start_date === 'number' && Number.isFinite(raw.start_date) && raw.start_date > 0
+      ? { startedAt: new Date(raw.start_date * 1000).toISOString() }
+      : {}),
   };
 }
 

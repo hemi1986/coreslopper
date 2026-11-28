@@ -1940,3 +1940,33 @@ export type ReleaseFile = z.infer<typeof ReleaseFileSchema>;
 export type ReleaseFileKind = z.infer<typeof ReleaseFileKindSchema>;
 export type ReleaseManifest = z.infer<typeof ReleaseManifestSchema>;
 export type ReleaseShape = z.infer<typeof ReleaseShapeSchema>;
+
+/** Why a GPU rental was shut down (EVT-GpuShutDown, feature vast-gpu). */
+export const GpuShutdownReasonSchema = z.enum(['user', 'idle', 'max runtime', 'boot timeout']);
+
+/**
+ * One GPU rental of the workspace (AGG-GpuRental, ADR 0059): written when it is rented, completed when it is shut
+ * down. Never holds the rental's access token. A rental found only by its label may lack the price or the start.
+ */
+export const GpuRentalRecordSchema = z.object({
+  instance_id: z.string().min(1),
+  label: z.string().min(1),
+  gpu: z.string().optional(),
+  hourly_price: z.number().positive().optional(),
+  rented_at: z.string().datetime().optional(),
+  shut_down_at: z.string().datetime().optional(),
+  shutdown_reason: GpuShutdownReasonSchema.optional(),
+  running_seconds: z.number().nonnegative().optional(),
+  /** Hourly price × running time; the workspace's cost, never billed to a project budget. */
+  cost_usd: z.number().nonnegative().optional(),
+});
+
+/** `.cache/gpu-rentals.json`: the workspace's GPU rentals, oldest first. `gpu up` and `gpu down` write it. */
+export const GpuRentalsSchema = z.object({
+  version: z.literal(1),
+  rentals: z.array(GpuRentalRecordSchema).default([]),
+});
+
+export type GpuShutdownReason = z.infer<typeof GpuShutdownReasonSchema>;
+export type GpuRentalRecord = z.infer<typeof GpuRentalRecordSchema>;
+export type GpuRentals = z.infer<typeof GpuRentalsSchema>;

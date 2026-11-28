@@ -136,6 +136,8 @@ export function fakeVast(options: FakeOptions = {}) {
       if (method === 'DELETE' && instance) {
         if (options.destroyFails) return json({ msg: 'destroy refused' }, options.destroyFails);
         destroyed.push(instance[1]!);
+        const index = instances.findIndex((entry) => String(entry.id) === instance[1]);
+        if (index >= 0) instances.splice(index, 1);
         return json({ success: true });
       }
       return json({ error: 'not found' }, 404);
@@ -171,6 +173,10 @@ export function fakeVast(options: FakeOptions = {}) {
     destroyed,
     sleeps,
     now: () => new Date(clock),
+    /** Move the fake clock on, as time passing outside a command. */
+    advance: (ms: number) => {
+      clock += ms;
+    },
     sleep: async (ms: number) => {
       sleeps.push(ms);
       clock += ms;
