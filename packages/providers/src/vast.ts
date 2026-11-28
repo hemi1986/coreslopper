@@ -301,9 +301,13 @@ export class VastClient {
     }
   }
 
-  /** Ready: ComfyUI answers with the access token and refuses a request without it (F11, F13). */
-  async comfyReady(serverUrl: string, token: string): Promise<boolean> {
-    if (!isQuickTunnelUrl(serverUrl)) return false;
+  /**
+   * Ready: ComfyUI answers with the access token and refuses a request without it (F11, F13). `unreachable`: the
+   * tunnel itself does not answer (a network error, or Cloudflare's 530 for a tunnel without origin), so a new
+   * tunnel URL has to be asked for (quick tunnels are random per start, F9).
+   */
+  async comfyReadiness(serverUrl: string, token: string): Promise<'ready' | 'booting' | 'unreachable'> {
+    if (!isQuickTunnelUrl(serverUrl)) return 'unreachable';
     const probe = async (headers: Record<string, string>): Promise<number | undefined> => {
       try {
         const response = await this.fetchImpl(`${serverUrl}/system_stats`, { headers, signal: AbortSignal.timeout(this.timeoutMs) });
@@ -313,8 +317,14 @@ export class VastClient {
         return undefined;
       }
     };
-    if ((await probe({ authorization: `Bearer ${token}` })) !== 200) return false;
+    const withToken = await probe({ authorization: `Bearer ${token}` });
+    if (withToken === undefined || withToken === 530) return 'unreachable';
+    if (withToken !== 200) return 'booting';
     const without = await probe({});
-    return without === 401 || without === 403;
+    return without === 401 || without === 403 ? 'ready' : 'booting';
+  }
+
+  async comfyReady(serverUrl: string, token: string): Promise<boolean> {
+    return (await this.comfyReadiness(serverUrl, token)) === 'ready';
   }
 }

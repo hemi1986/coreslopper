@@ -25,6 +25,7 @@ afterEach(async () => {
 const API = 'https://console.vast.ai/api/v0';
 const PORTAL = 'https://203.0.113.7:40111';
 const TUNNEL = 'https://quiet-words.trycloudflare.com';
+const SECOND_TUNNEL = 'https://other-words.trycloudflare.com';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -48,6 +49,12 @@ interface FakeOptions {
   tunnelUrl?: string;
   /** vast.ai's actual_status once the container would run. */
   runningStatus?: string;
+  /** Called on every vast.ai API request, before it is answered. */
+  onApi?: (method: string, path: string) => void;
+  /** After the create, this many instance lists still leave the new rental out. */
+  listHidesNewFor?: number;
+  /** The first tunnel dies (network error); the portal then names a new one. */
+  rotateTunnel?: boolean;
   /** Called on every sleep, with the fake clock's elapsed time since the rent. */
   onSleep?: (sinceRentMs: number) => void;
 }
@@ -71,6 +78,8 @@ function fakeVast(options: FakeOptions = {}) {
   let tooFrequent = options.tooFrequent ?? 0;
   const instances = [...(options.instances ?? [])];
   const tunnel = options.tunnelUrl ?? TUNNEL;
+  let portalAnswers = 0;
+  let hideNew = 0;
 
   const fetchImpl = async (input: string, init: RequestInit = {}): Promise<Response> => {
     const method = (init.method ?? 'GET').toUpperCase();
@@ -83,6 +92,7 @@ function fakeVast(options: FakeOptions = {}) {
     if (input.startsWith(API)) {
       if (authorization !== 'Bearer key-123') return json({ error: 'unauthorized' }, 401);
       const path = url.pathname.replace('/api/v0', '');
+      options.onApi?.(method, path);
       if (method === 'POST' && path === '/bundles/') {
         if (tooFrequent > 0) {
           tooFrequent -= 1;
@@ -90,7 +100,13 @@ function fakeVast(options: FakeOptions = {}) {
         }
         return json({ offers: options.offers ?? [] });
       }
-      if (method === 'GET' && path === '/instances/') return json({ instances });
+      if (method === 'GET' && path === '/instances/') {
+        if (hideNew > 0) {
+          hideNew -= 1;
+          return json({ instances: instances.filter((entry) => entry.id !== 4242) });
+        }
+        return json({ instances });
+      }
       const ask = /^\/asks\/(\w+)\/$/.exec(path);
       if (method === 'PUT' && ask) {
         if (options.createError) return json(options.createError.body, options.createError.status);
@@ -98,6 +114,7 @@ function fakeVast(options: FakeOptions = {}) {
         rentedAt = clock;
         token = (body.env as Record<string, string>).WEB_PASSWORD;
         instances.push({ id: 4242, label: body.label, actual_status: 'loading' });
+        hideNew = options.listHidesNewFor ?? 0;
         if (options.createUncertain === 'network') throw new TypeError('fetch failed');
         if (options.createUncertain === '502') return json({ error: 'bad gateway' }, 502);
         if (options.createUncertain === 'no-contract') return json({ success: true });
@@ -129,15 +146,18 @@ function fakeVast(options: FakeOptions = {}) {
     if (input.startsWith(PORTAL)) {
       if (authorization !== `Bearer ${token}`) return new Response('unauthorized', { status: 401 });
       if (url.pathname === '/get-all-quick-tunnels') {
+        portalAnswers += 1;
+        const current = options.rotateTunnel && portalAnswers > 1 ? SECOND_TUNNEL : tunnel;
         return json([
           { targetUrl: 'http://localhost:1111', tunnelUrl: 'https://portal-words.trycloudflare.com' },
-          { targetUrl: 'http://localhost:8188', tunnelUrl: tunnel },
+          { targetUrl: 'http://localhost:8188', tunnelUrl: current },
         ]);
       }
       return new Response('not found', { status: 404 });
     }
 
-    if (input.startsWith(tunnel)) {
+    if (options.rotateTunnel && input.startsWith(tunnel)) throw new TypeError('fetch failed');
+    if (input.startsWith(tunnel) || (options.rotateTunnel && input.startsWith(SECOND_TUNNEL))) {
       if (authorization !== `Bearer ${token}` && !options.unprotected) return new Response('unauthorized', { status: 401 });
       const ready = rentedAt !== undefined && clock - rentedAt >= (options.readyAfterMs ?? 600_000);
       if (url.pathname === '/system_stats') return ready ? json({ system: {} }) : new Response('bad gateway', { status: 502 });
@@ -401,7 +421,7 @@ describe('gpu up – one rent at a time', () => {
     const results = await Promise.allSettled([up(first, { root }), up(second, { root })]);
     expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
     const refused = results.find((result) => result.status === 'rejected') as PromiseRejectedResult;
-    expect(refused.reason.message).toBe(GPU_RENT_IN_PROGRESS);
+    expect(refused.reason.message).toBe(`${GPU_RENT_IN_PROGRESS} If no gpu up is running, delete ${gpuUpLockPath(root)}.`);
     expect(first.created.length + second.created.length).toBe(1);
     expect(existsSync(gpuUpLockPath(root))).toBe(false);
   });
@@ -418,3 +438,58 @@ describe('gpu up – one rent at a time', () => {
     expect(existsSync(gpuUpLockPath(root))).toBe(false);
   });
 });
+
+describe('gpu up – round 2', () => {
+  it('waits for the create on Ctrl-C, shuts down what it made, and ignores a second Ctrl-C during the shutdown', async () => {
+    const signals = new EventEmitter();
+    const lines: string[] = [];
+    const vast = fakeVast({
+      offers: [offer(1.2)],
+      onApi: (method) => {
+        if (method === 'PUT') signals.emit('SIGINT');
+        if (method === 'DELETE') signals.emit('SIGINT');
+      },
+    });
+    await expect(up(vast, { signals: signals as never, log: (line) => lines.push(line) })).rejects.toThrow(
+      'Interrupted while booting; the GPU rental was shut down',
+    );
+    expect(vast.created).toHaveLength(1);
+    expect(vast.destroyed).toEqual(['4242']);
+    expect(lines.some((line) => line.includes('is being shut down – wait for it to finish'))).toBe(true);
+    expect(signals.listenerCount('SIGINT')).toBe(0);
+  });
+
+  it('two runs that find the same stale lock rent only once', async () => {
+    const root = await workspace();
+    await mkdir(join(root, '.cache'), { recursive: true });
+    await writeFile(gpuUpLockPath(root), '999999999');
+    const first = fakeVast({ offers: [offer(1.2)] });
+    const second = fakeVast({ offers: [offer(1.2)] });
+    const results = await Promise.allSettled([up(first, { root }), up(second, { root })]);
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(first.created.length + second.created.length).toBe(1);
+    expect(existsSync(gpuUpLockPath(root))).toBe(false);
+  });
+
+  it('asks the label again after an uncertain rent before it says none was found', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], createUncertain: '502', listHidesNewFor: 2 });
+    await expect(up(vast)).rejects.toThrow(/a rental may have been created and was shut down\.$/);
+    expect(vast.destroyed).toEqual(['4242']);
+    expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(30_000);
+  });
+
+  it('says none was found only after about 30 s of lookups', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], createUncertain: '502', listHidesNewFor: 10 });
+    await expect(up(vast)).rejects.toThrow('but none labelled coreslopper:demo-workspace was found. Check vast.ai.');
+    expect(vast.requests.filter((request) => request.method === 'GET' && request.url.includes('/instances/?'))).toHaveLength(5);
+    expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(30_000);
+  });
+
+  it('asks the portal for a new tunnel when the known one stops answering', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], rotateTunnel: true });
+    const rental = await up(vast);
+    expect(rental.serverUrl).toBe(SECOND_TUNNEL);
+    expect(vast.requests.filter((request) => request.url.endsWith('/get-all-quick-tunnels'))).toHaveLength(2);
+  });
+});
+
