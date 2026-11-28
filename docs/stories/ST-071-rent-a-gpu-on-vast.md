@@ -14,7 +14,7 @@ depends_on: [ST-070]
 labels: [feature:vast-gpu]
 feature: vast-gpu
 sources: [docs/research/vast-gpu-rental.md]
-status: in-progress
+status: done
 ---
 
 ## Story
