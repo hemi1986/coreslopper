@@ -412,7 +412,7 @@ export async function gpuDown(options: GpuDownOptions): Promise<GpuDownResult> {
 
   const instances = await client.instancesLabelled(label);
   if (!instances.length) {
-    log(`${GPU_NONE_ACTIVE[0]!.toUpperCase()}${GPU_NONE_ACTIVE.slice(1)} (${label}).`);
+    log(GPU_NONE_ACTIVE);
     return { shutDown: [] };
   }
 

@@ -61,4 +61,16 @@ describe('gpu down – rentals vast.ai knows of', () => {
     expect(records[0]!.cost_usd).toBeCloseTo(1.2, 10);
   });
 
+  it('ST-072: Without an active rental nothing is shut down', async () => {
+    const vast = fakeVast({ instances: [{ id: 88, label: 'coreslopper:other-workspace', actual_status: 'running' }] });
+    const root = await workspace();
+    const lines: string[] = [];
+
+    const result = await down(vast, root, { log: (line) => lines.push(line) });
+
+    expect(lines).toEqual(['no vast GPU is active']);
+    expect(result.shutDown).toEqual([]);
+    expect(vast.requests.filter((request) => request.method === 'DELETE')).toEqual([]);
+    expect(await readGpuRentals(root)).toEqual([]);
+  });
 });
