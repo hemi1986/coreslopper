@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Agent, request as httpsRequest } from 'node:https';
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { ConfigError, VAST_SERVER_KEYS, readVastServer, repoRoot, type GpuOffer } from '@coreslopper/core';
+import { ConfigError, GpuNotReadyError, VAST_SERVER_KEYS, readVastServer, repoRoot, type GpuOffer } from '@coreslopper/core';
 import { ComfyUIProvider, type ComfyUIProviderOptions } from './comfyui.js';
 import { delay, type FetchLike } from './http.js';
 
@@ -414,7 +414,16 @@ export class VastProvider extends ComfyUIProvider {
       workflowsDir: options.workflowsDir ?? vastWorkflowsDir(),
       fetchImpl,
       name: 'vast',
-      unreachableHint: 'The vast GPU rental may be gone: check it with gpu status, or rent one with gpu up.',
     });
+  }
+
+  /**
+   * The rental's tunnel does not answer, or answers Cloudflare's 530 for a tunnel without origin: the rental is gone
+   * (ST-075), so the generation stops with a `GpuNotReadyError` and the hint to rent the GPU again.
+   */
+  protected override connectionError(error: unknown): Error {
+    const unreachable = super.connectionError(error);
+    const message = error instanceof Error ? error.message : String(error);
+    return unreachable instanceof ConfigError || / 530: /.test(message) ? new GpuNotReadyError() : unreachable;
   }
 }

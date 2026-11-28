@@ -1278,7 +1278,8 @@ export class ComfyUIProvider implements Provider {
     }
   }
 
-  private connectionError(error: unknown): Error {
+  /** A request that did not reach ComfyUI becomes a `ConfigError` with the way out; other errors pass through. */
+  protected connectionError(error: unknown): Error {
     const message = error instanceof Error ? error.message : String(error);
     if (/fetch failed|ECONNREFUSED|ENOTFOUND|timed? ?out|aborted/i.test(message)) {
       return new ConfigError(
