@@ -235,7 +235,7 @@ describe('the wizard page', () => {
     });
   }
 
-  it('ST-091: two clip models of one provider are both offered, the default preselected', async () => {
+  it('two clip models of one provider are both offered, the default preselected', async () => {
     const full = catalog;
     const models = ModelsConfigSchema.parse({
       roles: {},
@@ -263,7 +263,7 @@ describe('the wizard page', () => {
     }
   });
 
-  it('ST-091: the wizard shows pika-h3-flf2va, qwen-t2i-quality, and qwen-edit-quality at comfyui', async () => {
+  it('the wizard shows pika-h3-flf2va, qwen-t2i-quality, and qwen-edit-quality at comfyui', async () => {
     main = new FakeElement('main');
     await wizard.showWizard('video');
     const selects = main.all().filter((e) => e.tagName === 'SELECT');
@@ -278,7 +278,7 @@ describe('the wizard page', () => {
     expect(selects[1]!.value).toBe('qwen-t2i');
   });
 
-  it('ST-091: the catalog needs exactly one default per purpose and provider, and no model twice', () => {
+  it('the catalog needs exactly one default per purpose and provider, and no model twice', () => {
     const entry = { provider: 'fal', model: 'kling/v4/image-to-video', label: 'Kling 4' };
     expect(() => ModelsConfigSchema.parse({ roles: {}, catalog: { clip: [entry] } })).toThrow(/fal needs exactly one model with default: true, not 0/);
     expect(() => ModelsConfigSchema.parse({ roles: {}, catalog: { clip: [{ ...entry, default: true }, { ...entry, model: 'x', default: true }] } })).toThrow(/not 2/);

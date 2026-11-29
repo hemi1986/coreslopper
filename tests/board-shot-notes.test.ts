@@ -275,7 +275,7 @@ describe('shot notes in the shot modal', () => {
     expect(model.value).toBe('unknown/model');
   });
 
-  it('ST-091: the model rows list the whole catalog of a provider, its default preselected', async () => {
+  it('the model rows list the whole catalog of a provider, its default preselected', async () => {
     await openModal();
     const row = (purpose: string) => byClass('shot-model-choice').find((node) => node.getAttribute('data-purpose') === purpose)!;
     const options = (node: FakeElement) => node.children.map((option) => [option.getAttribute('value'), option.textContent]);
