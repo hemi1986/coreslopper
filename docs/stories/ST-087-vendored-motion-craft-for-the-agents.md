@@ -92,10 +92,10 @@ the vendored index. `npm run schema` regenerates `schema/`.
       source or style id is refused with the valid ids in the message.
 - [x] `remotion-motion`, `style-bible`, `storyboard` and `workspace/AGENTS.md` state the use and the precedence
       above (load `writing-for-agents` first).
-- [ ] In a sandbox from `npm run dev:workspace`, the motion agent asked for a motion shot of a project with
+- [x] In a sandbox from `npm run dev:workspace`, the motion agent asked for a motion shot of a project with
       `motion.craft` set reads the craft files and builds a registered component. It asks no question and adds no
       audio.
-- [ ] In the same sandbox, "make a video for my song" starts `new-video`, not a Remotion scaffold.
+- [x] In the same sandbox, "make a video for my song" starts `new-video`, not a Remotion scaffold.
 
 ## Out of Scope
 - Running the anidoodle engine or papercraft's `capture.py` (user, 2026-11-29: style knowledge only)
