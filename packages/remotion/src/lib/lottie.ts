@@ -28,7 +28,9 @@ export function lottieFrameAt(options: {
   const rate =
     options.sync === 'beat' && options.bpm ? total / (barSeconds(options.bpm) * fps) : (options.playbackRate * data.fr) / fps;
   const raw = Math.max(0, frame) * rate;
-  return loop ? raw % total : Math.min(raw, total - 1);
+  const at = loop ? raw % total : Math.min(raw, total - 1);
+  // validate bounds the clock's inputs; a value it never saw must still not reach <Freeze> as NaN.
+  return Number.isFinite(at) ? at : 0;
 }
 
 /** Where a box of `boxWidth` × `boxHeight` sits in the frame: centred, at the top or bottom edge, or centred on `[x, y]`. */

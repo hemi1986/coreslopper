@@ -126,7 +126,7 @@ motion:
    retrieved: 2026-11-29T10:00:00Z
    ```
 
-4. Then use it in the storyboard. `validate` refuses a LottieLayer whose file has no sidecar, has After Effects expressions, or links an image instead of embedding it; pick another file then. The release credits carry the sidecar's `credit`.
+4. Then use it in the storyboard. `validate` refuses a LottieLayer whose file has no sidecar or leaves the allow-list (`packages/remotion/README.md`): After Effects expressions, text layers or fonts, linked images or footage, unknown keys. Its message names the field; pick another file then. The release credits carry the sidecar's `credit`.
 
 ## Pose tracks
 

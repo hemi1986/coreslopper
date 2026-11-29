@@ -58,7 +58,7 @@ export const LottiePropsSchema = strictProps({
     .string({ error: 'src must name the Lottie file, assets/lottie/<name>.json' })
     .regex(LOTTIE_SRC, { error: (issue) => `src must be a file assets/lottie/<name>.json; got ${JSON.stringify(issue.input)}` }),
   loop: z.boolean({ error: (issue) => `loop must be true or false; got ${JSON.stringify(issue.input)}` }).default(true),
-  playbackRate: positive('playbackRate').default(1),
+  playbackRate: positive('playbackRate').max(100, { error: 'playbackRate must be at most 100' }).default(1),
   fit: z
     .enum(LOTTIE_FITS, { error: (issue) => `fit must be one of ${LOTTIE_FITS.join(', ')}; got ${JSON.stringify(issue.input)}` })
     .default('contain'),
@@ -192,52 +192,4 @@ export type LottieSource = z.infer<typeof LottieSourceSchema>;
 /** The sidecar path of a Lottie file: `assets/lottie/<name>.source.yaml` for `assets/lottie/<name>.json`. */
 export function lottieSidecarPath(file: string): string {
   return `${file.replace(/\.json$/i, '')}.source.yaml`;
-}
-
-/** The fields of a Lottie file the renderer's clock and layout read; every other field is lottie-web's business. */
-export const LottieFileSchema = z
-  .object({
-    fr: z.number({ error: 'fr (frame rate) must be a number' }).positive({ error: 'fr (frame rate) must be above 0' }),
-    ip: z.number({ error: 'ip (first frame) must be a number' }).default(0),
-    op: z.number({ error: 'op (last frame) must be a number' }),
-    w: z.number({ error: 'w (width) must be a number' }).positive({ error: 'w (width) must be above 0' }),
-    h: z.number({ error: 'h (height) must be a number' }).positive({ error: 'h (height) must be above 0' }),
-  })
-  .refine((data) => data.op > data.ip, { error: 'op (last frame) must be after ip (first frame)' });
-
-/**
- * The first reason a parsed Lottie file cannot be played, as a sentence, or undefined. Refused: a file without a
- * positive frame rate, size and frame range; any After Effects expression (a string `x` on a property, which the full
- * lottie-web build runs through `eval`); an image or other asset that is not embedded as a `data:` URI, which the
- * render would fetch.
- */
-export function lottieFileProblem(data: unknown): string | undefined {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'it is not a Lottie animation (a JSON object)';
-  const parsed = LottieFileSchema.safeParse(data);
-  if (!parsed.success) return parsed.error.issues[0]!.message;
-  let expression = false;
-  const walk = (value: unknown): void => {
-    if (expression || !value || typeof value !== 'object') return;
-    if (Array.isArray(value)) {
-      value.forEach(walk);
-      return;
-    }
-    const object = value as Record<string, unknown>;
-    if (typeof object.x === 'string') {
-      expression = true;
-      return;
-    }
-    Object.values(object).forEach(walk);
-  };
-  walk(data);
-  if (expression) return 'it has After Effects expressions, which the renderer does not run; export it without expressions';
-  const assets = (data as { assets?: unknown }).assets;
-  for (const asset of Array.isArray(assets) ? assets : []) {
-    if (!asset || typeof asset !== 'object') continue;
-    const { p, id } = asset as { p?: unknown; id?: unknown };
-    if (typeof p === 'string' && !p.startsWith('data:')) {
-      return `its asset ${JSON.stringify(id ?? p)} is not embedded (${JSON.stringify(p)}); export the animation with its images embedded`;
-    }
-  }
-  return undefined;
 }

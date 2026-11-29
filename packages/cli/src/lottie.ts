@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import {
+  LOTTIE_MAX_BYTES,
   LOTTIE_SRC,
   LottieSourceSchema,
   ValidationError,
@@ -57,6 +58,10 @@ export async function checkLottieFiles(project: Pick<LoadedProject, 'storyboard'
     const sidecar = lottieSidecarPath(path);
     if (!existsSync(resolve(project.paths.root, path))) {
       throw new ValidationError(`LottieLayer shot "${shot}" plays ${path}, which does not exist.`);
+    }
+    const bytes = (await stat(resolve(project.paths.root, path))).size;
+    if (bytes > LOTTIE_MAX_BYTES) {
+      throw new ValidationError(`LottieLayer shot "${shot}" plays ${path}, which is larger than ${LOTTIE_MAX_BYTES / 1024 / 1024} MB.`);
     }
     let data: unknown;
     try {

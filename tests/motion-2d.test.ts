@@ -17,6 +17,7 @@ import {
   ValidationError,
   barSeconds,
   loadProject,
+  lottieFileProblem,
   resolveStoryboard,
   type Timing,
 } from '@coreslopper/core';
@@ -181,13 +182,22 @@ describe('mixed shots with VfxParticles and a 2D layer', () => {
 
   it('VfxParticles and KineticLyrics share preset: refused unless motion.component names its layer', () => {
     expect(problem(() => resolve(mixedShot(['VfxParticles', 'KineticLyrics'], { preset: 'rise' })))).toBe(
-      'Shot "shot-009" renders VfxParticles and KineticLyrics: both layers need motion.props.preset, and the layers of a mixed shot share their props. Set motion.component to the layer the preset is for; the other layer then plays its default preset.',
+      'Shot "shot-009" renders VfxParticles and KineticLyrics: both layers read motion.props.preset, and the layers of a mixed shot share their props. Set motion.component to the layer the preset is for; the other layer then plays its default preset.',
     );
     const named = mixedShot(['VfxParticles', 'KineticLyrics'], { preset: 'punch', colors: ['accent'] }, 'KineticLyrics');
     const resolved = resolve(named);
     expect(resolved.warnings).toContain('Shot "shot-009": motion.props.preset belongs to KineticLyrics; the VfxParticles layer plays its default preset "sparks".');
     expect(motionPropsFor(named.shots[0]!, 'VfxParticles')).toEqual({ preset: 'sparks', colors: ['accent'] });
     expect(motionPropsFor(named.shots[0]!, 'KineticLyrics')).toEqual({ preset: 'punch' });
+  });
+
+  it('VfxParticles and KineticLyrics without a preset: nothing is contested, both play their defaults (R2-6)', () => {
+    const shot = mixedShot(['VfxParticles', 'KineticLyrics'], { colors: ['accent'] });
+    const resolved = resolve(shot);
+    expect(resolved.shots).toHaveLength(1);
+    expect(resolved.warnings.filter((warning) => warning.includes('preset'))).toEqual([]);
+    expect(motionPropsFor(shot.shots[0]!, 'VfxParticles')).toEqual({ preset: 'sparks', colors: ['accent'] });
+    expect(motionPropsFor(shot.shots[0]!, 'KineticLyrics')).toEqual({ preset: 'rise' });
   });
 
   it('the ownership table names the keys of each props schema', () => {
@@ -343,9 +353,18 @@ describe('the Lottie file and its provenance sidecar', () => {
       'LottieLayer shot "shot-002" plays assets/lottie/heart.json, which cannot be rendered: it has After Effects expressions',
     );
     await writeFile(file, JSON.stringify({ ...pulse, assets: [{ id: 'image_0', w: 10, h: 10, u: 'https://example.com/', p: 'img.png', e: 0 }] }));
-    await expect(validateProject(dir, { write: false })).rejects.toThrow('its asset "image_0" is not embedded ("img.png")');
+    await expect(validateProject(dir, { write: false })).rejects.toThrow('which cannot be rendered: assets[0].u: must be empty; the image must be embedded, not fetched.');
     await writeFile(file, JSON.stringify({ ...pulse, assets: [{ id: 'image_0', w: 10, h: 10, u: '', p: 'data:image/png;base64,iVBORw0KGgo=', e: 1 }] }));
     await validateProject(dir, { write: false });
+  });
+
+  it('names the shot and the file for a file nested too deep to walk (R2-5)', async () => {
+    const dir = await projectWithLottie(sidecar);
+    const deep = `${'['.repeat(5000)}${']'.repeat(5000)}`;
+    await writeFile(join(dir, 'assets', 'lottie', 'heart.json'), JSON.stringify(pulse).replace(/"layers":\[.*\]\}$/, `"layers":${deep}}`));
+    await expect(validateProject(dir, { write: false })).rejects.toThrow(
+      'LottieLayer shot "shot-002" plays assets/lottie/heart.json, which cannot be rendered: it is nested more than 64 levels deep',
+    );
   });
 
   it('passes with its sidecar, and the release credits carry the sidecar credit', async () => {
@@ -406,5 +425,103 @@ describe('the Lottie file and its provenance sidecar', () => {
     } finally {
       process.chdir(cwd);
     }
+  });
+});
+
+// The allow-list of the Lottie format (review round 2 of ST-090): one case per bypass the reviewer found.
+describe('the Lottie file allow-list', () => {
+  const withChange = (change: Record<string, unknown>) => ({ ...structuredClone(pulse), ...change });
+  const image = { id: 'image_0', w: 10, h: 10 };
+  const shapeLayer = pulse.layers[0] as unknown as Record<string, unknown>;
+
+  it('passes the fixture, an embedded image layer and a precomp', () => {
+    expect(lottieFileProblem(pulse)).toBeUndefined();
+    const embedded = { ...image, u: '', p: 'data:image/png;base64,iVBORw0KGgo=', e: 1 };
+    const imageLayer = { ty: 2, refId: 'image_0', ks: {}, ip: 0, op: 30, st: 0 };
+    expect(lottieFileProblem(withChange({ assets: [embedded], layers: [imageLayer] }))).toBeUndefined();
+    const precomp = { id: 'comp_0', layers: [shapeLayer] };
+    const precompLayer = { ty: 0, refId: 'comp_0', w: 200, h: 200, ks: {}, ip: 0, op: 30, st: 0 };
+    expect(lottieFileProblem(withChange({ assets: [precomp], layers: [precompLayer] }))).toBeUndefined();
+  });
+
+  it('R2-1a: refuses an image asset fetched from u + p because e is not 1', () => {
+    expect(lottieFileProblem(withChange({ assets: [{ ...image, u: 'https://evil.example/', p: 'data:x', e: 0 }] }))).toBe(
+      'assets[0].u: must be empty; the image must be embedded, not fetched',
+    );
+    expect(lottieFileProblem(withChange({ assets: [{ ...image, u: '', p: 'data:image/png;base64,AAAA', e: 0 }] }))).toBe(
+      'assets[0].e: must be 1 (embedded); export the animation with its images embedded',
+    );
+    expect(lottieFileProblem(withChange({ assets: [{ ...image, p: 'data:text/html,<script>', e: 1 }] }))).toContain(
+      'assets[0].p: must be an embedded image (a data:image/png, jpeg, gif or webp URI)',
+    );
+  });
+
+  it('R2-1b: refuses an image asset that names only a URL in u', () => {
+    expect(lottieFileProblem(withChange({ assets: [{ ...image, u: 'https://evil.example/x.png' }] }))).toBe(
+      'assets[0].u: must be empty; the image must be embedded, not fetched',
+    );
+    expect(lottieFileProblem(withChange({ assets: [{ ...image, e: 1 }] }))).toBe('assets[0].p: must be the embedded image');
+  });
+
+  it('R2-1c: refuses a footage asset (t: 3), which the player fetches by XHR', () => {
+    expect(lottieFileProblem(withChange({ assets: [{ id: 'data_0', t: 3, u: 'https://evil.example/', p: 'data.json', e: 0 }] }))).toBe(
+      'assets[0]: is footage or an image sequence (t), which the player would fetch; only precomps and embedded images are played',
+    );
+  });
+
+  it('R2-2: refuses fonts (fPath, an unescaped fFamily), glyphs and text layers', () => {
+    const fonts = { list: [{ fName: 'Evil', fFamily: 'x"]{}', fStyle: 'Regular', fPath: 'https://evil.example/f.css', fOrigin: 'g' }] };
+    expect(lottieFileProblem(withChange({ fonts }))).toBe(
+      'it has fonts, which the player loads from a URL or a stylesheet; convert the text to shapes',
+    );
+    expect(lottieFileProblem(withChange({ chars: [] }))).toContain('it has glyphs (chars)');
+    expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, ty: 5, t: {} }] }))).toBe(
+      'layers[0].ty: layer type 5 is text, which the renderer does not play; convert the text to shapes',
+    );
+  });
+
+  it('R2-3: refuses missing or non-array layers, a layer that is no object, and segments', () => {
+    const header = { fr: 30, ip: 0, op: 30, w: 100, h: 100 };
+    expect(lottieFileProblem(header)).toBe('layers must be a list of layers');
+    expect(lottieFileProblem({ ...header, layers: 5 })).toBe('layers must be a list of layers');
+    expect(lottieFileProblem({ ...header, layers: [5] })).toBe('layers[0]: a layer must be an object');
+    expect(lottieFileProblem({ ...header, layers: [{ ...shapeLayer, ks: undefined }] })).toContain('layers[0].ks');
+    expect(lottieFileProblem(withChange({ segments: [{ id: 0 }] }))).toBe('it has segments, which make the player fetch further files');
+    expect(lottieFileProblem(withChange({ assets: [{ id: 'comp_0', layers: 5 }] }))).toBe('assets[0].layers: layers must be a list of layers');
+  });
+
+  it('R2-4: bounds the frame rate, the frame range and the size', () => {
+    expect(lottieFileProblem(withChange({ fr: 1e308 }))).toBe('it has the number 1e+308, beyond ±10000000 (at fr)');
+    expect(lottieFileProblem(withChange({ fr: 240 }))).toBe('fr (frame rate) must be at most 120');
+    expect(lottieFileProblem(withChange({ op: 1e6 }))).toBe('op (last frame) must be from -100000 to 100000');
+    expect(lottieFileProblem(withChange({ w: 10000 }))).toBe('w (width) must be at most 8192');
+    expect(lottieFrameAt({ frame: 100, fps: 30, data: { fr: 1e308, ip: 0, op: 30, w: 1, h: 1 }, loop: true, playbackRate: 1, sync: 'free' })).toBe(0);
+  });
+
+  it('R2-5: walks a deeply nested file without a stack overflow', () => {
+    let nested: unknown[] = [];
+    const deep = nested;
+    for (let level = 0; level < 100_000; level += 1) {
+      const inner: unknown[] = [];
+      nested.push(inner);
+      nested = inner;
+    }
+    expect(lottieFileProblem(withChange({ layers: deep }))).toMatch(/^it is nested more than 64 levels deep \(at layers\[0\]/);
+  });
+
+  it('refuses expressions, unknown keys, text where numbers belong and a precomp that contains itself', () => {
+    const expression = structuredClone(pulse) as unknown as { layers: { ks: { o: Record<string, unknown> } }[] };
+    expression.layers[0]!.ks.o.x = 'var $bm_rt = 1;';
+    expect(lottieFileProblem(expression)).toBe(
+      'it has After Effects expressions, which the renderer does not run; export it without expressions (at layers[0].ks.o.x)',
+    );
+    expect(lottieFileProblem(withChange({ tgs: 1 }))).toBe('unknown key "tgs"');
+    expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, constructor: 'x' }] }))).toBe(
+      'it has text where the player reads numbers or structure (at layers[0].constructor)',
+    );
+    const loop = { ty: 0, refId: 'comp_0', w: 1, h: 1, ks: {}, ip: 0, op: 30, st: 0 };
+    expect(lottieFileProblem(withChange({ assets: [{ id: 'comp_0', layers: [loop] }], layers: [loop] }))).toBe(
+      'assets: the precomp "comp_0" contains itself',
+    );
   });
 });
