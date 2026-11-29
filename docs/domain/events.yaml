@@ -190,7 +190,7 @@ aggregates:
     invariants:
       - A sent note never changes (the board enforces it, board-review.ts:213)
       - Round numbers are unique and ascending per project (the code takes the highest plus one under the lock)
-      - A round holds every draft of one render at the time it was sent, at least one (board-review.ts:240-241)
+      - A round holds every draft of one render, or every draft shot note of the contact sheet, at the time it was sent, at least one (board-review.ts:240-241; shot notes: feature shot-workbench)
       - A round's replies answer every note of the round and no other (validate-file, validate-file.ts:219-232; not checked when a round counts as answered)
       - A round is answered exactly once, by one fix pass (confirmed 2026-11-21; the code does not check it)
       - A note is sent in exactly one round (confirmed 2026-11-21; a crash between the two writes of a send breaks it – gap register)
@@ -286,6 +286,7 @@ aggregates:
       - A paid provider runs a role only with a known price; a local or mock generation costs nothing (the code does this at resolution, models.ts:62-68, generate.ts:372-380,689 – not when the file is loaded)
       - A Pika workflow loads only the model files its family's lock allows (the code does this, packages/providers/src/comfyui.ts:374-405)
       - Only the agent changes the model roles and a project's model overrides, at the user's request (user, 2026-11-21, HS-88)
+      - "A project's model choice (keyframe, clip, lip-sync) names only a provider and a model that config/models.yaml lists for that purpose; the user sets it in the board wizard, the agent only on a shot as a visible override (user, 2026-11-29, feature model-choice, ADR 0060)"
   - id: AGG-GpuRental
     name: GPU rental
     context: BC-Generation
@@ -1502,6 +1503,7 @@ commands:
       - The slug is valid and no project folder with it exists
       - The budget is at least the configured minimum
       - An episode names its series and episode number, and its budget fits the uncommitted series budget
+      - "A model choice names a provider and a model of config/models.yaml for its purpose; an episode copies its series' choice (user, 2026-11-29, feature model-choice)"
   - id: CMD-StartStage
     name: Start stage
     actor: ACT-Orchestrator
@@ -1564,6 +1566,7 @@ commands:
     produces: [EVT-ReviewNoteAdded]
     rules:
       - The render is one of the project's renders; the note sits on a frame or a range of frames of it
+      - "A shot note sits on a shot of the resolved storyboard instead of a render: text, marks numbered 1, 2, 3 in the order drawn (a circle at x, y with radius r as fractions of the keyframe, each with a comment), and optionally a new keyframe or video prompt or a model choice; a model outside config/models.yaml is rejected; the storyboard is not touched (user, 2026-11-29, feature shot-workbench)"
   - id: CMD-ChangeReviewNote
     name: Change review note
     actor: ACT-User
@@ -1581,6 +1584,7 @@ commands:
     produces: [EVT-ReviewRoundSent]
     rules:
       - Each note gets the shots on screen during it (a note on a cut belongs to both shots) and the section at its start
+      - "The contact sheet sends every draft shot note as one round without a render; each note keeps its shot, and a note with marks gets a copy of the shot's keyframe with the numbered circles drawn in, under review/rounds/<NNN>/ (user, 2026-11-29, feature shot-workbench)"
       - The round records the version of its render, so notes on a since-changed render can be shown as such (confirmed 2026-11-21; missing – gap register)
   - id: CMD-AnswerReviewRound
     name: Answer review round
@@ -1589,6 +1593,8 @@ commands:
     produces: [EVT-ReviewRoundAnswered]
     rules:
       - Reply status is fixed, partly, not-fixed or question
+      - "A change in a shot note is written into the storyboard verbatim before the shot is generated again; a mark is repaired as a region of the keyframe, not by a new keyframe (user, 2026-11-29, feature shot-workbench)"
+      - "A round sent while a session runs reaches it after its current tool step, through the workspace's hook, once per round (user, 2026-11-29, feature shot-workbench)"
   - id: CMD-AddQueueItem
     name: Add queue item
     actor: ACT-StageRunner
@@ -1762,6 +1768,7 @@ commands:
       - A paid submission is never charged twice – a submission is retried only with an idempotency key the provider honours, or before the provider accepted it (decided 2026-11-21, HS-97; fal is retried without a key – gap register)
       - A final local clip gets the restore pass unless seedvr2 is off (generate.ts:556-569)
       - The vast provider runs the video operations of plain MiniMax H3 on the GPU rental's ComfyUI server with the tagged workflows from comfyui/vast/ and a plain-text prompt (a Flex prompt is rejected); it costs nothing per clip, the rental carries the cost (user, 2026-11-28, feature vast-gpu)
+      - "An item of a role a model choice covers (image.keyframe*, video.image_to_video.*, video.lipsync) runs on the choice, whatever tier it names: the batch's --provider, else the shot's model_choice, else the project's, else the role as before; params and price come from the chosen model's catalog entry (user, 2026-11-29, feature model-choice, ADR 0060)"
   - id: CMD-EstimateGeneration
     name: Estimate a generation
     actor: ACT-StageRunner
@@ -2748,8 +2755,8 @@ read_models:
     name: Contact sheet
     fed_by: [EVT-ContactSheetWritten, EVT-StoryboardValidated, EVT-AttemptFiled]
     used_by: [ACT-User]
-    fields: [Shot, Source, Section, Start, End, Description, Text, Keyframe]
-    description: "Target: a tab of the board's project page that builds the grid from the resolved storyboard and the keyframes in assets/keyframes/, so a keyframe shows as soon as it is filed; a shot without one shows its source instead (user, 2026-11-27, G-70). As-is (ST-058): built on every read by contactSheet() (packages/cli/src/board-contact-sheet.ts) from validateProject's resolved storyboard and shown in the project's Contact sheet tab; review/contact-sheet.svg stays the storyboard stage's output and is embedded nowhere (HS-71)"
+    fields: [Shot, Source, Section, Start, End, Description, Text, Keyframe, Model choice]
+    description: "Target (feature model-choice): each card names the provider and model of its purposes and marks a shot override. Target: a tab of the board's project page that builds the grid from the resolved storyboard and the keyframes in assets/keyframes/, so a keyframe shows as soon as it is filed; a shot without one shows its source instead (user, 2026-11-27, G-70). As-is (ST-058): built on every read by contactSheet() (packages/cli/src/board-contact-sheet.ts) from validateProject's resolved storyboard and shown in the project's Contact sheet tab; review/contact-sheet.svg stays the storyboard stage's output and is embedded nowhere (HS-71)"
   - id: RM-Manifest
     name: Manifest
     fed_by: [EVT-GenerationCompleted, EVT-GenerationReused, EVT-GenerationFailed, EVT-ClipRestored]
