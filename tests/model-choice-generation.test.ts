@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
-import { loadModelsConfig, loadProject, type ModelChoice } from '@coreslopper/core';
+import { ProvidersSchema, loadModelsConfig, loadProject, type ModelChoice } from '@coreslopper/core';
 import { MockProvider, type Provider, type ProviderKind } from '@coreslopper/providers';
-import { BatchSchema, projectTarget, quoteRole, runBatch, type BatchTarget } from '../packages/cli/src/generate.js';
+import { BatchSchema, projectTarget, quoteRole, runBatch, type BatchConfig, type BatchTarget } from '../packages/cli/src/generate.js';
 import { queueBatchItem } from '../packages/cli/src/queue.js';
 import { validateProject } from '../packages/cli/src/validate.js';
 
@@ -24,15 +24,16 @@ function target(
   const root = mkdtempSync(join(tmpdir(), 'cs-model-choice-'));
   temporary.push(root);
   writeFileSync(join(root, 'frame.png'), '');
+  const config: BatchConfig = {
+    providers: ProvidersSchema.parse(providers),
+    models: {},
+    formats: { master: { aspect: '16:9', width: 1920, height: 1080, fps: 30 }, derivatives: [] },
+    batch_cap_usd: undefined,
+    ...(options.modelChoice ? { model_choice: options.modelChoice } : {}),
+  };
   return {
     label: 'project',
-    config: {
-      providers,
-      models: {},
-      formats: { master: { id: '16x9', width: 1920, height: 1080 } },
-      batch_cap_usd: undefined,
-      ...(options.modelChoice ? { model_choice: options.modelChoice } : {}),
-    } as unknown as BatchTarget['config'],
+    config,
     state: { budget: { totalUsd: 100, spentUsd: 0, reservedUsd: 0 }, updatedAt: '' },
     paths: { root, assets: join(root, 'assets'), manifest: join(root, 'assets', 'manifest.jsonl') },
     ...(options.shots ? { shots: options.shots } : {}),
