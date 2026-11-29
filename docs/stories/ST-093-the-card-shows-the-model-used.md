@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-091]
 labels: [feature:model-catalog]
 feature: model-catalog
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -21,10 +21,10 @@ Feature `model-catalog`. The contact sheet card shows the role's default ("Clip:
 - Planned and used look different (e.g. "planned" chip), so the user sees what ran.
 
 ## Acceptance Criteria
-- [ ] A test: a manifest line with `pika-h3-flf2va` makes the card show it, even if the project's choice is another model
-- [ ] Without a manifest line the card shows the planned model
-- [ ] With two lines for the same asset the latest wins
-- [ ] Texts in German and English
+- [x] A test: a manifest line with `pika-h3-flf2va` makes the card show it, even if the project's choice is another model
+- [x] Without a manifest line the card shows the planned model
+- [x] With two lines for the same asset the latest wins
+- [x] Texts in German and English
 
 ## Out of Scope
 - A history of all takes on the card
