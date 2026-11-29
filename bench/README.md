@@ -56,6 +56,10 @@ Export the new ComfyUI workflow with **Export (API)** into `comfyui/workflows/`,
 
 A target can run an operation's cases as reference-to-video with `as: referenceToVideo` (see the `pika` target): the case's references become identity anchors (`<Picture 1>` first) and its `flex` prompt replaces `prompt`, so the same scene can be compared with an image-to-video model. Cases without `flex` are skipped on such a target.
 
+## MiniMax H3 on vast
+
+The `vast-h3*` targets run vast's MiniMax H3 workflows on the rented GPU at 0.9 MP and in Full HD (2.07 MP), each with and without the Lightning LoRA (`cs:lightning`), and lip-sync at 0.4 and 2.07 MP. Their clips cost $0; the run prints `vast rent: about … at most $…/h -> about $…` instead, estimated from ST-070's clips (about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by megapixels and steps, plus 13 minutes of boot) at `VAST_MAX_PRICE_PER_HOUR`. Run the dry run first, then `gpu up`, the run, and `gpu down`; without a ready rental the run stops before the first clip. The `model-bench` skill's `vast.md` lists the cases to make.
+
 ## The comparison page
 
 `runs/<id>/index.html` shows, per case, the known good result and the inputs next to every target's result, with time, cost, size, VRAM peak, the frame strip, and the art director's rubric score. Grade each result 1-5 and add notes; the page keeps them in your browser. **Export ratings.json** and save it into the run folder so `bench report` and the agents can read your grades.

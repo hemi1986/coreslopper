@@ -25,8 +25,8 @@ Feature `h3-full-hd`. MiniMax H3 can do up to 2K and 15 s; our vast workflows ru
 - Results go into `bench/` and a short summary in the story.
 
 ## Acceptance Criteria
-- [ ] The bench config lists all cases and a dry run prints rent time and cost without starting a GPU
-- [ ] A test: a vast item with 1920x1080 params and 15 s passes resolution and length to the workflow
+- [x] The bench config lists all cases and a dry run prints rent time and cost without starting a GPU
+- [x] A test: a vast item with 1920x1080 params and 15 s passes resolution and length to the workflow
 - [ ] After the user's run: verdict, time and cost per case are recorded
 
 ## Out of Scope

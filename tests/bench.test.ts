@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +22,7 @@ import {
   importBenchFixtures,
   loadBenchRun,
   runBench,
+  vastClipSeconds,
   wordErrorRate,
   writeBenchReport,
 } from '../packages/cli/src/bench.ts';
@@ -261,5 +262,103 @@ describe('bench run', () => {
     await placeFixtures(paths);
     await expect(runBench({ targets: ['paid'], cases: ['edit-hands'], seeds: 2, paths })).rejects.toBeInstanceOf(BudgetError);
     expect(existsSync(paths.state)).toBe(false);
+  });
+});
+
+describe('MiniMax H3 on vast (ST-095)', () => {
+  const VAST_TARGETS = ['vast-h3', 'vast-h3-lightning', 'vast-h3-fhd', 'vast-h3-fhd-lightning'];
+
+  const clipCase = (id: string, durationSeconds: number, size: { width?: number; height?: number } = {}) => ({
+    id,
+    title: id,
+    sets: ['h3'],
+    focus: 'Identity from the start frame.',
+    operation: 'imageToVideo',
+    role: 'video.image_to_video.quality',
+    seed: 11,
+    prompt: 'Realistic live-action look. SHOT 1: The scene opens exactly on image 1; she turns. Audio: room tone.',
+    durationSeconds,
+    ...size,
+    fixtures: { start: { from: 'demo/assets/start.png' } },
+    inputs: { references: ['start'] },
+    rubric: [{ id: 'identity', check: 'The face of the start frame holds.' }],
+  });
+
+  /** A bench directory with the shipped targets and two vast cases: 5 s in 16:9 and 15 s in 9:16. */
+  async function vastBench() {
+    const root = await tempDir('coreslopper-bench-vast-');
+    const paths = benchPaths(root);
+    await mkdir(paths.cases, { recursive: true });
+    await writeFile(paths.config, stringify({ version: 1, budget_usd: 5 }));
+    await writeFile(paths.targets, await readFile(benchPaths().targets, 'utf8'));
+    for (const benchCase of [clipCase('turn', 5), clipCase('turn-long', 15, { width: 1080, height: 1920 })]) {
+      await writeFile(join(paths.cases, `${benchCase.id}.yaml`), stringify(benchCase));
+      await mkdir(join(paths.fixtures, benchCase.id), { recursive: true });
+      await writeFile(join(paths.fixtures, benchCase.id, 'start.png'), PNG);
+    }
+    return paths;
+  }
+
+  it('ships the vast targets: 0.9 and 2.07 MP, each with and without the Lightning LoRA, lip-sync at 0.4 and 2.07 MP', async () => {
+    const targets = await loadBenchTargets(benchPaths());
+    for (const name of VAST_TARGETS) expect(targets[name]?.provider, name).toBe('vast');
+    const megapixels = (name: string, operation: 'imageToVideo' | 'firstLastFrameToVideo' | 'lipSync') =>
+      targets[name]!.operations[operation]?.params.megapixels;
+    const lightning = (name: string) =>
+      (targets[name]!.operations.imageToVideo!.params.node_inputs as Record<string, unknown> | undefined)?.['cs:lightning.value'];
+    expect(VAST_TARGETS.map((name) => [megapixels(name, 'imageToVideo'), megapixels(name, 'firstLastFrameToVideo'), lightning(name)])).toEqual([
+      [0.9, 0.9, undefined],
+      [0.9, 0.9, true],
+      [2.07, 2.07, undefined],
+      [2.07, 2.07, true],
+    ]);
+    expect([megapixels('vast-h3', 'lipSync'), megapixels('vast-h3-fhd', 'lipSync')]).toEqual([0.4, 2.07]);
+  });
+
+  it('a dry run prints the rent time and cost without starting a GPU', async () => {
+    const paths = await vastBench();
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((message: unknown) => {
+      lines.push(String(message));
+    });
+    try {
+      const run = await runBench({
+        targets: ['vast-h3', 'vast-h3-fhd-lightning'],
+        set: 'h3',
+        dryRun: true,
+        paths,
+        env: { VAST_MAX_PRICE_PER_HOUR: '1.5' },
+      });
+      expect(run.results).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+    // 54 s per clip second at 0.9 MP and 20 steps: 270 + 810 s; at 2.07 MP and 8 steps x0.92: 248.4 + 745.2 s.
+    expect(lines).toContain(
+      "vast rent: about 48 min (13 min boot + 35 min for 4 clip(s)) at most $1.50/h -> about $1.19. An estimate from ST-070's clips; start the GPU with gpu up.",
+    );
+    expect(existsSync(paths.runs)).toBe(false);
+    expect(existsSync(paths.manifest)).toBe(false);
+  });
+
+  it('stops before the first generation while no vast GPU is ready', async () => {
+    const paths = await vastBench();
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      await expect(runBench({ targets: ['vast-h3'], cases: ['turn'], id: 'vast', paths, env: {} })).rejects.toThrow(
+        'No vast GPU is ready. Rent one with gpu up or Rent GPU in the board.',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(existsSync(join(paths.runs, 'vast'))).toBe(false);
+    expect(existsSync(paths.manifest)).toBe(false);
+  });
+
+  it('estimates a lip-sync clip without a known length at vast\'s longest clip', () => {
+    expect(vastClipSeconds({ model: 'h3-ref2va-lipsync', params: { megapixels: 0.9 }, durationSeconds: undefined })).toBe(540);
+    expect(
+      vastClipSeconds({ model: 'h3-ref2va-lipsync', params: { megapixels: 0.9, node_inputs: { 'cs:lightning.value': true } }, durationSeconds: 5 }),
+    ).toBe(54);
   });
 });

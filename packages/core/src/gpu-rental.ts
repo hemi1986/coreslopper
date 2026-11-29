@@ -33,6 +33,11 @@ function positiveNumber(env: Record<string, string | undefined>, name: string, f
   return value;
 }
 
+/** The most a rental may cost per hour (`VAST_MAX_PRICE_PER_HOUR`, default 1.5); an invalid value is a configuration error. */
+export function vastMaxPricePerHour(env: Record<string, string | undefined>): number {
+  return positiveNumber(env, 'VAST_MAX_PRICE_PER_HOUR', 1.5);
+}
+
 /** The rental settings from `.env`; a missing key or an invalid value is a configuration error. */
 export function readVastConfig(env: Record<string, string | undefined>): VastConfig {
   const apiKey = env.VAST_API_KEY?.trim();
@@ -44,7 +49,7 @@ export function readVastConfig(env: Record<string, string | undefined>): VastCon
   return {
     apiKey,
     gpus: gpus.length ? gpus : ['RTX PRO 6000 S'],
-    maxPricePerHour: positiveNumber(env, 'VAST_MAX_PRICE_PER_HOUR', 1.5),
+    maxPricePerHour: vastMaxPricePerHour(env),
     diskGb: positiveNumber(env, 'VAST_DISK_GB', 150),
     idleMinutes: positiveNumber(env, 'VAST_IDLE_MINUTES', 30),
     maxHours: positiveNumber(env, 'VAST_MAX_HOURS', 8),

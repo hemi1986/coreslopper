@@ -405,7 +405,7 @@
     },
     "class_type": "PrimitiveBoolean",
     "_meta": {
-      "title": "Boolean (Enable Lightning LoRA)",
+      "title": "cs:lightning",
       "cnr_id": "comfy-core",
       "ver": "0.33.0"
     }
