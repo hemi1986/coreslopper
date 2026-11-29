@@ -6,12 +6,12 @@ import {
   ConfigError,
   ValidationError,
   asErrorMessage,
+  findCatalogModel,
   loadModelsConfig,
+  modelCatalog,
   projectPaths,
-  providerForRole,
-  resolveModelRole,
-  rolePick,
-  type ModelPurpose,
+  resolveOperation,
+  type ModelOperation,
   type ModelsConfig,
   type ProjectConfig,
   type ResolvedShot,
@@ -55,25 +55,34 @@ export interface ContactSheetCard {
   /** Why the shot's last still failed, until a run renders it: the first line, paths relative to the project. */
   stillError?: string;
   /**
-   * The provider and model of each purpose the shot generates with (ADR 0060), resolved as a run resolves them
-   * without `--provider`: keyframe and clip for an `ai-clip` or `mixed` shot, keyframe and lip-sync for a lip-sync
-   * shot, none for motion and footage. `override`: the value is the shot's own `model_choice`.
+   * The provider and model of each group the shot generates with (ADR 0062), resolved as a run resolves them
+   * without `--provider`: image (its keyframe: an edit when the shot has references) and video for an `ai-clip` or
+   * `mixed` shot, image and lip-sync for a lip-sync shot, none for motion and footage. `override`: the shot's own
+   * `model_choice` decided it.
    */
-  models?: Partial<Record<ModelPurpose, CardModel>>;
+  models?: Partial<Record<CardGroup, CardModel>>;
   /**
-   * The provider and model that made a purpose's asset (ST-093): the latest `assets/manifest.jsonl` line for the
-   * shot's keyframe, or for its clip (clip and lip-sync). Only for the purposes in `models` whose asset exists and has
+   * The provider and model that made a group's asset (ST-093): the latest `assets/manifest.jsonl` line for the
+   * shot's keyframe, or for its clip (video and lip-sync). Only for the groups in `models` whose asset exists and has
    * a line; the others show what `models` plans.
    */
-  used?: Partial<Record<ModelPurpose, UsedModel>>;
+  used?: Partial<Record<CardGroup, UsedModel>>;
   /** The shot's draft notes (ST-084), when it has any. */
   drafts?: number;
 }
 
-/** One purpose's model on a card; `model` is missing when config/models.yaml has none for the provider. */
+/** The groups a card names a model for: the keyframe's, the clip's, the lip-sync's. */
+export type CardGroup = 'image' | 'video' | 'lipsync';
+
+/**
+ * One group's model on a card: the provider, the catalog model's id and label, and the operation it runs. `model`
+ * is missing when nothing in config/models.yaml can run it there; the run would stop on the same ConfigError.
+ */
 export interface CardModel {
   provider: string;
   model?: string;
+  label?: string;
+  operation: ModelOperation;
   override: boolean;
 }
 
@@ -115,54 +124,70 @@ async function still(projectDir: string, shot: ResolvedShot): Promise<Pick<Conta
   return { ...(image ? { still: image } : {}), ...(error ? { stillError: error } : {}) };
 }
 
-/** The role a purpose resolves through when neither the shot nor the project picks it: the clip's tier is `quality`. */
-const PURPOSE_ROLE: Record<ModelPurpose, string> = {
-  keyframe: 'image.keyframe',
-  clip: 'video.image_to_video.quality',
-  lipsync: 'video.lipsync',
-};
-
-/** The purposes a shot generates with, in the order the card names them. */
-function shotPurposes(shot: ResolvedShot): ModelPurpose[] {
-  if (shot.source !== 'ai-clip' && shot.source !== 'mixed') return [];
-  return shot.lipSync ? ['keyframe', 'lipsync'] : ['keyframe', 'clip'];
+/** Whether a shot's keyframe is an edit: it starts from a plate or carries character, state, or prop images (`shotReferences`). */
+function keyframeEdits(shot: ResolvedShot): boolean {
+  const refs = shot.refs;
+  return Boolean(refs.plate) || refs.characters.length + refs.props.length + Object.keys(refs.states).length > 0;
 }
 
-/** A purpose's model for a shot: the shot's override, else the project's choice, else the role at the project's provider. */
-function cardModel(purpose: ModelPurpose, shot: ResolvedShot, config: ProjectConfig, models: ModelsConfig): CardModel {
-  const role = PURPOSE_ROLE[purpose];
-  const picked = rolePick(role, config.model_choice, { id: shot.id, choice: shot.model_choice });
-  if (picked) return { provider: picked.pick.provider, model: picked.pick.model, override: picked.shot !== undefined };
-  const provider = providerForRole(config, role);
-  const base = models.roles[role];
-  if (!base) return { provider, override: false };
-  const value = config.models[role];
-  const override = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+/** The operation a card group runs for a shot. */
+function groupOperation(group: CardGroup, shot: ResolvedShot): ModelOperation {
+  if (group === 'image') return keyframeEdits(shot) ? 'image_edit' : 'text_to_image';
+  return group === 'video' ? 'image_to_video' : 'lipsync';
+}
+
+/** The groups a shot generates with, in the order the card names them. */
+function shotGroups(shot: ResolvedShot): CardGroup[] {
+  if (shot.source !== 'ai-clip' && shot.source !== 'mixed') return [];
+  return shot.lipSync ? ['image', 'lipsync'] : ['image', 'video'];
+}
+
+/** A group's model for a shot, as a run resolves it (ADR 0062). */
+function cardModel(group: CardGroup, shot: ResolvedShot, config: ProjectConfig, models: ModelsConfig): CardModel {
+  const operation = groupOperation(group, shot);
   try {
-    return { provider, model: resolveModelRole(base, provider, override, role).model, override: false };
+    const resolution = resolveOperation(modelCatalog(models), { operation, config, shot: { id: shot.id, choice: shot.model_choice } });
+    return {
+      provider: resolution.provider,
+      model: resolution.model.id,
+      label: resolution.model.label,
+      operation,
+      override: resolution.shot !== undefined,
+    };
   } catch (error) {
-    // The role names no model for this provider; the run would stop on the same ConfigError.
-    if (error instanceof ConfigError) return { provider, override: false };
+    if (error instanceof ConfigError) return { provider: config.providers[group === 'lipsync' ? 'video' : group], operation, override: false };
     throw error;
   }
 }
 
-/** The asset a purpose's generation is filed at: the keyframe, or the shot's clip (its `asset`, else the queue's `out`). */
-const purposeAsset = (purpose: ModelPurpose, shot: ResolvedShot): string =>
-  purpose === 'keyframe' ? `assets/keyframes/${shot.id}.png` : shot.asset ?? `assets/clips/${shot.id}.mp4`;
+/** The asset a group's generation is filed at: the keyframe, or the shot's clip (its `asset`, else the queue's `out`). */
+const groupAsset = (group: CardGroup, shot: ResolvedShot): string =>
+  group === 'image' ? `assets/keyframes/${shot.id}.png` : shot.asset ?? `assets/clips/${shot.id}.mp4`;
 
-async function usedModels(projectDir: string, shot: ResolvedShot, manifest: ManifestLine[]): Promise<ContactSheetCard['used']> {
+async function usedModels(
+  projectDir: string,
+  shot: ResolvedShot,
+  manifest: ManifestLine[],
+  models: ModelsConfig,
+): Promise<ContactSheetCard['used']> {
+  const catalog = modelCatalog(models);
   const found = await Promise.all(
-    shotPurposes(shot).map(async (purpose) => [purpose, await assetGeneration(projectDir, purposeAsset(purpose, shot), manifest)] as const),
+    shotGroups(shot).map(async (group) => [group, await assetGeneration(projectDir, groupAsset(group, shot), manifest)] as const),
   );
-  const used = found.filter((entry): entry is readonly [ModelPurpose, UsedModel] => entry[1] !== undefined);
+  const used = found
+    .filter((entry): entry is readonly [CardGroup, UsedModel] => entry[1] !== undefined)
+    .map(([group, line]) => {
+      // The manifest records the slug or workflow; the card names the catalog model it belongs to.
+      const model = findCatalogModel(catalog, line.provider, line.model);
+      return [group, model ? { ...line, label: model.label } : line] as const;
+    });
   return used.length ? Object.fromEntries(used) : undefined;
 }
 
 function cardModels(shot: ResolvedShot, config: ProjectConfig, models: ModelsConfig): ContactSheetCard['models'] {
-  const purposes = shotPurposes(shot);
-  if (!purposes.length) return undefined;
-  return Object.fromEntries(purposes.map((purpose) => [purpose, cardModel(purpose, shot, config, models)]));
+  const groups = shotGroups(shot);
+  if (!groups.length) return undefined;
+  return Object.fromEntries(groups.map((group) => [group, cardModel(group, shot, config, models)]));
 }
 
 /** A validated project's shots with what their cards need, or why it has no grid. */
@@ -199,7 +224,7 @@ export async function shotCard(
   const image = await keyframe(projectDir, shot.id);
   const stills = await still(projectDir, shot);
   const named = cardModels(shot, config, models);
-  const used = named ? await usedModels(projectDir, shot, manifest ?? (await manifestLines(projectDir))) : undefined;
+  const used = named ? await usedModels(projectDir, shot, manifest ?? (await manifestLines(projectDir)), models) : undefined;
   return {
     id: shot.id,
     source: shot.source,

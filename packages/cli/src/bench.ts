@@ -300,13 +300,12 @@ export function benchSkipReason(benchCase: BenchCase, target: BenchTarget): stri
 
 function batchConfig(benchCase: BenchCase, target: BenchTarget, config: BenchConfig): BatchConfig {
   const spec = target.operations[benchCase.operation];
-  const { role } = effective(benchCase, target);
-  const override: Record<string, unknown> = {};
-  if (spec?.model) override.model = spec.model;
-  if (spec?.pricing) override.pricing = spec.pricing;
+  // A target may name a model the catalog does not list: it is pinned for the bench's batch only.
+  const pin = { ...(spec?.model ? { model: spec.model } : {}), ...(spec?.pricing ? { pricing: spec.pricing } : {}) };
   return {
     providers: providersFor(target.provider),
-    models: Object.keys(override).length > 0 ? { [role]: override } : {},
+    models: {},
+    ...(Object.keys(pin).length > 0 ? { pin } : {}),
     formats: { master: { aspect: 'bench', ...config.master, fps: 30 }, derivatives: [] },
     batch_cap_usd: config.batch_cap_usd,
   };

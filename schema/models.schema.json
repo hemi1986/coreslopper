@@ -3,383 +3,918 @@
   "type": "object",
   "properties": {
     "version": {
-      "default": 1,
       "type": "number",
-      "const": 1
+      "const": 2
     },
     "last_verified": {
       "type": "string"
     },
-    "roles": {
-      "type": "object",
-      "propertyNames": {
-        "type": "string"
-      },
-      "additionalProperties": {
+    "catalog": {
+      "type": "array",
+      "items": {
         "type": "object",
         "properties": {
           "provider": {
-            "default": "fal",
             "type": "string",
-            "minLength": 1
-          },
-          "model": {
-            "type": "string",
-            "minLength": 1
-          },
-          "params": {
-            "default": {},
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {}
-          },
-          "pricing": {
-            "type": "object",
-            "properties": {
-              "unit": {
-                "type": "string",
-                "enum": [
-                  "image",
-                  "second",
-                  "request"
-                ]
-              },
-              "usd": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "unit",
-              "usd"
+            "enum": [
+              "fal",
+              "higgsfield",
+              "topview",
+              "comfyui",
+              "vast"
             ]
           },
-          "maxDuration": {
-            "type": "number",
-            "exclusiveMinimum": 0
+          "id": {
+            "type": "string",
+            "minLength": 1
           },
-          "notes": {
-            "type": "string"
+          "label": {
+            "type": "string",
+            "minLength": 1
           },
-          "alternatives": {
-            "default": {},
+          "operations": {
             "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "object",
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "params": {
-                  "default": {},
-                  "type": "object",
-                  "propertyNames": {
-                    "type": "string"
+            "properties": {
+              "text_to_image": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
                   },
-                  "additionalProperties": {}
-                },
-                "pricing": {
-                  "type": "object",
-                  "properties": {
-                    "unit": {
-                      "type": "string",
-                      "enum": [
-                        "image",
-                        "second",
-                        "request"
-                      ]
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
                     },
-                    "usd": {
-                      "type": "number",
-                      "minimum": 0
-                    }
+                    "additionalProperties": {}
                   },
-                  "required": [
-                    "unit",
-                    "usd"
-                  ]
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
                 },
-                "maxDuration": {
-                  "type": "number",
-                  "exclusiveMinimum": 0
-                },
-                "notes": {
-                  "type": "string"
-                }
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
               },
-              "required": [
-                "model"
-              ]
-            }
+              "image_edit": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "character_sheet": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "background_removal": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "text_to_video": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "image_to_video": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "first_last_frame": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "reference_to_video": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "video_upscale": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "lipsync": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "voice": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "voice_design": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "sfx": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "music": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
-          "model"
-        ]
+          "provider",
+          "id",
+          "label",
+          "operations"
+        ],
+        "additionalProperties": false
       }
-    },
-    "catalog": {
-      "default": {
-        "keyframe": [],
-        "clip": [],
-        "lipsync": []
-      },
-      "type": "object",
-      "properties": {
-        "keyframe": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "provider": {
-                "type": "string",
-                "enum": [
-                  "fal",
-                  "higgsfield",
-                  "topview",
-                  "comfyui",
-                  "vast"
-                ]
-              },
-              "model": {
-                "type": "string",
-                "minLength": 1
-              },
-              "label": {
-                "type": "string",
-                "minLength": 1
-              },
-              "params": {
-                "default": {},
-                "type": "object",
-                "propertyNames": {
-                  "type": "string"
-                },
-                "additionalProperties": {}
-              },
-              "pricing": {
-                "type": "object",
-                "properties": {
-                  "unit": {
-                    "type": "string",
-                    "enum": [
-                      "image",
-                      "second",
-                      "request"
-                    ]
-                  },
-                  "usd": {
-                    "type": "number",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "unit",
-                  "usd"
-                ]
-              },
-              "maxDuration": {
-                "type": "number",
-                "exclusiveMinimum": 0
-              },
-              "default": {
-                "type": "boolean"
-              },
-              "references": {
-                "type": "boolean"
-              },
-              "pika": {
-                "type": "string",
-                "enum": [
-                  "fl2va",
-                  "ref2va"
-                ]
-              },
-              "notes": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "provider",
-              "model",
-              "label"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "clip": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "provider": {
-                "type": "string",
-                "enum": [
-                  "fal",
-                  "higgsfield",
-                  "topview",
-                  "comfyui",
-                  "vast"
-                ]
-              },
-              "model": {
-                "type": "string",
-                "minLength": 1
-              },
-              "label": {
-                "type": "string",
-                "minLength": 1
-              },
-              "params": {
-                "default": {},
-                "type": "object",
-                "propertyNames": {
-                  "type": "string"
-                },
-                "additionalProperties": {}
-              },
-              "pricing": {
-                "type": "object",
-                "properties": {
-                  "unit": {
-                    "type": "string",
-                    "enum": [
-                      "image",
-                      "second",
-                      "request"
-                    ]
-                  },
-                  "usd": {
-                    "type": "number",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "unit",
-                  "usd"
-                ]
-              },
-              "maxDuration": {
-                "type": "number",
-                "exclusiveMinimum": 0
-              },
-              "default": {
-                "type": "boolean"
-              },
-              "references": {
-                "type": "boolean"
-              },
-              "pika": {
-                "type": "string",
-                "enum": [
-                  "fl2va",
-                  "ref2va"
-                ]
-              },
-              "notes": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "provider",
-              "model",
-              "label"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "lipsync": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "provider": {
-                "type": "string",
-                "enum": [
-                  "fal",
-                  "higgsfield",
-                  "topview",
-                  "comfyui",
-                  "vast"
-                ]
-              },
-              "model": {
-                "type": "string",
-                "minLength": 1
-              },
-              "label": {
-                "type": "string",
-                "minLength": 1
-              },
-              "params": {
-                "default": {},
-                "type": "object",
-                "propertyNames": {
-                  "type": "string"
-                },
-                "additionalProperties": {}
-              },
-              "pricing": {
-                "type": "object",
-                "properties": {
-                  "unit": {
-                    "type": "string",
-                    "enum": [
-                      "image",
-                      "second",
-                      "request"
-                    ]
-                  },
-                  "usd": {
-                    "type": "number",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "unit",
-                  "usd"
-                ]
-              },
-              "maxDuration": {
-                "type": "number",
-                "exclusiveMinimum": 0
-              },
-              "default": {
-                "type": "boolean"
-              },
-              "references": {
-                "type": "boolean"
-              },
-              "pika": {
-                "type": "string",
-                "enum": [
-                  "fl2va",
-                  "ref2va"
-                ]
-              },
-              "notes": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "provider",
-              "model",
-              "label"
-            ],
-            "additionalProperties": false
-          }
-        }
-      },
-      "additionalProperties": false
     },
     "comfyui_locks": {
       "default": {},
@@ -444,6 +979,8 @@
     }
   },
   "required": [
-    "roles"
-  ]
+    "version",
+    "catalog"
+  ],
+  "additionalProperties": false
 }

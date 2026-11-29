@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadModelsConfig, providerForRole, resolveModelRole, type ProjectConfig } from '@coreslopper/core';
+import { loadModelsConfig, modelCatalog, operationOfItem, providerForRole, resolveModel, type ProjectConfig } from '@coreslopper/core';
 import {
   ComfyUIProvider,
   h3Family,
@@ -100,10 +100,11 @@ function fakeServer() {
   return { fetchImpl, uploads, submitted: () => prompt! };
 }
 
-/** The role's vast alternative, as a vast project resolves it. */
+/** The vast model of a role's operation, as a vast project resolves it (ADR 0062). */
 async function vastModel(role: string) {
-  const config = await loadModelsConfig();
-  return resolveModelRole(config.roles[role]!, 'vast', {}, role);
+  const operation = operationOfItem(Object.entries(ROLE_OF).find(([, name]) => name === role)![0], role);
+  const providers = { image: 'comfyui', video: 'vast', lipsync: 'vast' } as ProjectConfig['providers'];
+  return resolveModel(modelCatalog(await loadModelsConfig()), { operation, config: { providers } });
 }
 
 const ROLE_OF: Record<Operation, string> = {
@@ -224,9 +225,8 @@ describe('lip-sync on vast', () => {
     const project: Pick<ProjectConfig, 'providers'> = { providers: { image: 'comfyui', video: 'comfyui', lipsync: 'vast' } };
     const provider = providerForRole(project, 'video.lipsync');
     expect(provider).toBe('vast');
-    const config = await loadModelsConfig();
-    const resolved = resolveModelRole(config.roles['video.lipsync']!, provider, {}, 'video.lipsync');
-    expect(resolved).toMatchObject({ model: 'h3-ref2va-lipsync', pricing: { usd: 0 } });
+    const resolved = resolveModel(modelCatalog(await loadModelsConfig()), { operation: 'lipsync', config: project });
+    expect(resolved).toMatchObject({ provider: 'vast', model: 'h3-ref2va-lipsync', pricing: { usd: 0 } });
 
     const paths = await scratch();
     const server = fakeServer();
@@ -267,17 +267,17 @@ describe('lip-sync on vast', () => {
   });
 });
 
-describe('the vast alternatives in config/models.yaml', () => {
-  it('gives every video shot role, lip-sync included, an alternatives.vast entry at price 0', async () => {
-    const config = await loadModelsConfig();
-    // video.wan and video.upscale are not shot roles: generate.ts runs them on the local ComfyUI.
-    const roles = Object.keys(config.roles).filter((role) => role.startsWith('video.') && role !== 'video.wan' && role !== 'video.upscale');
-    expect(roles).toContain('video.lipsync');
-    for (const role of roles) {
-      const vast = config.roles[role]!.alternatives.vast;
-      expect(vast, role).toBeDefined();
-      expect(vast!.pricing?.usd, role).toBe(0);
-      expect(readFileSync(join(VAST_DIR, `${vast!.model}.json`), 'utf8').length, role).toBeGreaterThan(0);
+describe('the vast models in config/models.yaml', () => {
+  it('gives every clip operation, lip-sync included, a vast model at price 0 with its shipped export', async () => {
+    const catalog = modelCatalog(await loadModelsConfig());
+    const vast = catalog.models.filter((model) => model.provider === 'vast');
+    const operations = vast.flatMap((model) => Object.keys(model.operations)).sort();
+    expect(operations).toEqual(['first_last_frame', 'image_to_video', 'lipsync', 'reference_to_video', 'text_to_video']);
+    for (const model of vast) {
+      for (const [operation, entry] of Object.entries(model.operations)) {
+        expect(entry!.pricing?.usd, operation).toBe(0);
+        expect(readFileSync(join(VAST_DIR, `${entry!.model}.json`), 'utf8').length, operation).toBeGreaterThan(0);
+      }
     }
   });
 });

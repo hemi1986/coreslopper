@@ -29,16 +29,16 @@ paths:
 
 ## Purpose
 
-Turns the items of a generation batch into provider calls for a model role. The slice refuses a batch up front
+Turns the items of a generation batch into provider calls on the catalog model of each item's operation. The slice refuses a batch up front
 when it does not fit the budget. It serves a request that ran before from the generation cache, records every
 generation in the manifest, and bills every new one at its planned cost.
 
 ## Key terms
 
-Generation Batch, Generation, Generation Operation, Model Role, Provider, Provider Alternative, Provider Adapter,
-ComfyUI Workflow, Mock Provider, Generation Cache, Cache Key, Manifest, Project Budget, Batch Cap, Restore Pass,
-Video Model. All are defined in `docs/glossary.md`. Do not write "backend" for a provider, "job" for a generation,
-or "model" when you mean the role.
+Generation Batch, Generation, Generation Operation, Catalog Operation, Model Catalog, Model Choice, Model Group,
+Model Role, Provider, Provider Adapter, ComfyUI Workflow, Mock Provider, Generation Cache, Cache Key, Manifest,
+Project Budget, Batch Cap, Restore Pass. All are defined in `docs/glossary.md`. Do not write "backend" for a
+provider, "job" for a generation, or "model" when you mean the role.
 
 ## As-is boundary
 
@@ -52,18 +52,22 @@ or "model" when you mean the role.
   - the cache key;
   - the workspace-wide cache under `.cache/generations/<key>/`;
   - the append to `assets/manifest.jsonl`.
-- `config/models.yaml` holds the model roles, their provider alternatives and the ComfyUI locks. `models.ts`
-  resolves a role for the project's provider.
+- `config/models.yaml` holds the model catalog by operation and the ComfyUI locks (ADR 0062). `resolveOperation` in
+  `models.ts` is the one rule from `model_choice`, the shot and `--provider` to a model; `generate.ts` calls it through
+  `quoteOperation`. The ComfyUI workflows ship in `comfyui/workflows/`; `tests/model-catalog-workflows.test.ts` ties
+  each catalog entry to its file.
 - The budget ledger is `AGG-Project` (pipeline slice). The queue's attempts are BC-GenerationQueue.
 
 ## Boundaries
 
 - Generate only through `runBatch`. Never call an adapter or `GenerationRunner` around it.
 - Put models, params and prices in `config/models.yaml`, never in code. Only the agent changes them, at the user's
-  request.
+  request. A new ComfyUI workflow is its file plus its catalog entry in one change.
+- Nothing but the model choice picks a model: no role, tier, item param, or flag (the bench's `pin` is the only
+  exception, for its own runs).
 - Keep `packages/providers` free of projects, state and the budget. It imports only core
   (`tests/package-boundaries.test.ts`).
-- A new provider-specific rule belongs in the adapter or the model role, not in `generate.ts` or core (G-97).
+- A new provider-specific rule belongs in the adapter or the catalog entry, not in `generate.ts` or core (G-97).
 - Every recorded spend has a manifest line. Do not raise `spentUsd` any other way (G-88).
 
 ## Typical pitfalls
@@ -74,14 +78,13 @@ or "model" when you mean the role.
 - The cache is shared by every project of the workspace, and its key also hashes reference paths (G-99).
 - A paid call that returns no file leaves no manifest line and no spend (G-87).
 - `budget.reservedUsd`, `beforeGenerate` and the `retries` block in `defaults.yaml` are dead (G-90–G-92).
-- Lip-sync ignores `--provider`. Reference-to-video always runs on ComfyUI. `audio.*` defaults to ComfyUI.
-- `docs/providers.md`, `comfyui/README.md` and ADR 0017 describe older capabilities and LTX as the local lip-sync.
-  The code and `models.yaml` run Pika first (G-93, G-94).
+- Lip-sync ignores `--provider` (it takes `--lipsync-provider`). An operation the provider has no model for runs on the
+  local default: reference-to-video, first/last frame on fal and Higgsfield, background removal, upscale, audio.
 
 ## Read next
 
 - `docs/glossary.md`, `docs/providers.md`, `comfyui/README.md`
 - `docs/adr/0006-fal-adapter-cache-budget.md`, `0011`, `0014`, `0017`, `0021`, `0026`, `0027`,
-  `docs/adr/0041-generation-funnel.md`
+  `docs/adr/0041-generation-funnel.md`, `docs/adr/0062-operation-model-catalog.md`
 - `docs/domain/events.yaml`, `docs/domain/context-map.as-is.md`, `docs/domain/gap-register.md`
 - `.claude/rules/verdict.md` (the queue that calls this slice)

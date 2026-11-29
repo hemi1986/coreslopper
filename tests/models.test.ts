@@ -1,119 +1,119 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ModelRoleSchema,
-  ProjectConfigSchema,
+  ConfigError,
+  ModelChoiceSchema,
+  ModelsConfigSchema,
+  defaultLipSyncProvider,
   loadModelsConfig,
+  modelCatalog,
+  modelChoiceProblems,
+  operationOfItem,
   providerForRole,
-  resolveModelRole,
-} from '@coreslopper/core';
+  resolveOperation,
+  type ProjectConfig,
+} from '../packages/core/src/index.ts';
 
-const role = ModelRoleSchema.parse({
-  provider: 'fal',
-  model: 'fal-ai/flux-2-pro',
-  params: { resolution: '1080p' },
-  pricing: { unit: 'image', usd: 0.05 },
-  alternatives: {
-    higgsfield: {
-      model: 'higgsfield-ai/soul/v2/standard',
-      params: { resolution: '720p', send_seed: true },
-      pricing: { unit: 'image', usd: 0.0032 },
-    },
-  },
+// The one resolution rule of the model catalog (ADR 0062): shot operation > shot group > project operation >
+// project group > the provider's default > the local default.
+
+const catalog = modelCatalog(await loadModelsConfig());
+const providers = (overrides: Partial<ProjectConfig['providers']> = {}) =>
+  ({ image: 'fal', video: 'fal', lipsync: 'fal', audio: 'comfyui', ...overrides }) as ProjectConfig['providers'];
+const resolve = (operation: Parameters<typeof resolveOperation>[1]['operation'], config: Parameters<typeof resolveOperation>[1]['config'], extra = {}) =>
+  resolveOperation(catalog, { operation, config, ...extra });
+
+describe('resolving an operation', () => {
+  it("runs the provider's default when nothing picks a model", () => {
+    const edit = resolve('image_edit', { providers: providers() });
+    expect([edit.provider, edit.model.id, edit.entry.model, edit.source]).toEqual(['fal', 'flux-2-pro', 'fal-ai/flux-2-pro/edit', 'default']);
+    expect(resolve('lipsync', { providers: providers({ lipsync: 'higgsfield' }) }).entry.model).toBe('higgsfield-ai/speak');
+  });
+
+  it('runs an operation the provider lacks on the local default', () => {
+    const removal = resolve('background_removal', { providers: providers() });
+    expect([removal.provider, removal.entry.model, removal.source]).toEqual(['comfyui', 'qwen-bg-remove', 'local']);
+  });
+
+  it("the group's model runs every operation it does; another goes to its provider's default", () => {
+    const config = { providers: providers({ image: 'comfyui' }), model_choice: { image: { provider: 'comfyui', model: 'qwen-image-quality' } } } as never;
+    expect(resolve('text_to_image', config).entry.model).toBe('qwen-t2i-quality');
+    expect(resolve('image_edit', config).entry.model).toBe('qwen-edit-quality');
+    expect(resolve('character_sheet', config).entry.model).toBe('qwen-edit-quality');
+  });
+
+  it("an operation's own pick wins over the group's, and a shot's over the project's", () => {
+    const config = {
+      providers: providers({ video: 'comfyui' }),
+      model_choice: { video: { provider: 'comfyui', model: 'minimax-h3-pika' }, first_last_frame: { provider: 'comfyui', model: 'ltx-2.5-quality' } },
+    } as never;
+    expect(resolve('image_to_video', config).entry.model).toBe('pika-h3-flf2va');
+    expect(resolve('first_last_frame', config).entry.model).toBe('ltx-flf2v-quality');
+    const shot = { id: 'shot-004', choice: { video: { provider: 'fal', model: 'kling-4-flash' } } } as never;
+    const clip = resolve('image_to_video', config, { shot });
+    expect([clip.provider, clip.entry.model, clip.source, clip.shot]).toEqual(['fal', 'kling/v4/flash/image-to-video', 'shot', 'shot-004']);
+    // The shot's video model has no first/last frame, but the project names one for that operation.
+    expect(resolve('first_last_frame', config, { shot }).entry.model).toBe('ltx-flf2v-quality');
+  });
+
+  it('a batch provider override keeps a pick at that provider, else takes its default, and never falls back', () => {
+    const config = { providers: providers(), model_choice: { video: { provider: 'fal', model: 'kling-4-flash' } } } as never;
+    expect(resolve('image_to_video', config, { provider: 'fal' }).entry.model).toBe('kling/v4/flash/image-to-video');
+    expect(resolve('image_to_video', config, { provider: 'higgsfield' }).entry.model).toBe('kling-video/v3.0/std/image-to-video');
+    expect(() => resolve('music', config, { provider: 'fal' })).toThrow(/fal has no music model.*comfyui/);
+  });
+
+  it('refuses a pick the catalog does not list, naming what is allowed', () => {
+    const config = { providers: providers(), model_choice: { video: { provider: 'fal', model: 'unknown/model' } } } as never;
+    expect(() => resolve('image_to_video', config)).toThrow(ConfigError);
+    expect(() => resolve('image_to_video', config)).toThrow(/fal has no video model "unknown\/model".*allowed: kling-4/);
+  });
+
+  it('reads the keys and slugs of ADR 0060: keyframe as image, clip as video, a slug as its model', () => {
+    const parsed = ModelChoiceSchema.parse({ keyframe: { provider: 'comfyui', model: 'qwen-edit-quality' }, clip: { provider: 'comfyui', model: 'pika-h3-flf2va' } });
+    expect(parsed).toEqual({ image: { provider: 'comfyui', model: 'qwen-edit-quality' }, video: { provider: 'comfyui', model: 'pika-h3-flf2va' } });
+    const config = { providers: providers({ image: 'comfyui', video: 'comfyui' }), model_choice: parsed } as never;
+    expect(resolve('text_to_image', config).model.id).toBe('qwen-image-quality');
+    expect(resolve('reference_to_video', config).entry.model).toBe('pika-h3-ref2va');
+    expect(ModelChoiceSchema.parse({ keyframe: { provider: 'fal', model: 'a' }, image: { provider: 'fal', model: 'b' } })).toEqual({ image: { provider: 'fal', model: 'b' } });
+  });
+
+  it('the mock runs every operation offline, standing in for fal, else for the local model', () => {
+    const config = { providers: { image: 'mock', video: 'mock', lipsync: 'mock', audio: 'mock' } } as never;
+    expect(resolve('image_to_video', config)).toMatchObject({ provider: 'mock', entry: { model: 'kling/v4/image-to-video' } });
+    expect(resolve('voice', config)).toMatchObject({ provider: 'mock', entry: { model: 'voxcpm-clone' } });
+  });
 });
 
-const project = ProjectConfigSchema.parse({
-  version: 1,
-  slug: 'test',
-  title: 'Test',
-  created: '2026-11-08',
-  workflow: { version: '0.1.0' },
-  budget_usd: 50,
-  providers: { image: 'higgsfield', video: 'fal', lipsync: 'fal', song: 'import' },
-  formats: {
-    master: { aspect: '16:9', width: 1920, height: 1080, fps: 30 },
-    derivatives: [],
-  },
+describe('the catalog file', () => {
+  it('needs exactly one default per provider and operation, and no model id twice', () => {
+    const base = { version: 2, catalog: [{ provider: 'fal', id: 'a', label: 'A', operations: { text_to_image: { model: 'x' } } }] };
+    expect(() => ModelsConfigSchema.parse(base)).toThrow(/fal needs exactly one text_to_image model with default: true, not 0/);
+    const twice = { version: 2, catalog: [0, 1].map(() => ({ provider: 'fal', id: 'a', label: 'A', operations: { text_to_image: { model: 'x', default: true } } })) };
+    expect(() => ModelsConfigSchema.parse(twice)).toThrow(/lists \\?"a\\?" twice/);
+    expect(() => ModelsConfigSchema.parse({ version: 2, catalog: [{ provider: 'vast', id: 'v', label: 'V', operations: { music: { model: 'm', default: true } } }] })).toThrow(/vast GPU runs clips and lip-sync only/);
+  });
+
+  it('names a pick of the wrong group or an unknown model', () => {
+    expect(modelChoiceProblems({ lipsync: { provider: 'comfyui', model: 'qwen-image' } }, catalog)).toEqual([
+      expect.stringMatching(/model_choice.lipsync: comfyui has no lipsync "qwen-image".*allowed: minimax-h3-pika-lipsync, ltx-2.5-lipsync/),
+    ]);
+    expect(modelChoiceProblems({ image: { provider: 'fal', model: 'flux-2-dev' }, first_last_frame: { provider: 'topview', model: 'wan-3.0' } }, catalog)).toEqual([]);
+  });
 });
 
-describe('provider-specific model roles', () => {
-  it('uses the base role for its configured provider', () => {
-    const resolved = resolveModelRole(role, 'fal');
-    expect(resolved.model).toBe('fal-ai/flux-2-pro');
-    expect(resolved.params).toEqual({ resolution: '1080p' });
-    expect(resolved.pricing?.usd).toBe(0.05);
-  });
-
-  it('uses the alternative slug, params, and price for another provider', () => {
-    const resolved = resolveModelRole(role, 'higgsfield');
-    expect(resolved.model).toBe('higgsfield-ai/soul/v2/standard');
-    expect(resolved.params).toEqual({ resolution: '720p', send_seed: true });
-    expect(resolved.pricing?.usd).toBe(0.0032);
-  });
-
-  it('allows a project override without an alternative when pricing is explicit', () => {
-    const resolved = resolveModelRole(role, 'higgsfield', {
-      model: 'custom/model',
-      pricing: { unit: 'image', usd: 0.02 },
-      params: { aspect_ratio: '9:16' },
-    });
-    expect(resolved.model).toBe('custom/model');
-    expect(resolved.params).toEqual({ resolution: '720p', send_seed: true, aspect_ratio: '9:16' });
-    expect(resolved.pricing?.usd).toBe(0.02);
-  });
-
-  it('refuses a provider without a model or price', () => {
-    expect(() => resolveModelRole(role, 'unknown')).toThrow(/alternatives\.unknown/);
-  });
-
-  it('lets the mock provider run any role', () => {
-    const resolved = resolveModelRole(role, 'mock');
-    expect(resolved.model).toBe('fal-ai/flux-2-pro');
-    expect(resolved.pricing?.usd).toBe(0.05);
+describe('operations and providers of a batch item', () => {
+  it('maps the generation operation and the role to a catalog operation', () => {
+    expect(operationOfItem('editImage', 'image.edit')).toBe('image_edit');
+    expect(operationOfItem('editImage', 'image.background_removal')).toBe('background_removal');
+    expect(operationOfItem('editImage', 'image.character_sheet')).toBe('character_sheet');
+    expect(operationOfItem('imageToVideo', 'video.image_to_video.fast')).toBe('image_to_video');
+    expect(operationOfItem('generateAudio', 'audio.voice_design')).toBe('voice_design');
+    expect(() => operationOfItem('generateAudio', 'audio.unknown')).toThrow(/needs the role audio.voice/);
   });
 
   it('routes roles and lip-sync to the configured providers', () => {
-    expect(providerForRole(project, 'image.keyframe')).toBe('higgsfield');
-    expect(providerForRole(project, 'video.image_to_video.quality')).toBe('fal');
-    expect(providerForRole(project, 'video.lipsync')).toBe('fal');
-  });
-
-  it('ships Higgsfield alternatives with pricing for the default roles', async () => {
-    const models = await loadModelsConfig();
-    expect(models.roles['image.keyframe']?.alternatives.higgsfield?.model).toBe(
-      'higgsfield-ai/soul/v2/standard',
-    );
-    expect(models.roles['video.image_to_video.quality']?.alternatives.higgsfield?.pricing?.unit).toBe(
-      'second',
-    );
-    const lipsync = models.roles['video.lipsync']?.alternatives;
-    expect(lipsync?.higgsfield?.model).toBe('higgsfield-ai/speak');
-    expect(lipsync?.higgsfield?.pricing?.unit).toBe('second');
-    expect(lipsync?.topview?.model).toBe('avatar4');
-    expect(lipsync?.topview?.pricing?.unit).toBe('second');
-  });
-});
-
-describe('ComfyUI model roles', () => {
-  it('resolves the comfyui alternative of every video role without pricing', async () => {
-    const models = await loadModelsConfig();
-    for (const [name, videoRole] of Object.entries(models.roles)) {
-      if (!name.startsWith('video.') || name === 'video.lipsync') continue;
-      // Wan and SeedVR2 are local-only helper roles, not shot roles; reference-to-video is Pika H3 only.
-      if (name === 'video.wan' || name === 'video.upscale' || name === 'video.reference_to_video') continue;
-      const resolved = resolveModelRole(videoRole, 'comfyui', {}, name);
-      expect(resolved.model, name).toMatch(/^ltx-/);
-      expect(resolved.params, name).not.toHaveProperty('reference_field');
-    }
-    expect(resolveModelRole(models.roles['video.wan']!, 'comfyui', {}, 'video.wan').model).toBe('wan22-i2v');
-    expect(resolveModelRole(models.roles['video.upscale']!, 'comfyui', {}, 'video.upscale').model).toBe('seedvr2-upscale');
-    expect(
-      resolveModelRole(models.roles['video.reference_to_video']!, 'comfyui', {}, 'video.reference_to_video').model,
-    ).toBe('pika-h3-ref2va');
-  });
-
-  it('lets a project point a role at its own workflow without a price', () => {
-    const resolved = resolveModelRole(role, 'comfyui', { model: 'my-wan-i2v' });
-    expect(resolved.model).toBe('my-wan-i2v');
-    expect(resolved.pricing).toBeUndefined();
+    expect(providerForRole({ providers: providers({ image: 'higgsfield' }) }, 'image.keyframe')).toBe('higgsfield');
+    expect(providerForRole({ providers: { image: 'fal', video: 'topview' } }, 'video.lipsync')).toBe(defaultLipSyncProvider('topview'));
+    expect(providerForRole({ providers: { image: 'fal', video: 'fal' } }, 'audio.voice')).toBe('comfyui');
   });
 });

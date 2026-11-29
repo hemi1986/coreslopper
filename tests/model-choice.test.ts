@@ -1,11 +1,12 @@
-// ST-079: the model choice in the wizard – the catalog from config/models.yaml, `model_choice` written by the
-// music-video, series, and meme wizards, copied into an episode, and checked by validate-file (ADR 0060).
+// ST-079, reworked by ADR 0062: the model choice in the wizard – the catalog from config/models.yaml, one model per
+// group (images, video, lip-sync, audio) and optionally per operation, written by the music-video, series, and meme
+// wizards, copied into an episode, and checked by validate-file.
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
-import { ModelsConfigSchema, SeriesSchema, loadModelsConfig, loadProject, modelCatalog, modelChoiceProblems, readYamlFile } from '@coreslopper/core';
+import { SeriesSchema, boardCatalog, loadModelsConfig, loadProject, modelCatalog, modelChoiceProblems, readYamlFile } from '@coreslopper/core';
 import { createEpisode, createMeme, createSeriesCanon, createVideoProject, wizardOptions } from '../packages/cli/src/board-wizard.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 
@@ -24,33 +25,21 @@ async function workspace(): Promise<string> {
 }
 
 const CHOICE = {
-  keyframe: { provider: 'fal', model: 'fal-ai/flux-2' },
-  clip: { provider: 'higgsfield', model: 'bytedance/seedance-2.5/image-to-video' },
-  lipsync: { provider: 'comfyui', model: 'pika-h3-ref2va-lipsync' },
+  image: { provider: 'fal', model: 'flux-2-dev' },
+  video: { provider: 'higgsfield', model: 'seedance-2.5' },
+  lipsync: { provider: 'comfyui', model: 'minimax-h3-pika-lipsync' },
+  first_last_frame: { provider: 'topview', model: 'wan-3.0' },
 } as const;
 
 const VIDEO = { slug: 'glass-harbor', title: 'Glass Harbor', artist: 'Test Artist', budget: 40, language: 'en', rights: 'own song', license: 'all rights reserved' };
 
 describe('the model catalog', () => {
-  it('lists each purpose’s distinct models per provider, the default role’s model first, with its price', async () => {
-    const catalog = modelCatalog(await loadModelsConfig(repo));
-    // ST-091: the keyframe purpose also lists the edit models (ADR 0061).
-    expect(catalog.purposes.keyframe.fal!.map((entry) => entry.model)).toEqual(['fal-ai/flux-2-pro', 'fal-ai/flux-2', 'fal-ai/flux-2-pro/edit']);
-    expect(catalog.purposes.keyframe.fal![0]).toMatchObject({ role: 'image.keyframe', pricing: { unit: 'image', usd: 0.05 } });
-    const clips = catalog.purposes.clip.higgsfield!.map((entry) => entry.model);
-    expect(clips[0]).toBe('kling-video/v3.0/std/image-to-video');
-    expect(new Set(clips).size).toBe(clips.length);
-    expect(catalog.purposes.lipsync.comfyui!.map((entry) => entry.model)).toEqual(['pika-h3-ref2va-lipsync']);
-    expect(catalog.purposes.keyframe.vast).toBeUndefined();
-    expect(catalog.follow.edit.fal).toBe('fal-ai/flux-2-pro/edit');
-    expect(catalog.follow.firstLastFrame.vast).toBe('h3-flf2v');
-  });
-
-  it('names the purpose, the provider, and the allowed models of a pick it does not offer', async () => {
+  it('names the group or operation, the provider, and the allowed models of a pick it does not offer', async () => {
     const catalog = modelCatalog(await loadModelsConfig(repo));
     expect(modelChoiceProblems(CHOICE, catalog)).toEqual([]);
-    const [problem] = modelChoiceProblems({ clip: { provider: 'fal', model: 'unknown/model' } }, catalog);
-    expect(problem).toMatch(/model_choice\.clip: "unknown\/model".*at fal.*allowed: kling\/v4\/image-to-video, kling\/v4\/flash\/image-to-video/);
+    const [problem] = modelChoiceProblems({ video: { provider: 'fal', model: 'unknown/model' } }, catalog);
+    expect(problem).toMatch(/model_choice\.video: fal has no video model "unknown\/model".*allowed: kling-4, kling-4-flash/);
+    expect(modelChoiceProblems({ first_last_frame: { provider: 'fal', model: 'kling-4' } }, catalog)[0]).toMatch(/fal has no first_last_frame "kling-4".*fal offers no first_last_frame/);
   });
 });
 
@@ -64,23 +53,24 @@ describe('the wizards write the model choice', () => {
     await validateChangedFile(join(dir, 'project.yaml'));
   });
 
-  it('refuses a model the catalog does not offer, a missing purpose, and a provider field that disagrees', async () => {
+  it('refuses a model the catalog does not offer, a missing group, and a provider field that disagrees', async () => {
     const ws = await workspace();
-    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, clip: { provider: 'fal', model: 'unknown/model' } } })).rejects.toThrow(/allowed: kling/);
-    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { keyframe: CHOICE.keyframe, clip: CHOICE.clip } })).rejects.toThrow(/needs keyframe, clip, lipsync/);
+    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, video: { provider: 'fal', model: 'unknown/model' } } })).rejects.toThrow(/allowed: kling/);
+    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { image: CHOICE.image, video: CHOICE.video } })).rejects.toThrow(/needs image, video, lipsync/);
     await expect(createVideoProject(ws, { ...VIDEO, imageProvider: 'topview', modelChoice: CHOICE })).rejects.toThrow(/differs/);
-    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, keyframe: { provider: 'vast', model: 'h3-i2v' } } })).rejects.toThrow();
+    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, image: { provider: 'vast', model: 'minimax-h3' } } })).rejects.toThrow();
   });
 
-  it('a series writes it, and a new episode of that series gets the same model_choice', async () => {
+  it('a series writes it with its audio model, and a new episode of that series gets the same model_choice', async () => {
     const ws = await workspace();
-    const seriesDir = await createSeriesCanon(ws, { slug: 'night-ferry', title: 'Night Ferry', budget: 80, format: '9x16', audioProvider: 'mock', modelChoice: CHOICE });
+    const choice = { ...CHOICE, audio: { provider: 'mock', model: 'voxcpm' } };
+    const seriesDir = await createSeriesCanon(ws, { slug: 'night-ferry', title: 'Night Ferry', budget: 80, format: '9x16', modelChoice: choice });
     const series = await readYamlFile(join(seriesDir, 'series.yaml'), SeriesSchema);
     expect(series.providers).toMatchObject({ image: 'fal', video: 'higgsfield', lipsync: 'comfyui', audio: 'mock' });
-    expect(series.model_choice).toEqual(CHOICE);
+    expect(series.model_choice).toEqual(choice);
     await validateChangedFile(join(seriesDir, 'series.yaml'));
     const episode = await createEpisode(ws, { series: 'night-ferry', episode: 1, slug: 'night-ferry-01', budget: 10 });
-    expect((await loadProject(episode)).config.model_choice).toEqual(CHOICE);
+    expect((await loadProject(episode)).config.model_choice).toEqual(choice);
   });
 
   it('a meme writes it; without one (the CLI) nothing is written', async () => {
@@ -94,51 +84,52 @@ describe('the wizards write the model choice', () => {
   it('serves the catalog with the wizard options', async () => {
     const ws = await workspace();
     const options = await wizardOptions(ws, {});
-    expect(options.models.purposes.clip.fal![0]!.model).toBe('kling/v4/image-to-video');
+    expect(options.models.groups.video).toContain('first_last_frame');
+    expect(options.models.models.find((model) => model.provider === 'fal' && model.operations.image_to_video?.default)?.id).toBe('kling-4');
     expect(options.lipsyncDefaults).toMatchObject({ topview: 'fal', vast: 'comfyui', fal: 'fal' });
   });
 });
 
 describe('validate-file and model_choice', () => {
-  it('warns, without failing, that a models.<role> override has no effect under a model_choice for its purpose', async () => {
+  it('warns, without failing, that a models.<role> override is ignored since the model choice replaced it', async () => {
     const ws = await workspace();
     const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
     const path = join(dir, 'project.yaml');
     const config = parse(await readFile(path, 'utf8'));
-    await writeFile(path, stringify({ ...config, models: { 'image.keyframe': { model: 'fal-ai/other' }, 'image.edit': { model: 'x' } } }));
+    await writeFile(path, stringify({ ...config, models: { 'video.image_to_video.fast': { params: { megapixels: 1.9 } } } }));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       await expect(validateChangedFile(path)).resolves.toBe('project');
-      expect(warn.mock.calls.map((call) => call[0])).toEqual(['! models.image.keyframe has no effect: model_choice.keyframe decides the model of image.keyframe.']);
+      expect(warn.mock.calls.map((call) => call[0])).toEqual([expect.stringMatching(/^! models.video.image_to_video.fast is ignored since ADR 0062/)]);
     } finally {
       warn.mockRestore();
     }
   });
 
-  it('rejects model_choice.clip { provider: fal, model: unknown/model } in project.yaml and series.yaml, listing the allowed models', async () => {
+  it('rejects model_choice.video { provider: fal, model: unknown/model } in project.yaml and series.yaml, listing the allowed models', async () => {
     const ws = await workspace();
     const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
     const path = join(dir, 'project.yaml');
     const config = parse(await readFile(path, 'utf8'));
-    await writeFile(path, stringify({ ...config, model_choice: { ...CHOICE, clip: { provider: 'fal', model: 'unknown/model' } } }));
-    await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.clip: "unknown\/model".*fal.*allowed: kling\/v4\/image-to-video/);
-    await writeFile(path, stringify({ ...config, model_choice: { clip: { provider: 'fal', model: 'kling/v4/image-to-video', tier: 'x' } } }));
+    await writeFile(path, stringify({ ...config, model_choice: { ...CHOICE, video: { provider: 'fal', model: 'unknown/model' } } }));
+    await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.video: fal has no video model "unknown\/model".*allowed: kling-4/);
+    await writeFile(path, stringify({ ...config, model_choice: { video: { provider: 'higgsfield', model: 'kling-3.0', tier: 'x' } } }));
     await expect(validateChangedFile(path)).rejects.toThrow();
 
     const seriesDir = await createSeriesCanon(ws, { slug: 'night-ferry', title: 'Night Ferry', budget: 80, format: '9x16', audioProvider: 'mock', modelChoice: CHOICE });
     const seriesPath = join(seriesDir, 'series.yaml');
     const series = parse(await readFile(seriesPath, 'utf8'));
-    await writeFile(seriesPath, stringify({ ...series, model_choice: { clip: { provider: 'fal', model: 'unknown/model' } } }));
+    await writeFile(seriesPath, stringify({ ...series, model_choice: { video: { provider: 'fal', model: 'unknown/model' } } }));
     await expect(validateChangedFile(seriesPath)).rejects.toThrow(/allowed: kling/);
   });
 
-  it('rejects a model_choice provider that differs from the matching providers field, naming the purpose and both providers', async () => {
+  it('rejects a group pick whose provider differs from the providers field, naming the group and both providers', async () => {
     const ws = await workspace();
     const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
     const path = join(dir, 'project.yaml');
     const config = parse(await readFile(path, 'utf8'));
     await writeFile(path, stringify({ ...config, providers: { ...config.providers, video: 'fal' } }));
-    await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.clip: provider "higgsfield" differs from providers\.video "fal"/);
+    await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.video: provider "higgsfield" differs from providers\.video "fal"/);
     await writeFile(path, stringify({ ...config, providers: { ...config.providers, lipsync: 'fal' } }));
     await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.lipsync: provider "comfyui" differs from providers\.lipsync "fal"/);
 
@@ -146,7 +137,7 @@ describe('validate-file and model_choice', () => {
     const seriesPath = join(seriesDir, 'series.yaml');
     const series = parse(await readFile(seriesPath, 'utf8'));
     await writeFile(seriesPath, stringify({ ...series, providers: { ...series.providers, image: 'comfyui' } }));
-    await expect(validateChangedFile(seriesPath)).rejects.toThrow(/model_choice\.keyframe: provider "fal" differs from providers\.image "comfyui"/);
+    await expect(validateChangedFile(seriesPath)).rejects.toThrow(/model_choice\.image: provider "fal" differs from providers\.image "comfyui"/);
   });
 });
 
@@ -182,9 +173,9 @@ class FakeElement {
 describe('the wizard page', () => {
   let main: FakeElement;
   let wizard: { showWizard(kind?: string, slug?: string): Promise<void> };
-  let catalog: ReturnType<typeof modelCatalog>;
+  let catalog: ReturnType<typeof boardCatalog>;
   beforeAll(async () => {
-    catalog = modelCatalog(await loadModelsConfig(repo));
+    catalog = boardCatalog(modelCatalog(await loadModelsConfig(repo)));
     vi.stubGlobal('navigator', { language: 'en-US' });
     vi.stubGlobal('document', {
       createElement: (tag: string) => new FakeElement(tag),
@@ -195,7 +186,7 @@ describe('the wizard page', () => {
     vi.stubGlobal('fetch', async () => ({
       ok: true,
       json: async () => ({
-        providers: { fal: true, higgsfield: true, topview: false, comfyui: false, vast: false },
+        providers: { fal: true, higgsfield: true, topview: false, comfyui: true, vast: false },
         minimumBudgetUsd: 5, formats: ['16x9', '9x16'], series: [], slugs: [], library: [], memeDefaultBudgetUsd: 10,
         models: catalog, lipsyncDefaults: { fal: 'fal', higgsfield: 'higgsfield', topview: 'fal', comfyui: 'comfyui', vast: 'comfyui', mock: 'mock' },
       }),
@@ -205,101 +196,67 @@ describe('the wizard page', () => {
   });
 
   const optionsOf = (select: FakeElement) => select.children.map((o) => [o.attributes.get('value'), o.textContent]);
+  const selectsOf = () => main.all().filter((e) => e.tagName === 'SELECT');
+  /** A group's model select, and the provider select right before it. */
+  const group = (name: string) => {
+    const selects = selectsOf();
+    const index = selects.findIndex((select) => select.attributes.get('data-group') === name);
+    return { provider: selects[index - 1]!, model: selects[index]! };
+  };
+  const operation = (name: string) => selectsOf().find((select) => select.attributes.get('data-operation') === name)!;
 
   for (const kind of ['video', 'series', 'meme']) {
-    it(`the ${kind} wizard shows the three rows; a new provider refills its model list with that provider's models and prices`, async () => {
+    it(`the ${kind} wizard shows the four groups; a new provider refills its models, and each operation shows what it runs on`, async () => {
       main = new FakeElement('main');
       await wizard.showWizard(kind);
       const text = main.all().map((e) => e.textContent).join('\n');
-      for (const label of ['Models', 'Keyframes – Provider', 'Clips – Provider', 'Lip-sync – Provider']) expect(text).toContain(label);
-      expect(text).toContain('Edits and character sheets: fal-ai/flux-2-pro/edit; first/last frame: not configured');
-      const selects = main.all().filter((e) => e.tagName === 'SELECT');
-      // The series form has its format and audio selects before the rows.
-      const offset = kind === 'series' ? 2 : 0;
-      const at = (row: string) => selects[['keyframe', 'keyframeModel', 'clip', 'clipModel', 'lipsync', 'lipsyncModel'].indexOf(row) + offset]!;
-      const keyframeModel = at('keyframeModel');
-      // ST-091: the catalog's name and the slug, edit models included (ADR 0061).
-      expect(optionsOf(keyframeModel)).toEqual([
-        ['fal-ai/flux-2-pro', 'FLUX.2 [pro] (fal-ai/flux-2-pro) – $0.05/image'],
-        ['fal-ai/flux-2', 'FLUX.2 [dev] (fal-ai/flux-2) – $0.03/image'],
-        ['fal-ai/flux-2-pro/edit', 'FLUX.2 [pro] edit (fal-ai/flux-2-pro/edit) – $0.05/image'],
+      for (const label of ['Models', 'Images – Provider', 'Video – Provider', 'Lip-sync – Provider', 'Audio – Provider', 'Per operation', 'First/last frame to video']) {
+        expect(text).toContain(label);
+      }
+      const image = group('image');
+      expect(optionsOf(image.model)).toEqual([
+        ['flux-2-pro', 'FLUX.2 [pro] – $0.05/image'],
+        ['flux-2-dev', 'FLUX.2 [dev] – $0.03/image'],
+        ['nano-banana-2.1', 'Nano Banana 2.1 (2K) – $0.15/image'],
       ]);
-      const clip = at('clip');
-      clip.value = 'higgsfield';
-      clip.onchange!();
-      expect(optionsOf(at('clipModel'))[0]).toEqual(['kling-video/v3.0/std/image-to-video', 'Kling 3.0 Standard (kling-video/v3.0/std/image-to-video) – $0.063/s']);
-      const lipsync = at('lipsync');
-      lipsync.value = 'comfyui';
-      lipsync.onchange!();
-      expect(optionsOf(at('lipsyncModel'))).toEqual([['pika-h3-ref2va-lipsync', 'Pika H3 Flex lip-sync (pika-h3-ref2va-lipsync) – local – free']]);
+      // The video group starts on the local default: MiniMax H3 + Pika does first/last frame itself, LTX text-to-video.
+      expect(group('video').model.value).toBe('minimax-h3-pika');
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex');
+      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · LTX 2.5 (draft) (provider default)');
+      const video = group('video');
+      video.provider.value = 'higgsfield';
+      video.provider.onchange!();
+      expect(optionsOf(group('video').model)[0]).toEqual(['kling-3.0', 'Kling 3.0 Standard – $0.063/s']);
+      // Higgsfield has no first/last-frame model: it runs locally, and the row says so.
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex (local, the provider cannot do it)');
+      const lipsync = group('lipsync');
+      lipsync.provider.value = 'comfyui';
+      lipsync.provider.onchange!();
+      expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual(['minimax-h3-pika-lipsync', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
     });
   }
 
-  it('two clip models of one provider are both offered, the default preselected', async () => {
-    const full = catalog;
-    const models = ModelsConfigSchema.parse({
-      roles: {},
-      catalog: {
-        clip: [
-          { provider: 'fal', model: 'kling/v4/flash/image-to-video', label: 'Kling 4 Flash', pricing: { unit: 'second', usd: 0.08 } },
-          { provider: 'fal', model: 'kling/v4/image-to-video', label: 'Kling 4', pricing: { unit: 'second', usd: 0.17 }, default: true },
-        ],
-      },
-    });
-    const offered = modelCatalog(models).purposes.clip;
-    expect(offered.fal!.map((entry) => [entry.model, entry.default])).toEqual([['kling/v4/image-to-video', true], ['kling/v4/flash/image-to-video', false]]);
-    catalog = { ...full, purposes: { ...full.purposes, clip: offered } };
-    try {
-      main = new FakeElement('main');
-      await wizard.showWizard('video');
-      const selects = main.all().filter((e) => e.tagName === 'SELECT');
-      expect(optionsOf(selects[3]!)).toEqual([
-        ['kling/v4/image-to-video', 'Kling 4 (kling/v4/image-to-video) – $0.17/s'],
-        ['kling/v4/flash/image-to-video', 'Kling 4 Flash (kling/v4/flash/image-to-video) – $0.08/s'],
-      ]);
-      expect(selects[3]!.value).toBe('kling/v4/image-to-video');
-    } finally {
-      catalog = full;
-    }
-  });
-
-  it('the wizard shows pika-h3-flf2va, qwen-t2i-quality, and qwen-edit-quality at comfyui', async () => {
+  it('the quality image model runs its quality edit; a picked operation goes into the choice', async () => {
     main = new FakeElement('main');
     await wizard.showWizard('video');
-    const selects = main.all().filter((e) => e.tagName === 'SELECT');
-    for (const index of [0, 2]) {
-      selects[index]!.value = 'comfyui';
-      selects[index]!.onchange!();
-    }
-    const values = (select: FakeElement) => optionsOf(select).map(([value]) => value);
-    expect(values(selects[1]!)).toEqual(expect.arrayContaining(['qwen-t2i-quality', 'qwen-edit-quality']));
-    expect(values(selects[3]!)).toEqual(['pika-h3-flf2va', 'ltx-i2v', 'ltx-i2v-quality']);
-    expect(selects[3]!.value).toBe('pika-h3-flf2va');
-    expect(selects[1]!.value).toBe('qwen-t2i');
+    const image = group('image');
+    image.provider.value = 'comfyui';
+    image.provider.onchange!();
+    image.model.value = 'qwen-image-quality';
+    image.model.onchange!();
+    expect(optionsOf(operation('image_edit'))[0]![1]).toBe('automatic: comfyui · Qwen Image 2.1 (quality)');
+    expect(optionsOf(operation('background_removal'))[0]![1]).toBe('automatic: comfyui · Qwen Image 2.1 (quality)');
+    expect(optionsOf(operation('image_edit')).map(([value]) => value)).toContain('comfyui\nqwen-image');
   });
 
-  it('the catalog needs exactly one default per purpose and provider, and no model twice', () => {
-    const entry = { provider: 'fal', model: 'kling/v4/image-to-video', label: 'Kling 4' };
-    expect(() => ModelsConfigSchema.parse({ roles: {}, catalog: { clip: [entry] } })).toThrow(/fal needs exactly one model with default: true, not 0/);
-    expect(() => ModelsConfigSchema.parse({ roles: {}, catalog: { clip: [{ ...entry, default: true }, { ...entry, model: 'x', default: true }] } })).toThrow(/not 2/);
-    expect(() => ModelsConfigSchema.parse({ roles: {}, catalog: { clip: [{ ...entry, default: true }, entry] } })).toThrow(/fal lists .*kling\/v4\/image-to-video.* twice/);
-  });
-
-  it('a provider without a catalog model for a row is not offered there; one without credentials keeps its hint', async () => {
-    const full = catalog;
-    const { higgsfield: _dropped, ...lipsync } = full.purposes.lipsync;
-    catalog = { ...full, purposes: { ...full.purposes, lipsync } };
-    try {
-      main = new FakeElement('main');
-      await wizard.showWizard('video');
-      const selects = main.all().filter((e) => e.tagName === 'SELECT');
-      const providers = (select: FakeElement) => optionsOf(select).map(([value]) => value);
-      expect(providers(selects[4]!)).not.toContain('higgsfield');
-      expect(providers(selects[2]!)).toContain('higgsfield');
-      expect(optionsOf(selects[4]!)).toContainEqual(['topview', 'topview (no access in .env)']);
-      expect(main.all().map((e) => e.textContent).join('\n')).not.toContain('no model in config/models.yaml');
-    } finally {
-      catalog = full;
-    }
+  it('a provider without a catalog model for a group is not offered there; one without credentials keeps its hint', async () => {
+    main = new FakeElement('main');
+    await wizard.showWizard('video');
+    const providers = (select: FakeElement) => optionsOf(select).map(([value]) => value);
+    expect(providers(group('audio').provider)).toEqual(['mock', 'comfyui']);
+    expect(providers(group('image').provider)).not.toContain('vast');
+    expect(providers(group('video').provider)).toContain('vast');
+    expect(optionsOf(group('lipsync').provider)).toContainEqual(['topview', 'topview (no access in .env)']);
+    expect(main.all().map((e) => e.textContent).join('\n')).not.toContain('no model in config/models.yaml');
   });
 });

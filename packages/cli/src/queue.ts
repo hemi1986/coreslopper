@@ -7,15 +7,15 @@ import {
   BudgetError,
   ConfigError,
   ValidationError,
-  catalogEntry,
-  defaultRolePick,
   ensureDir,
   loadModelsConfig,
   loadProject,
   modelCatalog,
-  providerForRole,
+  ModelsConfigSchema,
+  findCatalogModel,
+  repoRoot,
   resolveAnchor,
-  rolePick,
+  resolveModel,
   type ModelsConfig,
   type LoadedProject,
   type ProviderKind,
@@ -301,33 +301,35 @@ function clipSeconds(project: LoadedProject, shot: Shot, cues?: SoundCues): numb
 }
 
 /**
- * `queue add --workflow` and `patch --workflow` are gone (ADR 0061): the model of a keyframe, a clip, or a lip-sync is
- * the shot's `model_choice`, else the project's, else the catalog default. A passed flag fails with that hint.
+ * `queue add --workflow` and `patch --workflow` are gone (ADR 0061, 0062): the model of every operation is the shot's
+ * `model_choice`, else the project's, else the catalog default. A passed flag fails with that hint.
  */
-export function rejectWorkflowFlag(command: 'queue add' | 'patch', workflow: string | undefined, purpose: 'keyframe' | 'clip' = 'clip'): void {
+export function rejectWorkflowFlag(command: 'queue add' | 'patch', workflow: string | undefined, group: 'image' | 'video' = 'video'): void {
   if (workflow === undefined) return;
+  // Name the catalog model that runs this workflow, so the hint can be copied as it is.
+  let model = '<catalog model id>';
+  try {
+    const models = ModelsConfigSchema.parse(parseYaml(readFileSync(join(repoRoot(), 'config', 'models.yaml'), 'utf8')));
+    model = findCatalogModel(modelCatalog(models), 'comfyui', workflow)?.id ?? model;
+  } catch {
+    // The hint stays generic; the command fails either way.
+  }
   throw new ValidationError(
-    `${command} no longer takes --workflow (ADR 0061). The model comes from the shot's model_choice in storyboard.yaml, ` +
+    `${command} no longer takes --workflow (ADR 0062). The model comes from the shot's model_choice in storyboard.yaml, ` +
       `else from model_choice in project.yaml, else from the catalog default of the provider (config/models.yaml): ` +
-      `set model_choice on the shot, e.g. model_choice: { ${purpose}: { provider: comfyui, model: ${workflow} } }.`,
+      `set model_choice on the shot, e.g. model_choice: { ${group}: { provider: comfyui, model: ${model} } }.`,
   );
 }
 
-/**
- * Whether a shot's clip runs on the Pika FL2VA graph: by the catalog model it resolves to – the shot's
- * `model_choice.clip`, the project's, or the clip default at the project's provider (ADR 0061). A project override of
- * the role (`models.<role>`) keeps the role's own resolution.
- */
-function clipIsFl2va(project: LoadedProject, shot: Shot, role: string, models: ModelsConfig | undefined): boolean {
+/** Whether a shot's clip runs on the MiniMax H3 + Pika Flex FL2VA graph: by the image-to-video model it resolves to. */
+function clipIsFl2va(project: LoadedProject, shot: Shot, models: ModelsConfig | undefined): boolean {
   if (!models) return false;
-  const override = project.config.models[role];
-  const hand = override && typeof override === 'object' && Object.keys(override).length > 0;
-  const picked =
-    rolePick(role, project.config.model_choice, { id: shot.id, choice: shot.model_choice }) ??
-    (hand ? undefined : defaultRolePick(models, role, providerForRole(project.config, role)));
-  if (!picked) return false;
-  const entry = catalogEntry(modelCatalog(models), picked.purpose, picked.pick);
-  return entry?.pika === 'fl2va';
+  const resolved = resolveModel(modelCatalog(models), {
+    operation: 'image_to_video',
+    config: project.config,
+    shot: { id: shot.id, choice: shot.model_choice },
+  });
+  return resolved.provider === 'comfyui' && resolved.pika === 'fl2va';
 }
 
 /**
@@ -383,7 +385,6 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         continue;
       }
       const references = shotReferences(project, shot);
-      const workflow = (typeof shot.motion?.props.keyframeWorkflow === 'string' ? shot.motion.props.keyframeWorkflow : undefined);
       item = {
         id: `keyframe:${shot.id}`,
         out: `assets/keyframes/${shot.id}.png`,
@@ -393,7 +394,6 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         prompt: shot.prompts.keyframe,
         references,
         seed: 1000 + number,
-        ...(workflow ? { params: { workflow } } : {}),
       };
     } else {
       if (shot.lipSync) {
@@ -410,7 +410,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
       }
       const start = chained ? `assets/keyframes/chain/${shot.id}-start.png` : `assets/keyframes/${shot.id}.png`;
       const role = options.role ?? 'video.image_to_video.quality';
-      const fl2va = clipIsFl2va(project, shot, role, models);
+      const fl2va = clipIsFl2va(project, shot, models);
       item = {
         id: `clip:${shot.id}`,
         out: `assets/clips/${shot.id}.mp4`,
@@ -710,6 +710,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
   const assets = project.paths.assets;
   const deps: QueueDeps = { ...defaultDeps(), ...options.deps };
   const shots = shotModelChoices(project.storyboard);
+  const models = await loadModelsConfig();
   const maxAttempts = options.maxAttempts ?? 3;
   const maxReviews = Math.max(1, options.reviews ?? 2);
   const tries = Math.max(1, options.tries ?? 2);
@@ -785,7 +786,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     } catch {
       return false;
     }
-    return itemProvider(project.config, item, entry.provider as ProviderKind | undefined, undefined, shots) === 'vast';
+    return itemProvider(models, project.config, item, entry.provider as ProviderKind | undefined, undefined, shots) === 'vast';
   };
 
   const generate = async (entry: QueueEntry): Promise<void> => {

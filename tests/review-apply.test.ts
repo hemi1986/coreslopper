@@ -142,11 +142,11 @@ describe('review-apply', () => {
     expect(existsSync(join(dir, result.out))).toBe(true);
   });
 
-  it('writes a model choice per purpose, writes nothing for a missing shot, and marks repairs on a changed keyframe as stale', async () => {
+  it('writes a model choice per group, writes nothing for a missing shot, and marks repairs on a changed keyframe as stale', async () => {
     const { dir } = await workspace();
     const path = join(dir, 'review', 'rounds', '003.json');
     const round = JSON.parse(await readFile(path, 'utf8'));
-    round.notes[0].change = { prompts: { keyframe: 'rain, wider' }, model_choice: { clip: { provider: 'fal', model: 'kling/v4/image-to-video' } } };
+    round.notes[0].change = { prompts: { keyframe: 'rain, wider' }, model_choice: { video: { provider: 'fal', model: 'kling-4' } } };
     round.notes.push({ id: 'n3', shot: 'shot-077', section: 'intro', change: { prompts: { video: 'gone' } } });
     await writeFile(path, JSON.stringify(round));
     const later = new Date('2026-11-29T10:30:00.000Z');
@@ -154,8 +154,8 @@ describe('review-apply', () => {
 
     const plan = await applyShotRound(dir, 3);
     const shot = (parse(await readFile(join(dir, 'storyboard.yaml'), 'utf8')) as { shots: Array<Record<string, unknown>> }).shots.find((candidate) => candidate.id === 'shot-004')!;
-    expect(shot.model_choice).toEqual({ clip: { provider: 'fal', model: 'kling/v4/image-to-video' } });
-    expect(plan.changes.map((change) => change.field)).toEqual(['prompts.keyframe', 'model_choice.clip']);
+    expect(shot.model_choice).toEqual({ video: { provider: 'fal', model: 'kling-4' } });
+    expect(plan.changes.map((change) => change.field)).toEqual(['prompts.keyframe', 'model_choice.video']);
     expect(plan.missing).toEqual([{ note: 'n3', shot: 'shot-077' }]);
     expect(plan.regenerate).toEqual([{ shot: 'shot-004', keyframe: true, clip: true }]);
     expect(plan.repairs.every((repair) => repair.stale)).toBe(true);
@@ -165,7 +165,7 @@ describe('review-apply', () => {
     const { dir } = await workspace();
     const path = join(dir, 'review', 'rounds', '003.json');
     const round = JSON.parse(await readFile(path, 'utf8'));
-    round.notes[0].change = { model_choice: { clip: { provider: 'fal', model: 'no-such-model' } } };
+    round.notes[0].change = { model_choice: { video: { provider: 'fal', model: 'no-such-model' } } };
     await writeFile(path, JSON.stringify(round));
     const before = await readFile(join(dir, 'storyboard.yaml'), 'utf8');
     await expect(applyShotRound(dir, 3)).rejects.toThrow(/leave storyboard.yaml invalid, so nothing was written/);

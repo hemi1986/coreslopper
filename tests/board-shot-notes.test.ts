@@ -246,10 +246,10 @@ describe('shot notes in the shot modal', () => {
   it('ST-084: A model outside the catalog is rejected', async () => {
     const { dir } = await openModal();
     const answer = await call(handler, 'POST', '/api/production/projects/demo/contact-sheet/shot-004/notes', JSON.stringify({
-      action: 'add', change: { model_choice: { clip: { provider: 'fal', model: 'unknown/model' } } },
+      action: 'add', change: { model_choice: { video: { provider: 'fal', model: 'unknown/model' } } },
     }));
     expect(answer.status).toBe(400);
-    expect((JSON.parse(answer.body) as { error: string }).error).toContain('fal has no clip model "unknown/model"');
+    expect((JSON.parse(answer.body) as { error: string }).error).toContain('fal has no video model "unknown/model"');
     expect(existsSync(join(dir, 'review', 'notes', 'contact-sheet.json'))).toBe(false);
 
     // The same through the modal: the edits stay.
@@ -257,7 +257,7 @@ describe('shot notes in the shot modal', () => {
     await type(one('shot-mark-text'), 'too dark');
     const prompt = one('shot-prompt-edit', byClass('shot-prompt').find((node) => node.getAttribute('data-prompt') === 'video')!);
     await type(prompt, 'fast whip pan to the left');
-    const row = byClass('shot-model-choice').find((node) => node.getAttribute('data-purpose') === 'clip')!;
+    const row = byClass('shot-model-choice').find((node) => node.getAttribute('data-purpose') === 'video')!;
     const provider = one('shot-model-provider', row);
     provider.value = 'fal';
     await provider.fire('change');
@@ -266,7 +266,7 @@ describe('shot notes in the shot modal', () => {
     await model.fire('change');
     await one('shot-note-add').fire('click');
 
-    expect(one('shot-note-error').text()).toContain('fal has no clip model "unknown/model"');
+    expect(one('shot-note-error').text()).toContain('fal has no video model "unknown/model"');
     expect(existsSync(join(dir, 'review', 'notes', 'contact-sheet.json'))).toBe(false);
     expect(byClass('shot-mark')).toHaveLength(1);
     expect(one('shot-mark-text').value).toBe('too dark');
@@ -279,24 +279,26 @@ describe('shot notes in the shot modal', () => {
     await openModal();
     const row = (purpose: string) => byClass('shot-model-choice').find((node) => node.getAttribute('data-purpose') === purpose)!;
     const options = (node: FakeElement) => node.children.map((option) => [option.getAttribute('value'), option.textContent]);
-    const clip = row('clip');
+    const clip = row('video');
     const clipProvider = one('shot-model-provider', clip);
     clipProvider.value = 'comfyui';
     await clipProvider.fire('change');
     const clipModel = one('shot-model-model', clip);
     expect(options(clipModel)).toEqual([
-      ['pika-h3-flf2va', 'Pika H3 Flex FL2VA (pika-h3-flf2va)'],
-      ['ltx-i2v', 'LTX 2.5 image-to-video (draft) (ltx-i2v)'],
-      ['ltx-i2v-quality', 'LTX 2.5 image-to-video (quality) (ltx-i2v-quality)'],
+      ['minimax-h3-pika', 'MiniMax H3 + Pika Flex (minimax-h3-pika)'],
+      ['ltx-2.5', 'LTX 2.5 (draft) (ltx-2.5)'],
+      ['ltx-2.5-quality', 'LTX 2.5 (quality) (ltx-2.5-quality)'],
+      ['wan-2.2', 'Wan 2.2 (no sound) (wan-2.2)'],
+      ['seedvr2', 'SeedVR2 restore (seedvr2)'],
     ]);
-    expect(clipModel.value).toBe('pika-h3-flf2va');
-    const keyframe = row('keyframe');
+    expect(clipModel.value).toBe('minimax-h3-pika');
+    const keyframe = row('image');
     const keyframeProvider = one('shot-model-provider', keyframe);
     keyframeProvider.value = 'comfyui';
     await keyframeProvider.fire('change');
     const keyframeModel = one('shot-model-model', keyframe);
-    expect(options(keyframeModel).map(([value]) => value)).toEqual(['qwen-t2i', 'qwen-t2i-quality', 'qwen-edit', 'qwen-edit-quality']);
-    expect(keyframeModel.value).toBe('qwen-t2i');
+    expect(options(keyframeModel).map(([value]) => value)).toEqual(['qwen-image', 'qwen-image-quality']);
+    expect(keyframeModel.value).toBe('qwen-image');
   });
 
   it('ST-084: An empty note is rejected', async () => {
@@ -367,9 +369,9 @@ describe('shot notes in the shot modal', () => {
     for (const payload of ['{"action":', 'null', '[]', '"add"']) expect((await call(handler, 'POST', url, payload)).status).toBe(400);
     expect((await call(handler, 'POST', url, JSON.stringify({ action: 'add', change: { prompts: { video: 7 } } }))).status).toBe(400);
     for (const provider of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
-      const answer = await call(handler, 'POST', url, JSON.stringify({ action: 'add', change: { model_choice: { clip: { provider, model: 'x' } } } }));
+      const answer = await call(handler, 'POST', url, JSON.stringify({ action: 'add', change: { model_choice: { video: { provider, model: 'x' } } } }));
       expect([provider, answer.status]).toEqual([provider, 400]);
-      expect(answer.body).toContain(`${provider} offers no clip model`);
+      expect(answer.body).toContain(`${provider} offers no video model`);
     }
   });
 

@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { stringify } from 'yaml';
 import {
-  MODEL_PURPOSES,
+  boardCatalog,
   ModelChoiceSchema,
   ReferencesSchema,
   ValidationError,
@@ -27,7 +27,7 @@ import {
   writeTextAtomic,
   type ImageProviderKind,
   type LipSyncProviderKind,
-  type ModelCatalog,
+  type BoardCatalog,
   type ModelChoice,
   type Reference,
   type ReferenceKind,
@@ -222,13 +222,13 @@ export interface NewVideoInput {
   title: unknown;
   artist: unknown;
   budget: unknown;
-  /** Left out when `modelChoice` is given: the keyframe provider. */
+  /** Left out when `modelChoice` is given: the image provider. */
   imageProvider?: unknown;
   /** Left out when `modelChoice` is given: the clip provider. */
   videoProvider?: unknown;
   /** Left out when `modelChoice` is given: the lip-sync provider; else the video provider's default. */
   lipsyncProvider?: unknown;
-  /** The "Models" rows (ADR 0060): `{ keyframe, clip, lipsync }`, each `{ provider, model }`. */
+  /** The "Models" rows (ADR 0062): `{ image, video, lipsync, audio? }` plus single operations, each `{ provider, model }`. */
   modelChoice?: unknown;
   language: unknown;
   rights: unknown;
@@ -240,6 +240,7 @@ export interface NewVideoInput {
 const IMAGE_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const;
 /** `vast`: MiniMax H3 on a rented vast.ai GPU (ADR 0059); its lip-sync stays on the local ComfyUI unless chosen. */
 const VIDEO_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'vast'] as const;
+const AUDIO_PROVIDERS = ['comfyui', 'mock'] as const;
 
 function required(value: unknown, name: string, max = 200): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new ValidationError(`${name} is required (up to ${max} characters)`);
@@ -251,20 +252,23 @@ function choice<T extends string>(value: unknown, options: readonly T[], name: s
   return value as T;
 }
 
-/** The wizard's "Models" rows (ADR 0060): all three purposes, each a model the catalog offers at its provider. */
-async function modelChoiceInput(root: string, value: unknown): Promise<Required<ModelChoice> | undefined> {
+/** The groups the wizard's "Models" rows always pick (ADR 0062); audio and single operations are optional. */
+const REQUIRED_GROUPS = ['image', 'video', 'lipsync'] as const;
+
+/** The wizard's "Models" rows (ADR 0062): a model per group, optionally one per operation, each in the catalog. */
+async function modelChoiceInput(root: string, value: unknown): Promise<ModelChoice | undefined> {
   if (value === undefined || value === null) return undefined;
   const parsed = ModelChoiceSchema.safeParse(value);
-  const missing = parsed.success ? MODEL_PURPOSES.filter((purpose) => !parsed.data[purpose]) : [];
+  const missing = parsed.success ? REQUIRED_GROUPS.filter((group) => !parsed.data[group]) : [];
   if (!parsed.success || missing.length) {
-    throw new ValidationError(`the model choice needs ${MODEL_PURPOSES.join(', ')}, each with a provider and a model`);
+    throw new ValidationError(`the model choice needs ${REQUIRED_GROUPS.join(', ')}, each with a provider and a model`);
   }
   const problems = modelChoiceProblems(parsed.data, modelCatalog(await loadModelsConfig(root)));
   if (problems.length) throw new ValidationError(problems.join('; '));
-  return parsed.data as Required<ModelChoice>;
+  return parsed.data;
 }
 
-/** A purpose's provider: the picked one when there is a model choice (a different provider field is refused), else the field. */
+/** A group's provider: the picked one when there is a model choice (a different provider field is refused), else the field. */
 function providerOf<T extends string>(pick: { provider: string } | undefined, given: unknown, options: readonly T[], name: string): T {
   if (!pick) return choice(given, options, name);
   if (given !== undefined && given !== pick.provider) throw new ValidationError(`${name} "${String(given)}" differs from the model choice's provider "${pick.provider}"`);
@@ -301,9 +305,10 @@ export async function createVideoProject(root: string, input: NewVideoInput): Pr
     slug: slugOf(input.slug),
     title: required(input.title, 'title'),
     budget: budget(input.budget),
-    imageProvider: providerOf(models?.keyframe, input.imageProvider, IMAGE_PROVIDERS, 'image provider') as ImageProviderKind,
-    videoProvider: providerOf(models?.clip, input.videoProvider, VIDEO_PROVIDERS, 'video provider') as VideoProviderKind,
+    imageProvider: providerOf(models?.image, input.imageProvider, IMAGE_PROVIDERS, 'image provider') as ImageProviderKind,
+    videoProvider: providerOf(models?.video, input.videoProvider, VIDEO_PROVIDERS, 'video provider') as VideoProviderKind,
     ...(lipsync ? { lipsyncProvider: lipsync as LipSyncProviderKind } : {}),
+    ...(models?.audio ? { audioProvider: choice(models.audio.provider, AUDIO_PROVIDERS, 'audio provider') } : {}),
     ...(models ? { modelChoice: models } : {}),
     ...distribution(input.internal),
   });
@@ -415,15 +420,15 @@ export interface NewSeriesInput {
   title: unknown;
   budget: unknown;
   format: unknown;
-  /** Left out when `modelChoice` is given: the keyframe provider. */
+  /** Left out when `modelChoice` is given: the image provider. */
   imageProvider?: unknown;
   /** Left out when `modelChoice` is given: the clip provider. */
   videoProvider?: unknown;
   /** Left out when `modelChoice` is given: the lip-sync provider; else the video provider's default. */
   lipsyncProvider?: unknown;
-  /** The "Models" rows (ADR 0060): `{ keyframe, clip, lipsync }`, each `{ provider, model }`. */
+  /** The "Models" rows (ADR 0062): `{ image, video, lipsync, audio? }` plus single operations, each `{ provider, model }`. */
   modelChoice?: unknown;
-  audioProvider: unknown;
+  audioProvider?: unknown;
 }
 
 export async function createSeriesCanon(root: string, input: NewSeriesInput): Promise<string> {
@@ -436,10 +441,10 @@ export async function createSeriesCanon(root: string, input: NewSeriesInput): Pr
     budget: budget(input.budget),
     format: choice(input.format, Object.keys(FORMAT_SIZES) as (keyof typeof FORMAT_SIZES)[], 'format'),
     providers: {
-      image: providerOf(models?.keyframe, input.imageProvider, IMAGE_PROVIDERS, 'image provider'),
-      video: providerOf(models?.clip, input.videoProvider, VIDEO_PROVIDERS, 'video provider'),
+      image: providerOf(models?.image, input.imageProvider, IMAGE_PROVIDERS, 'image provider'),
+      video: providerOf(models?.video, input.videoProvider, VIDEO_PROVIDERS, 'video provider'),
       ...(lipsync ? { lipsync } : {}),
-      audio: choice(input.audioProvider, ['comfyui', 'mock'] as const, 'audio provider'),
+      audio: providerOf(models?.audio, models?.audio ? input.audioProvider : (input.audioProvider ?? 'comfyui'), AUDIO_PROVIDERS, 'audio provider'),
     } as NewSeriesOptions['providers'],
     ...(models ? { modelChoice: models } : {}),
   });
@@ -472,13 +477,13 @@ export interface NewMemeInput {
   title?: unknown;
   /** Defaults to `MEME_DEFAULT_BUDGET_USD`. */
   budget?: unknown;
-  /** Left out when `modelChoice` is given: the keyframe provider. */
+  /** Left out when `modelChoice` is given: the image provider. */
   imageProvider?: unknown;
   /** Left out when `modelChoice` is given: the clip provider. */
   videoProvider?: unknown;
   /** Left out when `modelChoice` is given: the lip-sync provider; else the video provider's lip-sync default. */
   lipsyncProvider?: unknown;
-  /** The board's "Models" rows (ADR 0060): `{ keyframe, clip, lipsync }`, each `{ provider, model }`; the CLI sends none. */
+  /** The board's "Models" rows (ADR 0062): `{ image, video, lipsync, audio? }` plus single operations; the CLI sends none. */
   modelChoice?: unknown;
   /** Required: what the meme is about, in the user's words. */
   idea: unknown;
@@ -540,9 +545,10 @@ export async function createMeme(root: string, input: NewMemeInput): Promise<str
     // The CLI may leave the title out; createProject derives it from the slug.
     title: optionalText(input.title, 'title', 200),
     budget: input.budget === undefined || input.budget === '' ? await memeDefaultBudget(root) : budget(input.budget),
-    imageProvider: providerOf(models?.keyframe, input.imageProvider, IMAGE_PROVIDERS, 'image provider') as ImageProviderKind,
-    videoProvider: providerOf(models?.clip, input.videoProvider, VIDEO_PROVIDERS, 'video provider') as VideoProviderKind,
+    imageProvider: providerOf(models?.image, input.imageProvider, IMAGE_PROVIDERS, 'image provider') as ImageProviderKind,
+    videoProvider: providerOf(models?.video, input.videoProvider, VIDEO_PROVIDERS, 'video provider') as VideoProviderKind,
     ...(lipsync ? { lipsyncProvider: lipsync as LipSyncProviderKind } : {}),
+    ...(models?.audio ? { audioProvider: choice(models.audio.provider, AUDIO_PROVIDERS, 'audio provider') } : {}),
     ...(models ? { modelChoice: models } : {}),
     ...distribution(input.internal),
   });
@@ -569,7 +575,7 @@ export interface WizardOptions {
   library: Array<{ id: string; name: string }>;
   memeDefaultBudgetUsd: number;
   /** The "Models" rows' catalog from config/models.yaml (ADR 0060). */
-  models: ModelCatalog;
+  models: BoardCatalog;
   /** The lip-sync provider each video provider defaults to (`defaultLipSyncProvider`). */
   lipsyncDefaults: Record<string, string>;
 }
@@ -607,7 +613,7 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
       .map((entry) => ({ id: entry.id, name: entry.name }))
       .sort((a, b) => a.id.localeCompare(b.id)),
     memeDefaultBudgetUsd: MEME_DEFAULT_BUDGET_USD,
-    models: modelCatalog(await loadModelsConfig(root)),
+    models: boardCatalog(modelCatalog(await loadModelsConfig(root))),
     lipsyncDefaults: Object.fromEntries(VIDEO_PROVIDERS.map((provider) => [provider, defaultLipSyncProvider(provider)])),
   };
 }

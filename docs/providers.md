@@ -2,45 +2,31 @@
 
 coreslopper generates images and clips through a small adapter interface. fal.ai, Higgsfield, and Topview are the cloud adapters, ComfyUI renders clips locally, and a deterministic mock adapter powers tests and runs without an account. Songs are never generated; the user imports a finished song.
 
-## Choose providers per project
+## Choose providers and models per project
 
-Set providers in `projects/<slug>/project.yaml`:
-
-```yaml
-providers:
-  image: higgsfield
-  video: fal
-  lipsync: fal   # new, new-series, and the wizard write it; unset, it defaults to providers.video (fal for topview)
-```
-
-| Key | Covers | Values |
-|---|---|---|
-| `image` | `generateImage`, `editImage` | `fal`, `higgsfield`, `topview`, `comfyui`, `mock` |
-| `video` | `textToVideo`, `imageToVideo`, `firstLastFrameToVideo` | `fal`, `higgsfield`, `topview`, `comfyui`, `mock` |
-| — | `referenceToVideo` | always `comfyui` (Pika H3 Flex, `video.reference_to_video`), or `mock` |
-| `lipsync` | `lipSync` | `fal` (OmniHuman 1.5), `higgsfield` (Speak v2), `topview` (Avatar 4, separate credentials), `comfyui` (Pika H3 lip-sync, LTX FLF2V as fallback, see [comfyui/README.md](../comfyui/README.md)), `mock`. Defaults to `video`, or to `fal` when `video` is `topview` ([ADR 0053](adr/0053-local-lipsync-by-default.md)). `new`, `new-series`, and the board wizard write it explicitly; `--lipsync-provider` chooses another. |
-
-Clips without lip-sync default to `referenceToVideo` with the keyframe as the first reference (see the `ai-clips` skill), so they render locally even when `video` names a cloud provider. `video` then covers drafts, first-last-frame shots, and the cloud hero shots chosen within the project budget.
-
-`generate --lipsync-provider <p>` runs the lip-sync items of one batch on another provider, for example to compare OmniHuman with Speak v2 on one shot; `--provider` leaves lip-sync on its own provider. See [Lip-sync](#lip-sync) for the trade-offs.
-
-### Model choice
-
-The board wizards for a music video, a series, and a meme pick a model per purpose in the field group "Models" ([ADR 0060](adr/0060-model-choice-per-purpose.md)): **Keyframes** (`image.keyframe`, `image.keyframe.budget`), **Clips** (`video.image_to_video.*`), and **Lip-sync** (`video.lipsync`). Each row is a provider and then a model of the flat catalog in `config/models.yaml` ([ADR 0061](adr/0061-flat-model-catalog.md)) for that purpose at that provider, shown with its name, slug, and price; a provider's default for the purpose is preselected, and the shot modal lists the same models. Creating writes the providers and `model_choice`:
+A project picks a **provider and a model per group**, and may pick another model for a single operation ([ADR 0062](adr/0062-operation-model-catalog.md)). The board wizards for a music video, a series, and a meme write both; `new` and `new-series` write only the providers, and every operation then runs on its provider's default:
 
 ```yaml
-providers: { image: fal, video: higgsfield, lipsync: comfyui }
+providers: { image: fal, video: higgsfield, lipsync: comfyui, audio: comfyui }
 model_choice:
-  keyframe: { provider: fal, model: fal-ai/flux-2 }
-  clip: { provider: higgsfield, model: bytedance/seedance-2.5/image-to-video }
-  lipsync: { provider: comfyui, model: pika-h3-ref2va-lipsync }
+  image: { provider: fal, model: flux-2-dev }
+  video: { provider: higgsfield, model: kling-3.0 }
+  lipsync: { provider: comfyui, model: minimax-h3-pika-lipsync }
+  first_last_frame: { provider: topview, model: wan-3.0 }   # one operation on another model
 ```
 
-An episode copies its series' `model_choice`. `validate-file` rejects a model the catalog does not list for that purpose and provider. `new`, `new-series`, and the meme CLI write no `model_choice`.
+| Group | Operations | Providers |
+|---|---|---|
+| `image` | `text_to_image`, `image_edit`, `character_sheet`, `background_removal` | `fal`, `higgsfield`, `topview`, `comfyui`, `mock` |
+| `video` | `text_to_video`, `image_to_video`, `first_last_frame`, `reference_to_video`, `video_upscale` | `fal`, `higgsfield`, `topview`, `comfyui`, `vast`, `mock` |
+| `lipsync` | `lipsync` | `fal`, `higgsfield`, `topview`, `comfyui`, `vast`, `mock`; defaults to `video`, or to `fal` when `video` is `topview` ([ADR 0053](adr/0053-local-lipsync-by-default.md)) |
+| `audio` | `voice`, `voice_design`, `sfx`, `music` | `comfyui`, `mock` |
 
-A batch item of a covered role runs on the choice, whatever tier its role names (the tiers `video.image_to_video.*` are aliases of the clip purpose): it gets the model, params, price, and `maxDuration` of the catalog entry; the item's own `params` still win, a `models.<role>` override in `project.yaml` does not apply. A shot may override a purpose in `storyboard.yaml` with its own `model_choice` (same shape; `validate` checks it against the catalog). The order is the batch's `--provider` (for lip-sync `--lipsync-provider`; the model is then that provider's entry of the role, as before) > the shot's `model_choice` > the project's > the purpose's `default: true` entry at the project's provider. A project without `model_choice` that overrides the role by hand (`models.<role>`), and the mock, resolve the role as before.
+A group's pick and its `providers.<group>` field name the same provider; `validate-file` refuses a mismatch and a model the catalog does not list. An episode copies its series' `model_choice`. A shot may override a group or an operation in `storyboard.yaml` with its own `model_choice` (same shape), when the user asks for another model in a shot round.
 
-A keyframe with references (an `image.edit` item of a shot, as `queue add --kind keyframe` builds it) runs on the keyframe choice when that model has `references: true`, else on the provider's `image.edit` model; a keyframe without references on an edit model is refused. A catalog model that is a local Pika H3 graph says so (`pika: fl2va` or `ref2va`): the clip default at ComfyUI is `pika-h3-flf2va`, so a ComfyUI clip from `queue add --kind clip` gets the FL2VA prompt, its start frame, the canvas from the start frame, and the clip sound by itself. `queue add` and `patch` take no `--workflow`: a passed one fails with a hint to the shot's `model_choice`. Choose `ltx-i2v` or `ltx-i2v-quality` for LTX. An item belongs to a shot through its `shot` field; a queue item gets the shot of its review target. `generate --dry-run`, `estimate`, and the budget check price the same way. A series canon batch runs on the series' choice.
+**Every operation resolves by one rule**: the shot's pick for the operation, then for its group; the project's pick for the operation, then for its group, when that model does the operation; the operation's `default: true` model at the group's provider; the local default on ComfyUI when that provider has no model for it. So FLUX.2 [dev] runs text to image and fal's default edit model the edits; a fal project's first/last-frame and reference-to-video clips run locally on MiniMax H3 + Pika Flex. `npm run cli -- models projects/<slug> [--shot <id>]` prints the result for every operation, and the wizard shows it under "Per operation".
+
+A batch item names its generation operation and a role (`image.keyframe`, `video.image_to_video.fast`, …); the role is only a name for what the item is for, and every tier of `video.image_to_video.*` is image to video. `--provider` (and `--lipsync-provider` for lip-sync) runs a batch at another provider: a pick at that provider, else its default. Item `params` merge over the model's. `params.workflow`, `params.video_model`, and `models.<role>` in `project.yaml` are gone: a project that still has `models.<role>` gets a warning from `validate-file`, and generation ignores it. `queue add` and `patch` take no `--workflow`. The prompt form comes with the model: a MiniMax H3 + Pika model (`pika: fl2va` or `ref2va` in the catalog) takes its Flex or FL2VA prompt, start frame, canvas, and clip sound, so a ComfyUI clip from `queue add --kind clip` gets the FL2VA prompt by itself. `generate --dry-run`, `estimate`, and the budget check price the same way. A series canon batch runs on the series' choice.
 
 Without any key, use the mock provider everywhere:
 
@@ -53,18 +39,18 @@ providers:
 
 ## Local clips with ComfyUI
 
-Set `providers.video: comfyui` to render clips on your own GPU. Stills stay on `providers.image`; lip-sync runs locally too, unless `providers.lipsync` names a cloud provider. Each video role's `alternatives.comfyui.model` names a workflow in `comfyui/workflows/`, exported with Export (API) and tagged by node title. A local clip costs $0 against the budget. Setup, title tags, params, and server variables are in [comfyui/README.md](../comfyui/README.md).
+Pick `comfyui` for a group to render on your own GPU. Each ComfyUI model of the catalog names workflows in `comfyui/workflows/`, which ship with the workspace; `doctor` reports a workflow the catalog names that is missing, and one no catalog model runs. A local generation costs $0 against the budget. Setup, title tags, params, server variables, and how to add a workflow are in [comfyui/README.md](../comfyui/README.md).
 
-Per batch item, `params` choose how a local clip is made: `video_model` (`ltx` or `wan`; Wan 2.2 is image-to-video only and never lip-syncs), `quality` (`draft` or `final`), and after a final clip the **Restore Pass** (`seedvr2`: `restore`, `upscale`, or `off`; `color_correction`: `lab` or `wavelet`). `params.workflow` runs one item on another workflow, such as a slower `-quality` variant. Cloud providers ignore these keys.
+Per batch item, `params` choose how a local clip is made: `quality` (`draft` or `final`), and after a final clip the **Restore Pass** (`seedvr2`: `restore`, `upscale`, or `off`; `color_correction`: `lab` or `wavelet`), which runs on the project's `video_upscale` model. Cloud providers ignore these keys. The model itself (LTX, its quality variant, Wan 2.2, MiniMax H3 + Pika) is the video choice.
 
 ## Clips on a rented GPU (vast)
 
 `providers.video: vast` runs a project's clips on one rented vast.ai GPU with vast's own MiniMax H3 ComfyUI template: plain MiniMax H3, no Pika LoRA ([ADR 0059](adr/0059-rented-gpu-on-vast.md)). Your own ComfyUI stays the `comfyui` provider for stills, audio, the restore pass, and every local workflow; the two servers coexist. `providers.lipsync: vast` puts lip-sync on the rental as well; without it lip-sync stays where `providers.lipsync` says.
 
-A new production chooses it as "vast – MiniMax H3 on vast.ai" for clips in the board wizard, or with `new --video-provider vast` and `new-series --video-provider vast`; an episode copies it from its `series.yaml`. Each writes `providers.lipsync: comfyui` unless you pick another lip-sync provider (`--lipsync-provider`). An existing project switches by editing `providers.video` in `project.yaml`.
+A new production chooses it as "vast – MiniMax H3 on vast.ai" for video in the board wizard, or with `new --video-provider vast` and `new-series --video-provider vast`; an episode copies it from its `series.yaml`. Each writes `providers.lipsync: comfyui` unless you pick another lip-sync provider (`--lipsync-provider`). An existing project switches by editing `providers.video` in `project.yaml`.
 
 - **Rent first.** `gpu up` (or Rent GPU in the board) rents the GPU and waits until its ComfyUI answers, about 12 minutes; `gpu down` destroys it. A production never rents on its own. The watchdog round destroys a rental idle for `VAST_IDLE_MINUTES` or running for `VAST_MAX_HOURS`.
-- **Workflows.** Each video role's `alternatives.vast.model` names a tagged export in `comfyui/vast/`: `h3-t2v`, `h3-i2v`, `h3-flf2v`, `h3-ref2va`, and `h3-ref2va-lipsync`. They ship with the workspace; see [comfyui/README.md](../comfyui/README.md#vasts-minimax-h3-workflows).
+- **Workflows.** The catalog's vast models name tagged exports in `comfyui/vast/`: `h3-t2v`, `h3-i2v`, `h3-flf2v`, `h3-ref2va`, and `h3-ref2va-lipsync`. They ship with the workspace; see [comfyui/README.md](../comfyui/README.md#vasts-minimax-h3-workflows).
 - **Prompts.** Plain text in the template's form; Flex and FL2VA prompts are for the Pika workflows. The `ai-clips` skill's `vast.md` has the form and a lip-sync example.
 - **Cost.** A vast clip costs $0 against the project budget. The rental is billed by the hour (price × running time) and recorded per rental in `gpu/rentals.json`.
 - **Access.** The rental's ComfyUI sits behind the instance portal's token check; every request carries the rental's own token over the HTTPS tunnel URL, never `COMFYUI_URL`. `gpu up` writes the tunnel URL and the token to `.env` (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`) once the rental is ready; `gpu down` and the watchdog's shutdown remove them. They are never in `gpu/rentals.json`, and you do not set them by hand.
@@ -84,12 +70,12 @@ A new production chooses it as "vast – MiniMax H3 on vast.ai" for clips in the
 | `VAST_COMFYUI_URL` | written by `gpu up` | The ready rental's ComfyUI tunnel URL; removed by `gpu down` and the watchdog |
 | `VAST_COMFYUI_TOKEN` | written by `gpu up` | The ready rental's access token; removed with the URL |
 
-## Audio roles and episode speech
+## Audio and episode speech
 
-`providers.audio` selects the provider for the `audio.*` roles: `comfyui` (the default) or `mock`. A song is never generated; these roles make stingers, effects, ambience, and, for episodes, speech:
+`providers.audio` selects the provider of the audio group: `comfyui` (the default) or `mock`. A song is never generated; its operations make stingers, effects, ambience, and, for episodes, speech:
 
 - `audio.voice` speaks an episode's script line in the speaker's reference voice (`voice.ref` and `voice.transcript` in the series `characters.yaml`). `voice-track` builds these items itself.
-- `audio.sfx` makes the `sfx` lines and each scene's `atmo` ambience. An effect longer than the role's `maxDuration` for the selected provider is rejected.
+- `audio.sfx` makes the `sfx` lines and each scene's `atmo` ambience. An effect longer than the sound model's `maxDuration` is rejected.
 
 Speech has no cloud adapter yet ([ADR 0016](adr/0016-episode-projects.md) describes the intended `fal` path). Without a local GPU, record the lines and register them with `import-takes`. The mock provider writes silent takes whose length follows the text, so episodes run end to end in CI.
 
@@ -188,7 +174,7 @@ Topview models do not share one request shape. `request_format` picks it:
 
 - `flat` (default): `prompt` plus named fields. Edit references go to `images` (or `reference_field`); a video start frame goes to `image` (or `reference_field`), an end frame to `end_reference_field` (Kling 4.0: `last_image`).
 - `content`: a `content[]` list with a text item and `image_url` items with the roles `first_frame` and `last_frame` (Topview T1, Seedance, MiniMax H3).
-- `wan`: Alibaba's native shape for Wan 3.0, `{ input: { prompt, media: [{ type: first_frame|last_frame, url }] }, parameters: { ... } }`. Every role param (`resolution`, `ratio`, `audio`, `prompt_extend`, `watermark`) goes into `parameters`, and `send_seed: true` sets `parameters.seed`. Wan rejects start frames with a PNG alpha channel.
+- `wan`: Alibaba's native shape for Wan 3.0, `{ input: { prompt, media: [{ type: first_frame|last_frame, url }] }, parameters: { ... } }`. Every model param (`resolution`, `ratio`, `audio`, `prompt_extend`, `watermark`) goes into `parameters`, and `send_seed: true` sets `parameters.seed`. Wan rejects start frames with a PNG alpha channel.
 
 The formats apply to the video operations; image models all use `flat`.
 
@@ -198,16 +184,16 @@ The formats apply to the video operations; image models all use `flat`.
 
 A lip-sync item animates a face (`references[0]`) with a cut vocal segment (`audio`). The segment is lead-only: `audio-segment` mutes the parenthesized backing words of the timing and every `--mute` span with short fades, and cuts from `audio/stems/lead.wav` when it exists (see [scripts/audio-analysis/README.md](../scripts/audio-analysis/README.md)).
 
-| Provider | Model (`video.lipsync`) | Audio | Length and billing | Notes |
+| Provider | Model | Audio | Length and billing | Notes |
 |---|---|---|---|---|
 | `fal` | OmniHuman 1.5 | MP3 or WAV | per second of audio, up to 30 s | Head and body motion; the default. |
 | `higgsfield` | Speak v2 (`higgsfield-ai/speak`) | WAV only (`audio-segment --format wav`) | 5, 10, or 15 s per generation; a 3 s segment bills one 5 s generation ($1.125 at high quality, measured 2026-11-18) | Clip follows the audio length; 1280x704 at 16 fps. |
 | `topview` | Avatar 4 (`avatar4`, `avatar4Fast`, `avatar2`) | MP3, WAV, or M4A | plan credits per generated second (avatar4 0.1 credits/s) | Topview OpenAPI on `api.topview.ai`; needs `TOPVIEW_UID` and `TOPVIEW_OPENAPI_KEY`. |
-| `comfyui` | `pika-h3-ref2va-lipsync` | a cut segment, or the stem with `audioStartSeconds` | $0, up to 10 s; length from the audio, rounded up to 17n+5 frames | Local Pika H3: the vocal is anchored as the soundtrack from frame 0; Flex prompt, 1–4 references. The first local choice. |
-| `comfyui` | `ltx25-lipsync-flf2v` (`params.workflow`) | the stem with `audioStartSeconds` | $0, up to 10 s | Local LTX fallback. |
+| `comfyui` | MiniMax H3 + Pika Flex lip-sync (`pika-h3-ref2va-lipsync`) | a cut segment, or the stem with `audioStartSeconds` | $0, up to 10 s; length from the audio, rounded up to 17n+5 frames | The vocal is anchored as the soundtrack from frame 0; Flex prompt, 1–4 references. The local default. |
+| `comfyui` | LTX 2.5 lip-sync, draft or quality (`ltx25-lipsync-flf2v`, `-quality`) | the stem with `audioStartSeconds` | $0, up to 10 s; 8n+1 frames rounded down | Start frame and optional end frame, plain prompt. |
 | `vast` | `h3-ref2va-lipsync` | a cut segment, or the stem with `audioStartSeconds` | $0 per clip (the rental bills by the hour), up to 10 s; length from the audio, rounded up to 17n+5 frames | Plain MiniMax H3 on the rented GPU: the vocal anchored from frame 0, the keyframe as `<Picture 1>`, a plain prompt naming the words and their timing. |
 
-Higgsfield's Speak v2 is a model route of the current API: the adapter uploads face and audio, posts `{ image_url, audio_url, prompt, duration, seed, quality }`, and polls the request like any other model. `duration` is the audio length rounded up to `durations` (Speak cuts longer audio). Because `quality` is the local draft/final option in a batch item, Speak's own quality is set as `model_quality` (`high` or `mid`). The legacy routes `v1/speak/<model>` (Kling Avatar: `v1/speak/kling`, `mode: std|pro`) take `request_format: job_set`: the body is `{ params: { input_image, input_audio, prompt, ... } }` and the adapter polls `/v1/job-sets/<id>`. Audio-driven Wan (`wan/v2.6/image-to-video`, `wan/v2.7/image-to-video`, field `audio_url`) uses the flat format; `audio_field` names another audio field. Select these through a project override of `models.video.lipsync`. InfiniteTalk and a separate Wan 2.5 Speak route are not exposed on the Higgsfield API.
+Higgsfield's Speak v2 is a model route of the current API: the adapter uploads face and audio, posts `{ image_url, audio_url, prompt, duration, seed, quality }`, and polls the request like any other model. `duration` is the audio length rounded up to `durations` (Speak cuts longer audio). Because `quality` is the local draft/final option in a batch item, Speak's own quality is set as `model_quality` (`high` or `mid`). The legacy routes `v1/speak/<model>` (Kling Avatar: `v1/speak/kling`, `mode: std|pro`) take `request_format: job_set`: the body is `{ params: { input_image, input_audio, prompt, ... } }` and the adapter polls `/v1/job-sets/<id>`. Audio-driven Wan (`wan/v2.6/image-to-video`, `wan/v2.7/image-to-video`, field `audio_url`) uses the flat format; `audio_field` names another audio field. To use one, add it as a catalog model with a `lipsync` operation. InfiniteTalk and a separate Wan 2.5 Speak route are not exposed on the Higgsfield API.
 
 Topview's Avatar 4 is not on the platform API. It runs on the Topview OpenAPI (`api.topview.ai`) with the `Topview-Uid` header and its own key: the adapter gets an upload credential per file (`GET /v1/upload/credential?format=<ext>`), PUTs the file to the signed URL, checks it (`/v1/upload/check`), submits `POST /v1/photo_avatar/task/submit` with `templateImageFileId`, `scriptMode: audio`, `audioFileId`, `mode`, and the prompt as `customMotion`, then polls `GET /v1/photo_avatar/task/query` until `success` and downloads `finishedVideoUrl`. Other params (`offPeak: true` halves the credits) are sent as they are. The submission is not retried, because the OpenAPI has no idempotency key. Credits are a Topview plan balance, not the platform USD balance, so the USD price in `config/models.yaml` is a planning estimate.
 
@@ -219,7 +205,7 @@ The `assets` stage writes batches itself. To run one by hand, write a JSON array
 [
   {
     "operation": "editImage",
-    "role": "image.keyframe",
+    "role": "image.edit",
     "prompt": "Nova stands in neon rain, cinematic close-up",
     "references": ["characters/nova/sheet.png"],
     "seed": 1234
@@ -242,7 +228,7 @@ npm run cli -- estimate --role image.keyframe --units 8 --project projects/my-vi
 npm run cli -- generate projects/my-video --batch assets/batches/scene-01.json
 ```
 
-The estimate resolves the role for the project's selected provider. Add `--provider higgsfield` (or `fal`, `topview`) to compare providers without changing the project, and `--lipsync-provider <p>` for the lip-sync items.
+`estimate --role` takes a role or an operation and resolves it as the batch would. Add `--provider higgsfield` (or `fal`, `topview`) to compare providers without changing the project, and `--lipsync-provider <p>` for the lip-sync items.
 
 Every call is cached by a SHA-256 hash of the canonical request and recorded in `assets/manifest.jsonl` with provider, model, prompt, seed, references, cost, and cache status. A cache hit costs nothing.
 
@@ -258,32 +244,19 @@ To decide between workflows, checkpoints, servers, or providers, run the model b
 
 ## Model catalog
 
-`catalog:` in `config/models.yaml` lists per purpose (`keyframe`, `clip`, `lipsync`) every model the board offers, any number per provider:
+`catalog:` in `config/models.yaml` lists every model coreslopper runs. A model is a provider, an id, the label the board shows, and per operation the slug or workflow it sends, its params, price, and `maxDuration`:
 
 ```yaml
 catalog:
-  clip:
-    - { provider: comfyui, model: pika-h3-flf2va, label: Pika H3 Flex FL2VA, params: { fps: 24 }, maxDuration: 10, default: true, pika: fl2va }
-    - { provider: comfyui, model: ltx-i2v-quality, label: LTX 2.5 image-to-video (quality), params: { fps: 24 }, maxDuration: 10 }
+  - provider: comfyui
+    id: minimax-h3-pika
+    label: MiniMax H3 + Pika Flex
+    operations:
+      image_to_video: { model: pika-h3-flf2va, params: { fps: 24 }, maxDuration: 10, pika: fl2va, default: true }
+      first_last_frame: { model: pika-h3-flf2va, params: { fps: 24 }, maxDuration: 10, pika: fl2va, default: true }
+      reference_to_video: { model: pika-h3-ref2va, params: { megapixels: 0.98 }, pika: ref2va, default: true }
 ```
 
-Exactly one entry per purpose and provider has `default: true`, and a provider lists a slug once; the schema refuses anything else. Slugs are the cache's and the manifest's model names, so they do not change. The mock offers the fal entries. A new model is one catalog entry.
+Exactly one model per provider and operation is `default: true`, and a provider lists an id once; the schema refuses anything else. Slugs are the cache's and the manifest's model names, so a slug that changes regenerates. A model choice written before ADR 0062 (`keyframe`, `clip`, a slug instead of an id) still reads. The mock offers the fal and the ComfyUI models and runs them offline. A test checks that every ComfyUI model's workflow ships in `comfyui/workflows/` (vast: `comfyui/vast/`) and fits its operation, and that every provider and operation resolves to a model.
 
-## Model roles
-
-A role has a base provider and optional alternatives. The purposes' roles keep their entries for `--provider` runs and for projects that override them by hand:
-
-```yaml
-roles:
-  image.keyframe:
-    provider: fal
-    model: fal-ai/flux-2-pro
-    pricing: { unit: image, usd: 0.05 }
-    alternatives:
-      higgsfield:
-        model: higgsfield-ai/soul/v2/standard
-        params: { resolution: 1080p, aspect_ratio: 16:9 }
-        pricing: { unit: image, usd: 0.006 }
-```
-
-A project can also override a role explicitly with `models.image.keyframe.model`, `.params`, and `.pricing` in `project.yaml`. The estimator refuses to run a paid batch when the selected provider has no model or price.
+A new model is one catalog entry; a new ComfyUI workflow is its file in `comfyui/workflows/` plus that entry ([comfyui/README.md](../comfyui/README.md#adding-a-workflow)). To compare one before it goes into the catalog, pin it in a bench target.

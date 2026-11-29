@@ -1,4 +1,5 @@
-// ST-080: generation runs on the project's model choice, and a shot's model_choice overrides it (ADR 0060).
+// ST-080: generation runs on the project's model choice, and a shot's model_choice overrides it (ADR 0060, now ADR 0062:
+// one model per group and operation).
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -73,7 +74,7 @@ describe('generation runs on the model choice', () => {
   it("ST-080: A clip runs on the project's clip choice whatever tier it names", async () => {
     const project = target(
       { image: 'mock', video: 'comfyui' },
-      { modelChoice: { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } } },
+      { modelChoice: { video: { provider: 'fal', model: 'seedance-2.5' } } },
     );
     const { kinds, factory } = recording();
     const [done] = await runBatch(project, clip('video.image_to_video.fast'), {
@@ -98,17 +99,17 @@ describe('generation runs on the model choice', () => {
     const [dry] = await runBatch(project, clip('video.image_to_video.fast'), { dryRun: true, log: false });
     expect(dry!.resolved.cost).toBeCloseTo(1.5);
 
-    // The batch's --provider still wins: that provider's entry of the role, as today.
+    // The batch's --provider still wins: that provider's default image-to-video model.
     const [forced] = await runBatch(project, clip('video.image_to_video.fast'), { dryRun: true, log: false, provider: 'higgsfield' });
-    expect(forced!.resolved).toMatchObject({ provider: 'higgsfield', model: 'kling-video/v2.5-turbo/standard/image-to-video' });
+    expect(forced!.resolved).toMatchObject({ provider: 'higgsfield', model: 'kling-video/v3.0/std/image-to-video' });
   });
 
   it("ST-080: A shot's model choice overrides the project's", async () => {
     const project = target(
       { image: 'mock', video: 'comfyui' },
       {
-        modelChoice: { clip: { provider: 'comfyui', model: 'ltx-i2v' } },
-        shots: { 'shot-004': { clip: { provider: 'fal', model: 'kling/v4/image-to-video' } }, 'shot-005': {} },
+        modelChoice: { video: { provider: 'comfyui', model: 'ltx-2.5' } },
+        shots: { 'shot-004': { video: { provider: 'fal', model: 'kling-4' } }, 'shot-005': {} },
       },
     );
     const { kinds, factory } = recording();
@@ -157,14 +158,14 @@ describe('generation runs on the model choice', () => {
     shot.model_choice = { clip: { provider: 'fal', model: 'unknown/model' } };
     await writeFile(path, stringify(storyboard));
 
-    await expect(validateProject(dir, { write: false })).rejects.toThrow('shot-004: model_choice.clip: fal has no clip model "unknown/model"');
+    await expect(validateProject(dir, { write: false })).rejects.toThrow('shot-004: model_choice.video: fal has no video model "unknown/model"');
 
     const noCalls = (): Provider => {
       throw new Error('no provider may be created');
     };
     const project = projectTarget(await loadProject(dir));
     await expect(runBatch(project, clip('video.image_to_video.fast', 'shot-004'), { log: false, providerFactory: noCalls })).rejects.toThrow(
-      'shot-004: model_choice.clip: fal has no clip model "unknown/model"',
+      'shot-004: model_choice.video: fal has no video model "unknown/model"',
     );
   });
 });
@@ -173,7 +174,7 @@ describe('an item whose shot is not in the storyboard', () => {
   it('is refused, naming the shot, before any provider is created', async () => {
     const project = target(
       { image: 'mock', video: 'comfyui' },
-      { modelChoice: { clip: { provider: 'comfyui', model: 'ltx-i2v' } }, shots: { 'shot-004': {} } },
+      { modelChoice: { video: { provider: 'comfyui', model: 'ltx-2.5' } }, shots: { 'shot-004': {} } },
     );
     const noCalls = (): Provider => {
       throw new Error('no provider may be created');
@@ -184,7 +185,7 @@ describe('an item whose shot is not in the storyboard', () => {
   });
 
   it('runs on the project choice when the target has no storyboard', async () => {
-    const project = target({ image: 'mock', video: 'comfyui' }, { modelChoice: { clip: { provider: 'comfyui', model: 'ltx-i2v' } } });
+    const project = target({ image: 'mock', video: 'comfyui' }, { modelChoice: { video: { provider: 'comfyui', model: 'ltx-2.5' } } });
     const [done] = await runBatch(project, clip('video.image_to_video.fast', 'shot-009'), { dryRun: true, log: false });
     expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'ltx-i2v' });
   });
@@ -209,8 +210,8 @@ describe('the queue item names its shot', () => {
     const project = target(
       { image: 'mock', video: 'comfyui' },
       {
-        modelChoice: { clip: { provider: 'fal', model: 'kling/v4/image-to-video' } },
-        shots: { 'shot-004': { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } } },
+        modelChoice: { video: { provider: 'fal', model: 'kling-4' } },
+        shots: { 'shot-004': { video: { provider: 'fal', model: 'seedance-2.5' } } },
       },
     );
     const { kinds, factory } = recording();
@@ -220,14 +221,14 @@ describe('the queue item names its shot', () => {
   });
 });
 
-describe('the other purposes', () => {
-  it('a keyframe runs on the keyframe choice; an edit follows providers.image as before', async () => {
+describe('the other operations', () => {
+  it("a keyframe runs on the image model; an edit it cannot do runs on its provider's default edit model", async () => {
     const project = target(
       { image: 'comfyui', video: 'comfyui' },
       {
         modelChoice: {
-          keyframe: { provider: 'fal', model: 'fal-ai/flux-2' },
-          clip: { provider: 'fal', model: 'kling/v4/image-to-video' },
+          image: { provider: 'fal', model: 'flux-2-dev' },
+          video: { provider: 'fal', model: 'kling-4' },
         },
       },
     );
@@ -237,6 +238,6 @@ describe('the other purposes', () => {
     ]);
     const [keyframe, edit] = await runBatch(project, items, { dryRun: true, log: false });
     expect(keyframe!.resolved).toMatchObject({ provider: 'fal', model: 'fal-ai/flux-2', cost: 0.03 });
-    expect(edit!.resolved.provider).toBe('comfyui');
+    expect(edit!.resolved).toMatchObject({ provider: 'fal', model: 'fal-ai/flux-2-pro/edit' });
   });
 });

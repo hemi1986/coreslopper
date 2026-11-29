@@ -8,6 +8,7 @@
 import { addStrings, api, copyButton, el, go, pending, post, projectFile, setLang, showError, t, upload } from './lib.js';
 import { libraryPicker } from './characters.js';
 import { setsPicker } from './sets.js';
+import { GROUPS, groupModels, modelLabel, operationRows } from './models.js';
 
 addStrings({
   de: {
@@ -15,9 +16,8 @@ addStrings({
     newSeries: 'Serie', newSeriesSub: 'Der Canon einer Serie: Daten und Referenzen für Figuren, Sets, Look.', newEpisode: 'Episode', newEpisodeSub: 'Eine Episode einer Serie, deren Canon fertig ist.',
     title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', providerVast: 'vast – MiniMax H3 auf vast.ai', audioProvider: 'Stimmen und Sounds',
     language: 'Gesungene Sprache (ISO, z. B. de)', rights: 'Rechte (wem gehört der Song?)', license: 'Lizenz', format: 'Hauptformat',
-    models: 'Modelle', modelKeyframe: 'Keyframes', modelClip: 'Clips', modelLipsync: 'Lip-Sync', modelProvider: 'Anbieter', modelModel: 'Modell', noModel: '(kein Modell in config/models.yaml)',
-    perUnit: { image: '/Bild', second: '/s', request: '/Clip' }, free: { comfyui: 'lokal – kostenlos', vast: 'Miet-GPU – pro Clip kostenlos', mock: 'Mock – kostenlos' }, noPrice: 'ohne Preis',
-    modelFollow: function (edit, flf) { return 'Edits und Character-Sheets: ' + edit + '; First/Last-Frame: ' + flf; }, notConfigured: 'nicht konfiguriert',
+    models: 'Modelle', modelProvider: 'Anbieter', modelModel: 'Modell', noModel: '(kein Modell in config/models.yaml)',
+    modelsHelp: 'Pro Gruppe ein Anbieter und ein Modell. Was das Modell nicht kann, übernimmt der Standard des Anbieters (sonst lokal); unter „Pro Operation“ siehst und änderst du jede einzelne.',
     create: 'Anlegen', noKey: '(kein Zugang in .env)', minimum: function (v) { return 'mindestens $' + v; }, taken: 'Diesen Slug gibt es schon.',
     stepData: 'Projekt', stepLyrics: 'Lyrics', stepSong: 'Song und Vocal-Stem', stepRefs: 'Referenzen', stepChars: 'Figuren aus der Bibliothek', stepSets: 'Sets aus der Bibliothek', stepDone: 'Fertig',
     lyricsHelp: 'Die kompletten Lyrics einfügen. Jede Zeile gehört unter einen Section-Tag wie [Verse 1] oder [Chorus]; Suno-Klammern bleiben, wie sie sind.',
@@ -46,9 +46,8 @@ addStrings({
     newSeries: 'Series', newSeriesSub: 'A series canon: data and references for characters, sets, and look.', newEpisode: 'Episode', newEpisodeSub: 'An episode of a series whose canon is complete.',
     title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', providerVast: 'vast – MiniMax H3 on vast.ai', audioProvider: 'Voices and sounds',
     language: 'Sung language (ISO, e.g. en)', rights: 'Rights (who owns the song?)', license: 'License', format: 'Master format',
-    models: 'Models', modelKeyframe: 'Keyframes', modelClip: 'Clips', modelLipsync: 'Lip-sync', modelProvider: 'Provider', modelModel: 'Model', noModel: '(no model in config/models.yaml)',
-    perUnit: { image: '/image', second: '/s', request: '/clip' }, free: { comfyui: 'local – free', vast: 'rented GPU – free per clip', mock: 'mock – free' }, noPrice: 'no price',
-    modelFollow: function (edit, flf) { return 'Edits and character sheets: ' + edit + '; first/last frame: ' + flf; }, notConfigured: 'not configured',
+    models: 'Models', modelProvider: 'Provider', modelModel: 'Model', noModel: '(no model in config/models.yaml)',
+    modelsHelp: 'One provider and one model per group. What the model cannot do runs on the provider’s default (else locally); “Per operation” shows and changes each one.',
     create: 'Create', noKey: '(no access in .env)', minimum: function (v) { return 'at least $' + v; }, taken: 'This slug exists already.',
     stepData: 'Project', stepLyrics: 'Lyrics', stepSong: 'Song and vocal stem', stepRefs: 'References', stepChars: 'Characters from the library', stepSets: 'Sets from the library', stepDone: 'Done',
     lyricsHelp: 'Paste the complete lyrics. Every line belongs under a section tag like [Verse 1] or [Chorus]; Suno parentheses stay as they are.',
@@ -98,51 +97,57 @@ function providerSelect(kinds, selected) {
   return select(kinds, kinds.map(function (k) { return (PROVIDER_LABELS[k] ? t(PROVIDER_LABELS[k]) : k) + (k !== 'mock' && options.providers[k] === false ? ' ' + t('noKey') : ''); }), selected);
 }
 /**
- * The "Models" field group (ADR 0060): Keyframes, Clips, Lip-sync, each a provider and a model `config/models.yaml`
- * offers for that purpose there, with its price; below, the models that follow the chosen providers. `value()` is
- * the `modelChoice` the create routes take.
+ * The "Models" field group (ADR 0062): Images, Video, Lip-sync, Audio – each a provider and a catalog model, and under
+ * "Per operation" what every operation of the group runs on, each changeable. `value()` is the `modelChoice` the
+ * create routes take: the four group picks plus the operations the user set.
  */
-const PURPOSES = [['keyframe', 'modelKeyframe', IMAGE_PROVIDERS], ['clip', 'modelClip', VIDEO_PROVIDERS], ['lipsync', 'modelLipsync', VIDEO_PROVIDERS]];
-function modelLabel(provider, entry) {
-  // The catalog's name, then the slug the manifest and the cache record (ADR 0061).
-  const name = entry.label && entry.label !== entry.model ? entry.label + ' (' + entry.model + ')' : entry.model;
-  if (provider === 'comfyui' || provider === 'vast' || provider === 'mock') return name + ' – ' + t('free')[provider];
-  if (!entry.pricing) return name + ' – ' + t('noPrice');
-  return name + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];
-}
 function modelsGroup(imageDefault, videoDefault) {
   const catalog = options.models;
-  const defaults = { keyframe: imageDefault, clip: videoDefault, lipsync: options.lipsyncDefaults[videoDefault] || videoDefault };
-  const follow = el('p', { class: 'meta' });
-  const rows = PURPOSES.map(function (purpose) {
-    // Only providers the catalog has a model of this purpose at.
-    const offered = purpose[2].filter(function (k) { return (catalog.purposes[purpose[0]][k] || []).length; });
-    const provider = providerSelect(offered, defaults[purpose[0]]);
-    const model = el('select', { class: 'text' });
+  const defaults = { image: imageDefault, video: videoDefault, lipsync: options.lipsyncDefaults[videoDefault] || videoDefault, audio: options.providers.comfyui === false ? 'mock' : 'comfyui' };
+  const allowed = { image: IMAGE_PROVIDERS, video: VIDEO_PROVIDERS, lipsync: VIDEO_PROVIDERS, audio: ['mock', 'comfyui'] };
+  // Filled below; the operation rows read every group's provider through providersNow.
+  let groups = [];
+  groups = GROUPS.map(function (group) {
+    // Only providers the catalog has a model of this group at.
+    const offered = allowed[group].filter(function (k) { return groupModels(catalog, group, k).length; });
+    const provider = providerSelect(offered, offered.indexOf(defaults[group]) >= 0 ? defaults[group] : offered[0]);
+    const model = el('select', { class: 'text', 'data-group': group });
+    const entry = { group: group, provider: provider, model: model };
+    entry.pick = function () { return model.value ? { provider: provider.value, model: model.value } : undefined; };
+    entry.operations = operationRows(catalog, group, entry.pick, function () { return []; }, providersNow);
     const fill = function () {
-      const entries = catalog.purposes[purpose[0]][provider.value] || [];
+      const models = groupModels(catalog, group, provider.value);
       model.innerHTML = '';
-      if (!entries.length) model.appendChild(el('option', { value: '', text: t('noModel') }));
-      entries.forEach(function (entry) { model.appendChild(el('option', { value: entry.model, text: modelLabel(provider.value, entry) })); });
-      // The provider's default for the purpose is preselected.
-      const preset = entries.filter(function (entry) { return entry.default; })[0] || entries[0];
-      if (preset) model.value = preset.model;
-      model.disabled = !entries.length;
+      if (!models.length) model.appendChild(el('option', { value: '', text: t('noModel') }));
+      models.forEach(function (m) { model.appendChild(el('option', { value: m.id, text: modelLabel(m, catalog.primary[group]) })); });
+      // The provider's default for the group is preselected.
+      if (models[0]) model.value = models[0].id;
+      model.disabled = !models.length;
     };
-    provider.onchange = function () { fill(); showFollow(); };
+    provider.onchange = function () { fill(); entry.operations.refresh(); };
+    model.onchange = function () { entry.operations.refresh(); };
     fill();
-    return { purpose: purpose[0], provider: provider, model: model, node: el('div', { class: 'form-row' }, [field(t(purpose[1]) + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]) };
+    entry.node = el('div', { class: 'model-group' }, [
+      el('div', { class: 'form-row' }, [field(t('groupNames')[group] + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]),
+      entry.operations.node
+    ]);
+    return entry;
   });
-  function pick(purpose) { return rows.filter(function (r) { return r.purpose === purpose; })[0]; }
-  function showFollow() {
-    follow.textContent = t('modelFollow')(catalog.follow.edit[pick('keyframe').provider.value] || t('notConfigured'), catalog.follow.firstLastFrame[pick('clip').provider.value] || t('notConfigured'));
+  function providersNow() {
+    const out = {};
+    groups.forEach(function (g) { out[g.group] = g.provider.value; });
+    return out;
   }
-  showFollow();
+  groups.forEach(function (g) { g.operations.refresh(); });
   return {
-    node: el('div', {}, [el('h4', { class: 'section-title', text: t('models') })].concat(rows.map(function (r) { return r.node; }), [follow])),
+    node: el('div', {}, [el('h4', { class: 'section-title', text: t('models') }), el('p', { class: 'meta', text: t('modelsHelp') })].concat(groups.map(function (g) { return g.node; }))),
     value: function () {
       const choice = {};
-      rows.forEach(function (r) { choice[r.purpose] = { provider: r.provider.value, model: r.model.value }; });
+      groups.forEach(function (g) {
+        const pick = g.pick();
+        if (pick) choice[g.group] = pick;
+        Object.assign(choice, g.operations.value());
+      });
       return choice;
     }
   };
@@ -331,20 +336,19 @@ function seriesForm() {
   const format = select(options.formats, options.formats, '9x16');
   const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
   const models = modelsGroup(best, options.providers.comfyui ? 'comfyui' : best);
-  const audio = select(['comfyui', 'mock'], ['comfyui', 'mock'], options.providers.comfyui ? 'comfyui' : 'mock');
   let slugEdited = false;
   title.oninput = function () { if (!slugEdited) slug.value = slugify(title.value); };
   slug.oninput = function () { slugEdited = true; };
   const error = el('p', { class: 'error' });
   const form = el('form', { class: 'card form' }, [
     el('div', { class: 'form-row' }, [field(t('title'), title), field(t('slug'), slug), field(t('budget'), budget)]),
-    el('div', { class: 'form-row' }, [field(t('format'), format), field(t('audioProvider'), audio)]),
+    el('div', { class: 'form-row' }, [field(t('format'), format)]),
     models.node,
     error, el('button', { class: 'primary', type: 'submit', text: t('create') })
   ]);
   form.onsubmit = pending(function () {
     if (options.slugs.indexOf(slug.value) >= 0) { error.textContent = t('taken'); return; }
-    return post('/api/new/series', { title: title.value, slug: slug.value, budget: Number(budget.value), format: format.value, modelChoice: models.value(), audioProvider: audio.value })
+    return post('/api/new/series', { title: title.value, slug: slug.value, budget: Number(budget.value), format: format.value, modelChoice: models.value() })
       .then(function (r) { go('#/new/series/' + r.slug); })
       .catch(function (e) { error.textContent = e.message; });
   });

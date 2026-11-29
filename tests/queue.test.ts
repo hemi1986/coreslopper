@@ -151,7 +151,7 @@ describe('buildShotItems', () => {
       storyboard: {
         ...project.storyboard!,
         shots: [
-          shot('shot-001', { refs, prompts: { keyframe: 'Insert the robot from image 2 into image 1.', video: 'The robot waves.' }, motion: { props: { clipSeconds: 4, keyframeWorkflow: 'qwen-edit-quality' } } }),
+          shot('shot-001', { refs, prompts: { keyframe: 'Insert the robot from image 2 into image 1.', video: 'The robot waves.' }, motion: { props: { clipSeconds: 4 } } }),
           shot('shot-002', { refs: { ...refs, states: {} }, prompts: { keyframe: 'Chained.', video: 'The robot rolls away.' }, chaining: { enabled: true, from: 'shot-001' }, motion: { props: { clipSeconds: 5 } } }),
           shot('shot-003', { refs: base.refs, prompts: { keyframe: 'An empty street.' } }),
         ],
@@ -171,14 +171,15 @@ describe('buildShotItems', () => {
       ['keyframe:shot-001', 'editImage', 'image.edit', 'assets/keyframes/shot-001.png'],
       ['keyframe:shot-003', 'generateImage', 'image.keyframe', 'assets/keyframes/shot-003.png'],
     ]);
-    expect(items[0]).toMatchObject({ params: { workflow: 'qwen-edit-quality' }, review: { shot: 'shot-001' }, seed: 1001 });
+    expect(items[0]).toMatchObject({ review: { shot: 'shot-001' }, seed: 1001 });
+    expect(items[0]!.params ?? {}).not.toHaveProperty('workflow');
     expect(skipped).toEqual([{ shot: 'shot-002', reason: expect.stringContaining('chained') }]);
   });
 
   it('builds clips from the keyframe, chains from the previous clip, and applies overrides', async () => {
     const project = await withCanon();
-    // The clip choice of the project, not a flag, puts the clips on the Pika FL2VA graph (ADR 0061).
-    const pika = { ...project, config: { ...project.config, model_choice: { clip: { provider: 'comfyui', model: 'pika-h3-flf2va' } } } } as LoadedProject;
+    // The video choice of the project, not a flag, puts the clips on the Pika FL2VA graph (ADR 0062).
+    const pika = { ...project, config: { ...project.config, model_choice: { video: { provider: 'comfyui', model: 'minimax-h3-pika' } } } } as LoadedProject;
     const fl2va = { shots: ['The shot begins exactly on Picture 1. At about 2 seconds the robot waves.'], soundscape: 'A servo whirs.' };
     const { items, skipped } = await buildShotItems(pika, {
       kind: 'clip',
@@ -208,7 +209,8 @@ describe('buildShotItems', () => {
     const plain = (await buildShotItems(pika, { kind: 'clip', shots: ['001'] })).items[0]!;
     expect(plain).toMatchObject({ fl2va: { shots: ['The shot begins exactly on Picture 1. The robot waves.'], soundscape: expect.stringContaining('ambient') } });
     expect(plain).not.toHaveProperty('prompt');
-    expect((await buildShotItems(project, { kind: 'clip', shots: ['001'] })).items[0]).toMatchObject({ prompt: 'The robot waves.' });
+    const ltx = { ...project, config: { ...project.config, model_choice: { video: { provider: 'comfyui', model: 'ltx-2.5' } } } } as LoadedProject;
+    expect((await buildShotItems(ltx, { kind: 'clip', shots: ['001'] })).items[0]).toMatchObject({ prompt: 'The robot waves.' });
   });
 
   it('splits the sound out of a plain clip prompt and leaves out stills and reused clips', async () => {

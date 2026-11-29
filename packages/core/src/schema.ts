@@ -64,23 +64,57 @@ export const ProvidersSchema = z
   })
   .default({ image: 'mock', video: 'mock' });
 
-/** One purpose's pick: a provider and a model `config/models.yaml` lists for that purpose there (ADR 0060). */
+/** One pick of a model choice: a provider and a model of the catalog in `config/models.yaml` (ADR 0062). */
 function modelPick<T extends z.ZodTypeAny>(provider: T) {
   return z.object({ provider, model: z.string().min(1) }).strict();
 }
 
+/** The operations of the model catalog (ADR 0062), by group; the order of `MODEL_OPERATIONS` in core/models.ts. */
+export const MODEL_GROUP_OPERATIONS = {
+  image: ['text_to_image', 'image_edit', 'character_sheet', 'background_removal'],
+  video: ['text_to_video', 'image_to_video', 'first_last_frame', 'reference_to_video', 'video_upscale'],
+  lipsync: ['lipsync'],
+  audio: ['voice', 'voice_design', 'sfx', 'music'],
+} as const;
+export type ModelGroup = keyof typeof MODEL_GROUP_OPERATIONS;
+export type ModelOperation = (typeof MODEL_GROUP_OPERATIONS)[ModelGroup][number];
+export const MODEL_GROUPS = Object.keys(MODEL_GROUP_OPERATIONS) as ModelGroup[];
+export const MODEL_OPERATIONS = MODEL_GROUPS.flatMap((group) => [...MODEL_GROUP_OPERATIONS[group]]) as ModelOperation[];
+
+/** Keys of a model choice before ADR 0062, read as their group. */
+const LEGACY_CHOICE_KEYS: Record<string, ModelGroup> = { keyframe: 'image', clip: 'video' };
+
 /**
- * `model_choice` in project.yaml and series.yaml (ADR 0060): the model of each purpose. `keyframe` covers
- * `image.keyframe` and `image.keyframe.budget`, `clip` covers `video.image_to_video.*`, `lipsync` covers
- * `video.lipsync`. The board wizard writes all three; `validate-file` checks each against the catalog.
+ * `model_choice` in project.yaml, series.yaml, and on a storyboard shot (ADR 0062): one model per group (`image`,
+ * `video`, `lipsync`, `audio`) and, for a single operation, another model (`image_edit`, `first_last_frame`, …).
+ * The board wizard writes it; `validate-file` checks each pick against the catalog. The keys `keyframe` and `clip`
+ * of ADR 0060 are read as `image` and `video`.
  */
-export const ModelChoiceSchema = z
-  .object({
-    keyframe: modelPick(ImageProviderKindSchema).optional(),
-    clip: modelPick(VideoProviderKindSchema).optional(),
-    lipsync: modelPick(LipSyncProviderKindSchema).optional(),
-  })
-  .strict();
+export const ModelChoiceSchema = z.preprocess(
+  (value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    const out: Record<string, unknown> = {};
+    const entries = Object.entries(value as Record<string, unknown>);
+    for (const [key, pick] of entries) if (!LEGACY_CHOICE_KEYS[key]) out[key] = pick;
+    // A legacy key counts only while its group has no pick of its own.
+    for (const [key, pick] of entries) {
+      const group = LEGACY_CHOICE_KEYS[key];
+      if (group) out[group] ??= pick;
+    }
+    return out;
+  },
+  z
+    .object({
+      image: modelPick(ImageProviderKindSchema).optional(),
+      video: modelPick(VideoProviderKindSchema).optional(),
+      lipsync: modelPick(LipSyncProviderKindSchema).optional(),
+      audio: modelPick(AudioProviderKindSchema).optional(),
+      ...(Object.fromEntries(
+        MODEL_OPERATIONS.filter((operation) => operation !== 'lipsync').map((operation) => [operation, modelPick(ProviderKindSchema).optional()]),
+      ) as Record<Exclude<ModelOperation, 'lipsync'>, z.ZodOptional<ReturnType<typeof modelPick<typeof ProviderKindSchema>>>>),
+    })
+    .strict(),
+);
 
 /** How much of a song part an AI tool made, as distributors ask for it. */
 export const AiShareSchema = z.enum(['none', 'partial', 'full']);
@@ -160,6 +194,10 @@ export const ProjectConfigSchema = z
     /** The model per purpose the user picked in the wizard (ADR 0060); an episode copies its series' choice. */
     model_choice: ModelChoiceSchema.optional(),
     brand: z.string().min(1).default('example'),
+    /**
+     * Before ADR 0062 a hand override per model role. The model choice replaced it: generation ignores it, and
+     * `validate-file` warns until it is removed.
+     */
     models: z.record(z.string(), z.unknown()).default({}),
     /** Distributor facts for the release package; music videos only. */
     release: ReleaseMetadataSchema.optional(),
@@ -904,26 +942,6 @@ export const ModelPricingSchema = z.object({
   usd: z.number().nonnegative(),
 });
 
-export const ModelRoleVariantSchema = z.object({
-  model: z.string().min(1),
-  params: z.record(z.string(), z.unknown()).default({}),
-  pricing: ModelPricingSchema.optional(),
-  maxDuration: z.number().positive().optional(),
-  notes: z.string().optional(),
-});
-
-export const ModelRoleSchema = z.object({
-  /** Provider whose model slug and defaults are in the fields below. */
-  provider: z.string().min(1).default('fal'),
-  model: z.string().min(1),
-  params: z.record(z.string(), z.unknown()).default({}),
-  pricing: ModelPricingSchema.optional(),
-  maxDuration: z.number().positive().optional(),
-  notes: z.string().optional(),
-  /** Provider-specific model slugs, params, and prices. */
-  alternatives: z.record(z.string(), ModelRoleVariantSchema).default({}),
-});
-
 /** Loader inputs that name a model file in a ComfyUI workflow. */
 export const COMFYUI_MODEL_INPUTS = ['unet_name', 'clip_name', 'vae_name', 'lora_name', 'ckpt_name', 'model_name'] as const;
 
@@ -941,76 +959,80 @@ export const ComfyUILockSchema = z
   )
   .strict();
 
-/**
- * One model of the flat catalog (ADR 0061): a provider, its slug, the name the board shows, and the params, price,
- * and length limit it runs with. `default` marks the model a project gets for that purpose and provider when nothing
- * chose another. A keyframe model with `references` takes reference images (an edit model). `pika` names the local
- * Pika H3 graph the model is, so its prompt, start frame, canvas, and sound follow from the model.
- */
-export const CatalogModelEntrySchema = z
+/** One operation of a catalog model: the slug or ComfyUI workflow it sends, and its params, price, and length limit. */
+export const CatalogOperationSchema = z
   .object({
-    provider: ProviderKindSchema.exclude(['mock']),
     model: z.string().min(1),
-    label: z.string().min(1),
     params: z.record(z.string(), z.unknown()).default({}),
     pricing: ModelPricingSchema.optional(),
     maxDuration: z.number().positive().optional(),
+    /** The model a project gets for this operation at this provider when nothing picks another. */
     default: z.boolean().optional(),
-    references: z.boolean().optional(),
+    /** A MiniMax H3 graph with the Pika Flex LoRA: its prompt form, start frame, canvas, and sound come with it. */
     pika: z.enum(['fl2va', 'ref2va']).optional(),
+    /** The Wan 2.2 graph: no sound, 16 fps with RIFE, image-to-video only. */
+    wan: z.boolean().optional(),
     notes: z.string().optional(),
   })
   .strict();
 
-/** The three purposes of the catalog; the order of `MODEL_PURPOSES` in core/models.ts. */
-const CATALOG_PURPOSES = ['keyframe', 'clip', 'lipsync'] as const;
+/** A model the user picks (ADR 0062): a provider, an id, the name the board shows, and the operations it does. */
+export const CatalogModelSchema = z
+  .object({
+    provider: ProviderKindSchema.exclude(['mock']),
+    id: z.string().min(1),
+    label: z.string().min(1),
+    operations: z
+      .object(
+        Object.fromEntries(MODEL_OPERATIONS.map((operation) => [operation, CatalogOperationSchema.optional()])) as Record<
+          ModelOperation,
+          z.ZodOptional<typeof CatalogOperationSchema>
+        >,
+      )
+      .strict()
+      .refine((operations) => Object.values(operations).some(Boolean), 'a catalog model needs at least one operation'),
+  })
+  .strict();
 
-export const ModelCatalogConfigSchema = z
-  .object(
-    Object.fromEntries(CATALOG_PURPOSES.map((purpose) => [purpose, z.array(CatalogModelEntrySchema).default([])])) as Record<
-      (typeof CATALOG_PURPOSES)[number],
-      z.ZodDefault<z.ZodArray<typeof CatalogModelEntrySchema>>
-    >,
-  )
-  .strict()
-  .superRefine((catalog, ctx) => {
-    for (const purpose of CATALOG_PURPOSES) {
-      const entries = catalog[purpose];
-      const providers = [...new Set(entries.map((entry) => entry.provider))];
-      for (const provider of providers) {
-        const defaults = entries.filter((entry) => entry.provider === provider && entry.default).length;
-        if (defaults !== 1) {
-          ctx.addIssue({
-            code: 'custom',
-            path: [purpose],
-            message: `catalog.${purpose}: ${provider} needs exactly one model with default: true, not ${defaults}`,
-          });
+export const ModelCatalogSchema = z.array(CatalogModelSchema).superRefine((catalog, ctx) => {
+  catalog.forEach((model, index) => {
+    if (catalog.findIndex((other) => other.provider === model.provider && other.id === model.id) !== index) {
+      ctx.addIssue({ code: 'custom', path: [index, 'id'], message: `catalog: ${model.provider} lists "${model.id}" twice` });
+    }
+    if (model.provider === 'vast') {
+      for (const operation of Object.keys(model.operations)) {
+        if (!(MODEL_GROUP_OPERATIONS.video as readonly string[]).includes(operation) && operation !== 'lipsync') {
+          ctx.addIssue({ code: 'custom', path: [index, 'operations', operation], message: 'the vast GPU runs clips and lip-sync only' });
         }
       }
-      entries.forEach((entry, index) => {
-        if (entries.findIndex((other) => other.provider === entry.provider && other.model === entry.model) !== index) {
-          ctx.addIssue({
-            code: 'custom',
-            path: [purpose, index],
-            message: `catalog.${purpose}: ${entry.provider} lists "${entry.model}" twice`,
-          });
-        }
-        if (entry.references && purpose !== 'keyframe') {
-          ctx.addIssue({ code: 'custom', path: [purpose, index, 'references'], message: 'references is only for keyframe models' });
-        }
-      });
     }
   });
-
-export const ModelsConfigSchema = z.object({
-  version: z.literal(1).default(1),
-  last_verified: z.string().optional(),
-  roles: z.record(z.string(), ModelRoleSchema),
-  /** The models the board offers per purpose (ADR 0061); the purpose roles resolve through it. */
-  catalog: ModelCatalogConfigSchema.default({ keyframe: [], clip: [], lipsync: [] }),
-  /** Allowed model files per fixed workflow family: `pika-h3-ref2va`, `pika-h3-fl2va`. */
-  comfyui_locks: z.record(z.string(), ComfyUILockSchema).default({}),
+  const providers = [...new Set(catalog.map((model) => model.provider))];
+  for (const provider of providers) {
+    for (const operation of MODEL_OPERATIONS) {
+      const offered = catalog.filter((model) => model.provider === provider && model.operations[operation]);
+      if (offered.length === 0) continue;
+      const defaults = offered.filter((model) => model.operations[operation]!.default).length;
+      if (defaults !== 1) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `catalog: ${provider} needs exactly one ${operation} model with default: true, not ${defaults}`,
+        });
+      }
+    }
+  }
 });
+
+export const ModelsConfigSchema = z
+  .object({
+    version: z.literal(2),
+    last_verified: z.string().optional(),
+    /** Every model coreslopper runs, per provider, with the operations it does (ADR 0062). */
+    catalog: ModelCatalogSchema,
+    /** Allowed model files per fixed workflow family: `pika-h3-ref2va`, `pika-h3-fl2va`, `h3-ref2va`, `h3-fl2va`. */
+    comfyui_locks: z.record(z.string(), ComfyUILockSchema).default({}),
+  })
+  .strict();
 
 /** Platforms the `publish` command uploads to. Instagram, X, and LinkedIn are posted by the release autopilot's post adapters (ADR 0029). */
 export const PublishPlatformSchema = z.enum(['youtube', 'tiktok']);
@@ -2156,11 +2178,10 @@ export type RenderRound = z.infer<typeof RenderRoundSchema>;
 export type ShotRound = z.infer<typeof ShotRoundSchema>;
 export type ReviewReplies = z.infer<typeof ReviewRepliesSchema>;
 export type ModelPricing = z.infer<typeof ModelPricingSchema>;
-export type ModelRoleVariant = z.infer<typeof ModelRoleVariantSchema>;
-export type ModelRole = z.infer<typeof ModelRoleSchema>;
 export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
 export type ModelsConfig = z.infer<typeof ModelsConfigSchema>;
-export type CatalogModelEntry = z.infer<typeof CatalogModelEntrySchema>;
+export type CatalogModelConfig = z.infer<typeof CatalogModelSchema>;
+export type CatalogOperation = z.infer<typeof CatalogOperationSchema>;
 export type ProviderKind = z.infer<typeof ProviderKindSchema>;
 export type ImageProviderKind = z.infer<typeof ImageProviderKindSchema>;
 export type VideoProviderKind = z.infer<typeof VideoProviderKindSchema>;

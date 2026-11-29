@@ -86,7 +86,7 @@ describe('generation characterization', () => {
     expect(mock[0]!.resolved.cost).toBe(0);
   });
 
-  it('quotes a role through the same price rule as the batch, for paid, overridden, local, and mock runs', async () => {
+  it('quotes a role through the same price rule as the batch, for paid, chosen, local, and mock runs', async () => {
     const models = await loadModelsConfig();
     const paid = target({ image: 'fal', video: 'mock' }, { totalUsd: 1 });
     const [paidItem] = await runBatch(paid, keyframes(1), { dryRun: true, log: false });
@@ -95,11 +95,12 @@ describe('generation characterization', () => {
     expect(paidQuote.cost(1)).toBe(paidItem!.resolved.cost);
     expect(paidQuote.cost(3)).toBe(0.15);
 
-    const overridden = { ...paid.config, models: { 'image.keyframe': { pricing: { unit: 'image', usd: 0.2 } } } };
-    const [overriddenItem] = await runBatch({ ...paid, config: overridden }, keyframes(1), { dryRun: true, log: false });
-    const overrideQuote = quoteRole('image.keyframe', { models, config: overridden });
-    expect(overrideQuote.cost(1)).toBe(overriddenItem!.resolved.cost);
-    expect(overrideQuote.cost(1)).toBe(0.2);
+    // The project's image model decides the price (ADR 0062): FLUX.2 [dev] at $0.03.
+    const chosen = { ...paid.config, model_choice: { image: { provider: 'fal' as const, model: 'flux-2-dev' } } };
+    const [chosenItem] = await runBatch({ ...paid, config: chosen }, keyframes(1), { dryRun: true, log: false });
+    const chosenQuote = quoteRole('image.keyframe', { models, config: chosen });
+    expect(chosenQuote.cost(1)).toBe(chosenItem!.resolved.cost);
+    expect(chosenQuote.cost(1)).toBe(0.03);
 
     for (const provider of ['comfyui', 'mock'] as const) {
       const free = target({ image: provider, video: 'mock' }, { totalUsd: 0 });

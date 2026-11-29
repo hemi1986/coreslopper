@@ -39,7 +39,9 @@ export interface NewProjectOptions {
   videoProvider?: VideoProviderKind;
   /** Defaults to the video provider's lip-sync default (`defaultLipSyncProvider`); written to `project.yaml`. */
   lipsyncProvider?: LipSyncProviderKind;
-  /** The board wizard's model per purpose (ADR 0060), written as `model_choice`; `new` writes none. An episode copies its series'. */
+  /** `providers.audio`; unset writes nothing (the local default). */
+  audioProvider?: 'comfyui' | 'mock';
+  /** The board wizard's model per group and operation (ADR 0062), written as `model_choice`; `new` writes none. An episode copies its series'. */
   modelChoice?: ModelChoice;
   /** Defaults to `music-video`. An episode takes formats, providers, model choice, and brand from its series. */
   kind?: ProjectKind;
@@ -159,6 +161,7 @@ export async function createProject(options: NewProjectOptions): Promise<string>
           image: options.imageProvider ?? 'mock',
           video: options.videoProvider ?? 'mock',
           lipsync: options.lipsyncProvider ?? defaultLipSyncProvider(options.videoProvider ?? 'mock'),
+          ...(options.audioProvider ? { audio: options.audioProvider } : {}),
         },
     ...(series
       ? series.model_choice ? { model_choice: structuredClone(series.model_choice) } : {}

@@ -12,8 +12,9 @@ import {
   loadModelsConfig,
   loadProject,
   placeLines,
-  providerForRole,
-  resolveModelRole,
+  modelCatalog,
+  operationOfRole,
+  resolveModel,
   scriptLines,
   takeSource,
   validateScript,
@@ -40,18 +41,11 @@ export interface VoiceTrackOptions {
   dryRun?: boolean;
 }
 
-/** Longest generation the role allows on the project's provider, from config/models.yaml. */
+/** Longest generation the role's operation allows on the project's model (ADR 0062), from config/models.yaml. */
 async function roleMaxDuration(project: EpisodeProject, role: string): Promise<number | undefined> {
-  const models = await loadModelsConfig();
-  const definition = models.roles[role];
-  if (!definition) throw new ValidationError(`Unknown model role "${role}". Add it to config/models.yaml.`);
-  const override = project.config.models[role];
-  return resolveModelRole(
-    definition,
-    providerForRole(project.config, role),
-    override && typeof override === 'object' && !Array.isArray(override) ? (override as Record<string, unknown>) : {},
-    role,
-  ).maxDuration;
+  const operation = operationOfRole(role);
+  if (!operation) throw new ValidationError(`Unknown role "${role}".`);
+  return resolveModel(modelCatalog(await loadModelsConfig()), { operation, config: project.config }).maxDuration;
 }
 
 function lineItem(project: EpisodeProject, line: ScriptLine): BatchItem {

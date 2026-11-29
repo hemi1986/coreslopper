@@ -13,17 +13,17 @@ function cli(args: string[]) {
   });
 }
 
-describe('queue add and patch take no --workflow (ADR 0061)', () => {
+describe('queue add and patch take no --workflow (ADR 0062)', () => {
   it('queue add --workflow fails with the hint to the shot model_choice', () => {
     const result = cli(['queue', 'add', 'projects/demo', '--kind', 'clip', '--workflow', 'pika-h3-flf2va', '--dry-run']);
     expect(result.status).not.toBe(0);
     expect(result.stderr + result.stdout).toMatch(/queue add no longer takes --workflow/);
-    expect(result.stderr + result.stdout).toMatch(/model_choice: \{ clip: \{ provider: comfyui, model: pika-h3-flf2va \} \}/);
+    expect(result.stderr + result.stdout).toMatch(/model_choice: \{ video: \{ provider: comfyui, model: minimax-h3-pika \} \}/);
   });
 
   it('patch --workflow fails with the hint, and the help names no --workflow', () => {
-    expect(() => rejectWorkflowFlag('patch', 'qwen-edit-quality', 'keyframe')).toThrow(
-      /patch no longer takes --workflow.*model_choice: \{ keyframe: \{ provider: comfyui, model: qwen-edit-quality \} \}/s,
+    expect(() => rejectWorkflowFlag('patch', 'qwen-edit-quality', 'image')).toThrow(
+      /patch no longer takes --workflow.*model_choice: \{ image: \{ provider: comfyui, model: qwen-image-quality \} \}/s,
     );
     expect(() => rejectWorkflowFlag('patch', undefined)).not.toThrow();
     expect(cli(['queue', 'add', '--help']).stdout).not.toContain('--workflow');

@@ -6,25 +6,22 @@ import { resolveBinary } from './media.js';
 /**
  * Per-shot options for local clips, set in a batch item's `params`:
  *
- * - `video_model`: "ltx" (default) or "wan". Wan 2.2 is image-to-video only and
- *   never lip-syncs.
  * - `quality`: "draft" (default) or "final". Final renders at full size and runs
  *   the SeedVR2 restore afterwards.
  * - `seedvr2`: "restore" (default on final, scale 1), "upscale" (render at half
  *   size, scale up to the master), or "off" for a shot that looks oversharpened.
  * - `color_correction`: SeedVR2 color transfer, "lab" (default) or "wavelet".
- * - `turbo`: Wan only; the 4-step Lightning LoRAs, default true.
+ * - `turbo`: Wan 2.2 only; the 4-step Lightning LoRAs, default true.
  *
- * They apply only when the item runs on ComfyUI; cloud providers ignore them.
+ * They apply only when the item runs on ComfyUI; cloud providers ignore them. The model itself is never an item
+ * option: it comes from the model choice (ADR 0062).
  */
-export const CLIP_OPTION_KEYS = ['video_model', 'quality', 'seedvr2', 'color_correction', 'turbo'] as const;
+export const CLIP_OPTION_KEYS = ['quality', 'seedvr2', 'color_correction', 'turbo'] as const;
 
-export type VideoModel = 'ltx' | 'wan';
 export type ClipQuality = 'draft' | 'final';
 export type SeedVR2Mode = 'restore' | 'upscale' | 'off';
 
 export interface ClipOptions {
-  videoModel: VideoModel;
   quality: ClipQuality;
   seedvr2: SeedVR2Mode;
   colorCorrection: string;
@@ -60,7 +57,6 @@ export function takeClipOptions(params: Record<string, unknown>): {
   }
   return {
     options: {
-      videoModel: oneOf(params.video_model, 'video_model', ['ltx', 'wan'] as const, 'ltx'),
       quality,
       // SeedVR2 runs only after a final render.
       seedvr2: quality === 'final' ? seedvr2 : 'off',

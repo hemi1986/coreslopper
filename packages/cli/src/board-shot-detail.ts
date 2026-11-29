@@ -1,4 +1,4 @@
-import { asErrorMessage, modelCatalog, projectPaths, type ModelCatalog, type ResolvedShot, type ShotNote } from '@coreslopper/core';
+import { asErrorMessage, boardCatalog, modelCatalog, projectPaths, type BoardCatalog, type ResolvedShot, type ShotNote } from '@coreslopper/core';
 import { fileStamp, sheetSource, shotCard, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
 import { manifestLines, type ManifestLine } from './board-manifest.js';
 import { loadShotNotes, notesOfShot } from './board-shot-notes-file.js';
@@ -40,8 +40,8 @@ export type ShotDetail =
       /** The shot's notes (ST-084), drafts and sent ones, in the order added; `notesError` when the notes file is broken. */
       notes: ShotNote[];
       notesError?: string;
-      /** The models the modal's "Provider → Model" rows offer per purpose and provider (ADR 0060). */
-      catalog: ModelCatalog['purposes'];
+      /** The catalog the modal's "Provider → Model" rows offer per group (ADR 0062). */
+      catalog: BoardCatalog;
     };
 
 /** Whether a manifest line is a successful generation (not the restore pass) with this seed, provider and a shared reference. */
@@ -146,6 +146,6 @@ export async function shotDetail(projectDir: string, shotId: string): Promise<Sh
     ...(generates ? { clip: await shotClip(projectDir, shot) } : {}),
     notes,
     ...(notesError ? { notesError } : {}),
-    catalog: modelCatalog(source.models).purposes,
+    catalog: boardCatalog(modelCatalog(source.models)),
   };
 }

@@ -8,7 +8,7 @@ An open-source, Claude Code-native workflow for producing music videos for an ex
 - **Creative vs. mechanical.** Ideas, treatments, storyboards, and prompts are agent work. Song import, audio analysis, validation, caching, budget checks, rendering, and export are scripts.
 - **Flexible image source.** A shot can be motion graphics, an AI clip, real footage, or mixed. The decision is made per shot in the storyboard.
 - **Interactive setup, autonomous pipeline.** The `new-video` skill collects project data, lyrics, and the song, then grills the user into brief and treatment. After that there are no creative approval gates: `review_mode: auto` runs the pipeline; it stops only for budget, missing credentials, or an unrecoverable validation failure. Quality comes from upfront grilling, automated critics, schema validation, and deterministic rendering.
-- **Local or cloud generation.** `comfyui` renders from tagged workflow exports in `comfyui/workflows/`: stills and edits (`providers.image`), clips (`providers.video`), lip-sync (`providers.lipsync`), and stingers, SFX, and voice-overs (`audio.*` roles). Each provider is chosen separately.
+- **The user picks the models.** Per group (images, video, lip-sync, audio) the user picks a provider and a model of the catalog in `config/models.yaml`, and may pick another for a single operation (`model_choice`, ADR 0062). Every operation – text to image, image edit, character sheet, background removal, text to video, image to video, first/last frame, reference to video, upscale, lip-sync, speech, sound, music – then resolves to one model; what the chosen provider cannot do runs on the local ComfyUI workflows shipped in `comfyui/workflows/`. Agents pick the operation, never the model.
 - **Resumable and thrifty.** `state.json` tracks stages, hashes, attempts, and spend. Generated assets are cached by a hash of model, prompt, seed, references, and params.
 - **No secrets.** API keys live in environment variables; `.env.example` documents them. Generated media and copyrighted material are gitignored.
 - **Nothing goes public without the user's approval.** `publish` is the user's command and uploads private videos and drafts only; the release autopilot posts a release only after the user approved it on the release board ([ADR 0029](docs/adr/0029-release-autopilot.md)).
@@ -210,6 +210,7 @@ npm run schema
 | `npm run cli -- audio-segment <project> --start <s> --end <s> --name <shot-id> [--mute <a-b,...>] [--format wav]` | Cut a lead-only vocal segment for a lip-sync shot: backing words (parenthesized lyrics) and `--mute` spans are silenced; cuts from `audio/stems/lead.wav` when it exists. |
 | `npm run cli -- stage-start/-done/-fail/-skip/-reset` | Update `state.json` from the orchestrator. |
 | `npm run cli -- estimate --role <role> --units <n>` | Check a generation cost against the budget. |
+| `npm run cli -- models <project> [--shot <id>]` | Show the provider and model every operation runs on, and why. |
 | `npm run cli -- validate-file <file>` | Validate one changed artifact (used by the hook). |
 | `npm run cli -- bench list\|import\|run\|report` | Model bench: compare models and servers on fixed scenes from past projects (`bench/README.md`). |
 | `npm run cli -- doctor` | Check workspace, tools, fonts, Remotion, and keys. |
@@ -244,7 +245,7 @@ Use `grilling` before briefs, treatments, and storyboards.
 - `docs/glossary.md` — ubiquitous language.
 - `docs/architecture.md` — data flow, state, cache, providers, rendering.
 - `docs/pipeline.md` — stage-by-stage runbook.
-- `docs/providers.md` — provider selection, credentials, batches, budget, and model roles.
+- `docs/providers.md` — provider selection, credentials, the model catalog, batches, and budget.
 - `docs/adr/` — architecture decision records.
 - `docs/THIRD_PARTY.md` — vendored skills, licenses, fonts, providers.
 - `docs/mcp.md` — optional exploration MCP servers; provider adapters.

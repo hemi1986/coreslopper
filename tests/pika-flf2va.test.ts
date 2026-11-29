@@ -23,7 +23,7 @@ import {
 import { parse as parseYaml } from 'yaml';
 import { BatchSchema, runBatch, type BatchTarget } from '../packages/cli/src/generate.js';
 
-/** A copy of comfyui/workflows/pika-h3-flf2va.json; the repository ships no workflows. */
+/** A copy of comfyui/workflows/pika-h3-flf2va.json, the test's own (ADR 0062 ships the workflow too). */
 const WORKFLOW_FILE = join(__dirname, 'fixtures', 'pika-h3-flf2va.json');
 const original = (): ComfyWorkflow => parseWorkflow(readFileSync(WORKFLOW_FILE, 'utf8'), 'pika-h3-flf2va.json');
 
@@ -337,7 +337,7 @@ describe('FL2VA batch items', () => {
     role: 'video.first_last_frame',
     references: ['start.png', 'end.png'],
     durationSeconds: 5,
-    params: { workflow: 'pika-h3-flf2va' },
+    params: {},
     fl2va,
   };
 
@@ -371,8 +371,10 @@ describe('FL2VA batch items', () => {
   });
 
   it('rejects "fl2va" off the FL2VA workflow, without a duration, or next to another prompt', async () => {
-    const ltx = BatchSchema.parse([{ ...item, params: {} }]);
-    await expect(runBatch(target(), ltx, { dryRun: true, log: false })).rejects.toThrow(/need the Pika H3 FL2VA workflow/);
+    // On LTX, the project's video model, an fl2va prompt has no graph to go to.
+    const ltx = target();
+    ltx.config = { ...ltx.config, model_choice: { video: { provider: 'comfyui', model: 'ltx-2.5' } } };
+    await expect(runBatch(ltx, BatchSchema.parse([item]), { dryRun: true, log: false })).rejects.toThrow(/need the MiniMax H3 \+ Pika Flex workflow/);
     expect(() => BatchSchema.parse([{ ...item, durationSeconds: undefined }])).toThrow(/needs durationSeconds/);
     expect(() => BatchSchema.parse([{ ...item, prompt: 'x' }])).toThrow(/exactly one of/);
     expect(() => BatchSchema.parse([{ ...item, operation: 'referenceToVideo' }])).toThrow(/only for imageToVideo and firstLastFrameToVideo/);

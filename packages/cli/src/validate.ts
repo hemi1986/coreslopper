@@ -3,8 +3,7 @@ import {
   assertTimingMatchesScript,
   loadModelsConfig,
   modelCatalog,
-  providerForRole,
-  resolveModelRole,
+  resolveModel,
   loadProject,
   resolveStoryboard,
   validateScript,
@@ -57,17 +56,9 @@ export interface ValidatedProject {
   resolved: ResolvedStoryboard;
 }
 
-/** `maxDuration` of `video.lipsync` for the project's lip-sync provider, from config/models.yaml. */
+/** `maxDuration` of the project's lip-sync model (ADR 0062), from config/models.yaml. */
 async function lipsyncMaxDuration(config: ProjectConfig): Promise<number | undefined> {
-  const role = (await loadModelsConfig()).roles['video.lipsync'];
-  if (!role) return undefined;
-  const override = config.models['video.lipsync'];
-  return resolveModelRole(
-    role,
-    providerForRole(config, 'video.lipsync'),
-    override && typeof override === 'object' && !Array.isArray(override) ? (override as Record<string, unknown>) : {},
-    'video.lipsync',
-  ).maxDuration;
+  return resolveModel(modelCatalog(await loadModelsConfig()), { operation: 'lipsync', config }).maxDuration;
 }
 
 export async function validateProject(

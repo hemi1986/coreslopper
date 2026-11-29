@@ -164,10 +164,6 @@ _Avoid_: still, frame
 A SeedVR2 run on a finished local clip at `quality: final`: `restore` sharpens at the same size, `upscale` scales a half-size render up to the master. The result sits next to the clip as `<clip>_upscaled.mp4` with the clip's audio; the clip itself stays unchanged.
 _Avoid_: upscale step, enhancer
 
-**Video Model**:
-The ComfyUI workflow family of a local image-to-video or first-last-frame clip, set per item: `ltx` (default) or `wan` (Wan 2.2, image-to-video only, silent, no lip-sync). Pika clips and local lip-sync take their workflow from the model role instead.
-_Avoid_: engine, backend
-
 **AI Clip**:
 A generated video segment made from a keyframe and prompt, silent by default.
 _Avoid_: generation, render
@@ -485,16 +481,25 @@ The kind of a generation: `generateImage`, `editImage`, `textToVideo`, `imageToV
 _Avoid_: endpoint, task, mode
 
 **Model Choice**:
-The provider and model a production uses for one of three purposes: keyframes, clips, or lip-sync. The user picks it in the board wizard from the models `config/models.yaml` lists for that purpose, with their price; it is stored in `project.yaml` (an episode copies its series' `series.yaml`). Every model role of the purpose runs on that choice. A shot may override it in the storyboard; the contact sheet shows every override. Edits, character sheets, and the other roles follow the purpose's provider as before.
-_Avoid_: model preset, default model
+The models a production runs on: per **Model Group** a provider and a catalog model, and optionally another model for a single **Catalog Operation**, in `model_choice` of `project.yaml` (an episode copies its series' `series.yaml`). The user picks it in the board wizard; a shot may override a group or an operation in the storyboard when the user asks for it in a shot round, and the contact sheet shows every override. Each operation runs on the model the choice resolves to (ADR 0062); an agent never picks a model.
+_Avoid_: model preset, model role
 
 **Model Catalog**:
-The flat list per purpose (keyframe, clip, lip-sync) in `config/models.yaml` of every model the board offers, each with its provider, label, slug, and price, and one default per purpose and provider. A **Model Choice** picks from it; without one, a production runs on the purpose's default at the project's provider.
+The list in `config/models.yaml` of every model coreslopper runs: per model a provider, an id, a label, and per **Catalog Operation** the slug or **ComfyUI Workflow** it sends with its params, price, and length limit, one of them `default: true` per provider and operation. A **Model Choice** picks from it; what the chosen provider cannot do runs on the local default.
 _Avoid_: model list, tier
 
+**Model Group**:
+One of the four groups a **Model Choice** picks a model for: `image`, `video`, `lipsync`, `audio`. Each has its provider in `providers.<group>`.
+_UI (en)_: Images, Video, Lip-sync, Audio
+_Avoid_: purpose, kind
+
+**Catalog Operation**:
+What a model does, the unit a **Model Choice** resolves: `text_to_image`, `image_edit`, `character_sheet`, `background_removal` (image); `text_to_video`, `image_to_video`, `first_last_frame`, `reference_to_video`, `video_upscale` (video); `lipsync`; `voice`, `voice_design`, `sfx`, `music` (audio). A batch item's **Generation Operation** and role decide its catalog operation; `npm run cli -- models <project>` shows what each one runs on.
+_Avoid_: purpose, tier
+
 **Model Role**:
-A named creative job in `config/models.yaml`, such as `image.keyframe` or `video.lipsync`: its base provider, model, params, price, and limits, with a **Provider Alternative** per other provider. The project's provider for the role's kind decides which entry runs; a project may override a role's model in `project.yaml`. Only the agent changes roles, at the user's request; a model switch is a configuration change.
-_Avoid_: model (the slug or workflow a role names), preset
+The name in a batch item of what it is for, such as `image.keyframe`, `image.character_sheet`, or `video.lipsync`. With the **Generation Operation** it decides the item's **Catalog Operation**; it never picks a model (ADR 0062). The tiers `video.image_to_video.*` are all image to video.
+_Avoid_: model, preset, tier
 
 **Provider**:
 What runs the generations of one kind for a project, set in `project.yaml` `providers` (`image`, `video`, `lipsync`, `audio`): a cloud provider (`fal`, `higgsfield`, `topview`), the local provider `comfyui`, the rented provider `vast` (MiniMax H3 on a **GPU Rental**), or `mock`. Lip-sync runs on the video provider, except that a Topview project lip-syncs on fal.ai; reference-to-video always runs on ComfyUI.
@@ -533,12 +538,8 @@ _Avoid_: inpaint, crop fix
 The small implementation of a **Provider** behind the generation operations. The cloud adapters for fal.ai, Higgsfield, and Topview make stills, edits, text-, image-, and first-last-frame-to-video clips, and lip-sync. The ComfyUI adapter runs tagged workflows on the user's GPU for stills, edits, every clip operation including reference-to-video, lip-sync, audio, and the restore pass. Mock is the deterministic test adapter.
 _Avoid_: client, SDK, backend
 
-**Provider Alternative**:
-The `alternatives.<provider>` entry on a model role in `config/models.yaml`. It supplies the provider-specific model slug, params, and price so the same creative role can run on fal.ai, Higgsfield, or Topview.
-_Avoid_: fallback, alias
-
 **ComfyUI Workflow**:
-A ComfyUI graph saved with Export (API) in `comfyui/workflows/<name>.json`. Its name is the `model` of a role's `alternatives.comfyui` entry. The adapter finds the nodes it fills by **title tags** such as `cs_prompt` and `cs_start_image`; the image tags decide which clip operation the workflow fits.
+A ComfyUI graph saved with Export (API) in `comfyui/workflows/<name>.json`, shipped with the workspace. A catalog model's operation names it as its `model`. The adapter finds the nodes it fills by **title tags** such as `cs_prompt` and `cs_start_image`; the image tags decide which clip operation the workflow fits.
 _Avoid_: UI workflow (the non-API save format, which the adapter rejects)
 
 **Mock Provider**:

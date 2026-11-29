@@ -142,31 +142,31 @@ describe('the contact sheet read model', () => {
     expect(JSON.stringify(sheet)).toContain('budget');
   });
 
-  it('an ai-clip card of a project with a clip choice shows that model and provider', async () => {
+  it('an ai-clip card of a project with a video choice shows that model and provider', async () => {
     const { dir } = await workspace();
     await editShots(dir, (shots) => { Object.assign(shots[1]!, aiClip); });
-    await chooseModels(dir, { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } });
+    await chooseModels(dir, { video: { provider: 'fal', model: 'seedance-2.5' } });
     const card = ok(await contactSheet(dir)).cards[1]!;
     expect(card.models).toEqual({
-      // No keyframe choice: the role's model at the project's provider (mock runs the base model).
-      keyframe: { provider: 'mock', model: 'fal-ai/flux-2-pro', override: false },
-      clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video', override: false },
+      // No image choice: the mock's text-to-image default, which stands in for fal's.
+      image: { provider: 'mock', model: 'flux-2-pro', label: 'FLUX.2 [pro]', operation: 'text_to_image', override: false },
+      video: { provider: 'fal', model: 'seedance-2.5', label: 'Seedance 2.5 (1080p)', operation: 'image_to_video', override: false },
     });
   });
 
-  it('a shot with model_choice.clip shows its own model as an override', async () => {
+  it('a shot with model_choice.video shows its own model as an override', async () => {
     const { dir } = await workspace();
     await editShots(dir, (shots) => {
       Object.assign(shots[1]!, mixed);
-      shots[1]!.model_choice = { clip: { provider: 'mock', model: 'kling/v4/flash/image-to-video' } };
+      shots[1]!.model_choice = { video: { provider: 'mock', model: 'kling-4-flash' } };
     });
-    await chooseModels(dir, { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } });
+    await chooseModels(dir, { video: { provider: 'fal', model: 'seedance-2.5' } });
     const card = ok(await contactSheet(dir)).cards[1]!;
-    expect(card.models?.clip).toEqual({ provider: 'mock', model: 'kling/v4/flash/image-to-video', override: true });
-    expect(card.models?.keyframe?.override).toBe(false);
+    expect(card.models?.video).toEqual({ provider: 'mock', model: 'kling-4-flash', label: 'Kling 4 Flash (720p)', operation: 'image_to_video', override: true });
+    expect(card.models?.image?.override).toBe(false);
   });
 
-  it('a lip-sync shot names its keyframe and lip-sync model, without a project choice; a project without one resolves its tier quality clip', async () => {
+  it('a lip-sync shot names its image and lip-sync model; a project without a choice resolves the defaults', async () => {
     const { dir } = await workspace();
     await editShots(dir, (shots) => {
       Object.assign(shots[1]!, aiClip);
@@ -175,23 +175,23 @@ describe('the contact sheet read model', () => {
     });
     const cards = ok(await contactSheet(dir)).cards;
     expect(cards[1]!.models).toEqual({
-      keyframe: { provider: 'mock', model: 'fal-ai/flux-2-pro', override: false },
-      clip: { provider: 'mock', model: 'kling/v4/image-to-video', override: false },
+      image: { provider: 'mock', model: 'flux-2-pro', label: 'FLUX.2 [pro]', operation: 'text_to_image', override: false },
+      video: { provider: 'mock', model: 'kling-4', label: 'Kling 4 (1080p)', operation: 'image_to_video', override: false },
     });
-    expect(Object.keys(cards[2]!.models ?? {})).toEqual(['keyframe', 'lipsync']);
-    expect(cards[2]!.models?.lipsync).toEqual({ provider: 'mock', model: 'fal-ai/bytedance/omnihuman/v1.5', override: false });
+    expect(Object.keys(cards[2]!.models ?? {})).toEqual(['image', 'lipsync']);
+    expect(cards[2]!.models?.lipsync).toEqual({ provider: 'mock', model: 'omnihuman-1.5', label: 'OmniHuman 1.5', operation: 'lipsync', override: false });
   });
 
   it('a clip with a manifest line shows the model that made it, whatever the project chose', async () => {
     const { dir } = await workspace();
     await editShots(dir, (shots) => { Object.assign(shots[1]!, aiClip); });
-    await chooseModels(dir, { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } });
+    await chooseModels(dir, { video: { provider: 'fal', model: 'seedance-2.5' } });
     await fileAsset(dir, 'assets/clips/shot-002.mp4', 'clip bytes');
     await generated(dir, { provider: 'comfyui', model: 'pika-h3-flf2va', file: 'assets/video/image_to_video/quality/aaaa-0.mp4', bytes: 'clip bytes' });
     const card = ok(await contactSheet(dir)).cards[1]!;
-    expect(card.used).toEqual({ clip: { provider: 'comfyui', model: 'pika-h3-flf2va' } });
+    expect(card.used).toEqual({ video: { provider: 'comfyui', model: 'pika-h3-flf2va', label: 'MiniMax H3 + Pika Flex' } });
     // The plan stays what the project chose: the modal's model rows start from it.
-    expect(card.models?.clip).toEqual({ provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video', override: false });
+    expect(card.models?.video).toMatchObject({ provider: 'fal', model: 'seedance-2.5', override: false });
   });
 
   it('without a manifest line for the asset the card shows only the planned model', async () => {
@@ -204,7 +204,7 @@ describe('the contact sheet read model', () => {
     await generated(dir, { provider: 'comfyui', model: 'ltx-i2v', file: 'assets/video/same-0.mp4', bytes: 'clip bytes', status: 'failed' });
     const card = ok(await contactSheet(dir)).cards[1]!;
     expect(card).not.toHaveProperty('used');
-    expect(card.models?.clip?.model).toBe('kling/v4/image-to-video');
+    expect(card.models?.video?.model).toBe('kling-4');
   });
 
   it('with two lines for the same asset the latest wins, and a restore pass names the clip\'s model', async () => {
@@ -221,14 +221,14 @@ describe('the contact sheet read model', () => {
     await generated(dir, { provider: 'comfyui', model: 'pika-h3-flf2va', file: 'assets/video/c-0.mp4', bytes: 'raw clip' });
     await generated(dir, { provider: 'comfyui', model: 'seedvr2', file: 'assets/video/c-up.mp4', bytes: 'restored bytes', operation: 'upscaleVideo', references: ['assets/video/c-0.mp4'] });
     const cards = ok(await contactSheet(dir)).cards;
-    expect(cards[1]!.used).toEqual({ keyframe: { provider: 'fal', model: 'fal-ai/flux-2-pro' } });
-    expect(cards[2]!.used).toEqual({ clip: { provider: 'comfyui', model: 'pika-h3-flf2va' } });
+    expect(cards[1]!.used).toEqual({ image: { provider: 'fal', model: 'fal-ai/flux-2-pro', label: 'FLUX.2 [pro]' } });
+    expect(cards[2]!.used).toEqual({ video: { provider: 'comfyui', model: 'pika-h3-flf2va', label: 'MiniMax H3 + Pika Flex' } });
   });
 
   it('a motion card and a footage card show no model', async () => {
     const { dir } = await workspace();
     await editShots(dir, (shots) => { shots[1]!.source = 'footage'; shots[1]!.asset = 'assets/footage/street.mp4'; });
-    await chooseModels(dir, { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } });
+    await chooseModels(dir, { video: { provider: 'fal', model: 'seedance-2.5' } });
     const cards = ok(await contactSheet(dir)).cards;
     expect(cards[0]!.source).toBe('motion');
     expect(cards[0]).not.toHaveProperty('models');
@@ -334,19 +334,19 @@ describe('the contact sheet tab', () => {
     expect(cards[0]!.text()).toContain('0:04.0–0:08.5');
   });
 
-  it('names each purpose\'s model and provider, marks a shot override, and names none on a motion card', () => {
+  it('names each group\'s model and provider, marks a shot override, and names none on a motion card', () => {
     const clipCard = { ...card('shot-001'), models: {
-      keyframe: { provider: 'fal', model: 'fal-ai/flux-2-pro', override: false },
-      clip: { provider: 'higgsfield', model: 'bytedance/seedance-2.5/image-to-video', override: true },
+      image: { provider: 'fal', model: 'flux-2-pro', label: 'FLUX.2 [pro]', operation: 'text_to_image', override: false },
+      video: { provider: 'higgsfield', model: 'seedance-2.5', label: 'Seedance 2.5 (1080p)', operation: 'image_to_video', override: true },
     } };
     const motion = { ...card('shot-002'), source: 'motion' };
     const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [clipCard, motion] });
     const cards = nodes(body).filter((node) => node.className === 'sheet-card');
     const lines = cards[0]!.all().filter((node) => node.className === 'sheet-model');
-    expect(lines.map((node) => node.getAttribute('data-purpose'))).toEqual(['keyframe', 'clip']);
+    expect(lines.map((node) => node.getAttribute('data-purpose'))).toEqual(['image', 'video']);
     // Without a manifest line (ST-093) both are planned, and say so.
-    expect(lines[0]!.text()).toBe('Keyframe: fal-ai/flux-2-pro · falplanned');
-    expect(lines[1]!.text()).toBe('Clip: bytedance/seedance-2.5/image-to-video · higgsfieldplannedShot override');
+    expect(lines[0]!.text()).toBe('Keyframe: FLUX.2 [pro] · falplanned');
+    expect(lines[1]!.text()).toBe('Clip: Seedance 2.5 (1080p) · higgsfieldplannedShot override');
     expect(lines[0]!.all().some((node) => node.className === 'chip override')).toBe(false);
     expect(lines[1]!.all().filter((node) => node.className === 'chip override')).toHaveLength(1);
     expect(cards[1]!.all().some((node) => node.className === 'sheet-models')).toBe(false);
@@ -355,15 +355,15 @@ describe('the contact sheet tab', () => {
   it('shows the model that made an asset without the planned chip, the planned one with it', () => {
     const shot = { ...card('shot-001'),
       models: {
-        keyframe: { provider: 'comfyui', model: 'qwen-t2i', override: false },
-        clip: { provider: 'comfyui', model: 'ltx-i2v', override: true },
+        image: { provider: 'comfyui', model: 'qwen-image', label: 'Qwen Image 2.1 Turbo', operation: 'text_to_image', override: false },
+        video: { provider: 'comfyui', model: 'ltx-2.5', label: 'LTX 2.5 (draft)', operation: 'image_to_video', override: true },
       },
-      used: { clip: { provider: 'comfyui', model: 'pika-h3-flf2va' } },
+      used: { video: { provider: 'comfyui', model: 'pika-h3-flf2va', label: 'MiniMax H3 + Pika Flex' } },
     };
     const lines = nodes(view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [shot] })).filter((node) => node.className === 'sheet-model');
     expect(lines.map((node) => [node.getAttribute('data-purpose'), node.getAttribute('data-state'), node.text()])).toEqual([
-      ['keyframe', 'planned', 'Keyframe: qwen-t2i · comfyuiplanned'],
-      ['clip', 'used', 'Clip: pika-h3-flf2va · comfyui'],
+      ['image', 'planned', 'Keyframe: Qwen Image 2.1 Turbo · comfyuiplanned'],
+      ['video', 'used', 'Clip: MiniMax H3 + Pika Flex · comfyui'],
     ]);
     expect(lines[1]!.all().some((node) => node.className.startsWith('chip'))).toBe(false);
   });
@@ -373,10 +373,10 @@ describe('the contact sheet tab', () => {
     const lib = (await import('../packages/cli/src/board/lib.js')) as { setLang(lang: string | null): void };
     lib.setLang('de');
     try {
-      const lipsync = { ...card('shot-001'), models: { lipsync: { provider: 'comfyui', override: true } } };
+      const lipsync = { ...card('shot-001'), models: { lipsync: { provider: 'comfyui', operation: 'lipsync', override: true } } };
       const line = nodes(view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [lipsync] })).find((node) => node.className === 'sheet-model')!;
       expect(line.text()).toBe('Lip-Sync: kein Modell konfiguriert · comfyuigeplantShot-Override');
-      const used = { ...card('shot-001'), models: { clip: { provider: 'comfyui', model: 'ltx-i2v', override: false } }, used: { clip: { provider: 'comfyui', model: 'pika-h3-flf2va' } } };
+      const used = { ...card('shot-001'), models: { video: { provider: 'comfyui', model: 'ltx-2.5', operation: 'image_to_video', override: false } }, used: { video: { provider: 'comfyui', model: 'pika-h3-flf2va' } } };
       const usedLine = nodes(view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [used] })).find((node) => node.className === 'sheet-model')!;
       expect(usedLine.text()).toBe('Clip: pika-h3-flf2va · comfyui');
     } finally {

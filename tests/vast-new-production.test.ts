@@ -6,7 +6,7 @@ import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { SeriesSchema, loadModelsConfig, loadProject, modelCatalog, readYamlFile } from '@coreslopper/core';
+import { SeriesSchema, boardCatalog, loadModelsConfig, loadProject, modelCatalog, readYamlFile } from '@coreslopper/core';
 import { createEpisode, createSeriesCanon, createVideoProject, wizardOptions } from '../packages/cli/src/board-wizard.ts';
 
 const repo = process.cwd();
@@ -91,7 +91,7 @@ describe('the wizard page', () => {
   let wizard: { showWizard(kind?: string, slug?: string): Promise<void> };
   beforeAll(async () => {
     // The rows offer only providers with a catalog model of their purpose.
-    const models = modelCatalog(await loadModelsConfig(process.cwd()));
+    const models = boardCatalog(modelCatalog(await loadModelsConfig(process.cwd())));
     vi.stubGlobal('navigator', { language: 'en-US' });
     vi.stubGlobal('document', {
       createElement: (tag: string) => new FakeElement(tag),
@@ -111,11 +111,13 @@ describe('the wizard page', () => {
     wizard = await import('../packages/cli/src/board/wizard.js');
   });
 
-  it('offers MiniMax H3 on vast.ai for clips only, never preselected', async () => {
+  it('offers MiniMax H3 on vast.ai for video only, never preselected', async () => {
     main = new FakeElement('main');
     await wizard.showWizard('video');
-    // The "Models" rows: keyframe provider and model, clip provider and model, lip-sync provider and model (ST-079).
-    const [image, , video] = main.all().filter((e) => e.tagName === 'SELECT') as [FakeElement, FakeElement, FakeElement];
+    // The "Models" rows (ADR 0062): a provider and a model per group, each model select marked with its group.
+    const selects = main.all().filter((e) => e.tagName === 'SELECT');
+    const providerOf = (group: string) => selects[selects.findIndex((select) => select.attributes.get('data-group') === group) - 1]!;
+    const [image, video] = [providerOf('image'), providerOf('video')];
     const options = (select: FakeElement) => select.children.map((o) => [o.attributes.get('value'), o.textContent]);
     expect(options(video)).toContainEqual(['vast', 'vast – MiniMax H3 on vast.ai (no access in .env)']);
     expect(options(image).map(([value]) => value)).not.toContain('vast');

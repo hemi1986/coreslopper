@@ -1,13 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import {
   MAX_SHOT_MARKS,
-  MODEL_PURPOSES,
+  MODEL_GROUPS,
+  MODEL_OPERATIONS,
   ShotNotesSchema,
   ValidationError,
   modelCatalog,
   modelPickProblem,
   writeTextAtomic,
-  type ModelPurpose,
+  type ModelGroup,
+  type ModelOperation,
   type ShotMark,
   type ShotNote,
   type ShotNoteChange,
@@ -88,14 +90,17 @@ function checkChange(value: unknown, { catalog, prompts: current }: NoteShot): S
   if (value.model_choice !== undefined && value.model_choice !== null) {
     if (!isObject(value.model_choice)) throw new ValidationError('change.model_choice must be an object');
     const choice: Record<string, { provider: string; model: string }> = {};
-    for (const [purpose, pick] of Object.entries(value.model_choice)) {
-      if (!(MODEL_PURPOSES as readonly string[]).includes(purpose)) throw new ValidationError(`model_choice.${purpose}: no such purpose; one of ${MODEL_PURPOSES.join(', ')}`);
+    const keys = [...MODEL_GROUPS, ...MODEL_OPERATIONS] as string[];
+    for (const [given, pick] of Object.entries(value.model_choice)) {
+      // The card's names before ADR 0062.
+      const key = given === 'keyframe' ? 'image' : given === 'clip' ? 'video' : given;
+      if (!keys.includes(key)) throw new ValidationError(`model_choice.${given}: no such group or operation; one of ${keys.join(', ')}`);
       if (!isObject(pick) || typeof pick.provider !== 'string' || typeof pick.model !== 'string') {
-        throw new ValidationError(`model_choice.${purpose} needs a provider and a model`);
+        throw new ValidationError(`model_choice.${key} needs a provider and a model`);
       }
-      const problem = modelPickProblem(purpose as ModelPurpose, { provider: pick.provider, model: pick.model }, catalog);
+      const problem = modelPickProblem(key as ModelGroup | ModelOperation, { provider: pick.provider, model: pick.model }, catalog);
       if (problem) throw new ValidationError(problem);
-      choice[purpose] = { provider: pick.provider, model: pick.model };
+      choice[key] = { provider: pick.provider, model: pick.model };
     }
     if (Object.keys(choice).length) change.model_choice = choice as ShotNoteChange['model_choice'];
   }
