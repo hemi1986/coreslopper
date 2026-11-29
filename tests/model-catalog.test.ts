@@ -96,10 +96,10 @@ describe('the catalog offers several models per provider', () => {
 });
 
 describe('the Pika FL2VA job hangs on the catalog model', () => {
-  it('a comfyui clip item without --workflow is the same job as with --workflow pika-h3-flf2va', async () => {
+  it('a comfyui clip item without a workflow is the same job as a hand-written item on pika-h3-flf2va', async () => {
     const { project } = await demo(comfyui);
     const [plain] = (await buildShotItems(project, { kind: 'clip', shots: ['004'] })).items;
-    const [flagged] = (await buildShotItems(project, { kind: 'clip', shots: ['004'], workflow: 'pika-h3-flf2va' })).items;
+    const flagged = { ...plain!, params: { workflow: 'pika-h3-flf2va' } };
     expect(plain).toMatchObject({
       fl2va: { shots: ['The shot begins exactly on Picture 1. Slow push in on the rain.'], soundscape: 'rain on glass, no music.' },
     });

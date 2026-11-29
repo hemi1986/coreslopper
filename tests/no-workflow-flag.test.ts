@@ -1,0 +1,56 @@
+import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { rejectWorkflowFlag } from '../packages/cli/src/queue.ts';
+
+const root = process.cwd();
+
+function cli(args: string[]) {
+  return spawnSync(join(root, 'node_modules', '.bin', 'tsx'), [join(root, 'packages', 'cli', 'src', 'index.ts'), ...args], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+}
+
+describe('queue add and patch take no --workflow (ADR 0061)', () => {
+  it('queue add --workflow fails with the hint to the shot model_choice', () => {
+    const result = cli(['queue', 'add', 'projects/demo', '--kind', 'clip', '--workflow', 'pika-h3-flf2va', '--dry-run']);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr + result.stdout).toMatch(/queue add no longer takes --workflow/);
+    expect(result.stderr + result.stdout).toMatch(/model_choice: \{ clip: \{ provider: comfyui, model: pika-h3-flf2va \} \}/);
+  });
+
+  it('patch --workflow fails with the hint, and the help names no --workflow', () => {
+    expect(() => rejectWorkflowFlag('patch', 'qwen-edit-quality', 'keyframe')).toThrow(
+      /patch no longer takes --workflow.*model_choice: \{ keyframe: \{ provider: comfyui, model: qwen-edit-quality \} \}/s,
+    );
+    expect(() => rejectWorkflowFlag('patch', undefined)).not.toThrow();
+    expect(cli(['queue', 'add', '--help']).stdout).not.toContain('--workflow');
+  });
+});
+
+/** Every Markdown file of the workspace's agents, commands, and own skills; vendored craft references are not ours. */
+function agentDocs(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return name === 'craft' ? [] : agentDocs(path);
+    return name.endsWith('.md') ? [path] : [];
+  });
+}
+
+describe('the workspace agents pick no model', () => {
+  it('no skill, agent, or command names --workflow, a clip tier role, or --provider', () => {
+    const hits: string[] = [];
+    for (const file of agentDocs(join(root, 'workspace', '.claude'))) {
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .forEach((line, index) => {
+          if (/--workflow\b|--provider\b|video\.image_to_video\.(fast|quality|premium|budget)|video\.image_to_video\.\*/.test(line)) {
+            hits.push(`${relative(root, file)}:${index + 1}`);
+          }
+        });
+    }
+    expect(hits).toEqual([]);
+  });
+});

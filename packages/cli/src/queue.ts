@@ -22,7 +22,6 @@ import {
   type Shot,
   type SoundCues,
 } from '@coreslopper/core';
-import { pikaVariantOf } from '@coreslopper/providers';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
 import { clipFrame } from './image-ops.js';
@@ -218,8 +217,6 @@ export interface ShotItemOptions {
   /** Shot ids; default every shot that has the prompt. `001`, `shot-001`, and ranges `003-007` work. */
   shots?: string[];
   role?: string;
-  /** Local workflow for every item (`params.workflow`), e.g. `qwen-edit-quality`, `pika-h3-flf2va`. */
-  workflow?: string;
   /** Per-item changes, keyed by item id or shot id; merged over the built item. */
   overrides?: Record<string, Record<string, unknown>>;
 }
@@ -303,17 +300,25 @@ function clipSeconds(project: LoadedProject, shot: Shot, cues?: SoundCues): numb
   return Math.min(10, Math.max(2, Math.ceil(seconds)));
 }
 
-function isFl2va(workflow: string): boolean {
-  return pikaVariantOf(workflow) === 'fl2va' || /pika-h3-fl[f]?2va/.test(workflow);
+/**
+ * `queue add --workflow` and `patch --workflow` are gone (ADR 0061): the model of a keyframe, a clip, or a lip-sync is
+ * the shot's `model_choice`, else the project's, else the catalog default. A passed flag fails with that hint.
+ */
+export function rejectWorkflowFlag(command: 'queue add' | 'patch', workflow: string | undefined, purpose: 'keyframe' | 'clip' = 'clip'): void {
+  if (workflow === undefined) return;
+  throw new ValidationError(
+    `${command} no longer takes --workflow (ADR 0061). The model comes from the shot's model_choice in storyboard.yaml, ` +
+      `else from model_choice in project.yaml, else from the catalog default of the provider (config/models.yaml): ` +
+      `set model_choice on the shot, e.g. model_choice: { ${purpose}: { provider: comfyui, model: ${workflow} } }.`,
+  );
 }
 
 /**
- * Whether a shot's clip runs on the Pika FL2VA graph: by `--workflow`, else by the catalog model it resolves to – the
- * shot's `model_choice.clip`, the project's, or the clip default at the project's provider (ADR 0061). A project
- * override of the role (`models.<role>`) keeps the role's own resolution.
+ * Whether a shot's clip runs on the Pika FL2VA graph: by the catalog model it resolves to – the shot's
+ * `model_choice.clip`, the project's, or the clip default at the project's provider (ADR 0061). A project override of
+ * the role (`models.<role>`) keeps the role's own resolution.
  */
-function clipIsFl2va(project: LoadedProject, shot: Shot, role: string, models: ModelsConfig | undefined, workflow?: string): boolean {
-  if (workflow) return isFl2va(workflow);
+function clipIsFl2va(project: LoadedProject, shot: Shot, role: string, models: ModelsConfig | undefined): boolean {
   if (!models) return false;
   const override = project.config.models[role];
   const hand = override && typeof override === 'object' && Object.keys(override).length > 0;
@@ -353,7 +358,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
   const storyboard = project.storyboard;
   if (!storyboard) throw new ValidationError(`storyboard.yaml is missing in ${project.paths.root}.`);
   const cues = await projectSoundCues(project);
-  const models = options.kind === 'clip' && !options.workflow ? await loadModelsConfig() : undefined;
+  const models = options.kind === 'clip' ? await loadModelsConfig() : undefined;
   const wanted = options.shots?.length ? expandShotIds(options.shots) : undefined;
   for (const id of wanted ?? []) {
     if (!storyboard.shots.some((shot) => shot.id === id)) throw new ValidationError(`Shot ${id} is not in storyboard.yaml.`);
@@ -378,7 +383,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         continue;
       }
       const references = shotReferences(project, shot);
-      const workflow = options.workflow ?? (typeof shot.motion?.props.keyframeWorkflow === 'string' ? shot.motion.props.keyframeWorkflow : undefined);
+      const workflow = (typeof shot.motion?.props.keyframeWorkflow === 'string' ? shot.motion.props.keyframeWorkflow : undefined);
       item = {
         id: `keyframe:${shot.id}`,
         out: `assets/keyframes/${shot.id}.png`,
@@ -405,7 +410,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
       }
       const start = chained ? `assets/keyframes/chain/${shot.id}-start.png` : `assets/keyframes/${shot.id}.png`;
       const role = options.role ?? 'video.image_to_video.quality';
-      const fl2va = clipIsFl2va(project, shot, role, models, options.workflow);
+      const fl2va = clipIsFl2va(project, shot, role, models);
       item = {
         id: `clip:${shot.id}`,
         out: `assets/clips/${shot.id}.mp4`,
@@ -418,7 +423,6 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         references: [start],
         durationSeconds: clipSeconds(project, shot, cues),
         seed: 2000 + number,
-        ...(options.workflow ? { params: { workflow: options.workflow } } : {}),
       };
     }
     const override = options.overrides?.[item.id] ?? options.overrides?.[shot.id];
