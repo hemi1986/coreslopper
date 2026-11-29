@@ -31,6 +31,7 @@ license: MIT
    - `look`: keywords, negative prompts, licensed references.
    - `motion`: easing and grain, and `postfx` when the look calls for glow (`bloom`) or a VHS/HUD finish (`scanline`, `noise`, `chromatic-aberration`); it applies to the 3D layers only. The effects and their parameters are in the `remotion-motion` skill (3D effects).
 4. Use only fonts and references whose licenses allow the project. OFL fonts are safe; commercial fonts need a license.
+   When the user gave no look reference for a set or mood, find up to three on Openverse (see "Look references from Openverse" below).
 5. Check contrast and legibility at the target sizes. A color that looks good as a swatch may fail on a 9:16 screen.
 6. If AI shots return to the same place or show the same object more than once, write the project's `sets.yaml` (music videos; an episode uses the series canon) — see "Sets, plates, and props" below.
 7. Update the state with `npm run cli -- stage-done <project> style-character --outputs style.yaml` (plus `sets.yaml` when written) when the character bible is also ready.
@@ -44,6 +45,19 @@ A **plate** is an empty frame of a set from one fixed camera angle; a **prop ref
 3. List the recurring objects as `props`: `id`, `name`, a `description` concrete enough to draw it the same way twice (shape, colour, material, size, what is attached and where), and an optional `prompt`.
 4. Generate each plate empty, with no character, in the set's light and the style's look, at the master format's size; generate each prop alone on a neutral ground. File plates under `sets/<set>/plates/<id>.png` and props under `props/<id>/` through each item's `out` path (in an episode `../<series>/sets/…`), and record the paths in `ref` and `refs`.
 5. Every plate and prop is reviewed before any shot uses it: queue it as a hand-written item with `out` and `review` (`.claude/skills/ai-clips/SKILL.md`, steps 3–6), with `"review": {"ref": "plate:<set>/<plate>"}` (or `"prop:<id>"`). The queue regenerates what fails with its `fix_prompt` and files only approved images. Compare the plates of one set side by side with `npm run cli -- sheet <project> --images <a.png>,<b.png>`.
+## Look references from Openverse
+
+For a set or mood without a user reference of kind `look` or `location`:
+
+1. Search: `npm run cli -- openverse search "<set or mood in a few words>" --type image --limit 10`. Every result is under a licence that allows commercial use and changes.
+2. Pick up to three that show the light, colour, and texture the set needs, and fetch each: `npm run cli -- openverse fetch <project> <id> --type image --as <set>-look-<n>`. The file lands in `assets/openverse/` with its sidecar `<name>.source.yaml`, which records the licence and credit.
+3. Add each path (`assets/openverse/<name>.<ext>`) to `look.references`.
+
+- Never a person's face, and never a logo or brand.
+- Open the landing page (`landing_url`) and check that its title matches what you searched for; skip an obviously mislabelled file.
+
+A look reference is never credited in the release; its sidecar keeps the record.
+
 ## A meme
 
 A meme (`kind: meme`) has no brief, no treatment, and no canon: its `style-character` stage writes its own bibles after the script, autonomously. Decide every open choice from the files below and record it in the bibles; the stage never asks the user.

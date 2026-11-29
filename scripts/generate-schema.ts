@@ -34,6 +34,7 @@ import {
 } from '../packages/core/src/schema.js';
 import { BenchCaseSchema, BenchConfigSchema, BenchTargetsFileSchema } from '../packages/core/src/bench.js';
 import { PoseTrackSchema } from '../packages/core/src/pose.js';
+import { OpenverseSourceSchema } from '../packages/core/src/openverse.js';
 
 const schemas = {
   project: ProjectConfigSchema,
@@ -45,6 +46,7 @@ const schemas = {
   characters: CharacterBibleSchema,
   'library-character': LibraryCharacterSchema,
   'library-set': LibrarySetSchema,
+  'openverse-source': OpenverseSourceSchema,
   brand: BrandKitSchema,
   models: ModelsConfigSchema,
   series: SeriesSchema,

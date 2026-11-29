@@ -972,6 +972,44 @@ sound
     }),
   );
 
+const openverse = program
+  .command('openverse')
+  .description('Openly licensed images and sounds from Openverse (CC0, Public Domain Mark, CC BY, CC BY-SA only): search, fetch with credits.');
+
+openverse
+  .command('search <query>')
+  .description('Search Openverse under the fixed licence filter (cc0, pdm, by, by-sa); one JSON line per result: id, title, creator, licence, landing page, file URL, size or duration, attribution.')
+  .requiredOption('--type <type>', 'image or audio')
+  .option('--limit <n>', 'How many results (default: the API default, 20)')
+  .option('--aspect <aspect>', 'Images only: wide, tall, or square')
+  .action((query: string, options: { type: string; limit?: string; aspect?: string }) =>
+    run(async () => {
+      const { openverseSearch } = await import('./openverse.js');
+      for (const line of await openverseSearch(query, options)) console.log(JSON.stringify(line));
+    }),
+  );
+
+openverse
+  .command('fetch <project> <id>')
+  .description('Fetch one Openverse result: an image into assets/openverse/<name>.<ext> with <name>.source.yaml, a sound into the sound library with its licence, source, and credit. Refuses a licence outside the filter and a name that exists.')
+  .requiredOption('--type <type>', 'image or audio')
+  .requiredOption('--as <name>', 'The file name (image) or library id (audio)')
+  .option('--use-when <text>', 'Audio: what the sound is typically used for (required for audio)')
+  .option('--title <title>', 'Audio: the library title (default: the Openverse title)')
+  .action((projectArg: string, id: string, options: { type: string; as: string; useWhen?: string; title?: string }) =>
+    run(async () => {
+      const { openverseFetch } = await import('./openverse.js');
+      const projectDir = projectDirFromArg(projectArg);
+      const fetched = await openverseFetch(projectDir, id, options, { root: repoRoot() });
+      if (fetched.type === 'image') {
+        const size = fetched.source.width && fetched.source.height ? `, ${fetched.source.width}x${fetched.source.height}` : '';
+        console.log(`✔ ${relative(process.cwd(), fetched.file)}${size}, ${fetched.source.licence}; provenance in ${relative(process.cwd(), fetched.sidecar)}`);
+      } else {
+        console.log(`✔ library sound ${fetched.sound.id}: ${fetched.sound.length} s, ${fetched.sound.loudness} LUFS, licence ${fetched.sound.licence}`);
+      }
+    }),
+  );
+
 function printImport(result: { character: string; id: string; created: boolean; added: string[]; missing: string[] }): void {
   printLibraryImport(result.character, result);
 }

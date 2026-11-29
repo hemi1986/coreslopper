@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, link, mkdir, readFile, rm, stat, unlink } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
+  type UsedOpenverseImage,
   CANVAS_SPEC,
   ReleaseManifestSchema,
   ValidationError,
@@ -38,6 +39,8 @@ import {
   resolveAnchor,
   safeFileName,
   sha256,
+  openverseImageFailures,
+  openverseImageTodos,
   soundLicenceTodos,
   withReleaseDefaults,
   writeJsonAtomic,
@@ -79,7 +82,8 @@ import { shortFfmpegArgs } from './short.js';
 import type { ThumbnailOptions } from './thumbnail.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
 import { parseTimePoint } from './short.js';
-import { loadLibrarySound } from './sound-library.js';
+import { loadLibrarySound, soundLibraryRoot } from './sound-library.js';
+import { usedOpenverseImages } from './openverse.js';
 
 /** The release folder of a project; on CORESLOPPER_MEDIA_DIR when `renders/` is linked there. */
 export function releaseDir(projectDir: string): string {
@@ -297,13 +301,31 @@ export function seriesPlaylist(project: Pick<LoadedProject, 'series'>, shape: Re
   return url ? { playlist } : { playlist, todo: `YouTube playlist of the series: set youtube_playlist.url in projects/${series.slug}/series.yaml` };
 }
 
+/** The library sound ids a storyboard's sound cues play: a `motion.props.chimes[].src` inside `library/sounds/<id>/`. */
+function cueLibrarySoundIds(project: Pick<LoadedProject, 'storyboard' | 'paths'>, root: string): string[] {
+  const library = resolve(soundLibraryRoot(root));
+  const ids: string[] = [];
+  for (const shot of project.storyboard?.shots ?? []) {
+    const chimes = shot.motion?.props?.chimes;
+    if (!Array.isArray(chimes)) continue;
+    for (const cue of chimes) {
+      const src = cue && typeof cue === 'object' ? (cue as { src?: unknown }).src : undefined;
+      if (typeof src !== 'string' || !src) continue;
+      const inside = relative(library, resolve(project.paths.root, src)).split(sep);
+      if (inside.length >= 2 && inside[0] !== '..' && inside[0]) ids.push(inside[0]);
+    }
+  }
+  return ids;
+}
+
 /**
  * The library sounds the project's platform texts must credit: one per sound a
- * take was copied from (HS-261, HS-265). A sound whose entry is gone carries
- * only its id, so the release check can report its unknown licence.
+ * take was copied from (HS-261, HS-265), and one per sound a shot's sound cue
+ * plays from the library (ST-089). A sound whose entry is gone carries only its
+ * id, so the release check can report its unknown licence.
  */
-export async function usedLibrarySounds(project: Pick<LoadedProject, 'takes' | 'paths'>, root: string): Promise<UsedSound[]> {
-  const ids = new Set<string>();
+export async function usedLibrarySounds(project: Pick<LoadedProject, 'takes' | 'paths'> & Partial<Pick<LoadedProject, 'storyboard'>>, root: string): Promise<UsedSound[]> {
+  const ids = new Set<string>(cueLibrarySoundIds(project, root));
   for (const take of [...Object.values(project.takes?.takes ?? {}), ...Object.values(project.takes?.ambience ?? {})]) {
     const id = libraryTakeSoundId(take.source);
     if (id) ids.add(id);
@@ -321,9 +343,43 @@ export async function usedLibrarySounds(project: Pick<LoadedProject, 'takes' | '
  * sound a take was copied from (HS-261, HS-265). A sound without a credit adds
  * none; a missing entry or an unknown licence is the release check's business.
  */
-export async function usedSoundCredits(project: Pick<LoadedProject, 'takes' | 'paths'>, root: string): Promise<string[]> {
+export async function usedSoundCredits(project: Pick<LoadedProject, 'takes' | 'paths'> & Partial<Pick<LoadedProject, 'storyboard'>>, root: string): Promise<string[]> {
   const sounds = await usedLibrarySounds(project, root);
   return sounds.map((sound) => sound.credit).filter((credit): credit is string => Boolean(credit));
+}
+
+/** What a release must credit, and what blocks or waits on it: the one mapping `release`, `qa` and `publish` share. */
+export interface ReleaseMediaCredits {
+  sounds: UsedSound[];
+  images: UsedOpenverseImage[];
+  /** The credit texts the platform texts carry, each once. */
+  credits: string[];
+  /** Licence and credit gaps the user fills in; never a failure. */
+  todos: string[];
+  /** Media under a licence the Openverse filter refuses: the release fails. */
+  failures: string[];
+}
+
+/**
+ * The credits the project's platform texts carry: the library sounds' credits
+ * (a meme's takes, every project's sound cues), then the credit of every
+ * Openverse image the storyboard uses (ST-089), each text once. A look
+ * reference adds none. With them, the licence TODOs and failures of that media.
+ */
+export async function releaseMediaCredits(project: Pick<LoadedProject, 'takes' | 'paths'> & Partial<Pick<LoadedProject, 'storyboard'>>, root: string): Promise<ReleaseMediaCredits> {
+  const sounds = await usedLibrarySounds(project, root);
+  const images = await usedOpenverseImages(project);
+  const credits: string[] = [];
+  for (const credit of [...sounds.map((sound) => sound.credit), ...images.map((image) => image.credit)]) {
+    const text = credit?.trim();
+    if (text && !credits.includes(text)) credits.push(text);
+  }
+  return { sounds, images, credits, todos: [...soundLicenceTodos(sounds), ...openverseImageTodos(images)], failures: openverseImageFailures(images) };
+}
+
+/** The credit texts of `releaseMediaCredits`. */
+export async function releaseCredits(project: Pick<LoadedProject, 'takes' | 'paths'> & Partial<Pick<LoadedProject, 'storyboard'>>, root: string): Promise<string[]> {
+  return (await releaseMediaCredits(project, root)).credits;
 }
 
 /**
@@ -350,8 +406,8 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   const oneVideo = meme || shortEpisode;
   // A horizontal episode up to 3 minutes posts its vertical version as its one Short, not cut Shorts (ADR 0057).
   const verticalVersion = form.shorts === 'vertical-version';
-  const usedSounds = meme ? await usedLibrarySounds(project, root) : [];
-  const credits = usedSounds.map((sound) => sound.credit).filter((credit): credit is string => Boolean(credit));
+  const media = await releaseMediaCredits(project, root);
+  const credits = media.credits;
   const dir = releaseDir(project.paths.root);
   const manifestPath = join(dir, 'manifest.json');
   const manifestOnDisk = existsSync(manifestPath);
@@ -385,7 +441,8 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   const language = project.config.release?.language ?? (typeof song.language === 'string' ? song.language : undefined) ?? data?.language ?? channel?.language ?? 'en';
 
   if (music) todos.push(...releaseTodos(releaseFacts, channel, identity));
-  if (meme) todos.push(...soundLicenceTodos(usedSounds));
+  todos.push(...media.todos);
+  errors.push(...media.failures);
   const provisional = provisionalShapeTodo({ kind, durationSeconds: timing?.audio.duration });
   if (provisional) todos.push(provisional);
   todos.push(...channelTodos(channel));

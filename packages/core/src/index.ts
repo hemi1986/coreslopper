@@ -23,3 +23,4 @@ export * from './review.js';
 export * from './lyrics.js';
 export * from './pose.js';
 export * from './gpu-rental.js';
+export * from './openverse.js';
