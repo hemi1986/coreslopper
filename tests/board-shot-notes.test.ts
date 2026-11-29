@@ -258,6 +258,17 @@ describe('shot notes in the shot modal', () => {
     expect(one('shot-note-error').text()).toContain('Write a note, draw a mark, or change the prompt or model.');
     expect(existsSync(join(dir, 'review', 'notes', 'contact-sheet.json'))).toBe(false);
     expect(one('shot-note-text').value).toBe('   ');
+    // The drawn marks are still in the modal: none were drawn for this note, and none went away.
+    expect(byClass('shot-mark')).toHaveLength(0);
+    expect(byClass('shot-mark-circle')).toHaveLength(0);
+    // Marks drawn without a comment carry nothing either; the refusal keeps them, numbered as drawn.
+    await drag([200, 100], [240, 100]);
+    await drag([300, 150], [320, 150]);
+    await one('shot-note-add').fire('click');
+    expect(one('shot-note-error').text()).toContain('Mark 1 needs a comment.');
+    expect(existsSync(join(dir, 'review', 'notes', 'contact-sheet.json'))).toBe(false);
+    expect(byClass('shot-mark').map((mark) => mark.getAttribute('data-mark'))).toEqual(['1', '2']);
+    expect(byClass('shot-mark-circle').map((circle) => circle.text())).toEqual(['1', '2']);
 
     const answer = await call(handler, 'POST', '/api/production/projects/demo/contact-sheet/shot-004/notes', JSON.stringify({ action: 'add', text: '  ', marks: [], change: {} }));
     expect(answer.status).toBe(400);
