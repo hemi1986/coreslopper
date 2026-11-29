@@ -58,6 +58,15 @@ describe('gpu up', () => {
     expect(vast.created).toEqual([]);
   });
 
+  it('names the price exactly when rounding would hide that it is over the cap', async () => {
+    const vast = fakeVast({ offers: [offer(1.503)] });
+
+    await expect(up(vast, { env: { ...env, VAST_MAX_PRICE_PER_HOUR: '1.50' } })).rejects.toThrow(
+      'No RTX PRO 6000 S under $1.50/h. Cheapest now: $1.503/h.',
+    );
+    expect(vast.created).toEqual([]);
+  });
+
   it('ST-071: An active rental is not rented twice', async () => {
     const vast = fakeVast({
       offers: [offer(1.2)],
