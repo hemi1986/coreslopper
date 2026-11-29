@@ -670,6 +670,7 @@
         "characterization",
         "contact",
         "demo",
+        "detail",
         "feedback",
         "gpu",
         "http",
@@ -683,6 +684,7 @@
         "set",
         "sheet",
         "shell",
+        "shot",
         "sound",
         "watch",
         "wizard"
@@ -694,6 +696,7 @@
         "packages/cli/src/board-http.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
+        "packages/cli/src/board-shot-detail.ts",
         "packages/cli/src/board-wizard.ts",
         "tests/board-character-wizard.test.ts",
         "tests/board-characters.test.ts",
@@ -711,6 +714,7 @@
         "tests/board-set-wizard.test.ts",
         "tests/board-sets.test.ts",
         "tests/board-shell-characterization.test.ts",
+        "tests/board-shot-detail.test.ts",
         "tests/board-sound-list.test.ts",
         "tests/board-sound-wizard.test.ts",
         "tests/board-sounds.test.ts",
@@ -729,7 +733,7 @@
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "27 files"
+        "29 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"

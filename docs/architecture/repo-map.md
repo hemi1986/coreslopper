@@ -47,7 +47,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | media | cli, remotion, tests | 4 | – | 3 layers: cli, remotion, tests; 3 packages; 4 files | yes |
 | state | cli, core, tests | 4 | – | 3 layers: cli, core, tests; 3 packages; 4 files | – |
 | short | cli, core, tests | 3 | – | 3 layers: cli, core, tests; 3 packages; 3 files | – |
-| board | cli, tests | 27 | – | 2 layers: cli, tests; 2 packages; 27 files | yes |
+| board | cli, tests | 29 | – | 2 layers: cli, tests; 2 packages; 29 files | yes |
 | publish | cli, tests | 11 | – | 2 layers: cli, tests; 2 packages; 11 files | yes |
 | character | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | yes |
 | contact | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | – |
