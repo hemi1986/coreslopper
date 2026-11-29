@@ -4,15 +4,9 @@
 
 **Progress: 38 of 40 domain stories done** · scenarios 132 of 139
 
-**86 stories** · In Progress: 1 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 80 · Superseded: 0
+**86 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 81 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-081](ST-081-the-contact-sheet-shows-the-model-choice.md) | The contact sheet shows each shot's provider and model | task | – | should | – | – | ST-080 |
 
 ## Ready
 
@@ -105,6 +99,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-078](ST-078-choose-vast-for-a-new-production.md) | Choose MiniMax H3 on vast.ai when creating a production | task | – | should | – | – | ST-074 |
 | [ST-079](ST-079-pick-the-model-choice-in-the-wizard.md) | Pick provider and model for keyframes, clips and lip-sync in the wizard | task | – | should | – | – | – |
 | [ST-080](ST-080-generation-runs-on-the-model-choice.md) | Generation runs on the project's model choice, a shot may override it | domain | Generation | should | – | – | ST-079 |
+| [ST-081](ST-081-the-contact-sheet-shows-the-model-choice.md) | The contact sheet shows each shot's provider and model | task | – | should | – | – | ST-080 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
