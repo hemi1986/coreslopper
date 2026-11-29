@@ -26,7 +26,7 @@ These packages are layers of the application, not domain slices. Their concepts 
 
 | Package | Path | Why |
 |---|---|---|
-| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 25 concept stems in this package; 15 shared with other packages |
+| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 26 concept stems in this package; 15 shared with other packages |
 | @coreslopper/providers | `packages/providers` | generic package name (@coreslopper/providers); 15 concept stems in this package; 2 shared with other packages |
 
 ## Slice suggestions (shared concepts)
@@ -84,8 +84,8 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 | 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 337 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
-| 4 | `packages/remotion` (@coreslopper/remotion) | 0.07 | 4 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.03 | 74 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 4 | `packages/remotion` (@coreslopper/remotion) | 0.08 | 13 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.03 | 79 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 | 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 28 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice

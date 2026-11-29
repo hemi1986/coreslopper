@@ -180,6 +180,10 @@ _Avoid_: stitching
 The authoritative palette, typography, look references, and motion rules of a music video or series canon. An episode uses its series' style bible.
 _Avoid_: moodboard
 
+**Postfx Stack**:
+The ordered list of postprocessing effects (bloom, chromatic aberration, glitch, noise, vignette, scanline) drawn over a shot's 3D layers: `motion.postfx` in the style bible, overridden per shot by `motion.props.postfx` (`[]` = none). It applies to 3D components only.
+_Avoid_: filters, post effects
+
 **Character Bible**:
 The authoritative recurring characters of a music video or series canon, each with its description, display rule, character sheet, reference images, reference voice, and character states. Character ids are unique and name the character's folder.
 _Avoid_: cast list

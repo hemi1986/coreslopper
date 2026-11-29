@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:motion-toolkit]
 feature: motion-toolkit
-status: in-progress
+status: done
 sources: [https://github.com/pmndrs/react-postprocessing, https://github.com/Alchemist0823/three.quarks]
 ---
 
