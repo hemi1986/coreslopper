@@ -104,7 +104,7 @@ export function publicAsset(path: string | undefined, projectRoot: string, root:
  * `motion.props.chimes[].src` (project-relative audio files) and `motion.props.src` (a LottieLayer's file) as public
  * paths, so Remotion can serve them.
  */
-function withPublicChimes(motion: ResolvedShot['motion'], projectRoot: string, root: string): ResolvedShot['motion'] {
+function withPublicMotionFiles(motion: ResolvedShot['motion'], projectRoot: string, root: string): ResolvedShot['motion'] {
   const chimes = motion?.props?.chimes;
   const lottie = motion?.props?.src;
   const src = typeof lottie === 'string' && LOTTIE_SRC.test(lottie) ? lottie : undefined;
@@ -131,7 +131,7 @@ function withPublicAssets(
   return shots.map((shot) => ({
     ...shot,
     asset: publicAsset(shot.asset, projectRoot, root),
-    motion: withPublicChimes(shot.motion, projectRoot, root),
+    motion: withPublicMotionFiles(shot.motion, projectRoot, root),
     layers: shot.layers?.map((layer) => ({
       ...layer,
       asset: publicAsset(layer.asset, projectRoot, root),

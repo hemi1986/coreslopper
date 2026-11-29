@@ -1,7 +1,7 @@
 import type { ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
 import { lottieProps, resolveColorToken } from '@coreslopper/core/browser';
 import { Lottie, type LottieAnimationData } from '@remotion/lottie';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AbsoluteFill, Freeze, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { lottieBox, lottieFrameAt, tintLottie } from '../lib/lottie';
 
@@ -29,10 +29,17 @@ export function LottieLayer({
   const src = props?.src;
   const [data, setData] = useState<LottieAnimationData | null>(null);
   const [handle] = useState(() => delayRender(`Loading the Lottie animation of ${shot.id}`));
+  const released = useRef(false);
 
   useEffect(() => {
-    if (!src) {
+    // The handle is released once: when the file is loaded, when there is none, or when the layer unmounts first.
+    const release = () => {
+      if (released.current) return;
+      released.current = true;
       continueRender(handle);
+    };
+    if (!src) {
+      release();
       return;
     }
     let live = true;
@@ -44,11 +51,14 @@ export function LottieLayer({
       .then((json) => {
         if (!live) return;
         setData(json);
-        continueRender(handle);
+        release();
       })
-      .catch((error: unknown) => cancelRender(error));
+      .catch((error: unknown) => {
+        if (live) cancelRender(error);
+      });
     return () => {
       live = false;
+      release();
     };
   }, [handle, src]);
 
