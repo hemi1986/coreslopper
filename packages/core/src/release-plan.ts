@@ -153,11 +153,20 @@ export function countHashtags(text: string, hashtags: string[]): number {
 }
 
 /**
+ * A post text that shows the video: its body, then each credit its media needs
+ * as a paragraph of its own (ST-089), then its tail (hashtags). Every credited
+ * text is laid out by this one function.
+ */
+export function creditedText(body: (string | undefined)[], credits: string[] = [], tail: (string | undefined)[] = []): string {
+  return [...body.map((part) => part?.trim()), ...credits, ...tail].filter(Boolean).join('\n\n');
+}
+
+/**
  * The text a meme's platform post carries before its hashtags: its description
  * and the credits the library sounds it took need (HS-261, HS-265).
  */
 export function memeDescription(data: Pick<UploadData, 'main'> | undefined, credits: string[] = []): string {
-  return [data?.main.description.trim() ?? '', ...credits].filter(Boolean).join('\n\n');
+  return creditedText([data?.main.description], credits);
 }
 
 /**
@@ -176,9 +185,9 @@ export function memeHashtags(data: Pick<UploadData, 'main'> | undefined): number
   return countHashtags(main?.description ?? '', main?.hashtags ?? []);
 }
 
-/** The TikTok description: caption, the pointer to the full video (TikTok Studio has no text overlay), hashtags. */
-export function tiktokDescription(tt: { caption: string; hashtags: string[]; overlay?: string }, pointer: string): string {
-  return [tt.caption.trim(), (tt.overlay ?? pointer).trim(), tt.hashtags.join(' ')].filter(Boolean).join('\n\n');
+/** The TikTok description: caption, the pointer to the full video (TikTok Studio has no text overlay), credits, hashtags. */
+export function tiktokDescription(tt: { caption: string; hashtags: string[]; overlay?: string }, pointer: string, credits: string[] = []): string {
+  return creditedText([tt.caption, tt.overlay ?? pointer], credits, [tt.hashtags.join(' ')]);
 }
 
 /**
@@ -186,7 +195,7 @@ export function tiktokDescription(tt: { caption: string; hashtags: string[]; ove
  * without `#shorts`, plus its hashtags. It keeps `publish` working on a package
  * the skill still has to finish; the plan marks the text as missing.
  */
-export function tiktokFallback(title: string, hashtags: string[]): string {
+export function tiktokFallback(title: string, hashtags: string[], credits: string[] = []): string {
   const isShorts = (tag: string) => /^#shorts$/i.test(tag);
   const clean = title
     .split(/\s+/)
@@ -194,7 +203,7 @@ export function tiktokFallback(title: string, hashtags: string[]): string {
     .join(' ')
     .trim();
   const tags = hashtags.filter((tag) => !isShorts(tag) && !clean.includes(tag));
-  return [clean, tags.join(' ')].filter(Boolean).join('\n\n');
+  return creditedText([clean], credits, [tags.join(' ')]);
 }
 
 function chapterLabel(seconds: number): string {
@@ -224,15 +233,9 @@ function resolvedFooter(input: ReleasePlanInput): string[] {
 /** The YouTube description: body, chapters, credits, footer, hashtags. */
 function youtubeDescription(input: ReleasePlanInput): string {
   const main = input.data?.main;
-  return [
-    main?.description.trim(),
-    input.chapters.length ? input.chapters.map((chapter) => `${chapterLabel(chapter.start)} ${chapter.title}`).join('\n') : undefined,
-    input.credits?.length ? input.credits.join('\n') : undefined,
-    resolvedFooter(input).length ? resolvedFooter(input).join('\n') : undefined,
-    main?.hashtags.length ? main.hashtags.join(' ') : undefined,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const chapters = input.chapters.length ? input.chapters.map((chapter) => `${chapterLabel(chapter.start)} ${chapter.title}`).join('\n') : undefined;
+  const footer = resolvedFooter(input).length ? resolvedFooter(input).join('\n') : undefined;
+  return creditedText([main?.description, chapters], input.credits, [footer, main?.hashtags.length ? main.hashtags.join(' ') : undefined]);
 }
 
 /** The hashtag list YouTube's field takes: comma-separated, without the leading `#` (the description keeps it). */
@@ -405,7 +408,7 @@ export function buildReleasePlan(input: ReleasePlanInput): ReleasePlan {
       files: [...(files.master ? [{ role: 'master', path: files.master }] : []), ...(files.cover ? [{ role: 'cover', path: files.cover }] : [])],
       texts: texts(
         ['title', text(main?.title, youtubeTitle())],
-        ['description', text(main ? [main.description.trim(), ...(input.credits ?? []), main.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined, { max: limits.youtube.description_bytes, unit: 'bytes', label: 'youtube short', field: 'description' })],
+        ['description', text(main ? creditedText([main.description], input.credits, [main.hashtags.join(' ')]) : undefined, { max: limits.youtube.description_bytes, unit: 'bytes', label: 'youtube short', field: 'description' })],
         ['hashtags', text(hashtagList(main?.hashtags))],
         ['tags', text(main?.tags.join(', '), { max: limits.youtube.tags, label: 'youtube short', field: 'tags', verb: 'have' })],
       ),
@@ -437,7 +440,7 @@ export function buildReleasePlan(input: ReleasePlanInput): ReleasePlan {
       files: [...(file?.video ? [{ role: 'video', path: file.video }] : []), ...(file?.thumbnail ? [{ role: 'thumb', path: file.thumbnail }] : [])],
       texts: texts(
         ['title', text(short?.title, youtubeTitle(name))],
-        ['description', text(short ? [short.description.trim(), short.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined)],
+        ['description', text(short ? creditedText([short.description], input.credits, [short.hashtags.join(' ')]) : undefined)],
         ['hashtags', text(hashtagList(short?.hashtags))],
       ),
       url: true,
@@ -445,7 +448,7 @@ export function buildReleasePlan(input: ReleasePlanInput): ReleasePlan {
 
     const tiktok = short?.tiktok;
     const pointer = input.tiktokPointer ?? '';
-    const caption = tiktok ? tiktokDescription(tiktok, pointer) : short ? tiktokFallback(short.title, short.hashtags) : undefined;
+    const caption = tiktok ? tiktokDescription(tiktok, pointer, input.credits) : short ? tiktokFallback(short.title, short.hashtags, input.credits) : undefined;
     posts.push({
       ...base,
       id: `short:${name}:tiktok`,
@@ -464,7 +467,7 @@ export function buildReleasePlan(input: ReleasePlanInput): ReleasePlan {
     });
 
     const instagram = short?.instagram;
-    const instagramCaption = instagram ? [instagram.caption.trim(), instagram.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined;
+    const instagramCaption = instagram ? creditedText([instagram.caption], input.credits, [instagram.hashtags.join(' ')]) : undefined;
     const identical = Boolean(instagram && tiktok && instagram.caption.trim() === tiktok.caption.trim());
     posts.push({
       ...base,
@@ -519,7 +522,7 @@ export function buildReleasePlan(input: ReleasePlanInput): ReleasePlan {
         [
           'caption',
           text(
-            data?.instagram_post ? [data.instagram_post.caption.trim(), data.instagram_post.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined,
+            data?.instagram_post ? creditedText([data.instagram_post.caption], input.credits, [data.instagram_post.hashtags.join(' ')]) : undefined,
             data?.instagram_post ? { max: limits.instagram.caption, label: 'instagram post', field: 'caption' } : undefined,
             data?.instagram_post ? { count: countHashtags(data.instagram_post.caption, data.instagram_post.hashtags), max: limits.instagram.hashtags, label: 'instagram post' } : undefined,
           ),
@@ -734,7 +737,7 @@ function mainVideoPost(input: ReleasePlanInput, title: DraftLimit, youtubeSynthe
 
 /** The caption of a short episode's platform post: its text, the credits its media needs, and hashtags. */
 const platformCaption = (block: UploadData['tiktok'], credits: string[] = []) =>
-  block ? [block.caption.trim(), ...credits, block.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined;
+  block ? creditedText([block.caption], credits, [block.hashtags.join(' ')]) : undefined;
 
 /** A short episode's one video on TikTok and as a Reel, each with its own caption (ADR 0057); a missing one is a TODO. */
 function oneVideoPosts(input: ReleasePlanInput): DraftPost[] {
