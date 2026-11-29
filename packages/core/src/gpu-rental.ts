@@ -114,6 +114,14 @@ function usd(value: number): string {
   return `$${value.toFixed(2)}`;
 }
 
+/** A price over the cap, with as many decimals as it takes not to read as the cap itself. */
+function overCap(price: number, cap: number): string {
+  for (const digits of [2, 3, 4]) {
+    if (price.toFixed(digits) !== cap.toFixed(digits)) return `$${price.toFixed(digits)}`;
+  }
+  return `$${price.toFixed(4)}`;
+}
+
 /**
  * The cheapest on-demand, verified offer of a wanted GPU at most the price cap; without one, the refusal names
  * the cheapest offer of the wanted GPUs.
@@ -128,7 +136,7 @@ export function pickGpuOffer(offers: GpuOffer[], config: Pick<VastConfig, 'gpus'
   const wanted = `No ${config.gpus.join(' or ')} under ${usd(config.maxPricePerHour)}/h.`;
   if (!cheapest) return { refused: `${wanted} None is offered now. Try later.` };
   return {
-    refused: `${wanted} Cheapest now: ${usd(cheapest.hourlyPrice)}/h. Raise VAST_MAX_PRICE_PER_HOUR or try later.`,
+    refused: `${wanted} Cheapest now: ${overCap(cheapest.hourlyPrice, config.maxPricePerHour)}/h. Raise VAST_MAX_PRICE_PER_HOUR or try later.`,
     cheapestHourlyPrice: cheapest.hourlyPrice,
   };
 }
