@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-091, ST-095]
 labels: [feature:h3-full-hd]
 feature: h3-full-hd
-status: ready
+status: done
 ---
 
 ## Task
@@ -21,10 +21,10 @@ Feature `h3-full-hd`. Only if the bench (ST-095) passes; the user decides on its
 - Docs: `docs/providers.md`, `comfyui/README.md`, an addendum to ADR 0059 with the bench numbers.
 
 ## Acceptance Criteria
-- [ ] A vast clip item with the Full HD model passes 1920x1080 (1080x1920 for 9:16) and its length to the workflow
-- [ ] A 12 s clip on the Full HD model is accepted, on the fast model refused if its `maxDuration` stays 10
-- [ ] The wizard offers both vast models with their prices
-- [ ] typecheck and vitest green
+- [x] A vast clip item with the Full HD model passes 1920x1080 (1080x1920 for 9:16) and its length to the workflow
+- [x] A 12 s clip on the Full HD model is accepted, on the fast model refused if its `maxDuration` stays 10
+- [x] The wizard offers both vast models with their prices
+- [x] typecheck and vitest green
 
 ## Out of Scope
 - Other providers

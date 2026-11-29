@@ -592,6 +592,9 @@ catalog:
         pricing:
           unit: request
           usd: 0
+        rent:
+          usd: 0.09
+          clipSeconds: 5
         maxDuration: 10
         notes: "MiniMax H3 text-to-video (FL2VA without a frame). Plain MiniMax H3 on the rented vast GPU
           (providers.video: vast, ADR 0059), workflow comfyui/vast/h3-t2v.json; $0 per clip, the rental
@@ -607,6 +610,9 @@ catalog:
         pricing:
           unit: request
           usd: 0
+        rent:
+          usd: 0.10
+          clipSeconds: 5
         maxDuration: 10
         notes: "MiniMax H3 image-to-video (FL2VA, start frame only). Plain MiniMax H3 on the rented vast GPU
           (providers.video: vast, ADR 0059), workflow comfyui/vast/h3-i2v.json; $0 per clip, the rental
@@ -622,6 +628,9 @@ catalog:
         pricing:
           unit: request
           usd: 0
+        rent:
+          usd: 0.11
+          clipSeconds: 5
         maxDuration: 10
         notes: "MiniMax H3 first/last frame (FL2VA with both frames); unverified on plain H3: one ST-070 clip
           cross-faded into the end frame. Plain MiniMax H3 on the rented vast GPU (providers.video: vast, ADR
@@ -637,6 +646,9 @@ catalog:
         pricing:
           unit: request
           usd: 0
+        rent:
+          usd: 0.10
+          clipSeconds: 5
         maxDuration: 10
         notes: "MiniMax H3 reference-to-video, 1-4 reference images (up to 9 with params.max_references),
           references[0] is <Picture 1>; no audio references. Plain MiniMax H3 on the rented vast GPU
@@ -657,6 +669,9 @@ catalog:
         pricing:
           unit: request
           usd: 0
+        rent:
+          usd: 0.13
+          clipSeconds: 5
         maxDuration: 10
         notes: "MiniMax H3 lip-sync (providers.lipsync: vast): the reference-to-video graph with the vocal anchored as
           the soundtrack from frame 0 (MiniMaxH3AddGuide, ADR 0027 without the Pika LoRA); the keyframe as
@@ -669,6 +684,65 @@ catalog:
           master format, 24 fps, 17n+5 frames, clip sound kept; sampler, scheduler, and model files are fixed
           (comfyui_locks.h3-*)."
         default: true
+  - provider: vast
+    id: minimax-h3-fhd
+    label: H3 Full HD (rented GPU)
+    operations:
+      image_to_video:
+        model: h3-i2v
+        params:
+          megapixels: 2.07
+          node_inputs:
+            cs:lightning.value: true
+        pricing:
+          unit: request
+          usd: 0
+        rent:
+          usd: 0.14
+          clipSeconds: 5
+        maxDuration: 15
+        notes: "MiniMax H3 image-to-video in Full HD: 2.07 MP (1920x1080, 1080x1920 for 9:16; the graph renders
+          1952x1120) with the template's Lightning LoRA (8 steps), workflow comfyui/vast/h3-i2v.json. Bench
+          ST-095 on an RTX PRO 6000 S at $1.51/h: 5 s in 333 s ($0.14), 15 s in 2120 s ($0.89) – a 15 s clip
+          takes about half an hour, compute grows faster than the length. Picked per project or shot; the vast
+          default stays the 0.9 MP model. $0 per clip, the rental carries the cost (ADR 0059)."
+      first_last_frame:
+        model: h3-flf2v
+        params:
+          megapixels: 2.07
+          node_inputs:
+            cs:lightning.value: true
+        pricing:
+          unit: request
+          usd: 0
+        rent:
+          usd: 0.22
+          clipSeconds: 6
+        maxDuration: 15
+        notes: "MiniMax H3 first/last frame in Full HD: 2.07 MP with the Lightning LoRA (8 steps), workflow
+          comfyui/vast/h3-flf2v.json. Bench ST-095: 6 s in 530 s ($0.22, first job with the model load), 4 s
+          in 284 s; one 9:16 case shrank into a window and cross-faded into the end frame, as plain H3 does at
+          0.9 MP too. A 15 s clip takes about half an hour. $0 per clip, the rental carries the cost (ADR
+          0059)."
+  - provider: vast
+    id: minimax-h3-fhd-lipsync
+    label: H3 Full HD lip-sync (rented GPU)
+    operations:
+      lipsync:
+        model: h3-ref2va-lipsync
+        params:
+          megapixels: 2.07
+        pricing:
+          unit: request
+          usd: 0
+        rent:
+          usd: 0.58
+          clipSeconds: 6.7
+        maxDuration: 10
+        notes: "MiniMax H3 lip-sync in Full HD (providers.lipsync: vast or a lip-sync pick): the lip-sync graph of
+          minimax-h3-lipsync at 2.07 MP, 20 steps, no Lightning LoRA, workflow
+          comfyui/vast/h3-ref2va-lipsync.json. Bench ST-095: 6.7 s in 1394 s ($0.58), sharp, identity held, the
+          user judged the sync very good. $0 per clip, the rental carries the cost (ADR 0059)."
   - provider: comfyui
     id: qwen-image
     label: Qwen Image 2.1 Turbo
@@ -971,7 +1045,7 @@ comfyui_locks:
     vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
     lora_name: [pika_h3_flex_fl2va_v1_bf16.safetensors]
   # vast's MiniMax H3 template (comfyui/vast/, ADR 0059): the files it downloads at boot (F13). The
-  # Lightning LoRA sits behind the template's switch, which stays off.
+  # Lightning LoRA sits behind the template's switch (cs:lightning), which only the Full HD clips turn on.
   h3-ref2va:
     unet_name: [minimax_h3_ref2va_pruned_int8_convrot.safetensors]
     clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]

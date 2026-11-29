@@ -4,15 +4,9 @@
 
 **Progress: 40 of 40 domain stories done** · scenarios 139 of 139
 
-**96 stories** · In Progress: 0 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 95 · Superseded: 0
+**96 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 96 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## Ready
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-096](ST-096-h3-full-hd-in-the-catalog.md) | H3 Full HD on vast as its own catalog model | task | – | should | – | – | ST-091, ST-095 |
 
 ## Done
 
@@ -110,6 +104,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-093](ST-093-the-card-shows-the-model-used.md) | The shot card shows the model that made the clip | task | – | should | – | – | ST-091 |
 | [ST-094](ST-094-shot-modal-without-autoplay.md) | The shot modal does not autoplay and hides prompts for motion shots | chore | – | should | – | – | – |
 | [ST-095](ST-095-bench-h3-full-hd-on-vast.md) | Bench MiniMax H3 in Full HD and up to 15 s on vast | task | – | should | – | – | – |
+| [ST-096](ST-096-h3-full-hd-in-the-catalog.md) | H3 Full HD on vast as its own catalog model | task | – | should | – | – | ST-091, ST-095 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

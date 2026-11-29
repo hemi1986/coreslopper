@@ -58,7 +58,7 @@ A target can run an operation's cases as reference-to-video with `as: referenceT
 
 ## MiniMax H3 on vast
 
-The `vast-h3*` targets run vast's MiniMax H3 workflows on the rented GPU at 0.9 MP and in Full HD (2.07 MP), each with and without the Lightning LoRA (`cs:lightning`), and lip-sync at 0.4 and 2.07 MP. Their clips cost $0; the run prints `vast rent: about … at most $…/h -> about $…` instead, estimated from ST-070's clips (about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by megapixels and steps, plus 13 minutes of boot) at `VAST_MAX_PRICE_PER_HOUR`. Run the dry run first, then `gpu up`, the run, and `gpu down`; without a ready rental the run stops before the first clip. The `model-bench` skill's `vast.md` lists the cases to make.
+The `vast-h3*` targets run vast's MiniMax H3 workflows on the rented GPU at 0.9 MP and in Full HD (2.07 MP), each with and without the Lightning LoRA (`cs:lightning`), and lip-sync at 0.4 and 2.07 MP. A target's `model` may name a catalog model by its id (`vast-h3-fhd-lightning` runs `minimax-h3-fhd`): its params and `maxDuration` come along, and a vast case longer than that limit (10 s at 0.9 MP, 15 s for the Full HD clips) is refused before the GPU runs. Their clips cost $0; the run prints `vast rent: about … at most $…/h -> about $…` instead, estimated from ST-070's clips (about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by megapixels and steps, plus 13 minutes of boot) at `VAST_MAX_PRICE_PER_HOUR`. Run the dry run first, then `gpu up`, the run, and `gpu down`; without a ready rental the run stops before the first clip. The `model-bench` skill's `vast.md` lists the cases to make.
 
 ## The comparison page
 

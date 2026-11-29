@@ -15,7 +15,8 @@ addStrings({
     },
     perOperation: 'Pro Operation', automatic: function (label) { return 'automatisch: ' + label; },
     noOperation: 'kein Modell', viaDefault: 'Standard des Anbieters', viaLocal: 'lokal, weil der Anbieter es nicht kann',
-    perUnit: { image: '/Bild', second: '/s', request: '/Clip' }, free: { comfyui: 'lokal – kostenlos', vast: 'Miet-GPU – pro Clip kostenlos', mock: 'Mock – kostenlos' }, noPrice: 'ohne Preis'
+    perUnit: { image: '/Bild', second: '/s', request: '/Clip' }, free: { comfyui: 'lokal – kostenlos', vast: 'Miet-GPU – pro Clip kostenlos', mock: 'Mock – kostenlos' }, noPrice: 'ohne Preis',
+    rent: function (usd, seconds) { return 'Miete ≈ $' + usd + ' pro ' + seconds + '-s-Clip'; }
   },
   en: {
     groupNames: { image: 'Images', video: 'Video', lipsync: 'Lip-sync', audio: 'Audio' },
@@ -27,7 +28,8 @@ addStrings({
     },
     perOperation: 'Per operation', automatic: function (label) { return 'automatic: ' + label; },
     noOperation: 'no model', viaDefault: 'provider default', viaLocal: 'local, the provider cannot do it',
-    perUnit: { image: '/image', second: '/s', request: '/clip' }, free: { comfyui: 'local – free', vast: 'rented GPU – free per clip', mock: 'mock – free' }, noPrice: 'no price'
+    perUnit: { image: '/image', second: '/s', request: '/clip' }, free: { comfyui: 'local – free', vast: 'rented GPU – free per clip', mock: 'mock – free' }, noPrice: 'no price',
+    rent: function (usd, seconds) { return 'rent ≈ $' + usd + ' per ' + seconds + ' s clip'; }
   }
 });
 
@@ -101,10 +103,14 @@ export function resolve(catalog, op, choices, providers) {
   return undefined;
 }
 
-/** "Label – price" of a model for an operation (its primary operation when none is given). */
+/**
+ * "Label – price" of a model for an operation (its primary operation when none is given). A vast model shows its
+ * rent per clip from the bench: the rental carries it, not the project budget (ADR 0059).
+ */
 export function modelLabel(model, op) {
   const entry = model.operations[op] || model.operations[Object.keys(model.operations)[0]];
   const provider = model.provider;
+  if (provider === 'vast' && entry && entry.rent) return model.label + ' – ' + t('rent')(entry.rent.usd.toFixed(2), entry.rent.clipSeconds);
   if (provider === 'comfyui' || provider === 'vast' || provider === 'mock') return model.label + ' – ' + t('free')[provider];
   if (!entry || !entry.pricing) return model.label + ' – ' + t('noPrice');
   return model.label + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];

@@ -4,7 +4,7 @@ The comparison of vast's MiniMax H3 at its sizes: 0.9 MP as the catalog runs it 
 
 ## Targets
 
-`vast-h3` (0.9 MP clips, 0.4 MP lip-sync), `vast-h3-lightning`, `vast-h3-fhd` (2.07 MP clips and lip-sync), `vast-h3-fhd-lightning`. A target turns Lightning on with `node_inputs: { "cs:lightning.value": true }` (8 steps for first frame and first/last frame instead of 20). `update` never overwrites `bench/targets.yaml`, so in an older workspace copy the four entries from the upstream `bench/targets.yaml` before step 1. Done when `bench list` shows all four.
+`vast-h3` (0.9 MP clips, 0.4 MP lip-sync), `vast-h3-lightning`, `vast-h3-fhd` (2.07 MP clips up to 10 s, lip-sync as the catalog's `minimax-h3-fhd-lipsync`), `vast-h3-fhd-lightning` (the catalog's `minimax-h3-fhd`: 2.07 MP with Lightning, up to 15 s). A target turns Lightning on with `node_inputs: { "cs:lightning.value": true }` (8 steps for first frame and first/last frame instead of 20), or names a catalog model by its id (`model: minimax-h3-fhd`) and runs with its params and length limit. A case longer than its target's limit is refused in the dry run. `update` never overwrites `bench/targets.yaml`, so in an older workspace copy the four entries from the upstream `bench/targets.yaml` before step 1. Done when `bench list` shows all four.
 
 ## Cases
 

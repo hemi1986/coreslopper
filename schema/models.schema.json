@@ -71,6 +71,24 @@
                       "usd"
                     ]
                   },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
                   "maxDuration": {
                     "type": "number",
                     "exclusiveMinimum": 0
@@ -132,6 +150,24 @@
                       "unit",
                       "usd"
                     ]
+                  },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
                   },
                   "maxDuration": {
                     "type": "number",
@@ -195,6 +231,24 @@
                       "usd"
                     ]
                   },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
                   "maxDuration": {
                     "type": "number",
                     "exclusiveMinimum": 0
@@ -256,6 +310,24 @@
                       "unit",
                       "usd"
                     ]
+                  },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
                   },
                   "maxDuration": {
                     "type": "number",
@@ -319,6 +391,24 @@
                       "usd"
                     ]
                   },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
                   "maxDuration": {
                     "type": "number",
                     "exclusiveMinimum": 0
@@ -380,6 +470,24 @@
                       "unit",
                       "usd"
                     ]
+                  },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
                   },
                   "maxDuration": {
                     "type": "number",
@@ -443,6 +551,24 @@
                       "usd"
                     ]
                   },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
                   "maxDuration": {
                     "type": "number",
                     "exclusiveMinimum": 0
@@ -504,6 +630,24 @@
                       "unit",
                       "usd"
                     ]
+                  },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
                   },
                   "maxDuration": {
                     "type": "number",
@@ -567,6 +711,24 @@
                       "usd"
                     ]
                   },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
                   "maxDuration": {
                     "type": "number",
                     "exclusiveMinimum": 0
@@ -628,6 +790,24 @@
                       "unit",
                       "usd"
                     ]
+                  },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
                   },
                   "maxDuration": {
                     "type": "number",
@@ -691,6 +871,24 @@
                       "usd"
                     ]
                   },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
                   "maxDuration": {
                     "type": "number",
                     "exclusiveMinimum": 0
@@ -752,6 +950,24 @@
                       "unit",
                       "usd"
                     ]
+                  },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
                   },
                   "maxDuration": {
                     "type": "number",
@@ -815,6 +1031,24 @@
                       "usd"
                     ]
                   },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
                   "maxDuration": {
                     "type": "number",
                     "exclusiveMinimum": 0
@@ -876,6 +1110,24 @@
                       "unit",
                       "usd"
                     ]
+                  },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
                   },
                   "maxDuration": {
                     "type": "number",

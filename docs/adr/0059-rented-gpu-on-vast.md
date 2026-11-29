@@ -77,3 +77,26 @@ whose boot, URL discovery and workflows are not yet documented (HS-270, HS-271).
 - vast.ai's rate limits answer HTTP 429 without `Retry-After` and publish no numbers (F7): the adapter backs off on its
   own, and status reads stay infrequent.
 - A shipped workflow in `comfyui/vast/` goes stale when vast changes its template; the export is redone by hand.
+
+## Addendum – H3 Full HD (2026-11-29)
+
+Bench ST-095 ran MiniMax H3 in Full HD on one RTX PRO 6000 S at $1.51/h (1:29 h, $2.25 in all, 13 min boot). Clips at
+2.07 MP came out at 1952x1120 (1120x1952 for 9:16), 24 fps; no case ran out of memory. Clips ran with the Lightning
+LoRA (8 steps), lip-sync without (20 steps).
+
+| Case | Clip | Compute | Rent | Verdict |
+|---|---|---|---|---|
+| `h3-i2v-16x9` | i2v, 5 s | 333 s | $0.14 | pass |
+| `h3-i2v-9x16` | i2v, 4 s | 255 s | $0.11 | pass |
+| `h3-i2v-15s` | i2v, 15 s | 2120 s | $0.89 | pass |
+| `h3-flf-16x9` | first/last, 6 s | 530 s (first job, models loaded) | $0.22 | pass |
+| `h3-flf-9x16` | first/last, 4 s | 284 s | $0.12 | fail: shrinks into a window, then cross-fades into the end frame |
+| `h3-lipsync` | lip-sync, 6.7 s | 1394 s | $0.58 | pass |
+
+Compute grows faster than pixels × frames: 15 s takes about 6x a 5 s clip. The user's decision (ST-096): "H3 Full
+HD" is its own vast catalog model (`minimax-h3-fhd`: image-to-video and first/last frame with Lightning, up to 15 s;
+`minimax-h3-fhd-lipsync`: lip-sync, up to 10 s), picked per project or shot. The vast default stays the 0.9 MP model,
+since the bench did not rank the sizes against each other. First/last frame stays in: the cross-fade is H3's, not the
+size's. A vast clip longer than its model's `maxDuration` is refused before it runs. A clip still costs $0 against
+the project budget; each catalog entry carries its rent per clip (`rent`, bench time × rent rate) for the board, a
+planning figure the rental pays.

@@ -269,11 +269,13 @@ describe('the vast models in config/models.yaml', () => {
   it('gives every clip operation, lip-sync included, a vast model at price 0 with its shipped export', async () => {
     const catalog = modelCatalog(await loadModelsConfig());
     const vast = catalog.models.filter((model) => model.provider === 'vast');
-    const operations = vast.flatMap((model) => Object.keys(model.operations)).sort();
+    const operations = [...new Set(vast.flatMap((model) => Object.keys(model.operations)))].sort();
     expect(operations).toEqual(['first_last_frame', 'image_to_video', 'lipsync', 'reference_to_video', 'text_to_video']);
     for (const model of vast) {
       for (const [operation, entry] of Object.entries(model.operations)) {
         expect(entry!.pricing?.usd, operation).toBe(0);
+        // The rent per clip is a planning figure for the board, from a bench (ST-096).
+        expect(entry!.rent?.usd, `${model.id} ${operation}`).toBeGreaterThan(0);
         expect(readFileSync(join(VAST_DIR, `${entry!.model}.json`), 'utf8').length, operation).toBeGreaterThan(0);
       }
     }

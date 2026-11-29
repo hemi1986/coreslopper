@@ -965,6 +965,11 @@ export const CatalogOperationSchema = z
     model: z.string().min(1),
     params: z.record(z.string(), z.unknown()).default({}),
     pricing: ModelPricingSchema.optional(),
+    /**
+     * What a clip of `clipSeconds` costs in GPU rent on `vast`, from a bench's compute time and the rent rate. A
+     * planning figure the board shows; the rental carries it and no project budget is billed (ADR 0059).
+     */
+    rent: z.object({ usd: z.number().nonnegative(), clipSeconds: z.number().positive() }).strict().optional(),
     maxDuration: z.number().positive().optional(),
     /** The model a project gets for this operation at this provider when nothing picks another. */
     default: z.boolean().optional(),

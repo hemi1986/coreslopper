@@ -377,12 +377,15 @@ export function quoteOperation(operation: ModelOperation, options: QuoteOptions)
   });
   const provider = resolved.provider as ProviderKind;
   const pin = options.config?.pin;
-  if (pin?.model && pin.model !== resolved.model) {
-    // A bench target's model: the catalog's settings when it lists the slug at this provider, else none.
+  if (pin?.model && pin.model !== resolved.model && pin.model !== resolved.catalogId) {
+    // A bench target's model: a catalog model by its id, with its slug, settings and limit; else a slug, with the
+    // catalog's settings when it lists the slug at this provider, else none.
     const listed = findCatalogModel(modelCatalog(options.models), provider, pin.model, operation);
-    const entry = listed?.operations[operation]?.model === pin.model ? listed.operations[operation] : undefined;
+    const byId = listed?.id === pin.model ? listed.operations[operation] : undefined;
+    const entry = byId ?? (listed?.operations[operation]?.model === pin.model ? listed.operations[operation] : undefined);
     Object.assign(resolved, {
-      model: pin.model,
+      ...(byId ? { catalogId: listed!.id, label: listed!.label } : {}),
+      model: byId?.model ?? pin.model,
       params: { ...(entry?.params ?? {}) },
       pricing: entry?.pricing,
       maxDuration: entry?.maxDuration ?? resolved.maxDuration,
@@ -518,6 +521,13 @@ function resolveItem(
   }
   if (vast && item.durationSeconds === undefined && !(item.operation === 'lipSync' && item.audio)) {
     throw new ValidationError(`${resolved.model} needs durationSeconds; it would fall back to the template's length.`);
+  }
+  // The template renders any length, so the catalog model's limit is the only one: 10 s at 0.9 MP, 15 s in Full HD.
+  if (vast && item.durationSeconds !== undefined && resolved.maxDuration && item.durationSeconds > resolved.maxDuration) {
+    throw new ValidationError(
+      `${item.id ?? item.role}: ${item.durationSeconds} s is longer than ${resolved.label} allows (${resolved.maxDuration} s). ` +
+        'Shorten the shot or pick a vast model with a longer limit in model_choice.',
+    );
   }
 
   const audio = item.audio
