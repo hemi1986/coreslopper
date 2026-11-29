@@ -27,17 +27,34 @@ import {
   readYamlFile,
   seriesDir,
   validateScript,
+  MODEL_PURPOSES,
+  defaultLipSyncProvider,
   type ModelChoice,
+  type ProjectConfig,
 } from '@coreslopper/core';
+
+type Providers = ProjectConfig['providers'];
 import { isLibrarySoundFile, validateLibrarySoundEntry } from './sound-library.js';
 import { scriptCanon } from './script-canon.js';
 import { loadUploadData } from './upload-text.js';
 import { assertKindMatches, validateProject } from './validate.js';
 
 /** A `model_choice` names only models `config/models.yaml` offers for that purpose and provider (ADR 0060). */
-async function checkModelChoice(choice: ModelChoice | undefined): Promise<void> {
+async function checkModelChoice(choice: ModelChoice | undefined, providers: Providers): Promise<void> {
   if (!choice) return;
   const problems = modelChoiceProblems(choice, modelCatalog(await loadModelsConfig()));
+  const fields = {
+    keyframe: ['providers.image', providers.image],
+    clip: ['providers.video', providers.video],
+    lipsync: ['providers.lipsync', providers.lipsync ?? defaultLipSyncProvider(providers.video)],
+  } as const;
+  for (const purpose of MODEL_PURPOSES) {
+    const pick = choice[purpose];
+    const [field, provider] = fields[purpose];
+    if (pick && pick.provider !== provider) {
+      problems.push(`model_choice.${purpose}: provider "${pick.provider}" differs from ${field} "${provider}"`);
+    }
+  }
   if (problems.length) throw new ValidationError(problems.join('\n'));
 }
 
@@ -89,7 +106,7 @@ async function validateSeriesFile(seriesRoot: string, name: string): Promise<str
         `series.yaml slug "${series.slug}" does not match the series folder "${basename(seriesRoot)}".`,
       );
     }
-    await checkModelChoice(series.model_choice);
+    await checkModelChoice(series.model_choice, series.providers);
     await checkSeriesBudget(seriesRoot);
     return 'series';
   }
@@ -184,7 +201,7 @@ export async function validateChangedFile(file: string): Promise<string | undefi
         `project.yaml slug "${config.slug}" does not match the project folder "${basename(projectDir)}".`,
       );
     }
-    await checkModelChoice(config.model_choice);
+    await checkModelChoice(config.model_choice, config.providers);
     if (config.kind === 'episode' && config.series) {
       const series = join(seriesDir(projectDir, config.series), 'series.yaml');
       if (!existsSync(series)) throw new ValidationError(`Series "${config.series}" not found: ${series} does not exist.`);

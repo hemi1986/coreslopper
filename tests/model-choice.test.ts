@@ -115,6 +115,23 @@ describe('validate-file and model_choice', () => {
     await writeFile(seriesPath, stringify({ ...series, model_choice: { clip: { provider: 'fal', model: 'unknown/model' } } }));
     await expect(validateChangedFile(seriesPath)).rejects.toThrow(/allowed: kling/);
   });
+
+  it('rejects a model_choice provider that differs from the matching providers field, naming the purpose and both providers', async () => {
+    const ws = await workspace();
+    const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
+    const path = join(dir, 'project.yaml');
+    const config = parse(await readFile(path, 'utf8'));
+    await writeFile(path, stringify({ ...config, providers: { ...config.providers, video: 'fal' } }));
+    await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.clip: provider "higgsfield" differs from providers\.video "fal"/);
+    await writeFile(path, stringify({ ...config, providers: { ...config.providers, lipsync: 'fal' } }));
+    await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.lipsync: provider "comfyui" differs from providers\.lipsync "fal"/);
+
+    const seriesDir = await createSeriesCanon(ws, { slug: 'night-ferry', title: 'Night Ferry', budget: 80, format: '9x16', audioProvider: 'mock', modelChoice: CHOICE });
+    const seriesPath = join(seriesDir, 'series.yaml');
+    const series = parse(await readFile(seriesPath, 'utf8'));
+    await writeFile(seriesPath, stringify({ ...series, providers: { ...series.providers, image: 'comfyui' } }));
+    await expect(validateChangedFile(seriesPath)).rejects.toThrow(/model_choice\.keyframe: provider "fal" differs from providers\.image "comfyui"/);
+  });
 });
 
 // The wizard page: a small fake document, as in the other board wizard tests.
