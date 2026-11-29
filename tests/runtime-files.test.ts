@@ -1,10 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { planRuntime, runtimePath } from '../scripts/runtime-files.mjs';
 
 function trackedFiles(): string[] {
   return execFileSync('git', ['ls-files', '-z', '--cached'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+}
+
+const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/** The relative imports of a source file that resolve to a path the runtime does not ship. */
+function repoOnlyImports(source: string, text: string): string[] {
+  return [...text.matchAll(IMPORT)]
+    .map(([, specifier]) => posix.normalize(posix.join(posix.dirname(source), specifier!)))
+    .filter((target) => typeof runtimePath(target) !== 'string');
 }
 
 describe('runtimePath', () => {
@@ -59,6 +69,23 @@ describe('planRuntime', () => {
   });
 });
 
+describe('repoOnlyImports', () => {
+  it('finds static, dynamic, and side-effect imports of files that do not ship', () => {
+    const text = [
+      "import { runtimePath } from '../scripts/runtime-files.mjs';",
+      "const { build } = await import('../scripts/build-runtime.mjs');",
+      "import '../scripts/dev-workspace.mjs';",
+      "import { core } from '../packages/core/src/index.ts';",
+      "import { readFileSync } from 'node:fs';",
+    ].join('\n');
+    expect(repoOnlyImports('tests/example.test.ts', text)).toEqual([
+      'scripts/runtime-files.mjs',
+      'scripts/build-runtime.mjs',
+      'scripts/dev-workspace.mjs',
+    ]);
+  });
+});
+
 describe('the runtime of this repository', () => {
   const plan = planRuntime(trackedFiles());
   const shipped = new Set(plan.keys());
@@ -94,6 +121,22 @@ describe('the runtime of this repository', () => {
     }
     // A library set's entry stays tracked; its media do not.
     expect(rules('workspace/.gitignore')).toEqual(expect.arrayContaining(['library/sets/*/*', '!library/sets/*/set.yaml', 'library/sets/.removing-*/']));
+  });
+
+  it('ships the vast workflow exports from this repository', () => {
+    const vast = [...shipped].filter((path) => path.startsWith('comfyui/vast/') && path.endsWith('.json'));
+    expect(vast).toEqual(expect.arrayContaining(['h3-t2v', 'h3-i2v', 'h3-flf2v', 'h3-ref2va', 'h3-ref2va-lipsync'].map((name) => `comfyui/vast/${name}.json`)));
+  });
+
+  // A shipped test runs in every workspace, where the repository-only files are missing (0.16.0 broke on this).
+  it('ships no test that imports a file the runtime leaves out', () => {
+    const tests = [...shipped].filter((path) => path.startsWith('tests/') && /\.[cm]?[jt]sx?$/.test(path));
+    expect(tests.length).toBeGreaterThan(0);
+    const offenders = tests.flatMap((path) => {
+      const source = plan.get(path) as string;
+      return repoOnlyImports(source, readFileSync(source, 'utf8')).map((target) => `${source} → ${target}`);
+    });
+    expect(offenders).toEqual([]);
   });
 
   it('ships every file a shipped hook runs', () => {

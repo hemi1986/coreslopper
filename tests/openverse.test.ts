@@ -293,7 +293,9 @@ describe('openverse fetch hardening', () => {
 });
 
 describe('the hook validates an Openverse sidecar', () => {
-  const hook = join(process.cwd(), 'workspace', '.claude', 'hooks', 'validate-artifacts.mjs');
+  // The payload sits under workspace/ in the repository and at the root of a workspace.
+  const payload = existsSync(join(process.cwd(), 'workspace', '.claude')) ? join(process.cwd(), 'workspace') : process.cwd();
+  const hook = join(payload, '.claude', 'hooks', 'validate-artifacts.mjs');
   const runHook = (file: string) => spawnSync(process.execPath, [hook], { cwd: process.cwd(), input: JSON.stringify({ tool_input: { file_path: file } }), encoding: 'utf8', timeout: 60_000 });
 
   it('blocks a broken sidecar in assets/openverse/ and passes a valid one', async () => {

@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { rejectWorkflowFlag } from '../packages/cli/src/queue.ts';
 
 const root = process.cwd();
+// The payload sits under workspace/ in the repository and at the root of a workspace.
+const payload = existsSync(join(root, 'workspace', '.claude')) ? join(root, 'workspace') : root;
 
 function cli(args: string[]) {
   return spawnSync(join(root, 'node_modules', '.bin', 'tsx'), [join(root, 'packages', 'cli', 'src', 'index.ts'), ...args], {
@@ -42,7 +44,7 @@ function agentDocs(dir: string): string[] {
 describe('the workspace agents pick no model', () => {
   it('no skill, agent, or command names --workflow, a clip tier role, or --provider', () => {
     const hits: string[] = [];
-    for (const file of agentDocs(join(root, 'workspace', '.claude'))) {
+    for (const file of agentDocs(join(payload, '.claude'))) {
       readFileSync(file, 'utf8')
         .split('\n')
         .forEach((line, index) => {
