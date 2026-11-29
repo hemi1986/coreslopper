@@ -4,15 +4,20 @@
 
 **Progress: 38 of 40 domain stories done** · scenarios 132 of 139
 
-**86 stories** · In Progress: 0 · Ready: 6 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 80 · Superseded: 0
+**86 stories** · In Progress: 1 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 80 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-081](ST-081-the-contact-sheet-shows-the-model-choice.md) | The contact sheet shows each shot's provider and model | task | – | should | – | – | ST-080 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-081](ST-081-the-contact-sheet-shows-the-model-choice.md) | The contact sheet shows each shot's provider and model | task | – | should | – | – | ST-080 |
 | [ST-082](ST-082-stills-for-motion-and-footage-cards.md) | The contact sheet shows a still for motion and footage shots | task | – | should | – | – | – |
 | [ST-083](ST-083-the-shot-modal.md) | A shot's card opens its keyframe, clip attempts and prompts | task | – | should | – | – | ST-081 |
 | [ST-084](ST-084-shot-notes-with-marks.md) | Add a shot note with numbered marks and changes in the shot modal | domain | Review | should | – | – | ST-083 |
