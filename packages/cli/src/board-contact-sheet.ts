@@ -78,7 +78,7 @@ export type ContactSheet =
       status: 'ok';
       durationSeconds: number;
       cards: ContactSheetCard[];
-      /** Every draft shot note (ST-085): what "Send to agent" sends. */
+      /** Every draft shot note on a shot of the storyboard (ST-085): what "Send to agent" sends. */
       drafts: number;
       /** The contact sheet's review rounds with their replies, oldest first; `roundsError` when a round file is broken. */
       rounds: RoundView[];
@@ -199,7 +199,8 @@ export async function contactSheet(projectDir: string): Promise<ContactSheet> {
     }),
   );
   const { rounds, error } = await shotRounds(projectDir);
-  const total = Object.values(drafts).reduce((sum, count) => sum + count, 0);
+  // Only drafts on shots of the storyboard can be sent.
+  const total = source.shots.reduce((sum, shot) => sum + (drafts[shot.id] ?? 0), 0);
   return { status: 'ok', durationSeconds: source.durationSeconds, cards, drafts: total, rounds, ...(error ? { roundsError: error } : {}) };
 }
 

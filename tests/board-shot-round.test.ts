@@ -311,7 +311,7 @@ describe('sending the contact sheet\'s shot notes', () => {
     expect(one('sheet-send').disabled).toBe(true);
   });
 
-  it('leaves a sent note out of the next round, and refuses a draft whose shot left the storyboard without writing a round', async () => {
+  it('leaves a sent note out of the next round; a draft whose shot left the storyboard alone is nothing to send', async () => {
     const { dir } = await openSheet();
     await addNote('shot-004', { text: 'first' });
     expect((await call(handler, 'POST', '/api/production/projects/demo/contact-sheet/send', '{}')).status).toBe(200);
@@ -324,9 +324,36 @@ describe('sending the contact sheet\'s shot notes', () => {
     storyboard.shots.find((candidate) => candidate.id === 'shot-009')!.id = 'shot-006';
     await writeFile(join(dir, 'storyboard.yaml'), stringify(storyboard));
     const refused = await call(handler, 'POST', '/api/production/projects/demo/contact-sheet/send', '{}');
-    expect([refused.status, refused.body]).toEqual([400, JSON.stringify({ error: 'shot-009 is no longer in the storyboard; its note cannot be sent.' })]);
+    expect([refused.status, refused.body]).toEqual([400, JSON.stringify({ error: 'No draft notes to send.' })]);
     expect(existsSync(join(dir, 'review', 'rounds', '003.json'))).toBe(false);
     expect(existsSync(join(dir, 'review', 'rounds', '003'))).toBe(false);
+    // The tab counts only drafts it can send.
+    await reload();
+    expect(one('sheet-send').text()).toBe('Send to agent (0 notes)');
+    expect(one('sheet-send').disabled).toBe(true);
+  });
+
+  it('skips drafts whose shot left the storyboard, keeps them as drafts, and names their shots', async () => {
+    const { dir } = await openSheet();
+    const kept = await addNote('shot-004', { text: 'too dark' });
+    const orphan = await addNote('shot-009', { text: 'gone' });
+    const storyboard = parse(await readFile(join(dir, 'storyboard.yaml'), 'utf8')) as { shots: Array<Record<string, unknown>> };
+    storyboard.shots.find((candidate) => candidate.id === 'shot-009')!.id = 'shot-006';
+    await writeFile(join(dir, 'storyboard.yaml'), stringify(storyboard));
+    await reload();
+    expect(one('sheet-send').text()).toBe('Send to agent (1 note)');
+    const before = (await readJson(join(dir, 'review', 'notes', 'contact-sheet.json'))).notes.find((note) => note.id === orphan);
+    await one('sheet-send').fire('click');
+
+    const round = await readJson(join(dir, 'review', 'rounds', '001.json'));
+    expect(round.notes.map((note) => note.id)).toEqual([kept]);
+    const notes = (await readJson(join(dir, 'review', 'notes', 'contact-sheet.json'))).notes;
+    expect(notes.find((note) => note.id === orphan)).toEqual(before);
+    expect(one('sheet-send-skipped').text()).toBe('Skipped notes on shot-009: the shot is no longer in the storyboard.');
+
+    await addNote('shot-004', { text: 'again' });
+    const answer = JSON.parse((await call(handler, 'POST', '/api/production/projects/demo/contact-sheet/send', '{}')).body) as { round: number; skipped: string[]; message: string };
+    expect(answer).toMatchObject({ round: 2, skipped: ['shot-009'], message: 'Skipped notes on shot-009: the shot is no longer in the storyboard.' });
   });
 
   it('refuses a note id that would name a file outside the round folder, and writes nothing', async () => {
