@@ -29,6 +29,8 @@ import {
   renderFlexPrompt,
   repoRoot,
   resolveModelRole,
+  resolveRolePick,
+  rolePick,
   saveState,
   withFl2vaAlignment,
   writeJsonAtomic,
@@ -36,8 +38,11 @@ import {
   type LoadedProject,
   type LoadedSeries,
   type LipSyncProviderKind,
+  type ModelChoice,
   type ModelPricing,
   type ProjectConfig,
+  type RolePick,
+  type Storyboard,
   type ProviderKind,
 } from '@coreslopper/core';
 import {
@@ -78,6 +83,11 @@ export const BatchItemSchema = z
     role: z.string().min(1),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
+    /**
+     * The storyboard shot the item belongs to; its `model_choice` overrides the project's (ADR 0060). A queue item
+     * gets the shot of its review target.
+     */
+    shot: z.string().regex(/^shot-[0-9]{3}$/, 'shot must be a shot id like shot-004').optional(),
     /**
      * Where the result is filed, relative to the project (or series canon), e.g.
      * `assets/keyframes/shot-008.png`. `generate` copies the generated file there
@@ -244,9 +254,9 @@ export interface ResolvedItem {
   notes?: string[];
 }
 
-/** The configuration a batch needs: providers, model overrides, master size, and the batch cap. */
+/** The configuration a batch needs: providers, model choice and overrides, master size, and the batch cap. */
 export type BatchConfig = Pick<ProjectConfig, 'providers' | 'models' | 'formats' | 'batch_cap_usd'> &
-  Partial<Pick<ProjectConfig, 'kind'>>;
+  Partial<Pick<ProjectConfig, 'kind' | 'model_choice'>>;
 
 /**
  * Where a batch runs: a project, or a series canon. It owns the budget the
@@ -261,7 +271,16 @@ export interface BatchTarget {
   characters?: { id: string; name: string; description: string }[];
   /** Money the same budget has already promised elsewhere; a series' canon carries its episode budgets. */
   commitment?: BudgetCommitment;
+  /** The shots' `model_choice` overrides by shot id, from storyboard.yaml (ADR 0060). */
+  shots?: Record<string, ModelChoice>;
   saveState(): Promise<void>;
+}
+
+/** The `model_choice` of every shot that has one, by shot id. */
+export function shotModelChoices(storyboard: Storyboard | undefined): Record<string, ModelChoice> {
+  const choices: Record<string, ModelChoice> = {};
+  for (const shot of storyboard?.shots ?? []) if (shot.model_choice) choices[shot.id] = shot.model_choice;
+  return choices;
 }
 
 export function projectTarget(project: LoadedProject): BatchTarget {
@@ -271,6 +290,7 @@ export function projectTarget(project: LoadedProject): BatchTarget {
     state: project.state,
     paths: project.paths,
     characters: project.characters?.characters ?? [],
+    shots: shotModelChoices(project.storyboard),
     saveState: () => saveState(project.paths.state, project.state),
   };
 }
@@ -288,7 +308,13 @@ export function seriesTarget(loaded: LoadedSeries, committedEpisodeBudgetsUsd: n
   }
   return {
     label: 'series',
-    config: { providers: series.providers, models: {}, formats: series.formats, batch_cap_usd: series.batch_cap_usd },
+    config: {
+      providers: series.providers,
+      models: {},
+      formats: series.formats,
+      batch_cap_usd: series.batch_cap_usd,
+      ...(series.model_choice ? { model_choice: series.model_choice } : {}),
+    },
     state,
     paths,
     commitment: { usd: committedEpisodeBudgetsUsd, scope: 'series', label: 'episode budgets' },
@@ -315,10 +341,15 @@ export interface RoleQuoteOptions {
   models: Awaited<ReturnType<typeof loadModelsConfig>>;
   /** The project or series whose provider and `models.<role>` override apply. */
   config?: BatchConfig;
-  /** A batch's provider override; without one the config or the role picks the provider. */
+  /** A batch's provider override; without one the model choice, the config, or the role picks the provider. */
   provider?: ProviderKind;
   /** An explicit `models.<role>` override; default `config.models[role]`. */
   override?: Record<string, unknown>;
+  /**
+   * The model choice's pick for the role; default the config's `model_choice` unless `provider` is given. A pick
+   * takes model, params, and price from its catalog entry (ADR 0060); `override` does not apply to it.
+   */
+  pick?: RolePick;
 }
 
 /**
@@ -329,10 +360,13 @@ export interface RoleQuoteOptions {
 export function quoteRole(roleName: string, options: RoleQuoteOptions): RoleQuote {
   const role = options.models.roles[roleName];
   if (!role) throw new ValidationError(`Unknown model role "${roleName}". Add it to config/models.yaml.`);
+  const pick = options.pick ?? (options.provider ? undefined : rolePick(roleName, options.config?.model_choice));
   const provider: ProviderKind =
-    options.provider ?? (options.config ? providerForRole(options.config, roleName) : (role.provider as ProviderKind));
+    (pick?.pick.provider as ProviderKind | undefined) ??
+    options.provider ??
+    (options.config ? providerForRole(options.config, roleName) : (role.provider as ProviderKind));
   const override = options.override ?? (options.config ? roleOverride(options.config, roleName) : {});
-  const resolved = resolveModelRole(role, provider, override, roleName);
+  const resolved = pick ? resolveRolePick(options.models, pick) : resolveModelRole(role, provider, override, roleName);
   const local = FREE_PER_GENERATION.has(provider);
   const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : resolved.pricing;
   if (!pricing) {
@@ -354,19 +388,36 @@ export function quoteRole(roleName: string, options: RoleQuoteOptions): RoleQuot
 export { checkSpokenText };
 
 /**
- * The provider an item generates on: the role's provider from the project, or the override (`--provider`, the
- * lip-sync provider for lip-sync).
+ * The model choice's pick for an item (ADR 0060): none when the batch overrides its provider (`--provider`, the
+ * lip-sync provider for lip-sync), else the item's shot's `model_choice`, else the project's.
  */
-export function itemProvider(
-  config: Pick<BatchConfig, 'providers'>,
-  item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role'>,
+export function itemPick(
+  config: Pick<BatchConfig, 'model_choice'>,
+  item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role' | 'shot'>,
+  shots: Record<string, ModelChoice> = {},
   providerOverride?: ProviderKind,
   lipsyncOverride?: LipSyncProviderKind,
+): RolePick | undefined {
+  if ((item.operation === 'lipSync' ? lipsyncOverride : providerOverride) !== undefined) return undefined;
+  return rolePick(item.role, config.model_choice, item.shot ? { id: item.shot, choice: shots[item.shot] } : undefined);
+}
+
+/**
+ * The provider an item generates on: the override (`--provider`, the lip-sync provider for lip-sync), else the
+ * model choice's pick (the shot's, then the project's), else the role's provider from the project.
+ */
+export function itemProvider(
+  config: Pick<BatchConfig, 'providers' | 'model_choice'>,
+  item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role' | 'shot'>,
+  providerOverride?: ProviderKind,
+  lipsyncOverride?: LipSyncProviderKind,
+  shots: Record<string, ModelChoice> = {},
 ): ProviderKind {
+  const picked = itemPick(config, item, shots, providerOverride, lipsyncOverride)?.pick.provider as ProviderKind | undefined;
   const chosen =
     item.operation === 'lipSync'
-      ? (lipsyncOverride ?? providerForRole(config, item.role))
-      : (providerOverride ?? providerForRole(config, item.role));
+      ? (lipsyncOverride ?? picked ?? providerForRole(config, item.role))
+      : (providerOverride ?? picked ?? providerForRole(config, item.role));
   // Reference-to-video runs on the local Pika H3 Flex workflow or on the rented GPU's plain MiniMax H3; the mock
   // keeps CI offline.
   return item.operation === 'referenceToVideo' && chosen !== 'mock' && chosen !== 'vast' ? 'comfyui' : chosen;
@@ -380,8 +431,10 @@ function resolveItem(
   providerOverride?: ProviderKind,
   characters: { id: string; name: string; description: string }[] = [],
   lipsyncOverride?: LipSyncProviderKind,
+  shots: Record<string, ModelChoice> = {},
 ): ResolvedItem {
-  const provider = itemProvider(config, item, providerOverride, lipsyncOverride);
+  const provider = itemProvider(config, item, providerOverride, lipsyncOverride, shots);
+  const pick = itemPick(config, item, shots, providerOverride, lipsyncOverride);
   const vast = provider === 'vast';
   if (vast && (item.flex || item.fl2va)) {
     throw new ValidationError(
@@ -408,7 +461,7 @@ function resolveItem(
         'Cut the line with `audio-segment` and drop audioStartSeconds.',
     );
   }
-  const quote = quoteRole(item.role, { models, provider, override: roleOverride(config, item.role) });
+  const quote = quoteRole(item.role, { models, provider, override: roleOverride(config, item.role), ...(pick ? { pick } : {}) });
   const { resolved, pricing } = quote;
   const { workflow, ...merged } = { ...resolved.params, ...item.params };
   const { options: clip, rest } = takeClipOptions(merged);
@@ -777,6 +830,7 @@ export async function runBatch(
       options.provider,
       project.characters,
       options.lipsyncProvider,
+      project.shots,
     ),
   );
   const totalEstimate = resolved.reduce((sum, item) => sum + item.cost, 0);

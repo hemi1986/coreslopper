@@ -201,3 +201,70 @@ export function modelChoiceProblems(choice: ModelChoice, catalog: ModelCatalog):
   }
   return problems;
 }
+
+/** One purpose's pick of a model choice: a provider and a model. */
+export interface ModelPick {
+  provider: string;
+  model: string;
+}
+
+/** The pick that decides a role, and where it came from (a shot id, or undefined for the project). */
+export interface RolePick {
+  purpose: ModelPurpose;
+  pick: ModelPick;
+  shot?: string;
+}
+
+/**
+ * The pick a role runs on (ADR 0060): the shot's `model_choice.<purpose>`, else the project's, else none – a role no
+ * purpose covers, or a purpose neither names, resolves as before.
+ */
+export function rolePick(
+  role: string,
+  project: ModelChoice | undefined,
+  shot?: { id: string; choice?: ModelChoice },
+): RolePick | undefined {
+  const purpose = purposeOfRole(role);
+  if (!purpose) return undefined;
+  const fromShot = shot?.choice?.[purpose];
+  if (fromShot) return { purpose, pick: fromShot, shot: shot!.id };
+  const fromProject = project?.[purpose];
+  return fromProject ? { purpose, pick: fromProject } : undefined;
+}
+
+/**
+ * The problem of one pick the catalog does not offer, worded for a shot's override:
+ * `model_choice.clip: fal has no clip model "unknown/model"; allowed: …`. Undefined when the catalog offers it.
+ */
+export function modelPickProblem(purpose: ModelPurpose, pick: ModelPick, catalog: ModelCatalog): string | undefined {
+  const allowed = (catalog.purposes[purpose][pick.provider] ?? []).map((entry) => entry.model);
+  if (allowed.includes(pick.model)) return undefined;
+  return (
+    `model_choice.${purpose}: ${pick.provider} has no ${purpose} model "${pick.model}" in config/models.yaml; ` +
+    (allowed.length ? `allowed: ${allowed.join(', ')}` : `${pick.provider} offers no ${purpose} model`)
+  );
+}
+
+/**
+ * The model, params, price, and length limit a pick runs with: those of the catalog entry that lists the model at
+ * that provider (ADR 0060). A pick the catalog does not offer is a ConfigError, so nothing runs.
+ */
+export function resolveRolePick(models: ModelsConfig, rolePicked: RolePick): ResolvedModelRole {
+  const { purpose, pick, shot } = rolePicked;
+  const catalog = modelCatalog(models);
+  const problem = modelPickProblem(purpose, pick, catalog);
+  if (problem) throw new ConfigError(shot ? `${shot}: ${problem}` : problem);
+  const entry = catalog.purposes[purpose][pick.provider]!.find((candidate) => candidate.model === pick.model)!;
+  const role = models.roles[entry.role]!;
+  const maxDuration =
+    pick.provider === 'mock' || pick.provider === role.provider
+      ? role.maxDuration
+      : (role.alternatives[pick.provider]?.maxDuration ?? role.maxDuration);
+  return {
+    provider: pick.provider,
+    model: entry.model,
+    params: { ...entry.params },
+    ...(entry.pricing ? { pricing: entry.pricing } : {}),
+    ...(maxDuration !== undefined ? { maxDuration } : {}),
+  };
+}
