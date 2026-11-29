@@ -253,6 +253,8 @@ class Simulation {
   dispose(scene: Scene): void {
     scene.remove(this.root);
     this.system.dispose();
+    // The batches hold the particles' geometry and material in the GL context.
+    for (const batch of this.batch.batches) batch.dispose();
     this.material.dispose();
     this.texture.dispose();
   }
@@ -308,7 +310,9 @@ export function VfxParticles({
   const { fps } = useVideoConfig();
   const postfx = usePostFx(shot, style, timing);
   const input = useMemo<SimulationInput>(() => {
-    const props = VfxPropsSchema.parse(shot.motion?.props ?? {});
+    // Validation has checked the props; a ChatWindow layer's `lines` in a shared mixed shot is not one of them.
+    const { lines: _lines, ...own } = shot.motion?.props ?? {};
+    const props = VfxPropsSchema.parse(own);
     const fallback = style.palette.accent ?? '#ffffff';
     return {
       preset: props.preset,

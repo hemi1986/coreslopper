@@ -13,7 +13,7 @@ import {
   type EffectComposer as EffectComposerImpl,
 } from 'postprocessing';
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { useCurrentFrame, useDelayRender } from 'remotion';
+import { useCurrentFrame, useDelayRender, useVideoConfig } from 'remotion';
 import { Uniform, Vector2 } from 'three';
 import { useDownbeat, useOnset } from '../hooks/useTiming';
 import { glitchAmount, postFxSeed } from '../lib/postfx';
@@ -113,6 +113,10 @@ export function PostFx({ effects, glitch, seed }: { effects: PostFxEffect[]; gli
   const instances = useMemo(() => effects.map(createEffect), [key]);
   const composer = useRef<EffectComposerImpl>(null);
   const advance = useThree((state) => state.advance);
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const seconds = useRef(frame / fps);
+  seconds.current = frame / fps;
   const { delayRender, continueRender } = useDelayRender();
 
   useLayoutEffect(() => {
@@ -138,7 +142,8 @@ export function PostFx({ effects, glitch, seed }: { effects: PostFxEffect[]; gli
     };
     const check = () => {
       if (composer.current?.passes.some((pass) => pass instanceof EffectPass)) {
-        advance(performance.now());
+        // A frame-derived timestamp: the effects never see the wall clock through the render delta.
+        advance(seconds.current);
         release();
       } else {
         timer = setTimeout(check, 5);
