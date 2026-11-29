@@ -18,7 +18,6 @@
 ### Bug Fixes
 
 * **contact-sheet:** ignore and remove a leftover error of a current still ([7c468b4](https://github.com/hemi1986/coreslopper/commit/7c468b4071766b422cf3156c8de18de9fe9ea7fa))
-* follow-ups to the model choice and shot workbench ([7bffca8](https://github.com/hemi1986/coreslopper/commit/7bffca80c778a73eb42f994c870400a66d57a229))
 * **model-choice:** leave a review target that is not a shot id out of the queue item (ST-080) ([ecfc98d](https://github.com/hemi1986/coreslopper/commit/ecfc98deea0864473bd1f6ce745ced57a4331be5))
 * **model-choice:** offer only providers with a catalog model in the wizard's model rows ([6f338b0](https://github.com/hemi1986/coreslopper/commit/6f338b0f4cf7bac4d2aa3ad29d16ac6c26ec0731))
 * **model-choice:** refuse a batch item whose shot is not in the storyboard ([848d527](https://github.com/hemi1986/coreslopper/commit/848d527f49f3b7756a5df06f1d911347016634c1))
@@ -41,7 +40,6 @@
 
 * **domain:** quote an invariant that YAML read as a map (ST-079) ([4ccc8d1](https://github.com/hemi1986/coreslopper/commit/4ccc8d1e96cdd1ee05fb044cbf5b94c7dcfcda1b))
 * **shot-workbench:** pass a mark's text to patch in single quotes (ST-086) ([72ac03b](https://github.com/hemi1986/coreslopper/commit/72ac03b9628c4a34b74aa481c252c9f8886a2596))
-* **stories:** specify model choice and the shot workbench ([392f3b3](https://github.com/hemi1986/coreslopper/commit/392f3b3705cba07f92f7778b613ad0150dc49b38))
 * **stories:** specify model choice and the shot workbench ([80cbd66](https://github.com/hemi1986/coreslopper/commit/80cbd669b3c5eb5fd6c0c0f7c80f17e717667f5a))
 
 ## [0.15.0](https://github.com/hemi1986/coreslopper/compare/v0.14.0...v0.15.0) (2026-11-29)
