@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.16.0](https://github.com/hemi1986/coreslopper/compare/v0.15.0...v0.16.0) (2026-11-29)
+
+
+### Features
+
+* **model-choice:** generation runs on the project's model choice, a shot may override it (ST-080) ([8215cc0](https://github.com/hemi1986/coreslopper/commit/8215cc01a39bf4b80142968bbeb732f70dd35d44))
+* **model-choice:** pick provider and model for keyframes, clips and lip-sync in the wizard (ST-079) ([066dd4b](https://github.com/hemi1986/coreslopper/commit/066dd4b7577540900bd839c054570604be061c44))
+* **model-choice:** the contact sheet shows each shot's provider and model (ST-081) ([8c283d9](https://github.com/hemi1986/coreslopper/commit/8c283d964a6c8c5f8f043f3fa3980912494d3b78))
+* **shot-workbench:** a shot's card opens its keyframe, clip attempts and prompts (ST-083) ([7c3d032](https://github.com/hemi1986/coreslopper/commit/7c3d032da1b42be10f43df1ce6f128bee54c099d))
+* **shot-workbench:** add a shot note with numbered marks and changes in the shot modal (ST-084) ([7160008](https://github.com/hemi1986/coreslopper/commit/71600083924783c0b5272e146f188d1db32b8ddd))
+* **shot-workbench:** send the contact sheet's shot notes to the agent as one round (ST-085) ([e1be508](https://github.com/hemi1986/coreslopper/commit/e1be508de95f38f4cabca05c146273d85b361fe4))
+* **shot-workbench:** the agent answers shot rounds, also in a running session (ST-086) ([1042932](https://github.com/hemi1986/coreslopper/commit/10429327e4b9f995ba5afc639bad1377e59d174e))
+* **shot-workbench:** the contact sheet shows a still for motion and footage shots (ST-082) ([36e7302](https://github.com/hemi1986/coreslopper/commit/36e730288292b2e8d0b31b73e65fc8300c8823ca))
+
+
+### Bug Fixes
+
+* **contact-sheet:** ignore and remove a leftover error of a current still ([7c468b4](https://github.com/hemi1986/coreslopper/commit/7c468b4071766b422cf3156c8de18de9fe9ea7fa))
+* follow-ups to the model choice and shot workbench ([7bffca8](https://github.com/hemi1986/coreslopper/commit/7bffca80c778a73eb42f994c870400a66d57a229))
+* **model-choice:** leave a review target that is not a shot id out of the queue item (ST-080) ([ecfc98d](https://github.com/hemi1986/coreslopper/commit/ecfc98deea0864473bd1f6ce745ced57a4331be5))
+* **model-choice:** offer only providers with a catalog model in the wizard's model rows ([6f338b0](https://github.com/hemi1986/coreslopper/commit/6f338b0f4cf7bac4d2aa3ad29d16ac6c26ec0731))
+* **model-choice:** refuse a batch item whose shot is not in the storyboard ([848d527](https://github.com/hemi1986/coreslopper/commit/848d527f49f3b7756a5df06f1d911347016634c1))
+* **model-choice:** reject a model choice whose provider differs from the providers field ([801b82d](https://github.com/hemi1986/coreslopper/commit/801b82db9578c62b982423d2726cd94e7fb7218b))
+* **model-choice:** warn that a models override has no effect under a model choice ([bf96768](https://github.com/hemi1986/coreslopper/commit/bf967685d5ffcb79141fcdfed4d4defbb779c2d4))
+* **shot-notes:** trim a prompt change, limit it, and drop one equal to the shot's prompt ([ecc1b9d](https://github.com/hemi1986/coreslopper/commit/ecc1b9d7616c4ba0f972e459baebe68ff1a7abe4))
+* **shot-round:** skip draft notes whose shot left the storyboard instead of refusing the send ([8fb46af](https://github.com/hemi1986/coreslopper/commit/8fb46af2acf45be721bf1c5502daec5b1cbaee64))
+* **shot-workbench:** a provider named like an Object.prototype key offers no model, a 400 not a 500 (ST-084) ([614103a](https://github.com/hemi1986/coreslopper/commit/614103a7704443454064b7b9503a7936b0ac83bc))
+* **shot-workbench:** check review-apply's storyboard before writing it atomically, keep round paths inside the project, and name the shot of a prompts field it cannot write (ST-086) ([1eaa491](https://github.com/hemi1986/coreslopper/commit/1eaa49178fff2f6c4b02cc09e6f02c80f4f882fb))
+* **shot-workbench:** decode a shot's picture with a 30 s timeout, below the review lock's stale limit (ST-085) ([6cdb24d](https://github.com/hemi1986/coreslopper/commit/6cdb24d5e11e231dbc18a38343be1f97fe385121))
+* **shot-workbench:** name a broken shot notes file relative to the project, and read it from its own module without an import cycle (ST-084) ([b34164c](https://github.com/hemi1986/coreslopper/commit/b34164cac272a9e3e4825c2d3ec85d9aaf2dde97))
+* **shot-workbench:** pair same-seed attempts with manifest lines in order, guard a line's references, keep queue paths inside the project (ST-083) ([de3bca2](https://github.com/hemi1986/coreslopper/commit/de3bca283180cf662d0386fb0c6b2b8160eedf59))
+* **shot-workbench:** refuse a shot note id that cannot name a file in the round folder (ST-085) ([8b84c4a](https://github.com/hemi1986/coreslopper/commit/8b84c4a3bc76ac1c59fc0bbf4193881e79eafe9e))
+* **shot-workbench:** run the round hook from the workspace root, claim each round once under parallel steps, and print only plain names (ST-086) ([d1f0af7](https://github.com/hemi1986/coreslopper/commit/d1f0af756811ddcf03764c6fd6838fbbac7ee92f))
+* **shot-workbench:** stills compare every asset of a shot, refuse assets outside, and show a short error (ST-082) ([96b2b60](https://github.com/hemi1986/coreslopper/commit/96b2b609a8fd733b595379dbe5d9b06aa937fccb))
+* **shot-workbench:** the shot modal's backdrop uses a colour token (ST-083) ([a7cfd9a](https://github.com/hemi1986/coreslopper/commit/a7cfd9ada6773fb18414b472c059b34e20385c24))
+
+
+### Documentation
+
+* **domain:** quote an invariant that YAML read as a map (ST-079) ([4ccc8d1](https://github.com/hemi1986/coreslopper/commit/4ccc8d1e96cdd1ee05fb044cbf5b94c7dcfcda1b))
+* **shot-workbench:** pass a mark's text to patch in single quotes (ST-086) ([72ac03b](https://github.com/hemi1986/coreslopper/commit/72ac03b9628c4a34b74aa481c252c9f8886a2596))
+* **stories:** specify model choice and the shot workbench ([392f3b3](https://github.com/hemi1986/coreslopper/commit/392f3b3705cba07f92f7778b613ad0150dc49b38))
+* **stories:** specify model choice and the shot workbench ([80cbd66](https://github.com/hemi1986/coreslopper/commit/80cbd669b3c5eb5fd6c0c0f7c80f17e717667f5a))
+
 ## [0.15.0](https://github.com/hemi1986/coreslopper/compare/v0.14.0...v0.15.0) (2026-11-29)
 
 
