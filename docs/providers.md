@@ -138,19 +138,25 @@ npm run cli -- openverse fetch projects/<slug> <id> --type audio --as whoosh-sti
 - **search** prints one JSON line per result: `id`, `title`, `creator`, `licence` (`CC BY 2.0`), `licence_code`,
   `licence_url`, `landing_url`, `url`, `width` and `height` (images) or `duration` in seconds (audio), and
   `attribution`, Openverse's credit text. `--aspect` (`wide`, `tall`, `square`) applies to images.
-- **fetch an image** writes `projects/<slug>/assets/openverse/<name>.<ext>` and the provenance sidecar
-  `<name>.source.yaml`: `source: openverse`, `id`, `landing_url`, `creator`, `licence`, `licence_url`, `credit`
-  (the attribution text), and `retrieved`. The hook validates the sidecar.
+- **fetch an image** writes `projects/<slug>/assets/openverse/<name>.<ext>` (JPEG, PNG or WebP only) and the
+  provenance sidecar `<name>.source.yaml`: `source: openverse`, `id`, `landing_url`, `creator`, `licence`,
+  `licence_url`, `credit` (the attribution text without `<` and `>`), and `retrieved`. The file gets its name only
+  after the sidecar is written, so a failure leaves neither. The hook validates the sidecar.
+- **Downloads** go over https only, also after a redirect, need a `content-type` of the fetch's type (`image/*`,
+  `audio/*`), and stop at 50 MB while the body streams; anything else is refused and nothing is written.
 - **fetch audio** downloads the file and adds it to the sound library under the id `<name>` with `sound add`:
   `licence`, `source` (the landing page), and `credit` are filled in, `--use-when` is required, and the title is
   Openverse's unless `--title` names one ([sound library](sound-library.md)).
 - A name that exists (an image file or sidecar, or a library id) is refused before anything is downloaded.
 - **Credits.** The release's platform texts carry the `credit` of every Openverse image the storyboard uses – a
   shot's or layer's `asset`, or a motion component's `motion.props.src` – beside the library sound credits (a meme's
-  sounds, and every sound a shot's sound cue plays from `library/sounds/`): in
-  the main video's YouTube description, and in every caption of a meme or a short episode. An image that is only a
-  look reference is not credited; its sidecar keeps the record. A used image whose licence asks for attribution and
-  whose sidecar has no `credit` is a release TODO, like a library sound with an unknown licence.
+  sounds, and every sound a shot's sound cue plays from `library/sounds/`): in every post that shows the video – the
+  main video's YouTube description, the cut Shorts and the vertical version on YouTube, TikTok and Instagram, the
+  Instagram feed post, and every caption of a meme or a short episode – one paragraph per credit before the
+  hashtags. An image that is only a look reference is not credited; its sidecar keeps the record. A used image
+  whose licence asks for attribution and whose sidecar has no `credit`, and a used file in `assets/openverse/`
+  without its sidecar, are release TODOs, like a library sound with an unknown licence. A sidecar licence the fetch
+  filter would refuse (NC, ND, unknown) fails the release check, and `publish` uploads nothing.
 - **Credentials and rate limit.** Without credentials the anonymous rate limit applies. With
   `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` in `.env` (register an application with the Openverse API) the
   command takes a token first and gets the higher limit. A rate-limit answer is reported with the wait time and never

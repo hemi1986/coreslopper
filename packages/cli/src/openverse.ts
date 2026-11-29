@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { stringify } from 'yaml';
@@ -28,7 +29,8 @@ import { addLibrarySound, soundDir } from './sound-library.js';
 // sound goes into the sound library through `sound add`.
 
 const NAME = /^[a-z0-9][a-z0-9_-]*$/;
-const IMAGE_TYPES: Record<string, string> = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif', avif: 'avif', svg: 'svg', tif: 'tiff', tiff: 'tiff' };
+/** The image formats a fetch takes: the ones the renderer and the image tools read. */
+const IMAGE_TYPES: Record<string, string> = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp' };
 const ASPECTS: OpenverseAspect[] = ['wide', 'tall', 'square'];
 
 export const openverseDir = (projectRoot: string) => join(projectRoot, 'assets', 'openverse');
@@ -58,6 +60,12 @@ export interface OpenverseLine {
 }
 
 const opt = <T>(value: T | null | undefined): T | undefined => (value === null || value === undefined || value === '' ? undefined : value);
+
+/** Openverse's attribution text as a credit: without `<` and `>`, which the platforms refuse in a description. */
+export function creditOf(attribution: string | null | undefined): string | undefined {
+  const credit = attribution?.replace(/[<>]/g, '').trim();
+  return credit || undefined;
+}
 
 export function openverseLine(result: OpenverseResult, type: OpenverseMediaType): OpenverseLine {
   const line: OpenverseLine = {
@@ -127,7 +135,7 @@ function imageExtension(result: OpenverseResult): string {
   if (fromType) return fromType;
   const fromUrl = IMAGE_TYPES[extname(new URL(result.url!).pathname).slice(1).toLowerCase()];
   if (fromUrl) return fromUrl;
-  throw new ValidationError(`Openverse image ${result.id}: its file type "${result.filetype ?? extname(result.url ?? '')}" is not an image format the workflow reads`);
+  throw new ValidationError(`Openverse image ${result.id}: its file type "${result.filetype ?? extname(result.url ?? '')}" is not an image format the workflow reads (JPEG, PNG, WebP)`);
 }
 
 function refuseLicence(result: OpenverseResult, type: OpenverseMediaType): void {
@@ -154,7 +162,7 @@ export async function openverseFetch(
   projectDir: string,
   id: string,
   options: OpenverseFetchOptions,
-  deps: { client?: OpenverseClient; root: string; now?: Date },
+  deps: { client?: OpenverseClient; root: string; now?: Date; /** Writes the sidecar; a test double makes it fail. */ writeText?: (path: string, content: string) => Promise<void> },
 ): Promise<OpenverseFetched> {
   const client = deps.client ?? new OpenverseClient();
   const now = deps.now ?? new Date();
@@ -170,7 +178,7 @@ export async function openverseFetch(
     refuseLicence(result, 'image');
     if (!result.url || !result.foreign_landing_url) throw new ValidationError(`Openverse image ${id} has no file or landing page URL`);
     const extension = imageExtension(result);
-    const bytes = await client.download(result.url);
+    const bytes = await client.download(result.url, 'image');
     const source = OpenverseSourceSchema.parse({
       version: 1,
       source: 'openverse',
@@ -183,7 +191,7 @@ export async function openverseFetch(
       ...(opt(result.creator_url) ? { creator_url: result.creator_url } : {}),
       licence: openverseLicenceName(result.license ?? undefined, result.license_version),
       ...(opt(result.license_url) ? { licence_url: result.license_url } : {}),
-      ...(opt(result.attribution) ? { credit: result.attribution } : {}),
+      ...(creditOf(result.attribution) ? { credit: creditOf(result.attribution) } : {}),
       ...(opt(result.width) ? { width: result.width } : {}),
       ...(opt(result.height) ? { height: result.height } : {}),
       retrieved: now.toISOString(),
@@ -191,8 +199,20 @@ export async function openverseFetch(
     await mkdir(dir, { recursive: true });
     const file = join(dir, `${name}.${extension}`);
     const sidecar = openverseSidecarPath(file);
-    await writeFile(file, bytes, { flag: 'wx' });
-    await writeTextAtomic(sidecar, `# Provenance of ${name}.${extension}, fetched from Openverse (openverse fetch). The release credits it when the storyboard uses the file.\n${stringify(source)}`);
+    // The file lands under its name only after its sidecar is written: a failure leaves neither.
+    const incoming = join(dir, `.${name}.${randomUUID()}.incoming`);
+    await writeFile(incoming, bytes, { flag: 'wx' });
+    try {
+      await (deps.writeText ?? writeTextAtomic)(sidecar, `# Provenance of ${name}.${extension}, fetched from Openverse (openverse fetch). The release credits it when the storyboard uses the file.\n${stringify(source)}`);
+      try {
+        await rename(incoming, file);
+      } catch (error) {
+        await rm(sidecar, { force: true });
+        throw error;
+      }
+    } finally {
+      await rm(incoming, { force: true });
+    }
     return { type: 'image', file, sidecar, source };
   }
 
@@ -201,7 +221,7 @@ export async function openverseFetch(
   const result = await client.get(id, 'audio');
   refuseLicence(result, 'audio');
   if (!result.url || !result.foreign_landing_url) throw new ValidationError(`Openverse audio ${id} has no file or landing page URL`);
-  const bytes = await client.download(result.url);
+  const bytes = await client.download(result.url, 'audio');
   const temp = await mkdtemp(join(tmpdir(), 'coreslopper-openverse-'));
   try {
     const extension = (result.filetype ?? extname(new URL(result.url).pathname).slice(1) ?? '').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'audio';
@@ -216,7 +236,7 @@ export async function openverseFetch(
         useWhen: options.useWhen,
         source: result.foreign_landing_url,
         licence: openverseLicenceName(result.license ?? undefined, result.license_version),
-        credit: opt(result.attribution),
+        credit: creditOf(result.attribution),
       },
       now,
     );
@@ -236,8 +256,13 @@ export async function usedOpenverseImages(project: Pick<LoadedProject, 'storyboa
   for (const path of storyboardMediaPaths(project.storyboard)) {
     const absolute = isAbsolute(path) ? path : resolve(project.paths.root, path);
     const sidecar = openverseSidecarPath(absolute);
-    if (!existsSync(sidecar)) continue;
     const shown = relative(project.paths.root, sidecar).split('\\').join('/');
+    if (!existsSync(sidecar)) {
+      // A file in assets/openverse/ came from Openverse: without its sidecar, its licence and credit are unknown.
+      const inside = relative(openverseDir(project.paths.root), absolute);
+      if (inside && !inside.startsWith('..') && !isAbsolute(inside)) images.push({ path, sidecar: shown, missing: true });
+      continue;
+    }
     const source = await readYamlFile(sidecar, OpenverseSourceSchema).catch(() => undefined);
     images.push(source ? { path, sidecar: shown, licence: source.licence, ...(source.credit ? { credit: source.credit } : {}) } : { path, sidecar: shown });
   }

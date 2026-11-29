@@ -1,18 +1,21 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { OpenverseSourceSchema, buildReleasePlan, openverseImageTodos, platformLimits, storyboardMediaPaths } from '../packages/core/src/index.ts';
-import { OpenverseClient, OpenverseRateLimited } from '../packages/providers/src/openverse.ts';
+import { OpenverseSourceSchema, UploadDataSchema, buildReleasePlan, openverseImageFailures, openverseImageTodos, platformLimits, storyboardMediaPaths, type ReleasePlan, type ReleasePlanInput } from '../packages/core/src/index.ts';
+import { OPENVERSE_MAX_DOWNLOAD_BYTES, OpenverseClient, OpenverseRateLimited } from '../packages/providers/src/openverse.ts';
+import type { PublishAdapter } from '../packages/providers/src/index.ts';
 import { openverseFetch, openverseSearch, usedOpenverseImages } from '../packages/cli/src/openverse.ts';
 import { buildRelease, releaseCredits } from '../packages/cli/src/release.ts';
+import { releaseChecks } from '../packages/cli/src/release-qa.ts';
+import { publishProject, type VideoProbe } from '../packages/cli/src/publish.ts';
 import { checkSoundLibrary, loadLibrarySound } from '../packages/cli/src/sound-library.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
-import { cleanupFixtures, fakeDeps, fixture } from './helpers/release-fixture.ts';
+import { cleanupFixtures, fakeDeps, fixture, fixtureProbe, shortEpisodeUploadYaml, uploadYaml } from './helpers/release-fixture.ts';
 
 // Openverse search and fetch against recorded API responses (ST-089); no test touches the network.
 
@@ -37,6 +40,12 @@ function hasFfmpeg(): boolean {
   }
 }
 
+/** The content-type a file host sends for a URL's extension. */
+function contentTypeOf(url: string): string {
+  const extension = url.split('.').pop()!.toLowerCase();
+  return { jpg: 'image/jpeg', png: 'image/png', wav: 'audio/wav' }[extension] ?? 'application/octet-stream';
+}
+
 /** A fake API: JSON by path, file bytes by URL, every request recorded. */
 function fakeApi(routes: { json?: Record<string, unknown>; files?: Record<string, Buffer>; status?: number; headers?: Record<string, string> }) {
   const requests: { url: string; init?: RequestInit }[] = [];
@@ -44,7 +53,7 @@ function fakeApi(routes: { json?: Record<string, unknown>; files?: Record<string
     requests.push({ url, init });
     if (routes.status) return new Response('slow down', { status: routes.status, headers: routes.headers });
     const file = routes.files?.[url];
-    if (file) return new Response(new Uint8Array(file), { status: 200 });
+    if (file) return new Response(new Uint8Array(file), { status: 200, headers: { 'content-type': contentTypeOf(url) } });
     const path = new URL(url).pathname;
     const body = routes.json?.[path];
     if (body === undefined) return new Response(JSON.stringify({ detail: 'Not found.' }), { status: 404 });
@@ -182,6 +191,132 @@ describe('openverse fetch', () => {
   });
 });
 
+describe('openverse fetch hardening', () => {
+  const imageUrl = byImage!.url as string;
+  /** A file host that answers the image URL with the given response. */
+  function host(respond: (url: string, init?: RequestInit) => Response) {
+    const requests: string[] = [];
+    const fetchImpl = async (url: string, init?: RequestInit): Promise<Response> => {
+      requests.push(url);
+      if (url.includes('/v1/images/')) return new Response(JSON.stringify(byImage), { status: 200, headers: { 'content-type': 'application/json' } });
+      return respond(url, init);
+    };
+    return { requests, client: new OpenverseClient({ fetchImpl, env: {} }) };
+  }
+  const fetchInto = async (client: OpenverseClient) => {
+    const { root, dir } = await project();
+    const error = (await openverseFetch(dir, byImage!.id as string, { type: 'image', as: 'neon-sky' }, { client, root }).catch((caught: unknown) => caught)) as Error;
+    return { dir, error };
+  };
+  const nothingWritten = (dir: string) => {
+    expect(existsSync(join(dir, 'assets', 'openverse', 'neon-sky.jpg'))).toBe(false);
+    expect(existsSync(join(dir, 'assets', 'openverse', 'neon-sky.source.yaml'))).toBe(false);
+  };
+
+  it('refuses a body that is not of the fetch type, and writes nothing', async () => {
+    const { client } = host(() => new Response('<html>blocked</html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    const { dir, error } = await fetchInto(client);
+    expect(error.message).toContain('is not an image: its content-type is "text/html"');
+    nothingWritten(dir);
+    await expect(new OpenverseClient({ fetchImpl: async () => new Response('x', { headers: { 'content-type': 'image/png' } }), env: {} }).download('https://x.test/a.wav', 'audio')).rejects.toThrow('is not audio');
+  });
+
+  it('refuses a file over the cap by its length, and aborts a body that streams past it', async () => {
+    const declared = host(() => new Response('x', { status: 200, headers: { 'content-type': 'image/jpeg', 'content-length': String(OPENVERSE_MAX_DOWNLOAD_BYTES + 1) } }));
+    const first = await fetchInto(declared.client);
+    expect(first.error.message).toContain('larger than 50 MB');
+    nothingWritten(first.dir);
+    let pulled = 0;
+    const chunk = new Uint8Array(4 * 1024 * 1024);
+    const endless = host(() => new Response(new ReadableStream({ pull(controller) { pulled += 1; controller.enqueue(chunk); } }), { status: 200, headers: { 'content-type': 'image/jpeg' } }));
+    const second = await fetchInto(endless.client);
+    expect(second.error.message).toContain('larger than 50 MB');
+    expect(pulled * chunk.byteLength).toBeLessThan(OPENVERSE_MAX_DOWNLOAD_BYTES + 3 * chunk.byteLength);
+    nothingWritten(second.dir);
+  });
+
+  it('downloads over https only and refuses a redirect to http', async () => {
+    const plain = new OpenverseClient({ fetchImpl: async () => new Response('x', { headers: { 'content-type': 'image/jpeg' } }), env: {} });
+    await expect(plain.download('http://example.test/a.jpg', 'image')).rejects.toThrow('https only');
+    const redirected = host((url) => (url === imageUrl ? new Response(null, { status: 302, headers: { location: 'http://cdn.example.test/a.jpg' } }) : new Response('x', { headers: { 'content-type': 'image/jpeg' } })));
+    const { dir, error } = await fetchInto(redirected.client);
+    expect(error.message).toContain('https only, not http://cdn.example.test/a.jpg');
+    expect(redirected.requests).not.toContain('http://cdn.example.test/a.jpg');
+    nothingWritten(dir);
+    const followed = host((url) => (url === imageUrl ? new Response(null, { status: 301, headers: { location: 'https://cdn.example.test/a.jpg' } }) : new Response('jpeg', { headers: { 'content-type': 'image/jpeg' } })));
+    const ok = await fetchInto(followed.client);
+    expect(ok.error).toMatchObject({ type: 'image' });
+    expect(await readFile(join(ok.dir, 'assets', 'openverse', 'neon-sky.jpg'), 'utf8')).toBe('jpeg');
+  });
+
+  it('takes only JPEG, PNG and WebP', async () => {
+    for (const filetype of ['gif', 'svg', 'tiff', 'avif']) {
+      const fetchImpl = async (url: string) =>
+        url.includes('/v1/images/')
+          ? new Response(JSON.stringify({ ...byImage, filetype, url: `https://example.test/a.${filetype}` }), { status: 200, headers: { 'content-type': 'application/json' } })
+          : new Response('x', { headers: { 'content-type': `image/${filetype}` } });
+      const { root, dir } = await project();
+      await expect(openverseFetch(dir, byImage!.id as string, { type: 'image', as: 'x' }, { client: new OpenverseClient({ fetchImpl, env: {} }), root })).rejects.toThrow('(JPEG, PNG, WebP)');
+    }
+  });
+
+  it('leaves neither file nor sidecar when the sidecar cannot be written', async () => {
+    const { root, dir } = await project();
+    const api = fakeApi({ json: { [`/v1/images/${byImage!.id}/`]: byImage }, files: { [imageUrl]: Buffer.from('jpeg') } });
+    const writeText = async () => {
+      throw new Error('disk full');
+    };
+    await expect(openverseFetch(dir, byImage!.id as string, { type: 'image', as: 'neon-sky' }, { client: api.client(), root, writeText })).rejects.toThrow('disk full');
+    nothingWritten(dir);
+    const { readdir } = await import('node:fs/promises');
+    expect(await readdir(join(dir, 'assets', 'openverse'))).toEqual([]);
+    // The name stays free for the next fetch.
+    await openverseFetch(dir, byImage!.id as string, { type: 'image', as: 'neon-sky' }, { client: api.client(), root });
+    expect(existsSync(join(dir, 'assets', 'openverse', 'neon-sky.jpg'))).toBe(true);
+  });
+
+  it('strips < and > from the credit and keeps # and @', async () => {
+    const { root, dir } = await project();
+    const attribution = '"<b>Neon</b> #city" by @jane is licensed under CC BY 2.0.';
+    const api = fakeApi({ json: { [`/v1/images/${byImage!.id}/`]: { ...byImage, attribution } }, files: { [imageUrl]: Buffer.from('jpeg') } });
+    const fetched = await openverseFetch(dir, byImage!.id as string, { type: 'image', as: 'neon-sky' }, { client: api.client(), root });
+    expect(fetched.type === 'image' && fetched.source.credit).toBe('"bNeon/b #city" by @jane is licensed under CC BY 2.0.');
+  });
+
+  it('refuses an audio fetch whose library id is taken, before any request', async () => {
+    const { root, dir } = await project();
+    await mkdir(join(root, 'library', 'sounds', 'whoosh'), { recursive: true });
+    const api = fakeApi({ json: { [`/v1/audio/${audio.id}/`]: audio } });
+    await expect(openverseFetch(dir, audio.id as string, { type: 'audio', as: 'whoosh', useWhen: 'a reveal' }, { client: api.client(), root })).rejects.toThrow('the id "whoosh" is taken in the sound library');
+    expect(api.requests).toHaveLength(0);
+  });
+});
+
+describe('the hook validates an Openverse sidecar', () => {
+  const hook = join(process.cwd(), 'workspace', '.claude', 'hooks', 'validate-artifacts.mjs');
+  const runHook = (file: string) => spawnSync(process.execPath, [hook], { cwd: process.cwd(), input: JSON.stringify({ tool_input: { file_path: file } }), encoding: 'utf8', timeout: 60_000 });
+
+  it('blocks a broken sidecar in assets/openverse/ and passes a valid one', async () => {
+    const { dir } = await project();
+    const folder = join(dir, 'assets', 'openverse');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'bad.source.yaml'), stringify({ source: 'openverse', id: 'x', licence: 'CC BY 4.0' }));
+    await writeFile(join(folder, 'good.source.yaml'), stringify({ source: 'openverse', id: 'x', landing_url: 'https://example.test/x', licence: 'CC BY 4.0', retrieved: '2026-11-29T10:00:00.000Z' }));
+    const bad = runHook(join(folder, 'bad.source.yaml'));
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toContain('landing_url');
+    expect(runHook(join(folder, 'good.source.yaml')).status).toBe(0);
+  }, 120_000);
+
+  it('leaves a .source.yaml outside assets/openverse/ alone', async () => {
+    const { dir } = await project();
+    await mkdir(join(dir, 'assets', 'footage'), { recursive: true });
+    const other = join(dir, 'assets', 'footage', 'x.source.yaml');
+    await writeFile(other, 'not: [valid');
+    expect(runHook(other).status).toBe(0);
+  });
+});
+
 describe('Openverse credits in the release', () => {
   /** Fetch the CC BY image into the release fixture and use it in shot-001's motion component; a second image is a look reference only. */
   async function releaseWithImage(options: { credit?: boolean } = {}): Promise<string> {
@@ -269,5 +404,104 @@ describe('Openverse credits in the release', () => {
     });
     const description = plan.posts.find((post) => post.id === 'youtube')!.texts.description!.value;
     expect(description).toBe('Body\n\n"X" by Y is licensed under CC BY 4.0.');
+  });
+
+  it('flags a used file in assets/openverse/ without its sidecar as a TODO, in release and in qa', async () => {
+    const dir = await releaseWithImage();
+    await rm(join(dir, 'assets', 'openverse', 'neon-sky.source.yaml'));
+    const { loadProject } = await import('../packages/core/src/index.ts');
+    const images = await usedOpenverseImages(await loadProject(dir));
+    expect(images).toEqual([{ path: 'assets/openverse/neon-sky.jpg', sidecar: 'assets/openverse/neon-sky.source.yaml', missing: true }]);
+    const result = await buildRelease({ projectDir: dir, root: dir, deps: fakeDeps() });
+    expect(result.todos).toContain('image assets/openverse/neon-sky.jpg: assets/openverse/neon-sky.source.yaml is missing, so its licence and credit are unknown (fetch the image again with openverse fetch)');
+    const row = (await releaseChecks(dir, fixtureProbe(), { root: dir })).find((check) => check.name === 'Release images');
+    expect(row?.result).toBe('TODO');
+  });
+
+  it('fails the release check for a sidecar licence the filter refuses', async () => {
+    const dir = await releaseWithImage();
+    const sidecar = join(dir, 'assets', 'openverse', 'neon-sky.source.yaml');
+    await buildRelease({ projectDir: dir, root: dir, deps: fakeDeps() });
+    for (const licence of ['CC BY-NC 2.0', 'CC BY-ND 4.0', 'unknown']) {
+      const source = parse(await readFile(sidecar, 'utf8'));
+      await writeFile(sidecar, stringify({ ...source, licence }));
+      const row = (await releaseChecks(dir, fixtureProbe(), { root: dir })).find((check) => check.name === 'Release images');
+      expect(row?.result, licence).toBe('FAIL');
+      expect(row?.evidence, licence).toContain(`the licence "${licence}"`);
+    }
+    const result = await buildRelease({ projectDir: dir, root: dir, deps: fakeDeps() });
+    expect(result.errors.some((error) => error.includes('outside the Openverse filter'))).toBe(true);
+    expect(openverseImageFailures([{ path: 'a.jpg', sidecar: 'a.source.yaml', licence: 'CC BY-SA 4.0' }, { path: 'b.jpg', sidecar: 'b.source.yaml', licence: 'Public Domain Mark 1.0' }])).toEqual([]);
+  });
+
+  it("uses release's credit mapping in publish without a release folder, and uploads no refused licence", async () => {
+    const dir = await releaseWithImage();
+    const forbidden: Record<'youtube' | 'tiktok', PublishAdapter> = {
+      youtube: { platform: 'youtube', mock: false, publish: () => Promise.reject(new Error('network call in a dry run')) },
+      tiktok: { platform: 'tiktok', mock: false, publish: () => Promise.reject(new Error('network call in a dry run')) },
+    };
+    const probe = (path: string): VideoProbe => (path.includes('shorts') ? { width: 1080, height: 1920, duration: 40 } : { width: 1920, height: 1080, duration: 12 });
+    const summary = await publishProject({ projectDir: dir, root: dir, dryRun: true, probe, adapters: forbidden, log: () => undefined });
+    expect(summary.plan.warnings.join('\n')).toContain('no release plan yet');
+    const descriptions = summary.plan.steps.filter((step) => step.platform === 'youtube').map((step) => step.item.description);
+    expect(descriptions.length).toBeGreaterThan(1);
+    for (const description of descriptions) expect(description).toContain(byImage!.attribution as string);
+    const sidecar = join(dir, 'assets', 'openverse', 'neon-sky.source.yaml');
+    await writeFile(sidecar, stringify({ ...parse(await readFile(sidecar, 'utf8')), licence: 'CC BY-NC 2.0' }));
+    await expect(publishProject({ projectDir: dir, root: dir, dryRun: true, probe, adapters: forbidden, log: () => undefined })).rejects.toThrow('nothing was uploaded');
+  });
+});
+
+describe('credits in every post that shows the video', () => {
+  const CREDIT = '"X" by Y is licensed under CC BY 4.0.';
+  const texts = (plan: ReleasePlan, id: string) => Object.fromEntries(Object.entries(plan.posts.find((post) => post.id === id)?.texts ?? {}).map(([key, text]) => [key, text.value]));
+  const plan = (input: Partial<ReleasePlanInput>): ReleasePlan =>
+    buildReleasePlan({ kind: 'music-video', shape: 'music-video', language: 'de', slug: 'neon', title: 'T', limits: platformLimits(), chapters: [], credits: [CREDIT], files: { thumbnails: [], shorts: [] }, ...input } as ReleasePlanInput);
+
+  it("a music video's cut Shorts on YouTube, TikTok and Instagram", () => {
+    const data = UploadDataSchema.parse(uploadYaml());
+    const built = plan({ data, shortsSource: 'cut' });
+    const short = texts(built, 'short:Z1-intro:youtube');
+    expect(short.description).toBe(`Moment 1.\nGanzes Video: Link oben ☝️\n\n${CREDIT}\n\n#synthwave #shorts`);
+    expect(texts(built, 'short:Z1-intro:tiktok').caption).toBe(`Teil 1 im Regen\n\nGanzes Video auf YouTube: @neonstatic\n\n${CREDIT}\n\n#synthwave`);
+    expect(texts(built, 'short:Z1-intro:instagram').caption).toBe(`Reel 1: Neonregen.\n\n${CREDIT}\n\n#synthwave #neon`);
+    // A Short without TikTok texts falls back to its title, with the credits all the same.
+    const bare = UploadDataSchema.parse({ ...uploadYaml(), shorts: uploadYaml().shorts.map(({ tiktok: _tiktok, ...short }) => short) });
+    expect(texts(plan({ data: bare, shortsSource: 'cut' }), 'short:Z1-intro:tiktok').caption).toBe(`Regen 1 🌧️ #synthwave\n\n${CREDIT}`);
+  });
+
+  it("an episode's cut Shorts", () => {
+    const data = UploadDataSchema.parse(uploadYaml());
+    const built = plan({ kind: 'episode', shape: 'episode', data, shortsSource: 'cut', durationSeconds: 600 });
+    for (const id of ['short:Z2-chorus:youtube']) expect(texts(built, id).description).toContain(CREDIT);
+    for (const id of ['short:Z2-chorus:tiktok', 'short:Z2-chorus:instagram']) expect(texts(built, id).caption).toContain(CREDIT);
+  });
+
+  it('the vertical version', () => {
+    const yaml = uploadYaml();
+    const data = UploadDataSchema.parse({ ...yaml, shorts: [{ ...yaml.shorts[0]!, name: 'neon', file: 'renders/shorts/neon-9x16.mp4' }] });
+    const built = plan({ kind: 'episode', shape: 'episode', data, shortsSource: 'vertical-version', durationSeconds: 150, files: { thumbnails: [], shorts: [{ name: 'neon', video: 'shorts/neon-9x16.mp4' }] } });
+    expect(texts(built, 'short:neon:youtube').description).toContain(`\n\n${CREDIT}\n\n`);
+    expect(texts(built, 'short:neon:tiktok').caption).toContain(`\n\n${CREDIT}\n\n`);
+    expect(texts(built, 'short:neon:instagram').caption).toContain(`\n\n${CREDIT}\n\n`);
+  });
+
+  it('the Instagram feed post', () => {
+    const data = UploadDataSchema.parse(uploadYaml());
+    expect(texts(plan({ data, durationSeconds: 12 }), 'instagram-post').caption).toBe(`Neon Rain, das ganze Video im Feed.\n\n${CREDIT}\n\n#synthwave`);
+  });
+
+  it("a short episode's YouTube description and its TikTok and Reel captions", () => {
+    const data = UploadDataSchema.parse(shortEpisodeUploadYaml());
+    const built = plan({ kind: 'episode', shape: 'short-episode', data, durationSeconds: 22 });
+    expect(texts(built, 'youtube').description).toBe(`Eine Nachricht kurz vor Geschäftsschluss.\n\n${CREDIT}\n\n#nightdesk #shorts`);
+    expect(texts(built, 'tiktok').caption).toBe(`Kurz vor Geschäftsschluss kommt noch eine Nachricht.\n\n${CREDIT}\n\n#nightdesk`);
+    expect(texts(built, 'instagram').caption).toBe(`Folge 1: die letzte Nachricht des Tages.\n\n${CREDIT}\n\n#nightdesk`);
+  });
+
+  it('lays out several credits as paragraphs in the main description too', () => {
+    const data = UploadDataSchema.parse(uploadYaml());
+    const description = texts(plan({ data, credits: [CREDIT, 'second credit'] }), 'youtube').description!;
+    expect(description).toContain(`Zwölf Sekunden Neonregen.\n\n${CREDIT}\n\nsecond credit\n\n#synthwave #neon`);
   });
 });

@@ -8,6 +8,10 @@ import type { FetchLike } from './http.js';
 
 export const OPENVERSE_API = 'https://api.openverse.org/v1';
 const TIMEOUT_MS = 30_000;
+/** The largest file `download` takes; a larger body is aborted while it streams. */
+export const OPENVERSE_MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
+/** Redirects `download` follows, each to an https URL. */
+const MAX_REDIRECTS = 5;
 
 export type OpenverseAspect = 'wide' | 'tall' | 'square';
 
@@ -94,12 +98,49 @@ export class OpenverseClient {
     return body;
   }
 
-  /** The bytes of a result's file. */
-  async download(url: string): Promise<Buffer> {
-    if (!/^https?:\/\//i.test(url)) throw new ValidationError(`not a file URL: ${url}`);
-    const response = await this.call(url, {});
+  /**
+   * The bytes of a result's file: over https only (every redirect too), with a
+   * `content-type` of the fetch's type (`image/*`, `audio/*`), and at most
+   * OPENVERSE_MAX_DOWNLOAD_BYTES, counted while the body streams.
+   */
+  async download(url: string, type: OpenverseMediaType): Promise<Buffer> {
+    let current = url;
+    let response: Response | undefined;
+    for (let hop = 0; ; hop++) {
+      if (!/^https:\/\//i.test(current)) throw new ValidationError(`Openverse file ${url}: downloads go over https only, not ${current}`);
+      response = await this.call(current, { redirect: 'manual' });
+      if (response.status < 300 || response.status >= 400) break;
+      const location = response.headers.get('location');
+      if (!location) throw new ValidationError(`downloading ${url} failed: HTTP ${response.status} without a location`);
+      if (hop >= MAX_REDIRECTS) throw new ValidationError(`downloading ${url} failed: more than ${MAX_REDIRECTS} redirects`);
+      current = new URL(location, current).toString();
+    }
     if (!response.ok) throw new ValidationError(`downloading ${url} failed: HTTP ${response.status}`);
-    return Buffer.from(await response.arrayBuffer());
+    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (!contentType.startsWith(`${type}/`)) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new ValidationError(`Openverse file ${url} is not ${type === 'image' ? 'an image' : 'audio'}: its content-type is "${contentType || 'missing'}"`);
+    }
+    const tooLarge = () => new ValidationError(`Openverse file ${url} is larger than ${OPENVERSE_MAX_DOWNLOAD_BYTES / (1024 * 1024)} MB; it was not downloaded`);
+    if (Number(response.headers.get('content-length') ?? 0) > OPENVERSE_MAX_DOWNLOAD_BYTES) {
+      await response.body?.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    if (!response.body) return Buffer.alloc(0);
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > OPENVERSE_MAX_DOWNLOAD_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks);
   }
 
   private async authorization(): Promise<Record<string, string>> {
