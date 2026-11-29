@@ -27,6 +27,7 @@ import {
 import { shortProblems, verticalVersionProblems } from './release-files.js';
 import { canvasProblems, probeMedia, videoFacts, videoProblems, wavProblems, type Prober } from './release-media.js';
 import { projectFormats, releaseDir, releaseMediaCredits, seriesPlaylist } from './release.js';
+import { lottieTodos } from './lottie.js';
 import { releaseLabels } from './release-texts.js';
 import { jpegInfo, thumbnailProblems } from './thumbnail-files.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
@@ -74,7 +75,7 @@ export async function releaseChecks(projectDir: string, probe: Prober = probeMed
   const music = kind === 'music-video';
   const meme = kind === 'meme';
   const media = await releaseMediaCredits(project, root);
-  const { sounds, images, credits } = media;
+  const { sounds, images, animations, credits } = media;
   const dir = releaseDir(project.paths.root);
   const manifestPath = join(dir, 'manifest.json');
   if (!existsSync(manifestPath)) {
@@ -208,6 +209,16 @@ export async function releaseChecks(projectDir: string, probe: Prober = probeMed
         : imageTodos.length
         ? check('Release images', 'TODO', imageTodos.join('; '))
         : check('Release images', 'PASS', `${images.length} Openverse image(s), licence and credit cleared`),
+    );
+  }
+
+  // Lottie files the LottieLayer shots play: each with its licence and, where the licence asks for one, its credit (ST-090).
+  if (animations.length) {
+    const animationTodos = lottieTodos(animations);
+    checks.push(
+      animationTodos.length
+        ? check('Release animations', 'TODO', animationTodos.join('; '))
+        : check('Release animations', 'PASS', `${animations.length} Lottie animation(s), licence and credit cleared`),
     );
   }
 

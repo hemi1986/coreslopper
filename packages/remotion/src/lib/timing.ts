@@ -1,4 +1,5 @@
 import type { Timing } from '@coreslopper/core';
+import { highlightedWords } from '@coreslopper/core/browser';
 
 export function seedFromString(value: string): number {
   let hash = 2166136261;
@@ -50,4 +51,45 @@ export function lineForText(timing: Timing, sectionId: string, text: string) {
     timing.lines.find((line) => line.section === sectionId && lineText(line).includes(normalized)) ??
     timing.lines.find((line) => lineText(line) === normalized)
   );
+}
+
+/** A displayed word of a shot's text with its sung time (seconds on the song's timeline). */
+export interface TimedWord {
+  text: string;
+  start: number;
+  end: number;
+  highlight: boolean;
+}
+
+/**
+ * The words of a shot's text with their sung times: the word timing of the line the text matches, word by word, or
+ * the shot's span divided evenly when no line matches. TextOverlay and KineticLyrics land the words on this one rule.
+ */
+export function timedLyricWords(
+  text: string,
+  highlights: string[],
+  section: string,
+  timing: Timing,
+  shotStart: number,
+  shotEnd: number,
+): TimedWord[] {
+  const words = displayLyric(text).split(/\s+/).filter(Boolean);
+  const marked = highlightedWords(words, highlights);
+  const line = lineForText(timing, section, text);
+  if (line && line.words.length === words.length) {
+    return words.map((word, index) => ({
+      text: word,
+      start: line.words[index]!.start,
+      end: line.words[index]!.end,
+      highlight: marked[index]!,
+    }));
+  }
+  const span = Math.max(0.2, shotEnd - shotStart);
+  const step = span / Math.max(1, words.length);
+  return words.map((word, index) => ({
+    text: word,
+    start: shotStart + index * step,
+    end: shotStart + (index + 1) * step,
+    highlight: marked[index]!,
+  }));
 }

@@ -1,6 +1,6 @@
 ---
 name: remotion-motion
-description: Use when building or changing motion-graphics shots in Remotion, adding typography components, timing hooks, effects, 3D layers, or deterministic animation.
+description: Use when building or changing motion-graphics shots in Remotion, adding typography components, timing hooks, effects, 3D layers, Lottie animations, kinetic lyrics, or deterministic animation.
 license: MIT
 ---
 
@@ -28,6 +28,7 @@ license: MIT
    - Use `interpolate`, `spring`, `Easing`, and `random(seed)`.
    - Never use `useFrame` as a clock, `Math.random`, `Date.now`, or time-based CSS animation.
    - Postprocessing and 3D rotation are pure functions of the frame.
+   - A GSAP animation is a timeline built once with `paused: true`, `fromTo` tweens and `lazy: false`, set every frame with `seek(frame / fps)`.
 4. Use style tokens, not hard-coded colors or fonts. Use the timing helpers for beat/energy reactions.
 5. Verify with `npm run cli -- render projects/<slug> --still <frame>` at the important moments and check the composition at 16:9, 9:16, and 1:1.
 6. Run `npm run typecheck` and the relevant tests.
@@ -109,6 +110,55 @@ motion:
 `rate` may be at most 2000 per second, and an unknown key in `motion.props` fails validation.
 
 The simulation is seeded from the shot id and replayed from the shot's first frame in steps of 1/fps, so a still and the full render show the same particles. A `VfxParticles` shot may last at most 30 s; `validate` refuses a longer one, so split it. Presets are code: a new one goes into `PRESETS` in `VfxParticles.tsx`.
+
+## Lottie animations and kinetic lyrics
+
+Two 2D components, each as a motion shot or as a mixed layer (transparent background). As with `VfxParticles`, a mixed shot's layer props go into the shot's `motion.props`; an unknown key fails validation. A mixed shot with `VfxParticles` and `KineticLyrics` shares one `preset`: set `motion.component` to the layer it is for, and the other plays its default (`sparks`, `rise`).
+
+**`KineticLyrics`**: the shot's `text` (the sung line), animated word by word with GSAP. Each word starts on its sung time from the word timing, so it lands on the vocal; the text overlay is left out of the shot. Use it for hook lines and choruses; keep running lyrics on the text overlay of an ordinary shot. `motion.props`:
+
+- `preset` (required): `rise` (words rise into place), `typewriter` (letters appear one by one), `scramble` (letters resolve out of random glyphs), `wave` (words rise, then sway), `punch` (words slam in from large).
+- `split`: `words` (default) or `chars`; with `chars` the letters of a word follow its start in a short stagger.
+- `typography`: a key of `style.yaml` typography, default `body` (the lyric style).
+- `position`: `center` (default), `top`, `bottom`, or `[x, y]` with fractions from 0 to 1.
+
+A KineticLyrics shot without `text` fails validation. Highlights colour their words in the accent.
+
+**`LottieLayer`**: a Lottie animation (JSON, never `.lottie`), played frame-exactly. Use it for stickers, icons, emoji reactions and lower thirds, above all in memes and episodes. `motion.props`:
+
+- `src` (required): `assets/lottie/<name>.json` in the project.
+- `loop` (default `true`), `playbackRate` (default 1), `scale` (default 1), `position` as above.
+- `fit`: `contain` (default) or `cover`.
+- `sync`: `free` (default) or `beat`: one animation cycle lasts one bar (four beats at the song's BPM); `playbackRate` is then ignored.
+- `tint`: a style role that recolours a single-colour animation.
+
+```yaml
+source: mixed
+layers:
+  - { type: footage, asset: assets/footage/desk.mp4, zIndex: 0 }
+  - { type: motion, component: LottieLayer, zIndex: 1 }
+motion:
+  props: { src: assets/lottie/thumbs-up.json, sync: beat, scale: 0.35, position: [0.8, 0.25], tint: accent }
+```
+
+**Getting a Lottie file.** Take it from LottieFiles under its free licence, or from the user:
+
+1. Open the animation's page on LottieFiles and read its licence there before downloading. Skip a file whose page names no licence, or one that shows a brand's logo or character.
+2. Download the Lottie JSON into `projects/<slug>/assets/lottie/<name>.json` (lowercase name, hyphens).
+3. Write its provenance sidecar `assets/lottie/<name>.source.yaml` beside it; the hook checks it:
+
+   ```yaml
+   version: 1
+   source: lottiefiles          # or user, for a file the user made or brought
+   title: Thumbs up
+   landing_url: https://lottiefiles.com/...   # required for lottiefiles
+   creator: <name on the page>
+   licence: Lottie Simple License   # as the page names it
+   credit: '"Thumbs up" by <creator> via LottieFiles'   # when the licence asks for attribution
+   retrieved: 2026-11-29T10:00:00Z
+   ```
+
+4. Then use it in the storyboard. `validate` refuses a LottieLayer whose file has no sidecar or leaves the allow-list (`packages/remotion/README.md`): After Effects expressions, text layers or fonts, linked images or footage, unknown keys. Its message names the field; pick another file then. The release credits carry the sidecar's `credit`.
 
 ## Pose tracks
 

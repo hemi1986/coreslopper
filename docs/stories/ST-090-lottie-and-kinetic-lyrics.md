@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-089]
 labels: [feature:motion-toolkit]
 feature: motion-toolkit
-status: ready
+status: done
 sources: [https://www.remotion.dev/docs/lottie, https://github.com/airbnb/lottie-web, https://gsap.com/standard-license]
 ---
 
@@ -55,14 +55,14 @@ ST-088, whichever lands first builds it).
   choice of easing and timing.
 
 ## Acceptance Criteria
-- [ ] A `LottieLayer` shot renders the same frame identically in a still and a full render. With `sync: beat`, one
+- [x] A `LottieLayer` shot renders the same frame identically in a still and a full render. With `sync: beat`, one
       cycle lasts one bar at the song's tempo.
-- [ ] A `LottieLayer` whose `src` has no sidecar fails validation and names the file. A sidecar's `credit`
+- [x] A `LottieLayer` whose `src` has no sidecar fails validation and names the file. A sidecar's `credit`
       appears in the release credits when the shot is in the storyboard.
-- [ ] `KineticLyrics` with `preset: rise`: each word's first visible frame is its sung start frame (± 1 frame). A
+- [x] `KineticLyrics` with `preset: rise`: each word's first visible frame is its sung start frame (± 1 frame). A
       KineticLyrics shot without lyric text fails validation with its id.
-- [ ] Two renders of a `scramble` frame are pixel-identical.
-- [ ] `remotion-motion`, `storyboard` and `new-meme` document the use (load `writing-for-agents` first).
+- [x] Two renders of a `scramble` frame are pixel-identical.
+- [x] `remotion-motion`, `storyboard` and `new-meme` document the use (load `writing-for-agents` first).
       `packages/remotion/README.md` and `docs/THIRD_PARTY.md` (lottie-web, `@remotion/lottie`, GSAP with its licence
       terms) are updated. `npm test`, `npm run typecheck` and `npm run schema` are green.
 

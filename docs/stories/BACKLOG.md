@@ -4,15 +4,9 @@
 
 **Progress: 40 of 40 domain stories done** · scenarios 139 of 139
 
-**90 stories** · In Progress: 0 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 89 · Superseded: 0
+**90 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 90 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## Ready
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-090](ST-090-lottie-and-kinetic-lyrics.md) | Lottie animations and GSAP kinetic lyrics as motion components | task | – | should | – | – | ST-089 |
 
 ## Done
 
@@ -104,6 +98,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-087](ST-087-vendored-motion-craft-for-the-agents.md) | Vendored motion craft and a style choice the motion agent follows | task | – | should | – | – | – |
 | [ST-088](ST-088-3d-postprocessing-and-particles.md) | 3D layers get postprocessing effects and a particle component | task | – | should | – | – | – |
 | [ST-089](ST-089-openverse-media-with-credits.md) | The agent finds openly licensed images and sounds on Openverse and credits them | task | – | should | – | – | – |
+| [ST-090](ST-090-lottie-and-kinetic-lyrics.md) | Lottie animations and GSAP kinetic lyrics as motion components | task | – | should | – | – | ST-089 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

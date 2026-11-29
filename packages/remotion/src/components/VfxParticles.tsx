@@ -1,4 +1,4 @@
-import { VfxPropsSchema, resolveColorToken } from '@coreslopper/core/browser';
+import { VfxPropsSchema, motionPropsFor, resolveColorToken } from '@coreslopper/core/browser';
 import type { ResolvedShot, StyleBible, Timing, VfxPreset, VfxReaction } from '@coreslopper/core';
 import { useThree } from '@react-three/fiber';
 import { ThreeCanvas } from '@remotion/three';
@@ -310,9 +310,8 @@ export function VfxParticles({
   const { fps } = useVideoConfig();
   const postfx = usePostFx(shot, style, timing);
   const input = useMemo<SimulationInput>(() => {
-    // Validation has checked the props; a ChatWindow layer's `lines` in a shared mixed shot is not one of them.
-    const { lines: _lines, ...own } = shot.motion?.props ?? {};
-    const props = VfxPropsSchema.parse(own);
+    // Validation has checked the props; a mixed shot's other layers keep their keys.
+    const props = VfxPropsSchema.parse(motionPropsFor(shot, 'VfxParticles'));
     const fallback = style.palette.accent ?? '#ffffff';
     return {
       preset: props.preset,

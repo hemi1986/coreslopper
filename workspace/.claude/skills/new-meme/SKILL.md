@@ -58,6 +58,8 @@ For every moment that wants a sound, propose one to three library sounds and nam
 
 Speakers are the chosen library characters or new characters by id (lowercase, digits, `_` and `-`); `style-character` writes the new ones later. Sets are ids the same way.
 
+For a motion moment, two components fit a meme: a `LottieLayer` for a sticker, icon or emoji reaction over the picture, and `KineticLyrics` for a punchline whose words slam in on the beat. Note the choice for the storyboard; the `remotion-motion` skill has the props and how to get a Lottie file with its sidecar.
+
 Done when the grilling frontier is empty, every sound is picked, and the user confirmed shared understanding.
 
 #### Sounds from Openverse

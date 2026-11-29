@@ -29,6 +29,7 @@ license: MIT
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
    - Source-specific fields: `motion.component`, `prompts.keyframe`/`prompts.video`, `asset`, or `layers` for mixed shots.
    - A section's energy peak may take `motion.component: VfxParticles` (sparks, embers, confetti, …), alone or as a mixed layer over a clip (a layer's props go into the shot's `motion.props`); at most 30 s per shot. Its props and the `postfx` override are in the `remotion-motion` skill (3D effects).
+   - A hook line or chorus may take `motion.component: KineticLyrics` (its words land on the vocal; the shot's `text` is the line). A sticker, icon, emoji reaction or lower third is a `LottieLayer`, alone or as a mixed layer; its file needs a provenance sidecar first. Props, presets and getting a file: `remotion-motion` (Lottie animations and kinetic lyrics).
    - Lip-sync shots: `source: ai-clip` plus `lipSync: { character: <id> }`. Anchor start/end tightly to the sung line (word timestamps), keep each ≤ 30 s, and write `prompts.keyframe` for a frontal face shot.
    - Text, highlights, transition, style refs, character refs, and chaining when relevant.
    - A motion shot of a production whose `style.yaml` sets `motion.craft` names a component already built in that craft, or notes `craft: <source>/<style>` in its description so `remotion-motion` builds one.

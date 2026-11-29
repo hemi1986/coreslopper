@@ -141,6 +141,26 @@ The vendored Remotion skills are written for Remotion 4.0.547; the workspace pin
 
 Sources: <https://github.com/pmndrs/react-postprocessing>, <https://github.com/Alchemist0823/three.quarks>.
 
+## Lottie and GSAP
+
+| Package | License | Use |
+|---|---|---|
+| `@remotion/lottie` | Remotion License (see above) | Remotion's `Lottie` component, which plays a Lottie animation frame by frame (`packages/remotion/src/components/LottieLayer.tsx`); pinned to the Remotion version |
+| `lottie-web` | MIT | The Lottie player under `@remotion/lottie` (its peer dependency); pinned to 5.13.0. The render bundle uses its light SVG player (`build/player/lottie_light.js`), which has no expression engine |
+| `gsap` (with `SplitText`) | GSAP Standard "no charge" License | The paused timelines and the text splitting of `KineticLyrics` (`packages/remotion/src/components/KineticLyrics.tsx`, `src/lib/kinetic.ts`); pinned to 3.15.1 |
+
+GSAP is not open source. Its standard "no charge" licence lets anyone use GSAP and its plugins, `SplitText`
+included, without a fee, also commercially; it excludes use in a product that competes with Webflow's visual
+animation tools. coreslopper renders videos with it. The terms are at <https://gsap.com/standard-license>; the `gsap`
+package names them in its own `package.json` and README. coreslopper does not bundle or redistribute GSAP: it is a
+dependency that each workspace installs from npm. Webflow can amend the licence and can terminate it on a breach, so
+users are responsible for the current terms. As with Remotion, the repository's MIT licence does not relicense GSAP.
+
+Lottie files are content, not code: every file a project plays carries its provenance sidecar
+`assets/lottie/<name>.source.yaml` (source, page, creator, licence, credit), and the release credits carry its credit.
+
+Sources: <https://www.remotion.dev/docs/lottie>, <https://github.com/airbnb/lottie-web>, <https://gsap.com/standard-license>.
+
 ## ffmpeg
 
 - **Use:** footage normalization, frame extraction, and loudness normalization.

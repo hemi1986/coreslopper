@@ -18,6 +18,7 @@ import {
 } from '@coreslopper/core';
 import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
+import { checkLottieFiles } from './lottie.js';
 
 /** state.json and project.yaml must agree on the project kind; a mismatch is an error, not a guess. */
 export function assertKindMatches(state: Pick<State, 'kind'>, config: Pick<ProjectConfig, 'kind'>): void {
@@ -134,6 +135,14 @@ export async function validateProject(
       1,
       { episode: episodeContext, sets: project.sets, cues, catalog: modelCatalog(models) },
     );
+  } catch (error) {
+    if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);
+    throw error;
+  }
+
+  // A LottieLayer's file and its provenance sidecar (ST-090): the storyboard names a file the project must hold.
+  try {
+    await checkLottieFiles(project);
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);
     throw error;

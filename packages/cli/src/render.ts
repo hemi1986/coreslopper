@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import {
+  LOTTIE_SRC,
   ValidationError,
   ensureDir,
   formatId,
@@ -99,19 +100,25 @@ export function publicAsset(path: string | undefined, projectRoot: string, root:
   return relativePath.split(sep).join('/');
 }
 
-/** `motion.props.chimes[].src` (project-relative audio files) as public paths, so Remotion can serve them. */
-function withPublicChimes(motion: ResolvedShot['motion'], projectRoot: string, root: string): ResolvedShot['motion'] {
+/**
+ * `motion.props.chimes[].src` (project-relative audio files) and `motion.props.src` (a LottieLayer's file) as public
+ * paths, so Remotion can serve them.
+ */
+function withPublicMotionFiles(motion: ResolvedShot['motion'], projectRoot: string, root: string): ResolvedShot['motion'] {
   const chimes = motion?.props?.chimes;
-  if (!motion || !Array.isArray(chimes)) return motion;
+  const lottie = motion?.props?.src;
+  const src = typeof lottie === 'string' && LOTTIE_SRC.test(lottie) ? lottie : undefined;
+  if (!motion || (!Array.isArray(chimes) && !src)) return motion;
   return {
     ...motion,
     props: {
       ...motion.props,
-      chimes: chimes.map((entry: unknown) => {
+      ...(src ? { src: publicAsset(src, projectRoot, root) } : {}),
+      ...(Array.isArray(chimes) ? { chimes: chimes.map((entry: unknown) => {
         if (!entry || typeof entry !== 'object') return entry;
         const cue = entry as Record<string, unknown>;
         return typeof cue.src === 'string' && cue.src.length > 0 ? { ...cue, src: publicAsset(cue.src, projectRoot, root) } : cue;
-      }),
+      }) } : {}),
     },
   };
 }
@@ -124,7 +131,7 @@ function withPublicAssets(
   return shots.map((shot) => ({
     ...shot,
     asset: publicAsset(shot.asset, projectRoot, root),
-    motion: withPublicChimes(shot.motion, projectRoot, root),
+    motion: withPublicMotionFiles(shot.motion, projectRoot, root),
     layers: shot.layers?.map((layer) => ({
       ...layer,
       asset: publicAsset(layer.asset, projectRoot, root),

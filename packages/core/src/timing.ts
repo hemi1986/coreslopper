@@ -14,8 +14,10 @@ import {
 } from './schema.js';
 import { ValidationError } from './errors.js';
 import { MODEL_PURPOSES, modelPickProblem, type ModelCatalog } from './models.js';
-import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem, renderedMotionComponents } from './motion-fx.js';
+import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem } from './motion-fx.js';
 import { resolveColorToken } from './palette.js';
+import { validateMotion2d } from './motion-2d.js';
+import { checkMotionPropsOwnership, motionPropsFor, renderedMotionComponents } from './motion-props.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
@@ -29,6 +31,8 @@ export const MOTION_COMPONENTS = new Set([
   'NeonTorus',
   'ChatWindow',
   'VfxParticles',
+  'LottieLayer',
+  'KineticLyrics',
 ]);
 
 export interface ResolvedShot extends Shot {
@@ -454,9 +458,8 @@ function validateMotionFx(shot: Shot, seconds: number, style: StyleBible, warnin
     }
   }
   if (!components.includes('VfxParticles')) return;
-  // A mixed shot shares motion.props among its layers: a ChatWindow layer's `lines` is not a particle prop.
-  const { lines: _lines, ...particleProps } = shot.motion?.props ?? {};
-  const parsed = VfxPropsSchema.safeParse(components.includes('ChatWindow') ? particleProps : (shot.motion?.props ?? {}));
+  // A mixed shot shares motion.props among its layers: the particles get the keys that are theirs.
+  const parsed = VfxPropsSchema.safeParse(motionPropsFor(shot, 'VfxParticles'));
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
     const field = issue.path.length ? `motion.props.${issue.path.map(String).join('.')}` : 'motion.props';
@@ -632,7 +635,9 @@ export function resolveStoryboard(
     validateContinuity(shot, characters, sets, episode);
     validateSource(shot);
     validateChatWindow(shot, episode);
+    checkMotionPropsOwnership(shot, warnings);
     validateMotionFx(shot, endSeconds - startSeconds, style, warnings);
+    validateMotion2d(shot, timing, style, warnings);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);
 
