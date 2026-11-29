@@ -7,6 +7,7 @@ import { MediaLayer } from './MediaLayer';
 import { NeonTorus } from './NeonTorus';
 import { ShotChimes } from './ShotChimes';
 import { TextOverlay } from './TextOverlay';
+import { VfxParticles } from './VfxParticles';
 import { Transition } from './Transition';
 import { useBeat, useEnergy } from '../hooks/useTiming';
 import type { VideoProps } from '../types';
@@ -23,6 +24,7 @@ interface ShotRendererProps {
 function MotionLayer({
   name,
   shot,
+  timing,
   style,
   energy,
   beatProgress,
@@ -33,6 +35,7 @@ function MotionLayer({
 }: {
   name: string;
   shot: ResolvedShot;
+  timing: Timing;
   style: StyleBible;
   energy: number;
   beatProgress: number;
@@ -64,7 +67,9 @@ function MotionLayer({
     case 'ChatWindow':
       return <ChatWindow shot={shot} chat={chat} style={style} width={width} height={height} />;
     case 'NeonTorus':
-      return <NeonTorus style={style} energy={energy} width={width} height={height} />;
+      return <NeonTorus shot={shot} timing={timing} style={style} energy={energy} width={width} height={height} />;
+    case 'VfxParticles':
+      return <VfxParticles shot={shot} timing={timing} style={style} width={width} height={height} />;
     case 'TitleCard':
     default:
       return <TitleCard {...props} />;
@@ -84,6 +89,7 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
         key="motion"
         name={shot.motion?.component ?? 'TitleCard'}
         shot={shot}
+        timing={timing}
         style={style}
         energy={energy}
         beatProgress={beat.progress}
@@ -102,6 +108,7 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
             key={`layer-${index}`}
             name={layer.component ?? 'Grid'}
             shot={shot}
+            timing={timing}
             style={style}
             energy={energy}
             beatProgress={beat.progress}

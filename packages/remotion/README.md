@@ -11,6 +11,8 @@ The central renderer for coreslopper. It receives a serializable `VideoProps` ob
 - `src/components/TextOverlay.tsx` animates lyric words and highlights.
 - `src/components/Backdrops.tsx` contains the grid, particles, title card, lyric card, and glitch backdrop.
 - `src/components/NeonTorus.tsx` is the `@remotion/three` 3D layer.
+- `src/components/VfxParticles.tsx` is a 3D particle layer on `three.quarks` (presets `sparks`, `embers`, `smoke`, `dust`, `confetti`, `snow`). It is seeded from the shot id and simulated from the shot's first frame in steps of 1/fps (`Math.random` is replaced by a seeded generator while it steps, `src/lib/particles.ts`); a shot may last at most 30 s.
+- `src/components/PostFx.tsx` is the postprocessing stack of every 3D layer (`@react-three/postprocessing`): `style.yaml` `motion.postfx`, or a shot's `motion.props.postfx`. Glitch and noise are own effects whose strength and seed are uniforms set from the frame, the shot id and the beat (`src/lib/postfx.ts`); the library's glitch and noise read the render clock.
 - `src/components/Grain.tsx` adds deterministic film grain.
 - `src/hooks/useTiming.ts` exposes `useBeat`, `useDownbeat`, `useEnergy`, `useOnset`, `useSection`, and `useWordTiming`.
 - `src/lib/timing.ts` contains pure beat, energy, onset, and lyric-line helpers.
@@ -57,7 +59,7 @@ npm run cli -- render projects/<slug> --format 1x1
 npm run cli -- render projects/<slug> --still 130 --still-scale 0.5
 ```
 
-The CLI resolves the project, bundles this package with the repository as `publicDir`, and calls `renderMedia` or `renderStill`. Projects with 3D components use software GL and concurrency 1 automatically.
+The CLI resolves the project, bundles this package with the repository as `publicDir`, and calls `renderMedia` or `renderStill`. Projects with 3D components (`NeonTorus`, `VfxParticles`; `THREE_D_COMPONENTS` in core) use software GL and concurrency 1 automatically; a still uses the same GL as the full render.
 
 ## Fonts
 

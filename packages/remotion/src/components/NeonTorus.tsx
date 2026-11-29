@@ -1,19 +1,25 @@
-import type { StyleBible } from '@coreslopper/core';
+import type { ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
 import { ThreeCanvas } from '@remotion/three';
 import { interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
+import { PostFx, usePostFx } from './PostFx';
 
 export function NeonTorus({
+  shot,
+  timing,
   style,
   energy,
   width,
   height,
 }: {
+  shot: ResolvedShot;
+  timing: Timing;
   style: StyleBible;
   energy: number;
   width: number;
   height: number;
 }) {
   const frame = useCurrentFrame();
+  const postfx = usePostFx(shot, style, timing);
   const { fps, durationInFrames } = useVideoConfig();
   const time = frame / fps;
   const spin = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, Math.PI * 2.4]);
@@ -57,6 +63,7 @@ export function NeonTorus({
             <meshStandardMaterial color={primary} emissive={primary} emissiveIntensity={2} />
           </mesh>
         </group>
+        <PostFx {...postfx} />
       </ThreeCanvas>
       <div
         style={{

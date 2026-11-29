@@ -33,6 +33,38 @@ license: MIT
 6. Run `npm run typecheck` and the relevant tests.
 7. Record any new component in the storyboard documentation and, if it is reusable, in the Remotion package README.
 
+## 3D effects
+
+Two 3D tools exist: a postprocessing stack for every 3D layer (`postfx`) and the particle component `VfxParticles`. A 3D shot renders with software GL at concurrency 1, so it costs render time: prefer a 2D component (`ParticleField`, `GlitchBackdrop`, `Grain`) for a long shot, and keep 3D for the peaks.
+
+**`postfx`**: an ordered list in `style.yaml` under `motion.postfx`, applied to every 3D layer (`NeonTorus`, `VfxParticles`). A shot replaces it with `motion.props.postfx` (the same list), or `[]` for none. An item is the effect's name (defaults) or an object with `effect` and its parameters:
+
+| Effect | Parameters (default) | Use for |
+|---|---|---|
+| `bloom` | `intensity` (1), `threshold` 0–1 (0.6) | glow on neon, emissive light, sparks |
+| `chromatic-aberration` | `offset` (0.002) | lens fringe, a cheap-camera or VHS edge |
+| `glitch` | `strength` 0–1 (0.5), `on: downbeat \| onset \| never` (downbeat) | a hit on the beat; it fires for the first quarter of each downbeat or onset |
+| `noise` | `opacity` 0–1 (0.08) | film or VHS grain on the 3D layer |
+| `vignette` | `darkness` 0–1 (0.5) | pull the eye to the centre |
+| `scanline` | `density` (1.25) | CRT, HUD, VHS finish |
+
+```yaml
+motion:
+  component: NeonTorus
+  props:
+    postfx: [bloom, { effect: glitch, strength: 0.7, on: onset }]
+```
+
+**`VfxParticles`**: particles and VFX, as a motion shot or as a mixed layer (its background is transparent). `motion.props`:
+
+- `preset` (required): `sparks`, `embers`, `smoke`, `dust`, `confetti`, or `snow`.
+- `rate`: particles per second; the preset's default when absent.
+- `react`: `energy` (default; more particles when the song is loud), `beat` (a burst after each beat), or `none`.
+- `colors`: style role or palette names, default `[accent, primary]`.
+- `postfx`: as above.
+
+The simulation is seeded from the shot id and replayed from the shot's first frame in steps of 1/fps, so a still and the full render show the same particles. A `VfxParticles` shot may last at most 30 s; `validate` refuses a longer one, so split it. Presets are code: a new one goes into `PRESETS` in `VfxParticles.tsx`.
+
 ## Pose tracks
 
 A figure that dances like a real person plays a pose track (`assets/poses/<id>.json`, from `pose-extract`; see the `footage` skill). Pass its workspace-relative path in the shot's `motion.props` (e.g. `track: projects/<slug>/assets/poses/<id>.json`); `render` stages it with the other referenced files. In the component:

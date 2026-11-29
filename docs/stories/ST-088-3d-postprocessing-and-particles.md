@@ -47,15 +47,15 @@ prefer 2D components for long shots). `style-bible` sets `motion.postfx` when th
 finish. `storyboard` may pick `VfxParticles` for a section's energy peaks.
 
 ## Acceptance Criteria
-- [ ] Two renders of the same `NeonTorus` frame with `postfx: [bloom, glitch]` are pixel-identical, and the glitch
+- [x] Two renders of the same `NeonTorus` frame with `postfx: [bloom, glitch]` are pixel-identical, and the glitch
       appears on a downbeat frame and not on a frame between beats.
-- [ ] `motion.props.postfx: []` on a shot renders it without effects, although `style.yaml` lists some.
-- [ ] `VfxParticles` with `preset: sparks`: `--still 120` matches frame 120 of the full render pixel for pixel. A
+- [x] `motion.props.postfx: []` on a shot renders it without effects, although `style.yaml` lists some.
+- [x] `VfxParticles` with `preset: sparks`: `--still 120` matches frame 120 of the full render pixel for pixel. A
       `VfxParticles` shot of 31 s fails validation with the limit in the message.
-- [ ] An unknown effect, preset or `react` value fails validation and names the valid values.
-- [ ] `remotion-motion`, `style-bible` and `storyboard` document the use (load `writing-for-agents` first).
+- [x] An unknown effect, preset or `react` value fails validation and names the valid values.
+- [x] `remotion-motion`, `style-bible` and `storyboard` document the use (load `writing-for-agents` first).
       `packages/remotion/README.md` lists the components, `docs/THIRD_PARTY.md` the two libraries.
-- [ ] `npm test` and `npm run typecheck` are green; `npm run schema` is regenerated.
+- [x] `npm test` and `npm run typecheck` are green; `npm run schema` is regenerated.
 
 ## Out of Scope
 - Postprocessing for 2D components (they already have `Grain` and their own effects)
