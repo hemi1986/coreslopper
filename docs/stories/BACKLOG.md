@@ -4,15 +4,9 @@
 
 **Progress: 40 of 40 domain stories done** · scenarios 139 of 139
 
-**90 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 88 · Superseded: 0
+**90 stories** · In Progress: 0 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 89 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-087](ST-087-vendored-motion-craft-for-the-agents.md) | Vendored motion craft and a style choice the motion agent follows | task | – | should | – | – | – |
 
 ## Ready
 
@@ -107,6 +101,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-084](ST-084-shot-notes-with-marks.md) | Add a shot note with numbered marks and changes in the shot modal | domain | Review | should | – | – | ST-083 |
 | [ST-085](ST-085-send-shot-notes-as-a-round.md) | Send the contact sheet's shot notes to the agent as one round | domain | Review | should | – | – | ST-084 |
 | [ST-086](ST-086-the-agent-answers-shot-rounds-live.md) | The agent answers shot rounds, also in a running session | task | – | should | – | – | ST-085 |
+| [ST-087](ST-087-vendored-motion-craft-for-the-agents.md) | Vendored motion craft and a style choice the motion agent follows | task | – | should | – | – | – |
 | [ST-088](ST-088-3d-postprocessing-and-particles.md) | 3D layers get postprocessing effects and a particle component | task | – | should | – | – | – |
 | [ST-089](ST-089-openverse-media-with-credits.md) | The agent finds openly licensed images and sounds on Openverse and credits them | task | – | should | – | – | – |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
