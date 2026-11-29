@@ -496,7 +496,7 @@ export function boardHandler(options: BoardOptions = {}) {
       const stillsMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/stills$/.exec(path);
       if (req.method === 'POST' && stillsMatch) {
         const { stillsRoute } = await import('./board-contact-sheet.js');
-        return stillsRoute(res, await workspaceDir(projectDirs, stillsMatch[1]!, 'project'), options.stills);
+        return stillsRoute(res, await workspaceDir(projectDirs, stillsMatch[1]!, 'project'), root, options.stills);
       }
       const productionMatch = /^\/api\/production\/(projects|series)\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && productionMatch) {

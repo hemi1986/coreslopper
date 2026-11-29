@@ -18,7 +18,7 @@ import {
 } from '@coreslopper/core';
 import { json } from './board-http.js';
 import {
-  STILLS_RUNNING,
+  cardError,
   getsStill,
   renderStills,
   stillErrorPath,
@@ -48,7 +48,7 @@ export interface ContactSheetCard {
   keyframe?: { path: string; modified: string };
   /** The still of a motion, mixed or footage shot (ST-082): `review/stills/<shot>.png`, once a stills run wrote it. */
   still?: { path: string; modified: string };
-  /** Why the shot's last still failed, until a run renders it. */
+  /** Why the shot's last still failed, until a run renders it: the first line, paths relative to the project. */
   stillError?: string;
   /**
    * The provider and model of each purpose the shot generates with (ADR 0060), resolved as a run resolves them
@@ -84,7 +84,7 @@ const keyframe = (projectDir: string, shot: string) => picture(projectDir, `asse
 async function still(projectDir: string, shot: ResolvedShot): Promise<Pick<ContactSheetCard, 'still' | 'stillError'>> {
   if (!getsStill(shot.source)) return {};
   const image = await picture(projectDir, stillPath(shot.id));
-  const error = (await readFile(join(projectDir, stillErrorPath(shot.id)), 'utf8').catch(() => '')).trim();
+  const error = cardError(await readFile(join(projectDir, stillErrorPath(shot.id)), 'utf8').catch(() => ''), projectDir);
   return { ...(image ? { still: image } : {}), ...(error ? { stillError: error } : {}) };
 }
 
@@ -172,10 +172,11 @@ export async function contactSheet(projectDir: string): Promise<ContactSheet> {
 /**
  * POST /api/production/projects/<slug>/contact-sheet/stills (ST-082): render the missing and outdated stills, the
  * progress streaming as the answer, one JSON object per line – `{"shot","status","error"?}` per shot, then
- * `{"done":{rendered,current,failed}}`, or a last `{"error"}` line. An invalid project or a run already going is
- * refused with a 400 before the stream starts. The user refreshes to see the stills (ADR 0049).
+ * `{"done":{rendered,current,failed}}`, or a last `{"error"}` line. An invalid project is refused with a 400 before
+ * the stream starts; a run already going for the project is a 200 stream whose only line is that `{"error"}`. The user
+ * refreshes to see the stills (ADR 0049).
  */
-export async function stillsRoute(res: ServerResponse, projectDir: string, deps?: StillsDeps): Promise<void> {
+export async function stillsRoute(res: ServerResponse, projectDir: string, root: string, deps?: StillsDeps): Promise<void> {
   let shots: ResolvedShot[];
   try {
     shots = await stillShots(projectDir);
@@ -187,10 +188,10 @@ export async function stillsRoute(res: ServerResponse, projectDir: string, deps?
   res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
   const line = (value: object) => res.write(`${JSON.stringify(value)}\n`);
   try {
-    const done = await renderStills(projectDir, { shots, ...(deps ? { deps } : {}), progress: line });
+    const done = await renderStills(projectDir, { shots, root, ...(deps ? { deps } : {}), progress: line });
     line({ done });
   } catch (error) {
-    line({ error: error instanceof ValidationError && error.message === STILLS_RUNNING ? STILLS_RUNNING : asErrorMessage(error) });
+    line({ error: cardError(asErrorMessage(error), projectDir) });
   }
   res.end();
 }

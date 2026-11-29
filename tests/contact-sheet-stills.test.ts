@@ -3,12 +3,12 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { parse, stringify } from 'yaml';
 import { contactSheet, type ContactSheet } from '../packages/cli/src/board-contact-sheet.ts';
-import { middleFrame, renderStills, type StillEvent, type StillsDeps } from '../packages/cli/src/contact-sheet-stills.ts';
+import { STILLS_RUNNING, middleFrame, renderStills, type StillEvent, type StillsDeps } from '../packages/cli/src/contact-sheet-stills.ts';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
 
 const root = process.cwd();
@@ -76,6 +76,9 @@ function fakeDeps(fail: Record<number, string> = {}) {
   return { deps, calls, bundles: () => bundles };
 }
 
+/** The workspace a project of `workspace()` lives in: the root its assets must stay inside. */
+const wsOf = (dir: string) => join(dir, '..', '..');
+
 const ok = (sheet: ContactSheet) => {
   if (sheet.status !== 'ok') throw new Error(`expected a grid, got ${JSON.stringify(sheet)}`);
   return sheet;
@@ -94,7 +97,7 @@ describe('renderStills', () => {
     const fake = fakeDeps();
     const events: StillEvent[] = [];
     const sheetBefore = ok(await contactSheet(dir));
-    const done = await renderStills(dir, { deps: fake.deps, progress: (event) => events.push(event) });
+    const done = await renderStills(dir, { root: wsOf(dir), deps: fake.deps, progress: (event) => events.push(event) });
 
     expect(events).toEqual([{ shot: 'shot-001', status: 'rendered' }, { shot: 'shot-002', status: 'rendered' }]);
     expect(done).toEqual({ rendered: 2, current: 0, failed: 0 });
@@ -116,11 +119,11 @@ describe('renderStills', () => {
 
   it('a second run renders only stills older than the storyboard or the shot\'s asset', async () => {
     const { dir } = await workspace();
-    await renderStills(dir, { deps: fakeDeps().deps });
+    await renderStills(dir, { root: wsOf(dir), deps: fakeDeps().deps });
 
     const again = fakeDeps();
     const events: StillEvent[] = [];
-    await renderStills(dir, { deps: again.deps, progress: (event) => events.push(event) });
+    await renderStills(dir, { root: wsOf(dir), deps: again.deps, progress: (event) => events.push(event) });
     expect(events.map((event) => event.status)).toEqual(['current', 'current']);
     expect(again.calls).toEqual([]);
     // Nothing to render from the composition: it is not bundled.
@@ -130,13 +133,29 @@ describe('renderStills', () => {
     await age(join(dir, 'review', 'stills', 'shot-002.png'), 30_000);
     await age(join(dir, 'assets', 'footage', 'street.mp4'), 0);
     const footage = fakeDeps();
-    expect(await renderStills(dir, { deps: footage.deps })).toEqual({ rendered: 1, current: 1, failed: 0 });
+    expect(await renderStills(dir, { root: wsOf(dir), deps: footage.deps })).toEqual({ rendered: 1, current: 1, failed: 0 });
     expect(footage.calls).toEqual(['clip street.mp4']);
+
+    // A mixed shot keeps its clip in a layer: a newer layer clip marks its still outdated.
+    await editShot(dir, 0, (shot) => {
+      Object.assign(shot, { source: 'mixed', prompts: { keyframe: 'a rain-lit street', video: 'the camera drifts' }, layers: [{ type: 'ai-clip', asset: 'assets/clips/shot-001.mp4' }, { type: 'motion', component: 'TitleCard' }] });
+    });
+    await mkdir(join(dir, 'assets', 'clips'), { recursive: true });
+    await writeFile(join(dir, 'assets', 'clips', 'shot-001.mp4'), 'clip');
+    await age(join(dir, 'assets', 'clips', 'shot-001.mp4'), 90_000);
+    await renderStills(dir, { root: wsOf(dir), deps: fakeDeps().deps });
+    const layerBefore = fakeDeps();
+    expect(await renderStills(dir, { root: wsOf(dir), deps: layerBefore.deps })).toEqual({ rendered: 0, current: 2, failed: 0 });
+    await age(join(dir, 'assets', 'clips', 'shot-001.mp4'), 0);
+    const layer = fakeDeps();
+    const layerEvents: StillEvent[] = [];
+    await renderStills(dir, { root: wsOf(dir), deps: layer.deps, progress: (event) => layerEvents.push(event) });
+    expect(layerEvents).toEqual([{ shot: 'shot-001', status: 'rendered' }, { shot: 'shot-002', status: 'current' }]);
 
     // The storyboard is newer than both stills: both are rendered again.
     for (const shot of ['shot-001', 'shot-002']) await age(join(dir, 'review', 'stills', `${shot}.png`), 120_000);
     const storyboard = fakeDeps();
-    expect(await renderStills(dir, { deps: storyboard.deps })).toEqual({ rendered: 2, current: 0, failed: 0 });
+    expect(await renderStills(dir, { root: wsOf(dir), deps: storyboard.deps })).toEqual({ rendered: 2, current: 0, failed: 0 });
   });
 
   it('a failing still shows its error on the card, and the run goes on with the next shot', async () => {
@@ -147,7 +166,7 @@ describe('renderStills', () => {
     const failing = fakeDeps({ [frame(0)]: 'Unknown motion component "NoSuchCard"' });
     const events: StillEvent[] = [];
     // shot-001 fails, shot-002 is still rendered after it.
-    await renderStills(dir, { deps: failing.deps, progress: (event) => events.push(event) });
+    await renderStills(dir, { root: wsOf(dir), deps: failing.deps, progress: (event) => events.push(event) });
     expect(events).toEqual([
       { shot: 'shot-001', status: 'failed', error: 'Unknown motion component "NoSuchCard"' },
       { shot: 'shot-002', status: 'rendered' },
@@ -158,7 +177,7 @@ describe('renderStills', () => {
     expect(cards[1]!.still).toBeDefined();
 
     // A later run that renders it clears the error.
-    await renderStills(dir, { deps: fakeDeps().deps });
+    await renderStills(dir, { root: wsOf(dir), deps: fakeDeps().deps });
     const fixed = ok(await contactSheet(dir)).cards[0]!;
     expect(fixed.still).toBeDefined();
     expect(fixed).not.toHaveProperty('stillError');
@@ -168,11 +187,39 @@ describe('renderStills', () => {
     const { dir } = await workspace();
     await rm(join(dir, 'assets', 'footage', 'street.mp4'));
     const events: StillEvent[] = [];
-    await renderStills(dir, { deps: fakeDeps().deps, progress: (event) => events.push(event) });
+    await renderStills(dir, { root: wsOf(dir), deps: fakeDeps().deps, progress: (event) => events.push(event) });
     expect(events).toEqual([
       { shot: 'shot-001', status: 'rendered' },
       { shot: 'shot-002', status: 'failed', error: 'Missing footage assets/footage/street.mp4.' },
     ]);
+  });
+});
+
+describe('a still\'s error', () => {
+  it('a footage asset outside the workspace is a still error of that shot, as in a render', async () => {
+    const { dir } = await workspace();
+    const outside = await mkdtemp(join(tmpdir(), 'coreslopper-outside-'));
+    temporary.push(outside);
+    await writeFile(join(outside, 'street.mp4'), 'mp4');
+    await editShot(dir, 1, (shot) => { shot.asset = join(outside, 'street.mp4'); });
+    const fake = fakeDeps();
+    const events: StillEvent[] = [];
+    await renderStills(dir, { root: wsOf(dir), deps: fake.deps, progress: (event) => events.push(event) });
+    expect(events[1]).toEqual({ shot: 'shot-002', status: 'failed', error: expect.stringContaining('is outside the repository') });
+    expect(fake.calls.some((call) => call.startsWith('clip'))).toBe(false);
+    expect(events[0]!.status).toBe('rendered');
+  });
+
+  it('the card shows the first line, with the project\'s paths relative; the error file keeps the whole message', async () => {
+    const { dir } = await workspace();
+    const first = ok(await contactSheet(dir)).cards[0]!;
+    const frame = middleFrame({ startFrame: Math.round(first.startSeconds * 30), durationInFrames: Math.round((first.endSeconds - first.startSeconds) * 30) });
+    const message = `Error loading ${join(dir, 'assets', 'clips', 'x.mp4')}\n    at render (/somewhere/renderer.js:1:1)\n    at next`;
+    const events: StillEvent[] = [];
+    await renderStills(dir, { root: wsOf(dir), deps: fakeDeps({ [frame]: message }).deps, progress: (event) => events.push(event) });
+    expect(events[0]!.error).toBe('Error loading assets/clips/x.mp4');
+    expect(ok(await contactSheet(dir)).cards[0]!.stillError).toBe('Error loading assets/clips/x.mp4');
+    expect(await readFile(join(dir, 'review', 'stills', 'shot-001.error.txt'), 'utf8')).toBe(`${message}\n`);
   });
 });
 
@@ -217,6 +264,20 @@ describe('the Render stills route', () => {
     expect(existsSync(join(dir, 'review', 'stills', 'shot-001.png'))).toBe(true);
     expect((await post(handler, '/api/production/projects/demo/contact-sheet/stills', { 'content-type': 'text/plain' })).status).toBe(403);
     expect((await post(handler, '/api/production/projects/nope/contact-sheet/stills')).status).toBe(400);
+  });
+
+  it('refuses a second run while one is going, as the stream\'s only line', async () => {
+    const { ws, dir } = await workspace();
+    // A live holder: this process, on this host.
+    await mkdir(join(dir, 'review', 'stills'), { recursive: true });
+    await writeFile(join(dir, 'review', 'stills', '.run.lock'), JSON.stringify({ pid: process.pid, host: hostname(), at: new Date().toISOString() }));
+    const fake = fakeDeps();
+    const handler = boardHandler({ root: ws, refresh: async () => undefined, stills: fake.deps });
+    const answer = await post(handler, '/api/production/projects/demo/contact-sheet/stills');
+    expect(answer.status).toBe(200);
+    expect(answer.body.trim().split('\n').map((line) => JSON.parse(line))).toEqual([{ error: STILLS_RUNNING }]);
+    expect(fake.calls).toEqual([]);
+    expect(existsSync(join(dir, 'review', 'stills', 'shot-001.png'))).toBe(false);
   });
 
   it('refuses an invalid storyboard with a 400 before the stream starts', async () => {

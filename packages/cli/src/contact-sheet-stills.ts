@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { ValidationError, asErrorMessage, projectPaths, repoRoot, type ResolvedShot } from '@coreslopper/core';
 import { acquireHolderLock } from './file-lock.js';
 import { processAlive } from './gpu-server.js';
@@ -39,6 +39,7 @@ export type StillStatus = 'rendered' | 'current' | 'failed';
 export interface StillEvent {
   shot: string;
   status: StillStatus;
+  /** A failed still's error as its card shows it (`cardError`). */
   error?: string;
 }
 
@@ -58,17 +59,32 @@ async function mtime(path: string): Promise<number | undefined> {
   return info?.isFile() ? info.mtimeMs : undefined;
 }
 
-/** Whether a shot's still exists and is newer than the storyboard and the shot's asset. */
-export async function stillCurrent(projectDir: string, shot: Pick<ResolvedShot, 'id' | 'asset'>): Promise<boolean> {
+/** Every asset a shot renders from: its own `asset` and each layer's (a mixed shot keeps its clips in its layers). */
+export function shotAssets(shot: Pick<ResolvedShot, 'asset' | 'layers'>): string[] {
+  return [shot.asset, ...(shot.layers ?? []).map((layer) => layer.asset)].filter((path): path is string => Boolean(path));
+}
+
+/** Whether a shot's still exists and is newer than the storyboard and every asset the shot renders from. */
+export async function stillCurrent(projectDir: string, shot: Pick<ResolvedShot, 'id' | 'asset' | 'layers'>): Promise<boolean> {
   const still = await mtime(join(projectDir, stillPath(shot.id)));
   if (still === undefined) return false;
   const storyboard = await mtime(projectPaths(projectDir).storyboard);
   if (storyboard !== undefined && storyboard > still) return false;
-  if (shot.asset) {
-    const asset = await mtime(resolve(projectDir, shot.asset));
+  for (const path of shotAssets(shot)) {
+    const asset = await mtime(resolve(projectDir, path));
     if (asset !== undefined && asset > still) return false;
   }
   return true;
+}
+
+/**
+ * The error as a card shows it: the first line, with the project's absolute path made relative. The full message
+ * stays in review/stills/<shot>.error.txt.
+ */
+export function cardError(message: string, projectDir: string): string {
+  const line = message.split('\n').map((part) => part.trim()).find(Boolean) ?? message.trim();
+  const base = resolve(projectDir);
+  return line.split(`${base}${sep}`).join('').split(base).join('.');
 }
 
 /** The default deps: Remotion's renderStill on the bundled MusicVideo composition (as `thumbnail` and `qa`), ffmpeg for a clip. */
@@ -135,9 +151,16 @@ export async function stillShots(projectDir: string): Promise<ResolvedShot[]> {
  */
 export async function renderStills(
   projectDir: string,
-  options: { deps?: StillsDeps; progress?: (event: StillEvent) => void; shots?: ResolvedShot[] } = {},
+  options: {
+    deps?: StillsDeps;
+    progress?: (event: StillEvent) => void;
+    shots?: ResolvedShot[];
+    /** The repository or workspace root an asset must stay inside (default: the one around the working directory). */
+    root?: string;
+  } = {},
 ): Promise<StillsSummary> {
   const deps = options.deps ?? defaultStillsDeps;
+  const root = options.root ?? repoRoot();
   const shots = options.shots ?? (await stillShots(projectDir));
   const dir = join(projectDir, STILLS_DIR);
   await mkdir(dir, { recursive: true });
@@ -147,7 +170,7 @@ export async function renderStills(
   let composition: Promise<CompositionStills> | undefined;
   try {
     for (const shot of shots) {
-      const event = await stillFor(projectDir, shot, deps, () => (composition ??= deps.composition(projectDir)));
+      const event = await stillFor(projectDir, root, shot, deps, () => (composition ??= deps.composition(projectDir)));
       summary[event.status] += 1;
       options.progress?.(event);
     }
@@ -160,6 +183,7 @@ export async function renderStills(
 
 async function stillFor(
   projectDir: string,
+  root: string,
   shot: ResolvedShot,
   deps: StillsDeps,
   composition: () => Promise<CompositionStills>,
@@ -170,7 +194,9 @@ async function stillFor(
   try {
     if (shot.source === 'footage') {
       if (!shot.asset) throw new ValidationError(`${shot.id} is a footage shot without an asset.`);
-      const clip = resolve(projectDir, shot.asset);
+      // The same rule as a render: an asset outside the repository or workspace is refused.
+      const { publicAsset } = await import('./render.js');
+      const clip = join(root, publicAsset(shot.asset, projectDir, root)!);
       if (!existsSync(clip)) throw new ValidationError(`Missing footage ${shot.asset}.`);
       await deps.clipMiddle(clip, output);
     } else {
@@ -182,6 +208,6 @@ async function stillFor(
   } catch (error) {
     const message = asErrorMessage(error);
     await writeFile(errorFile, `${message}\n`);
-    return { shot: shot.id, status: 'failed', error: message };
+    return { shot: shot.id, status: 'failed', error: cardError(message, projectDir) };
   }
 }
