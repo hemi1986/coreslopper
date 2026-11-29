@@ -7,12 +7,14 @@ addStrings({
   de: {
     sheetNone: 'Noch kein Storyboard.', sheetInvalid: 'Das Storyboard ist nicht gültig:', sheetUnchecked: 'Das Storyboard lässt sich nicht prüfen, weil das Projekt nicht gültig ist:', sheetEmpty: 'Das Storyboard hat keine Shots.',
     sheetShots: function (n) { return n + ' Shots'; }, sheetNoKeyframe: 'noch kein Keyframe',
-    sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' }
+    sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' },
+    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override'
   },
   en: {
     sheetNone: 'No storyboard yet.', sheetInvalid: 'The storyboard is not valid:', sheetUnchecked: 'The storyboard cannot be checked because the project is not valid:', sheetEmpty: 'The storyboard has no shots.',
     sheetShots: function (n) { return n + ' shots'; }, sheetNoKeyframe: 'no keyframe yet',
-    sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' }
+    sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' },
+    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override'
   }
 });
 
@@ -25,6 +27,21 @@ export function clock(seconds) {
 
 function sourceLabel(source) { return t('sources')[source] || source; }
 
+const PURPOSES = ['keyframe', 'clip', 'lipsync'];
+
+/** The card's models (ADR 0060): one line per purpose, "Clip: <model> · <provider>", a shot's own value with its chip. */
+function modelLines(models) {
+  if (!models) return null;
+  const lines = PURPOSES.filter(function (purpose) { return models[purpose]; }).map(function (purpose) {
+    const m = models[purpose];
+    return el('div', { class: 'sheet-model', 'data-purpose': purpose }, [
+      el('span', { text: t('purposes')[purpose] + ': ' + (m.model || t('sheetNoModel')) + ' · ' + m.provider }),
+      m.override ? el('span', { class: 'chip override', text: t('sheetOverride') }) : null
+    ]);
+  });
+  return lines.length ? el('div', { class: 'sheet-models' }, lines) : null;
+}
+
 /** One shot's card: the keyframe, opening full size, or a placeholder with the source; then the shot's facts. */
 export function shotCard(slug, card) {
   const file = card.keyframe && projectFile(slug, card.keyframe.path) + '?v=' + encodeURIComponent(card.keyframe.modified);
@@ -35,6 +52,7 @@ export function shotCard(slug, card) {
     el('figcaption', {}, [
       el('div', { class: 'sheet-head' }, [el('b', { text: card.id }), el('span', { class: 'chip', text: sourceLabel(card.source) })]),
       el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
+      modelLines(card.models),
       el('p', { text: card.description }),
       card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null
     ])

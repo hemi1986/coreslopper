@@ -183,6 +183,10 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sheet-card figcaption p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .sheet-text { font-weight: 600; }
+/* The models of a card (ST-081): one line per purpose; a shot's own override is the highlighted chip. */
+.sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
+.sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.chip.override { background: var(--tint-accent); color: var(--accent); font-weight: 600; }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .shots figure { margin: 0; font-size: var(--fs-xs); }
 .shots img { width: 100%; border-radius: var(--radius); display: block; background: var(--chip); }
