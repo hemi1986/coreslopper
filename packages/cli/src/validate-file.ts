@@ -29,6 +29,7 @@ import {
   validateScript,
   MODEL_PURPOSES,
   defaultLipSyncProvider,
+  purposeOfRole,
   type ModelChoice,
   type ProjectConfig,
 } from '@coreslopper/core';
@@ -56,6 +57,16 @@ async function checkModelChoice(choice: ModelChoice | undefined, providers: Prov
     }
   }
   if (problems.length) throw new ValidationError(problems.join('\n'));
+}
+
+/** A `models.<role>` override has no effect on a role whose purpose the project's `model_choice` names (ADR 0060). */
+function warnIgnoredOverrides(config: ProjectConfig): void {
+  for (const role of Object.keys(config.models)) {
+    const purpose = purposeOfRole(role);
+    if (purpose && config.model_choice?.[purpose]) {
+      console.warn(`! models.${role} has no effect: model_choice.${purpose} decides the model of ${role}.`);
+    }
+  }
 }
 
 interface ArtifactRoot {
@@ -202,6 +213,7 @@ export async function validateChangedFile(file: string): Promise<string | undefi
       );
     }
     await checkModelChoice(config.model_choice, config.providers);
+    warnIgnoredOverrides(config);
     if (config.kind === 'episode' && config.series) {
       const series = join(seriesDir(projectDir, config.series), 'series.yaml');
       if (!existsSync(series)) throw new ValidationError(`Series "${config.series}" not found: ${series} does not exist.`);

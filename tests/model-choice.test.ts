@@ -99,6 +99,21 @@ describe('the wizards write the model choice', () => {
 });
 
 describe('validate-file and model_choice', () => {
+  it('warns, without failing, that a models.<role> override has no effect under a model_choice for its purpose', async () => {
+    const ws = await workspace();
+    const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
+    const path = join(dir, 'project.yaml');
+    const config = parse(await readFile(path, 'utf8'));
+    await writeFile(path, stringify({ ...config, models: { 'image.keyframe': { model: 'fal-ai/other' }, 'image.edit': { model: 'x' } } }));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(validateChangedFile(path)).resolves.toBe('project');
+      expect(warn.mock.calls.map((call) => call[0])).toEqual(['! models.image.keyframe has no effect: model_choice.keyframe decides the model of image.keyframe.']);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('rejects model_choice.clip { provider: fal, model: unknown/model } in project.yaml and series.yaml, listing the allowed models', async () => {
     const ws = await workspace();
     const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
