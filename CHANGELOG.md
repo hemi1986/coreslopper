@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.17.0](https://github.com/hemi1986/coreslopper/compare/v0.16.0...v0.17.0) (2026-11-29)
+
+
+### Features
+
+* **h3-full-hd:** bench MiniMax H3 in Full HD and up to 15 s on vast (ST-095) ([0031c48](https://github.com/hemi1986/coreslopper/commit/0031c4810bd31114034af64a2aa31e9533b5db75))
+* **h3-full-hd:** bench MiniMax H3 in Full HD and up to 15 s on vast (ST-095) ([913f54b](https://github.com/hemi1986/coreslopper/commit/913f54bf59b7a326f6f641e0ad81230d5e4e2e7c))
+* **h3-full-hd:** H3 Full HD on vast as its own catalog model (ST-096) ([6bc0810](https://github.com/hemi1986/coreslopper/commit/6bc0810f8d078e2442fe6cb036ff99cb8b8cf120))
+* **h3-full-hd:** H3 Full HD on vast as its own catalog model (ST-096) ([c6ab2b5](https://github.com/hemi1986/coreslopper/commit/c6ab2b5558dd6cb09c18562198714d15e02332cc))
+* **model-catalog:** a flat model catalog per purpose with several models per provider (ST-091) ([6c02992](https://github.com/hemi1986/coreslopper/commit/6c0299241abd3a1c4409f20f89bb4313bc8fbc1c))
+* **model-catalog:** skills and the stage runner pick no models or workflows (ST-092) ([52e484f](https://github.com/hemi1986/coreslopper/commit/52e484f3cf7fb777c40aca86043bb4a0b066b39a))
+* **model-catalog:** the shot card shows the model that made the clip (ST-093) ([9fcbd04](https://github.com/hemi1986/coreslopper/commit/9fcbd04595e7ad49e0665ebdf55cfac6c6800ba9))
+* **models:** one model catalog by operation; the user picks provider and model ([1381138](https://github.com/hemi1986/coreslopper/commit/1381138d8b4f29113a6ddf799e39aac941426133))
+* **models:** one model catalog by operation; the user picks provider and model ([8c07613](https://github.com/hemi1986/coreslopper/commit/8c076130163b1d4c68e44d6dcb7571b12c53559b))
+* **motion-toolkit:** 3D layers get postprocessing effects and a particle component (ST-088) ([e695f6c](https://github.com/hemi1986/coreslopper/commit/e695f6c700f4152759ebfc4f3260b5ec23001d5a))
+* **motion-toolkit:** Lottie animations and GSAP kinetic lyrics as motion components (ST-090) ([91f3f06](https://github.com/hemi1986/coreslopper/commit/91f3f06c30bcd2752bf6d63574af40055f6f71d2))
+* **motion-toolkit:** Lottie animations and GSAP kinetic lyrics as motion components (ST-090) ([95b4226](https://github.com/hemi1986/coreslopper/commit/95b4226ea7d4c47dcd73d2e9784953cf012fefb2))
+* **motion-toolkit:** the agent finds openly licensed images and sounds on Openverse and credits them (ST-089) ([5dcf5d3](https://github.com/hemi1986/coreslopper/commit/5dcf5d3837b205f91580a70a1d6b9cdf0d428a77))
+* **motion-toolkit:** vendored motion craft and a style choice the motion agent follows (ST-087) ([aaf867e](https://github.com/hemi1986/coreslopper/commit/aaf867e4e1cdd67ac6014719e9329d256918cacd))
+* **motion-toolkit:** vendored motion craft and a style choice the motion agent follows (ST-087) ([9a0ca35](https://github.com/hemi1986/coreslopper/commit/9a0ca35585e5f1042d74ebecdaa02bba8abdb2c7))
+
+
+### Bug Fixes
+
+* **gpu:** name the cheapest price exactly when rounding hides that it is over the cap ([1273b43](https://github.com/hemi1986/coreslopper/commit/1273b43247aab83d375686f02fb3473a63dd34d1))
+* **gpu:** name the cheapest price exactly when rounding hides that it is over the cap ([4c3dd58](https://github.com/hemi1986/coreslopper/commit/4c3dd58a25e54cbeecebffe1674568082cc3eebf))
+* **model-catalog:** the shot modal does not autoplay and hides prompts for motion shots (ST-094) ([8408255](https://github.com/hemi1986/coreslopper/commit/84082559301306e3a07aed25e02f39c707560bb4))
+* **motion-toolkit:** advance postfx with frame time and dispose particle batches (ST-088) ([eb6b5d3](https://github.com/hemi1986/coreslopper/commit/eb6b5d372efb1bffd390c46deaf4b5194264957d))
+* **motion-toolkit:** bound the particle rate, check rendered components and name every parameter error (ST-088) ([fb8ccf9](https://github.com/hemi1986/coreslopper/commit/fb8ccf9ec737487504283a4721dad829b3f5806b))
+* **motion-toolkit:** carry the credits into every post that shows the video, one paragraph each (ST-089) ([c679a27](https://github.com/hemi1986/coreslopper/commit/c679a27b2529c4b3413dce5bb76a96de85a9e635))
+* **motion-toolkit:** check Lottie files against an allow-list schema (ST-090) ([5a8a192](https://github.com/hemi1986/coreslopper/commit/5a8a192ee2c956cf4039e131eadfd4b4b4e5d80e))
+* **motion-toolkit:** close the round-3 Lottie crash paths (ST-090) ([803a96c](https://github.com/hemi1986/coreslopper/commit/803a96cec73afb3966e88726265a8ec68b92de20))
+* **motion-toolkit:** harden the Openverse download and write file and sidecar together (ST-089) ([771eaf7](https://github.com/hemi1986/coreslopper/commit/771eaf75aa79b7cd39c2188accef1dcf0a81a4d5))
+* **motion-toolkit:** play default presets in an uncontested mixed shot and import renderedMotionComponents from one module (ST-090) ([005fe84](https://github.com/hemi1986/coreslopper/commit/005fe849f7fc748823f59dbc48eea3c4c160d9d6))
+* **motion-toolkit:** refuse Lottie files with expressions, linked images or a broken header, play them with the light player, and give each mixed layer its own props (ST-090) ([63f6916](https://github.com/hemi1986/coreslopper/commit/63f69164e22793424dc08eb41a3c84220e91b546))
+* **motion-toolkit:** release the Lottie load handle on unmount, name the motion file rewrite and state the GSAP terms (ST-090) ([a7e2aa4](https://github.com/hemi1986/coreslopper/commit/a7e2aa4d83922001696845759d10a0a1210f1a78))
+* **motion-toolkit:** share one credit mapping with publish and fail a sidecar licence outside the filter (ST-089) ([5a93884](https://github.com/hemi1986/coreslopper/commit/5a93884c9ca4a9306f8762ee02090fe77ce383d8))
+* **tests:** keep the shipped vast-workflows test off the repo-only runtime-files script ([269ecf5](https://github.com/hemi1986/coreslopper/commit/269ecf55151fbc8965b5d4865d5fac94cb3edc2b))
+* **tests:** keep the shipped vast-workflows test off the repo-only runtime-files script ([4fa3f46](https://github.com/hemi1986/coreslopper/commit/4fa3f46e73f7586e40cbe451df33b92635bf4d46))
+
+
+### Documentation
+
+* describe the model catalog by operation, not roles and provider alternatives (ADR 0062) ([db9c94b](https://github.com/hemi1986/coreslopper/commit/db9c94b737acaf614621ca9144c016b89e260de8))
+* describe the model catalog by operation, not roles and provider alternatives (ADR 0062) ([22580d4](https://github.com/hemi1986/coreslopper/commit/22580d4396661f71a66199601556c166dcbb637a))
+* **glossary:** add Openverse Sidecar (ST-089) ([e2a42cd](https://github.com/hemi1986/coreslopper/commit/e2a42cdbb86742c44b6f8d410527fff0eaf1830e))
+* **motion-toolkit:** say where a VfxParticles layer's props go (ST-088) ([3482253](https://github.com/hemi1986/coreslopper/commit/3482253a1c8363168225c44372cc157c1289bf1e))
+* **motion-toolkit:** specify the motion toolkit (ST-087..ST-090) ([805cc0c](https://github.com/hemi1986/coreslopper/commit/805cc0ce1cddbb667e885b80da9b4ee84393874c))
+* **ST-087:** tick the sandbox checks the user ran ([993e2bb](https://github.com/hemi1986/coreslopper/commit/993e2bbabc8eb8efe115cc92529bf366926980e0))
+* **ST-095:** name the catalog, not roles, after ADR 0062 ([d55bddc](https://github.com/hemi1986/coreslopper/commit/d55bddca8b8f529fb175f6a25d404944b6bb0243))
+* **stories:** model catalog and H3 Full HD stories (ST-091..ST-096) ([3f42d5e](https://github.com/hemi1986/coreslopper/commit/3f42d5eb74cdd438e0fed54d6506a98fbd949fe9))
+* **stories:** model catalog and H3 Full HD stories (ST-091..ST-096) ([b1996f8](https://github.com/hemi1986/coreslopper/commit/b1996f88eb826090c4cc9320c259126fb4db28f5))
+
 ## [0.16.0](https://github.com/hemi1986/coreslopper/compare/v0.15.0...v0.16.0) (2026-11-29)
 
 
