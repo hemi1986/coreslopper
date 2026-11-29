@@ -122,6 +122,40 @@ describe('a shot\'s details', () => {
     ]);
   });
 
+  it('pairs attempts of a replaced item that repeat seed, provider and reference with the manifest lines in order', async () => {
+    const { dir } = await workspace();
+    // `queue add --replace` starts the seeds again: a1 and a3 share seed 2002; the model changed in between.
+    await threeAttempts(dir, { attempts: [attempt(1, { seed: 2002 }), attempt(2, { seed: 2003 }), attempt(3, { seed: 2002 })] });
+    const references = ['assets/keyframes/shot-002.png'];
+    const line = (seed: number, model: string) => JSON.stringify({ operation: 'imageToVideo', provider: 'comfyui', model, seed, references, status: 'ok', files: [] });
+    await file(dir, 'assets/manifest.jsonl', [line(2002, 'ltx-2'), line(2003, 'wan-2.2'), line(2002, 'kling-local')].join('\n'));
+    expect(ok(await shotDetail(dir, 'shot-002')).clip!.attempts.map((a) => [a.n, a.model])).toEqual([[1, 'ltx-2'], [2, 'wan-2.2'], [3, 'kling-local']]);
+    // A cache hit wrote a second line for seed 2002: the counts no longer line up, so neither attempt guesses.
+    await file(dir, 'assets/manifest.jsonl', [line(2002, 'ltx-2'), line(2003, 'wan-2.2'), line(2002, 'kling-local'), line(2002, 'kling-local')].join('\n'));
+    expect(ok(await shotDetail(dir, 'shot-002')).clip!.attempts.map((a) => [a.n, a.model])).toEqual([[1, undefined], [2, 'wan-2.2'], [3, undefined]]);
+  });
+
+  it('treats a manifest line whose references are no list as no match, and the route still answers', async () => {
+    const { ws, dir } = await workspace();
+    await threeAttempts(dir);
+    await file(dir, 'assets/manifest.jsonl', [
+      JSON.stringify({ operation: 'imageToVideo', provider: 'comfyui', model: 'ltx-2', seed: 2002, references: 'assets/keyframes/shot-002.png', status: 'ok' }),
+      JSON.stringify({ operation: 'imageToVideo', provider: 'comfyui', model: 'wan-2.2', seed: 2003, references: ['assets/keyframes/shot-002.png'], status: 'ok' }),
+    ].join('\n'));
+    const answer = await request(boardHandler({ root: ws, refresh: async () => undefined }), '/api/production/projects/demo/contact-sheet/shot-002');
+    expect(answer.status).toBe(200);
+    expect(ok(JSON.parse(answer.body) as ShotDetail).clip!.attempts.map((a) => a.model)).toEqual([undefined, 'wan-2.2', undefined]);
+  });
+
+  it('leaves out a file from queue.json that lies outside the project', async () => {
+    const { ws, dir } = await workspace();
+    await threeAttempts(dir, { out: '../outside.mp4', attempts: [attempt(1, { file: '../outside.mp4' }), attempt(2, { file: '/etc/hostname' })] });
+    await writeFile(join(ws, 'projects', 'outside.mp4'), 'x');
+    const clip = ok(await shotDetail(dir, 'shot-002')).clip!;
+    expect(clip.filed).toBeUndefined();
+    expect(clip.attempts.map((a) => a.file)).toEqual([undefined, undefined]);
+  });
+
   it('marks the attempt the user accepted, and none while nothing is filed', async () => {
     const { dir } = await workspace();
     await threeAttempts(dir, { note: 'accepted attempt 3: the face reads fine' });

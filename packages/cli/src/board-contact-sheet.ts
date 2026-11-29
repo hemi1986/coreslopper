@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import {
   ConfigError,
   ValidationError,
@@ -71,19 +71,23 @@ export type ContactSheet =
   | { status: 'invalid'; scope: 'storyboard' | 'project'; error: string; details: string[] }
   | { status: 'ok'; durationSeconds: number; cards: ContactSheetCard[] };
 
-/** A picture of a card, relative to the project, when it is a file. */
-export async function picture(projectDir: string, path: string): Promise<{ path: string; modified: string } | undefined> {
+/**
+ * A project file with its modification time, when it is a file inside the project: a path that is absolute or has a
+ * `..` or dot segment is left out, as the board's file route refuses it.
+ */
+export async function fileStamp(projectDir: string, path: string): Promise<{ path: string; modified: string } | undefined> {
+  if (isAbsolute(path) || path.split(/[\\/]/).some((part) => part === '..' || part.startsWith('.'))) return undefined;
   const info = await stat(join(projectDir, path)).catch(() => undefined);
   return info?.isFile() ? { path, modified: info.mtime.toISOString() } : undefined;
 }
 
 /** The keyframe a shot's card shows: `assets/keyframes/<shot>.png`, when it is a file. */
-const keyframe = (projectDir: string, shot: string) => picture(projectDir, `assets/keyframes/${shot}.png`);
+const keyframe = (projectDir: string, shot: string) => fileStamp(projectDir, `assets/keyframes/${shot}.png`);
 
 /** A motion, mixed or footage shot's still and the error of its last failed run. */
 async function still(projectDir: string, shot: ResolvedShot): Promise<Pick<ContactSheetCard, 'still' | 'stillError'>> {
   if (!getsStill(shot.source)) return {};
-  const image = await picture(projectDir, stillPath(shot.id));
+  const image = await fileStamp(projectDir, stillPath(shot.id));
   const error = cardError(await readFile(join(projectDir, stillErrorPath(shot.id)), 'utf8').catch(() => ''), projectDir);
   return { ...(image ? { still: image } : {}), ...(error ? { stillError: error } : {}) };
 }

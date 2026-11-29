@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { asErrorMessage, projectPaths, type ResolvedShot } from '@coreslopper/core';
-import { picture, sheetSource, shotCard, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
+import { fileStamp, sheetSource, shotCard, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
 import { loadQueue, type QueueAttempt, type QueueEntry } from './queue.js';
 
 // A shot's details on the board (ST-083): what the contact sheet's modal shows for one shot – its card, the prompts,
@@ -38,14 +38,14 @@ export type ShotDetail =
       clip?: { filed?: ShotFile; attempts: ShotAttempt[]; queueError?: string };
     };
 
-/** The lines of `assets/manifest.jsonl` a model can come from; a line that does not parse is left out. */
+/** The lines of `assets/manifest.jsonl` a model can come from; a line that does not parse is left out, and its fields are checked where they are read. */
 interface ManifestLine {
-  operation?: string;
-  provider?: string;
-  model?: string;
-  seed?: number;
-  references?: string[];
-  status?: string;
+  operation?: unknown;
+  provider?: unknown;
+  model?: unknown;
+  seed?: unknown;
+  references?: unknown;
+  status?: unknown;
 }
 
 async function manifestLines(projectDir: string): Promise<ManifestLine[]> {
@@ -61,23 +61,33 @@ async function manifestLines(projectDir: string): Promise<ManifestLine[]> {
   });
 }
 
+/** Whether a manifest line is a successful generation (not the restore pass) with this seed, provider and a shared reference. */
+function lineMatches(line: ManifestLine, attempt: QueueAttempt, references: string[]): boolean {
+  return (
+    line.status === 'ok' &&
+    line.operation !== 'upscaleVideo' &&
+    typeof line.seed === 'number' &&
+    line.seed === attempt.seed &&
+    (attempt.provider === undefined || line.provider === attempt.provider) &&
+    (references.length === 0 || (Array.isArray(line.references) && line.references.some((ref) => references.includes(ref))))
+  );
+}
+
 /**
- * The model of an attempt: the last successful generation in the manifest with the attempt's seed and provider that
- * shares a reference with the queue item (its start frame). The restore pass (`upscaleVideo`) carries the clip's seed
- * too and is left out, so the model is the one that made the clip.
+ * The model of an attempt from the manifest. The lines that match its seed, provider and a reference of the queue item
+ * (its start frame) are paired in order with the item's attempts that have the same seed and provider, the k-th
+ * attempt with the k-th line – a replaced item starts its seeds again. When the counts do not line up (a cache hit
+ * wrote a second line, a line is missing), the attempt's model is unknown rather than another attempt's. The restore
+ * pass (`upscaleVideo`) carries the clip's seed too and is left out, so the model is the one that made the clip.
  */
 function attemptModel(attempt: QueueAttempt, entry: QueueEntry, manifest: ManifestLine[]): string | undefined {
   if (attempt.seed === undefined) return undefined;
   const references = Array.isArray(entry.item.references) ? (entry.item.references as unknown[]).filter((ref): ref is string => typeof ref === 'string') : [];
-  const match = manifest.filter(
-    (line) =>
-      line.status === 'ok' &&
-      line.operation !== 'upscaleVideo' &&
-      line.seed === attempt.seed &&
-      (attempt.provider === undefined || line.provider === attempt.provider) &&
-      (references.length === 0 || (line.references ?? []).some((ref) => references.includes(ref))),
-  );
-  return match.at(-1)?.model;
+  const lines = manifest.filter((line) => lineMatches(line, attempt, references));
+  const peers = entry.attempts.filter((other) => other.seed === attempt.seed && other.provider === attempt.provider).sort((a, b) => a.n - b.n);
+  if (lines.length !== peers.length) return undefined;
+  const model = lines[peers.indexOf(attempt)]?.model;
+  return typeof model === 'string' ? model : undefined;
 }
 
 /** The number of the attempt filed at `out`: the one `queue accept` names, else the last that passed. */
@@ -104,14 +114,14 @@ async function shotClip(projectDir: string, shot: ResolvedShot): Promise<NonNull
   }
   const entry = clipEntry(items, shot);
   const filedPath = shot.asset ?? entry?.out;
-  const filed = filedPath ? await picture(projectDir, filedPath) : undefined;
+  const filed = filedPath ? await fileStamp(projectDir, filedPath) : undefined;
   const manifest = entry?.attempts.length ? await manifestLines(projectDir) : [];
   const filedN = entry ? filedAttempt(entry) : undefined;
   const attempts = await Promise.all(
     [...(entry?.attempts ?? [])]
       .sort((a, b) => a.n - b.n)
       .map(async (attempt): Promise<ShotAttempt> => {
-        const file = await picture(projectDir, attempt.file);
+        const file = await fileStamp(projectDir, attempt.file);
         const model = attemptModel(attempt, entry!, manifest);
         return {
           n: attempt.n,
