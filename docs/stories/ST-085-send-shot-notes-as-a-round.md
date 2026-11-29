@@ -13,7 +13,7 @@ events: [EVT-ReviewRoundSent]
 depends_on: [ST-084]
 labels: [feature:shot-workbench]
 feature: shot-workbench
-status: in-progress
+status: done
 ---
 
 ## Story
