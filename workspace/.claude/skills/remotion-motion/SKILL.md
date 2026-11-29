@@ -63,6 +63,19 @@ motion:
 - `colors`: style role or palette names, default `[accent, primary]`.
 - `postfx`: as above.
 
+A layer has no props of its own: on a mixed shot, the particle props go into the shot's `motion.props` (no `motion.component` needed). Every motion layer of that shot reads the same props, so two `VfxParticles` layers on one shot render the same particles; use one.
+
+```yaml
+source: mixed
+layers:
+  - { type: footage, asset: assets/footage/city.mp4, zIndex: 0 }
+  - { type: motion, component: VfxParticles, zIndex: 1 }
+motion:
+  props: { preset: embers, react: beat, colors: [accent] }
+```
+
+`rate` may be at most 2000 per second, and an unknown key in `motion.props` fails validation.
+
 The simulation is seeded from the shot id and replayed from the shot's first frame in steps of 1/fps, so a still and the full render show the same particles. A `VfxParticles` shot may last at most 30 s; `validate` refuses a longer one, so split it. Presets are code: a new one goes into `PRESETS` in `VfxParticles.tsx`.
 
 ## Pose tracks
