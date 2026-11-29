@@ -3,6 +3,7 @@
 // Frames: the frame shown at time t is floor(t * fps); seeking to a frame lands
 // on its middle, (frame + 0.5) / fps, so the decoder never shows its neighbour.
 import { addStrings, api, copyButton, el, go, local, pending, post, projectFile, setLang, showError, t, viewTabs } from './lib.js';
+import { shotHash } from './contact-sheet.js';
 
 addStrings({
   de: {
@@ -214,7 +215,7 @@ function drawNotes() {
         el('a', { href: '#', text: note.time + (note.end_time ? ' – ' + note.end_time : ''), onclick: function (e) { e.preventDefault(); seekFrame(note.frame); } }),
         shots.length ? el('span', { class: 'sub note-shots' }, shots.flatMap(function (id, index) {
           // Each shot opens its modal on the contact sheet (ST-083).
-          const link = el('a', { href: '#/p/' + view.slug + '/contact-sheet/' + encodeURIComponent(id), text: id });
+          const link = el('a', { href: shotHash(view.slug, id), text: id });
           return index ? [', ', link] : [link];
         })) : null,
         el('span', { class: 'pill' + (reply ? ' ' + reply.status : ''), text: reply ? t('replyStates')[reply.status] : note.round ? t('sent')(note.round) : t('draft') })

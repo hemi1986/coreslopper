@@ -61,8 +61,9 @@ function modelLines(models) {
   return lines.length ? el('div', { class: 'sheet-models' }, lines) : null;
 }
 
-/** The address of a shot's modal (ST-083). */
-export function shotHash(slug, shot) { return '#/p/' + slug + '/contact-sheet/' + encodeURIComponent(shot); }
+/** The address of a project's contact sheet, and of a shot's modal over it (ST-083). */
+export function sheetHash(slug) { return '#/p/' + slug + '/contact-sheet'; }
+export function shotHash(slug, shot) { return sheetHash(slug) + '/' + encodeURIComponent(shot); }
 
 /** A picture that opens the shot's modal on a click. */
 function frame(href, file, alt) {
@@ -181,7 +182,7 @@ function promptsPart(prompts) {
 /** A shot's modal (ST-083) over the grid; closing it goes back to the contact sheet's address. */
 export function shotModal(slug, detail) {
   const card = detail.card;
-  const close = function () { go('#/p/' + slug + '/contact-sheet'); };
+  const close = function () { go(sheetHash(slug)); };
   const picture = fileOf(slug, card.keyframe) || fileOf(slug, card.still);
   const overlay = el('div', {
     class: 'shot-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': card.id, tabindex: '-1', 'data-shot': card.id,
