@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-089]
 labels: [feature:motion-toolkit]
 feature: motion-toolkit
-status: ready
+status: in-progress
 sources: [https://www.remotion.dev/docs/lottie, https://github.com/airbnb/lottie-web, https://gsap.com/standard-license]
 ---
 

@@ -4,16 +4,21 @@
 
 **Progress: 40 of 40 domain stories done** · scenarios 139 of 139
 
-**90 stories** · In Progress: 0 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 88 · Superseded: 0
+**90 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 88 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-090](ST-090-lottie-and-kinetic-lyrics.md) | Lottie animations and GSAP kinetic lyrics as motion components | task | – | should | – | – | ST-089 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-087](ST-087-vendored-motion-craft-for-the-agents.md) | Vendored motion craft and a style choice the motion agent follows | task | – | should | – | – | – |
-| [ST-090](ST-090-lottie-and-kinetic-lyrics.md) | Lottie animations and GSAP kinetic lyrics as motion components | task | – | should | – | – | ST-089 |
 
 ## Done
 
