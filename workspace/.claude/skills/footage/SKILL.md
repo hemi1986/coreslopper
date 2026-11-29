@@ -33,6 +33,19 @@ license: MIT
 6. Set `asset` on the footage shot or the footage layer. Re-run `npm run cli -- validate projects/<slug>`.
 7. Check the first, middle, and last frame of the shot in the render; the clip must not fight the song's cut points.
 
+## Stills from Openverse
+
+A still photo of a real place or object (a city skyline, a texture, a sky) for a footage or mixed shot comes from Openverse before it is generated:
+
+1. Search: `npm run cli -- openverse search "<subject>" --type image --aspect wide` (`tall` for a 9:16 master, `square` for 1:1).
+2. Keep only results whose short side is at least the master's short side (1080 for 1920×1080 or 1080×1920): `width` and `height` are in each line.
+3. Fetch the pick: `npm run cli -- openverse fetch <project> <id> --type image --as <name>`. It lands in `assets/openverse/<name>.<ext>` with its sidecar `<name>.source.yaml`; that sidecar is the source record of step 2 above.
+4. Set the shot's or layer's `asset` (or the motion component's `motion.props.src`) to that path. The release credits it from the sidecar.
+
+- Never a person's face as footage, and never a logo or brand.
+- Open the landing page (`landing_url`) and check that its title matches what you searched for; skip an obviously mislabelled file.
+- Generate the still only when no result fits.
+
 ## Pose tracks
 
 A reference clip can also be a **motion source** only: a cut-out figure moves like the person in it, and no frame or sound of the clip reaches the video. Then do not import the clip as footage; extract a pose track:

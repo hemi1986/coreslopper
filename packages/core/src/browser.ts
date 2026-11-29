@@ -8,3 +8,4 @@ export * from './timing.js';
 export * from './episode.js';
 export * from './palette.js';
 export * from './pose.js';
+export * from './motion-fx.js';

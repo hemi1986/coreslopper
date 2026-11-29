@@ -112,6 +112,154 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "postfx": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "bloom",
+                  "chromatic-aberration",
+                  "glitch",
+                  "noise",
+                  "vignette",
+                  "scanline"
+                ]
+              },
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "effect": {
+                        "type": "string",
+                        "const": "bloom"
+                      },
+                      "intensity": {
+                        "default": 1,
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "threshold": {
+                        "default": 0.6,
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "effect"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "effect": {
+                        "type": "string",
+                        "const": "chromatic-aberration"
+                      },
+                      "offset": {
+                        "default": 0.002,
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "effect"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "effect": {
+                        "type": "string",
+                        "const": "glitch"
+                      },
+                      "strength": {
+                        "default": 0.5,
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "on": {
+                        "default": "downbeat",
+                        "type": "string",
+                        "enum": [
+                          "downbeat",
+                          "onset",
+                          "never"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "effect"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "effect": {
+                        "type": "string",
+                        "const": "noise"
+                      },
+                      "opacity": {
+                        "default": 0.08,
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "effect"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "effect": {
+                        "type": "string",
+                        "const": "vignette"
+                      },
+                      "darkness": {
+                        "default": 0.5,
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "effect"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "effect": {
+                        "type": "string",
+                        "const": "scanline"
+                      },
+                      "density": {
+                        "default": 1.25,
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "effect"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            ]
+          }
         }
       }
     }

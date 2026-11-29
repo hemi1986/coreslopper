@@ -208,8 +208,22 @@ npm run cli -- sound edit vine-boom --licence own
 ```
 
 `own` sagt, dass die Aufnahme deine ist (oder kein Credit nötig ist). Der Credit jedes Sounds, den ein Meme
-übernommen hat, geht in die Plattformtexte des Memes – die Caption von TikTok, Reels und Shorts. Danach führe
-`release` erneut aus.
+übernommen hat, geht in die Plattformtexte des Memes – die Caption von TikTok, Reels und Shorts. Ein Sound-Cue
+einer Szene, der einen Bibliotheks-Sound spielt (`motion.props.chimes[].src` in `library/sounds/<id>/`), wird in jedem
+Projekt genauso geprüft und genannt. Danach führe `release` erneut aus.
+
+### Sounds von Openverse
+
+Fehlt der Bibliothek ein SFX oder Sting für ein Meme oder einen Sound-Cue, sucht der Agent auf Openverse und holt den
+Sound mit Lizenz, Quelle und Credit in die Bibliothek:
+
+```bash
+npm run cli -- openverse search "whoosh" --type audio --limit 5
+npm run cli -- openverse fetch projects/<slug> <id> --type audio --as whoosh-sting --use-when "a fast reveal"
+```
+
+Nur CC0, Public Domain Mark, CC BY und CC BY-SA werden übernommen. Der geholte Sound ist ein gewöhnlicher
+Bibliotheks-Sound; die Prüfungen oben gelten unverändert. Siehe [Provider](providers.md#openverse).
 
 ## Wenn ein Sound sich ändert oder ein Meme ihn schon nutzt
 

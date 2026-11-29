@@ -14,6 +14,8 @@ import {
 } from './schema.js';
 import { ValidationError } from './errors.js';
 import { MODEL_PURPOSES, modelPickProblem, type ModelCatalog } from './models.js';
+import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem, renderedMotionComponents } from './motion-fx.js';
+import { resolveColorToken } from './palette.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
@@ -26,6 +28,7 @@ export const MOTION_COMPONENTS = new Set([
   'Scanlines',
   'NeonTorus',
   'ChatWindow',
+  'VfxParticles',
 ]);
 
 export interface ResolvedShot extends Shot {
@@ -436,6 +439,43 @@ function validateChatWindow(shot: Shot, episode: EpisodeContext | undefined): vo
   }
 }
 
+/**
+ * The 3D effects of a shot (ST-088): `motion.props.postfx` must be a valid effect list, and a VfxParticles shot
+ * needs valid particle props and may last at most VFX_MAX_SECONDS.
+ */
+function validateMotionFx(shot: Shot, seconds: number, style: StyleBible, warnings: string[]): void {
+  const components = renderedMotionComponents(shot);
+  const postfx = shot.motion?.props.postfx;
+  if (postfx !== undefined) {
+    const problem = postFxProblem(postfx);
+    if (problem) throw new ValidationError(`Shot "${shot.id}" motion.props.postfx ${problem}.`);
+    if (!components.some((name) => THREE_D_COMPONENTS.has(name))) {
+      warnings.push(`Shot "${shot.id}" sets motion.props.postfx, which applies to 3D components only.`);
+    }
+  }
+  if (!components.includes('VfxParticles')) return;
+  // A mixed shot shares motion.props among its layers: a ChatWindow layer's `lines` is not a particle prop.
+  const { lines: _lines, ...particleProps } = shot.motion?.props ?? {};
+  const parsed = VfxPropsSchema.safeParse(components.includes('ChatWindow') ? particleProps : (shot.motion?.props ?? {}));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]!;
+    const field = issue.path.length ? `motion.props.${issue.path.map(String).join('.')}` : 'motion.props';
+    throw new ValidationError(`VfxParticles shot "${shot.id}" ${field}: ${issue.message}.`);
+  }
+  for (const color of parsed.data.colors) {
+    if (resolveColorToken(style, color, '') === '') {
+      throw new ValidationError(
+        `VfxParticles shot "${shot.id}" names colour "${color}", which is no role or palette key of the style bible.`,
+      );
+    }
+  }
+  if (seconds > VFX_MAX_SECONDS + 1e-9) {
+    throw new ValidationError(
+      `VfxParticles shot "${shot.id}" lasts ${seconds.toFixed(2)} s; the limit is ${VFX_MAX_SECONDS} s, because a frame is simulated from the shot's first frame.`,
+    );
+  }
+}
+
 function validateSource(shot: Shot): void {
   if (shot.source === 'motion') {
     if (!shot.motion?.component) {
@@ -592,6 +632,7 @@ export function resolveStoryboard(
     validateContinuity(shot, characters, sets, episode);
     validateSource(shot);
     validateChatWindow(shot, episode);
+    validateMotionFx(shot, endSeconds - startSeconds, style, warnings);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);
 

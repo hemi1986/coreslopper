@@ -71,6 +71,16 @@ The published `coreslopper` package uses these MIT-licensed libraries in additio
 - **Summary:** Free for individuals, for-profit organizations with up to 3 employees, and non-profit organizations. Larger for-profit organizations need a company license. The license does not cover third-party codec patents.
 - **Obligation:** This repository's MIT license does not relicense Remotion. Users are responsible for complying with the Remotion License for their entity and use case.
 
+## 3D postprocessing and particles
+
+| Package | License | Use |
+|---|---|---|
+| `@react-three/postprocessing` | MIT | The postprocessing stack of the 3D layers (`packages/remotion/src/components/PostFx.tsx`); its dependencies `maath` (MIT) and `n8ao` (ISC) come along |
+| `postprocessing` | Zlib | The effects and the composer under `@react-three/postprocessing` (its peer dependency) |
+| `three.quarks` (and its dependency `quarks.core`) | MIT | The particle component `VfxParticles` (`packages/remotion/src/components/VfxParticles.tsx`); pinned to 0.16, the last line that supports `three` 0.181 |
+
+Sources: <https://github.com/pmndrs/react-postprocessing>, <https://github.com/Alchemist0823/three.quarks>.
+
 ## ffmpeg
 
 - **Use:** footage normalization, frame extraction, and loudness normalization.
