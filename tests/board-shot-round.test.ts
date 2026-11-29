@@ -12,7 +12,7 @@ import { ReviewRoundSchema } from '../packages/core/src/index.ts';
 import { openRoundSummaries } from '../packages/cli/src/board-review.ts';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
-import { DIGIT_COLOUR, MARK_COLOUR, decodeImage, digitInk, encodePng, markGeometry } from '../packages/cli/src/shot-marks-image.ts';
+import { decodeImage, encodePng } from '../packages/cli/src/shot-marks-image.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 
 let ffmpeg = true;
@@ -270,18 +270,25 @@ describe('sending the contact sheet\'s shot notes', () => {
     const at = (x: number, y: number) => [...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
     // The keyframe stays where nothing is drawn; each mark is a circle with its number in a badge.
     expect(at(100, 50)).toEqual([...GREY]);
-    for (const n of [1, 2]) {
-      const g = markGeometry(marks[n - 1]!, width, height);
-      expect(at(Math.floor(g.cx + g.radius), Math.floor(g.cy))).toEqual([...MARK_COLOUR]);
-      expect(at(Math.floor(g.cx), Math.floor(g.cy))).toEqual([...GREY]);
-      const left = Math.round(g.bx - (5 * g.cell) / 2);
-      const top = Math.round(g.by - (7 * g.cell) / 2);
-      for (let gy = 0; gy < 7; gy++) {
-        for (let gx = 0; gx < 5; gx++) {
-          const colour = at(left + gx * g.cell, top + gy * g.cell);
-          expect([n, gx, gy, colour]).toEqual([n, gx, gy, [...(digitInk(n, gx, gy) ? DIGIT_COLOUR : MARK_COLOUR)]]);
-        }
-      }
+    // Mark 1 is centred at 50,50 and mark 2 at 150,50, both with a 20 px radius: the ring passes through x 70 and 170.
+    // Each badge sits on its ring's upper left; its digit is 5×7 cells of 2×2 px from 31,29 (mark 1) and 131,29 (mark 2).
+    const RED = [255, 45, 85];
+    const WHITE = [255, 255, 255];
+    const glyphs = [
+      { left: 31, ring: [70, 50], centre: [50, 50], rows: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'] },
+      { left: 131, ring: [170, 50], centre: [150, 50], rows: ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'] },
+    ];
+    for (const [index, glyph] of glyphs.entries()) {
+      expect(at(glyph.ring[0]!, glyph.ring[1]!)).toEqual(RED);
+      expect(at(glyph.centre[0]!, glyph.centre[1]!)).toEqual([...GREY]);
+      glyph.rows.forEach((row, gy) => {
+        [...row].forEach((cell, gx) => {
+          for (const [dx, dy] of [[0, 0], [1, 1]]) {
+            const pixel = at(glyph.left + gx * 2 + dx!, 29 + gy * 2 + dy!);
+            expect([index + 1, gx, gy, pixel]).toEqual([index + 1, gx, gy, cell === '#' ? WHITE : RED]);
+          }
+        });
+      });
     }
     // The keyframe itself is unchanged.
     expect(await readFile(join(dir, 'assets', 'keyframes', 'shot-004.png'))).toEqual(greyPng());

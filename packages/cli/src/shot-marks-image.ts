@@ -12,8 +12,8 @@ import { resolveBinary } from './media.js';
 // font and no ffmpeg text filter is needed.
 
 /** The ring and the badge: a red the agent cannot mistake for the picture, the digit in white. */
-export const MARK_COLOUR: readonly [number, number, number] = [255, 45, 85];
-export const DIGIT_COLOUR: readonly [number, number, number] = [255, 255, 255];
+const MARK_COLOUR: readonly [number, number, number] = [255, 45, 85];
+const DIGIT_COLOUR: readonly [number, number, number] = [255, 255, 255];
 
 /** The digits 1–9 as 5×7 pixel rows, the most significant bit on the left. */
 const DIGITS: Record<number, number[]> = {
@@ -29,14 +29,14 @@ const DIGITS: Record<number, number[]> = {
 };
 
 /** Whether the digit's glyph has ink at column `gx` (0–4), row `gy` (0–6). */
-export function digitInk(digit: number, gx: number, gy: number): boolean {
+function digitInk(digit: number, gx: number, gy: number): boolean {
   const rows = DIGITS[digit];
   if (!rows || gx < 0 || gx > 4 || gy < 0 || gy > 6) return false;
   return ((rows[gy]! >> (4 - gx)) & 1) === 1;
 }
 
 /** Where a mark lands in pixels: centre, radius, ring width, and the badge with its digit cell size. */
-export function markGeometry(mark: Pick<ShotMark, 'x' | 'y' | 'r'>, width: number, height: number) {
+function markGeometry(mark: Pick<ShotMark, 'x' | 'y' | 'r'>, width: number, height: number) {
   const cx = mark.x * width;
   const cy = mark.y * height;
   const radius = mark.r * width;
@@ -59,7 +59,7 @@ function paint(pixels: Buffer, width: number, x: number, y: number, colour: read
 }
 
 /** Draw each mark into RGBA pixels: its ring, then its badge with the number, in the order drawn (later ones on top). */
-export function drawMarks(pixels: Buffer, width: number, height: number, marks: Array<Pick<ShotMark, 'n' | 'x' | 'y' | 'r'>>): void {
+function drawMarks(pixels: Buffer, width: number, height: number, marks: Array<Pick<ShotMark, 'n' | 'x' | 'y' | 'r'>>): void {
   for (const mark of marks) {
     const { cx, cy, radius, ring, cell, badge, bx, by } = markGeometry(mark, width, height);
     const outer = radius + ring / 2;
@@ -103,7 +103,7 @@ function chunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([head, data, crc]);
 }
 
-/** RGBA pixels as an 8-bit PNG. */
+/** RGBA pixels as an 8-bit PNG (also what the tests write their pictures with). */
 export function encodePng(pixels: Buffer, width: number, height: number): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
