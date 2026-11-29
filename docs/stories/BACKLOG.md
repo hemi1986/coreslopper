@@ -4,15 +4,9 @@
 
 **Progress: 37 of 40 domain stories done** · scenarios 128 of 139
 
-**86 stories** · In Progress: 1 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 78 · Superseded: 0
+**86 stories** · In Progress: 0 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 79 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-079](ST-079-pick-the-model-choice-in-the-wizard.md) | Pick provider and model for keyframes, clips and lip-sync in the wizard | task | – | should | – | – | – |
 
 ## Ready
 
@@ -105,6 +99,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-068](ST-068-a-demo-production-is-not-released.md) | A demo production is not released | domain | Release | should | – | – | ST-067 |
 | [ST-069](ST-069-the-board-hides-demo-productions.md) | The board hides demo productions unless Show demos is on | task | – | should | – | – | ST-067 |
 | [ST-078](ST-078-choose-vast-for-a-new-production.md) | Choose MiniMax H3 on vast.ai when creating a production | task | – | should | – | – | ST-074 |
+| [ST-079](ST-079-pick-the-model-choice-in-the-wizard.md) | Pick provider and model for keyframes, clips and lip-sync in the wizard | task | – | should | – | – | – |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

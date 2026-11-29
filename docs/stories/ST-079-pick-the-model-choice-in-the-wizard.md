@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:model-choice]
 feature: model-choice
-status: in-progress
+status: done
 ---
 
 ## Task
