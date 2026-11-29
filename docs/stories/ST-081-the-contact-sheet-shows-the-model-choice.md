@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-080]
 labels: [feature:model-choice]
 feature: model-choice
-status: ready
+status: in-progress
 ---
 
 ## Task
