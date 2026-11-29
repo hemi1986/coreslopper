@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "317 changed files in recent history",
+        "321 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -741,6 +741,7 @@
         "gpu",
         "http",
         "look",
+        "manifest",
         "nav",
         "note",
         "production",
@@ -762,6 +763,7 @@
         "packages/cli/src/board-contact-sheet.ts",
         "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
+        "packages/cli/src/board-manifest.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
         "packages/cli/src/board-shot-detail.ts",
@@ -806,7 +808,7 @@
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "34 files"
+        "35 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
