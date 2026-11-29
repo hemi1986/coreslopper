@@ -4,15 +4,20 @@
 
 **Progress: 40 of 40 domain stories done** · scenarios 139 of 139
 
-**96 stories** · In Progress: 0 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 94 · Superseded: 0
+**96 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 94 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-095](ST-095-bench-h3-full-hd-on-vast.md) | Bench MiniMax H3 in Full HD and up to 15 s on vast | task | – | should | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-095](ST-095-bench-h3-full-hd-on-vast.md) | Bench MiniMax H3 in Full HD and up to 15 s on vast | task | – | should | – | – | – |
 | [ST-096](ST-096-h3-full-hd-in-the-catalog.md) | H3 Full HD on vast as its own catalog model | task | – | should | – | – | ST-091, ST-095 |
 
 ## Done
