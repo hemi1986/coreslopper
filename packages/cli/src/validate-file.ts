@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
+  OpenverseSourceSchema,
   ProjectConfigSchema,
   PublishLogSchema,
   SeriesSchema,
@@ -36,6 +37,7 @@ import {
 
 type Providers = ProjectConfig['providers'];
 import { isLibrarySoundFile, validateLibrarySoundEntry } from './sound-library.js';
+import { isOpenverseSidecar } from './openverse.js';
 import { scriptCanon } from './script-canon.js';
 import { loadUploadData } from './upload-text.js';
 import { assertKindMatches, validateProject } from './validate.js';
@@ -162,6 +164,10 @@ export async function validateChangedFile(file: string): Promise<string | undefi
   if (isLibrarySoundFile(file)) {
     await validateLibrarySoundEntry(file);
     return 'library sound';
+  }
+  if (isOpenverseSidecar(file)) {
+    await readYamlFile(resolve(file), OpenverseSourceSchema);
+    return 'openverse source';
   }
   const root = findArtifactRoot(file);
   const name = basename(file);

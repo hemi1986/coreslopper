@@ -221,12 +221,13 @@ function resolvedFooter(input: ReleasePlanInput): string[] {
   return lines;
 }
 
-/** The YouTube description: body, chapters, footer, hashtags. */
+/** The YouTube description: body, chapters, credits, footer, hashtags. */
 function youtubeDescription(input: ReleasePlanInput): string {
   const main = input.data?.main;
   return [
     main?.description.trim(),
     input.chapters.length ? input.chapters.map((chapter) => `${chapterLabel(chapter.start)} ${chapter.title}`).join('\n') : undefined,
+    input.credits?.length ? input.credits.join('\n') : undefined,
     resolvedFooter(input).length ? resolvedFooter(input).join('\n') : undefined,
     main?.hashtags.length ? main.hashtags.join(' ') : undefined,
   ]
@@ -404,7 +405,7 @@ export function buildReleasePlan(input: ReleasePlanInput): ReleasePlan {
       files: [...(files.master ? [{ role: 'master', path: files.master }] : []), ...(files.cover ? [{ role: 'cover', path: files.cover }] : [])],
       texts: texts(
         ['title', text(main?.title, youtubeTitle())],
-        ['description', text(main ? [main.description.trim(), main.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined, { max: limits.youtube.description_bytes, unit: 'bytes', label: 'youtube short', field: 'description' })],
+        ['description', text(main ? [main.description.trim(), ...(input.credits ?? []), main.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined, { max: limits.youtube.description_bytes, unit: 'bytes', label: 'youtube short', field: 'description' })],
         ['hashtags', text(hashtagList(main?.hashtags))],
         ['tags', text(main?.tags.join(', '), { max: limits.youtube.tags, label: 'youtube short', field: 'tags', verb: 'have' })],
       ),
@@ -731,8 +732,9 @@ function mainVideoPost(input: ReleasePlanInput, title: DraftLimit, youtubeSynthe
   };
 }
 
-/** The caption of a short episode's platform post: its text and hashtags. */
-const platformCaption = (block: UploadData['tiktok']) => (block ? [block.caption.trim(), block.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined);
+/** The caption of a short episode's platform post: its text, the credits its media needs, and hashtags. */
+const platformCaption = (block: UploadData['tiktok'], credits: string[] = []) =>
+  block ? [block.caption.trim(), ...credits, block.hashtags.join(' ')].filter(Boolean).join('\n\n') : undefined;
 
 /** A short episode's one video on TikTok and as a Reel, each with its own caption (ADR 0057); a missing one is a TODO. */
 function oneVideoPosts(input: ReleasePlanInput): DraftPost[] {
@@ -749,7 +751,7 @@ function oneVideoPosts(input: ReleasePlanInput): DraftPost[] {
       texts: texts([
         'caption',
         text(
-          platformCaption(tiktok),
+          platformCaption(tiktok, input.credits),
           { max: limits.tiktok.caption, label: 'tiktok', field: 'caption' },
           tiktok ? { count: countHashtags(tiktok.caption, tiktok.hashtags), max: limits.tiktok.hashtags, label: 'tiktok' } : undefined,
         ),
@@ -766,7 +768,7 @@ function oneVideoPosts(input: ReleasePlanInput): DraftPost[] {
       texts: texts([
         'caption',
         text(
-          platformCaption(instagram),
+          platformCaption(instagram, input.credits),
           { max: limits.instagram.caption, label: 'instagram', field: 'caption' },
           instagram ? { count: countHashtags(instagram.caption, instagram.hashtags), max: limits.instagram.hashtags, label: 'instagram' } : undefined,
         ),

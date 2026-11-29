@@ -14,6 +14,7 @@ import {
   releaseIdentity,
   releaseTodos,
   repoRoot,
+  openverseImageTodos,
   soundLicenceTodos,
   unmarkedPlaceholders,
   unusedTexts,
@@ -24,7 +25,8 @@ import {
 } from '@coreslopper/core';
 import { shortProblems, verticalVersionProblems } from './release-files.js';
 import { canvasProblems, probeMedia, videoFacts, videoProblems, wavProblems, type Prober } from './release-media.js';
-import { projectFormats, releaseDir, seriesPlaylist, usedLibrarySounds } from './release.js';
+import { projectFormats, releaseCredits, releaseDir, seriesPlaylist, usedLibrarySounds } from './release.js';
+import { usedOpenverseImages } from './openverse.js';
 import { releaseLabels } from './release-texts.js';
 import { jpegInfo, thumbnailProblems } from './thumbnail-files.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
@@ -71,8 +73,9 @@ export async function releaseChecks(projectDir: string, probe: Prober = probeMed
   const kind = project.config.kind;
   const music = kind === 'music-video';
   const meme = kind === 'meme';
-  const sounds = meme ? await usedLibrarySounds(project, root) : [];
-  const credits = sounds.map((sound) => sound.credit).filter((credit): credit is string => Boolean(credit));
+  const sounds = await usedLibrarySounds(project, root);
+  const credits = await releaseCredits(project, root);
+  const images = await usedOpenverseImages(project);
   const dir = releaseDir(project.paths.root);
   const manifestPath = join(dir, 'manifest.json');
   if (!existsSync(manifestPath)) {
@@ -183,6 +186,26 @@ export async function releaseChecks(projectDir: string, probe: Prober = probeMed
         : shorts.length < expected
           ? check('Release Shorts', 'TODO', verticalVersion ? `the vertical version shorts/${project.config.slug}-9x16.mp4 is missing; run release` : `${shorts.length} of 3`)
           : check('Release Shorts', 'PASS', verticalVersion ? 'the vertical version, 9:16, at most 180 s, 1080x1920 thumbnail' : '3 Shorts, 9:16, at most 60 s, 1080x1920 thumbnails'),
+    );
+  }
+
+  // A music video's or episode's sound cues from the library (a meme's sounds are checked above).
+  if (!meme && sounds.length) {
+    const licenceTodos = soundLicenceTodos(sounds);
+    checks.push(
+      licenceTodos.length
+        ? check('Release sounds', 'TODO', licenceTodos.join('; '))
+        : check('Release sounds', 'PASS', `${sounds.length} library sound(s), licence and credit cleared`),
+    );
+  }
+
+  // Openverse images the storyboard uses: each with its licence and, where the licence asks for one, its credit (ST-089).
+  if (images.length) {
+    const imageTodos = openverseImageTodos(images);
+    checks.push(
+      imageTodos.length
+        ? check('Release images', 'TODO', imageTodos.join('; '))
+        : check('Release images', 'PASS', `${images.length} Openverse image(s), licence and credit cleared`),
     );
   }
 
