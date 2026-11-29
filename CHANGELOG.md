@@ -26,7 +26,6 @@
 ### Bug Fixes
 
 * **vast-gpu:** a rental that vanishes during the download puts the item back and stops the run; the 530 is read from the status, the cause is logged, the unused unreachableHint is gone (ST-075) ([c28e18a](https://github.com/hemi1986/coreslopper/commit/c28e18aba11cfdb9a53d90b45fcdea10708c6c44))
-* **vast-gpu:** match the live vast.ai API – v1 instance list, offer fields, real readiness ([50bb677](https://github.com/hemi1986/coreslopper/commit/50bb677f88341bb020f2ae364daa6532391fedbd))
 * **vast-gpu:** match the live vast.ai API – v1 instance list, offer fields, real readiness ([b4ffd9f](https://github.com/hemi1986/coreslopper/commit/b4ffd9f982f1fc4afa33d735def47a3419764976))
 * **vast-gpu:** review round 1 – a missing key is a 400 refusal on every GPU route, a throwing progress callback changes nothing, a boot-overdue rental is flagged, running vast markers count as waiting, the board's rent refusal has no lock path, a partial shutdown names what went down (ST-077) ([c535fbd](https://github.com/hemi1986/coreslopper/commit/c535fbd11e5e2fe6c1867d2e27170b73f0022d1b))
 * **vast-gpu:** review round 1 – one record per rental, a boot that gpu down ended, a durable record, 404 on destroy, the rental's own price, a corrupt record refuses the rent, an unrecorded shutdown reported once (ST-072) ([1c9847a](https://github.com/hemi1986/coreslopper/commit/1c9847ae0ad72599a9abb679a666b5f9a6db69bb))
