@@ -18,8 +18,10 @@ import {
   loadBenchTargets,
   remainingBudget,
   renderFlexPrompt,
+  readVastServer,
   repoRoot,
   selectBenchCases,
+  vastMaxPricePerHour,
   writeJsonAtomic,
   type BenchCase,
   type BenchConfig,
@@ -33,9 +35,10 @@ import {
   comfyUIBaseUrl,
   comfyUIVram,
   createProvider,
+  vastServerEnv,
   type ProviderKind,
 } from '@coreslopper/providers';
-import { runBatch, type BatchConfig, type BatchItem, type BatchTarget } from './generate.js';
+import { runBatch, type BatchConfig, type BatchItem, type BatchTarget, type ResolvedItem } from './generate.js';
 import { resolveBinary } from './media.js';
 import { renderBenchReport, type BenchRatings } from './bench-report.js';
 
@@ -258,6 +261,74 @@ export interface BenchRunOptions {
   /** Run directory name; an existing run is extended. */
   id?: string;
   paths?: BenchPaths;
+  /** Environment with `VAST_MAX_PRICE_PER_HOUR` and the ready rental's keys; default `process.env` and the `.env`. */
+  env?: Record<string, string | undefined>;
+}
+
+/**
+ * The rent estimate of a vast bench run, from ST-070's clips on an RTX PRO 6000 (F13–F15 in
+ * docs/research/vast-gpu-rental.md): about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by the
+ * megapixels and the steps; plus the boot until ComfyUI answers (11.5 and 12.7 min observed). A rough estimate:
+ * larger sizes may take longer than linear.
+ */
+export const VAST_ESTIMATE = {
+  secondsPerClipSecond: 54,
+  megapixels: 0.9,
+  steps: 20,
+  /** The template's Lightning steps: the FL2VA LoRA runs 8, the Ref2VA LoRA 4. */
+  lightningSteps: { fl2va: 8, ref2va: 4 },
+  bootSeconds: 13 * 60,
+  /** A clip whose length is not known before the run counts as vast's longest (`maxDuration`). */
+  unknownClipSeconds: 10,
+} as const;
+
+export interface VastRentEstimate {
+  clips: number;
+  bootSeconds: number;
+  computeSeconds: number;
+  /** Boot plus compute: the rent time. */
+  seconds: number;
+  hourlyPrice: number;
+  usd: number;
+}
+
+/** Estimated compute seconds of one vast clip from its resolved params (megapixels, Lightning) and length. */
+export function vastClipSeconds(clip: Pick<ResolvedItem, 'model' | 'params' | 'durationSeconds'>): number {
+  const megapixels = Number(clip.params.megapixels ?? VAST_ESTIMATE.megapixels);
+  const nodeInputs = (clip.params.node_inputs ?? {}) as Record<string, unknown>;
+  const lightning = nodeInputs['cs:lightning.value'] === true;
+  const steps = lightning
+    ? clip.model.startsWith('h3-ref2va')
+      ? VAST_ESTIMATE.lightningSteps.ref2va
+      : VAST_ESTIMATE.lightningSteps.fl2va
+    : VAST_ESTIMATE.steps;
+  const seconds = clip.durationSeconds ?? VAST_ESTIMATE.unknownClipSeconds;
+  return (
+    VAST_ESTIMATE.secondsPerClipSecond * seconds * (megapixels / VAST_ESTIMATE.megapixels) * (steps / VAST_ESTIMATE.steps)
+  );
+}
+
+/** Rent time and cost of the vast clips of a run on one rental, at the highest hourly price `gpu up` accepts. */
+export function vastRentEstimate(
+  clips: Pick<ResolvedItem, 'model' | 'params' | 'durationSeconds'>[],
+  hourlyPrice: number,
+): VastRentEstimate {
+  const computeSeconds = Math.round(clips.reduce((sum, clip) => sum + vastClipSeconds(clip), 0));
+  const bootSeconds = clips.length > 0 ? VAST_ESTIMATE.bootSeconds : 0;
+  const seconds = bootSeconds + computeSeconds;
+  return {
+    clips: clips.length,
+    bootSeconds,
+    computeSeconds,
+    seconds,
+    hourlyPrice,
+    usd: Number(((seconds / 3600) * hourlyPrice).toFixed(2)),
+  };
+}
+
+function formatDuration(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60);
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
 }
 
 interface BenchState {
@@ -545,6 +616,7 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
     seedIndex: number;
     config: BatchConfig;
     item: BatchItem;
+    resolved?: ResolvedItem;
   }
   const planned: Planned[] = [];
   let estimate = 0;
@@ -580,6 +652,7 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
           );
           const repeats = options.repeat && seedIndex === 0 ? 2 : 1;
           estimate += (dry?.resolved.cost ?? 0) * repeats;
+          if (dry) plan.resolved = dry.resolved;
           planned.push(plan);
         } catch (error) {
           upsert(run, {
@@ -597,9 +670,26 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
   );
   log(`Bench budget: ${formatUsd(remainingBudget(state))} remaining of ${formatUsd(state.budget.totalUsd)}`);
   assertAffordable({ batch_cap_usd: config.batch_cap_usd ?? remainingBudget(state) }, state, estimate, 'bench run');
+  // vast clips cost $0 each; the rental carries the cost, so the run names its rent before anybody runs gpu up.
+  const env = options.env ?? { ...process.env, ...vastServerEnv() };
+  const vastClips = planned.flatMap((plan) =>
+    plan.resolved?.provider === 'vast' ? Array<ResolvedItem>(options.repeat && plan.seedIndex === 0 ? 2 : 1).fill(plan.resolved) : [],
+  );
+  if (vastClips.length > 0) {
+    const rent = vastRentEstimate(vastClips, vastMaxPricePerHour(env));
+    log(
+      `vast rent: about ${formatDuration(rent.seconds)} (${formatDuration(rent.bootSeconds)} boot + ${formatDuration(rent.computeSeconds)} for ${rent.clips} clip(s)) ` +
+        `at most ${formatUsd(rent.hourlyPrice)}/h -> about ${formatUsd(rent.usd)}. An estimate from ST-070's clips; start the GPU with gpu up.`,
+    );
+  }
   if (options.dryRun) {
     for (const plan of planned) log(`  ${plan.benchCase.id} on ${plan.targetName} (seed ${plan.item.seed})`);
     return run;
+  }
+
+  if (vastClips.length > 0) {
+    // Without a ready rental every vast clip would fail; stop before the first generation instead.
+    readVastServer(env);
   }
 
   await ensureDir(runDir);

@@ -351,3 +351,49 @@ describe('vast in the project providers', () => {
     expect(ProvidersSchema.safeParse({ image: 'vast', video: 'vast' }).success).toBe(false);
   });
 });
+
+describe('vast clips in Full HD (ST-095)', () => {
+  const imageItem = (params: Record<string, unknown>, durationSeconds: number) => ({
+    operation: 'imageToVideo',
+    role: 'video.image_to_video.quality',
+    id: 'clip:shot-001',
+    prompt: plainPrompt,
+    references: ['assets/keyframes/shot-001.png'],
+    durationSeconds,
+    params,
+  });
+
+  async function submitted(params: Record<string, unknown>, durationSeconds: number) {
+    const project = target({ image: 'comfyui', video: 'vast' });
+    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const local = fakeComfy({ node: '9', file: 'still.png', kind: 'images' });
+    const [entry] = await runBatch(project, BatchSchema.parse([imageItem(params, durationSeconds)]), {
+      log: false,
+      providerFactory: factory(vast.fetchImpl, local.fetchImpl),
+      cacheKey: { test: randomUUID() },
+    });
+    expect(entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-i2v' });
+    const prompt = vast.submitted()!;
+    const byTag = (tag: string) => Object.values(prompt).find((node) => node._meta?.title === tag)!.inputs;
+    return { byTag, local };
+  }
+
+  it('a vast item with 1920x1080 params and 15 s passes resolution and length to the workflow', async () => {
+    const { byTag, local } = await submitted({ width: 1920, height: 1080, megapixels: 2.07 }, 15);
+    expect(byTag('cs:aspect')).toMatchObject({ aspect_ratio: '16:9 (Widescreen)', megapixels: 2.07 });
+    expect(byTag('cs:duration').value).toBe(15);
+    // The Lightning switch stays off unless a target turns it on.
+    expect(byTag('cs:lightning').value).toBe(false);
+    expect(local.calls).toEqual([]);
+  });
+
+  it('takes 9:16 from 1080x1920 params and turns the Lightning LoRA on through its tag', async () => {
+    const { byTag } = await submitted(
+      { width: 1080, height: 1920, megapixels: 2.07, node_inputs: { 'cs:lightning.value': true } },
+      10,
+    );
+    expect(byTag('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 2.07 });
+    expect(byTag('cs:duration').value).toBe(10);
+    expect(byTag('cs:lightning').value).toBe(true);
+  });
+});

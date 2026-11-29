@@ -43,7 +43,7 @@ targets:
         params: { megapixels: 1.9 }
 
   fal:
-    description: fal.ai with the roles in config/models.yaml (FLUX.2, Nano Banana, Kling, OmniHuman)
+    description: fal.ai with its default models in config/models.yaml (FLUX.2, Nano Banana, Kling, OmniHuman)
     provider: fal
     operations:
       generateImage: {}
@@ -89,6 +89,39 @@ targets:
         model: minimax/minimax-h3/image-to-video
         params: { request_format: content, duration: 5, min_duration: 5, resolution: 768P, ratio: adaptive }
         pricing: { unit: second, usd: 0.0299 }
+
+  # MiniMax H3 on the rented vast GPU (comfyui/vast/, ADR 0059). Clips cost $0; the rental carries the cost, and
+  # the run prints its estimated rent time and cost. Rent with `gpu up` after the dry run, `gpu down` after the run.
+  # The aspect comes from the case (width/height) or bench.yaml's master size; 2.07 MP is 1920x1080 or 1080x1920.
+  vast-h3:
+    description: vast MiniMax H3 as the catalog runs it (0.9 MP clips, 0.4 MP lip-sync, 20 steps)
+    provider: vast
+    operations:
+      imageToVideo: { params: { megapixels: 0.9 } }
+      firstLastFrameToVideo: { params: { megapixels: 0.9 } }
+      lipSync: { params: { megapixels: 0.4 } }
+
+  vast-h3-lightning:
+    description: vast MiniMax H3 at 0.9 MP with the Lightning LoRA (8 steps)
+    provider: vast
+    operations:
+      imageToVideo: { params: { megapixels: 0.9, node_inputs: { "cs:lightning.value": true } } }
+      firstLastFrameToVideo: { params: { megapixels: 0.9, node_inputs: { "cs:lightning.value": true } } }
+
+  vast-h3-fhd:
+    description: vast MiniMax H3 in Full HD (2.07 MP clips and lip-sync, 20 steps)
+    provider: vast
+    operations:
+      imageToVideo: { params: { megapixels: 2.07 } }
+      firstLastFrameToVideo: { params: { megapixels: 2.07 } }
+      lipSync: { params: { megapixels: 2.07 } }
+
+  vast-h3-fhd-lightning:
+    description: vast MiniMax H3 in Full HD (2.07 MP) with the Lightning LoRA (8 steps)
+    provider: vast
+    operations:
+      imageToVideo: { params: { megapixels: 2.07, node_inputs: { "cs:lightning.value": true } } }
+      firstLastFrameToVideo: { params: { megapixels: 2.07, node_inputs: { "cs:lightning.value": true } } }
 
   mock:
     description: Mock provider for tests and dry runs; costs nothing, renders placeholders
