@@ -166,7 +166,8 @@ program
 program
   .command('contact-sheet [project]')
   .description('Write review/contact-sheet.svg from the validated storyboard.')
-  .action((project: string | undefined) =>
+  .option('--stills', 'Also render the missing and outdated stills of motion, mixed and footage shots into review/stills/')
+  .action((project: string | undefined, options: { stills?: boolean }) =>
     run(async () => {
       const projectDir = projectDirFromArg(project);
       const { project: loaded, resolved } = await validateProject(projectDir);
@@ -179,6 +180,13 @@ program
         loaded.style!,
       );
       console.log(`✔ Contact sheet written to ${loaded.paths.contactSheet}`);
+      if (options.stills) {
+        const { renderStills } = await import('./contact-sheet-stills.js');
+        const done = await renderStills(projectDir, {
+          progress: (event) => console.log(`  ${event.shot}: ${event.status}${event.error ? ` – ${event.error}` : ''}`),
+        });
+        console.log(`✔ Stills: ${done.rendered} rendered, ${done.current} current, ${done.failed} failed (review/stills/)`);
+      }
     }),
   );
 
