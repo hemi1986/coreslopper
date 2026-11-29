@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { asErrorMessage, projectPaths, type ResolvedShot } from '@coreslopper/core';
+import { asErrorMessage, modelCatalog, projectPaths, type ModelCatalog, type ResolvedShot, type ShotNote } from '@coreslopper/core';
 import { fileStamp, sheetSource, shotCard, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
+import { loadShotNotes, notesOfShot } from './board-shot-notes.js';
 import { loadQueue, type QueueAttempt, type QueueEntry } from './queue.js';
 
 // A shot's details on the board (ST-083): what the contact sheet's modal shows for one shot – its card, the prompts,
@@ -36,6 +37,11 @@ export type ShotDetail =
       prompts: { keyframe?: string; video?: string };
       /** Only for a shot that generates a clip (`ai-clip`, `mixed`): the filed clip and the attempts. */
       clip?: { filed?: ShotFile; attempts: ShotAttempt[]; queueError?: string };
+      /** The shot's notes (ST-084), drafts and sent ones, in the order added; `notesError` when the notes file is broken. */
+      notes: ShotNote[];
+      notesError?: string;
+      /** The models the modal's "Provider → Model" rows offer per purpose and provider (ADR 0060). */
+      catalog: ModelCatalog['purposes'];
     };
 
 /** The lines of `assets/manifest.jsonl` a model can come from; a line that does not parse is left out, and its fields are checked where they are read. */
@@ -149,5 +155,20 @@ export async function shotDetail(projectDir: string, shotId: string): Promise<Sh
     ...(shot.prompts?.video ? { video: shot.prompts.video } : {}),
   };
   const generates = shot.source === 'ai-clip' || shot.source === 'mixed';
-  return { status: 'ok', card, prompts, ...(generates ? { clip: await shotClip(projectDir, shot) } : {}) };
+  let notes: ShotNote[] = [];
+  let notesError: string | undefined;
+  try {
+    notes = notesOfShot(await loadShotNotes(projectDir), shot.id);
+  } catch (error) {
+    notesError = asErrorMessage(error);
+  }
+  return {
+    status: 'ok',
+    card,
+    prompts,
+    ...(generates ? { clip: await shotClip(projectDir, shot) } : {}),
+    notes,
+    ...(notesError ? { notesError } : {}),
+    catalog: modelCatalog(source.models).purposes,
+  };
 }

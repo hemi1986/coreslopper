@@ -1700,13 +1700,69 @@ export const ReviewNoteSchema = z
   .passthrough();
 
 /** `review/notes/<video-stem>.json`: the user's notes on one render. */
-export const ReviewNotesSchema = z
+export const RenderNotesSchema = z
   .object({
     video: z.string().min(1),
     fps: z.number().positive(),
     notes: z.array(ReviewNoteSchema).default([]),
   })
   .passthrough();
+
+/** The most marks a shot note takes (ST-084). */
+export const MAX_SHOT_MARKS = 9;
+
+/**
+ * A numbered circle on a shot's keyframe or still (ST-084): its centre `x`, `y` as fractions of the image's width
+ * and height, its radius `r` as a fraction of the width, and the user's comment. Marks are numbered 1, 2, 3 in the
+ * order drawn.
+ */
+export const ShotMarkSchema = z
+  .object({
+    n: z.number().int().min(1).max(MAX_SHOT_MARKS),
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    r: z.number().positive().max(1),
+    text: z.string().min(1).max(4000),
+  })
+  .strict();
+
+/** What a shot note asks to change (ST-084): a new keyframe or video prompt, a model per purpose. The storyboard is not touched. */
+export const ShotNoteChangeSchema = z
+  .object({
+    prompts: z.object({ keyframe: z.string().min(1).optional(), video: z.string().min(1).optional() }).strict().optional(),
+    model_choice: ModelChoiceSchema.optional(),
+  })
+  .strict();
+
+/** One note on a shot of the resolved storyboard, written by the contact sheet's shot modal: text, marks, or a change. */
+export const ShotNoteSchema = z
+  .object({
+    id: z.string().min(1),
+    shot: z.string().min(1),
+    text: z.string().min(1).max(4000).optional(),
+    marks: z
+      .array(ShotMarkSchema)
+      .max(MAX_SHOT_MARKS)
+      .refine((marks) => marks.every((mark, index) => mark.n === index + 1), 'marks are numbered 1, 2, 3 in the order drawn')
+      .optional(),
+    change: ShotNoteChangeSchema.optional(),
+    /** The review round that sent this note to the agent; a note without one is a draft. */
+    round: z.number().int().positive().optional(),
+    created: z.string().optional(),
+  })
+  .passthrough()
+  .refine((note) => note.text !== undefined || (note.marks?.length ?? 0) > 0 || note.change !== undefined, 'a shot note needs text, a mark, or a change');
+
+/** `review/notes/contact-sheet.json`: the user's notes on shots of the contact sheet – no `video`, each note on a `shot`. */
+export const ShotNotesSchema = z
+  .object({
+    notes: z.array(ShotNoteSchema).default([]),
+  })
+  .passthrough()
+  .refine((file) => !('video' in file), 'shot notes belong to no render');
+
+/** A notes file in `review/notes/`: one render's notes, or the contact sheet's shot notes. */
+export const ReviewNotesSchema = z.union([RenderNotesSchema, ShotNotesSchema]);
 
 /** `review/rounds/<NNN>.json`: notes the user sent to the agent, frozen when sent. */
 export const ReviewRoundSchema = z.object({
@@ -1932,6 +1988,11 @@ export type References = z.infer<typeof ReferencesSchema>;
 export type Reference = References['references'][number];
 export type ReviewNote = z.infer<typeof ReviewNoteSchema>;
 export type ReviewNotes = z.infer<typeof ReviewNotesSchema>;
+export type RenderNotes = z.infer<typeof RenderNotesSchema>;
+export type ShotMark = z.infer<typeof ShotMarkSchema>;
+export type ShotNoteChange = z.infer<typeof ShotNoteChangeSchema>;
+export type ShotNote = z.infer<typeof ShotNoteSchema>;
+export type ShotNotes = z.infer<typeof ShotNotesSchema>;
 export type ReviewRound = z.infer<typeof ReviewRoundSchema>;
 export type ReviewReplies = z.infer<typeof ReviewRepliesSchema>;
 export type ModelPricing = z.infer<typeof ModelPricingSchema>;
