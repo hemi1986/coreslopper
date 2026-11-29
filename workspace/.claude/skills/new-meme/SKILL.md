@@ -54,11 +54,18 @@ Done when you can name the pitch's joke, every reference's bearing, the characte
 
 Use the `grilling` skill until the meme is fully decided: **setup → twist → payoff**. Who speaks which line in which kind (`dialogue`, `voiceover`, `announcement`, `chat`, `sfx`, `pause`), what is seen in each moment, the set each scene plays in, and where each sound lands. Push past the pitch: the payoff must be sharp enough to land in one viewing.
 
-For every moment that wants a sound, propose one to three library sounds and name why each fits, from its `use_when`, `tags`, length, and `cue`; the user picks. When none fits, propose a generated sound (`prompt` with a `duration`) and say that it is a candidate for the library.
+For every moment that wants a sound, propose one to three library sounds and name why each fits, from its `use_when`, `tags`, length, and `cue`; the user picks. When none fits, search Openverse for the SFX or sting first (see "Sounds from Openverse" below); only when that finds nothing either, propose a generated sound (`prompt` with a `duration`) and say that it is a candidate for the library.
 
 Speakers are the chosen library characters or new characters by id (lowercase, digits, `_` and `-`); `style-character` writes the new ones later. Sets are ids the same way.
 
 Done when the grilling frontier is empty, every sound is picked, and the user confirmed shared understanding.
+
+#### Sounds from Openverse
+
+1. Search: `npm run cli -- openverse search "<sound in a few words>" --type audio --limit 10`. Each line has `duration` in seconds, the licence, and the attribution; every result allows commercial use and changes.
+2. Propose up to three to the user, with their durations. Open each landing page (`landing_url`) and check that its title matches the sound; skip an obviously mislabelled one, and any sound that is a brand's jingle or logo.
+3. Fetch the user's pick into the library: `npm run cli -- openverse fetch projects/<slug> <id> --type audio --as <id> --use-when "<what it is for>"`. Licence, source, and credit are filled in, so the release credits it.
+4. Use it as `sound: <id>` like any library sound.
 
 ### 4. Write `script.yaml`
 
@@ -97,6 +104,6 @@ Report the project path, budget, providers, the estimated length, and each gener
 
 ## Rules
 
-- Never edit `project.yaml` or the library from this skill, and never overwrite `timing.overrides.json`.
+- Never edit `project.yaml` or a library entry from this skill, and never overwrite `timing.overrides.json`. A sound enters the library from here only through `openverse fetch`, with the user's pick.
 - Recordings and generated audio stay under `projects/<slug>/audio/` and are never committed.
 - Never echo API keys.

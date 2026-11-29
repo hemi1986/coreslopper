@@ -65,6 +65,51 @@ license: MIT
 
 **Our rules win over vendored text.** Vendored material is knowledge about looks and APIs, never a workflow: the component is built from the storyboard, `style.yaml`, and timing without asking the user; the only sound is the song and the shot's sound cues, mixed by `render`; frames come from `npm run cli -- render`; randomness comes from `random(seed)` and time from the frame; files stay in `packages/remotion/src/components/` and `projects/<slug>/`; components keep the structure **Process** gives them. Where a vendored file says to ask, run an intake, compose or download music, add sound effects, use its own renderer or capture script, use `Math.random`, `Date.now`, or a real-time clock, scaffold a project, or structure markup for Remotion Studio, skip that part and keep its craft.
 
+## 3D effects
+
+Two 3D tools exist: a postprocessing stack for every 3D layer (`postfx`) and the particle component `VfxParticles`. A 3D shot renders with software GL at concurrency 1, so it costs render time: prefer a 2D component (`ParticleField`, `GlitchBackdrop`, `Grain`) for a long shot, and keep 3D for the peaks.
+
+**`postfx`**: an ordered list in `style.yaml` under `motion.postfx`, applied to every 3D layer (`NeonTorus`, `VfxParticles`). A shot replaces it with `motion.props.postfx` (the same list), or `[]` for none. An item is the effect's name (defaults) or an object with `effect` and its parameters:
+
+| Effect | Parameters (default) | Use for |
+|---|---|---|
+| `bloom` | `intensity` (1), `threshold` 0–1 (0.6) | glow on neon, emissive light, sparks |
+| `chromatic-aberration` | `offset` (0.002) | lens fringe, a cheap-camera or VHS edge |
+| `glitch` | `strength` 0–1 (0.5), `on: downbeat \| onset \| never` (downbeat) | a hit on the beat; it fires for the first quarter of each downbeat or onset |
+| `noise` | `opacity` 0–1 (0.08) | film or VHS grain on the 3D layer |
+| `vignette` | `darkness` 0–1 (0.5) | pull the eye to the centre |
+| `scanline` | `density` (1.25) | CRT, HUD, VHS finish |
+
+```yaml
+motion:
+  component: NeonTorus
+  props:
+    postfx: [bloom, { effect: glitch, strength: 0.7, on: onset }]
+```
+
+**`VfxParticles`**: particles and VFX, as a motion shot or as a mixed layer (its background is transparent). `motion.props`:
+
+- `preset` (required): `sparks`, `embers`, `smoke`, `dust`, `confetti`, or `snow`.
+- `rate`: particles per second; the preset's default when absent.
+- `react`: `energy` (default; more particles when the song is loud), `beat` (a burst after each beat), or `none`.
+- `colors`: style role or palette names, default `[accent, primary]`.
+- `postfx`: as above.
+
+A layer has no props of its own: on a mixed shot, the particle props go into the shot's `motion.props` (no `motion.component` needed). Every motion layer of that shot reads the same props, so two `VfxParticles` layers on one shot render the same particles; use one.
+
+```yaml
+source: mixed
+layers:
+  - { type: footage, asset: assets/footage/city.mp4, zIndex: 0 }
+  - { type: motion, component: VfxParticles, zIndex: 1 }
+motion:
+  props: { preset: embers, react: beat, colors: [accent] }
+```
+
+`rate` may be at most 2000 per second, and an unknown key in `motion.props` fails validation.
+
+The simulation is seeded from the shot id and replayed from the shot's first frame in steps of 1/fps, so a still and the full render show the same particles. A `VfxParticles` shot may last at most 30 s; `validate` refuses a longer one, so split it. Presets are code: a new one goes into `PRESETS` in `VfxParticles.tsx`.
+
 ## Pose tracks
 
 A figure that dances like a real person plays a pose track (`assets/poses/<id>.json`, from `pose-extract`; see the `footage` skill). Pass its workspace-relative path in the shot's `motion.props` (e.g. `track: projects/<slug>/assets/poses/<id>.json`); `render` stages it with the other referenced files. In the component:

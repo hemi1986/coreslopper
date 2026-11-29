@@ -20,6 +20,7 @@ import {
   scriptLines,
   subtitleCues,
   subtitleLanguage,
+  usesThreeD,
   type LoadedProject,
   type ProjectConfig,
   type ProjectPaths,
@@ -224,6 +225,11 @@ function envInt(name: string, fallback: number): number {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 }
+/** The browser's GL for a render: software GL (swangle) when any shot renders a 3D component, else angle. */
+export function renderGl(props: Pick<VideoProps, 'shots'>): 'swangle' | 'angle' {
+  return usesThreeD(props.shots) ? 'swangle' : 'angle';
+}
+
 export const renderLimits = () => ({
   // Every Chrome tab holds its own decoded frames, so memory scales with it: clamp to 2–4.
   concurrency: Math.min(4, Math.max(2, envInt('CORESLOPPER_RENDER_CONCURRENCY', 4))),
@@ -427,6 +433,8 @@ export async function renderProject(options: RenderOptions): Promise<string> {
         inputProps: props,
         imageFormat: 'png',
         scale: options.stillScale ?? 1,
+        // The same GL as the full render, so a still of a 3D shot shows the pixels of that frame.
+        chromiumOptions: { gl: renderGl(props) },
         overwrite: true,
         offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
         mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
@@ -435,11 +443,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
       return output;
     }
 
-    const uses3d = props.shots.some(
-      (shot) =>
-        shot.motion?.component === 'NeonTorus' ||
-        shot.layers?.some((layer) => layer.component === 'NeonTorus'),
-    );
+    const uses3d = usesThreeD(props.shots);
     const [first, last] = options.frames ?? [0, props.durationInFrames - 1];
     const segmentFrames = limits.segmentSeconds * props.fps;
     const segments: Array<[number, number]> = [];
@@ -491,7 +495,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
           offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
           mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
           offthreadVideoThreads: limits.offthreadVideoThreads,
-          chromiumOptions: { gl: uses3d ? 'swangle' : 'angle' },
+          chromiumOptions: { gl: renderGl(props) },
           onProgress: ({ progress: share }) => {
             void progress.update(before + share * (end - start + 1));
             const percent = Math.round(share * 100);

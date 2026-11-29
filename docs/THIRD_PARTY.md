@@ -131,6 +131,16 @@ Vendored as-is from `remotion-dev/skills`: `remotion/remotion-markup/` `3d.md`, 
 
 The vendored Remotion skills are written for Remotion 4.0.547; the workspace pins 4.0.541 (`package.json`).
 
+## 3D postprocessing and particles
+
+| Package | License | Use |
+|---|---|---|
+| `@react-three/postprocessing` | MIT | The postprocessing stack of the 3D layers (`packages/remotion/src/components/PostFx.tsx`); its dependencies `maath` (MIT) and `n8ao` (ISC) come along |
+| `postprocessing` | Zlib | The effects and the composer under `@react-three/postprocessing` (its peer dependency) |
+| `three.quarks` (and its dependency `quarks.core`) | MIT | The particle component `VfxParticles` (`packages/remotion/src/components/VfxParticles.tsx`); pinned to 0.16, the last line that supports `three` 0.181 |
+
+Sources: <https://github.com/pmndrs/react-postprocessing>, <https://github.com/Alchemist0823/three.quarks>.
+
 ## ffmpeg
 
 - **Use:** footage normalization, frame extraction, and loudness normalization.

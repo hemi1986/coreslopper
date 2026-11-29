@@ -29,7 +29,7 @@ import { loadStatus } from './release-records.js';
 import { DERIVED_PATHS, isTeaserPath } from './release-images.js';
 import { releaseLabels, type ReleaseTextInput } from './release-texts.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
-import { releaseDir, seriesPlaylist, songJson, usedSoundCredits } from './release.js';
+import { releaseCredits, releaseDir, seriesPlaylist, songJson } from './release.js';
 
 // The facts of one project's release: what the release folder, the board and
 // the autopilot are made from. The board builds its posts on them, and one
@@ -153,7 +153,7 @@ export async function loadReleaseFacts(projectRoot: string, root: string): Promi
     channel,
     limits,
     chapters: oneVideo ? [] : (data?.main.chapters ?? (timing ? chaptersFromSections(timing) : [])),
-    credits: meme ? await usedSoundCredits(project, root) : [],
+    credits: await releaseCredits(project, root),
     files,
     calendar,
     // A meme and a short episode are Shorts, never a Premiere.

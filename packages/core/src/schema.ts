@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PostFxListSchema } from './motion-fx.js';
 
 export const FormatSchema = z.object({
   aspect: z.string().min(1),
@@ -531,6 +532,8 @@ export const StyleBibleSchema = z
       easing: z.string().default('easeOut'),
       grain: z.number().min(0).max(1).default(0.08),
       craft: MotionCraftSchema.optional(),
+      /** The postprocessing effects of every 3D layer, in order (ST-088); a shot's `motion.props.postfx` wins. */
+      postfx: PostFxListSchema.optional(),
     })
     .default({ easing: 'easeOut', grain: 0.08 }),
   })
@@ -878,6 +881,8 @@ export const BrandKitSchema = z.object({
   motion: z.object({
     easing: z.string().default('easeOut'),
     grain: z.number().min(0).max(1).default(0.08),
+    /** The kit's postprocessing effects for 3D layers; a new series' style bible starts with them. */
+    postfx: PostFxListSchema.optional(),
   }),
   fonts: z
     .array(

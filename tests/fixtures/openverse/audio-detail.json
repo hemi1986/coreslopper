@@ -1,0 +1,22 @@
+{
+  "id": "7c4f9a3e-2d1b-4e8a-9f0c-5b6a7d8e9f01",
+  "title": "Whoosh Sting",
+  "indexed_on": "2022-08-01T10:00:00Z",
+  "foreign_landing_url": "https://freesound.org/people/example/sounds/123456/",
+  "url": "https://cdn.freesound.org/previews/123/123456_1-hq.wav",
+  "creator": "example",
+  "creator_url": "https://freesound.org/people/example/",
+  "license": "by",
+  "license_version": "4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "provider": "freesound",
+  "source": "freesound",
+  "category": "sound_effect",
+  "filesize": 96044,
+  "filetype": "wav",
+  "attribution": "\"Whoosh Sting\" by example is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+  "duration": 1000,
+  "bit_rate": 768000,
+  "sample_rate": 48000,
+  "mature": false
+}

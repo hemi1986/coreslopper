@@ -205,7 +205,22 @@ npm run cli -- sound edit vine-boom --licence own
 ```
 
 `own` says the recording is yours (or needs no credit). The credit of every sound a meme took goes into the meme's
-platform texts – the TikTok, Reels, and Shorts caption. Then run `release` again.
+platform texts – the TikTok, Reels, and Shorts caption. A shot's sound cue that plays a library sound
+(`motion.props.chimes[].src` in `library/sounds/<id>/`) is checked and credited the same way, in any project. Then run
+`release` again.
+
+### Sounds from Openverse
+
+When a meme or a sound cue needs an SFX or sting the library lacks, the agent searches Openverse and fetches the
+sound into the library with its licence, source, and credit already filled in:
+
+```bash
+npm run cli -- openverse search "whoosh" --type audio --limit 5
+npm run cli -- openverse fetch projects/<slug> <id> --type audio --as whoosh-sting --use-when "a fast reveal"
+```
+
+Only CC0, Public Domain Mark, CC BY, and CC BY-SA are taken. The fetched sound is an ordinary library sound: the
+checks above apply unchanged. See [providers](providers.md#openverse).
 
 ## When a sound changes or a meme already used it
 

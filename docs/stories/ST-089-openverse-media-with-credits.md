@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:motion-toolkit]
 feature: motion-toolkit
-status: ready
+status: done
 sources: [https://api.openverse.org/v1/, https://github.com/WordPress/openverse]
 ---
 
@@ -52,15 +52,15 @@ sound with `licence=unknown`.
   page title for obvious mislabelling before using a file.
 
 ## Acceptance Criteria
-- [ ] `openverse search "neon city" --type image` against a recorded API response prints results with licence and
+- [x] `openverse search "neon city" --type image` against a recorded API response prints results with licence and
       attribution. The request URL carries the licence filter; tests use no network.
-- [ ] `openverse fetch` of an image writes the file and a sidecar that validates. Fetching a result with an NC
+- [x] `openverse fetch` of an image writes the file and a sidecar that validates. Fetching a result with an NC
       licence is refused with the licence in the message.
-- [ ] `openverse fetch` of audio creates a library sound whose `licence`, `source` and `credit` are set.
+- [x] `openverse fetch` of audio creates a library sound whose `licence`, `source` and `credit` are set.
       `sound check` is green for it.
-- [ ] A project whose storyboard uses a fetched CC BY image has that image's attribution in its release credits. A
+- [x] A project whose storyboard uses a fetched CC BY image has that image's attribution in its release credits. A
       look-reference-only image adds none.
-- [ ] `style-bible`, `footage`, `new-meme` and the sound-cue docs describe the use (load `writing-for-agents`
+- [x] `style-bible`, `footage`, `new-meme` and the sound-cue docs describe the use (load `writing-for-agents`
       first). `docs/providers.md` documents the commands and the two optional variables.
 
 ## Out of Scope
