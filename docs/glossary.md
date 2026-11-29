@@ -233,7 +233,7 @@ A reusable package of logo, colors, fonts, tokens, and style guide, stored under
 _Avoid_: theme
 
 **Contact Sheet**:
-A grid of the storyboard's shots for a fast visual review on the board: per shot its id, source, section, times, description, text, and its keyframe once one exists.
+A grid of the storyboard's shots for a fast visual review on the board: per shot its id, source, section, times, description, text, its model choice, and its keyframe once one exists (a still for a motion or footage shot). A card opens the shot's keyframe, clip attempts and prompts, and takes **Shot Notes**.
 _Avoid_: thumbnail sheet, shot overview
 
 **Thumbnail**:
@@ -476,6 +476,10 @@ _Avoid_: job, call, request (the batch item it comes from)
 The kind of a generation: `generateImage`, `editImage`, `textToVideo`, `imageToVideo`, `firstLastFrameToVideo`, `referenceToVideo`, `lipSync`, `generateAudio`, or `upscaleVideo` (the **Restore Pass**). It decides which references, audio, and duration an item needs.
 _Avoid_: endpoint, task, mode
 
+**Model Choice**:
+The provider and model a production uses for one of three purposes: keyframes, clips, or lip-sync. The user picks it in the board wizard from the models `config/models.yaml` lists for that purpose, with their price; it is stored in `project.yaml` (an episode copies its series' `series.yaml`). Every model role of the purpose runs on that choice. A shot may override it in the storyboard; the contact sheet shows every override. Edits, character sheets, and the other roles follow the purpose's provider as before.
+_Avoid_: model preset, default model
+
 **Model Role**:
 A named creative job in `config/models.yaml`, such as `image.keyframe` or `video.lipsync`: its base provider, model, params, price, and limits, with a **Provider Alternative** per other provider. The project's provider for the role's kind decides which entry runs; a project may override a role's model in `project.yaml`. Only the agent changes roles, at the user's request; a model switch is a configuration change.
 _Avoid_: model (the slug or workflow a role names), preset
@@ -638,12 +642,16 @@ The moves of one person in a reference clip as data: per frame of a chosen windo
 _Avoid_: mocap, skeleton (the drawing of one), motion capture
 
 **Review Note**:
-A user's free-text remark on one frame or a range of frames of a render, saved by the board's review view in `review/notes/<video-stem>.json` with its frame and time. A note without a round is a draft note (not a publishing **Draft**); a sent note never changes.
+A user's free-text remark on one frame or a range of frames of a render, saved by the board's review view in `review/notes/<video-stem>.json` with its frame and time, or a **Shot Note**. A note without a round is a draft note (not a publishing **Draft**); a sent note never changes.
 _Avoid_: annotation, comment, feedback
 
 **Review Round**:
-The draft notes of one render that the user sent to the agent in one click, frozen in `review/rounds/<NNN>.json` with each note's shots and section. The agent answers every note in `<NNN>.replies.json` (`fixed`, `partly`, `not-fixed`, `question`); until a valid replies file answers every note, the round is open and `/video-next` works on it first. An answered round stays answered: the user follows up on a `question` or `not-fixed` reply with a new note in the next round.
+The draft notes of one render, or the draft shot notes of the contact sheet, that the user sent to the agent in one click, frozen in `review/rounds/<NNN>.json` with each note's shots and section. The agent answers every note in `<NNN>.replies.json` (`fixed`, `partly`, `not-fixed`, `question`); until a valid replies file answers every note, the round is open and `/video-next` works on it first. An answered round stays answered: the user follows up on a `question` or `not-fixed` reply with a new note in the next round.
 _Avoid_: ticket, feedback batch, review pass, submission
+
+**Shot Note**:
+A **Review Note** on one shot of the contact sheet instead of a render, saved in `review/notes/contact-sheet.json`: free text, numbered marks (circles on the shot's keyframe, each with its own comment), and optionally a change of the shot's keyframe or video prompt or of its **Model Choice**. The board never writes the change into the storyboard; the agent applies it verbatim in the fix pass.
+_Avoid_: annotation, shot comment, edit
 
 **Fix Pass**:
 The agent's work on one review round: map the notes to shots, fix, re-render, and answer every note; it ends with the replies. Each round gets exactly one. `review-fix` is the stage runner's label for it, not a stage.
