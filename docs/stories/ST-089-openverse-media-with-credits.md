@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:motion-toolkit]
 feature: motion-toolkit
-status: ready
+status: in-progress
 sources: [https://api.openverse.org/v1/, https://github.com/WordPress/openverse]
 ---
 
