@@ -4,15 +4,20 @@
 
 **Progress: 38 of 40 domain stories done** · scenarios 132 of 139
 
-**86 stories** · In Progress: 0 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 83 · Superseded: 0
+**86 stories** · In Progress: 1 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 83 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-084](ST-084-shot-notes-with-marks.md) | Add a shot note with numbered marks and changes in the shot modal | domain | Review | should | – | – | ST-083 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-084](ST-084-shot-notes-with-marks.md) | Add a shot note with numbered marks and changes in the shot modal | domain | Review | should | – | – | ST-083 |
 | [ST-085](ST-085-send-shot-notes-as-a-round.md) | Send the contact sheet's shot notes to the agent as one round | domain | Review | should | – | – | ST-084 |
 | [ST-086](ST-086-the-agent-answers-shot-rounds-live.md) | The agent answers shot rounds, also in a running session | task | – | should | – | – | ST-085 |
 
