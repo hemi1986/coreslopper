@@ -26,8 +26,8 @@ These packages are layers of the application, not domain slices. Their concepts 
 
 | Package | Path | Why |
 |---|---|---|
-| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 26 concept stems in this package; 15 shared with other packages |
-| @coreslopper/providers | `packages/providers` | generic package name (@coreslopper/providers); 15 concept stems in this package; 2 shared with other packages |
+| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 27 concept stems in this package; 16 shared with other packages |
+| @coreslopper/providers | `packages/providers` | generic package name (@coreslopper/providers); 16 concept stems in this package; 3 shared with other packages |
 
 ## Slice suggestions (shared concepts)
 
@@ -37,6 +37,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 |---|---|---|---|---|---|
 | timing | core, remotion, scripts, tests | 6 | – | 4 layers: core, remotion, scripts, tests; 4 packages; 6 files | yes |
 | pose | cli, core, scripts, tests | 5 | – | 4 layers: cli, core, scripts, tests; 4 packages; 5 files | – |
+| openverse | cli, core, providers, tests | 4 | – | 4 layers: cli, core, providers, tests; 4 packages; 4 files | – |
 | episode | cli, core, tests | 6 | – | 3 layers: cli, core, tests; 3 packages; 6 files | – |
 | gpu | cli, core, tests | 11 | – | 3 layers: cli, core, tests; 3 packages; 11 files | – |
 | release | cli, core, tests | 42 | – | 3 layers: cli, core, tests; 3 packages; 42 files | yes |
@@ -54,7 +55,6 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | sery | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | – |
 | sound | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | – |
 | clip | cli, tests | 4 | – | 2 layers: cli, tests; 2 packages; 4 files | – |
-| lipsync | cli, tests | 4 | – | 2 layers: cli, tests; 2 packages; 4 files | – |
 | render | cli, tests | 3 | – | 2 layers: cli, tests; 2 packages; 3 files | yes |
 | pipeline | – | 0 | – | marked adopted manually | yes |
 | verdict | – | 0 | – | marked adopted manually | yes |
@@ -81,12 +81,12 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 337 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 347 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
 | 4 | `packages/remotion` (@coreslopper/remotion) | 0.08 | 13 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.03 | 79 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
-| 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 28 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.03 | 84 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 31 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice
 
