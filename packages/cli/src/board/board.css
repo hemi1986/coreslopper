@@ -175,7 +175,7 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .renders video { width: 100%; max-height: 360px; background: var(--media-bg); border-radius: var(--radius); display: block; }
 /* The contact sheet (ST-058): the full width, 4 to 6 cards a row at 1280 to 1440 px. */
 .sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.sheet-card { margin: 0; background: var(--panel); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; font-size: var(--fs-sm); min-width: 0; }
+.sheet-card { margin: 0; background: var(--panel); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; font-size: var(--fs-sm); min-width: 0; cursor: pointer; }
 .sheet-frame { display: block; aspect-ratio: 16 / 9; background: var(--sheet-bg); }
 .sheet-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .sheet-frame.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted); }
@@ -193,6 +193,30 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
 .sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
 .chip.override { background: var(--tint-accent); color: var(--accent); font-weight: 600; }
+/* A shot's modal (ST-083): over the grid, the picture large, the clip with its attempts, the prompts. */
+.sheet-head a { color: inherit; text-decoration: none; }
+.shot-modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 32px 16px; background: color-mix(in srgb, var(--media-bg) 55%, transparent); overflow-y: auto; }
+.shot-modal-box { width: min(960px, 100%); background: var(--panel); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--space-3) var(--space-4) var(--space-4); }
+.shot-modal-head { display: flex; align-items: center; gap: 8px; }
+.shot-modal-head h3 { margin: 0; }
+.shot-modal-head .shot-close { margin-left: auto; }
+.shot-picture { display: block; margin-top: 10px; aspect-ratio: 16 / 9; background: var(--sheet-bg); }
+.shot-picture img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.shot-picture.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); }
+.shot-facts p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.shot-clip h4, .shot-prompts h4 { margin: 16px 0 6px; }
+.shot-player { width: 100%; max-height: 60vh; background: var(--media-bg); display: block; }
+.shot-attempts { display: flex; flex-wrap: wrap; gap: 8px; }
+.shot-attempt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 130px; padding: 6px 10px; border: var(--border); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.shot-attempt:disabled { opacity: .6; cursor: not-allowed; }
+.shot-attempt.filed { border-color: var(--ok); }
+.shot-attempt.playing { outline: 2px solid var(--accent); }
+.shot-attempt-verdict.pass { color: var(--ok); }
+.shot-attempt-verdict.fail { color: var(--bad); }
+.chip.filed { background: var(--tint-ok); color: var(--ok); font-weight: 600; }
+.shot-prompt { margin-top: 8px; }
+.shot-prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shot-prompt pre { margin: 4px 0 0; padding: 8px 10px; background: var(--chip); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .shots figure { margin: 0; font-size: var(--fs-xs); }
 .shots img { width: 100%; border-radius: var(--radius); display: block; background: var(--chip); }
