@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-085]
 labels: [feature:shot-workbench]
 feature: shot-workbench
-status: ready
+status: in-progress
 ---
 
 ## Task
