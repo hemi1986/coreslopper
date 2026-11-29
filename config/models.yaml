@@ -43,16 +43,364 @@
 #   lyrics: "..."      lyrics for music workflows (cs_lyrics); empty means none
 #   node_inputs        {"<node title or id>.<input>": value} for anything else
 #   workflow: <name>   run one batch item (or a project role override) on another
-#                      workflow, e.g. a slower -quality variant: qwen-t2i-quality,
-#                      qwen-edit-quality, ltx-i2v-quality, ltx-t2v-quality,
-#                      ltx-flf2v-quality, ltx25-lipsync-flf2v-quality. Ignored on
-#                      cloud providers. pika-h3-flf2va (Pika H3 Flex FL2VA) is the
-#                      local alternative for firstLastFrameToVideo and imageToVideo
-#                      items: the clip starts exactly on references[0] and ends on
-#                      references[1] when given.
+#                      workflow, e.g. ltx-t2v-quality, ltx-flf2v-quality,
+#                      ltx25-lipsync-flf2v-quality. Ignored on cloud providers.
+#                      Keyframe and clip models (qwen-t2i-quality,
+#                      qwen-edit-quality, pika-h3-flf2va, ltx-i2v-quality) are
+#                      picked in the catalog below instead. pika-h3-flf2va (Pika
+#                      H3 Flex FL2VA) is also the local alternative for
+#                      firstLastFrameToVideo items: the clip starts exactly on
+#                      references[0] and ends on references[1] when given.
 # See comfyui/README.md for the node titles.
 version: 1
 last_verified: "2026-11-08 (planning estimates; verify before paid use)"
+
+# The model catalog (ADR 0061): the models the board offers per purpose –
+# keyframe, clip, lipsync – any number per provider, each with the params, price,
+# and maxDuration it runs with. Exactly one entry per purpose and provider has
+# `default: true`; a project gets it when neither the shot's nor the project's
+# `model_choice` picks another (shot > project > default). The purposes cover the
+# roles image.keyframe, image.keyframe.budget, video.image_to_video.* (the tiers
+# are aliases of the clip purpose) and video.lipsync; their entries under `roles:`
+# still serve `--provider` runs. A keyframe item for a shot that has references
+# (an edit) runs on the chosen model when it has `references: true`, else on the
+# provider's image.edit model. `pika: fl2va | ref2va` marks a local Pika H3 graph:
+# its prompt form, start frame, canvas, and sound come with the model. The mock
+# offers the fal entries. Slugs are the cache's and the manifest's model names.
+catalog:
+  keyframe:
+    - provider: fal
+      model: fal-ai/flux-2-pro
+      label: FLUX.2 [pro]
+      params:
+        num_images: 1
+        output_format: png
+        resolution: 1080p
+      pricing:
+        unit: image
+        usd: 0.05
+      default: true
+    - provider: fal
+      model: fal-ai/flux-2
+      label: FLUX.2 [dev]
+      params:
+        num_images: 1
+        output_format: png
+      pricing:
+        unit: image
+        usd: 0.03
+    - provider: fal
+      model: fal-ai/flux-2-pro/edit
+      label: FLUX.2 [pro] edit
+      params:
+        num_images: 1
+        output_format: png
+      pricing:
+        unit: image
+        usd: 0.05
+      references: true
+    - provider: higgsfield
+      model: higgsfield-ai/soul/v2/standard
+      label: Soul 2 (1080p)
+      params:
+        resolution: 1080p
+        aspect_ratio: 16:9
+        enhance_prompt: false
+        batch_size: 1
+        send_seed: true
+        reference_field: image_reference_url
+      pricing:
+        unit: image
+        usd: 0.006
+      default: true
+    - provider: higgsfield
+      model: alibaba/qwen-image-3/edit
+      label: Qwen Image 3 edit
+      params:
+        resolution: 2k
+        aspect_ratio: 16:9
+        prompt_extend: false
+        enable_thinking: false
+        send_seed: true
+        reference_field: image_urls
+      pricing:
+        unit: image
+        usd: 0.03
+      references: true
+    - provider: topview
+      model: google/nano-banana-2.1/text-to-image
+      label: Nano Banana 2.1 (2k)
+      params:
+        resolution: 2k
+        aspect_ratio: 16:9
+      pricing:
+        unit: image
+        usd: 0.03
+      default: true
+    - provider: topview
+      model: google/nano-banana-2.1/edit
+      label: Nano Banana 2.1 edit
+      params:
+        resolution: 2k
+        aspect_ratio: 16:9
+      pricing:
+        unit: image
+        usd: 0.035
+      references: true
+    - provider: comfyui
+      model: qwen-t2i
+      label: Qwen Image 2.1 Turbo
+      params:
+        megapixels: 1.5
+        size_multiple: 16
+      default: true
+    - provider: comfyui
+      model: qwen-t2i-quality
+      label: Qwen Image 2.1 (quality)
+      params:
+        megapixels: 1.5
+        size_multiple: 16
+    - provider: comfyui
+      model: qwen-edit
+      label: Qwen Image 2.1 Turbo edit
+      references: true
+    - provider: comfyui
+      model: qwen-edit-quality
+      label: Qwen Image 2.1 edit (quality)
+      references: true
+  clip:
+    - provider: fal
+      model: kling/v4/image-to-video
+      label: Kling 4 (1080p)
+      params:
+        duration: 5
+        resolution: 1080p
+        reference_field: start_image_url
+      pricing:
+        unit: second
+        usd: 0.17
+      maxDuration: 30
+      default: true
+    - provider: fal
+      model: kling/v4/flash/image-to-video
+      label: Kling 4 Flash (720p)
+      params:
+        duration: 5
+        resolution: 720p
+        reference_field: start_image_url
+      pricing:
+        unit: second
+        usd: 0.08
+      maxDuration: 20
+    - provider: fal
+      model: bytedance/seedance-2.5/us/image-to-video
+      label: Seedance 2.5 (1080p)
+      params:
+        duration: 5
+        resolution: 1080p
+        generate_audio: false
+      pricing:
+        unit: second
+        usd: 0.3
+      maxDuration: 30
+    - provider: fal
+      model: alibaba/wan-3.0/image-to-video
+      label: Wan 3.0 (720p)
+      params:
+        duration: 5
+        resolution: 720p
+        generate_audio: false
+      pricing:
+        unit: second
+        usd: 0.06
+    - provider: higgsfield
+      model: kling-video/v3.0/std/image-to-video
+      label: Kling 3.0 Standard
+      params:
+        duration: 5
+        min_duration: 3
+        sound: "off"
+        cfg_scale: 0.5
+      pricing:
+        unit: second
+        usd: 0.063
+      maxDuration: 15
+      default: true
+    - provider: higgsfield
+      model: kling-video/v2.5-turbo/standard/image-to-video
+      label: Kling 2.5 Turbo Standard
+      params:
+        duration: 5
+        durations:
+          - 5
+          - 10
+      pricing:
+        unit: second
+        usd: 0.042
+      maxDuration: 10
+    - provider: higgsfield
+      model: bytedance/seedance-2.5/image-to-video
+      label: Seedance 2.5 (1080p)
+      params:
+        duration: 5
+        resolution: 1080p
+        generate_audio: false
+      pricing:
+        unit: second
+        usd: 0.207
+      maxDuration: 30
+    - provider: higgsfield
+      model: alibaba/wan-3.0/image-to-video
+      label: Wan 3.0 (720p)
+      params:
+        duration: 5
+        resolution: 720p
+        aspect_ratio: 16:9
+        generate_audio: false
+        send_seed: true
+      pricing:
+        unit: second
+        usd: 0.05
+      maxDuration: 30
+    - provider: topview
+      model: alibaba/wan-3.0/image-to-video
+      label: Wan 3.0 (1080P)
+      params:
+        request_format: wan
+        duration: 5
+        min_duration: 2
+        resolution: 1080P
+        ratio: adaptive
+        audio: false
+        prompt_extend: false
+        watermark: false
+        send_seed: true
+      pricing:
+        unit: second
+        usd: 0.1235
+      maxDuration: 30
+      default: true
+    - provider: topview
+      model: minimax/minimax-h3/image-to-video
+      label: MiniMax H3 (768P)
+      params:
+        request_format: content
+        duration: 5
+        min_duration: 5
+        resolution: 768P
+        ratio: adaptive
+      pricing:
+        unit: second
+        usd: 0.0299
+      maxDuration: 15
+    - provider: topview
+      model: topview/topview-t1/image-to-video
+      label: Topview T1 (1080p)
+      params:
+        request_format: content
+        duration: 5
+        min_duration: 4
+        resolution: 1080p
+        ratio: adaptive
+        generate_audio: false
+      pricing:
+        unit: second
+        usd: 0.4265
+      maxDuration: 30
+    - provider: vast
+      model: h3-i2v
+      label: MiniMax H3 (rented GPU)
+      params:
+        megapixels: 0.9
+      pricing:
+        unit: request
+        usd: 0
+      maxDuration: 10
+      default: true
+    - provider: comfyui
+      model: pika-h3-flf2va
+      label: Pika H3 Flex FL2VA
+      params:
+        fps: 24
+        frame_step: 8
+        size_multiple: 64
+        megapixels: 0.8
+      maxDuration: 10
+      default: true
+      pika: fl2va
+    - provider: comfyui
+      model: ltx-i2v
+      label: LTX 2.5 image-to-video (draft)
+      params:
+        fps: 24
+        frame_step: 8
+        size_multiple: 64
+        megapixels: 0.8
+      maxDuration: 10
+    - provider: comfyui
+      model: ltx-i2v-quality
+      label: LTX 2.5 image-to-video (quality)
+      params:
+        fps: 24
+        frame_step: 8
+        size_multiple: 64
+        megapixels: 0.8
+      maxDuration: 10
+  lipsync:
+    - provider: fal
+      model: fal-ai/bytedance/omnihuman/v1.5
+      label: OmniHuman 1.5
+      params:
+        resolution: 1080p
+      pricing:
+        unit: second
+        usd: 0.16
+      maxDuration: 30
+      default: true
+    - provider: higgsfield
+      model: higgsfield-ai/speak
+      label: Speak v2
+      params:
+        model_quality: high
+        durations:
+          - 5
+          - 10
+          - 15
+        send_seed: true
+      pricing:
+        unit: second
+        usd: 0.225
+      maxDuration: 15
+      default: true
+    - provider: topview
+      model: avatar4
+      label: Avatar 4
+      pricing:
+        unit: second
+        usd: 0.02
+      maxDuration: 60
+      default: true
+    - provider: comfyui
+      model: pika-h3-ref2va-lipsync
+      label: Pika H3 Flex lip-sync
+      params:
+        fps: 24
+        frame_step: 8
+        size_multiple: 64
+        megapixels: 0.8
+      maxDuration: 10
+      default: true
+      pika: ref2va
+    - provider: vast
+      model: h3-ref2va-lipsync
+      label: MiniMax H3 lip-sync (rented GPU)
+      params:
+        megapixels: 0.9
+      pricing:
+        unit: request
+        usd: 0
+      maxDuration: 10
+      default: true
 
 # Model files the fixed MiniMax H3 workflows (Pika H3 Flex, and vast's plain
 # template under comfyui/vast/) may load, per loader input.

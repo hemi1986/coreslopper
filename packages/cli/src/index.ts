@@ -43,6 +43,7 @@ import {
   acceptItem,
   addToQueue,
   buildShotItems,
+  rejectWorkflowFlag,
   dropItem,
   formatQueue,
   loadQueue,
@@ -1445,7 +1446,7 @@ program
   .option('--feather <px>', 'Soft edge in pixels', '24')
   .option('--size <px>', 'Long side the crop is scaled to for the edit', '1024')
   .option('--seed <n>', 'Seed of the edit')
-  .option('--workflow <name>', 'Local workflow for the edit, e.g. qwen-edit-quality')
+  .addOption(new Option('--workflow <name>').hideHelp())
   .option('--provider <name>', 'Override the provider for this edit: mock, fal, higgsfield, topview, or comfyui')
   .option('--series <series>', 'Patch an image of this series canon against the series budget')
   .action(
@@ -1457,6 +1458,7 @@ program
       },
     ) =>
       run(async () => {
+        rejectWorkflowFlag('patch', options.workflow, 'keyframe');
         const provider = options.provider
           ? validateChoice(options.provider, ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const, 'provider')
           : undefined;
@@ -1472,7 +1474,6 @@ program
           feather: Number(options.feather),
           size: Number(options.size),
           ...(options.seed ? { seed: Number(options.seed) } : {}),
-          workflow: options.workflow,
           provider,
           ...(options.series ? { seriesDir: seriesDirFromArg(options.series) } : {}),
         });
@@ -1605,7 +1606,7 @@ queue
   .option('--kind <kind>', 'Build items from the storyboard: keyframe or clip')
   .option('--shots <ids>', 'With --kind: shot ids or ranges, comma-separated (001,004-007); default every shot with the prompt')
   .option('--role <role>', 'With --kind: model role instead of the default')
-  .option('--workflow <name>', 'With --kind: local workflow for every item, e.g. qwen-edit-quality or pika-h3-flf2va')
+  .addOption(new Option('--workflow <name>').hideHelp())
   .option('--overrides <file>', 'With --kind: JSON/YAML object of item changes keyed by shot id, e.g. {"shot-008": {"fl2va": {…}}}')
   .option('--batch <file>', 'JSON/YAML array of batch items, each with "id" and "out" (optional "review", "after", "chainFrom")')
   .option('--replace', 'Reset items that are already queued instead of skipping them')
@@ -1616,6 +1617,7 @@ queue
       options: { kind?: string; shots?: string; role?: string; workflow?: string; overrides?: string; batch?: string; replace?: boolean; dryRun?: boolean },
     ) =>
       run(async () => {
+        rejectWorkflowFlag('queue add', options.workflow, options.kind === 'keyframe' ? 'keyframe' : 'clip');
         if (Boolean(options.kind) === Boolean(options.batch)) throw new ValidationError('Pass either --kind keyframe|clip or --batch <file>.');
         const loaded = await loadProject(projectDirFromArg(project));
         let items: QueueItemInput[];
@@ -1626,7 +1628,7 @@ queue
         } else {
           const kind = validateChoice(options.kind!, ['keyframe', 'clip'] as const, 'kind');
           const overrides = options.overrides ? ((await readJsonOrYaml(options.overrides)) as Record<string, Record<string, unknown>>) : undefined;
-          const built = await buildShotItems(loaded, { kind, shots: parseCsv(options.shots), role: options.role, workflow: options.workflow, overrides });
+          const built = await buildShotItems(loaded, { kind, shots: parseCsv(options.shots), role: options.role, overrides });
           for (const skipped of built.skipped) console.log(`  skipped ${skipped.shot}: ${skipped.reason}`);
           items = built.items;
         }

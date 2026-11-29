@@ -240,6 +240,8 @@ describe('local clip batches', () => {
       label: 'project',
       config: {
         providers: { image: 'comfyui', video: 'comfyui', lipsync: 'comfyui' },
+        // LTX is no longer the local clip default (pika-h3-flf2va is, ADR 0061); these batches pick it.
+        model_choice: { clip: { provider: 'comfyui', model: 'ltx-i2v' } },
         models: {},
         formats: { master: { id: '16x9', width: 1920, height: 1080 } },
         batch_cap_usd: undefined,

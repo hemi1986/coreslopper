@@ -1,6 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import { asErrorMessage, modelCatalog, projectPaths, type ModelCatalog, type ResolvedShot, type ShotNote } from '@coreslopper/core';
 import { fileStamp, sheetSource, shotCard, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
+import { manifestLines, type ManifestLine } from './board-manifest.js';
 import { loadShotNotes, notesOfShot } from './board-shot-notes-file.js';
 import { loadQueue, type QueueAttempt, type QueueEntry } from './queue.js';
 
@@ -43,29 +43,6 @@ export type ShotDetail =
       /** The models the modal's "Provider → Model" rows offer per purpose and provider (ADR 0060). */
       catalog: ModelCatalog['purposes'];
     };
-
-/** The lines of `assets/manifest.jsonl` a model can come from; a line that does not parse is left out, and its fields are checked where they are read. */
-interface ManifestLine {
-  operation?: unknown;
-  provider?: unknown;
-  model?: unknown;
-  seed?: unknown;
-  references?: unknown;
-  status?: unknown;
-}
-
-async function manifestLines(projectDir: string): Promise<ManifestLine[]> {
-  const raw = await readFile(projectPaths(projectDir).manifest, 'utf8').catch(() => '');
-  return raw.split('\n').flatMap((line) => {
-    if (!line.trim()) return [];
-    try {
-      const value = JSON.parse(line) as unknown;
-      return value && typeof value === 'object' && !Array.isArray(value) ? [value as ManifestLine] : [];
-    } catch {
-      return [];
-    }
-  });
-}
 
 /** Whether a manifest line is a successful generation (not the restore pass) with this seed, provider and a shared reference. */
 function lineMatches(line: ManifestLine, attempt: QueueAttempt, references: string[]): boolean {

@@ -135,6 +135,15 @@
   ],
   "ranking": [
     {
+      "path": "packages/cli",
+      "score": 0.61,
+      "reasons": [
+        "322 changed files in recent history",
+        "shared library",
+        "shared infrastructure – not a domain slice"
+      ]
+    },
+    {
       "path": "scripts/audio-analysis",
       "score": 0.15,
       "reasons": [
@@ -149,25 +158,19 @@
       ]
     },
     {
-      "path": "packages/cli",
-      "score": 0.06,
-      "reasons": [
-        "shared library",
-        "shared infrastructure – not a domain slice"
-      ]
-    },
-    {
       "path": "packages/remotion",
-      "score": 0.06,
+      "score": 0.1,
       "reasons": [
+        "25 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/core",
-      "score": 0.01,
+      "score": 0.03,
       "reasons": [
+        "99 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -176,6 +179,7 @@
       "path": "packages/providers",
       "score": 0.01,
       "reasons": [
+        "21 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -737,6 +741,7 @@
         "gpu",
         "http",
         "look",
+        "manifest",
         "nav",
         "note",
         "production",
@@ -758,6 +763,7 @@
         "packages/cli/src/board-contact-sheet.ts",
         "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
+        "packages/cli/src/board-manifest.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
         "packages/cli/src/board-shot-detail.ts",
@@ -802,7 +808,7 @@
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "34 files"
+        "35 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"

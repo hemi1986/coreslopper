@@ -109,12 +109,15 @@ export function providerForRole(config: Pick<ProjectConfig, 'providers'>, role: 
 export const MODEL_PURPOSES = ['keyframe', 'clip', 'lipsync'] as const;
 export type ModelPurpose = (typeof MODEL_PURPOSES)[number];
 
-/** The roles each purpose covers, default role first; `clip` also takes any further `video.image_to_video.*`. */
+/** The roles each purpose covers; `clip` also takes any further `video.image_to_video.*` (the tiers are its aliases). */
 const PURPOSE_ROLES: Record<ModelPurpose, string[]> = {
   keyframe: ['image.keyframe', 'image.keyframe.budget'],
   clip: ['video.image_to_video.quality', 'video.image_to_video.fast', 'video.image_to_video.premium', 'video.image_to_video.budget'],
   lipsync: ['video.lipsync'],
 };
+
+/** The role an edit of a keyframe runs on when the chosen keyframe model takes no references. */
+const EDIT_ROLE = 'image.edit';
 
 /** Whether a role is covered by a purpose. */
 export function purposeOfRole(role: string): ModelPurpose | undefined {
@@ -124,72 +127,83 @@ export function purposeOfRole(role: string): ModelPurpose | undefined {
   return undefined;
 }
 
-function purposeRoles(models: ModelsConfig, purpose: ModelPurpose): string[] {
-  const named = PURPOSE_ROLES[purpose].filter((role) => models.roles[role]);
-  const further = Object.keys(models.roles).filter((role) => purposeOfRole(role) === purpose && !named.includes(role)).sort();
-  return [...named, ...further];
-}
+/** The local Pika H3 graph a catalog model is. */
+export type PikaGraph = 'fl2va' | 'ref2va';
 
-/** A model the catalog offers: its slug, the params and price of the first role that names it, and that role. */
+/** A model the catalog offers at one provider (ADR 0061). */
 export interface CatalogModel {
   model: string;
+  /** The name the board shows. */
+  label: string;
+  /** The role the entry stands for: the purpose's first role, `image.edit` for a keyframe model that takes references. */
   role: string;
   params: Record<string, unknown>;
   pricing?: ModelPricing;
+  maxDuration?: number;
+  /** The model a project gets for this purpose and provider when nothing picks another. */
+  default: boolean;
+  /** A keyframe model that takes reference images. */
+  references: boolean;
+  pika?: PikaGraph;
 }
 
 /**
- * What the wizard offers per purpose and provider, from `config/models.yaml`: every distinct model the purpose's
- * roles name for that provider, the default role's model first. `follow` names the model an edit (`image.edit`) and a
- * first/last-frame clip (`video.first_last_frame`) get at each provider, which follow the purposes' providers.
- * The mock runs any role with its base model, as `resolveModelRole` does.
+ * What the board offers per purpose and provider: the `catalog` of `config/models.yaml`, the default first, then in
+ * file order. `follow` names the model an edit (`image.edit`) and a first/last-frame clip (`video.first_last_frame`)
+ * get at each provider, which follow the purposes' providers. The mock offers the fal entries, as it runs any role.
  */
 export interface ModelCatalog {
   purposes: Record<ModelPurpose, Record<string, CatalogModel[]>>;
   follow: { edit: Record<string, string>; firstLastFrame: Record<string, string> };
 }
 
-/** The model, params, and price a role has at a provider in `config/models.yaml`, or none. */
-function variantAt(role: ModelRole, provider: string): Omit<CatalogModel, 'role'> | undefined {
-  if (provider === 'mock' || provider === role.provider) return { model: role.model, params: role.params, pricing: role.pricing };
-  const alternative = role.alternatives[provider];
-  return alternative ? { model: alternative.model, params: alternative.params, pricing: alternative.pricing } : undefined;
-}
-
-function providersOf(role: ModelRole): string[] {
-  return [role.provider, ...Object.keys(role.alternatives), 'mock'];
+/** The model a role has at a provider in `config/models.yaml`, or none. */
+function roleModelAt(role: ModelRole, provider: string): string | undefined {
+  if (provider === 'mock' || provider === role.provider) return role.model;
+  return role.alternatives[provider]?.model;
 }
 
 export function modelCatalog(models: ModelsConfig): ModelCatalog {
   const purposes = {} as ModelCatalog['purposes'];
   for (const purpose of MODEL_PURPOSES) {
     const byProvider: Record<string, CatalogModel[]> = {};
-    for (const name of purposeRoles(models, purpose)) {
-      const role = models.roles[name]!;
-      for (const provider of providersOf(role)) {
-        const variant = variantAt(role, provider);
-        if (!variant) continue;
-        const list = (byProvider[provider] ??= []);
-        if (!list.some((entry) => entry.model === variant.model)) list.push({ ...variant, role: name });
-      }
+    for (const entry of models.catalog[purpose]) {
+      (byProvider[entry.provider] ??= []).push({
+        model: entry.model,
+        label: entry.label,
+        role: entry.references ? EDIT_ROLE : PURPOSE_ROLES[purpose][0]!,
+        params: { ...entry.params },
+        ...(entry.pricing ? { pricing: entry.pricing } : {}),
+        ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
+        default: entry.default === true,
+        references: entry.references === true,
+        ...(entry.pika ? { pika: entry.pika } : {}),
+      });
     }
+    for (const list of Object.values(byProvider)) list.sort((a, b) => Number(b.default) - Number(a.default));
+    if (byProvider.fal) byProvider.mock = byProvider.fal.map((entry) => ({ ...entry, params: { ...entry.params } }));
     purposes[purpose] = byProvider;
   }
   const followed = (name: string): Record<string, string> => {
     const role = models.roles[name];
     if (!role) return {};
-    return Object.fromEntries(providersOf(role).map((provider) => [provider, variantAt(role, provider)!.model]));
+    const providers = [role.provider, ...Object.keys(role.alternatives), 'mock'];
+    return Object.fromEntries(providers.map((provider) => [provider, roleModelAt(role, provider)!]));
   };
-  return { purposes, follow: { edit: followed('image.edit'), firstLastFrame: followed('video.first_last_frame') } };
+  return { purposes, follow: { edit: followed(EDIT_ROLE), firstLastFrame: followed('video.first_last_frame') } };
 }
 
 /**
  * The models the catalog offers for a purpose at a provider. Only the catalog's own providers count, so a provider
  * named like an `Object.prototype` key (`constructor`, `__proto__`) offers none.
  */
-function offeredModels(catalog: ModelCatalog, purpose: ModelPurpose, provider: string): string[] {
+function offeredEntries(catalog: ModelCatalog, purpose: ModelPurpose, provider: string): CatalogModel[] {
   const byProvider = catalog.purposes[purpose];
-  return Object.hasOwn(byProvider, provider) ? byProvider[provider]!.map((entry) => entry.model) : [];
+  return Object.hasOwn(byProvider, provider) ? byProvider[provider]! : [];
+}
+
+function offeredModels(catalog: ModelCatalog, purpose: ModelPurpose, provider: string): string[] {
+  return offeredEntries(catalog, purpose, provider).map((entry) => entry.model);
 }
 
 /**
@@ -217,11 +231,15 @@ export interface ModelPick {
   model: string;
 }
 
-/** The pick that decides a role, and where it came from (a shot id, or undefined for the project). */
+/**
+ * The pick that decides a role, and where it came from: a shot id, the project (neither set), or the catalog's
+ * default for the project's provider (`fallback`).
+ */
 export interface RolePick {
   purpose: ModelPurpose;
   pick: ModelPick;
   shot?: string;
+  fallback?: true;
 }
 
 /**
@@ -242,6 +260,23 @@ export function rolePick(
 }
 
 /**
+ * The catalog's default for a role's purpose at a provider (ADR 0061), the last step of shot > project > default.
+ * Undefined for a role no purpose covers, for the mock, and for a provider the catalog lists nothing of that purpose at.
+ */
+export function defaultRolePick(models: ModelsConfig, role: string, provider: string): RolePick | undefined {
+  const purpose = purposeOfRole(role);
+  // The mock ignores the slug and runs any role as before.
+  if (!purpose || provider === 'mock') return undefined;
+  const entry = offeredEntries(modelCatalog(models), purpose, provider).find((candidate) => candidate.default);
+  return entry ? { purpose, pick: { provider, model: entry.model }, fallback: true } : undefined;
+}
+
+/** The catalog entry of a pick, or none when the catalog does not offer it. */
+export function catalogEntry(catalog: ModelCatalog, purpose: ModelPurpose, pick: ModelPick): CatalogModel | undefined {
+  return offeredEntries(catalog, purpose, pick.provider).find((entry) => entry.model === pick.model);
+}
+
+/**
  * The problem of one pick the catalog does not offer, worded for a shot's override:
  * `model_choice.clip: fal has no clip model "unknown/model"; allowed: …`. Undefined when the catalog offers it.
  */
@@ -254,26 +289,48 @@ export function modelPickProblem(purpose: ModelPurpose, pick: ModelPick, catalog
   );
 }
 
+/** A resolved pick: the catalog entry's model and settings, and the Pika graph it is. */
+export interface ResolvedRolePick extends ResolvedModelRole {
+  pika?: PikaGraph;
+}
+
+export interface RolePickOptions {
+  /**
+   * Whether the keyframe item gives reference images. With references, a keyframe model without `references` hands
+   * the item to the provider's `image.edit` model; without, a model that needs references is refused.
+   */
+  references?: boolean;
+  /** The project's `models.image.edit` override, for that hand-over. */
+  editOverride?: Record<string, unknown>;
+}
+
 /**
- * The model, params, price, and length limit a pick runs with: those of the catalog entry that lists the model at
- * that provider (ADR 0060). A pick the catalog does not offer is a ConfigError, so nothing runs.
+ * The model, params, price, and length limit a pick runs with: those of its catalog entry (ADR 0061). A pick the
+ * catalog does not offer is a ConfigError, so nothing runs.
  */
-export function resolveRolePick(models: ModelsConfig, rolePicked: RolePick): ResolvedModelRole {
+export function resolveRolePick(models: ModelsConfig, rolePicked: RolePick, options: RolePickOptions = {}): ResolvedRolePick {
   const { purpose, pick, shot } = rolePicked;
   const catalog = modelCatalog(models);
   const problem = modelPickProblem(purpose, pick, catalog);
   if (problem) throw new ConfigError(shot ? `${shot}: ${problem}` : problem);
-  const entry = catalog.purposes[purpose][pick.provider]!.find((candidate) => candidate.model === pick.model)!;
-  const role = models.roles[entry.role]!;
-  const maxDuration =
-    pick.provider === 'mock' || pick.provider === role.provider
-      ? role.maxDuration
-      : (role.alternatives[pick.provider]?.maxDuration ?? role.maxDuration);
+  const entry = catalogEntry(catalog, purpose, pick)!;
+  if (purpose === 'keyframe' && options.references === true && !entry.references) {
+    const edit = models.roles[EDIT_ROLE];
+    if (!edit) throw new ConfigError(`Role "${EDIT_ROLE}" is missing from config/models.yaml.`);
+    return resolveModelRole(edit, pick.provider, options.editOverride, EDIT_ROLE);
+  }
+  if (purpose === 'keyframe' && options.references === false && entry.references) {
+    throw new ConfigError(
+      `${shot ? `${shot}: ` : ''}model_choice.keyframe: ${pick.provider}/${pick.model} is an edit model and needs reference images; ` +
+        'a keyframe without references needs a text-to-image model.',
+    );
+  }
   return {
     provider: pick.provider,
     model: entry.model,
     params: { ...entry.params },
     ...(entry.pricing ? { pricing: entry.pricing } : {}),
-    ...(maxDuration !== undefined ? { maxDuration } : {}),
+    ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
+    ...(entry.pika ? { pika: entry.pika } : {}),
   };
 }

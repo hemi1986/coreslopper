@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:model-catalog]
 feature: model-catalog
-status: ready
+status: done
 ---
 
 ## Task
@@ -30,12 +30,12 @@ Feature `model-catalog` (ADR 0061). Today `modelCatalog()` offers only the model
 - Update `docs/providers.md` and the header comment of `config/models.yaml`; `npm run schema` after the schema change.
 
 ## Acceptance Criteria
-- [ ] A test with two clip models for one provider: both are offered, the default is preselected
-- [ ] A comfyui clip item without `--workflow` produces the same job (FL2VA prompt, start frame, canvas, sound) as today with `--workflow pika-h3-flf2va`
-- [ ] A storyboard and a batch with an old tier role still validate and resolve to the purpose's model
-- [ ] A model outside the catalog is refused by `validate`
-- [ ] Wizard and shot modal show `pika-h3-flf2va`, `qwen-t2i-quality` and `qwen-edit-quality`
-- [ ] typecheck and vitest green
+- [x] A test with two clip models for one provider: both are offered, the default is preselected
+- [x] A comfyui clip item without `--workflow` produces the same job (FL2VA prompt, start frame, canvas, sound) as today with `--workflow pika-h3-flf2va`
+- [x] A storyboard and a batch with an old tier role still validate and resolve to the purpose's model
+- [x] A model outside the catalog is refused by `validate`
+- [x] Wizard and shot modal show `pika-h3-flf2va`, `qwen-t2i-quality` and `qwen-edit-quality`
+- [x] typecheck and vitest green
 
 ## Out of Scope
 - Changing the choice of an existing project in the board

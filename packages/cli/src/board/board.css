@@ -193,6 +193,8 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
 .sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
 .chip.override { background: var(--tint-accent); color: var(--accent); font-weight: 600; }
+.sheet-model[data-state="planned"] > span:first-child { font-style: italic; }
+.sheet-model[data-state="used"] { color: var(--ink); }
 /* A shot's modal (ST-083): over the grid, the picture large, the clip with its attempts, the prompts. */
 .sheet-head a { color: inherit; text-decoration: none; }
 .shot-modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 32px 16px; background: color-mix(in srgb, var(--media-bg) 55%, transparent); overflow-y: auto; }

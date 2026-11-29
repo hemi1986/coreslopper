@@ -488,6 +488,10 @@ _Avoid_: endpoint, task, mode
 The provider and model a production uses for one of three purposes: keyframes, clips, or lip-sync. The user picks it in the board wizard from the models `config/models.yaml` lists for that purpose, with their price; it is stored in `project.yaml` (an episode copies its series' `series.yaml`). Every model role of the purpose runs on that choice. A shot may override it in the storyboard; the contact sheet shows every override. Edits, character sheets, and the other roles follow the purpose's provider as before.
 _Avoid_: model preset, default model
 
+**Model Catalog**:
+The flat list per purpose (keyframe, clip, lip-sync) in `config/models.yaml` of every model the board offers, each with its provider, label, slug, and price, and one default per purpose and provider. A **Model Choice** picks from it; without one, a production runs on the purpose's default at the project's provider.
+_Avoid_: model list, tier
+
 **Model Role**:
 A named creative job in `config/models.yaml`, such as `image.keyframe` or `video.lipsync`: its base provider, model, params, price, and limits, with a **Provider Alternative** per other provider. The project's provider for the role's kind decides which entry runs; a project may override a role's model in `project.yaml`. Only the agent changes roles, at the user's request; a model switch is a configuration change.
 _Avoid_: model (the slug or workflow a role names), preset

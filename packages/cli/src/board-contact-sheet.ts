@@ -27,6 +27,7 @@ import {
   stillShots,
   type StillsDeps,
 } from './contact-sheet-stills.js';
+import { assetGeneration, manifestLines, type ManifestLine, type UsedModel } from './board-manifest.js';
 import { shotDraftCounts, shotRounds } from './board-shot-notes-file.js';
 import type { RoundView } from './board-review.js';
 import { StoryboardValidationError, validateProject } from './validate.js';
@@ -59,6 +60,12 @@ export interface ContactSheetCard {
    * shot, none for motion and footage. `override`: the value is the shot's own `model_choice`.
    */
   models?: Partial<Record<ModelPurpose, CardModel>>;
+  /**
+   * The provider and model that made a purpose's asset (ST-093): the latest `assets/manifest.jsonl` line for the
+   * shot's keyframe, or for its clip (clip and lip-sync). Only for the purposes in `models` whose asset exists and has
+   * a line; the others show what `models` plans.
+   */
+  used?: Partial<Record<ModelPurpose, UsedModel>>;
   /** The shot's draft notes (ST-084), when it has any. */
   drafts?: number;
 }
@@ -140,6 +147,18 @@ function cardModel(purpose: ModelPurpose, shot: ResolvedShot, config: ProjectCon
   }
 }
 
+/** The asset a purpose's generation is filed at: the keyframe, or the shot's clip (its `asset`, else the queue's `out`). */
+const purposeAsset = (purpose: ModelPurpose, shot: ResolvedShot): string =>
+  purpose === 'keyframe' ? `assets/keyframes/${shot.id}.png` : shot.asset ?? `assets/clips/${shot.id}.mp4`;
+
+async function usedModels(projectDir: string, shot: ResolvedShot, manifest: ManifestLine[]): Promise<ContactSheetCard['used']> {
+  const found = await Promise.all(
+    shotPurposes(shot).map(async (purpose) => [purpose, await assetGeneration(projectDir, purposeAsset(purpose, shot), manifest)] as const),
+  );
+  const used = found.filter((entry): entry is readonly [ModelPurpose, UsedModel] => entry[1] !== undefined);
+  return used.length ? Object.fromEntries(used) : undefined;
+}
+
 function cardModels(shot: ResolvedShot, config: ProjectConfig, models: ModelsConfig): ContactSheetCard['models'] {
   const purposes = shotPurposes(shot);
   if (!purposes.length) return undefined;
@@ -169,11 +188,18 @@ export async function sheetSource(projectDir: string): Promise<SheetSource> {
   }
 }
 
-/** One shot's card. */
-export async function shotCard(projectDir: string, shot: ResolvedShot, config: ProjectConfig, models: ModelsConfig): Promise<ContactSheetCard> {
+/** One shot's card; `manifest`: the project's manifest lines, read here when the caller has none. */
+export async function shotCard(
+  projectDir: string,
+  shot: ResolvedShot,
+  config: ProjectConfig,
+  models: ModelsConfig,
+  manifest?: ManifestLine[],
+): Promise<ContactSheetCard> {
   const image = await keyframe(projectDir, shot.id);
   const stills = await still(projectDir, shot);
   const named = cardModels(shot, config, models);
+  const used = named ? await usedModels(projectDir, shot, manifest ?? (await manifestLines(projectDir))) : undefined;
   return {
     id: shot.id,
     source: shot.source,
@@ -185,6 +211,7 @@ export async function shotCard(projectDir: string, shot: ResolvedShot, config: P
     ...(image ? { keyframe: image } : {}),
     ...stills,
     ...(named ? { models: named } : {}),
+    ...(used ? { used } : {}),
   };
 }
 
@@ -192,9 +219,10 @@ export async function contactSheet(projectDir: string): Promise<ContactSheet> {
   const source = await sheetSource(projectDir);
   if (source.status !== 'ok') return source;
   const drafts = await shotDraftCounts(projectDir);
+  const manifest = await manifestLines(projectDir);
   const cards = await Promise.all(
     source.shots.map(async (shot) => {
-      const card = await shotCard(projectDir, shot, source.config, source.models);
+      const card = await shotCard(projectDir, shot, source.config, source.models, manifest);
       return drafts[shot.id] ? { ...card, drafts: drafts[shot.id] } : card;
     }),
   );
