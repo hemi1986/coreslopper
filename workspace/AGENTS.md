@@ -157,7 +157,7 @@ npm run schema
 |---|---|
 | `npm run cli -- validate <project>` | Validate timing, style, characters, and storyboard coverage. |
 | `npm run cli -- status <project>` | Show stage state and budget. |
-| `npm run cli -- contact-sheet <project>` | Write `review/contact-sheet.svg`. |
+| `npm run cli -- contact-sheet <project> [--stills]` | Write `review/contact-sheet.svg`; `--stills` also renders the missing and outdated stills of motion, mixed and footage shots into `review/stills/` (the board's **Render stills**). |
 | `npm run cli -- render <project> [--format <id>]` | Render with Remotion in segments; the default is the master format. `--frames <a>-<b>` renders a test range. A meme burns in its subtitles from `subtitles` in `project.yaml`; `--subtitles en` burns in an episode's English subtitles. |
 | `npm run cli -- thumbnail <project> --still <file> --text "<a\|b>" --out <file>` | Compose a 1280x720 JPEG thumbnail with the brand fonts and palette; `--format 9x16` for a 1080x1920 Short thumbnail, `--format 1x1` for the 3000x3000 streaming cover (artist and title only); `--tag`, `--layout left\|right\|bottom`, `--accent <role>`, `--focus x,y`. |
 | `npm run cli -- short <project> --from <anchor\|s> --to <anchor\|s> --name <stem>` | Cut a Short (at most 60 s) from `renders/9x16.mp4` into `renders/shorts/<stem>-9x16.mp4`; anchors like `section:chorus_1:end-0.5`. |
@@ -199,6 +199,7 @@ npm run schema
 | `npm run cli -- queue add <project> --kind keyframe\|clip [--shots <ids>] [--workflow <w>] [--overrides <file>]` | Queue keyframes or clips built from `storyboard.yaml` (prompt, references, dependencies); `--batch <file>` queues hand-written items with `id` and `out`. |
 | `npm run cli -- queue run\|wait\|status <project>` | Work `assets/queue.json`: generate in order, review each result in the background, requeue failed images with the fix prompt, file approved results at `out`; `wait` blocks until an item needs a fix or the run ended. |
 | `npm run cli -- queue retry\|accept\|drop <project> <id>` | Put an item back (`--prompt`, `--item <file>`, `--provider <p>` for the cloud attempt), approve an attempt by hand, or remove an item. |
+| `npm run cli -- review-apply <project> --round <n>` | Fix pass on a contact-sheet review round: write each note's change into its shot in `storyboard.yaml` verbatim; print the regions to repair (with their `patch` box), the shots to generate again, and the renders that show them. |
 | `npm run cli -- patch <project> --image <png> --box <x,y,w,h> --prompt "<edit>" [--refs <png,…>] [--shot <id>] [--replace]` | Edit one region: crop (grown to a standard aspect ratio), `image.edit` through `generate` (cache, manifest, budget), paste back with a soft edge and without stretching, file as the next attempt. `--series <s>` for a canon image. |
 | `npm run cli -- sheet <project> --images <png,…> [--box <x,y,w,h>]` | Put images side by side (optionally zoomed into one region) as `assets/review/sheets/<name>.png`. |
 | `npm run cli -- verdicts <project\|series> [--failed]` | Last art-director verdict per shot and reference. |

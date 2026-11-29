@@ -36,6 +36,8 @@ Create a workspace with `npx coreslopper init <dir>` (or `npx coreslopper@latest
 
 The hook calls `npm run cli -- validate-file <file>`, which is also runnable by hand.
 
+A second `PostToolUse` hook runs after every tool step: `announce-rounds.mjs` tells the main session once about each open review round it has not announced yet ("Review round 3 of <slug> from the contact sheet is open …"), so a round sent from the board while a session runs reaches it after its current step. It claims each announced round with a marker file in `.claude/state/announced-rounds/<slug>/<NNN>`, so parallel tool steps announce it once; a subagent's tool step announces nothing, and the hook never fails a tool step.
+
 ## MCP
 
 The pipeline and `publish` need no MCP server. The song is always supplied by the user. fal.ai, Higgsfield, and Topview are used through the pipeline adapters (`FAL_KEY`, `HIGGSFIELD_API_KEY`, `TOPVIEW_API_PLATFORM_KEY`), YouTube and TikTok through the publish adapters, X, LinkedIn, and Instagram through the post adapters, not through MCP. If you want to explore fal.ai models interactively, see `docs/mcp.md` and add a project-scoped MCP server for fal.ai; keep it out of the pipeline.

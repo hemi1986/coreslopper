@@ -7,6 +7,7 @@ import { ValidationError, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@cor
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { releaseRoutes } from './release-board-routes.js';
 import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
+import type { StillsDeps } from './contact-sheet-stills.js';
 import { loadEvents, loadSnapshot } from './production-watch.js';
 import { editNote, reviewData, submitRound } from './board-review.js';
 import { SLUG, productionDetail, productionOverview, productionSeries, projectDirs, seriesDirs } from './board-production.js';
@@ -47,6 +48,8 @@ export interface BoardOptions {
   refresh?: (projectDir: string) => Promise<void>;
   /** The vast GPU routes' clients and clock (tests); the defaults are the process's `.env` and vast.ai. */
   gpu?: Omit<GpuRoutesOptions, 'root'>;
+  /** The contact sheet's still renderer (tests); the default bundles the project's composition. */
+  stills?: StillsDeps;
 }
 
 /** What the board serves from a project, relative to the project: its media folders and its documents. */
@@ -489,6 +492,27 @@ export function boardHandler(options: BoardOptions = {}) {
       if (req.method === 'GET' && sheetMatch) {
         const { contactSheet } = await import('./board-contact-sheet.js');
         return json(res, await contactSheet(await workspaceDir(projectDirs, sheetMatch[1]!, 'project')));
+      }
+      const stillsMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/stills$/.exec(path);
+      if (req.method === 'POST' && stillsMatch) {
+        const { stillsRoute } = await import('./board-contact-sheet.js');
+        return stillsRoute(res, await workspaceDir(projectDirs, stillsMatch[1]!, 'project'), root, options.stills);
+      }
+      const sendMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/send$/.exec(path);
+      if (req.method === 'POST' && sendMatch) {
+        const { sendShotRound } = await import('./board-shot-round.js');
+        return json(res, await sendShotRound(await workspaceDir(projectDirs, sendMatch[1]!, 'project'), now()));
+      }
+      const shotNotesMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/([^/]+)\/notes$/.exec(path);
+      if (req.method === 'POST' && shotNotesMatch) {
+        const { shotNotesRoute } = await import('./board-shot-notes.js');
+        const dir = await workspaceDir(projectDirs, shotNotesMatch[1]!, 'project');
+        return json(res, await shotNotesRoute(dir, shotNotesMatch[2]!, () => body(req), now()));
+      }
+      const shotMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/([^/]+)$/.exec(path);
+      if (req.method === 'GET' && shotMatch) {
+        const { shotDetail } = await import('./board-shot-detail.js');
+        return json(res, await shotDetail(await workspaceDir(projectDirs, shotMatch[1]!, 'project'), shotMatch[2]!));
       }
       const productionMatch = /^\/api\/production\/(projects|series)\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && productionMatch) {

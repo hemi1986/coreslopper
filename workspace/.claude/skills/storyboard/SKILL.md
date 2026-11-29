@@ -30,6 +30,7 @@ license: MIT
    - Source-specific fields: `motion.component`, `prompts.keyframe`/`prompts.video`, `asset`, or `layers` for mixed shots.
    - Lip-sync shots: `source: ai-clip` plus `lipSync: { character: <id> }`. Anchor start/end tightly to the sung line (word timestamps), keep each ≤ 30 s, and write `prompts.keyframe` for a frontal face shot.
    - Text, highlights, transition, style refs, character refs, and chaining when relevant.
+   - `model_choice` on a shot only when it needs another model than the project's choice (a hero shot): the same shape as in `project.yaml`, e.g. `model_choice: { clip: { provider: fal, model: kling/v4/image-to-video } }`, with a model `config/models.yaml` lists for that purpose at that provider. The shot's keyframes, clips, or lip-sync then run on it.
    - `focus: { x, y }` (0–1) when the essential subject sits off-centre, such as a mirror reflection or a face at the edge, so that 9:16 and 1:1 crops keep it in view. It applies only to formats narrower than 16:9.
    - AI shots follow the composition rules below and name their continuity references (next section).
 4. Run `npm run cli -- validate projects/<slug>`. Fix schema errors, unresolved anchors, gaps, overlaps, missing references, and source-rule violations.

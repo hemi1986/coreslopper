@@ -13,7 +13,7 @@ events: [EVT-GenerationBatchRefused, EVT-GenerationCompleted, EVT-GenerationReus
 depends_on: [ST-079]
 labels: [feature:model-choice]
 feature: model-choice
-status: ready
+status: done
 ---
 
 ## Story

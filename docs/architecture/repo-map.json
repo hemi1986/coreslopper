@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "338 changed files in recent history",
+        "337 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "66 changed files in recent history",
+        "74 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -179,7 +179,7 @@
       "path": "packages/providers",
       "score": 0.02,
       "reasons": [
-        "27 changed files in recent history",
+        "28 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -428,6 +428,43 @@
       "adoptedAt": "2026-11-22"
     },
     {
+      "name": "review",
+      "terms": [
+        "apply",
+        "characterization",
+        "image",
+        "review"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/board/review.js",
+        "packages/cli/src/review-apply.ts",
+        "packages/cli/src/review-image.ts",
+        "packages/core/src/review.ts",
+        "tests/review-apply.test.ts",
+        "tests/review-characterization.test.ts",
+        "tests/review-image.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "7 files"
+      ],
+      "adopted": true,
+      "adoptedAt": "2026-11-22"
+    },
+    {
       "name": "thumbnail",
       "terms": [
         "file",
@@ -537,40 +574,6 @@
       ]
     },
     {
-      "name": "review",
-      "terms": [
-        "characterization",
-        "image",
-        "review"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/board/review.js",
-        "packages/cli/src/review-image.ts",
-        "packages/core/src/review.ts",
-        "tests/review-characterization.test.ts",
-        "tests/review-image.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/core"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "tests"
-      ],
-      "score": 17,
-      "reasons": [
-        "3 layers: cli, core, tests",
-        "3 packages",
-        "5 files"
-      ],
-      "adopted": true,
-      "adoptedAt": "2026-11-22"
-    },
-    {
       "name": "media",
       "terms": [
         "dir",
@@ -670,19 +673,24 @@
         "characterization",
         "contact",
         "demo",
+        "detail",
         "feedback",
+        "file",
         "gpu",
         "http",
         "look",
         "nav",
+        "note",
         "production",
         "project",
         "release",
         "review",
+        "round",
         "selection",
         "set",
         "sheet",
         "shell",
+        "shot",
         "sound",
         "watch",
         "wizard"
@@ -694,6 +702,10 @@
         "packages/cli/src/board-http.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
+        "packages/cli/src/board-shot-detail.ts",
+        "packages/cli/src/board-shot-notes-file.ts",
+        "packages/cli/src/board-shot-notes.ts",
+        "packages/cli/src/board-shot-round.ts",
         "packages/cli/src/board-wizard.ts",
         "tests/board-character-wizard.test.ts",
         "tests/board-characters.test.ts",
@@ -711,6 +723,9 @@
         "tests/board-set-wizard.test.ts",
         "tests/board-sets.test.ts",
         "tests/board-shell-characterization.test.ts",
+        "tests/board-shot-detail.test.ts",
+        "tests/board-shot-notes.test.ts",
+        "tests/board-shot-round.test.ts",
         "tests/board-sound-list.test.ts",
         "tests/board-sound-wizard.test.ts",
         "tests/board-sounds.test.ts",
@@ -729,7 +744,7 @@
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "27 files"
+        "34 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -809,6 +824,36 @@
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
+    },
+    {
+      "name": "contact",
+      "terms": [
+        "contact",
+        "sheet",
+        "still"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/board/contact-sheet.js",
+        "packages/cli/src/contact-sheet-stills.ts",
+        "packages/cli/src/contact-sheet.ts",
+        "tests/contact-sheet-stills.test.ts",
+        "tests/contact-sheet.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli"
+      ],
+      "layers": [
+        "cli",
+        "tests"
+      ],
+      "score": 13,
+      "reasons": [
+        "2 layers: cli, tests",
+        "2 packages",
+        "5 files"
+      ]
     },
     {
       "name": "sery",
@@ -914,35 +959,6 @@
         "tests/lipsync-audio.test.ts",
         "tests/lipsync-default.test.ts",
         "tests/lipsync-routing.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli"
-      ],
-      "layers": [
-        "cli",
-        "tests"
-      ],
-      "score": 12,
-      "reasons": [
-        "2 layers: cli, tests",
-        "2 packages",
-        "4 files"
-      ]
-    },
-    {
-      "name": "queue",
-      "terms": [
-        "characterization",
-        "queue",
-        "vast"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/queue.ts",
-        "tests/queue-characterization.test.ts",
-        "tests/queue-vast.test.ts",
-        "tests/queue.test.ts"
       ],
       "packages": [
         "?",

@@ -175,7 +175,7 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .renders video { width: 100%; max-height: 360px; background: var(--media-bg); border-radius: var(--radius); display: block; }
 /* The contact sheet (ST-058): the full width, 4 to 6 cards a row at 1280 to 1440 px. */
 .sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.sheet-card { margin: 0; background: var(--panel); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; font-size: var(--fs-sm); min-width: 0; }
+.sheet-card { margin: 0; background: var(--panel); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; font-size: var(--fs-sm); min-width: 0; cursor: pointer; }
 .sheet-frame { display: block; aspect-ratio: 16 / 9; background: var(--sheet-bg); }
 .sheet-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .sheet-frame.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted); }
@@ -183,6 +183,72 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sheet-card figcaption p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .sheet-text { font-weight: 600; }
+/* A still (ST-082): the picture of a card without a keyframe, marked with its chip. */
+.sheet-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.sheet-log { margin: 4px 0 8px; padding-left: 18px; font-size: var(--fs-sm); }
+.sheet-log:empty { display: none; }
+.sheet-still { position: relative; }
+.sheet-still .chip.still { position: absolute; top: 6px; left: 6px; }
+/* The models of a card (ST-081): one line per purpose; a shot's own override is the highlighted chip. */
+.sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
+.sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.chip.override { background: var(--tint-accent); color: var(--accent); font-weight: 600; }
+/* A shot's modal (ST-083): over the grid, the picture large, the clip with its attempts, the prompts. */
+.sheet-head a { color: inherit; text-decoration: none; }
+.shot-modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 32px 16px; background: color-mix(in srgb, var(--media-bg) 55%, transparent); overflow-y: auto; }
+.shot-modal-box { width: min(960px, 100%); background: var(--panel); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--space-3) var(--space-4) var(--space-4); }
+.shot-modal-head { display: flex; align-items: center; gap: 8px; }
+.shot-modal-head h3 { margin: 0; }
+.shot-modal-head .shot-close { margin-left: auto; }
+.shot-picture { display: block; margin-top: 10px; aspect-ratio: 16 / 9; background: var(--sheet-bg); }
+.shot-picture img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.shot-picture.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); }
+/* Shot notes (ST-084): circles drawn on the picture, numbered in the order drawn; the notes panel with the draft diff. */
+.shot-picture:not(.placeholder) { display: flex; align-items: center; justify-content: center; aspect-ratio: auto; min-height: 120px; }
+.shot-canvas { position: relative; display: inline-block; max-width: 100%; max-height: 100%; cursor: crosshair; touch-action: none; user-select: none; }
+.shot-canvas img { width: auto; height: auto; max-width: 100%; max-height: 60vh; object-fit: initial; pointer-events: none; }
+.shot-mark-circle { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid var(--bad); border-radius: 50%; box-shadow: 0 0 0 1px var(--panel); pointer-events: none; }
+.shot-mark-circle.preview { border-style: dashed; }
+.shot-mark-circle span { position: absolute; top: -10px; left: -10px; min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--bad); color: var(--on-status); font-size: var(--fs-xs); font-weight: 700; line-height: 20px; text-align: center; }
+.shot-notes-panel h4, .shot-notes h4 { margin: 16px 0 6px; }
+.shot-mark { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.shot-mark-n { min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--bad); color: var(--on-status); font-size: var(--fs-xs); line-height: 20px; text-align: center; }
+.shot-mark .shot-mark-text { flex: 1; }
+.shot-model-choice { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 6px; }
+.shot-model-choice b { min-width: 70px; }
+.shot-note-field, .shot-prompt-change { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.shot-note-field textarea, .shot-prompt-change textarea { width: 100%; box-sizing: border-box; }
+.shot-note-buttons { display: flex; gap: 8px; margin-top: 8px; }
+.shot-note { padding: 8px 10px; margin-top: 6px; border: var(--border); border-radius: var(--radius); }
+.shot-note p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.shot-note-marks { margin: 0 0 4px; padding-left: 0; list-style: none; }
+.shot-note-marks b { display: inline-block; min-width: 18px; border-radius: var(--radius-pill); background: var(--bad); color: var(--on-status); font-size: var(--fs-2xs); text-align: center; }
+.shot-note-diff { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.shot-note-diff del { color: var(--bad); }
+.shot-note-diff ins { color: var(--ok); text-decoration: none; }
+.shot-note-actions { display: flex; gap: 8px; margin-top: 6px; }
+.sheet-bar .sheet-send { margin-left: auto; }
+.sheet-rounds h3 { margin: 0 0 10px; font-size: 15px; }
+.sheet-round + .sheet-round { margin-top: 10px; padding-top: 10px; border-top: var(--border); }
+.sheet-round-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sheet-round-notes { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: var(--fs-sm); }
+.sheet-round-notes li { overflow-wrap: anywhere; margin-top: 4px; }
+.sheet-round-reply { margin-top: 2px; }
+.chip.notes { background: var(--tint-warn); color: var(--warn); font-weight: 600; }
+.shot-facts p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.shot-clip h4, .shot-prompts h4 { margin: 16px 0 6px; }
+.shot-player { width: 100%; max-height: 60vh; background: var(--media-bg); display: block; }
+.shot-attempts { display: flex; flex-wrap: wrap; gap: 8px; }
+.shot-attempt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 130px; padding: 6px 10px; border: var(--border); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.shot-attempt:disabled { opacity: .6; cursor: not-allowed; }
+.shot-attempt.filed { border-color: var(--ok); }
+.shot-attempt.playing { outline: 2px solid var(--accent); }
+.shot-attempt-verdict.pass { color: var(--ok); }
+.shot-attempt-verdict.fail { color: var(--bad); }
+.chip.filed { background: var(--tint-ok); color: var(--ok); font-weight: 600; }
+.shot-prompt { margin-top: 8px; }
+.shot-prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shot-prompt pre { margin: 4px 0 0; padding: 8px 10px; background: var(--chip); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .shots figure { margin: 0; font-size: var(--fs-xs); }
 .shots img { width: 100%; border-radius: var(--radius); display: block; background: var(--chip); }

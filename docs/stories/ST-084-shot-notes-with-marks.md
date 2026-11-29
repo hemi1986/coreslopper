@@ -13,7 +13,7 @@ events: [EVT-ReviewNoteAdded]
 depends_on: [ST-083]
 labels: [feature:shot-workbench]
 feature: shot-workbench
-status: ready
+status: done
 ---
 
 ## Story

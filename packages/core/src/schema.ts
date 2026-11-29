@@ -63,6 +63,24 @@ export const ProvidersSchema = z
   })
   .default({ image: 'mock', video: 'mock' });
 
+/** One purpose's pick: a provider and a model `config/models.yaml` lists for that purpose there (ADR 0060). */
+function modelPick<T extends z.ZodTypeAny>(provider: T) {
+  return z.object({ provider, model: z.string().min(1) }).strict();
+}
+
+/**
+ * `model_choice` in project.yaml and series.yaml (ADR 0060): the model of each purpose. `keyframe` covers
+ * `image.keyframe` and `image.keyframe.budget`, `clip` covers `video.image_to_video.*`, `lipsync` covers
+ * `video.lipsync`. The board wizard writes all three; `validate-file` checks each against the catalog.
+ */
+export const ModelChoiceSchema = z
+  .object({
+    keyframe: modelPick(ImageProviderKindSchema).optional(),
+    clip: modelPick(VideoProviderKindSchema).optional(),
+    lipsync: modelPick(LipSyncProviderKindSchema).optional(),
+  })
+  .strict();
+
 /** How much of a song part an AI tool made, as distributors ask for it. */
 export const AiShareSchema = z.enum(['none', 'partial', 'full']);
 
@@ -138,6 +156,8 @@ export const ProjectConfigSchema = z
       derivatives: z.array(FormatSchema).default([]),
     }),
     providers: ProvidersSchema,
+    /** The model per purpose the user picked in the wizard (ADR 0060); an episode copies its series' choice. */
+    model_choice: ModelChoiceSchema.optional(),
     brand: z.string().min(1).default('example'),
     models: z.record(z.string(), z.unknown()).default({}),
     /** Distributor facts for the release package; music videos only. */
@@ -418,6 +438,11 @@ export const ShotSchema = z.object({
       from: z.string().optional(),
     })
     .optional(),
+  /**
+   * The shot's visible exception to the project's `model_choice` (ADR 0060): the same shape, per purpose. A queue
+   * item of this shot runs on it; the batch's `--provider` still wins. `validate` checks it against the catalog.
+   */
+  model_choice: ModelChoiceSchema.optional(),
 });
 
 export const StoryboardSchema = z.object({
@@ -616,6 +641,8 @@ export const SeriesSchema = z.object({
     derivatives: z.array(FormatSchema).default([]),
   }),
   providers: ProvidersSchema,
+  /** Copied into each new episode's project.yaml, like the providers (ADR 0060). */
+  model_choice: ModelChoiceSchema.optional(),
   brand: z.string().min(1).default('example'),
   /**
    * Series budget: canon generations plus every episode budget must fit in it.
@@ -1673,7 +1700,7 @@ export const ReviewNoteSchema = z
   .passthrough();
 
 /** `review/notes/<video-stem>.json`: the user's notes on one render. */
-export const ReviewNotesSchema = z
+export const RenderNotesSchema = z
   .object({
     video: z.string().min(1),
     fps: z.number().positive(),
@@ -1681,10 +1708,68 @@ export const ReviewNotesSchema = z
   })
   .passthrough();
 
-/** `review/rounds/<NNN>.json`: notes the user sent to the agent, frozen when sent. */
-export const ReviewRoundSchema = z.object({
+/** The most marks a shot note takes (ST-084). */
+export const MAX_SHOT_MARKS = 9;
+
+/**
+ * A numbered circle on a shot's keyframe or still (ST-084): its centre `x`, `y` as fractions of the image's width
+ * and height, its radius `r` as a fraction of the width, and the user's comment. Marks are numbered 1, 2, 3 in the
+ * order drawn.
+ */
+export const ShotMarkSchema = z
+  .object({
+    n: z.number().int().min(1).max(MAX_SHOT_MARKS),
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    r: z.number().positive().max(1),
+    text: z.string().min(1).max(4000),
+  })
+  .strict();
+
+/** What a shot note asks to change (ST-084): a new keyframe or video prompt, a model per purpose. The storyboard is not touched. */
+export const ShotNoteChangeSchema = z
+  .object({
+    prompts: z.object({ keyframe: z.string().min(1).optional(), video: z.string().min(1).optional() }).strict().optional(),
+    model_choice: ModelChoiceSchema.optional(),
+  })
+  .strict();
+
+/** One note on a shot of the resolved storyboard, written by the contact sheet's shot modal: text, marks, or a change. */
+export const ShotNoteSchema = z
+  .object({
+    id: z.string().min(1),
+    shot: z.string().min(1),
+    text: z.string().min(1).max(4000).optional(),
+    marks: z
+      .array(ShotMarkSchema)
+      .max(MAX_SHOT_MARKS)
+      .refine((marks) => marks.every((mark, index) => mark.n === index + 1), 'marks are numbered 1, 2, 3 in the order drawn')
+      .optional(),
+    change: ShotNoteChangeSchema.optional(),
+    /** The review round that sent this note to the agent; a note without one is a draft. */
+    round: z.number().int().positive().optional(),
+    created: z.string().optional(),
+  })
+  .passthrough()
+  .refine((note) => note.text !== undefined || (note.marks?.length ?? 0) > 0 || note.change !== undefined, 'a shot note needs text, a mark, or a change');
+
+/** `review/notes/contact-sheet.json`: the user's notes on shots of the contact sheet – no `video`, each note on a `shot`. */
+export const ShotNotesSchema = z
+  .object({
+    notes: z.array(ShotNoteSchema).default([]),
+  })
+  .passthrough()
+  .refine((file) => !('video' in file), 'shot notes belong to no render');
+
+/** A notes file in `review/notes/`: one render's notes, or the contact sheet's shot notes. */
+export const ReviewNotesSchema = z.union([RenderNotesSchema, ShotNotesSchema]);
+
+/** `review/rounds/<NNN>.json` of a render: the render's notes the user sent to the agent, frozen when sent. */
+export const RenderRoundSchema = z.object({
   version: z.literal(1),
   round: z.number().int().positive(),
+  /** A render's round; only the contact sheet's round names another source (ST-085). */
+  source: z.literal('render').optional(),
   /** The render the notes refer to, in renders/. Frames and seconds are that file's. */
   video: z.string().min(1),
   fps: z.number().positive(),
@@ -1707,6 +1792,49 @@ export const ReviewRoundSchema = z.object({
     )
     .min(1),
 });
+
+/** A project file and its modification time when the round was sent. */
+const StampedFileSchema = z.object({ path: z.string().min(1), modified: z.string().min(1) }).strict();
+
+/**
+ * `review/rounds/<NNN>.json` of the contact sheet (ST-085): every draft shot note, sent without a render. Each note keeps
+ * its shot and the shot's section, its text, marks and change, and the keyframe or still the marks were drawn on with
+ * its modified time; a note with marks names its annotated copy, `review/rounds/<NNN>/<shot>-<note id>.png`.
+ */
+export const ShotRoundSchema = z
+  .object({
+    version: z.literal(1),
+    round: z.number().int().positive(),
+    source: z.literal('contact-sheet'),
+    submitted_at: z.string().min(1),
+    notes: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1),
+            shot: z.string().min(1),
+            section: z.string().min(1),
+            text: z.string().min(1).max(4000).optional(),
+            marks: z
+              .array(ShotMarkSchema)
+              .max(MAX_SHOT_MARKS)
+              .refine((marks) => marks.every((mark, index) => mark.n === index + 1), 'marks are numbered 1, 2, 3 in the order drawn')
+              .optional(),
+            change: ShotNoteChangeSchema.optional(),
+            /** The keyframe, else the still, the shot showed when the round was sent. */
+            image: StampedFileSchema.optional(),
+            /** The copy of `image` with the marks drawn in as numbered circles; only for a note with marks. */
+            annotated: z.string().min(1).optional(),
+          })
+          .strict()
+          .refine((note) => !note.marks?.length || (note.image !== undefined && note.annotated !== undefined), 'a note with marks names its image and its annotated copy'),
+      )
+      .min(1),
+  })
+  .strict();
+
+/** `review/rounds/<NNN>.json`: notes the user sent to the agent, frozen when sent – a render's, or the contact sheet's without a render. */
+export const ReviewRoundSchema = z.union([RenderRoundSchema, ShotRoundSchema]);
 
 export const ReviewReplyStatusSchema = z.enum(['fixed', 'partly', 'not-fixed', 'question']);
 
@@ -1905,11 +2033,19 @@ export type References = z.infer<typeof ReferencesSchema>;
 export type Reference = References['references'][number];
 export type ReviewNote = z.infer<typeof ReviewNoteSchema>;
 export type ReviewNotes = z.infer<typeof ReviewNotesSchema>;
+export type RenderNotes = z.infer<typeof RenderNotesSchema>;
+export type ShotMark = z.infer<typeof ShotMarkSchema>;
+export type ShotNoteChange = z.infer<typeof ShotNoteChangeSchema>;
+export type ShotNote = z.infer<typeof ShotNoteSchema>;
+export type ShotNotes = z.infer<typeof ShotNotesSchema>;
 export type ReviewRound = z.infer<typeof ReviewRoundSchema>;
+export type RenderRound = z.infer<typeof RenderRoundSchema>;
+export type ShotRound = z.infer<typeof ShotRoundSchema>;
 export type ReviewReplies = z.infer<typeof ReviewRepliesSchema>;
 export type ModelPricing = z.infer<typeof ModelPricingSchema>;
 export type ModelRoleVariant = z.infer<typeof ModelRoleVariantSchema>;
 export type ModelRole = z.infer<typeof ModelRoleSchema>;
+export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
 export type ModelsConfig = z.infer<typeof ModelsConfigSchema>;
 export type ProviderKind = z.infer<typeof ProviderKindSchema>;
 export type ImageProviderKind = z.infer<typeof ImageProviderKindSchema>;

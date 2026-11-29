@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-080]
 labels: [feature:model-choice]
 feature: model-choice
-status: ready
+status: done
 ---
 
 ## Task
@@ -25,10 +25,10 @@ agent writes stay visible.
 - `ContactSheetCard` gets the resolved models per purpose and whether each is an override.
 
 ## Acceptance Criteria
-- [ ] An `ai-clip` card of a project with a clip choice shows that model and provider
-- [ ] A shot with `model_choice.clip` shows its own model with the "Shot override" chip
-- [ ] A motion card shows no model
-- [ ] Texts in German and English
+- [x] An `ai-clip` card of a project with a clip choice shows that model and provider
+- [x] A shot with `model_choice.clip` shows its own model with the "Shot override" chip
+- [x] A motion card shows no model
+- [x] Texts in German and English
 
 ## Out of Scope
 - Changing the model from the card (feature `shot-workbench`)

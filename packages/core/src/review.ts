@@ -45,7 +45,7 @@ export function openRounds<T extends Pick<ReviewRound, 'round'>>(rounds: T[], re
 }
 
 /** Drafts: the notes no round has sent yet. */
-export function draftNotes(notes: ReviewNote[]): ReviewNote[] {
+export function draftNotes<T extends Pick<ReviewNote, 'round'>>(notes: T[]): T[] {
   return notes.filter((note) => note.round === undefined);
 }
 

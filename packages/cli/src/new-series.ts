@@ -14,6 +14,7 @@ import {
   writeJsonAtomic,
   writeTextAtomic,
   type Format,
+  type ModelChoice,
   type Series,
   type StyleBible,
 } from '@coreslopper/core';
@@ -36,6 +37,8 @@ export interface NewSeriesOptions {
   brand?: string;
   /** `lipsync` defaults to the video provider's lip-sync default (`defaultLipSyncProvider`); written to `series.yaml`. */
   providers?: Partial<Series['providers']>;
+  /** The board wizard's model per purpose (ADR 0060), written as `model_choice`; `new-series` writes none. */
+  modelChoice?: ModelChoice;
   /** Workspace root. Defaults to the repository root discovered from cwd. */
   root?: string;
 }
@@ -97,6 +100,7 @@ export async function createSeries(options: NewSeriesOptions): Promise<string> {
       video,
       lipsync: options.providers?.lipsync ?? defaultLipSyncProvider(video),
     },
+    ...(options.modelChoice ? { model_choice: options.modelChoice } : {}),
     brand,
     budget_usd: options.budget,
     episodes: [],

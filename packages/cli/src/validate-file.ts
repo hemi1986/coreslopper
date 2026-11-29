@@ -20,15 +20,26 @@ import {
   ValidationError,
   loadProject,
   loadDefaults,
+  loadModelsConfig,
+  modelCatalog,
+  modelChoiceProblems,
   readJsonFile,
   readYamlFile,
   seriesDir,
   validateScript,
+  type ModelChoice,
 } from '@coreslopper/core';
 import { isLibrarySoundFile, validateLibrarySoundEntry } from './sound-library.js';
 import { scriptCanon } from './script-canon.js';
 import { loadUploadData } from './upload-text.js';
 import { assertKindMatches, validateProject } from './validate.js';
+
+/** A `model_choice` names only models `config/models.yaml` offers for that purpose and provider (ADR 0060). */
+async function checkModelChoice(choice: ModelChoice | undefined): Promise<void> {
+  if (!choice) return;
+  const problems = modelChoiceProblems(choice, modelCatalog(await loadModelsConfig()));
+  if (problems.length) throw new ValidationError(problems.join('\n'));
+}
 
 interface ArtifactRoot {
   /** A project folder (has project.yaml) or a series canon folder (has series.yaml). */
@@ -78,6 +89,7 @@ async function validateSeriesFile(seriesRoot: string, name: string): Promise<str
         `series.yaml slug "${series.slug}" does not match the series folder "${basename(seriesRoot)}".`,
       );
     }
+    await checkModelChoice(series.model_choice);
     await checkSeriesBudget(seriesRoot);
     return 'series';
   }
@@ -172,6 +184,7 @@ export async function validateChangedFile(file: string): Promise<string | undefi
         `project.yaml slug "${config.slug}" does not match the project folder "${basename(projectDir)}".`,
       );
     }
+    await checkModelChoice(config.model_choice);
     if (config.kind === 'episode' && config.series) {
       const series = join(seriesDir(projectDir, config.series), 'series.yaml');
       if (!existsSync(series)) throw new ValidationError(`Series "${config.series}" not found: ${series} does not exist.`);

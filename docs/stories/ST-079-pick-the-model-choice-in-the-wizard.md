@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:model-choice]
 feature: model-choice
-status: ready
+status: done
 ---
 
 ## Task
@@ -36,11 +36,11 @@ each purpose up front, so the user sees what runs and what it costs before any m
 - `new`, `new-series` and the meme CLI are unchanged; they keep writing no `model_choice`.
 
 ## Acceptance Criteria
-- [ ] The music video, series and meme wizards show the three rows; changing a row's provider refills its model list with that provider's models and prices
-- [ ] A new music video's `project.yaml` has `providers.*` and `model_choice` as picked in the wizard
-- [ ] A new episode of a series with a `model_choice` gets the same `model_choice`
-- [ ] `validate-file` rejects `model_choice.clip: { provider: fal, model: unknown/model }` with the allowed models listed
-- [ ] `npm run schema` regenerated, the wizard texts in German and English
+- [x] The music video, series and meme wizards show the three rows; changing a row's provider refills its model list with that provider's models and prices
+- [x] A new music video's `project.yaml` has `providers.*` and `model_choice` as picked in the wizard
+- [x] A new episode of a series with a `model_choice` gets the same `model_choice`
+- [x] `validate-file` rejects `model_choice.clip: { provider: fal, model: unknown/model }` with the allowed models listed
+- [x] `npm run schema` regenerated, the wizard texts in German and English
 
 ## Out of Scope
 - Changing the choice of an existing project in the board (hand edit of `project.yaml`)

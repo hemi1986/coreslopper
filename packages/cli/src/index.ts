@@ -33,6 +33,7 @@ import { generateBatch, quoteRole } from './generate.js';
 import { runQa } from './qa.js';
 import { reviewImage } from './review-image.js';
 import { patchImage } from './patch.js';
+import { applyShotRound } from './review-apply.js';
 import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
 import { formatMediaInfo, makeSheet, mediaInfo } from './image-ops.js';
@@ -166,7 +167,8 @@ program
 program
   .command('contact-sheet [project]')
   .description('Write review/contact-sheet.svg from the validated storyboard.')
-  .action((project: string | undefined) =>
+  .option('--stills', 'Also render the missing and outdated stills of motion, mixed and footage shots into review/stills/')
+  .action((project: string | undefined, options: { stills?: boolean }) =>
     run(async () => {
       const projectDir = projectDirFromArg(project);
       const { project: loaded, resolved } = await validateProject(projectDir);
@@ -179,6 +181,13 @@ program
         loaded.style!,
       );
       console.log(`✔ Contact sheet written to ${loaded.paths.contactSheet}`);
+      if (options.stills) {
+        const { renderStills } = await import('./contact-sheet-stills.js');
+        const done = await renderStills(projectDir, {
+          progress: (event) => console.log(`  ${event.shot}: ${event.status}${event.error ? ` – ${event.error}` : ''}`),
+        });
+        console.log(`✔ Stills: ${done.rendered} rendered, ${done.current} current, ${done.failed} failed (review/stills/)`);
+      }
     }),
   );
 
@@ -1368,6 +1377,18 @@ program
     run(async () => {
       const rows = await summarizeVerdicts(projectDirFromArg(project), { failed: options.failed });
       console.log(options.json ? JSON.stringify(rows) : formatVerdicts(rows));
+    }),
+  );
+
+program
+  .command('review-apply [project]')
+  .description("Fix pass on a contact-sheet review round: write each note's change into its shot in storyboard.yaml verbatim, and print the regions to repair, the shots to generate again, and the renders that show them (JSON).")
+  .requiredOption('--round <n>', 'Round number, as in review/rounds/<NNN>.json')
+  .action((project: string | undefined, options: { round: string }) =>
+    run(async () => {
+      const round = Number(options.round);
+      if (!Number.isInteger(round) || round < 1) throw new ValidationError(`--round must be a round number, not ${JSON.stringify(options.round)}.`);
+      console.log(JSON.stringify(await applyShotRound(projectDirFromArg(project), round), null, 2));
     }),
   );
 

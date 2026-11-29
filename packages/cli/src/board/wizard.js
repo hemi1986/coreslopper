@@ -13,8 +13,11 @@ addStrings({
   de: {
     newTitle: 'Neu anlegen', newVideo: 'Musikvideo', newVideoSub: 'Zu einem fertigen Song: Projektdaten, Lyrics, Song, Referenzen, Figuren.',
     newSeries: 'Serie', newSeriesSub: 'Der Canon einer Serie: Daten und Referenzen für Figuren, Sets, Look.', newEpisode: 'Episode', newEpisodeSub: 'Eine Episode einer Serie, deren Canon fertig ist.',
-    title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', imageProvider: 'Bilder', videoProvider: 'Clips', providerVast: 'vast – MiniMax H3 auf vast.ai', audioProvider: 'Stimmen und Sounds',
+    title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', providerVast: 'vast – MiniMax H3 auf vast.ai', audioProvider: 'Stimmen und Sounds',
     language: 'Gesungene Sprache (ISO, z. B. de)', rights: 'Rechte (wem gehört der Song?)', license: 'Lizenz', format: 'Hauptformat',
+    models: 'Modelle', modelKeyframe: 'Keyframes', modelClip: 'Clips', modelLipsync: 'Lip-Sync', modelProvider: 'Anbieter', modelModel: 'Modell', noModel: '(kein Modell in config/models.yaml)',
+    perUnit: { image: '/Bild', second: '/s', request: '/Clip' }, free: { comfyui: 'lokal – kostenlos', vast: 'Miet-GPU – pro Clip kostenlos', mock: 'Mock – kostenlos' }, noPrice: 'ohne Preis',
+    modelFollow: function (edit, flf) { return 'Edits und Character-Sheets: ' + edit + '; First/Last-Frame: ' + flf; }, notConfigured: 'nicht konfiguriert',
     create: 'Anlegen', noKey: '(kein Zugang in .env)', minimum: function (v) { return 'mindestens $' + v; }, taken: 'Diesen Slug gibt es schon.',
     stepData: 'Projekt', stepLyrics: 'Lyrics', stepSong: 'Song und Vocal-Stem', stepRefs: 'Referenzen', stepChars: 'Figuren aus der Bibliothek', stepSets: 'Sets aus der Bibliothek', stepDone: 'Fertig',
     lyricsHelp: 'Die kompletten Lyrics einfügen. Jede Zeile gehört unter einen Section-Tag wie [Verse 1] oder [Chorus]; Suno-Klammern bleiben, wie sie sind.',
@@ -41,8 +44,11 @@ addStrings({
   en: {
     newTitle: 'Create', newVideo: 'Music video', newVideoSub: 'For a finished song: project data, lyrics, song, references, characters.',
     newSeries: 'Series', newSeriesSub: 'A series canon: data and references for characters, sets, and look.', newEpisode: 'Episode', newEpisodeSub: 'An episode of a series whose canon is complete.',
-    title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', imageProvider: 'Images', videoProvider: 'Clips', providerVast: 'vast – MiniMax H3 on vast.ai', audioProvider: 'Voices and sounds',
+    title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', providerVast: 'vast – MiniMax H3 on vast.ai', audioProvider: 'Voices and sounds',
     language: 'Sung language (ISO, e.g. en)', rights: 'Rights (who owns the song?)', license: 'License', format: 'Master format',
+    models: 'Models', modelKeyframe: 'Keyframes', modelClip: 'Clips', modelLipsync: 'Lip-sync', modelProvider: 'Provider', modelModel: 'Model', noModel: '(no model in config/models.yaml)',
+    perUnit: { image: '/image', second: '/s', request: '/clip' }, free: { comfyui: 'local – free', vast: 'rented GPU – free per clip', mock: 'mock – free' }, noPrice: 'no price',
+    modelFollow: function (edit, flf) { return 'Edits and character sheets: ' + edit + '; first/last frame: ' + flf; }, notConfigured: 'not configured',
     create: 'Create', noKey: '(no access in .env)', minimum: function (v) { return 'at least $' + v; }, taken: 'This slug exists already.',
     stepData: 'Project', stepLyrics: 'Lyrics', stepSong: 'Song and vocal stem', stepRefs: 'References', stepChars: 'Characters from the library', stepSets: 'Sets from the library', stepDone: 'Done',
     lyricsHelp: 'Paste the complete lyrics. Every line belongs under a section tag like [Verse 1] or [Chorus]; Suno parentheses stay as they are.',
@@ -90,6 +96,49 @@ const VIDEO_PROVIDERS = IMAGE_PROVIDERS.concat(['vast']);
 const PROVIDER_LABELS = { vast: 'providerVast' };
 function providerSelect(kinds, selected) {
   return select(kinds, kinds.map(function (k) { return (PROVIDER_LABELS[k] ? t(PROVIDER_LABELS[k]) : k) + (k !== 'mock' && options.providers[k] === false ? ' ' + t('noKey') : ''); }), selected);
+}
+/**
+ * The "Models" field group (ADR 0060): Keyframes, Clips, Lip-sync, each a provider and a model `config/models.yaml`
+ * offers for that purpose there, with its price; below, the models that follow the chosen providers. `value()` is
+ * the `modelChoice` the create routes take.
+ */
+const PURPOSES = [['keyframe', 'modelKeyframe', IMAGE_PROVIDERS], ['clip', 'modelClip', VIDEO_PROVIDERS], ['lipsync', 'modelLipsync', VIDEO_PROVIDERS]];
+function modelLabel(provider, entry) {
+  if (provider === 'comfyui' || provider === 'vast' || provider === 'mock') return entry.model + ' – ' + t('free')[provider];
+  if (!entry.pricing) return entry.model + ' – ' + t('noPrice');
+  return entry.model + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];
+}
+function modelsGroup(imageDefault, videoDefault) {
+  const catalog = options.models;
+  const defaults = { keyframe: imageDefault, clip: videoDefault, lipsync: options.lipsyncDefaults[videoDefault] || videoDefault };
+  const follow = el('p', { class: 'meta' });
+  const rows = PURPOSES.map(function (purpose) {
+    const provider = providerSelect(purpose[2], defaults[purpose[0]]);
+    const model = el('select', { class: 'text' });
+    const fill = function () {
+      const entries = catalog.purposes[purpose[0]][provider.value] || [];
+      model.innerHTML = '';
+      if (!entries.length) model.appendChild(el('option', { value: '', text: t('noModel') }));
+      entries.forEach(function (entry) { model.appendChild(el('option', { value: entry.model, text: modelLabel(provider.value, entry) })); });
+      model.disabled = !entries.length;
+    };
+    provider.onchange = function () { fill(); showFollow(); };
+    fill();
+    return { purpose: purpose[0], provider: provider, model: model, node: el('div', { class: 'form-row' }, [field(t(purpose[1]) + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]) };
+  });
+  function pick(purpose) { return rows.filter(function (r) { return r.purpose === purpose; })[0]; }
+  function showFollow() {
+    follow.textContent = t('modelFollow')(catalog.follow.edit[pick('keyframe').provider.value] || t('notConfigured'), catalog.follow.firstLastFrame[pick('clip').provider.value] || t('notConfigured'));
+  }
+  showFollow();
+  return {
+    node: el('div', {}, [el('h4', { class: 'section-title', text: t('models') })].concat(rows.map(function (r) { return r.node; }), [follow])),
+    value: function () {
+      const choice = {};
+      rows.forEach(function (r) { choice[r.purpose] = { provider: r.provider.value, model: r.model.value }; });
+      return choice;
+    }
+  };
 }
 /** The command to type in Claude Code; `link` (the project or series page) is the way out of the wizard. */
 function commandBox(text, command, link) {
@@ -174,7 +223,7 @@ function videoForm() {
   const title = input({ required: true }), artist = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: '50' });
   const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const image = providerSelect(IMAGE_PROVIDERS, best), video = providerSelect(VIDEO_PROVIDERS, options.providers.comfyui ? 'comfyui' : best);
+  const models = modelsGroup(best, options.providers.comfyui ? 'comfyui' : best);
   const language = input({ value: navigator.language ? navigator.language.slice(0, 2) : 'en' });
   const rights = input({}), license = input({});
   const internal = internalBox();
@@ -184,13 +233,14 @@ function videoForm() {
   const error = el('p', { class: 'error' });
   const form = el('form', { class: 'card form' }, [
     el('div', { class: 'form-row' }, [field(t('title'), title), field(t('artist'), artist), field(t('slug'), slug)]),
-    el('div', { class: 'form-row' }, [field(t('budget'), budget, t('minimum')(options.minimumBudgetUsd)), field(t('imageProvider'), image), field(t('videoProvider'), video)]),
+    el('div', { class: 'form-row' }, [field(t('budget'), budget, t('minimum')(options.minimumBudgetUsd))]),
     el('div', { class: 'form-row' }, [field(t('language'), language), field(t('rights'), rights), field(t('license'), license)]),
+    models.node,
     internal.node, error, el('button', { class: 'primary', type: 'submit', text: t('create') })
   ]);
   form.onsubmit = pending(function () {
     if (options.slugs.indexOf(slug.value) >= 0) { error.textContent = t('taken'); return; }
-    return post('/api/new/video', { title: title.value, artist: artist.value, slug: slug.value, budget: Number(budget.value), imageProvider: image.value, videoProvider: video.value, language: language.value, rights: rights.value, license: license.value, internal: internal.box.checked })
+    return post('/api/new/video', { title: title.value, artist: artist.value, slug: slug.value, budget: Number(budget.value), modelChoice: models.value(), language: language.value, rights: rights.value, license: license.value, internal: internal.box.checked })
       .then(function (r) { go('#/new/video/' + r.slug); })
       .catch(function (e) { error.textContent = e.message; });
   });
@@ -273,7 +323,7 @@ function seriesForm() {
   const title = input({}), slug = input({ pattern: '[a-z0-9][a-z0-9-]*' }), budget = input({ type: 'number', min: 1, step: '1', value: '100' });
   const format = select(options.formats, options.formats, '9x16');
   const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const image = providerSelect(IMAGE_PROVIDERS, best), video = providerSelect(VIDEO_PROVIDERS, options.providers.comfyui ? 'comfyui' : best);
+  const models = modelsGroup(best, options.providers.comfyui ? 'comfyui' : best);
   const audio = select(['comfyui', 'mock'], ['comfyui', 'mock'], options.providers.comfyui ? 'comfyui' : 'mock');
   let slugEdited = false;
   title.oninput = function () { if (!slugEdited) slug.value = slugify(title.value); };
@@ -281,12 +331,13 @@ function seriesForm() {
   const error = el('p', { class: 'error' });
   const form = el('form', { class: 'card form' }, [
     el('div', { class: 'form-row' }, [field(t('title'), title), field(t('slug'), slug), field(t('budget'), budget)]),
-    el('div', { class: 'form-row' }, [field(t('format'), format), field(t('imageProvider'), image), field(t('videoProvider'), video), field(t('audioProvider'), audio)]),
+    el('div', { class: 'form-row' }, [field(t('format'), format), field(t('audioProvider'), audio)]),
+    models.node,
     error, el('button', { class: 'primary', type: 'submit', text: t('create') })
   ]);
   form.onsubmit = pending(function () {
     if (options.slugs.indexOf(slug.value) >= 0) { error.textContent = t('taken'); return; }
-    return post('/api/new/series', { title: title.value, slug: slug.value, budget: Number(budget.value), format: format.value, imageProvider: image.value, videoProvider: video.value, audioProvider: audio.value })
+    return post('/api/new/series', { title: title.value, slug: slug.value, budget: Number(budget.value), format: format.value, modelChoice: models.value(), audioProvider: audio.value })
       .then(function (r) { go('#/new/series/' + r.slug); })
       .catch(function (e) { error.textContent = e.message; });
   });
@@ -357,7 +408,7 @@ function memeForm() {
   const title = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: String(Math.max(options.memeDefaultBudgetUsd, options.minimumBudgetUsd)) });
   const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const image = providerSelect(IMAGE_PROVIDERS, best), video = providerSelect(VIDEO_PROVIDERS, options.providers.comfyui ? 'comfyui' : best);
+  const models = modelsGroup(best, options.providers.comfyui ? 'comfyui' : best);
   const idea = el('textarea', { class: 'note-input', rows: 4, required: true });
   const setting = input({});
   const internal = internalBox();
@@ -371,7 +422,7 @@ function memeForm() {
   const error = el('p', { class: 'error' });
   const form = el('form', { class: 'card form' }, [
     el('div', { class: 'form-row' }, [field(t('title'), title), field(t('slug'), slug), field(t('budget'), budget, t('minimum')(options.minimumBudgetUsd))]),
-    el('div', { class: 'form-row' }, [field(t('imageProvider'), image), field(t('videoProvider'), video)]),
+    models.node,
     field(t('idea'), idea, t('ideaHelp')),
     field(t('setting'), setting, t('settingHelp')),
     el('h4', { class: 'section-title', text: t('memeChars') }), characters,
@@ -380,7 +431,7 @@ function memeForm() {
   form.onsubmit = pending(function () {
     if (options.slugs.indexOf(slug.value) >= 0) { error.textContent = t('taken'); return; }
     const chosen = boxes.filter(function (b) { return b.box.checked; }).map(function (b) { return b.id; });
-    return post('/api/new/meme', { title: title.value, slug: slug.value, budget: Number(budget.value), imageProvider: image.value, videoProvider: video.value, idea: idea.value, setting: setting.value, characters: chosen, internal: internal.box.checked })
+    return post('/api/new/meme', { title: title.value, slug: slug.value, budget: Number(budget.value), modelChoice: models.value(), idea: idea.value, setting: setting.value, characters: chosen, internal: internal.box.checked })
       .then(function (r) { go('#/new/meme/' + r.slug); })
       .catch(function (e) { error.textContent = e.message; });
   });

@@ -13,6 +13,7 @@ import {
   type TimingOverrides,
 } from './schema.js';
 import { ValidationError } from './errors.js';
+import { MODEL_PURPOSES, modelPickProblem, type ModelCatalog } from './models.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
@@ -534,6 +535,8 @@ export interface StoryboardContext {
   sets?: SetBible;
   /** A meme's sound cues by script line id, for `cue` anchors (CMD-ValidateStoryboard). */
   cues?: SoundCues;
+  /** The model catalog of config/models.yaml; with it, each shot's `model_choice` is checked (ADR 0060). */
+  catalog?: ModelCatalog;
 }
 
 export function resolveStoryboard(
@@ -555,6 +558,14 @@ export function resolveStoryboard(
   for (const shot of storyboard.shots) {
     if (ids.has(shot.id)) throw new ValidationError(`Duplicate shot id "${shot.id}".`);
     ids.add(shot.id);
+
+    if (shot.model_choice && context.catalog) {
+      for (const purpose of MODEL_PURPOSES) {
+        const pick = shot.model_choice[purpose];
+        const problem = pick ? modelPickProblem(purpose, pick, context.catalog) : undefined;
+        if (problem) throw new ValidationError(`${shot.id}: ${problem}`);
+      }
+    }
 
     if (!timing.sections.some((section) => section.id === shot.section)) {
       throw new ValidationError(`Shot "${shot.id}" references unknown section "${shot.section}".`);

@@ -25,7 +25,7 @@ license: MIT
 ## Process
 
 1. Read the shot's prompts, style refs, character refs, and continuity refs (`refs.plate`, `refs.props`, `refs.states`). If the shot names a character, plate, prop, or state without a reference image, stop and create it first (`character-bible` for states, `style-bible` for plates and props), and let it pass the review loop of step 6 before any keyframe derives from it. Pick any user-provided moodboard or composition references from `assets/references/` and pass their project-relative paths in the batch `references` array.
-2. Choose roles from `config/models.yaml`, not hard-coded model IDs. Use the cheapest role that meets the shot's quality needs. Route each clip by its keyframes and lip-sync:
+2. Choose roles from `config/models.yaml`, not hard-coded model IDs. Use the cheapest role that meets the shot's quality needs. A project with `model_choice` in `project.yaml` binds its keyframes (`image.keyframe*`), image-to-video clips (`video.image_to_video.*`), and lip-sync (`video.lipsync`) to the model the user chose: the tier the item names picks nothing there. A shot that needs another model gets `model_choice` on the shot in `storyboard.yaml` (storyboard skill), never `--provider`; give a hand-written item of that shot `"shot": "<shot id>"` (queue items built with `queue add` carry it). Route each clip by its keyframes and lip-sync:
    | Shot | Operation | References | Role | Local workflow |
    |---|---|---|---|---|
    | Lip-sync | `lipSync` | the keyframe as `<Picture 1>`, then up to 3 identity references (LTX fallback: start frame, optional end frame) | `video.lipsync` | `pika-h3-ref2va-lipsync` (LTX fallback `ltx25-lipsync-flf2v`) |
@@ -115,7 +115,7 @@ license: MIT
      ```bash
      npm run cli -- patch projects/<slug> --image assets/keyframes/<shot>.png --box <x,y,w,h> --prompt "<what changes inside the box>" [--refs <state or prop png>] --shot <shot> [--workflow qwen-edit-quality] [--replace]
      ```
-     The box is in fractions of the image (`0.3,0.5,0.4,0.3`) or pixels. The command crops it, runs the crop as an `image.edit` generation (the crop is image 1, `--refs` follow), pastes the result back with a soft edge, and files it as the next attempt; pixels outside the box do not change. `--replace` also puts it in place of the image. Review it with `review-image --image <attempt> --shot <shot> --attempt <n>`.
+     The box is in fractions of the image (`0.3,0.5,0.4,0.3`) or pixels. The command crops it, runs the crop as an `image.edit` generation (the crop is image 1, `--refs` follow), pastes the result back with a soft edge, and files it as the next attempt; pixels outside the box do not change. `--replace` also puts it in place of the image. Review it with `review-image --image <attempt> --shot <shot> --attempt <n>`. A mark in a contact-sheet round is such a region: `review-apply` prints its box (`assembly-render`, "A round from the contact sheet").
    - **Cloud fallback.** After 3 failed local attempts, one attempt on a strong cloud model, inside the budget and batch cap (check with `estimate --role <role> --units <n> --provider <p>` first): `queue retry projects/<slug> <id> --provider <p> [--item <file>]`. Cloud roles take the aspect from their params, so the item file sets `{"params": {"aspect_ratio": "<project aspect>"}}`.
      | Item | Role and provider | About |
      |---|---|---|

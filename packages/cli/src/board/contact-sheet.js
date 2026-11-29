@@ -1,18 +1,66 @@
 // The contact sheet tab of a project page (RM-ContactSheet): one card per shot of the resolved storyboard, in playing
-// order, with its keyframe once assets/keyframes/<shot>.png exists, else a placeholder with the shot's source. The
-// server builds it on every request, so the user's refresh shows a keyframe filed after the page loaded.
-import { addStrings, api, el, projectFile, setLang, showError, t, viewTabs } from './lib.js';
+// order, with its keyframe once assets/keyframes/<shot>.png exists, else its still from review/stills/ (ST-082, marked
+// "Still"), else a placeholder with the shot's source. The server builds it on every request, so the user's refresh
+// shows a keyframe or still filed after the page loaded. "Render stills" streams its progress; nothing here polls.
+// A click on a card opens the shot's modal (ST-083) at #/p/<slug>/contact-sheet/<shot>: the picture large, the
+// shot's facts and models, the filed clip with every attempt of its queue item, and the prompts. "Send to agent"
+// sends every draft shot note as one review round (ST-085); the tab lists those rounds with their replies.
+import { addStrings, api, copyButton, el, go, local, pending, post, postLines, projectFile, setLang, showError, t, viewTabs } from './lib.js';
 
 addStrings({
   de: {
     sheetNone: 'Noch kein Storyboard.', sheetInvalid: 'Das Storyboard ist nicht gültig:', sheetUnchecked: 'Das Storyboard lässt sich nicht prüfen, weil das Projekt nicht gültig ist:', sheetEmpty: 'Das Storyboard hat keine Shots.',
     sheetShots: function (n) { return n + ' Shots'; }, sheetNoKeyframe: 'noch kein Keyframe',
-    sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' }
+    sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' },
+    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override',
+    sheetStill: 'Still', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
+    stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
+    sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
+    shotUnknown: 'Dieser Shot ist nicht im Storyboard', shotClose: 'Schließen', shotClip: 'Clip', shotNoClip: 'noch kein Clip abgelegt',
+    shotAttempts: 'Versuche', shotNoAttempts: 'keine Versuche in der Queue', shotFiled: 'abgelegt', shotNotJudged: 'nicht bewertet',
+    shotVerdicts: { pass: 'bestanden', fail: 'durchgefallen' }, shotNoModel: 'Modell unbekannt', shotNoFile: 'Datei fehlt',
+    shotQueueError: 'Die Queue lässt sich nicht lesen:', shotPrompts: 'Prompts', shotNoPrompt: 'kein Prompt',
+    shotPromptKinds: { keyframe: 'Keyframe', video: 'Video' },
+    shotNotes: 'Notizen', shotNoNotes: 'Noch keine Notiz zu diesem Shot.', shotNoteText: 'Notiz', shotMarks: 'Markierungen',
+    shotMarksHint: 'Zum Markieren einen Kreis auf das Bild ziehen.', shotMarksNeedPicture: 'Markierungen brauchen ein Keyframe oder Still.',
+    shotMarksFull: function (n) { return 'Höchstens ' + n + ' Markierungen pro Notiz.'; }, shotMarkComment: function (n) { return 'Kommentar zu ' + n; },
+    shotMarkRemove: 'Entfernen', shotNoteAdd: 'Zu den Notizen', shotNoteSave: 'Notiz speichern', shotNoteCancel: 'Abbrechen',
+    shotNoteEdit: 'Bearbeiten', shotNoteRemove: 'Löschen', shotNoteSent: function (n) { return 'gesendet in Runde ' + n; },
+    shotNotesError: 'Die Notizen lassen sich nicht lesen:', shotPromptChange: 'Ändern', shotModels: 'Modelle', shotModelProvider: 'Provider', shotModelModel: 'Modell',
+    sheetDrafts: function (n) { return n === 1 ? '1 Notiz' : n + ' Notizen'; },
+    sheetSend: function (n) { return 'An den Agenten senden (' + (n === 1 ? '1 Notiz' : n + ' Notizen') + ')'; },
+    sheetConfirmSend: function (n) { return (n === 1 ? '1 Notiz' : n + ' Notizen') + ' als Review-Runde an den Agenten senden? Gesendete Notizen lassen sich nicht mehr ändern.'; },
+    sheetSentRound: function (n) { return 'Runde ' + n + ' ist gesendet. In Claude Code ausführen:'; },
+    sheetRounds: 'Review-Runden', sheetRoundsError: 'Die Review-Runden lassen sich nicht lesen:', sheetRoundOpen: 'offen', sheetRoundAnswered: 'beantwortet',
+    sheetRoundNotes: function (n) { return n === 1 ? '1 Notiz' : n + ' Notizen'; }, sheetMarksOnly: function (n) { return n === 1 ? '1 Markierung' : n + ' Markierungen'; },
+    sheetChangeOnly: 'Änderung', replyStates: { fixed: 'behoben', partly: 'teilweise', 'not-fixed': 'nicht behoben', question: 'Rückfrage' }
   },
   en: {
     sheetNone: 'No storyboard yet.', sheetInvalid: 'The storyboard is not valid:', sheetUnchecked: 'The storyboard cannot be checked because the project is not valid:', sheetEmpty: 'The storyboard has no shots.',
     sheetShots: function (n) { return n + ' shots'; }, sheetNoKeyframe: 'no keyframe yet',
-    sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' }
+    sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' },
+    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override',
+    sheetStill: 'Still', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
+    stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
+    sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
+    shotUnknown: 'This shot is not in the storyboard', shotClose: 'Close', shotClip: 'Clip', shotNoClip: 'no clip filed yet',
+    shotAttempts: 'Attempts', shotNoAttempts: 'no attempts in the queue', shotFiled: 'filed', shotNotJudged: 'not judged',
+    shotVerdicts: { pass: 'pass', fail: 'fail' }, shotNoModel: 'model unknown', shotNoFile: 'file missing',
+    shotQueueError: 'The queue cannot be read:', shotPrompts: 'Prompts', shotNoPrompt: 'no prompt',
+    shotPromptKinds: { keyframe: 'Keyframe', video: 'Video' },
+    shotNotes: 'Notes', shotNoNotes: 'No note on this shot yet.', shotNoteText: 'Note', shotMarks: 'Marks',
+    shotMarksHint: 'Drag a circle on the picture to mark a spot.', shotMarksNeedPicture: 'Marks need a keyframe or still.',
+    shotMarksFull: function (n) { return 'At most ' + n + ' marks per note.'; }, shotMarkComment: function (n) { return 'Comment on ' + n; },
+    shotMarkRemove: 'Remove', shotNoteAdd: 'Add to notes', shotNoteSave: 'Save note', shotNoteCancel: 'Cancel',
+    shotNoteEdit: 'Edit', shotNoteRemove: 'Delete', shotNoteSent: function (n) { return 'sent in round ' + n; },
+    shotNotesError: 'The notes cannot be read:', shotPromptChange: 'Change', shotModels: 'Models', shotModelProvider: 'Provider', shotModelModel: 'Model',
+    sheetDrafts: function (n) { return n === 1 ? '1 note' : n + ' notes'; },
+    sheetSend: function (n) { return 'Send to agent (' + (n === 1 ? '1 note' : n + ' notes') + ')'; },
+    sheetConfirmSend: function (n) { return 'Send ' + (n === 1 ? '1 note' : n + ' notes') + ' to the agent as a review round? Sent notes cannot change.'; },
+    sheetSentRound: function (n) { return 'Round ' + n + ' is sent. Run in Claude Code:'; },
+    sheetRounds: 'Review rounds', sheetRoundsError: 'The review rounds cannot be read:', sheetRoundOpen: 'open', sheetRoundAnswered: 'answered',
+    sheetRoundNotes: function (n) { return n === 1 ? '1 note' : n + ' notes'; }, sheetMarksOnly: function (n) { return n === 1 ? '1 mark' : n + ' marks'; },
+    sheetChangeOnly: 'change', replyStates: { fixed: 'fixed', partly: 'partly', 'not-fixed': 'not fixed', question: 'question' }
   }
 });
 
@@ -25,24 +73,138 @@ export function clock(seconds) {
 
 function sourceLabel(source) { return t('sources')[source] || source; }
 
-/** One shot's card: the keyframe, opening full size, or a placeholder with the source; then the shot's facts. */
+const PURPOSES = ['keyframe', 'clip', 'lipsync'];
+
+/** The card's models (ADR 0060): one line per purpose, "Clip: <model> · <provider>", a shot's own value with its chip. */
+function modelLines(models) {
+  if (!models) return null;
+  const lines = PURPOSES.filter(function (purpose) { return models[purpose]; }).map(function (purpose) {
+    const m = models[purpose];
+    return el('div', { class: 'sheet-model', 'data-purpose': purpose }, [
+      el('span', { text: t('purposes')[purpose] + ': ' + (m.model || t('sheetNoModel')) + ' · ' + m.provider }),
+      m.override ? el('span', { class: 'chip override', text: t('sheetOverride') }) : null
+    ]);
+  });
+  return lines.length ? el('div', { class: 'sheet-models' }, lines) : null;
+}
+
+/** The address of a project's contact sheet, and of a shot's modal over it (ST-083). */
+export function sheetHash(slug) { return '#/p/' + slug + '/contact-sheet'; }
+export function shotHash(slug, shot) { return sheetHash(slug) + '/' + encodeURIComponent(shot); }
+
+/** A picture that opens the shot's modal on a click. */
+function frame(href, file, alt) {
+  return el('a', { class: 'sheet-frame', href: href }, [el('img', { src: file, loading: 'lazy', alt: alt })]);
+}
+
+const fileOf = function (slug, picture) { return picture && projectFile(slug, picture.path) + '?v=' + encodeURIComponent(picture.modified); };
+
+/**
+ * One shot's card: the keyframe, else the still (with its "Still" chip), else a placeholder with the source; then the
+ * shot's facts and the error of a failed still. A click anywhere on it opens the shot's modal.
+ */
 export function shotCard(slug, card) {
-  const file = card.keyframe && projectFile(slug, card.keyframe.path) + '?v=' + encodeURIComponent(card.keyframe.modified);
-  return el('figure', { class: 'sheet-card', 'data-shot': card.id }, [
-    file
-      ? el('a', { class: 'sheet-frame', href: file, target: '_blank', rel: 'noopener' }, [el('img', { src: file, loading: 'lazy', alt: card.id })])
-      : el('div', { class: 'sheet-frame placeholder' }, [el('b', { text: sourceLabel(card.source) }), el('span', { text: t('sheetNoKeyframe') })]),
+  const keyframe = fileOf(slug, card.keyframe);
+  const still = !keyframe && fileOf(slug, card.still);
+  const href = shotHash(slug, card.id);
+  return el('figure', { class: 'sheet-card', 'data-shot': card.id, onclick: function () { go(href); } }, [
+    keyframe ? frame(href, keyframe, card.id)
+      : still ? el('div', { class: 'sheet-still' }, [frame(href, still, card.id), el('span', { class: 'chip still', text: t('sheetStill') })])
+        : el('a', { class: 'sheet-frame placeholder', href: href }, [el('b', { text: sourceLabel(card.source) }), el('span', { text: t('sheetNoKeyframe') })]),
     el('figcaption', {}, [
-      el('div', { class: 'sheet-head' }, [el('b', { text: card.id }), el('span', { class: 'chip', text: sourceLabel(card.source) })]),
+      el('div', { class: 'sheet-head' }, [
+        el('a', { href: href }, [el('b', { text: card.id })]), el('span', { class: 'chip', text: sourceLabel(card.source) }),
+        card.drafts ? el('span', { class: 'chip notes', text: t('sheetDrafts')(card.drafts) }) : null
+      ]),
       el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
+      modelLines(card.models),
       el('p', { text: card.description }),
-      card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null
+      card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null,
+      card.stillError ? el('p', { class: 'error sheet-still-error', text: t('sheetStillFailed') + ' ' + card.stillError }) : null
     ])
   ]);
 }
 
-/** What the tab shows for a contact sheet: no storyboard, the validation error, or the grid. */
-export function sheetBody(slug, sheet) {
+/** Render stills: post, then show each streamed shot in `log` until the stream ends. */
+export function renderStills(slug, log) {
+  log.innerHTML = '';
+  const say = function (text, error) { log.appendChild(el('li', error ? { class: 'error', text: text } : { text: text })); };
+  return postLines('/api/production/projects/' + encodeURIComponent(slug) + '/contact-sheet/stills', {}, function (message) {
+    if (message.done) say(t('sheetStillsDone')(message.done));
+    else if (message.shot) say(message.shot + ': ' + (t('stillStatus')[message.status] || message.status) + (message.error ? ' – ' + message.error : ''), message.status === 'failed');
+    else if (message.error) say(message.error, true);
+  });
+}
+
+/** What a sent shot note says in its round: its text, else its marks, else that it asks for a change. */
+function roundNoteText(note) {
+  if (note.text) return note.text;
+  if (note.marks && note.marks.length) return note.marks.map(function (mark) { return mark.n + ' ' + mark.text; }).join(' · ');
+  return t('sheetChangeOnly');
+}
+
+/**
+ * The contact sheet's review rounds (ST-085), newest first: number, sent time, notes, open or answered with the reply
+ * counts, and each note with its shot and, once answered, its reply – as the review view lists render rounds.
+ */
+export function shotRoundsPart(sheet) {
+  const rounds = (sheet.rounds || []).slice().reverse();
+  if (!rounds.length && !sheet.roundsError) return null;
+  return el('section', { class: 'card sheet-rounds' }, [
+    el('h3', { text: t('sheetRounds') }),
+    sheet.roundsError ? el('p', { class: 'error', text: t('sheetRoundsError') + ' ' + sheet.roundsError }) : null
+  ].concat(rounds.map(function (round) {
+    const counts = {};
+    (round.replies ? round.replies.notes : []).forEach(function (reply) { counts[reply.status] = (counts[reply.status] || 0) + 1; });
+    const summary = Object.keys(counts).map(function (status) { return counts[status] + ' ' + t('replyStates')[status]; }).join(' · ');
+    return el('div', { class: 'sheet-round', 'data-round': String(round.round) }, [
+      el('div', { class: 'sheet-round-head' }, [
+        el('b', { text: '#' + round.round }), el('span', { class: 'sub', text: local(round.submitted_at) }),
+        el('span', { text: t('sheetRoundNotes')(round.notes.length) }),
+        el('span', { class: 'pill ' + (round.open ? 'running' : 'done'), text: round.open ? t('sheetRoundOpen') : t('sheetRoundAnswered') }),
+        summary ? el('span', { class: 'sub', text: summary }) : null
+      ]),
+      el('ul', { class: 'sheet-round-notes' }, round.notes.map(function (note) {
+        const reply = round.replies && round.replies.notes.filter(function (entry) { return entry.id === note.id; })[0];
+        return el('li', { 'data-note': note.id }, [
+          el('b', { text: note.shot }), el('span', { text: ' ' + roundNoteText(note) }),
+          reply ? el('div', { class: 'sheet-round-reply' }, [el('span', { class: 'pill ' + reply.status, text: t('replyStates')[reply.status] || reply.status }), ' ' + reply.reply]) : null
+        ]);
+      }))
+    ]);
+  })));
+}
+
+/**
+ * "Send to agent (n notes)" (ST-085): enabled with at least one draft shot note. A send asks first, then posts; once
+ * sent, the tab shows again with the round and the command to run. A refused send shows its reason, and the button
+ * follows the drafts the server still has.
+ */
+function sendButton(slug, sheet, message) {
+  const base = '/api/production/projects/' + encodeURIComponent(slug) + '/contact-sheet';
+  const button = el('button', { class: 'primary sheet-send', text: t('sheetSend')(sheet.drafts || 0), disabled: sheet.drafts ? undefined : true });
+  const follow = function (drafts) {
+    button.textContent = t('sheetSend')(drafts);
+    if (drafts) { button.disabled = false; button.removeAttribute('disabled'); } else { button.disabled = true; button.setAttribute('disabled', ''); }
+  };
+  button.disabled = !sheet.drafts;
+  button.addEventListener('click', function () {
+    if (sheet.drafts && typeof window !== 'undefined' && window.confirm && !window.confirm(t('sheetConfirmSend')(sheet.drafts))) return;
+    message.innerHTML = '';
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    return post(base + '/send', {}).then(function (round) {
+      return showContactSheet(slug, undefined, round.round);
+    }).catch(function (failure) {
+      message.appendChild(el('p', { class: 'error sheet-send-error', text: failure.message }));
+      return api(base).then(function (now) { follow(now.drafts || 0); }, function () { follow(0); });
+    }).finally(function () { button.removeAttribute('aria-busy'); });
+  });
+  return button;
+}
+
+/** What the tab shows for a contact sheet: no storyboard, the validation error, or the grid; `sent` names a round just sent. */
+export function sheetBody(slug, sheet, sent) {
   if (sheet.status === 'none') return [el('p', { class: 'empty', text: t('sheetNone') })];
   if (sheet.status === 'invalid') {
     return [el('div', { class: 'card sheet-invalid' }, [
@@ -51,22 +213,384 @@ export function sheetBody(slug, sheet) {
     ])];
   }
   if (!sheet.cards.length) return [el('p', { class: 'empty', text: t('sheetEmpty') })];
+  const log = el('ul', { class: 'sheet-log', 'aria-live': 'polite' });
+  const message = el('div', { class: 'sheet-send-message', 'aria-live': 'polite' });
+  if (sent) {
+    const command = '/video-next ' + slug;
+    message.appendChild(el('div', { class: 'next' }, [el('span', { text: t('sheetSentRound')(sent) }), el('code', { text: command }), copyButton(command, { copy: t('copy'), copied: t('copied') })]));
+  }
   return [
-    el('p', { class: 'sub', text: t('sheetShots')(sheet.cards.length) + ' · ' + clock(sheet.durationSeconds) }),
+    el('div', { class: 'sheet-bar' }, [
+      el('p', { class: 'sub', text: t('sheetShots')(sheet.cards.length) + ' · ' + clock(sheet.durationSeconds) }),
+      sendButton(slug, sheet, message),
+      el('button', { class: 'sheet-stills', text: t('sheetRenderStills'), onclick: pending(function () { return renderStills(slug, log); }) })
+    ]),
+    message,
+    log,
+    shotRoundsPart(sheet),
     el('div', { class: 'sheet' }, sheet.cards.map(function (card) { return shotCard(slug, card); }))
-  ];
+  ].filter(Boolean);
 }
 
-/** The contact sheet tab of a project: `#/p/<slug>/contact-sheet`. */
-export function showContactSheet(slug) {
+/** One attempt in the clip strip: its number, score and verdict, the provider and model, and the filed mark. */
+function attemptButton(attempt, play) {
+  const verdict = attempt.verdict ? t('shotVerdicts')[attempt.verdict] : t('shotNotJudged');
+  const button = el('button', {
+    class: 'shot-attempt' + (attempt.filed ? ' filed' : ''), 'data-attempt': String(attempt.n), disabled: attempt.file ? undefined : true,
+    onclick: function () { play(attempt, button); }
+  }, [
+    el('b', { text: 'a' + attempt.n }),
+    el('span', { class: 'shot-attempt-verdict' + (attempt.verdict ? ' ' + attempt.verdict : ''), text: (attempt.score !== undefined ? attempt.score + ' · ' : '') + verdict }),
+    el('span', { class: 'sub', text: (attempt.provider || '–') + ' · ' + (attempt.model || t('shotNoModel')) }),
+    attempt.filed ? el('span', { class: 'chip filed', text: t('shotFiled') }) : null,
+    attempt.file ? null : el('span', { class: 'sub', text: t('shotNoFile') })
+  ]);
+  return button;
+}
+
+/** The clip part of the modal: a player with the filed clip, and the strip of attempts; a click plays that attempt. */
+function clipPart(slug, clip) {
+  const filed = fileOf(slug, clip.filed);
+  const player = filed ? el('video', { class: 'shot-player', src: filed, controls: true, autoplay: true, muted: true, playsinline: true }) : null;
+  const holder = el('div', { class: 'shot-player-box' }, [player || el('p', { class: 'empty', text: t('shotNoClip') })]);
+  const play = function (attempt, button) {
+    let video = holder.querySelector ? holder.querySelector('video') : null;
+    if (!video) {
+      holder.innerHTML = '';
+      video = holder.appendChild(el('video', { class: 'shot-player', controls: true, autoplay: true, muted: true, playsinline: true }));
+    }
+    video.src = fileOf(slug, attempt.file);
+    if (video.play) video.play().catch(function () {});
+    Array.prototype.forEach.call(strip.children, function (other) { if (other.classList) other.classList.toggle('playing', other === button); });
+  };
+  const strip = el('div', { class: 'shot-attempts' }, clip.attempts.map(function (attempt) { return attemptButton(attempt, play); }));
+  return el('section', { class: 'shot-clip' }, [
+    el('h4', { text: t('shotClip') }),
+    holder,
+    el('h4', { text: t('shotAttempts') + ' (' + clip.attempts.length + ')' }),
+    clip.queueError ? el('p', { class: 'error', text: t('shotQueueError') + ' ' + clip.queueError }) : null,
+    clip.attempts.length ? strip : el('p', { class: 'empty', text: t('shotNoAttempts') })
+  ]);
+}
+
+/**
+ * The prompts part: the keyframe and the video prompt as the storyboard has them, each with a copy button, or "no
+ * prompt"; below each, a field to change it (ST-084). A change goes into a note, never into the storyboard.
+ */
+function promptsPart(prompts, fields) {
+  return el('section', { class: 'shot-prompts' }, [el('h4', { text: t('shotPrompts') })].concat(['keyframe', 'video'].map(function (kind) {
+    const text = prompts[kind];
+    return el('div', { class: 'shot-prompt', 'data-prompt': kind }, [
+      el('div', { class: 'shot-prompt-head' }, [el('b', { text: t('shotPromptKinds')[kind] }), text ? copyButton(text, { copy: t('copy'), copied: t('copied') }) : null]),
+      text ? el('pre', { text: text }) : el('p', { class: 'empty', text: t('shotNoPrompt') }),
+      el('label', { class: 'shot-prompt-change' }, [el('span', { class: 'sub', text: t('shotPromptChange') }), fields[kind]])
+    ]);
+  })));
+}
+
+/** The most marks a note takes, as the server checks it. */
+export const MAX_MARKS = 9;
+/** A drag shorter than this fraction of the picture's width is a click, not a circle. */
+const MIN_RADIUS = 0.01;
+
+const clamp = function (value) { return Math.min(1, Math.max(0, value)); };
+const round4 = function (value) { return Math.round(value * 10000) / 10000; };
+
+/**
+ * The circle a drag draws on a picture at `rect` (client pixels): its centre where the drag started, as fractions of
+ * the width and height, and its radius, the drag's length, as a fraction of the width. Null for a click.
+ */
+export function markFromDrag(rect, from, to) {
+  const r = Math.hypot(to.x - from.x, to.y - from.y) / rect.width;
+  if (!(r >= MIN_RADIUS)) return null;
+  return { x: round4(clamp((from.x - rect.left) / rect.width)), y: round4(clamp((from.y - rect.top) / rect.height)), r: round4(Math.min(1, r)) };
+}
+
+/** A mark's circle over the picture, its number inside. */
+function circle(mark, n, preview) {
+  return el('div', {
+    class: 'shot-mark-circle' + (preview ? ' preview' : ''),
+    style: 'left:' + (mark.x * 100) + '%;top:' + (mark.y * 100) + '%;width:' + (mark.r * 200) + '%'
+  }, [n ? el('span', { text: String(n) }) : null]);
+}
+
+/** How a model pick reads in a diff: "fal · kling/v4". */
+const pickLabel = function (pick) { return pick ? pick.provider + ' · ' + (pick.model || t('sheetNoModel')) : '–'; };
+
+/** A note's change as a draft diff against the storyboard and the shot's models: what it was, what the note asks for. */
+function diffLines(change, prompts, models) {
+  if (!change) return [];
+  const lines = [];
+  ['keyframe', 'video'].forEach(function (kind) {
+    if (!change.prompts || change.prompts[kind] === undefined) return;
+    lines.push(el('div', { class: 'shot-note-diff', 'data-change': 'prompts.' + kind }, [
+      el('b', { text: t('shotPromptKinds')[kind] + ' ' + t('shotPrompts').toLowerCase() + ': ' }),
+      el('del', { text: prompts[kind] || t('shotNoPrompt') }), ' → ', el('ins', { text: change.prompts[kind] })
+    ]));
+  });
+  PURPOSES.forEach(function (purpose) {
+    if (!change.model_choice || !change.model_choice[purpose]) return;
+    lines.push(el('div', { class: 'shot-note-diff', 'data-change': 'model_choice.' + purpose }, [
+      el('b', { text: t('purposes')[purpose] + ': ' }),
+      el('del', { text: pickLabel(models && models[purpose]) }), ' → ', el('ins', { text: pickLabel(change.model_choice[purpose]) })
+    ]));
+  });
+  return lines;
+}
+
+/**
+ * The notes of a shot's modal (ST-084): marks drawn on the picture, numbered in the order drawn, each with its comment;
+ * the note's text; the edited prompts and models; "Add to notes"; and the shot's notes with their marks and draft diff.
+ * A refused note shows its reason and keeps everything the user entered.
+ */
+function shotNotes(slug, detail) {
+  const card = detail.card;
+  const prompts = detail.prompts;
+  const catalog = detail.catalog || {};
+  const state = { marks: [], editing: null, notes: detail.notes || [] };
+  const url = '/api/production/projects/' + encodeURIComponent(slug) + '/contact-sheet/' + encodeURIComponent(card.id) + '/notes';
+  const box = el('div', { class: 'shot-notes-panel' });
+  const edited = function () { box.setAttribute('data-edited', ''); };
+
+  // the picture to draw on
+  const picture = fileOf(slug, card.keyframe) || fileOf(slug, card.still);
+  const canvas = picture ? el('div', { class: 'shot-canvas' }, [el('img', { src: picture, alt: card.id, draggable: 'false' })]) : null;
+  let circles = [];
+  let drag = null;
+  const markList = el('div', { class: 'shot-marks' });
+  const hint = el('p', { class: 'sub shot-marks-hint', text: picture ? t('shotMarksHint') : t('shotMarksNeedPicture') });
+  function drawMarks() {
+    circles.forEach(function (node) { node.remove(); });
+    circles = canvas ? state.marks.map(function (mark, index) { return canvas.appendChild(circle(mark, index + 1)); }) : [];
+    markList.innerHTML = '';
+    state.marks.forEach(function (mark, index) {
+      const n = index + 1;
+      const input = el('input', { class: 'text shot-mark-text', type: 'text', 'aria-label': t('shotMarkComment')(n), oninput: function () { mark.text = input.value; edited(); } });
+      input.value = mark.text;
+      markList.appendChild(el('div', { class: 'shot-mark', 'data-mark': String(n) }, [
+        el('b', { class: 'shot-mark-n', text: String(n) }), input,
+        el('button', { class: 'small shot-mark-remove', type: 'button', text: t('shotMarkRemove'), onclick: function () { state.marks.splice(index, 1); edited(); drawMarks(); } })
+      ]));
+    });
+    hint.textContent = state.marks.length >= MAX_MARKS ? t('shotMarksFull')(MAX_MARKS) : picture ? t('shotMarksHint') : t('shotMarksNeedPicture');
+  }
+  if (canvas) {
+    const point = function (event) { return { x: event.clientX, y: event.clientY }; };
+    canvas.addEventListener('pointerdown', function (event) {
+      if (event.button || state.marks.length >= MAX_MARKS) return;
+      if (event.preventDefault) event.preventDefault();
+      if (canvas.setPointerCapture && event.pointerId !== undefined) canvas.setPointerCapture(event.pointerId);
+      drag = { from: point(event), rect: canvas.getBoundingClientRect(), preview: null };
+    });
+    canvas.addEventListener('pointermove', function (event) {
+      if (!drag) return;
+      const mark = markFromDrag(drag.rect, drag.from, point(event));
+      if (drag.preview) drag.preview.remove();
+      drag.preview = mark ? canvas.appendChild(circle(mark, 0, true)) : null;
+    });
+    const end = function (event, keep) {
+      if (!drag) return;
+      const done = drag;
+      drag = null;
+      if (done.preview) done.preview.remove();
+      const mark = keep ? markFromDrag(done.rect, done.from, point(event)) : null;
+      if (!mark) return;
+      state.marks.push({ x: mark.x, y: mark.y, r: mark.r, text: '' });
+      edited();
+      drawMarks();
+    };
+    canvas.addEventListener('pointerup', function (event) { end(event, true); });
+    canvas.addEventListener('pointercancel', function (event) { end(event, false); });
+  }
+
+  // the prompts and models to change
+  const promptFields = {};
+  ['keyframe', 'video'].forEach(function (kind) {
+    promptFields[kind] = el('textarea', { class: 'text shot-prompt-edit', rows: '3', 'aria-label': t('shotPromptKinds')[kind] + ' ' + t('shotPrompts'), oninput: edited });
+    promptFields[kind].value = prompts[kind] || '';
+  });
+  const models = card.models || {};
+  const modelRows = PURPOSES.filter(function (purpose) { return models[purpose]; }).map(function (purpose) {
+    const offered = catalog[purpose] || {};
+    const providers = Object.keys(offered);
+    if (providers.indexOf(models[purpose].provider) < 0) providers.unshift(models[purpose].provider);
+    const provider = el('select', { class: 'text shot-model-provider' }, providers.map(function (p) { return el('option', { value: p, text: p }); }));
+    const model = el('select', { class: 'text shot-model-model', onchange: edited });
+    const fill = function (selected) {
+      model.innerHTML = '';
+      (offered[provider.value] || []).forEach(function (entry) { model.appendChild(el('option', { value: entry.model, text: entry.model })); });
+      const first = (offered[provider.value] || [])[0];
+      model.value = selected !== undefined ? selected : first ? first.model : '';
+    };
+    provider.addEventListener('change', function () { fill(); edited(); });
+    const reset = function (pick) { provider.value = (pick || models[purpose]).provider; fill((pick || models[purpose]).model || ''); };
+    reset();
+    return {
+      purpose: purpose, provider: provider, model: model, reset: reset,
+      node: el('div', { class: 'form-row shot-model-choice', 'data-purpose': purpose }, [
+        el('b', { text: t('purposes')[purpose] }),
+        el('label', {}, [el('span', { class: 'sub', text: t('shotModelProvider') }), provider]),
+        el('label', {}, [el('span', { class: 'sub', text: t('shotModelModel') }), model])
+      ])
+    };
+  });
+
+  const text = el('textarea', { class: 'text shot-note-text', rows: '3', 'aria-label': t('shotNoteText'), oninput: edited });
+  const error = el('p', { class: 'error shot-note-error', 'aria-live': 'polite' });
+  const cancel = el('button', { class: 'small shot-note-cancel', type: 'button', text: t('shotNoteCancel'), hidden: true, onclick: function () { reset(); } });
+  const add = el('button', { class: 'shot-note-add', type: 'button', text: t('shotNoteAdd'), onclick: pending(save) });
+
+  /** The change the edits ask for: each prompt and model that differs from the shot's. */
+  function change() {
+    const result = {};
+    ['keyframe', 'video'].forEach(function (kind) {
+      if (promptFields[kind].value === (prompts[kind] || '')) return;
+      (result.prompts = result.prompts || {})[kind] = promptFields[kind].value;
+    });
+    modelRows.forEach(function (row) {
+      const now = models[row.purpose];
+      if (row.provider.value === now.provider && row.model.value === (now.model || '')) return;
+      (result.model_choice = result.model_choice || {})[row.purpose] = { provider: row.provider.value, model: row.model.value };
+    });
+    return result;
+  }
+  function reset() {
+    state.marks = [];
+    state.editing = null;
+    text.value = '';
+    ['keyframe', 'video'].forEach(function (kind) { promptFields[kind].value = prompts[kind] || ''; });
+    modelRows.forEach(function (row) { row.reset(); });
+    error.textContent = '';
+    add.textContent = t('shotNoteAdd');
+    cancel.setAttribute('hidden', '');
+    box.removeAttribute('data-edited');
+    drawMarks();
+  }
+  function save() {
+    error.textContent = '';
+    const payload = {
+      action: state.editing ? 'update' : 'add', text: text.value,
+      marks: state.marks.map(function (mark) { return { x: mark.x, y: mark.y, r: mark.r, text: mark.text }; }),
+      change: change()
+    };
+    if (state.editing) payload.id = state.editing;
+    return post(url, payload).then(function (notes) { state.notes = notes; reset(); drawNotes(); })
+      .catch(function (failure) { error.textContent = failure.message; });
+  }
+  function edit(note) {
+    reset();
+    state.editing = note.id;
+    state.marks = (note.marks || []).map(function (mark) { return { x: mark.x, y: mark.y, r: mark.r, text: mark.text }; });
+    text.value = note.text || '';
+    const asked = note.change || {};
+    ['keyframe', 'video'].forEach(function (kind) { if (asked.prompts && asked.prompts[kind] !== undefined) promptFields[kind].value = asked.prompts[kind]; });
+    modelRows.forEach(function (row) { if (asked.model_choice && asked.model_choice[row.purpose]) row.reset(asked.model_choice[row.purpose]); });
+    add.textContent = t('shotNoteSave');
+    cancel.removeAttribute('hidden');
+    edited();
+    drawMarks();
+  }
+  function remove(note) {
+    return post(url, { action: 'delete', id: note.id }).then(function (notes) {
+      state.notes = notes;
+      if (state.editing === note.id) reset();
+      drawNotes();
+    }).catch(function (failure) { error.textContent = failure.message; });
+  }
+
+  // the shot's notes
+  const list = el('section', { class: 'shot-notes' });
+  function drawNotes() {
+    list.innerHTML = '';
+    list.appendChild(el('h4', { text: t('shotNotes') + ' (' + state.notes.length + ')' }));
+    if (detail.notesError) list.appendChild(el('p', { class: 'error', text: t('shotNotesError') + ' ' + detail.notesError }));
+    if (!state.notes.length) list.appendChild(el('p', { class: 'empty', text: t('shotNoNotes') }));
+    state.notes.forEach(function (note) {
+      const sent = note.round !== undefined;
+      list.appendChild(el('div', { class: 'shot-note' + (sent ? ' sent' : ''), 'data-note': note.id }, [
+        note.text ? el('p', { text: note.text }) : null,
+        note.marks && note.marks.length ? el('ol', { class: 'shot-note-marks' }, note.marks.map(function (mark) {
+          return el('li', {}, [el('b', { text: String(mark.n) }), el('span', { text: ' ' + mark.text })]);
+        })) : null
+      ].concat(diffLines(note.change, prompts, models), [
+        el('div', { class: 'shot-note-actions' }, sent ? [el('span', { class: 'chip', text: t('shotNoteSent')(note.round) })] : [
+          el('button', { class: 'small shot-note-edit', type: 'button', text: t('shotNoteEdit'), onclick: function () { edit(note); } }),
+          el('button', { class: 'small shot-note-remove', type: 'button', text: t('shotNoteRemove'), onclick: pending(function () { return remove(note); }) })
+        ])
+      ])));
+    });
+  }
+  drawMarks();
+  drawNotes();
+
+  box.appendChild(el('h4', { text: t('shotMarks') }));
+  box.appendChild(hint);
+  box.appendChild(markList);
+  if (modelRows.length) {
+    box.appendChild(el('h4', { text: t('shotModels') }));
+    modelRows.forEach(function (row) { box.appendChild(row.node); });
+  }
+  box.appendChild(el('label', { class: 'shot-note-field' }, [el('span', { class: 'sub', text: t('shotNoteText') }), text]));
+  box.appendChild(el('div', { class: 'shot-note-buttons' }, [add, cancel]));
+  box.appendChild(error);
+  return { canvas: canvas, prompts: promptsPart(prompts, promptFields), panel: box, list: list };
+}
+
+/** A shot's modal (ST-083) over the grid; closing it goes back to the contact sheet's address. */
+export function shotModal(slug, detail) {
+  const card = detail.card;
+  const close = function () { go(sheetHash(slug)); };
+  const notes = shotNotes(slug, detail);
+  const overlay = el('div', {
+    class: 'shot-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': card.id, tabindex: '-1', 'data-shot': card.id,
+    onclick: function (event) { if (event.target === overlay) close(); },
+    onkeydown: function (event) { if (event.key === 'Escape') close(); }
+  }, [
+    el('div', { class: 'shot-modal-box' }, [
+      el('div', { class: 'shot-modal-head' }, [
+        el('h3', { text: card.id }), el('span', { class: 'chip', text: sourceLabel(card.source) }),
+        el('button', { class: 'small shot-close', text: t('shotClose'), onclick: close })
+      ]),
+      notes.canvas ? el('div', { class: 'shot-picture' }, [notes.canvas])
+        : el('div', { class: 'shot-picture placeholder' }, [el('b', { text: sourceLabel(card.source) }), el('span', { text: t('sheetNoKeyframe') })]),
+      card.keyframe || !card.still ? null : el('span', { class: 'chip still', text: t('sheetStill') }),
+      el('div', { class: 'shot-facts' }, [
+        el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
+        modelLines(card.models),
+        el('p', { text: card.description }),
+        card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null
+      ]),
+      notes.panel,
+      notes.list,
+      detail.clip ? clipPart(slug, detail.clip) : null,
+      notes.prompts
+    ])
+  ]);
+  return overlay;
+}
+
+/**
+ * The contact sheet tab of a project: `#/p/<slug>/contact-sheet`, and with a shot, `#/p/<slug>/contact-sheet/<shot>`:
+ * the grid with that shot's modal over it, or the grid with "This shot is not in the storyboard". `sent`: the round the
+ * user just sent from the tab, whose command the tab then shows.
+ */
+export function showContactSheet(slug, shot, sent) {
   setLang(null);
   const base = '/api/production/projects/' + encodeURIComponent(slug);
-  return Promise.all([api(base), api(base + '/contact-sheet')]).then(function (both) {
-    const p = both[0];
+  const reads = [api(base), api(base + '/contact-sheet')];
+  if (shot) reads.push(api(base + '/contact-sheet/' + encodeURIComponent(shot)));
+  return Promise.all(reads).then(function (all) {
+    const p = all[0];
+    const detail = all[2];
     const main = document.getElementById('main');
     main.innerHTML = '';
     main.appendChild(el('header', { class: 'project' }, [el('h2', { text: (p.artist ? p.artist + ' – ' : '') + p.title })]));
     main.appendChild(viewTabs(slug, 'contact-sheet', p.hasRelease));
-    sheetBody(slug, both[1]).forEach(function (node) { main.appendChild(node); });
+    if (detail && detail.status === 'unknown') main.appendChild(el('p', { class: 'error shot-unknown', text: t('shotUnknown') + ': ' + detail.shot }));
+    sheetBody(slug, all[1], sent).forEach(function (node) { main.appendChild(node); });
+    if (detail && detail.status === 'ok') {
+      const modal = main.appendChild(shotModal(slug, detail));
+      if (modal.focus) modal.focus();
+    }
   }).catch(showError);
 }

@@ -35,6 +35,38 @@ export function post(path, payload) {
   return api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload || {}) });
 }
 
+/**
+ * Post and read the answer as a stream of JSON lines (Rent GPU, Render stills): `onLine` gets each object as it arrives.
+ * A refusal before the stream (not ok, or no body) comes as one `{ error }` object.
+ */
+export function postLines(path, payload, onLine) {
+  return fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload || {}) }).then(function (res) {
+    if (!res.ok || !res.body) {
+      return res.json().catch(function () { return {}; }).then(function (body) { onLine({ error: body.error || res.statusText }); });
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const take = function (line) {
+      if (!line.trim()) return;
+      let message;
+      try { message = JSON.parse(line); } catch (error) { return; }
+      onLine(message);
+    };
+    const next = function () {
+      return reader.read().then(function (chunk) {
+        if (chunk.done) { take(buffer); return; }
+        buffer += decoder.decode(chunk.value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        lines.forEach(take);
+        return next();
+      });
+    };
+    return next();
+  });
+}
+
 /** A calendar time as written ("Fr 11.12.2026 · 18:00"), without converting its zone. */
 export function when(at) {
   if (!at) return '';

@@ -44,6 +44,21 @@ async function fileKeyframe(dir: string, shot: string): Promise<void> {
   await writeFile(join(dir, 'assets', 'keyframes', `${shot}.png`), 'png');
 }
 
+const prompts = { keyframe: 'a rain-lit street', video: 'the camera drifts' };
+const aiClip = { source: 'ai-clip', prompts };
+const mixed = { source: 'mixed', prompts, layers: [{ type: 'ai-clip' }, { type: 'motion', component: 'TitleCard' }] };
+
+async function editShots(dir: string, edit: (shots: Array<Record<string, unknown>>) => void): Promise<void> {
+  const storyboard = parse(await readFile(join(dir, 'storyboard.yaml'), 'utf8')) as { shots: Array<Record<string, unknown>> };
+  edit(storyboard.shots);
+  await writeFile(join(dir, 'storyboard.yaml'), stringify(storyboard));
+}
+
+async function chooseModels(dir: string, choice: Record<string, { provider: string; model: string }>): Promise<void> {
+  const config = parse(await readFile(join(dir, 'project.yaml'), 'utf8')) as Record<string, unknown>;
+  await writeFile(join(dir, 'project.yaml'), stringify({ ...config, model_choice: choice }));
+}
+
 type Handler = ReturnType<typeof boardHandler>;
 async function request(handler: Handler, url: string): Promise<{ status: number; body: string }> {
   const req = Object.assign(Readable.from([]), { method: 'GET', url, headers: { host: '127.0.0.1:4000' } });
@@ -107,6 +122,56 @@ describe('the contact sheet read model', () => {
     const sheet = await contactSheet(dir);
     expect(sheet).toMatchObject({ status: 'invalid', scope: 'project' });
     expect(JSON.stringify(sheet)).toContain('budget');
+  });
+
+  it('an ai-clip card of a project with a clip choice shows that model and provider', async () => {
+    const { dir } = await workspace();
+    await editShots(dir, (shots) => { Object.assign(shots[1]!, aiClip); });
+    await chooseModels(dir, { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } });
+    const card = ok(await contactSheet(dir)).cards[1]!;
+    expect(card.models).toEqual({
+      // No keyframe choice: the role's model at the project's provider (mock runs the base model).
+      keyframe: { provider: 'mock', model: 'fal-ai/flux-2-pro', override: false },
+      clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video', override: false },
+    });
+  });
+
+  it('a shot with model_choice.clip shows its own model as an override', async () => {
+    const { dir } = await workspace();
+    await editShots(dir, (shots) => {
+      Object.assign(shots[1]!, mixed);
+      shots[1]!.model_choice = { clip: { provider: 'mock', model: 'kling/v4/flash/image-to-video' } };
+    });
+    await chooseModels(dir, { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } });
+    const card = ok(await contactSheet(dir)).cards[1]!;
+    expect(card.models?.clip).toEqual({ provider: 'mock', model: 'kling/v4/flash/image-to-video', override: true });
+    expect(card.models?.keyframe?.override).toBe(false);
+  });
+
+  it('a lip-sync shot names its keyframe and lip-sync model, without a project choice; a project without one resolves its tier quality clip', async () => {
+    const { dir } = await workspace();
+    await editShots(dir, (shots) => {
+      Object.assign(shots[1]!, aiClip);
+      Object.assign(shots[2]!, aiClip);
+      shots[2]!.lipSync = { character: 'lead' };
+    });
+    const cards = ok(await contactSheet(dir)).cards;
+    expect(cards[1]!.models).toEqual({
+      keyframe: { provider: 'mock', model: 'fal-ai/flux-2-pro', override: false },
+      clip: { provider: 'mock', model: 'kling/v4/image-to-video', override: false },
+    });
+    expect(Object.keys(cards[2]!.models ?? {})).toEqual(['keyframe', 'lipsync']);
+    expect(cards[2]!.models?.lipsync).toEqual({ provider: 'mock', model: 'fal-ai/bytedance/omnihuman/v1.5', override: false });
+  });
+
+  it('a motion card and a footage card show no model', async () => {
+    const { dir } = await workspace();
+    await editShots(dir, (shots) => { shots[1]!.source = 'footage'; shots[1]!.asset = 'assets/footage/street.mp4'; });
+    await chooseModels(dir, { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } });
+    const cards = ok(await contactSheet(dir)).cards;
+    expect(cards[0]!.source).toBe('motion');
+    expect(cards[0]).not.toHaveProperty('models');
+    expect(cards[1]).not.toHaveProperty('models');
   });
 
   it('is served at the project route, and the production view no longer embeds the SVG', async () => {
@@ -192,7 +257,7 @@ const card = (id: string, keyframe?: string) => ({
 const nodes = (body: FakeElement[]) => body.flatMap((node) => [node, ...node.all()]);
 
 describe('the contact sheet tab', () => {
-  it('draws one card per shot, the keyframe opening full size, a placeholder with the source otherwise', () => {
+  it('draws one card per shot, the keyframe opening the shot\'s modal (ST-083), a placeholder with the source otherwise', () => {
     const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [card('shot-001'), card('shot-002', 'assets/keyframes/shot-002.png'), card('shot-003')] });
     const cards = nodes(body).filter((node) => node.className === 'sheet-card');
     expect(cards.map((node) => node.getAttribute('data-shot'))).toEqual(['shot-001', 'shot-002', 'shot-003']);
@@ -200,10 +265,42 @@ describe('the contact sheet tab', () => {
     expect(images).toHaveLength(1);
     expect(images[0]!.getAttribute('src')).toMatch(/^\/files\/demo\/assets\/keyframes\/shot-002\.png\?v=/);
     const link = nodes(body).find((node) => node.tagName === 'A')!;
-    expect(link.getAttribute('href')).toBe(images[0]!.getAttribute('src'));
-    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('href')).toBe('#/p/demo/contact-sheet/shot-001');
+    const picture = nodes(body).find((node) => node.tagName === 'A' && node.className === 'sheet-frame')!;
+    expect(picture.getAttribute('href')).toBe('#/p/demo/contact-sheet/shot-002');
+    expect(picture.getAttribute('target')).toBeNull();
     expect(cards[0]!.text()).toContain('AI clip');
     expect(cards[0]!.text()).toContain('0:04.0–0:08.5');
+  });
+
+  it('names each purpose\'s model and provider, marks a shot override, and names none on a motion card', () => {
+    const clipCard = { ...card('shot-001'), models: {
+      keyframe: { provider: 'fal', model: 'fal-ai/flux-2-pro', override: false },
+      clip: { provider: 'higgsfield', model: 'bytedance/seedance-2.5/image-to-video', override: true },
+    } };
+    const motion = { ...card('shot-002'), source: 'motion' };
+    const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [clipCard, motion] });
+    const cards = nodes(body).filter((node) => node.className === 'sheet-card');
+    const lines = cards[0]!.all().filter((node) => node.className === 'sheet-model');
+    expect(lines.map((node) => node.getAttribute('data-purpose'))).toEqual(['keyframe', 'clip']);
+    expect(lines[0]!.text()).toBe('Keyframe: fal-ai/flux-2-pro · fal');
+    expect(lines[1]!.text()).toBe('Clip: bytedance/seedance-2.5/image-to-video · higgsfieldShot override');
+    expect(lines[0]!.all().some((node) => node.className === 'chip override')).toBe(false);
+    expect(lines[1]!.all().filter((node) => node.className === 'chip override')).toHaveLength(1);
+    expect(cards[1]!.all().some((node) => node.className === 'sheet-models')).toBe(false);
+  });
+
+  it('says it in German too', async () => {
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    const lib = (await import('../packages/cli/src/board/lib.js')) as { setLang(lang: string | null): void };
+    lib.setLang('de');
+    try {
+      const lipsync = { ...card('shot-001'), models: { lipsync: { provider: 'comfyui', override: true } } };
+      const line = nodes(view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [lipsync] })).find((node) => node.className === 'sheet-model')!;
+      expect(line.text()).toBe('Lip-Sync: kein Modell konfiguriert · comfyuiShot-Override');
+    } finally {
+      lib.setLang('en');
+    }
   });
 
   it('says there is no storyboard yet, or shows the validation error', () => {

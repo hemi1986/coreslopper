@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  RenderNotesSchema,
+  RenderRoundSchema,
   ReviewNotesSchema,
   ReviewRepliesSchema,
   ReviewRoundSchema,
@@ -22,8 +24,9 @@ import {
   writeTextAtomic,
   type ProjectConfig,
   type ReviewNote,
-  type ReviewNotes,
+  type RenderNotes,
   type ReviewReplies,
+  type RenderRound,
   type ReviewRound,
   type TimedSpan,
 } from '@coreslopper/core';
@@ -35,9 +38,13 @@ import { withFileLock } from './file-lock.js';
 
 export const notesDir = (projectDir: string) => join(projectDir, 'review', 'notes');
 export const roundsDir = (projectDir: string) => join(projectDir, 'review', 'rounds');
-const lockPath = (projectDir: string) => join(projectDir, 'review', '.notes.lock');
+/** The review lock around every note change and every send, render notes and shot notes alike. */
+export const lockPath = (projectDir: string) => join(projectDir, 'review', '.notes.lock');
 
 const RENDER = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(mp4|mov|webm)$/;
+/** The stem of the contact sheet's shot notes in review/notes/ (ST-084); a render of that name would share their file. */
+export const SHOT_NOTES_STEM = 'contact-sheet';
+const reviewable = (name: string) => RENDER.test(name) && name.replace(/\.[^.]+$/, '') !== SHOT_NOTES_STEM;
 const MAX_TEXT = 4000;
 
 /** The frame rate of a render, from its format in the file name (`preview-9x16.mp4`, `16x9.mp4`, `9x16.en.mp4`). */
@@ -49,15 +56,15 @@ export function renderFps(config: Pick<ProjectConfig, 'formats'>, name: string):
 
 export const notesPath = (projectDir: string, video: string) => join(notesDir(projectDir), `${video.replace(/\.[^.]+$/, '')}.json`);
 
-export async function loadNotes(projectDir: string, video: string, fps: number): Promise<ReviewNotes> {
+export async function loadNotes(projectDir: string, video: string, fps: number): Promise<RenderNotes> {
   const path = notesPath(projectDir, video);
-  return existsSync(path) ? readJsonFile(path, ReviewNotesSchema) : { video, fps, notes: [] };
+  return existsSync(path) ? readJsonFile(path, RenderNotesSchema) : { video, fps, notes: [] };
 }
 
-export interface RoundView extends ReviewRound {
+export type RoundView = ReviewRound & {
   replies?: ReviewReplies;
   open: boolean;
-}
+};
 
 export async function loadRounds(projectDir: string): Promise<RoundView[]> {
   const dir = roundsDir(projectDir);
@@ -89,7 +96,8 @@ export async function reviewCounts(projectDir: string): Promise<{ open: number; 
   for (const name of await readdir(notesDir(projectDir)).catch(() => [] as string[])) {
     if (!name.endsWith('.json')) continue;
     try {
-      drafts += draftNotes((await readJsonFile(join(notesDir(projectDir), name), ReviewNotesSchema)).notes).length;
+      const { notes } = await readJsonFile(join(notesDir(projectDir), name), ReviewNotesSchema);
+      drafts += draftNotes<{ round?: number }>(notes).length;
     } catch {
       // a broken notes file shows in the review view
     }
@@ -115,7 +123,7 @@ export interface ReviewData {
   shotsError?: string;
   beats: number[];
   downbeats: number[];
-  notes: Record<string, ReviewNotes>;
+  notes: Record<string, RenderNotes>;
   rounds: RoundView[];
 }
 
@@ -135,13 +143,13 @@ export async function reviewData(projectDir: string): Promise<ReviewData> {
   const entries = await readdir(project.paths.renders, { withFileTypes: true }).catch(() => []);
   const renders: ReviewRender[] = [];
   for (const entry of entries) {
-    if (!RENDER.test(entry.name)) continue;
+    if (!reviewable(entry.name)) continue;
     const info = await stat(join(project.paths.renders, entry.name)).catch(() => undefined);
     if (!info?.isFile()) continue;
     renders.push({ name: entry.name, path: `renders/${entry.name}`, fps: renderFps(config, entry.name), modified: info.mtime.toISOString() });
   }
   renders.sort((a, b) => b.modified.localeCompare(a.modified));
-  const notes: Record<string, ReviewNotes> = {};
+  const notes: Record<string, RenderNotes> = {};
   for (const render of renders) notes[render.name] = await loadNotes(projectDir, render.name, render.fps);
   const { shots, error } = effectiveTiming ? await shotSpans(projectDir) : { shots: [], error: 'no timing.json yet' };
   return {
@@ -179,7 +187,7 @@ function checkText(value: unknown): string {
 }
 
 async function knownRender(projectDir: string, video: unknown): Promise<{ name: string; fps: number }> {
-  if (typeof video !== 'string' || !RENDER.test(video)) throw new ValidationError('unknown render');
+  if (typeof video !== 'string' || !reviewable(video)) throw new ValidationError('unknown render');
   const project = await loadProject(projectDir);
   if (!existsSync(join(project.paths.renders, video))) throw new ValidationError(`unknown render ${video}`);
   return { name: video, fps: renderFps(project.config, video) };
@@ -197,7 +205,7 @@ function placed(seconds: number, endSeconds: number | undefined, fps: number): P
 }
 
 /** Add, change, or delete a draft note of one render. Sent notes belong to their round and stay as they are. */
-export async function editNote(projectDir: string, video: unknown, change: NoteChange, now = new Date()): Promise<ReviewNotes> {
+export async function editNote(projectDir: string, video: unknown, change: NoteChange, now = new Date()): Promise<RenderNotes> {
   const render = await knownRender(projectDir, video);
   return withFileLock(lockPath(projectDir), async () => {
     const file = await loadNotes(projectDir, render.name, render.fps);
@@ -222,7 +230,7 @@ export async function editNote(projectDir: string, video: unknown, change: NoteC
     // Notes from before the board gave ids (the retired desktop player) have none; give each one so the board can address it.
     for (const note of file.notes) note.id ??= `n${randomBytes(4).toString('hex')}`;
     file.notes.sort((a, b) => a.frame - b.frame);
-    await writeTextAtomic(notesPath(projectDir, render.name), `${JSON.stringify(ReviewNotesSchema.parse(file), null, 2)}\n`);
+    await writeTextAtomic(notesPath(projectDir, render.name), `${JSON.stringify(RenderNotesSchema.parse(file), null, 2)}\n`);
     return file;
   });
 }
@@ -231,7 +239,7 @@ export async function editNote(projectDir: string, video: unknown, change: NoteC
  * Send the draft notes of one render to the agent: a new round file with each
  * note's shots and section, frozen; the notes are marked with the round.
  */
-export async function submitRound(projectDir: string, video: unknown, now = new Date()): Promise<ReviewRound> {
+export async function submitRound(projectDir: string, video: unknown, now = new Date()): Promise<RenderRound> {
   const render = await knownRender(projectDir, video);
   const { shots } = await shotSpans(projectDir);
   const project = await loadProject(projectDir);
@@ -241,7 +249,7 @@ export async function submitRound(projectDir: string, video: unknown, now = new 
     if (!drafts.length) throw new ValidationError(`no unsent notes on ${render.name}`);
     const number = nextRoundNumber(await loadRounds(projectDir));
     for (const note of file.notes) note.id ??= `n${randomBytes(4).toString('hex')}`;
-    const round: ReviewRound = ReviewRoundSchema.parse({
+    const round: RenderRound = RenderRoundSchema.parse({
       version: 1,
       round: number,
       video: render.name,
@@ -271,5 +279,5 @@ export async function submitRound(projectDir: string, video: unknown, now = new 
 /** The open rounds, for `status` and /video-next. */
 export async function openRoundSummaries(projectDir: string): Promise<string[]> {
   const rounds = (await loadRounds(projectDir)).filter((round) => round.open);
-  return rounds.map((round) => `round ${round.round} open: ${round.notes.length} note(s) on ${round.video} → review/rounds/${roundFileName(round.round)}, reply in review/rounds/${repliesFileName(round.round)}`);
+  return rounds.map((round) => `round ${round.round} open: ${round.notes.length} note(s) on ${'video' in round ? round.video : 'the contact sheet'} → review/rounds/${roundFileName(round.round)}, reply in review/rounds/${repliesFileName(round.round)}`);
 }

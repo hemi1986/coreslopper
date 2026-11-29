@@ -18,6 +18,8 @@ runtime/
 
 # Caches and local tools
 .cache/
+# Hook state: the review rounds a session was told about (announce-rounds.mjs)
+.claude/state/
 .tools/
 .vitest/
 *.log
@@ -47,6 +49,8 @@ projects/*/timing.effective.json
 # Its art-director verdicts and review frames live in review/ (a music video keeps them in assets/review/).
 projects/*/review/verdicts.jsonl
 projects/*/review/frames/
+# The contact sheet's stills (ST-082) are rendered from the storyboard
+projects/*/review/stills/
 
 # Legacy layout before migrate-layout (series/<slug>/ beside projects/); keeps old canons' media out until they move
 series/*/characters/*

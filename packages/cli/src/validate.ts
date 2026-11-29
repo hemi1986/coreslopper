@@ -2,6 +2,7 @@ import {
   ValidationError,
   assertTimingMatchesScript,
   loadModelsConfig,
+  modelCatalog,
   providerForRole,
   resolveModelRole,
   loadProject,
@@ -12,6 +13,7 @@ import {
   type LoadedProject,
   type ResolvedStoryboard,
   type State,
+  type Storyboard,
   type ProjectConfig,
 } from '@coreslopper/core';
 import { basename } from 'node:path';
@@ -67,8 +69,12 @@ async function lipsyncMaxDuration(config: ProjectConfig): Promise<number | undef
   ).maxDuration;
 }
 
-export async function validateProject(projectDir: string, options: { write?: boolean } = {}): Promise<ValidatedProject> {
-  const project = await loadProject(projectDir);
+export async function validateProject(
+  projectDir: string,
+  options: { write?: boolean; /** Check this storyboard in place of storyboard.yaml on disk (a change not written yet). */ storyboard?: Storyboard } = {},
+): Promise<ValidatedProject> {
+  const loaded = await loadProject(projectDir);
+  const project = options.storyboard ? { ...loaded, storyboard: options.storyboard } : loaded;
   const { config, effectiveTiming, storyboard, style, characters, paths } = project;
   const episode = config.kind === 'episode';
   const canon = episode ? `the series canon ${paths.series}` : paths.root;
@@ -107,8 +113,9 @@ export async function validateProject(projectDir: string, options: { write?: boo
     );
   }
 
+  let models: Awaited<ReturnType<typeof loadModelsConfig>>;
   try {
-    await loadModelsConfig();
+    models = await loadModelsConfig();
   } catch (error) {
     if (error instanceof ValidationError) {
       throw new ValidationError('config/models.yaml is invalid', error.details);
@@ -125,7 +132,7 @@ export async function validateProject(projectDir: string, options: { write?: boo
       characters,
       config.formats.master.fps,
       1,
-      { episode: episodeContext, sets: project.sets, cues },
+      { episode: episodeContext, sets: project.sets, cues, catalog: modelCatalog(models) },
     );
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);
