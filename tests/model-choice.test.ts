@@ -166,8 +166,9 @@ class FakeElement {
 describe('the wizard page', () => {
   let main: FakeElement;
   let wizard: { showWizard(kind?: string, slug?: string): Promise<void> };
+  let catalog: ReturnType<typeof modelCatalog>;
   beforeAll(async () => {
-    const catalog = modelCatalog(await loadModelsConfig(repo));
+    catalog = modelCatalog(await loadModelsConfig(repo));
     vi.stubGlobal('navigator', { language: 'en-US' });
     vi.stubGlobal('document', {
       createElement: (tag: string) => new FakeElement(tag),
@@ -212,4 +213,22 @@ describe('the wizard page', () => {
       expect(optionsOf(at('lipsyncModel'))).toEqual([['pika-h3-ref2va-lipsync', 'pika-h3-ref2va-lipsync – local – free']]);
     });
   }
+
+  it('a provider without a catalog model for a row is not offered there; one without credentials keeps its hint', async () => {
+    const full = catalog;
+    const { higgsfield: _dropped, ...lipsync } = full.purposes.lipsync;
+    catalog = { ...full, purposes: { ...full.purposes, lipsync } };
+    try {
+      main = new FakeElement('main');
+      await wizard.showWizard('video');
+      const selects = main.all().filter((e) => e.tagName === 'SELECT');
+      const providers = (select: FakeElement) => optionsOf(select).map(([value]) => value);
+      expect(providers(selects[4]!)).not.toContain('higgsfield');
+      expect(providers(selects[2]!)).toContain('higgsfield');
+      expect(optionsOf(selects[4]!)).toContainEqual(['topview', 'topview (no access in .env)']);
+      expect(main.all().map((e) => e.textContent).join('\n')).not.toContain('no model in config/models.yaml');
+    } finally {
+      catalog = full;
+    }
+  });
 });

@@ -113,7 +113,9 @@ function modelsGroup(imageDefault, videoDefault) {
   const defaults = { keyframe: imageDefault, clip: videoDefault, lipsync: options.lipsyncDefaults[videoDefault] || videoDefault };
   const follow = el('p', { class: 'meta' });
   const rows = PURPOSES.map(function (purpose) {
-    const provider = providerSelect(purpose[2], defaults[purpose[0]]);
+    // Only providers the catalog has a model of this purpose at.
+    const offered = purpose[2].filter(function (k) { return (catalog.purposes[purpose[0]][k] || []).length; });
+    const provider = providerSelect(offered, defaults[purpose[0]]);
     const model = el('select', { class: 'text' });
     const fill = function () {
       const entries = catalog.purposes[purpose[0]][provider.value] || [];
