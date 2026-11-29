@@ -7,6 +7,7 @@ import {
   ValidationError,
   normalizePostFx,
   resolveStoryboard,
+  renderedMotionComponents,
   shotPostFx,
   usesThreeD,
   type Timing,
@@ -91,6 +92,15 @@ describe('postfx', () => {
     expect(message).toContain('valid effects: bloom, chromatic-aberration, glitch, noise, vignette, scanline');
   });
 
+  it('every parameter error names the effect and the parameter', () => {
+    const shot = (entry: unknown) => () => resolveShot({ component: 'NeonTorus', props: { postfx: [entry] } });
+    expect(problem(shot({ effect: 'bloom', threshold: 2 }))).toContain('postfx effect bloom.threshold: must be at most 1');
+    expect(problem(shot({ effect: 'noise', opacity: 'x' }))).toContain('postfx effect noise.opacity: expected a number');
+    const unknown = problem(shot({ effect: 'bloom', intensty: 1 }));
+    expect(unknown).toContain('postfx effect bloom: unknown parameter "intensty"');
+    expect(unknown).toContain('valid parameters: intensity, threshold');
+  });
+
   it("an unknown glitch trigger names the valid triggers", () => {
     const message = problem(() =>
       resolveShot({ component: 'NeonTorus', props: { postfx: [{ effect: 'glitch', on: 'kick' }] } }),
@@ -116,8 +126,44 @@ describe('VfxParticles', () => {
   it('validates with its preset, and a 3D shot is detected for software GL', () => {
     const resolved = resolveShot({ component: 'VfxParticles', props: { preset: 'sparks' } });
     expect(usesThreeD(resolved.shots)).toBe(true);
-    expect(usesThreeD([{ motion: { component: 'Grid' }, layers: [{ component: 'VfxParticles' }] }])).toBe(true);
-    expect(usesThreeD([{ motion: { component: 'Grid' } }])).toBe(false);
+    expect(usesThreeD([{ source: 'mixed', layers: [{ type: 'footage' }, { type: 'motion', component: 'VfxParticles' }] }])).toBe(true);
+    expect(usesThreeD([{ source: 'motion', motion: { component: 'Grid' } }])).toBe(false);
+  });
+
+  it('a component the shot does not render is neither validated nor 3D', () => {
+    // A footage shot keeps a leftover motion.component, and a footage layer names a component: neither renders.
+    const leftover = { source: 'footage', motion: { component: 'VfxParticles' }, layers: [{ type: 'footage', component: 'NeonTorus' }] };
+    expect(usesThreeD([leftover])).toBe(false);
+    expect(renderedMotionComponents(leftover)).toEqual([]);
+    const storyboard = StoryboardSchema.parse({
+      version: 1,
+      shots: [
+        {
+          id: 'shot-001',
+          section: 'intro',
+          start: { type: 'section', id: 'intro' },
+          end: { type: 'section', id: 'intro', edge: 'end' },
+          source: 'footage',
+          asset: 'assets/footage/rain.mp4',
+          description: 'fixture',
+          motion: { component: 'VfxParticles', props: {} },
+        },
+      ],
+    });
+    expect(resolveStoryboard(storyboard, timingOf(40), style, { version: 1, characters: [] }, 30).shots).toHaveLength(1);
+  });
+
+  it('a rate above 2000/s fails validation with the limit in the message', () => {
+    expect(resolveShot({ component: 'VfxParticles', props: { preset: 'sparks', rate: 2000 } }).shots).toHaveLength(1);
+    expect(problem(() => resolveShot({ component: 'VfxParticles', props: { preset: 'sparks', rate: 2001 } }))).toContain(
+      'the limit is 2000/s',
+    );
+  });
+
+  it('an unknown particle prop fails validation and names the valid keys', () => {
+    const message = problem(() => resolveShot({ component: 'VfxParticles', props: { preset: 'sparks', rat: 300 } }));
+    expect(message).toContain('"rat"');
+    expect(message).toContain('preset, rate, react, colors, postfx, chimes');
   });
 
   it('a shot of 31 s fails validation with the limit in the message', () => {

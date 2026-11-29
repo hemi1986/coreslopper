@@ -14,7 +14,7 @@ import {
 } from './schema.js';
 import { ValidationError } from './errors.js';
 import { MODEL_PURPOSES, modelPickProblem, type ModelCatalog } from './models.js';
-import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem } from './motion-fx.js';
+import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem, renderedMotionComponents } from './motion-fx.js';
 import { resolveColorToken } from './palette.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
@@ -444,17 +444,19 @@ function validateChatWindow(shot: Shot, episode: EpisodeContext | undefined): vo
  * needs valid particle props and may last at most VFX_MAX_SECONDS.
  */
 function validateMotionFx(shot: Shot, seconds: number, style: StyleBible, warnings: string[]): void {
-  const components = [shot.motion?.component, ...(shot.layers ?? []).map((layer) => layer.component)];
+  const components = renderedMotionComponents(shot);
   const postfx = shot.motion?.props.postfx;
   if (postfx !== undefined) {
     const problem = postFxProblem(postfx);
     if (problem) throw new ValidationError(`Shot "${shot.id}" motion.props.postfx ${problem}.`);
-    if (!components.some((name) => THREE_D_COMPONENTS.has(name ?? ''))) {
+    if (!components.some((name) => THREE_D_COMPONENTS.has(name))) {
       warnings.push(`Shot "${shot.id}" sets motion.props.postfx, which applies to 3D components only.`);
     }
   }
   if (!components.includes('VfxParticles')) return;
-  const parsed = VfxPropsSchema.safeParse(shot.motion?.props ?? {});
+  // A mixed shot shares motion.props among its layers: a ChatWindow layer's `lines` is not a particle prop.
+  const { lines: _lines, ...particleProps } = shot.motion?.props ?? {};
+  const parsed = VfxPropsSchema.safeParse(components.includes('ChatWindow') ? particleProps : (shot.motion?.props ?? {}));
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
     const field = issue.path.length ? `motion.props.${issue.path.map(String).join('.')}` : 'motion.props';
