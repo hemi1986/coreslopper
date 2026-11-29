@@ -108,20 +108,21 @@ targets:
       imageToVideo: { params: { megapixels: 0.9, node_inputs: { "cs:lightning.value": true } } }
       firstLastFrameToVideo: { params: { megapixels: 0.9, node_inputs: { "cs:lightning.value": true } } }
 
+  # The Full HD catalog models by their id (ST-096): their params and length limit (15 s for clips) come along.
   vast-h3-fhd:
-    description: vast MiniMax H3 in Full HD (2.07 MP clips and lip-sync, 20 steps)
+    description: vast MiniMax H3 in Full HD (2.07 MP clips and lip-sync, 20 steps; clips up to 10 s)
     provider: vast
     operations:
       imageToVideo: { params: { megapixels: 2.07 } }
       firstLastFrameToVideo: { params: { megapixels: 2.07 } }
-      lipSync: { params: { megapixels: 2.07 } }
+      lipSync: { model: minimax-h3-fhd-lipsync }
 
   vast-h3-fhd-lightning:
-    description: vast MiniMax H3 in Full HD (2.07 MP) with the Lightning LoRA (8 steps)
+    description: vast H3 Full HD as the catalog runs it (2.07 MP, Lightning LoRA, 8 steps, up to 15 s)
     provider: vast
     operations:
-      imageToVideo: { params: { megapixels: 2.07, node_inputs: { "cs:lightning.value": true } } }
-      firstLastFrameToVideo: { params: { megapixels: 2.07, node_inputs: { "cs:lightning.value": true } } }
+      imageToVideo: { model: minimax-h3-fhd }
+      firstLastFrameToVideo: { model: minimax-h3-fhd }
 
   mock:
     description: Mock provider for tests and dry runs; costs nothing, renders placeholders

@@ -11,6 +11,8 @@ import {
   loadBenchCases,
   loadBenchConfig,
   loadBenchTargets,
+  loadModelsConfig,
+  modelCatalog,
   parseBenchCase,
   rubricScore,
   selectBenchCases,
@@ -301,11 +303,18 @@ describe('MiniMax H3 on vast (ST-095)', () => {
 
   it('ships the vast targets: 0.9 and 2.07 MP, each with and without the Lightning LoRA, lip-sync at 0.4 and 2.07 MP', async () => {
     const targets = await loadBenchTargets(benchPaths());
+    const catalog = modelCatalog(await loadModelsConfig());
     for (const name of VAST_TARGETS) expect(targets[name]?.provider, name).toBe('vast');
-    const megapixels = (name: string, operation: 'imageToVideo' | 'firstLastFrameToVideo' | 'lipSync') =>
-      targets[name]!.operations[operation]?.params.megapixels;
+    // A target that names a catalog model by its id runs with that model's params (ST-096).
+    const params = (name: string, operation: 'imageToVideo' | 'firstLastFrameToVideo' | 'lipSync') => {
+      const spec = targets[name]!.operations[operation]!;
+      const model = catalog.models.find((candidate) => candidate.provider === 'vast' && candidate.id === spec.model);
+      const op = operation === 'imageToVideo' ? 'image_to_video' : operation === 'firstLastFrameToVideo' ? 'first_last_frame' : 'lipsync';
+      return { ...(model?.operations[op]?.params ?? {}), ...spec.params };
+    };
+    const megapixels = (name: string, operation: 'imageToVideo' | 'firstLastFrameToVideo' | 'lipSync') => params(name, operation).megapixels;
     const lightning = (name: string) =>
-      (targets[name]!.operations.imageToVideo!.params.node_inputs as Record<string, unknown> | undefined)?.['cs:lightning.value'];
+      (params(name, 'imageToVideo').node_inputs as Record<string, unknown> | undefined)?.['cs:lightning.value'];
     expect(VAST_TARGETS.map((name) => [megapixels(name, 'imageToVideo'), megapixels(name, 'firstLastFrameToVideo'), lightning(name)])).toEqual([
       [0.9, 0.9, undefined],
       [0.9, 0.9, true],
@@ -329,13 +338,16 @@ describe('MiniMax H3 on vast (ST-095)', () => {
         paths,
         env: { VAST_MAX_PRICE_PER_HOUR: '1.5' },
       });
-      expect(run.results).toEqual([]);
+      // 15 s is past the 0.9 MP model's limit (ST-096): refused before any GPU is rented, and not in the estimate.
+      expect(run.results).toEqual([
+        expect.objectContaining({ case: 'turn-long', target: 'vast-h3', status: 'error', error: expect.stringMatching(/allows \(10 s\)/) }),
+      ]);
     } finally {
       spy.mockRestore();
     }
-    // 54 s per clip second at 0.9 MP and 20 steps: 270 + 810 s; at 2.07 MP and 8 steps x0.92: 248.4 + 745.2 s.
+    // 54 s per clip second at 0.9 MP and 20 steps: 270 s; at 2.07 MP and 8 steps x0.92: 248.4 + 745.2 s.
     expect(lines).toContain(
-      "vast rent: about 48 min (13 min boot + 35 min for 4 clip(s)) at most $1.50/h -> about $1.19. An estimate from ST-070's clips; start the GPU with gpu up.",
+      "vast rent: about 35 min (13 min boot + 22 min for 3 clip(s)) at most $1.50/h -> about $0.85. An estimate from ST-070's clips; start the GPU with gpu up.",
     );
     expect(existsSync(paths.runs)).toBe(false);
     expect(existsSync(paths.manifest)).toBe(false);

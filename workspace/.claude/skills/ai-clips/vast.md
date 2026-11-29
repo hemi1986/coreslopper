@@ -47,7 +47,10 @@ other seeds before you change the prompt.
 ## Limits
 
 - 0.9 MP in the master format's aspect, 24 fps, frames rounded up to 17n+5, the clip keeps its sound; about 4 min
-  per 5 s clip once the rental is ready.
+  per 5 s clip once the rental is ready. A clip runs at most 10 s.
+- A shot or project that picked "H3 Full HD" (`minimax-h3-fhd`) renders image-to-video and first/last frame at
+  2.07 MP with the Lightning LoRA, up to 15 s; a 15 s clip takes about half an hour. A clip past its model's limit
+  is refused before it runs: keep the shot within it.
 - Reference-to-video takes 1–4 reference images (up to 9 with `params.max_references`), no audio reference.
 - First/last frame on plain H3 is unproven: one ST-070 clip cross-faded into the end frame. Check it with the art
   director's verdict before relying on it.

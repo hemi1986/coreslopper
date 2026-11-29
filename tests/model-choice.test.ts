@@ -236,6 +236,25 @@ describe('the wizard page', () => {
     });
   }
 
+  it('offers both vast models for video and lip-sync, each with its rent per clip (ST-096)', async () => {
+    main = new FakeElement('main');
+    await wizard.showWizard('video');
+    const video = group('video');
+    video.provider.value = 'vast';
+    video.provider.onchange!();
+    expect(optionsOf(group('video').model)).toEqual([
+      ['minimax-h3', 'MiniMax H3 (rented GPU) – rent ≈ $0.10 per 5 s clip'],
+      ['minimax-h3-fhd', 'H3 Full HD (rented GPU) – rent ≈ $0.14 per 5 s clip'],
+    ]);
+    const lipsync = group('lipsync');
+    lipsync.provider.value = 'vast';
+    lipsync.provider.onchange!();
+    expect(optionsOf(group('lipsync').model)).toEqual([
+      ['minimax-h3-lipsync', 'MiniMax H3 lip-sync (rented GPU) – rent ≈ $0.13 per 5 s clip'],
+      ['minimax-h3-fhd-lipsync', 'H3 Full HD lip-sync (rented GPU) – rent ≈ $0.58 per 6.7 s clip'],
+    ]);
+  });
+
   it('the quality image model runs its quality edit; a picked operation goes into the choice', async () => {
     main = new FakeElement('main');
     await wizard.showWizard('video');

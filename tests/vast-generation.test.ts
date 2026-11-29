@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { GpuNotReadyError, ProvidersSchema, providerForRole, repoRoot, type FlexPromptInput } from '@coreslopper/core';
+import { GpuNotReadyError, ModelChoiceSchema, ProvidersSchema, loadModelsConfig, modelCatalog, providerForRole, repoRoot, resolveModel, type FlexPromptInput } from '@coreslopper/core';
 import { gpuDown, gpuUp } from '../packages/cli/src/gpu.ts';
 import { markVastRunning, vastRunning } from '../packages/cli/src/gpu-server.ts';
 import { gpuWatch } from '../packages/cli/src/gpu-watch.ts';
@@ -363,8 +363,9 @@ describe('vast clips in Full HD (ST-095)', () => {
     params,
   });
 
-  async function submitted(params: Record<string, unknown>, durationSeconds: number) {
+  async function submitted(params: Record<string, unknown>, durationSeconds: number, choice?: Record<string, unknown>) {
     const project = target({ image: 'comfyui', video: 'vast' });
+    if (choice) Object.assign(project.config, { model_choice: choice });
     const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
     const local = fakeComfy({ node: '9', file: 'still.png', kind: 'images' });
     const [entry] = await runBatch(project, BatchSchema.parse([imageItem(params, durationSeconds)]), {
@@ -379,12 +380,18 @@ describe('vast clips in Full HD (ST-095)', () => {
   }
 
   it('a vast item with 1920x1080 params and 15 s passes resolution and length to the workflow', async () => {
-    const { byTag, local } = await submitted({ width: 1920, height: 1080, megapixels: 2.07 }, 15);
+    // 15 s needs a model whose limit allows it (ST-096): the Full HD model, picked for the project.
+    const { byTag, local } = await submitted({ width: 1920, height: 1080, megapixels: 2.07 }, 15, {
+      video: { provider: 'vast', model: 'minimax-h3-fhd' },
+    });
     expect(byTag('cs:aspect')).toMatchObject({ aspect_ratio: '16:9 (Widescreen)', megapixels: 2.07 });
     expect(byTag('cs:duration').value).toBe(15);
-    // The Lightning switch stays off unless a target turns it on.
-    expect(byTag('cs:lightning').value).toBe(false);
     expect(local.calls).toEqual([]);
+  });
+
+  it('leaves the Lightning switch off unless the model or a target turns it on', async () => {
+    const { byTag } = await submitted({ width: 1920, height: 1080, megapixels: 2.07 }, 10);
+    expect(byTag('cs:lightning').value).toBe(false);
   });
 
   it('takes 9:16 from 1080x1920 params and turns the Lightning LoRA on through its tag', async () => {
@@ -395,5 +402,62 @@ describe('vast clips in Full HD (ST-095)', () => {
     expect(byTag('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 2.07 });
     expect(byTag('cs:duration').value).toBe(10);
     expect(byTag('cs:lightning').value).toBe(true);
+  });
+});
+
+describe('H3 Full HD as its own vast model (ST-096)', () => {
+  const fullHd = { video: { provider: 'vast', model: 'minimax-h3-fhd' } };
+  const clip = (operation: 'imageToVideo' | 'firstLastFrameToVideo', durationSeconds: number) => ({
+    operation,
+    role: operation === 'imageToVideo' ? 'video.image_to_video.quality' : 'video.first_last_frame',
+    id: 'clip:shot-001',
+    prompt: plainPrompt,
+    references: operation === 'imageToVideo' ? ['assets/keyframes/shot-001.png'] : ['assets/keyframes/shot-001.png', 'assets/keyframes/shot-001.png'],
+    durationSeconds,
+  });
+
+  async function run(item: ReturnType<typeof clip>, choice?: Record<string, unknown>, master = { id: '16x9', width: 1920, height: 1080 }) {
+    const project = target({ image: 'comfyui', video: 'vast' });
+    Object.assign(project.config, { formats: { master }, ...(choice ? { model_choice: choice } : {}) });
+    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const [entry] = await runBatch(project, BatchSchema.parse([item]), {
+      log: false,
+      providerFactory: factory(vast.fetchImpl, fakeComfy({ node: '9', file: 'still.png', kind: 'images' }).fetchImpl),
+      cacheKey: { test: randomUUID() },
+    });
+    const prompt = vast.submitted()!;
+    const byTag = (tag: string) => Object.values(prompt).find((node) => node._meta?.title === tag)!.inputs;
+    return { entry, byTag };
+  }
+
+  it('a vast clip item with the Full HD model passes 1920x1080 (1080x1920 for 9:16) and its length to the workflow', async () => {
+    const wide = await run(clip('imageToVideo', 8), fullHd);
+    expect(wide.entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-i2v', cost: 0 });
+    expect(wide.byTag('cs:aspect')).toMatchObject({ aspect_ratio: '16:9 (Widescreen)', megapixels: 2.07 });
+    expect(wide.byTag('cs:duration').value).toBe(8);
+    expect(wide.byTag('cs:lightning').value).toBe(true);
+
+    const tall = await run(clip('firstLastFrameToVideo', 6), fullHd, { id: '9x16', width: 1080, height: 1920 });
+    expect(tall.entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-flf2v' });
+    expect(tall.byTag('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 2.07 });
+    expect(tall.byTag('cs:duration').value).toBe(6);
+  });
+
+  it('a 12 s clip on the Full HD model is accepted, on the fast model refused', async () => {
+    const accepted = await run(clip('imageToVideo', 12), fullHd);
+    expect(accepted.byTag('cs:duration').value).toBe(12);
+    await expect(run(clip('imageToVideo', 12))).rejects.toThrow(/12 s is longer than MiniMax H3 \(rented GPU\) allows \(10 s\)/);
+    await expect(run(clip('imageToVideo', 16), fullHd)).rejects.toThrow(/allows \(15 s\)/);
+  });
+
+  it('keeps the 0.9 MP model as the vast default, and the Full HD lip-sync next to it', async () => {
+    const catalog = modelCatalog(await loadModelsConfig());
+    const config = { providers: ProvidersSchema.parse({ image: 'comfyui', video: 'vast', lipsync: 'vast' }) };
+    expect(resolveModel(catalog, { operation: 'image_to_video', config })).toMatchObject({ catalogId: 'minimax-h3', params: { megapixels: 0.9 }, maxDuration: 10 });
+    expect(resolveModel(catalog, { operation: 'lipsync', config })).toMatchObject({ catalogId: 'minimax-h3-lipsync' });
+    const picked = { ...config, model_choice: ModelChoiceSchema.parse({ video: { provider: 'vast', model: 'minimax-h3-fhd' }, lipsync: { provider: 'vast', model: 'minimax-h3-fhd-lipsync' } }) };
+    expect(resolveModel(catalog, { operation: 'lipsync', config: picked })).toMatchObject({ model: 'h3-ref2va-lipsync', params: { megapixels: 2.07 } });
+    // Text- and reference-to-video were not benched in Full HD: the pick hands them to the 0.9 MP default.
+    expect(resolveModel(catalog, { operation: 'reference_to_video', config: picked })).toMatchObject({ catalogId: 'minimax-h3', source: 'default' });
   });
 });
