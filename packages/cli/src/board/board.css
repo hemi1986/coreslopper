@@ -227,6 +227,13 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .shot-note-diff del { color: var(--bad); }
 .shot-note-diff ins { color: var(--ok); text-decoration: none; }
 .shot-note-actions { display: flex; gap: 8px; margin-top: 6px; }
+.sheet-bar .sheet-send { margin-left: auto; }
+.sheet-rounds h3 { margin: 0 0 10px; font-size: 15px; }
+.sheet-round + .sheet-round { margin-top: 10px; padding-top: 10px; border-top: var(--border); }
+.sheet-round-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sheet-round-notes { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: var(--fs-sm); }
+.sheet-round-notes li { overflow-wrap: anywhere; margin-top: 4px; }
+.sheet-round-reply { margin-top: 2px; }
 .chip.notes { background: var(--tint-warn); color: var(--warn); font-weight: 600; }
 .shot-facts p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .shot-clip h4, .shot-prompts h4 { margin: 16px 0 6px; }

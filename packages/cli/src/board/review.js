@@ -13,7 +13,7 @@ addStrings({
     draft: 'Entwurf', sent: function (n) { return 'gesendet · Runde ' + n; }, edit: 'Bearbeiten', remove: 'Löschen', editPrompt: 'Notiz ändern:',
     send: function (n) { return n + ' Notiz(en) an den Agenten senden'; }, nothingToSend: 'Keine neuen Notizen',
     confirmSend: function (n) { return n + ' Notiz(en) als Review-Runde an den Agenten senden? Gesendete Notizen lassen sich nicht mehr ändern.'; },
-    sentRound: function (n) { return 'Runde ' + n + ' ist gesendet. In Claude Code ausführen:'; }, rounds: 'Review-Runden', open: 'offen', answered: 'beantwortet',
+    sentRound: function (n) { return 'Runde ' + n + ' ist gesendet. In Claude Code ausführen:'; }, rounds: 'Review-Runden', contactSheetRound: 'Contact Sheet', open: 'offen', answered: 'beantwortet',
     replyStates: { fixed: 'behoben', partly: 'teilweise', 'not-fixed': 'nicht behoben', question: 'Rückfrage' },
     keys: 'Tasten: Leertaste Play/Pause · ←/→ ein Frame · Shift+←/→ eine Sekunde · [ ] Shot zurück/vor · , . Notiz zurück/vor · I/O Bereich · N Notiz',
     noShots: 'Keine Shots auf der Zeitleiste: ', video: 'Video'
@@ -25,7 +25,7 @@ addStrings({
     draft: 'draft', sent: function (n) { return 'sent · round ' + n; }, edit: 'Edit', remove: 'Delete', editPrompt: 'Change the note:',
     send: function (n) { return 'Send ' + n + ' note(s) to the agent'; }, nothingToSend: 'No new notes',
     confirmSend: function (n) { return 'Send ' + n + ' note(s) to the agent as a review round? Sent notes cannot change.'; },
-    sentRound: function (n) { return 'Round ' + n + ' is sent. Run in Claude Code:'; }, rounds: 'Review rounds', open: 'open', answered: 'answered',
+    sentRound: function (n) { return 'Round ' + n + ' is sent. Run in Claude Code:'; }, rounds: 'Review rounds', contactSheetRound: 'Contact sheet', open: 'open', answered: 'answered',
     replyStates: { fixed: 'fixed', partly: 'partly', 'not-fixed': 'not fixed', question: 'question' },
     keys: 'Keys: Space play/pause · ←/→ one frame · Shift+←/→ one second · [ ] previous/next shot · , . previous/next note · I/O range · N note',
     noShots: 'No shots on the timeline: ', video: 'Video'
@@ -248,7 +248,7 @@ function drawRounds() {
     (r.replies ? r.replies.notes : []).forEach(function (n) { counts[n.status] = (counts[n.status] || 0) + 1; });
     const summary = Object.keys(counts).map(function (k) { return counts[k] + ' ' + t('replyStates')[k]; }).join(' · ');
     return el('tr', {}, [
-      el('td', { class: 'num', text: '#' + r.round }), el('td', { class: 'num', text: local(r.submitted_at) }), el('td', { text: r.video }),
+      el('td', { class: 'num', text: '#' + r.round }), el('td', { class: 'num', text: local(r.submitted_at) }), el('td', { text: r.video || t('contactSheetRound') }),
       el('td', { text: r.notes.length + ' ' + t('notes') }),
       el('td', {}, [el('span', { class: 'pill ' + (r.open ? 'running' : 'done'), text: r.open ? t('open') : t('answered') }), summary ? ' ' + summary : ''])
     ]);

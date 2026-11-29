@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ShotNotesSchema, ValidationError, asErrorMessage, draftNotes, readJsonFile, type ShotNote, type ShotNotes } from '@coreslopper/core';
-import { SHOT_NOTES_STEM, notesDir } from './board-review.js';
+import { SHOT_NOTES_STEM, loadRounds, notesDir, type RoundView } from './board-review.js';
 import { cardError } from './contact-sheet-stills.js';
 
 // The contact sheet's shot notes file (ST-084), review/notes/contact-sheet.json: reading it, for the cards, the shot
@@ -32,3 +32,12 @@ export async function shotDraftCounts(projectDir: string): Promise<Record<string
 
 /** A shot's notes, drafts and sent ones, in the order they were added. */
 export const notesOfShot = (file: ShotNotes, shot: string): ShotNote[] => file.notes.filter((note) => note.shot === shot);
+
+/** The contact sheet's review rounds (ST-085) with their replies, oldest first; `error` when a round file cannot be read. */
+export async function shotRounds(projectDir: string): Promise<{ rounds: RoundView[]; error?: string }> {
+  try {
+    return { rounds: (await loadRounds(projectDir)).filter((round) => 'source' in round && round.source === 'contact-sheet') };
+  } catch (error) {
+    return { rounds: [], error: cardError(asErrorMessage(error), projectDir) };
+  }
+}
