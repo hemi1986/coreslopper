@@ -180,7 +180,7 @@ Your projects, `.env`, and your own edits to workflow files are kept. If a file 
 | A tour of the board with screenshots | [docs/board-guide.md](docs/board-guide.md) ([Deutsch](docs/board-guide.de.md)) |
 | What each stage does, and running one by hand | [docs/pipeline.md](docs/pipeline.md) |
 | Series and episodes: stages, takes, re-timing | [docs/pipeline.md#episodes](docs/pipeline.md#episodes), [ADR 0016](docs/adr/0016-episode-projects.md) |
-| fal.ai, Higgsfield, budgets, and model roles | [docs/providers.md](docs/providers.md) |
+| Providers, the model catalog, and budgets | [docs/providers.md](docs/providers.md) |
 | Release board, calendar, and what each platform accepts | [docs/release-platforms.md](docs/release-platforms.md), [ADR 0028](docs/adr/0028-release-board-and-calendar.md) |
 | The release autopilot: one approval, then the calendar posts by API | [docs/publishing.md](docs/publishing.md#release-autopilot), [ADR 0029](docs/adr/0029-release-autopilot.md) |
 | Uploading to YouTube and TikTok | [docs/publishing.md](docs/publishing.md) |

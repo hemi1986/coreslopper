@@ -81,7 +81,7 @@ my-video/
   .env                     local secrets (gitignored, mode 0600)
   coreslopper.workspace.json
   GETTING_STARTED.md
-  config/                  defaults and model roles
+  config/                  defaults and the model catalog
   docs/                    workflow documentation
   packages/                core, CLI, providers, Remotion composition
   projects/
