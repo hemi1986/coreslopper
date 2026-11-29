@@ -108,7 +108,7 @@ describe('generation runs on the model choice', () => {
       { image: 'mock', video: 'comfyui' },
       {
         modelChoice: { clip: { provider: 'comfyui', model: 'ltx-i2v' } },
-        shots: { 'shot-004': { clip: { provider: 'fal', model: 'kling/v4/image-to-video' } } },
+        shots: { 'shot-004': { clip: { provider: 'fal', model: 'kling/v4/image-to-video' } }, 'shot-005': {} },
       },
     );
     const { kinds, factory } = recording();
@@ -166,6 +166,27 @@ describe('generation runs on the model choice', () => {
     await expect(runBatch(project, clip('video.image_to_video.fast', 'shot-004'), { log: false, providerFactory: noCalls })).rejects.toThrow(
       'shot-004: model_choice.clip: fal has no clip model "unknown/model"',
     );
+  });
+});
+
+describe('an item whose shot is not in the storyboard', () => {
+  it('is refused, naming the shot, before any provider is created', async () => {
+    const project = target(
+      { image: 'mock', video: 'comfyui' },
+      { modelChoice: { clip: { provider: 'comfyui', model: 'ltx-i2v' } }, shots: { 'shot-004': {} } },
+    );
+    const noCalls = (): Provider => {
+      throw new Error('no provider may be created');
+    };
+    await expect(runBatch(project, clip('video.image_to_video.fast', 'shot-009'), { log: false, providerFactory: noCalls })).rejects.toThrow(
+      'clip:shot-009: shot "shot-009" is not in the storyboard.',
+    );
+  });
+
+  it('runs on the project choice when the target has no storyboard', async () => {
+    const project = target({ image: 'mock', video: 'comfyui' }, { modelChoice: { clip: { provider: 'comfyui', model: 'ltx-i2v' } } });
+    const [done] = await runBatch(project, clip('video.image_to_video.fast', 'shot-009'), { dryRun: true, log: false });
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'ltx-i2v' });
   });
 });
 

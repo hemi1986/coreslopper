@@ -274,15 +274,18 @@ export interface BatchTarget {
   characters?: { id: string; name: string; description: string }[];
   /** Money the same budget has already promised elsewhere; a series' canon carries its episode budgets. */
   commitment?: BudgetCommitment;
-  /** The shots' `model_choice` overrides by shot id, from storyboard.yaml (ADR 0060). */
+  /**
+   * Every storyboard shot by id with its `model_choice` override (`{}` without one), from storyboard.yaml (ADR 0060).
+   * Absent without a storyboard; present, an item's `shot` must be one of them.
+   */
   shots?: Record<string, ModelChoice>;
   saveState(): Promise<void>;
 }
 
-/** The `model_choice` of every shot that has one, by shot id. */
+/** Every shot's `model_choice` by shot id, `{}` for a shot without one. */
 export function shotModelChoices(storyboard: Storyboard | undefined): Record<string, ModelChoice> {
   const choices: Record<string, ModelChoice> = {};
-  for (const shot of storyboard?.shots ?? []) if (shot.model_choice) choices[shot.id] = shot.model_choice;
+  for (const shot of storyboard?.shots ?? []) choices[shot.id] = shot.model_choice ?? {};
   return choices;
 }
 
@@ -293,7 +296,7 @@ export function projectTarget(project: LoadedProject): BatchTarget {
     state: project.state,
     paths: project.paths,
     characters: project.characters?.characters ?? [],
-    shots: shotModelChoices(project.storyboard),
+    ...(project.storyboard ? { shots: shotModelChoices(project.storyboard) } : {}),
     saveState: () => saveState(project.paths.state, project.state),
   };
 }
@@ -824,6 +827,9 @@ export async function runBatch(
 ): Promise<BatchRunResult[]> {
   const log = options.log === false ? () => undefined : (...args: unknown[]) => console.log(...args);
   const models = await loadModelsConfig();
+  const shots = project.shots;
+  const unknown = shots ? batch.find((item) => item.shot !== undefined && !Object.hasOwn(shots, item.shot)) : undefined;
+  if (unknown) throw new ConfigError(`${unknown.id ?? unknown.role}: shot "${unknown.shot}" is not in the storyboard.`);
   const resolved = batch.map((item) =>
     resolveItem(
       item,
