@@ -184,6 +184,10 @@ _Avoid_: moodboard
 The ordered list of postprocessing effects (bloom, chromatic aberration, glitch, noise, vignette, scanline) drawn over a shot's 3D layers: `motion.postfx` in the style bible, overridden per shot by `motion.props.postfx` (`[]` = none). It applies to 3D components only.
 _Avoid_: filters, post effects
 
+**Openverse Sidecar**:
+The provenance file `assets/openverse/<name>.source.yaml` next to an image fetched from Openverse: source, id, landing URL, creator, licence, licence URL, credit, and retrieval date. When the storyboard uses the image, the release credits it from the sidecar and checks its licence.
+_Avoid_: metadata file, licence file
+
 **Character Bible**:
 The authoritative recurring characters of a music video or series canon, each with its description, display rule, character sheet, reference images, reference voice, and character states. Character ids are unique and name the character's folder.
 _Avoid_: cast list
