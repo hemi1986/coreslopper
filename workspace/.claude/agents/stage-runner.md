@@ -25,11 +25,12 @@ You are a stage runner for the coreslopper workflow: music videos and episodes o
 3. Use the repository scripts and CLI for mechanical work. Use the skill's creative process for creative work.
 4. Validate your outputs before returning. For storyboard/timing changes, run the relevant validator.
 5. If a paid generation is required, estimate the cost first and stop if it exceeds the project budget or batch cap.
-6. If the stage is `assets`, batch by the project's `asset_batch_size` (default 5) and report each batch.
-7. On failure, return the exact error and the command to reproduce it. Do not hide a failed check.
-8. Run unattended. Every mechanical step is a `npm run cli -- <command>` call, written exactly in that form; read and write files with the Read, Write, Edit, Glob, and Grep tools. Do not build other shell commands (`ffmpeg`, `python3`, `cp`, `curl`, loops, pipes, `VAR=value` prefixes): they stop the run on a permission prompt. If a step has no command, return `STATUS: blocked` and name the missing command instead of improvising it.
-9. Work stays inside the workspace. `publish` and `publish-auth` upload to YouTube and TikTok; they are the user's commands, and `publish --dry-run` is as far as a stage goes.
-10. A stage runner has no Agent tool. Generated images and clips are reviewed by the queue (`npm run cli -- queue run`, `.claude/skills/ai-clips/SKILL.md` steps 5–6) or one at a time with `npm run cli -- review-image`; both run the art director headless and leave one verdict line per item. Start a long command (`queue run`, `render`) with the Bash tool's `run_in_background`, and wait for a queue with `npm run cli -- queue wait`.
+6. Generations run on the user's model choice: the shot's `model_choice`, else the project's, else the catalog default (`ai-clips` step 2). Queue items as `ai-clips` writes them; the choice picks the model.
+7. If the stage is `assets`, batch by the project's `asset_batch_size` (default 5) and report each batch.
+8. On failure, return the exact error and the command to reproduce it. Do not hide a failed check.
+9. Run unattended. Every mechanical step is a `npm run cli -- <command>` call, written exactly in that form; read and write files with the Read, Write, Edit, Glob, and Grep tools. Do not build other shell commands (`ffmpeg`, `python3`, `cp`, `curl`, loops, pipes, `VAR=value` prefixes): they stop the run on a permission prompt. If a step has no command, return `STATUS: blocked` and name the missing command instead of improvising it.
+10. Work stays inside the workspace. `publish` and `publish-auth` upload to YouTube and TikTok; they are the user's commands, and `publish --dry-run` is as far as a stage goes.
+11. A stage runner has no Agent tool. Generated images and clips are reviewed by the queue (`npm run cli -- queue run`, `.claude/skills/ai-clips/SKILL.md` steps 5–6) or one at a time with `npm run cli -- review-image`; both run the art director headless and leave one verdict line per item. Start a long command (`queue run`, `render`) with the Bash tool's `run_in_background`, and wait for a queue with `npm run cli -- queue wait`.
 
 ## Response
 

@@ -177,11 +177,12 @@ describe('buildShotItems', () => {
 
   it('builds clips from the keyframe, chains from the previous clip, and applies overrides', async () => {
     const project = await withCanon();
+    // The clip choice of the project, not a flag, puts the clips on the Pika FL2VA graph (ADR 0061).
+    const pika = { ...project, config: { ...project.config, model_choice: { clip: { provider: 'comfyui', model: 'pika-h3-flf2va' } } } } as LoadedProject;
     const fl2va = { shots: ['The shot begins exactly on Picture 1. At about 2 seconds the robot waves.'], soundscape: 'A servo whirs.' };
-    const { items, skipped } = await buildShotItems(project, {
+    const { items, skipped } = await buildShotItems(pika, {
       kind: 'clip',
       shots: ['001', '002', '003'],
-      workflow: 'pika-h3-flf2va',
       overrides: { 'shot-001': { fl2va, params: { quality: 'final' } } },
     });
     expect(items[0]).toMatchObject({
@@ -191,8 +192,9 @@ describe('buildShotItems', () => {
       after: ['keyframe:shot-001'],
       durationSeconds: 4,
       fl2va,
-      params: { workflow: 'pika-h3-flf2va', quality: 'final' },
+      params: { quality: 'final' },
     });
+    expect(items[0]!.params).not.toHaveProperty('workflow');
     expect(items[0]).not.toHaveProperty('prompt');
     expect(items[1]).toMatchObject({
       id: 'clip:shot-002',
@@ -202,8 +204,8 @@ describe('buildShotItems', () => {
       durationSeconds: 5,
     });
     expect(skipped).toEqual([{ shot: 'shot-003', reason: 'no prompts.video' }]);
-    // Without an override, a plain prompt becomes a one-shot FL2VA prompt on this workflow.
-    const plain = (await buildShotItems(project, { kind: 'clip', shots: ['001'], workflow: 'pika-h3-flf2va' })).items[0]!;
+    // Without an override, a plain prompt becomes a one-shot FL2VA prompt on this model.
+    const plain = (await buildShotItems(pika, { kind: 'clip', shots: ['001'] })).items[0]!;
     expect(plain).toMatchObject({ fl2va: { shots: ['The shot begins exactly on Picture 1. The robot waves.'], soundscape: expect.stringContaining('ambient') } });
     expect(plain).not.toHaveProperty('prompt');
     expect((await buildShotItems(project, { kind: 'clip', shots: ['001'] })).items[0]).toMatchObject({ prompt: 'The robot waves.' });

@@ -43,7 +43,7 @@ A fix pass:
 
 1. Read the round (or, for notes asked for in chat, every notes file whose `video` is a current render). Frames and seconds refer to that file; offset a Short or a `--frames` render to the song time before mapping.
 2. Take each note's shots from `shots`; for a note without them, map its `seconds` through `storyboard.yaml` and `timing.effective.json`. A note on a cut belongs to both shots.
-3. Sort the notes into timing (anchors in `storyboard.yaml`, never `timing.overrides.json`), motion or text (Remotion components), and generated media (a new batch through `ai-clips`, with its cost estimate). Notes that ask for a provider ("Higgsfield if needed") set the `--provider` of that batch.
+3. Sort the notes into timing (anchors in `storyboard.yaml`, never `timing.overrides.json`), motion or text (Remotion components), and generated media (a new batch through `ai-clips`, with its cost estimate). A note that asks for another model or provider for a shot ("Higgsfield if needed") is the user's pick: write it as the shot's `model_choice` (storyboard skill) before the batch.
 4. Fix, re-render only the affected range with `--frames <start>-<end>` first, then the preview.
 5. Answer the round in `review/rounds/<NNN>.replies.json`, one reply per note `id`:
 

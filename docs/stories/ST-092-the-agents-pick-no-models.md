@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-091]
 labels: [feature:model-catalog]
 feature: model-catalog
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -22,10 +22,10 @@ Feature `model-catalog` (ADR 0061). `ai-clips` and `storyboard` set tiers and `-
 - `--provider` stays for hand runs by the user; the skills do not use it.
 
 ## Acceptance Criteria
-- [ ] `queue add --workflow …` fails with the hint
-- [ ] A grep over `workspace/.claude/` finds no `--workflow`, no tier role and no `--provider` in a command the agent runs
-- [ ] A clip batch the stage runner queues runs on the project's clip choice
-- [ ] typecheck and vitest green
+- [x] `queue add --workflow …` fails with the hint
+- [x] A grep over `workspace/.claude/` finds no `--workflow`, no tier role and no `--provider` in a command the agent runs
+- [x] A clip batch the stage runner queues runs on the project's clip choice
+- [x] typecheck and vitest green
 
 ## Out of Scope
 - The order of wizard and shot rounds (unchanged)

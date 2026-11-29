@@ -31,8 +31,6 @@ export interface PatchOptions {
   size?: number;
   seed?: number;
   role?: string;
-  /** Local workflow for the edit, e.g. `qwen-edit-quality`. */
-  workflow?: string;
   provider?: ProviderKind;
   /** Run against a series canon instead of a project. */
   seriesDir?: string;
@@ -101,7 +99,7 @@ export async function patchImage(projectDir: string, options: PatchOptions): Pro
         references: [crop, ...references].map((path) => relative(root, path)),
         ...(options.seed !== undefined ? { seed: options.seed } : {}),
         // Local workflows take the size from the crop; cloud models need the ratio.
-        ...(local ? (options.workflow ? { params: { workflow: options.workflow } } : {}) : { params: { aspect_ratio: ratio } }),
+        ...(local ? {} : { params: { aspect_ratio: ratio } }),
       },
     ]);
     const [done] = await runBatch(target, batch, { provider: options.provider });
