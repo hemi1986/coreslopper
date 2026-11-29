@@ -4,15 +4,20 @@
 
 **Progress: 40 of 40 domain stories done** · scenarios 139 of 139
 
-**96 stories** · In Progress: 0 · Ready: 6 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 90 · Superseded: 0
+**96 stories** · In Progress: 1 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 90 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-091](ST-091-a-flat-model-catalog.md) | A flat model catalog per purpose with several models per provider | task | – | should | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-091](ST-091-a-flat-model-catalog.md) | A flat model catalog per purpose with several models per provider | task | – | should | – | – | – |
 | [ST-092](ST-092-the-agents-pick-no-models.md) | Skills and the stage runner pick no models or workflows | task | – | should | – | – | ST-091 |
 | [ST-093](ST-093-the-card-shows-the-model-used.md) | The shot card shows the model that made the clip | task | – | should | – | – | ST-091 |
 | [ST-094](ST-094-shot-modal-without-autoplay.md) | The shot modal does not autoplay and hides prompts for motion shots | chore | – | should | – | – | – |
