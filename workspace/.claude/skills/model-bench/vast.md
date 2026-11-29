@@ -1,6 +1,6 @@
 # MiniMax H3 on the rented vast GPU
 
-The comparison of vast's MiniMax H3 at its sizes: 0.9 MP as the roles run it against Full HD (2.07 MP: 1920x1080, 1080x1920 for 9:16), each with and without the Lightning LoRA, one 15 s clip, and lip-sync at 0.4 MP against 2.07 MP. Every clip costs $0; the rental carries the cost.
+The comparison of vast's MiniMax H3 at its sizes: 0.9 MP as the catalog runs it against Full HD (2.07 MP: 1920x1080, 1080x1920 for 9:16), each with and without the Lightning LoRA, one 15 s clip, and lip-sync at 0.4 MP against 2.07 MP. Every clip costs $0; the rental carries the cost.
 
 ## Targets
 
