@@ -4,15 +4,20 @@
 
 **Progress: 37 of 40 domain stories done** · scenarios 128 of 139
 
-**86 stories** · In Progress: 0 · Ready: 8 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 78 · Superseded: 0
+**86 stories** · In Progress: 1 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 78 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-079](ST-079-pick-the-model-choice-in-the-wizard.md) | Pick provider and model for keyframes, clips and lip-sync in the wizard | task | – | should | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-079](ST-079-pick-the-model-choice-in-the-wizard.md) | Pick provider and model for keyframes, clips and lip-sync in the wizard | task | – | should | – | – | – |
 | [ST-080](ST-080-generation-runs-on-the-model-choice.md) | Generation runs on the project's model choice, a shot may override it | domain | Generation | should | – | – | ST-079 |
 | [ST-081](ST-081-the-contact-sheet-shows-the-model-choice.md) | The contact sheet shows each shot's provider and model | task | – | should | – | – | ST-080 |
 | [ST-082](ST-082-stills-for-motion-and-footage-cards.md) | The contact sheet shows a still for motion and footage shots | task | – | should | – | – | – |

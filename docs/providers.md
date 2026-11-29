@@ -24,6 +24,20 @@ Clips without lip-sync default to `referenceToVideo` with the keyframe as the fi
 
 `generate --lipsync-provider <p>` runs the lip-sync items of one batch on another provider, for example to compare OmniHuman with Speak v2 on one shot; `--provider` leaves lip-sync on its own provider. See [Lip-sync](#lip-sync) for the trade-offs.
 
+### Model choice
+
+The board wizards for a music video, a series, and a meme pick a model per purpose in the field group "Models" ([ADR 0060](adr/0060-model-choice-per-purpose.md)): **Keyframes** (`image.keyframe`, `image.keyframe.budget`), **Clips** (`video.image_to_video.*`), and **Lip-sync** (`video.lipsync`). Each row is a provider and then a model that `config/models.yaml` offers for that purpose at that provider, with its price. Creating writes the providers and `model_choice`:
+
+```yaml
+providers: { image: fal, video: higgsfield, lipsync: comfyui }
+model_choice:
+  keyframe: { provider: fal, model: fal-ai/flux-2 }
+  clip: { provider: higgsfield, model: bytedance/seedance-2.5/image-to-video }
+  lipsync: { provider: comfyui, model: pika-h3-ref2va-lipsync }
+```
+
+An episode copies its series' `model_choice`. `validate-file` rejects a model the catalog does not list for that purpose and provider. `new`, `new-series`, and the meme CLI write no `model_choice`.
+
 Without any key, use the mock provider everywhere:
 
 ```yaml

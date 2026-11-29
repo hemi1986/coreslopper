@@ -24,6 +24,7 @@ import {
   type ImageProviderKind,
   type VideoProviderKind,
   type LipSyncProviderKind,
+  type ModelChoice,
 } from '@coreslopper/core';
 import { stringify } from 'yaml';
 import { linkProjectMedia, mediaDirFor } from './media-dir.js';
@@ -38,7 +39,9 @@ export interface NewProjectOptions {
   videoProvider?: VideoProviderKind;
   /** Defaults to the video provider's lip-sync default (`defaultLipSyncProvider`); written to `project.yaml`. */
   lipsyncProvider?: LipSyncProviderKind;
-  /** Defaults to `music-video`. An episode takes formats, providers, and brand from its series. */
+  /** The board wizard's model per purpose (ADR 0060), written as `model_choice`; `new` writes none. An episode copies its series'. */
+  modelChoice?: ModelChoice;
+  /** Defaults to `music-video`. An episode takes formats, providers, model choice, and brand from its series. */
   kind?: ProjectKind;
   /** Episode only: the series slug (`projects/<slug>/series.yaml` must exist). */
   series?: string;
@@ -157,6 +160,9 @@ export async function createProject(options: NewProjectOptions): Promise<string>
           video: options.videoProvider ?? 'mock',
           lipsync: options.lipsyncProvider ?? defaultLipSyncProvider(options.videoProvider ?? 'mock'),
         },
+    ...(series
+      ? series.model_choice ? { model_choice: structuredClone(series.model_choice) } : {}
+      : options.modelChoice ? { model_choice: structuredClone(options.modelChoice) } : {}),
     brand: series ? series.brand : options.brand ?? 'example',
     models: {},
   };

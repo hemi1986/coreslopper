@@ -63,6 +63,24 @@ export const ProvidersSchema = z
   })
   .default({ image: 'mock', video: 'mock' });
 
+/** One purpose's pick: a provider and a model `config/models.yaml` lists for that purpose there (ADR 0060). */
+function modelPick<T extends z.ZodTypeAny>(provider: T) {
+  return z.object({ provider, model: z.string().min(1) }).strict();
+}
+
+/**
+ * `model_choice` in project.yaml and series.yaml (ADR 0060): the model of each purpose. `keyframe` covers
+ * `image.keyframe` and `image.keyframe.budget`, `clip` covers `video.image_to_video.*`, `lipsync` covers
+ * `video.lipsync`. The board wizard writes all three; `validate-file` checks each against the catalog.
+ */
+export const ModelChoiceSchema = z
+  .object({
+    keyframe: modelPick(ImageProviderKindSchema).optional(),
+    clip: modelPick(VideoProviderKindSchema).optional(),
+    lipsync: modelPick(LipSyncProviderKindSchema).optional(),
+  })
+  .strict();
+
 /** How much of a song part an AI tool made, as distributors ask for it. */
 export const AiShareSchema = z.enum(['none', 'partial', 'full']);
 
@@ -138,6 +156,8 @@ export const ProjectConfigSchema = z
       derivatives: z.array(FormatSchema).default([]),
     }),
     providers: ProvidersSchema,
+    /** The model per purpose the user picked in the wizard (ADR 0060); an episode copies its series' choice. */
+    model_choice: ModelChoiceSchema.optional(),
     brand: z.string().min(1).default('example'),
     models: z.record(z.string(), z.unknown()).default({}),
     /** Distributor facts for the release package; music videos only. */
@@ -616,6 +636,8 @@ export const SeriesSchema = z.object({
     derivatives: z.array(FormatSchema).default([]),
   }),
   providers: ProvidersSchema,
+  /** Copied into each new episode's project.yaml, like the providers (ADR 0060). */
+  model_choice: ModelChoiceSchema.optional(),
   brand: z.string().min(1).default('example'),
   /**
    * Series budget: canon generations plus every episode budget must fit in it.
@@ -1910,6 +1932,7 @@ export type ReviewReplies = z.infer<typeof ReviewRepliesSchema>;
 export type ModelPricing = z.infer<typeof ModelPricingSchema>;
 export type ModelRoleVariant = z.infer<typeof ModelRoleVariantSchema>;
 export type ModelRole = z.infer<typeof ModelRoleSchema>;
+export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
 export type ModelsConfig = z.infer<typeof ModelsConfigSchema>;
 export type ProviderKind = z.infer<typeof ProviderKindSchema>;
 export type ImageProviderKind = z.infer<typeof ImageProviderKindSchema>;

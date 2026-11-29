@@ -190,7 +190,7 @@ aggregates:
     invariants:
       - A sent note never changes (the board enforces it, board-review.ts:213)
       - Round numbers are unique and ascending per project (the code takes the highest plus one under the lock)
-      - A round holds every draft of one render, or every draft shot note of the contact sheet, at the time it was sent, at least one (board-review.ts:240-241; shot notes: feature shot-workbench)
+      - 'A round holds every draft of one render, or every draft shot note of the contact sheet, at the time it was sent, at least one (board-review.ts:240-241; shot notes: feature shot-workbench)'
       - A round's replies answer every note of the round and no other (validate-file, validate-file.ts:219-232; not checked when a round counts as answered)
       - A round is answered exactly once, by one fix pass (confirmed 2026-11-21; the code does not check it)
       - A note is sent in exactly one round (confirmed 2026-11-21; a crash between the two writes of a send breaks it – gap register)
