@@ -6,6 +6,7 @@ import {
   ConfigError,
   PLATFORM_LIMITS,
   ProjectConfigSchema,
+  StoryboardSchema,
   TakesSchema,
   ValidationError,
   buildReleasePlan,
@@ -52,7 +53,7 @@ import {
   type PublishItem,
 } from '@coreslopper/providers';
 import { appendPublishEntry, readPublishLog } from './release-records.js';
-import { loadReleasePlan, usedLibrarySounds } from './release.js';
+import { loadReleasePlan, releaseMediaCredits, type ReleaseMediaCredits } from './release.js';
 import { releaseLabels } from './release-texts.js';
 import { loadUploadData } from './upload-text.js';
 
@@ -480,17 +481,18 @@ function printManualSteps(print: (line: string) => void, steps: string[]): void 
 }
 
 /**
- * What the upload needs to post a meme's release text: whether the project is a
- * meme, and the library sounds its takes came from (HS-261, HS-265). Reads only
- * `project.yaml` and `takes.json`: publish needs the kind and the takes, not the
- * whole loaded project.
+ * What the upload needs to post the release texts: whether the project is a
+ * meme, and the credits, TODOs and failures of its media through the mapping
+ * `release` uses (`releaseMediaCredits`; HS-261, HS-265, ST-089). Reads only
+ * `project.yaml`, `takes.json` and `storyboard.yaml`: publish needs these, not
+ * the whole loaded project.
  */
-async function uploadSounds(projectDir: string, root: string): Promise<{ config: ProjectConfig; meme: boolean; sounds: UsedSound[] }> {
+async function uploadMedia(projectDir: string, root: string): Promise<{ config: ProjectConfig; meme: boolean; media: ReleaseMediaCredits }> {
   const config = await readYamlFile(projectPaths(projectDir).config, ProjectConfigSchema);
-  if (config.kind !== 'meme') return { config, meme: false, sounds: [] };
   const paths = projectPaths(projectDir, config);
   const takes = paths.takes && existsSync(paths.takes) ? await readJsonFile(paths.takes, TakesSchema) : undefined;
-  return { config, meme: true, sounds: await usedLibrarySounds({ takes, paths }, root) };
+  const storyboard = existsSync(paths.storyboard) ? await readYamlFile(paths.storyboard, StoryboardSchema).catch(() => undefined) : undefined;
+  return { config, meme: config.kind === 'meme', media: await releaseMediaCredits({ takes, paths, storyboard }, root) };
 }
 
 /**
@@ -516,8 +518,8 @@ export async function publishProject(options: PublishOptions): Promise<PublishSu
   const data = await loadUploadData(projectDir);
   let log = await readPublishLog(projectDir);
   const root = options.root ?? repoRoot();
-  const { config, meme, sounds } = await uploadSounds(projectDir, root);
-  const credits = sounds.map((sound) => sound.credit).filter((credit): credit is string => Boolean(credit));
+  const { config, meme, media } = await uploadMedia(projectDir, root);
+  const credits = media.credits;
   const channel = await loadChannel(root);
   const limits = platformLimits(channel);
   const handle = channel?.links.youtube?.handle;
@@ -544,7 +546,9 @@ export async function publishProject(options: PublishOptions): Promise<PublishSu
       files: { thumbnails: [], shorts: fallbackShorts.map((short) => ({ name: short.name, video: short.file })) },
       tiktokPointer: releaseLabels(data.language).tt.overlayDefault(handle && !/<ID>/.test(handle) ? handle : 'YouTube'),
     });
-  const plan = await buildPublishPlan(projectDir, data, log, { ...options, meme, credits, plan: releasePlan, limits, todos: soundLicenceTodos(sounds) });
+  const plan = await buildPublishPlan(projectDir, data, log, { ...options, meme, credits, plan: releasePlan, limits, todos: media.todos });
+  // Media under a licence the Openverse filter refuses is never uploaded (ST-089).
+  plan.errors.push(...media.failures);
   if (!storedPlan) {
     plan.warnings.unshift('no release plan yet (renders/release/manifest.json): uploading the texts of review/upload.yaml alone; run release for the chapters, footer, and the exact captions');
   }

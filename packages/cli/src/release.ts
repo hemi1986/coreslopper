@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, link, mkdir, readFile, rm, stat, unlink } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
+  type UsedOpenverseImage,
   CANVAS_SPEC,
   ReleaseManifestSchema,
   ValidationError,
@@ -38,6 +39,7 @@ import {
   resolveAnchor,
   safeFileName,
   sha256,
+  openverseImageFailures,
   openverseImageTodos,
   soundLicenceTodos,
   withReleaseDefaults,
@@ -81,7 +83,7 @@ import type { ThumbnailOptions } from './thumbnail.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
 import { parseTimePoint } from './short.js';
 import { loadLibrarySound, soundLibraryRoot } from './sound-library.js';
-import { usedImageCredits, usedOpenverseImages } from './openverse.js';
+import { usedOpenverseImages } from './openverse.js';
 
 /** The release folder of a project; on CORESLOPPER_MEDIA_DIR when `renders/` is linked there. */
 export function releaseDir(projectDir: string): string {
@@ -346,16 +348,38 @@ export async function usedSoundCredits(project: Pick<LoadedProject, 'takes' | 'p
   return sounds.map((sound) => sound.credit).filter((credit): credit is string => Boolean(credit));
 }
 
+/** What a release must credit, and what blocks or waits on it: the one mapping `release`, `qa` and `publish` share. */
+export interface ReleaseMediaCredits {
+  sounds: UsedSound[];
+  images: UsedOpenverseImage[];
+  /** The credit texts the platform texts carry, each once. */
+  credits: string[];
+  /** Licence and credit gaps the user fills in; never a failure. */
+  todos: string[];
+  /** Media under a licence the Openverse filter refuses: the release fails. */
+  failures: string[];
+}
+
 /**
  * The credits the project's platform texts carry: the library sounds' credits
  * (a meme's takes, every project's sound cues), then the credit of every
  * Openverse image the storyboard uses (ST-089), each text once. A look
- * reference adds none.
+ * reference adds none. With them, the licence TODOs and failures of that media.
  */
-export async function releaseCredits(project: Pick<LoadedProject, 'config' | 'takes' | 'paths' | 'storyboard'>, root: string): Promise<string[]> {
-  const sounds = [...new Set(await usedSoundCredits(project, root))];
-  const images = await usedImageCredits(project);
-  return [...sounds, ...images.filter((credit) => !sounds.includes(credit))];
+export async function releaseMediaCredits(project: Pick<LoadedProject, 'takes' | 'paths'> & Partial<Pick<LoadedProject, 'storyboard'>>, root: string): Promise<ReleaseMediaCredits> {
+  const sounds = await usedLibrarySounds(project, root);
+  const images = await usedOpenverseImages(project);
+  const credits: string[] = [];
+  for (const credit of [...sounds.map((sound) => sound.credit), ...images.map((image) => image.credit)]) {
+    const text = credit?.trim();
+    if (text && !credits.includes(text)) credits.push(text);
+  }
+  return { sounds, images, credits, todos: [...soundLicenceTodos(sounds), ...openverseImageTodos(images)], failures: openverseImageFailures(images) };
+}
+
+/** The credit texts of `releaseMediaCredits`. */
+export async function releaseCredits(project: Pick<LoadedProject, 'takes' | 'paths'> & Partial<Pick<LoadedProject, 'storyboard'>>, root: string): Promise<string[]> {
+  return (await releaseMediaCredits(project, root)).credits;
 }
 
 /**
@@ -382,8 +406,8 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   const oneVideo = meme || shortEpisode;
   // A horizontal episode up to 3 minutes posts its vertical version as its one Short, not cut Shorts (ADR 0057).
   const verticalVersion = form.shorts === 'vertical-version';
-  const usedSounds = await usedLibrarySounds(project, root);
-  const credits = await releaseCredits(project, root);
+  const media = await releaseMediaCredits(project, root);
+  const credits = media.credits;
   const dir = releaseDir(project.paths.root);
   const manifestPath = join(dir, 'manifest.json');
   const manifestOnDisk = existsSync(manifestPath);
@@ -417,8 +441,8 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   const language = project.config.release?.language ?? (typeof song.language === 'string' ? song.language : undefined) ?? data?.language ?? channel?.language ?? 'en';
 
   if (music) todos.push(...releaseTodos(releaseFacts, channel, identity));
-  todos.push(...soundLicenceTodos(usedSounds));
-  todos.push(...openverseImageTodos(await usedOpenverseImages(project)));
+  todos.push(...media.todos);
+  errors.push(...media.failures);
   const provisional = provisionalShapeTodo({ kind, durationSeconds: timing?.audio.duration });
   if (provisional) todos.push(provisional);
   todos.push(...channelTodos(channel));

@@ -62,12 +62,27 @@ export function openverseSidecarPath(file: string): string {
   return `${dot > slash ? file.slice(0, dot) : file}.source.yaml`;
 }
 
+/**
+ * The Openverse code of a licence name `openverseLicenceName` wrote (`CC BY 4.0` → `by`), or undefined for any
+ * other name; the release check applies the fetch's filter to it again.
+ */
+export function openverseLicenceCodeOf(name: string | undefined): string | undefined {
+  const text = name?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
+  const match = /^(cc0|public domain mark|cc ([a-z+-]+))(?: \d+(?:\.\d+)*)?$/.exec(text);
+  if (!match) return undefined;
+  if (match[1] === 'cc0') return 'cc0';
+  if (match[1] === 'public domain mark') return 'pdm';
+  return match[2];
+}
+
 /** An Openverse image a storyboard uses, as the release reads it; `licence` is undefined when the sidecar does not load. */
 export interface UsedOpenverseImage {
   /** The path as the storyboard names it. */
   path: string;
   /** The sidecar's path, relative to the project. */
   sidecar: string;
+  /** A file in `assets/openverse/` whose sidecar does not exist. */
+  missing?: boolean;
   licence?: string;
   credit?: string;
 }
@@ -80,11 +95,29 @@ export interface UsedOpenverseImage {
 export function openverseImageTodos(images: UsedOpenverseImage[]): string[] {
   const todos: string[] = [];
   for (const image of images) {
-    if (image.licence === undefined) todos.push(`image ${image.path}: ${image.sidecar} does not load, so its licence is unknown (fix the sidecar or fetch the image again)`);
-    else if (licenceUnknown(image.licence)) todos.push(`image ${image.path}: the licence is unknown; decide whether it may be used (${image.sidecar} licence)`);
-    else if (!image.credit?.trim() && licenceNeedsCredit(image.licence)) todos.push(`image ${image.path}: the licence "${image.licence}" asks for a credit that is missing (${image.sidecar} credit)`);
+    if (image.missing) todos.push(`image ${image.path}: ${image.sidecar} is missing, so its licence and credit are unknown (fetch the image again with openverse fetch)`);
+    else if (image.licence === undefined) todos.push(`image ${image.path}: ${image.sidecar} does not load, so its licence is unknown (fix the sidecar or fetch the image again)`);
+    else if (!openverseImageFailures([image]).length && !image.credit?.trim() && licenceNeedsCredit(image.licence)) {
+      todos.push(`image ${image.path}: the licence "${image.licence}" asks for a credit that is missing (${image.sidecar} credit)`);
+    }
   }
   return todos;
+}
+
+/**
+ * The release failures of the Openverse images a project uses: a sidecar
+ * licence the fetch's filter would refuse (NC, ND, unknown, anything but CC0,
+ * Public Domain Mark, CC BY and CC BY-SA). The image must be replaced.
+ */
+export function openverseImageFailures(images: UsedOpenverseImage[]): string[] {
+  const failures: string[] = [];
+  for (const image of images) {
+    if (image.licence === undefined) continue;
+    if (licenceUnknown(image.licence) || !openverseLicenceAllowed(openverseLicenceCodeOf(image.licence))) {
+      failures.push(`image ${image.path}: the licence "${image.licence}" (${image.sidecar}) is outside the Openverse filter (CC0, Public Domain Mark, CC BY, CC BY-SA); replace the image`);
+    }
+  }
+  return failures;
 }
 
 /** Every media path a storyboard uses: a shot's or layer's `asset`, and a motion component's `motion.props.src`, in shot order. */

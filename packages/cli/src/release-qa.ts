@@ -14,6 +14,7 @@ import {
   releaseIdentity,
   releaseTodos,
   repoRoot,
+  openverseImageFailures,
   openverseImageTodos,
   soundLicenceTodos,
   unmarkedPlaceholders,
@@ -25,8 +26,7 @@ import {
 } from '@coreslopper/core';
 import { shortProblems, verticalVersionProblems } from './release-files.js';
 import { canvasProblems, probeMedia, videoFacts, videoProblems, wavProblems, type Prober } from './release-media.js';
-import { projectFormats, releaseCredits, releaseDir, seriesPlaylist, usedLibrarySounds } from './release.js';
-import { usedOpenverseImages } from './openverse.js';
+import { projectFormats, releaseDir, releaseMediaCredits, seriesPlaylist } from './release.js';
 import { releaseLabels } from './release-texts.js';
 import { jpegInfo, thumbnailProblems } from './thumbnail-files.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
@@ -73,9 +73,8 @@ export async function releaseChecks(projectDir: string, probe: Prober = probeMed
   const kind = project.config.kind;
   const music = kind === 'music-video';
   const meme = kind === 'meme';
-  const sounds = await usedLibrarySounds(project, root);
-  const credits = await releaseCredits(project, root);
-  const images = await usedOpenverseImages(project);
+  const media = await releaseMediaCredits(project, root);
+  const { sounds, images, credits } = media;
   const dir = releaseDir(project.paths.root);
   const manifestPath = join(dir, 'manifest.json');
   if (!existsSync(manifestPath)) {
@@ -202,8 +201,11 @@ export async function releaseChecks(projectDir: string, probe: Prober = probeMed
   // Openverse images the storyboard uses: each with its licence and, where the licence asks for one, its credit (ST-089).
   if (images.length) {
     const imageTodos = openverseImageTodos(images);
+    const imageFailures = openverseImageFailures(images);
     checks.push(
-      imageTodos.length
+      imageFailures.length
+        ? check('Release images', 'FAIL', [...imageFailures, ...imageTodos].join('; '))
+        : imageTodos.length
         ? check('Release images', 'TODO', imageTodos.join('; '))
         : check('Release images', 'PASS', `${images.length} Openverse image(s), licence and credit cleared`),
     );
