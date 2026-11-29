@@ -474,7 +474,7 @@ describe('the Lottie file allow-list', () => {
     expect(lottieFileProblem(withChange({ fonts }))).toBe(
       'it has fonts, which the player loads from a URL or a stylesheet; convert the text to shapes',
     );
-    expect(lottieFileProblem(withChange({ chars: [] }))).toContain('it has glyphs (chars)');
+    expect(lottieFileProblem(withChange({ chars: [{ ch: 'a' }] }))).toContain('it has glyphs (chars)');
     expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, ty: 5, t: {} }] }))).toBe(
       'layers[0].ty: layer type 5 is text, which the renderer does not play; convert the text to shapes',
     );
@@ -507,6 +507,65 @@ describe('the Lottie file allow-list', () => {
       nested = inner;
     }
     expect(lottieFileProblem(withChange({ layers: deep }))).toMatch(/^it is nested more than 64 levels deep \(at layers\[0\]/);
+  });
+
+  const path = { i: [[0, 0], [0, 0]], o: [[0, 0], [0, 0]], v: [[0, 0], [10, 10]], c: false };
+  const withShapes = (shapes: unknown[]) => withChange({ layers: [{ ...shapeLayer, shapes }] });
+
+  it('R3-1: refuses hasMask without masks', () => {
+    expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, hasMask: true }] }))).toBe(
+      'layers[0].hasMask: hasMask is set, but masksProperties lists no mask',
+    );
+    expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, hasMask: true, masksProperties: [] }] }))).toBe(
+      'layers[0].hasMask: hasMask is set, but masksProperties lists no mask',
+    );
+    const mask = { inv: false, mode: 'a', pt: { a: 0, k: path }, o: { a: 0, k: 100 } };
+    expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, hasMask: true, masksProperties: [mask] }] }))).toBeUndefined();
+  });
+
+  it('R3-2: refuses path keyframes whose s is no path, and keyframes of the wrong shape', () => {
+    const animated = (s: unknown) => [{ ty: 'sh', ks: { a: 1, k: [{ t: 0, s }, { t: 30 }] } }];
+    expect(lottieFileProblem(withShapes(animated([1])))).toContain('layers[0].shapes[0]');
+    expect(lottieFileProblem(withShapes(animated([{}])))).toContain('layers[0].shapes[0]');
+    expect(lottieFileProblem(withShapes(animated([{ ...path, i: [[0, 0]] }])))).toContain(
+      'a path must have as many in (i) and out (o) tangents as vertices (v)',
+    );
+    expect(lottieFileProblem(withShapes(animated([path])))).toBeUndefined();
+    const maskFrames = { inv: false, mode: 'a', pt: { a: 1, k: [{ t: 0, s: [{}] }] }, o: { a: 0, k: 100 } };
+    expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, hasMask: true, masksProperties: [maskFrames] }] }))).toContain(
+      'layers[0].masksProperties[0].pt',
+    );
+    const opacity = (frame: Record<string, unknown>) => withChange({ layers: [{ ...shapeLayer, ks: { o: { a: 1, k: [frame] } } }] });
+    expect(lottieFileProblem(opacity({ t: 0, s: [{}] }))).toContain('layers[0].ks.o');
+    expect(lottieFileProblem(opacity({ t: 0, s: [0], i: { x: [0.5] } }))).toContain('layers[0].ks.o');
+    expect(lottieFileProblem(opacity({ t: 0, s: [0], extra: 1 }))).toContain('layers[0].ks.o');
+    expect(lottieFileProblem(opacity({ t: 0, s: [0], i: { x: [0.5], y: [1] }, o: { x: 0.5, y: 0 }, h: 0 }))).toBeUndefined();
+  });
+
+  it('R3-3: caps repeater copies, nested repeaters and star points', () => {
+    const repeater = (c: unknown) => ({ ty: 'rp', c, o: { a: 0, k: 0 }, m: 1, tr: { ty: 'tr', so: { a: 0, k: 100 }, eo: { a: 0, k: 100 } } });
+    const box = { ty: 'rc', s: { a: 0, k: [10, 10] }, p: { a: 0, k: [0, 0] }, r: { a: 0, k: 0 } };
+    expect(lottieFileProblem(withShapes([box, repeater({ a: 0, k: 1e7 })]))).toBe(
+      'layers[0].shapes[1].c: a repeater makes 10000000 copies, more than 100',
+    );
+    expect(lottieFileProblem(withShapes([box, repeater({ a: 1, k: [{ t: 0, s: [5] }, { t: 30, s: [500] }] })]))).toBe(
+      'layers[0].shapes[1].c: a repeater makes 500 copies, more than 100',
+    );
+    const inner = { ty: 'gr', it: [box, repeater({ a: 0, k: 50 })] };
+    expect(lottieFileProblem(withShapes([inner, repeater({ a: 0, k: 50 })]))).toBe(
+      'layers[0].shapes[0].it[1].c: nested repeaters make 2500 copies, more than 1000',
+    );
+    expect(lottieFileProblem(withShapes([box, repeater({ a: 0, k: 100 })]))).toBeUndefined();
+    const star = (pt: number) => ({ ty: 'sr', sy: 2, pt: { a: 0, k: pt }, p: { a: 0, k: [0, 0] }, r: { a: 0, k: 0 }, or: { a: 0, k: 10 }, os: { a: 0, k: 0 } });
+    expect(lottieFileProblem(withShapes([star(1e7)]))).toBe('layers[0].shapes[0].pt: a star has 10000000 points, more than 100');
+    expect(lottieFileProblem(withShapes([star(5)]))).toBeUndefined();
+  });
+
+  it('R3-4: accepts empty fonts and chars, and bodymovin class names', () => {
+    expect(lottieFileProblem(withChange({ fonts: { list: [] }, chars: [] }))).toBeUndefined();
+    expect(lottieFileProblem(withChange({ fonts: { list: [{ fName: 'a' }] } }))).toContain('it has fonts');
+    expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, cl: 'main copy', ln: '1' }] }))).toBeUndefined();
+    expect(lottieFileProblem(withChange({ layers: [{ ...shapeLayer, cl: 'a"b' }] }))).toBe(`layers[0].cl: must be plain text without < > " or '`);
   });
 
   it('refuses expressions, unknown keys, text where numbers belong and a precomp that contains itself', () => {
