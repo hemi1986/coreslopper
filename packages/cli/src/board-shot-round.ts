@@ -22,7 +22,8 @@ import { annotateImage } from './shot-marks-image.js';
 // into one review round, review/rounds/<NNN>.json with the project's next round number (shared with render rounds),
 // `source: contact-sheet`. Each note keeps its shot, the shot's section, its text, marks and change, and the keyframe
 // or still it was drawn on with its modified time; a note with marks gets a copy of that picture with the numbered
-// circles drawn in, review/rounds/<NNN>/<shot>-<note id>.png. The sent notes get their round and never change.
+// circles drawn in, review/rounds/<NNN>/<shot>-<note id>.png. The sent notes get their round and never change. A draft
+// whose shot left the storyboard is skipped and stays a draft; the answer names its shot.
 
 export const NOTHING_TO_SEND = 'No draft notes to send.';
 
@@ -42,15 +43,26 @@ function annotatedPath(projectDir: string, folder: string, shot: string, id: str
 /** The folder of a round's annotated pictures, relative to the project. */
 export const roundFilesDir = (round: number) => `review/rounds/${roundFileName(round).replace(/\.json$/, '')}`;
 
-/** Send every draft shot note of the contact sheet as one review round. */
-export async function sendShotRound(projectDir: string, now = new Date()): Promise<ShotRound> {
+/** The sent round, and the shots whose drafts were skipped because they left the storyboard, with the message naming them. */
+export type SentShotRound = ShotRound & { skipped?: string[]; message?: string };
+
+/** "Skipped notes on shot-007: the shot is no longer in the storyboard." */
+export function skippedMessage(shots: string[]): string {
+  return `Skipped notes on ${shots.join(', ')}: ${shots.length === 1 ? 'the shot is' : 'the shots are'} no longer in the storyboard.`;
+}
+
+/** Send every draft shot note of the contact sheet whose shot is in the storyboard as one review round. */
+export async function sendShotRound(projectDir: string, now = new Date()): Promise<SentShotRound> {
   const source = await sheetSource(projectDir);
   if (source.status === 'none') throw new ValidationError('the project has no storyboard yet');
   if (source.status === 'invalid') throw new ValidationError(`the storyboard cannot be checked: ${source.error}`);
   return withFileLock(lockPath(projectDir), async () => {
     const file = await loadShotNotes(projectDir);
-    const drafts = draftNotes(file.notes);
+    const inStoryboard = new Set(source.shots.map((shot) => shot.id));
+    const all = draftNotes(file.notes);
+    const drafts = all.filter((note) => inStoryboard.has(note.shot));
     if (!drafts.length) throw new ValidationError(NOTHING_TO_SEND);
+    const skipped = [...new Set(all.filter((note) => !inStoryboard.has(note.shot)).map((note) => note.shot))];
     const number = nextRoundNumber(await loadRounds(projectDir));
     const folder = roundFilesDir(number);
     // A folder left by a send that failed before its round file was written belongs to no round.
@@ -58,8 +70,7 @@ export async function sendShotRound(projectDir: string, now = new Date()): Promi
     const notes: ShotRound['notes'] = [];
     try {
       for (const note of drafts) {
-        const shot = source.shots.find((candidate) => candidate.id === note.shot);
-        if (!shot) throw new ValidationError(`${note.shot} is no longer in the storyboard; its note cannot be sent.`);
+        const shot = source.shots.find((candidate) => candidate.id === note.shot)!;
         const card = await shotCard(projectDir, shot, source.config, source.models);
         const image = card.keyframe ?? card.still;
         const marks = note.marks ?? [];
@@ -92,6 +103,6 @@ export async function sendShotRound(projectDir: string, now = new Date()): Promi
     await writeTextAtomic(join(roundsDir(projectDir), roundFileName(number)), `${JSON.stringify(round, null, 2)}\n`);
     for (const note of drafts) note.round = number;
     await writeTextAtomic(shotNotesPath(projectDir), `${JSON.stringify(ShotNotesSchema.parse(file), null, 2)}\n`);
-    return round;
+    return skipped.length ? { ...round, skipped, message: skippedMessage(skipped) } : round;
   });
 }

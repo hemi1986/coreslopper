@@ -21,6 +21,7 @@ import {
   cardError,
   getsStill,
   renderStills,
+  stillCurrent,
   stillErrorPath,
   stillPath,
   stillShots,
@@ -77,7 +78,7 @@ export type ContactSheet =
       status: 'ok';
       durationSeconds: number;
       cards: ContactSheetCard[];
-      /** Every draft shot note (ST-085): what "Send to agent" sends. */
+      /** Every draft shot note on a shot of the storyboard (ST-085): what "Send to agent" sends. */
       drafts: number;
       /** The contact sheet's review rounds with their replies, oldest first; `roundsError` when a round file is broken. */
       rounds: RoundView[];
@@ -101,7 +102,9 @@ const keyframe = (projectDir: string, shot: string) => fileStamp(projectDir, `as
 async function still(projectDir: string, shot: ResolvedShot): Promise<Pick<ContactSheetCard, 'still' | 'stillError'>> {
   if (!getsStill(shot.source)) return {};
   const image = await fileStamp(projectDir, stillPath(shot.id));
-  const error = cardError(await readFile(join(projectDir, stillErrorPath(shot.id)), 'utf8').catch(() => ''), projectDir);
+  // A current still outranks a leftover error of an earlier run.
+  const current = image ? await stillCurrent(projectDir, shot) : false;
+  const error = current ? '' : cardError(await readFile(join(projectDir, stillErrorPath(shot.id)), 'utf8').catch(() => ''), projectDir);
   return { ...(image ? { still: image } : {}), ...(error ? { stillError: error } : {}) };
 }
 
@@ -196,7 +199,8 @@ export async function contactSheet(projectDir: string): Promise<ContactSheet> {
     }),
   );
   const { rounds, error } = await shotRounds(projectDir);
-  const total = Object.values(drafts).reduce((sum, count) => sum + count, 0);
+  // Only drafts on shots of the storyboard can be sent.
+  const total = source.shots.reduce((sum, shot) => sum + (drafts[shot.id] ?? 0), 0);
   return { status: 'ok', durationSeconds: source.durationSeconds, cards, drafts: total, rounds, ...(error ? { roundsError: error } : {}) };
 }
 

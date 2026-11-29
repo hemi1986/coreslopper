@@ -219,6 +219,30 @@ describe('shot notes in the shot modal', () => {
     expect(one('shot-notes').text()).toContain('fast whip pan to the left');
   });
 
+  it('trims a prompt change, limits it to 4000 characters, and drops one equal to the shot\'s prompt', async () => {
+    const { dir } = await openModal();
+    const post = (body: unknown) => call(handler, 'POST', '/api/production/projects/demo/contact-sheet/shot-004/notes', JSON.stringify(body));
+    const error = (answer: { body: string }) => (JSON.parse(answer.body) as { error: string }).error;
+    const long = await post({ action: 'add', change: { prompts: { video: ` ${'x'.repeat(4001)} ` } } });
+    expect(long.status).toBe(400);
+    expect(error(long)).toBe('prompts.video takes at most 4000 characters');
+    const same = await post({ action: 'add', change: { prompts: { video: '  slow push in \n' } } });
+    expect(same.status).toBe(400);
+    expect(error(same)).toBe('Write a note, draw a mark, or change the prompt or model.');
+    expect((await post({ action: 'add', text: 'tighter', change: { prompts: { video: ' slow push in ' } } })).status).toBe(200);
+    expect((await post({ action: 'add', change: { prompts: { video: '  fast whip pan  ' } } })).status).toBe(200);
+    const notes = (await contactNotes(dir)).notes;
+    expect(notes[0]).not.toHaveProperty('change');
+    expect(notes[1]!.change).toEqual({ prompts: { video: 'fast whip pan' } });
+
+    // The modal compares trimmed values: padding the shot's prompt is no change.
+    const video = one('shot-prompt-edit', byClass('shot-prompt').find((node) => node.getAttribute('data-prompt') === 'video')!);
+    await type(video, '  slow push in  ');
+    await type(one('shot-note-text'), 'a bit darker');
+    await one('shot-note-add').fire('click');
+    expect((await contactNotes(dir)).notes[2]).not.toHaveProperty('change');
+  });
+
   it('ST-084: A model outside the catalog is rejected', async () => {
     const { dir } = await openModal();
     const answer = await call(handler, 'POST', '/api/production/projects/demo/contact-sheet/shot-004/notes', JSON.stringify({

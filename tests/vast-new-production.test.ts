@@ -6,7 +6,7 @@ import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { SeriesSchema, loadProject, readYamlFile } from '@coreslopper/core';
+import { SeriesSchema, loadModelsConfig, loadProject, modelCatalog, readYamlFile } from '@coreslopper/core';
 import { createEpisode, createSeriesCanon, createVideoProject, wizardOptions } from '../packages/cli/src/board-wizard.ts';
 
 const repo = process.cwd();
@@ -90,6 +90,8 @@ describe('the wizard page', () => {
   let main: FakeElement;
   let wizard: { showWizard(kind?: string, slug?: string): Promise<void> };
   beforeAll(async () => {
+    // The rows offer only providers with a catalog model of their purpose.
+    const models = modelCatalog(await loadModelsConfig(process.cwd()));
     vi.stubGlobal('navigator', { language: 'en-US' });
     vi.stubGlobal('document', {
       createElement: (tag: string) => new FakeElement(tag),
@@ -102,7 +104,7 @@ describe('the wizard page', () => {
       json: async () => ({
         providers: { fal: true, higgsfield: false, topview: false, comfyui: false, vast: false },
         minimumBudgetUsd: 5, formats: ['16x9', '9x16'], series: [], slugs: [], library: [], memeDefaultBudgetUsd: 10,
-        models: { purposes: { keyframe: {}, clip: {}, lipsync: {} }, follow: { edit: {}, firstLastFrame: {} } }, lipsyncDefaults: { fal: 'fal' },
+        models, lipsyncDefaults: { fal: 'fal' },
       }),
     }));
     // @ts-expect-error the board's page modules are plain JS without type declarations

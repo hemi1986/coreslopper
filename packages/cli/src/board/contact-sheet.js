@@ -31,6 +31,7 @@ addStrings({
     sheetSend: function (n) { return 'An den Agenten senden (' + (n === 1 ? '1 Notiz' : n + ' Notizen') + ')'; },
     sheetConfirmSend: function (n) { return (n === 1 ? '1 Notiz' : n + ' Notizen') + ' als Review-Runde an den Agenten senden? Gesendete Notizen lassen sich nicht mehr ändern.'; },
     sheetSentRound: function (n) { return 'Runde ' + n + ' ist gesendet. In Claude Code ausführen:'; },
+    sheetSkipped: function (shots) { return 'Notizen zu ' + shots.join(', ') + ' übersprungen: ' + (shots.length === 1 ? 'der Shot ist' : 'die Shots sind') + ' nicht mehr im Storyboard.'; },
     sheetRounds: 'Review-Runden', sheetRoundsError: 'Die Review-Runden lassen sich nicht lesen:', sheetRoundOpen: 'offen', sheetRoundAnswered: 'beantwortet',
     sheetRoundNotes: function (n) { return n === 1 ? '1 Notiz' : n + ' Notizen'; }, sheetMarksOnly: function (n) { return n === 1 ? '1 Markierung' : n + ' Markierungen'; },
     sheetChangeOnly: 'Änderung', replyStates: { fixed: 'behoben', partly: 'teilweise', 'not-fixed': 'nicht behoben', question: 'Rückfrage' }
@@ -58,6 +59,7 @@ addStrings({
     sheetSend: function (n) { return 'Send to agent (' + (n === 1 ? '1 note' : n + ' notes') + ')'; },
     sheetConfirmSend: function (n) { return 'Send ' + (n === 1 ? '1 note' : n + ' notes') + ' to the agent as a review round? Sent notes cannot change.'; },
     sheetSentRound: function (n) { return 'Round ' + n + ' is sent. Run in Claude Code:'; },
+    sheetSkipped: function (shots) { return 'Skipped notes on ' + shots.join(', ') + ': ' + (shots.length === 1 ? 'the shot is' : 'the shots are') + ' no longer in the storyboard.'; },
     sheetRounds: 'Review rounds', sheetRoundsError: 'The review rounds cannot be read:', sheetRoundOpen: 'open', sheetRoundAnswered: 'answered',
     sheetRoundNotes: function (n) { return n === 1 ? '1 note' : n + ' notes'; }, sheetMarksOnly: function (n) { return n === 1 ? '1 mark' : n + ' marks'; },
     sheetChangeOnly: 'change', replyStates: { fixed: 'fixed', partly: 'partly', 'not-fixed': 'not fixed', question: 'question' }
@@ -194,7 +196,7 @@ function sendButton(slug, sheet, message) {
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
     return post(base + '/send', {}).then(function (round) {
-      return showContactSheet(slug, undefined, round.round);
+      return showContactSheet(slug, undefined, round.round, round.skipped);
     }).catch(function (failure) {
       message.appendChild(el('p', { class: 'error sheet-send-error', text: failure.message }));
       return api(base).then(function (now) { follow(now.drafts || 0); }, function () { follow(0); });
@@ -203,8 +205,11 @@ function sendButton(slug, sheet, message) {
   return button;
 }
 
-/** What the tab shows for a contact sheet: no storyboard, the validation error, or the grid; `sent` names a round just sent. */
-export function sheetBody(slug, sheet, sent) {
+/**
+ * What the tab shows for a contact sheet: no storyboard, the validation error, or the grid; `sent` names a round just
+ * sent, `skipped` the shots whose drafts it left out because they are no longer in the storyboard.
+ */
+export function sheetBody(slug, sheet, sent, skipped) {
   if (sheet.status === 'none') return [el('p', { class: 'empty', text: t('sheetNone') })];
   if (sheet.status === 'invalid') {
     return [el('div', { class: 'card sheet-invalid' }, [
@@ -218,6 +223,7 @@ export function sheetBody(slug, sheet, sent) {
   if (sent) {
     const command = '/video-next ' + slug;
     message.appendChild(el('div', { class: 'next' }, [el('span', { text: t('sheetSentRound')(sent) }), el('code', { text: command }), copyButton(command, { copy: t('copy'), copied: t('copied') })]));
+    if (skipped && skipped.length) message.appendChild(el('p', { class: 'sub sheet-send-skipped', text: t('sheetSkipped')(skipped) }));
   }
   return [
     el('div', { class: 'sheet-bar' }, [
@@ -440,12 +446,13 @@ function shotNotes(slug, detail) {
   const cancel = el('button', { class: 'small shot-note-cancel', type: 'button', text: t('shotNoteCancel'), hidden: true, onclick: function () { reset(); } });
   const add = el('button', { class: 'shot-note-add', type: 'button', text: t('shotNoteAdd'), onclick: pending(save) });
 
-  /** The change the edits ask for: each prompt and model that differs from the shot's. */
+  /** The change the edits ask for: each prompt (trimmed) and model that differs from the shot's. */
   function change() {
     const result = {};
     ['keyframe', 'video'].forEach(function (kind) {
-      if (promptFields[kind].value === (prompts[kind] || '')) return;
-      (result.prompts = result.prompts || {})[kind] = promptFields[kind].value;
+      const value = promptFields[kind].value.trim();
+      if (value === (prompts[kind] || '').trim()) return;
+      (result.prompts = result.prompts || {})[kind] = value;
     });
     modelRows.forEach(function (row) {
       const now = models[row.purpose];
@@ -572,9 +579,9 @@ export function shotModal(slug, detail) {
 /**
  * The contact sheet tab of a project: `#/p/<slug>/contact-sheet`, and with a shot, `#/p/<slug>/contact-sheet/<shot>`:
  * the grid with that shot's modal over it, or the grid with "This shot is not in the storyboard". `sent`: the round the
- * user just sent from the tab, whose command the tab then shows.
+ * user just sent from the tab, whose command the tab then shows; `skipped`: the shots whose drafts that send left out.
  */
-export function showContactSheet(slug, shot, sent) {
+export function showContactSheet(slug, shot, sent, skipped) {
   setLang(null);
   const base = '/api/production/projects/' + encodeURIComponent(slug);
   const reads = [api(base), api(base + '/contact-sheet')];
@@ -587,7 +594,7 @@ export function showContactSheet(slug, shot, sent) {
     main.appendChild(el('header', { class: 'project' }, [el('h2', { text: (p.artist ? p.artist + ' – ' : '') + p.title })]));
     main.appendChild(viewTabs(slug, 'contact-sheet', p.hasRelease));
     if (detail && detail.status === 'unknown') main.appendChild(el('p', { class: 'error shot-unknown', text: t('shotUnknown') + ': ' + detail.shot }));
-    sheetBody(slug, all[1], sent).forEach(function (node) { main.appendChild(node); });
+    sheetBody(slug, all[1], sent, skipped).forEach(function (node) { main.appendChild(node); });
     if (detail && detail.status === 'ok') {
       const modal = main.appendChild(shotModal(slug, detail));
       if (modal.focus) modal.focus();

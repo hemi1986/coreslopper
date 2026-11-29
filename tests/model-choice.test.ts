@@ -99,6 +99,21 @@ describe('the wizards write the model choice', () => {
 });
 
 describe('validate-file and model_choice', () => {
+  it('warns, without failing, that a models.<role> override has no effect under a model_choice for its purpose', async () => {
+    const ws = await workspace();
+    const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
+    const path = join(dir, 'project.yaml');
+    const config = parse(await readFile(path, 'utf8'));
+    await writeFile(path, stringify({ ...config, models: { 'image.keyframe': { model: 'fal-ai/other' }, 'image.edit': { model: 'x' } } }));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(validateChangedFile(path)).resolves.toBe('project');
+      expect(warn.mock.calls.map((call) => call[0])).toEqual(['! models.image.keyframe has no effect: model_choice.keyframe decides the model of image.keyframe.']);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('rejects model_choice.clip { provider: fal, model: unknown/model } in project.yaml and series.yaml, listing the allowed models', async () => {
     const ws = await workspace();
     const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
@@ -114,6 +129,23 @@ describe('validate-file and model_choice', () => {
     const series = parse(await readFile(seriesPath, 'utf8'));
     await writeFile(seriesPath, stringify({ ...series, model_choice: { clip: { provider: 'fal', model: 'unknown/model' } } }));
     await expect(validateChangedFile(seriesPath)).rejects.toThrow(/allowed: kling/);
+  });
+
+  it('rejects a model_choice provider that differs from the matching providers field, naming the purpose and both providers', async () => {
+    const ws = await workspace();
+    const dir = await createVideoProject(ws, { ...VIDEO, modelChoice: CHOICE });
+    const path = join(dir, 'project.yaml');
+    const config = parse(await readFile(path, 'utf8'));
+    await writeFile(path, stringify({ ...config, providers: { ...config.providers, video: 'fal' } }));
+    await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.clip: provider "higgsfield" differs from providers\.video "fal"/);
+    await writeFile(path, stringify({ ...config, providers: { ...config.providers, lipsync: 'fal' } }));
+    await expect(validateChangedFile(path)).rejects.toThrow(/model_choice\.lipsync: provider "comfyui" differs from providers\.lipsync "fal"/);
+
+    const seriesDir = await createSeriesCanon(ws, { slug: 'night-ferry', title: 'Night Ferry', budget: 80, format: '9x16', audioProvider: 'mock', modelChoice: CHOICE });
+    const seriesPath = join(seriesDir, 'series.yaml');
+    const series = parse(await readFile(seriesPath, 'utf8'));
+    await writeFile(seriesPath, stringify({ ...series, providers: { ...series.providers, image: 'comfyui' } }));
+    await expect(validateChangedFile(seriesPath)).rejects.toThrow(/model_choice\.keyframe: provider "fal" differs from providers\.image "comfyui"/);
   });
 });
 
@@ -149,8 +181,9 @@ class FakeElement {
 describe('the wizard page', () => {
   let main: FakeElement;
   let wizard: { showWizard(kind?: string, slug?: string): Promise<void> };
+  let catalog: ReturnType<typeof modelCatalog>;
   beforeAll(async () => {
-    const catalog = modelCatalog(await loadModelsConfig(repo));
+    catalog = modelCatalog(await loadModelsConfig(repo));
     vi.stubGlobal('navigator', { language: 'en-US' });
     vi.stubGlobal('document', {
       createElement: (tag: string) => new FakeElement(tag),
@@ -195,4 +228,22 @@ describe('the wizard page', () => {
       expect(optionsOf(at('lipsyncModel'))).toEqual([['pika-h3-ref2va-lipsync', 'pika-h3-ref2va-lipsync – local – free']]);
     });
   }
+
+  it('a provider without a catalog model for a row is not offered there; one without credentials keeps its hint', async () => {
+    const full = catalog;
+    const { higgsfield: _dropped, ...lipsync } = full.purposes.lipsync;
+    catalog = { ...full, purposes: { ...full.purposes, lipsync } };
+    try {
+      main = new FakeElement('main');
+      await wizard.showWizard('video');
+      const selects = main.all().filter((e) => e.tagName === 'SELECT');
+      const providers = (select: FakeElement) => optionsOf(select).map(([value]) => value);
+      expect(providers(selects[4]!)).not.toContain('higgsfield');
+      expect(providers(selects[2]!)).toContain('higgsfield');
+      expect(optionsOf(selects[4]!)).toContainEqual(['topview', 'topview (no access in .env)']);
+      expect(main.all().map((e) => e.textContent).join('\n')).not.toContain('no model in config/models.yaml');
+    } finally {
+      catalog = full;
+    }
+  });
 });
