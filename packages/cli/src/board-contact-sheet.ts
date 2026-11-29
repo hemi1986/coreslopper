@@ -21,6 +21,7 @@ import {
   cardError,
   getsStill,
   renderStills,
+  stillCurrent,
   stillErrorPath,
   stillPath,
   stillShots,
@@ -101,7 +102,9 @@ const keyframe = (projectDir: string, shot: string) => fileStamp(projectDir, `as
 async function still(projectDir: string, shot: ResolvedShot): Promise<Pick<ContactSheetCard, 'still' | 'stillError'>> {
   if (!getsStill(shot.source)) return {};
   const image = await fileStamp(projectDir, stillPath(shot.id));
-  const error = cardError(await readFile(join(projectDir, stillErrorPath(shot.id)), 'utf8').catch(() => ''), projectDir);
+  // A current still outranks a leftover error of an earlier run.
+  const current = image ? await stillCurrent(projectDir, shot) : false;
+  const error = current ? '' : cardError(await readFile(join(projectDir, stillErrorPath(shot.id)), 'utf8').catch(() => ''), projectDir);
   return { ...(image ? { still: image } : {}), ...(error ? { stillError: error } : {}) };
 }
 

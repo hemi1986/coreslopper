@@ -183,6 +183,21 @@ describe('renderStills', () => {
     expect(fixed).not.toHaveProperty('stillError');
   });
 
+  it('a leftover error of a current still is ignored by the card and removed by the next run, which skips the still', async () => {
+    const { dir } = await workspace();
+    await renderStills(dir, { root: wsOf(dir), deps: fakeDeps().deps });
+    const errorFile = join(dir, 'review', 'stills', 'shot-001.error.txt');
+    await writeFile(errorFile, 'Unknown motion component "NoSuchCard"\n');
+    const card = ok(await contactSheet(dir)).cards[0]!;
+    expect(card.still).toBeDefined();
+    expect(card).not.toHaveProperty('stillError');
+
+    const events: StillEvent[] = [];
+    await renderStills(dir, { root: wsOf(dir), deps: fakeDeps().deps, progress: (event) => events.push(event) });
+    expect(events[0]).toEqual({ shot: 'shot-001', status: 'current' });
+    expect(existsSync(errorFile)).toBe(false);
+  });
+
   it('a footage shot whose clip is missing fails with its path, without stopping the run', async () => {
     const { dir } = await workspace();
     await rm(join(dir, 'assets', 'footage', 'street.mp4'));

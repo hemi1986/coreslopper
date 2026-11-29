@@ -188,9 +188,12 @@ async function stillFor(
   deps: StillsDeps,
   composition: () => Promise<CompositionStills>,
 ): Promise<StillEvent> {
-  if (await stillCurrent(projectDir, shot)) return { shot: shot.id, status: 'current' };
-  const output = join(projectDir, stillPath(shot.id));
   const errorFile = join(projectDir, stillErrorPath(shot.id));
+  if (await stillCurrent(projectDir, shot)) {
+    await rm(errorFile, { force: true });
+    return { shot: shot.id, status: 'current' };
+  }
+  const output = join(projectDir, stillPath(shot.id));
   try {
     if (shot.source === 'footage') {
       if (!shot.asset) throw new ValidationError(`${shot.id} is a footage shot without an asset.`);
