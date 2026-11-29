@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:shot-workbench]
 feature: shot-workbench
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -27,11 +27,11 @@ the AI shots.
 - CLI: `contact-sheet <project> --stills` does the same.
 
 ## Acceptance Criteria
-- [ ] After "Render stills", a motion card and a footage card show a picture with the "Still" chip
-- [ ] `assets/keyframes/` is unchanged after a stills run
-- [ ] A second run renders only stills older than the storyboard or the shot's asset
-- [ ] A failing still (e.g. an unknown component) shows its error on the card and the run goes on with the next shot
-- [ ] Texts in German and English
+- [x] After "Render stills", a motion card and a footage card show a picture with the "Still" chip
+- [x] `assets/keyframes/` is unchanged after a stills run
+- [x] A second run renders only stills older than the storyboard or the shot's asset
+- [x] A failing still (e.g. an unknown component) shows its error on the card and the run goes on with the next shot
+- [x] Texts in German and English
 
 ## Out of Scope
 - Stills for every frame or an animated preview

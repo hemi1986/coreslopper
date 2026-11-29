@@ -88,7 +88,7 @@ function chatProps(project: LoadedProject): VideoProps['chat'] {
   return { cps: script.chat.cps, hold: script.chat.hold, messages };
 }
 
-function publicAsset(path: string | undefined, projectRoot: string, root: string): string | undefined {
+export function publicAsset(path: string | undefined, projectRoot: string, root: string): string | undefined {
   if (!path) return undefined;
   const absolute = isAbsolute(path) ? path : resolve(projectRoot, path);
   const relativePath = relative(root, absolute);

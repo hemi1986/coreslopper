@@ -157,7 +157,7 @@ npm run schema
 |---|---|
 | `npm run cli -- validate <project>` | Validate timing, style, characters, and storyboard coverage. |
 | `npm run cli -- status <project>` | Show stage state and budget. |
-| `npm run cli -- contact-sheet <project>` | Write `review/contact-sheet.svg`. |
+| `npm run cli -- contact-sheet <project> [--stills]` | Write `review/contact-sheet.svg`; `--stills` also renders the missing and outdated stills of motion, mixed and footage shots into `review/stills/` (the board's **Render stills**). |
 | `npm run cli -- render <project> [--format <id>]` | Render with Remotion in segments; the default is the master format. `--frames <a>-<b>` renders a test range. A meme burns in its subtitles from `subtitles` in `project.yaml`; `--subtitles en` burns in an episode's English subtitles. |
 | `npm run cli -- thumbnail <project> --still <file> --text "<a\|b>" --out <file>` | Compose a 1280x720 JPEG thumbnail with the brand fonts and palette; `--format 9x16` for a 1080x1920 Short thumbnail, `--format 1x1` for the 3000x3000 streaming cover (artist and title only); `--tag`, `--layout left\|right\|bottom`, `--accent <role>`, `--focus x,y`. |
 | `npm run cli -- short <project> --from <anchor\|s> --to <anchor\|s> --name <stem>` | Cut a Short (at most 60 s) from `renders/9x16.mp4` into `renders/shorts/<stem>-9x16.mp4`; anchors like `section:chorus_1:end-0.5`. |

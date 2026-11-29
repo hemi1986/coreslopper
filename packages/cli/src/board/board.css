@@ -183,6 +183,12 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sheet-card figcaption p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .sheet-text { font-weight: 600; }
+/* A still (ST-082): the picture of a card without a keyframe, marked with its chip. */
+.sheet-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.sheet-log { margin: 4px 0 8px; padding-left: 18px; font-size: var(--fs-sm); }
+.sheet-log:empty { display: none; }
+.sheet-still { position: relative; }
+.sheet-still .chip.still { position: absolute; top: 6px; left: 6px; }
 /* The models of a card (ST-081): one line per purpose; a shot's own override is the highlighted chip. */
 .sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
 .sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }

@@ -2,7 +2,7 @@
 // action, and the notice on the production page of a vast project. The status is loaded on the first load and on
 // Refresh only; nothing here polls. Rent GPU streams its own progress as the answer to the click, and the chip
 // changes on the next Refresh.
-import { addStrings, el, pending, post, t } from './lib.js';
+import { addStrings, el, pending, post, postLines, t } from './lib.js';
 
 addStrings({
   de: {
@@ -48,32 +48,10 @@ function row(label, value) {
 export function rentGpu(log) {
   log.innerHTML = '';
   const say = function (text, error) { log.appendChild(el('li', error ? { class: 'error', text: text } : { text: text })); };
-  return fetch('/api/gpu/up', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function (res) {
-    if (!res.ok || !res.body) {
-      return res.json().catch(function () { return {}; }).then(function (body) { say(body.error || res.statusText, true); });
-    }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    const take = function (line) {
-      if (!line.trim()) return;
-      let message;
-      try { message = JSON.parse(line); } catch (error) { return; }
-      if (message.error) say(message.error, true);
-      else say(message.text || message.step);
-      if (message.step === 'ready') say(t('gpuRefreshHint'));
-    };
-    const next = function () {
-      return reader.read().then(function (chunk) {
-        if (chunk.done) { take(buffer); return; }
-        buffer += decoder.decode(chunk.value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop();
-        lines.forEach(take);
-        return next();
-      });
-    };
-    return next();
+  return postLines('/api/gpu/up', {}, function (message) {
+    if (message.error) say(message.error, true);
+    else say(message.text || message.step);
+    if (message.step === 'ready') say(t('gpuRefreshHint'));
   });
 }
 
