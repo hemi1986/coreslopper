@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.15.0](https://github.com/hemi1986/coreslopper/compare/v0.14.0...v0.15.0) (2026-11-29)
+
+
+### Features
+
+* **vast-gpu:** a GPU under the price cap is rented and becomes ready (ST-071) ([d837048](https://github.com/hemi1986/coreslopper/commit/d837048dfb8327385d5690c9893e53f08b818465))
+* **vast-gpu:** A reference-to-video clip runs on the rented GPU at no project cost (ST-074) ([1e32352](https://github.com/hemi1986/coreslopper/commit/1e32352ad1e59be29ae7e312ad617d1b3e76b02b))
+* **vast-gpu:** a rental left behind by a crash is shut down (ST-072) ([a4a714e](https://github.com/hemi1986/coreslopper/commit/a4a714e20e3799268c333eaa928744d734685b3f))
+* **vast-gpu:** a vanished rental puts the item back and stops the run (ST-075) ([a6ad998](https://github.com/hemi1986/coreslopper/commit/a6ad998a581264e14514486028787ba583d7309c))
+* **vast-gpu:** choose MiniMax H3 on vast.ai when creating a production (ST-078) ([2abcda4](https://github.com/hemi1986/coreslopper/commit/2abcda458f4bfa7bfd6675178a46c3e4d6c96a32))
+* **vast-gpu:** gpu down in the CLI, the rental record from gpu up, failed and unknown-cost shutdowns (ST-072) ([dad659f](https://github.com/hemi1986/coreslopper/commit/dad659f6b72959dc0cade0fec15f2dd282414b35))
+* **vast-gpu:** gpu up names the ready rental in .env, gpu down and the watchdog remove it; a vast batch outside a queue keeps the rental busy; the watchdog and doctor read providers with the schema (ST-074) ([c2a0f48](https://github.com/hemi1986/coreslopper/commit/c2a0f48a994667ba86296d158b36a3e3109af281))
+* **vast-gpu:** gpu up records when the rental became ready; the watchdog counts idle time from it and from the last vast generation (ST-073) ([dc70ecf](https://github.com/hemi1986/coreslopper/commit/dc70ecf24f746e0328098a54f1446445dc18a8d1))
+* **vast-gpu:** no ComfyUI restart for the vast GPU (ST-075) ([660b30a](https://github.com/hemi1986/coreslopper/commit/660b30a76f1eb99ff05d903f873aeac250d5546f))
+* **vast-gpu:** no offer under the price cap rents nothing; an active rental is not rented twice; a rental not ready within 20 minutes is shut down (ST-071) ([0b048a6](https://github.com/hemi1986/coreslopper/commit/0b048a68b3937596a898e709eec36cde8f8ccbb4))
+* **vast-gpu:** ship the tagged MiniMax H3 workflows for vast, lip-sync included, and the H3 prompt guide (ST-076) ([5c38e9b](https://github.com/hemi1986/coreslopper/commit/5c38e9b273dd40b1d313d77c8ec98692782a5a0d))
+* **vast-gpu:** shutting down destroys the rental and records its cost (ST-072) ([206b444](https://github.com/hemi1986/coreslopper/commit/206b4443aeb96be7e1074dd21c5597a81da0be40))
+* **vast-gpu:** the vast GPU chip and panel in the board (ST-077) ([246e18d](https://github.com/hemi1986/coreslopper/commit/246e18d3c6528c1aeb55d79aa51bdc9248806358))
+* **vast-gpu:** the watchdog round runs the GPU check and records a shutdown under Activity (ST-073) ([3c5d0fd](https://github.com/hemi1986/coreslopper/commit/3c5d0fd83297f188757d87c874048e1707ed990e))
+* **vast-gpu:** the watchdog shuts down an idle or overdue GPU rental, and keeps one with pending vast items (ST-073) ([dbdec7c](https://github.com/hemi1986/coreslopper/commit/dbdec7cc8cd2c61b911ccea3106a6205ac78474e))
+* **vast-gpu:** without an active rental nothing is shut down (ST-072) ([23dce0b](https://github.com/hemi1986/coreslopper/commit/23dce0b4483804c9e5f29c2b845f21c04231b4c2))
+
+
+### Bug Fixes
+
+* **vast-gpu:** a rental that vanishes during the download puts the item back and stops the run; the 530 is read from the status, the cause is logged, the unused unreachableHint is gone (ST-075) ([c28e18a](https://github.com/hemi1986/coreslopper/commit/c28e18aba11cfdb9a53d90b45fcdea10708c6c44))
+* **vast-gpu:** match the live vast.ai API – v1 instance list, offer fields, real readiness ([b4ffd9f](https://github.com/hemi1986/coreslopper/commit/b4ffd9f982f1fc4afa33d735def47a3419764976))
+* **vast-gpu:** review round 1 – a missing key is a 400 refusal on every GPU route, a throwing progress callback changes nothing, a boot-overdue rental is flagged, running vast markers count as waiting, the board's rent refusal has no lock path, a partial shutdown names what went down (ST-077) ([c535fbd](https://github.com/hemi1986/coreslopper/commit/c535fbd11e5e2fe6c1867d2e27170b73f0022d1b))
+* **vast-gpu:** review round 1 – one record per rental, a boot that gpu down ended, a durable record, 404 on destroy, the rental's own price, a corrupt record refuses the rent, an unrecorded shutdown reported once (ST-072) ([1c9847a](https://github.com/hemi1986/coreslopper/commit/1c9847ae0ad72599a9abb679a666b5f9a6db69bb))
+* **vast-gpu:** review round 1 – the max runtime holds with a broken rental record or an invalid limit, no idle shutdown while booting, a fresh queue read before an idle shutdown, the closed record's reason, a warning for a rental without a start, invalid limits under Activity (ST-073) ([5569941](https://github.com/hemi1986/coreslopper/commit/5569941d16daf08013bd1ddb2976248d2d0e4c62))
+* **vast-gpu:** review round 1 – the notice offers Rent GPU only while the GPU is off, Shut down for a boot-overdue rental, a partial shutdown shown, German panel strings (ST-077) ([e48be5c](https://github.com/hemi1986/coreslopper/commit/e48be5c0f848acc39e121eeb39099fb3a4bd952c))
+* **vast-gpu:** review round 1 – token never over plain HTTP, uncertain rent, failed shutdown, rent lock, dead boot states, interrupts (ST-071) ([edd4bc0](https://github.com/hemi1986/coreslopper/commit/edd4bc0146b7c5c11b2401b58812e498d07bab23))
+* **vast-gpu:** review round 2 – a 404 for a booting rental with an open record is a failed boot, shut down and recorded; destroyed is a boolean (ST-072) ([c39b5d5](https://github.com/hemi1986/coreslopper/commit/c39b5d5624894ac07a9ef9d5ba5994d9d4caa347))
+* **vast-gpu:** review round 2 – Ctrl-C during the create, atomic lock takeover, repeated label lookup, tunnel rediscovery (ST-071) ([fa292af](https://github.com/hemi1986/coreslopper/commit/fa292af07cf4bb6afb9f5336e184300f141614e6))
+
+
+### Documentation
+
+* **vast-gpu:** discover a rented GPU on vast (ST-070..ST-078) ([4a1827b](https://github.com/hemi1986/coreslopper/commit/4a1827b4fa1267c0cf33a19384c270dbf8dd6ad0))
+* **vast-gpu:** gpu up and gpu down, and the rental record gpu/rentals.json in the workspace map (ST-072) ([126db2b](https://github.com/hemi1986/coreslopper/commit/126db2be909507bee6e5b86fff3a71f1f7a6452f))
+* **vast-gpu:** lip-sync on vast in ST-076, resolve HS-269..HS-271 (ST-070) ([65b1b91](https://github.com/hemi1986/coreslopper/commit/65b1b91a6ce1166456d8e1789c8bbb716e5788b6))
+* **vast-gpu:** record ENABLE_HTTPS on the portal as unverified, a check for the first live rental (ST-071) ([05cc104](https://github.com/hemi1986/coreslopper/commit/05cc1049360185dc47571e7de104830e4f252ad1))
+* **vast-gpu:** spike MiniMax H3 on a rented vast.ai GPU – access, workflows, lip-sync (ST-070) ([decd1e2](https://github.com/hemi1986/coreslopper/commit/decd1e21dd35bdaa6cd2d8a714b49b02e8630e76))
+* **vast-gpu:** Spike: MiniMax H3 on a rented vast.ai GPU – access, workflows, lip-sync (ST-070) ([a695a57](https://github.com/hemi1986/coreslopper/commit/a695a57ab6bda3e25b555f243e8488f07d27aa31))
+
 ## [0.14.0](https://github.com/hemi1986/coreslopper/compare/v0.13.0...v0.14.0) (2026-11-28)
 
 
