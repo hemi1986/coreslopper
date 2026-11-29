@@ -9,6 +9,7 @@ export * from './models.js';
 export * from './project.js';
 export * from './palette.js';
 export * from './motion-fx.js';
+export * from './motion-2d.js';
 export * from './bench.js';
 export * from './release.js';
 export * from './release-plan.js';

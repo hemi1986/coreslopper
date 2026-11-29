@@ -9,3 +9,4 @@ export * from './episode.js';
 export * from './palette.js';
 export * from './pose.js';
 export * from './motion-fx.js';
+export * from './motion-2d.js';

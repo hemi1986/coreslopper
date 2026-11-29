@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { stringify } from 'yaml';
 import {
+  LOTTIE_SRC,
   OPENVERSE_MEDIA_TYPES,
   OpenverseSourceSchema,
   ValidationError,
@@ -254,6 +255,8 @@ export async function openverseFetch(
 export async function usedOpenverseImages(project: Pick<LoadedProject, 'storyboard' | 'paths'>): Promise<UsedOpenverseImage[]> {
   const images: UsedOpenverseImage[] = [];
   for (const path of storyboardMediaPaths(project.storyboard)) {
+    // A Lottie file's sidecar has its own schema; the release reads it as an animation (ST-090).
+    if (LOTTIE_SRC.test(path)) continue;
     const absolute = isAbsolute(path) ? path : resolve(project.paths.root, path);
     const sidecar = openverseSidecarPath(absolute);
     const shown = relative(project.paths.root, sidecar).split('\\').join('/');

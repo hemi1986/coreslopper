@@ -13,6 +13,8 @@ The central renderer for coreslopper. It receives a serializable `VideoProps` ob
 - `src/components/NeonTorus.tsx` is the `@remotion/three` 3D layer.
 - `src/components/VfxParticles.tsx` is a 3D particle layer on `three.quarks` (presets `sparks`, `embers`, `smoke`, `dust`, `confetti`, `snow`). It is seeded from the shot id and simulated from the shot's first frame in steps of 1/fps (`Math.random` is replaced by a seeded generator while it steps, `src/lib/particles.ts`); a shot may last at most 30 s.
 - `src/components/PostFx.tsx` is the postprocessing stack of every 3D layer (`@react-three/postprocessing`): `style.yaml` `motion.postfx`, or a shot's `motion.props.postfx`. Glitch and noise are own effects whose strength and seed are uniforms set from the frame, the shot id and the beat (`src/lib/postfx.ts`); the library's glitch and noise read the render clock.
+- `src/components/LottieLayer.tsx` plays a Lottie file (`motion.props.src`, `assets/lottie/<name>.json`) through `@remotion/lottie`. The JSON loads under `delayRender`; the Lottie frame is `lottieFrameAt` of the shot's frame (`src/lib/lottie.ts`), held with `<Freeze>`, so a still equals the same frame of a full render. Props: `loop` (default `true`), `playbackRate` (default 1), `fit` (`contain`, default, or `cover`), `position` (`center`, `top`, `bottom` or `[x, y]` in 0..1), `scale` (default 1), `sync` (`free`, default, or `beat`: one cycle lasts one bar, four beats at the song's BPM), `tint` (a style role that recolours every solid fill and stroke). The file needs its provenance sidecar `assets/lottie/<name>.source.yaml`; `validate` refuses the shot without it.
+- `src/components/KineticLyrics.tsx` animates the shot's `text` with GSAP: `SplitText` splits it once into words (or characters with `split: chars`), a paused timeline starts each word on its sung start (the word timing of the matching line, `timedLyricWords` in `src/lib/timing.ts`), and every frame calls `seek(frame / fps)` (`src/lib/kinetic.ts`). GSAP's ticker never plays it. Presets: `rise`, `typewriter`, `scramble`, `wave`, `punch`; `scramble` draws its glyphs with `random` of the shot id, the unit and the frame. `typography` names a style key (default `body`, the lyric style). The text overlay is left out of a KineticLyrics shot.
 - `src/components/Grain.tsx` adds deterministic film grain.
 - `src/hooks/useTiming.ts` exposes `useBeat`, `useDownbeat`, `useEnergy`, `useOnset`, `useSection`, and `useWordTiming`.
 - `src/lib/timing.ts` contains pure beat, energy, onset, and lyric-line helpers.
@@ -22,6 +24,7 @@ The central renderer for coreslopper. It receives a serializable `VideoProps` ob
 - Animate from `useCurrentFrame()` and `useVideoConfig()`.
 - Use `interpolate`, `spring`, `Easing`, and `random(seed)`.
 - Never use `useFrame` as a clock, `Math.random`, `Date.now`, or time-based CSS animation.
+- A GSAP animation is a paused timeline built once, set with `seek(frame / fps)` every frame; its tweens use `fromTo` and `lazy: false`. Never let GSAP's ticker play a tween.
 - Make postprocessing and 3D rotation pure functions of the frame.
 - Use the song as the only audio source, apart from a shot's sound cues; mute generated clips and footage.
 

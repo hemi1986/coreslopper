@@ -1,8 +1,11 @@
 import type { ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
+import { renderedMotionComponents } from '@coreslopper/core/browser';
 import type { ReactNode } from 'react';
 import { AbsoluteFill } from 'remotion';
 import { GlitchBackdrop, Grid, LyricCard, ParticleField, Scanlines, TitleCard } from './Backdrops';
 import { ChatWindow } from './ChatWindow';
+import { KineticLyrics } from './KineticLyrics';
+import { LottieLayer } from './LottieLayer';
 import { MediaLayer } from './MediaLayer';
 import { NeonTorus } from './NeonTorus';
 import { ShotChimes } from './ShotChimes';
@@ -70,6 +73,10 @@ function MotionLayer({
       return <NeonTorus shot={shot} timing={timing} style={style} energy={energy} width={width} height={height} />;
     case 'VfxParticles':
       return <VfxParticles shot={shot} timing={timing} style={style} width={width} height={height} />;
+    case 'LottieLayer':
+      return <LottieLayer shot={shot} timing={timing} style={style} width={width} height={height} />;
+    case 'KineticLyrics':
+      return <KineticLyrics shot={shot} timing={timing} style={style} width={width} height={height} />;
     case 'TitleCard':
     default:
       return <TitleCard {...props} />;
@@ -81,6 +88,8 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
   const beat = useBeat(timing, shot.startSeconds);
   const isTitleSection = ['intro', 'outro'].some((name) => shot.section.includes(name));
   const variant = shot.source === 'motion' && isTitleSection ? 'title' : 'lyric';
+  // KineticLyrics animates the shot's text itself; the overlay would show it a second time.
+  const kinetic = renderedMotionComponents(shot).includes('KineticLyrics');
 
   const layers: ReactNode[] = [];
   if (shot.source === 'motion') {
@@ -150,7 +159,7 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
     <Transition shot={shot}>
       <AbsoluteFill style={{ backgroundColor: style.palette.background }}>
         {layers}
-        {shot.text ? (
+        {shot.text && !kinetic ? (
           <TextOverlay
             text={shot.text}
             highlights={shot.highlights}

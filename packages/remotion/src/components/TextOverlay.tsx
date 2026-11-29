@@ -1,7 +1,6 @@
 import type { StyleBible, Timing } from '@coreslopper/core';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import { highlightedWords } from '@coreslopper/core/browser';
-import { displayLyric, lineForText } from '../lib/timing';
+import { timedLyricWords as timedWords, type TimedWord } from '../lib/timing';
 
 interface TextOverlayProps {
   text: string;
@@ -14,46 +13,6 @@ interface TextOverlayProps {
   width: number;
   height: number;
   variant: 'title' | 'lyric';
-}
-
-interface TimedWord {
-  text: string;
-  start: number;
-  end: number;
-  highlight: boolean;
-}
-
-function splitWords(text: string): string[] {
-  return displayLyric(text).split(/\s+/).filter(Boolean);
-}
-
-function timedWords(
-  text: string,
-  highlights: string[],
-  section: string,
-  timing: Timing,
-  shotStart: number,
-  shotEnd: number,
-): TimedWord[] {
-  const words = splitWords(text);
-  const marked = highlightedWords(words, highlights);
-  const line = lineForText(timing, section, text);
-  if (line && line.words.length === words.length) {
-    return words.map((word, index) => ({
-      text: word,
-      start: line.words[index]!.start,
-      end: line.words[index]!.end,
-      highlight: marked[index]!,
-    }));
-  }
-  const span = Math.max(0.2, shotEnd - shotStart);
-  const step = span / Math.max(1, words.length);
-  return words.map((word, index) => ({
-    text: word,
-    start: shotStart + index * step,
-    end: shotStart + (index + 1) * step,
-    highlight: marked[index]!,
-  }));
 }
 
 function Word({

@@ -141,7 +141,7 @@ export function usesThreeD(shots: ReadonlyArray<ShotComponents>): boolean {
   return shots.some((shot) => renderedMotionComponents(shot).some((name) => THREE_D_COMPONENTS.has(name)));
 }
 
-const VFX_PROP_KEYS = ['preset', 'rate', 'react', 'colors', 'postfx', 'chimes'] as const;
+export const VFX_PROP_KEYS = ['preset', 'rate', 'react', 'colors', 'postfx', 'chimes'] as const;
 
 /**
  * The `motion.props` of a VfxParticles shot. Strict: an unknown key fails. `postfx` and `chimes` (sound cues, any

@@ -16,6 +16,7 @@ import { ValidationError } from './errors.js';
 import { MODEL_PURPOSES, modelPickProblem, type ModelCatalog } from './models.js';
 import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem, renderedMotionComponents } from './motion-fx.js';
 import { resolveColorToken } from './palette.js';
+import { validateMotion2d } from './motion-2d.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
@@ -29,6 +30,8 @@ export const MOTION_COMPONENTS = new Set([
   'NeonTorus',
   'ChatWindow',
   'VfxParticles',
+  'LottieLayer',
+  'KineticLyrics',
 ]);
 
 export interface ResolvedShot extends Shot {
@@ -633,6 +636,7 @@ export function resolveStoryboard(
     validateSource(shot);
     validateChatWindow(shot, episode);
     validateMotionFx(shot, endSeconds - startSeconds, style, warnings);
+    validateMotion2d(shot, timing, style, warnings);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);
 
