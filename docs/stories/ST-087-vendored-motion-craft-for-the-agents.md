@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:motion-toolkit]
 feature: motion-toolkit
-status: ready
+status: done
 sources: [https://github.com/remotion-dev/skills, https://github.com/LottieFiles/motion-design-skill, https://github.com/alexgreensh/anidoodle, https://github.com/xikhar/papercraft, https://github.com/Vincentwei1021/mg-styles-15]
 ---
 
@@ -82,20 +82,20 @@ the vendored index. `npm run schema` regenerates `schema/`.
   `craft: <source>/<style>` in its description so `remotion-motion` builds it.
 
 ## Acceptance Criteria
-- [ ] `craft/` holds the five sources. None of them is discoverable as a skill (no vendored `SKILL.md` directly
+- [x] `craft/` holds the five sources. None of them is discoverable as a skill (no vendored `SKILL.md` directly
       under `.claude/skills/`), and `runtime/` has no anidoodle engine, rendered film or audio sample.
-- [ ] The vendored Remotion files have no pointer to a left-out skill, no `npx remotion render` and no Studio
+- [x] The vendored Remotion files have no pointer to a left-out skill, no `npx remotion render` and no Studio
       editing rule; `docs/THIRD_PARTY.md` lists each changed file with its change.
-- [ ] `docs/THIRD_PARTY.md` names every source with commit, vendored paths and licence; anidoodle's `NOTICE` ships
+- [x] `docs/THIRD_PARTY.md` names every source with commit, vendored paths and licence; anidoodle's `NOTICE` ships
       beside its files.
-- [ ] `style.yaml` with `motion.craft: { source: anidoodle, style: <an id from INDEX.md> }` validates; an unknown
+- [x] `style.yaml` with `motion.craft: { source: anidoodle, style: <an id from INDEX.md> }` validates; an unknown
       source or style id is refused with the valid ids in the message.
-- [ ] `remotion-motion`, `style-bible`, `storyboard` and `workspace/AGENTS.md` state the use and the precedence
+- [x] `remotion-motion`, `style-bible`, `storyboard` and `workspace/AGENTS.md` state the use and the precedence
       above (load `writing-for-agents` first).
-- [ ] In a sandbox from `npm run dev:workspace`, the motion agent asked for a motion shot of a project with
+- [x] In a sandbox from `npm run dev:workspace`, the motion agent asked for a motion shot of a project with
       `motion.craft` set reads the craft files and builds a registered component. It asks no question and adds no
       audio.
-- [ ] In the same sandbox, "make a video for my song" starts `new-video`, not a Remotion scaffold.
+- [x] In the same sandbox, "make a video for my song" starts `new-video`, not a Remotion scaffold.
 
 ## Out of Scope
 - Running the anidoodle engine or papercraft's `capture.py` (user, 2026-11-29: style knowledge only)
