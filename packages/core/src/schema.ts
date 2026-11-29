@@ -464,6 +464,50 @@ export const TypographyStyleSchema = z.object({
 
 export const PALETTE_ROLES = ['background', 'surface', 'primary', 'secondary', 'accent', 'text', 'muted'] as const;
 
+/**
+ * The vendored craft styles a production may follow (`motion.craft` in `style.yaml`), by source. The ids are those
+ * of each source's index under `workspace/.claude/skills/remotion-motion/craft/`: anidoodle's
+ * `references/styles/INDEX.md`, the mg-styles film folders, and the one papercraft style. A test keeps them equal.
+ */
+export const MOTION_CRAFT_STYLES = {
+  anidoodle: [
+    'balloon', 'blueprint', 'brokenColour', 'charcoalErasure', 'colouredPencil', 'dreamGlaze', 'embroidery',
+    'flatVector', 'folkTale', 'fox', 'halftone', 'isometric', 'koi', 'lighthouse', 'lowPoly', 'mellan', 'midCentury',
+    'moonPhases', 'paintedOil', 'paperCraft', 'pixelArt', 'pocketWatch', 'ranunculus', 'rubberHose', 'scrapbook',
+    'scratchboard', 'stipple', 'storybook', 'sumiE', 'toyBrick', 'woodcut', 'wren',
+  ],
+  papercraft: ['papercraft'],
+  'mg-styles': [
+    '01-flat-vector', '02-line-art', '03-isometric', '04-3d-render', '05-cel-boil', '06-collage', '07-liquid',
+    '08-morph', '09-bauhaus', '10-synthwave', '12-aurora-glass', '18-hanazi', '19-paperclip', '20-pixel', '22-hud',
+  ],
+} as const;
+
+export type MotionCraftSource = keyof typeof MOTION_CRAFT_STYLES;
+
+function motionCraftOption<S extends MotionCraftSource>(source: S) {
+  const styles = MOTION_CRAFT_STYLES[source];
+  return z.object({
+    source: z.literal(source),
+    style: z.enum(styles, {
+      error: (issue) => `unknown ${source} style ${JSON.stringify(issue.input)}; valid styles: ${styles.join(', ')}`,
+    }),
+  });
+}
+
+/** `motion.craft`: the vendored craft style the motion components of a production are built in. */
+export const MotionCraftSchema = z.discriminatedUnion(
+  'source',
+  [motionCraftOption('anidoodle'), motionCraftOption('papercraft'), motionCraftOption('mg-styles')],
+  {
+    error: (issue) => {
+      const input = issue.input as { source?: unknown } | undefined;
+      const given = input && typeof input === 'object' ? JSON.stringify(input.source) : JSON.stringify(input);
+      return `unknown craft source ${given}; valid sources: ${Object.keys(MOTION_CRAFT_STYLES).join(', ')}`;
+    },
+  },
+);
+
 export const StyleBibleSchema = z
   .object({
   version: z.literal(1).default(1),
@@ -487,6 +531,7 @@ export const StyleBibleSchema = z
     .object({
       easing: z.string().default('easeOut'),
       grain: z.number().min(0).max(1).default(0.08),
+      craft: MotionCraftSchema.optional(),
       /** The postprocessing effects of every 3D layer, in order (ST-088); a shot's `motion.props.postfx` wins. */
       postfx: PostFxListSchema.optional(),
     })

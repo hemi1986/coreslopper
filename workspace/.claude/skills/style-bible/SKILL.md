@@ -29,6 +29,7 @@ license: MIT
    - `roles` (optional): map the renderer roles `background`, `surface`, `primary`, `secondary`, `accent`, `text`, `muted` to palette keys or hex colors when the palette uses its own names. Unmapped roles fall back to name hints, then neutral defaults.
    - `typography`: display, body, and mono families with weights.
    - `look`: keywords, negative prompts, licensed references.
+   - `motion`: easing and grain, and `craft` when the treatment's look matches a vendored craft style (see "Craft style" below).
    - `motion`: easing and grain, and `postfx` when the look calls for glow (`bloom`) or a VHS/HUD finish (`scanline`, `noise`, `chromatic-aberration`); it applies to the 3D layers only. The effects and their parameters are in the `remotion-motion` skill (3D effects).
 4. Use only fonts and references whose licenses allow the project. OFL fonts are safe; commercial fonts need a license.
    When the user gave no look reference for a set or mood, find up to three on Openverse (see "Look references from Openverse" below).
@@ -45,6 +46,15 @@ A **plate** is an empty frame of a set from one fixed camera angle; a **prop ref
 3. List the recurring objects as `props`: `id`, `name`, a `description` concrete enough to draw it the same way twice (shape, colour, material, size, what is attached and where), and an optional `prompt`.
 4. Generate each plate empty, with no character, in the set's light and the style's look, at the master format's size; generate each prop alone on a neutral ground. File plates under `sets/<set>/plates/<id>.png` and props under `props/<id>/` through each item's `out` path (in an episode `../<series>/sets/…`), and record the paths in `ref` and `refs`.
 5. Every plate and prop is reviewed before any shot uses it: queue it as a hand-written item with `out` and `review` (`.claude/skills/ai-clips/SKILL.md`, steps 3–6), with `"review": {"ref": "plate:<set>/<plate>"}` (or `"prop:<id>"`). The queue regenerates what fails with its `fix_prompt` and files only approved images. Compare the plates of one set side by side with `npm run cli -- sheet <project> --images <a.png>,<b.png>`.
+
+## Craft style
+
+`motion.craft: { source, style }` names the vendored craft style the production's motion components are built in (`.claude/skills/remotion-motion/craft/`; sources in `docs/THIRD_PARTY.md`). `validate` lists the valid ids when one is wrong.
+
+- Catalog: `craft/anidoodle/references/styles/INDEX.md` (source `anidoodle`, the id in backticks), the film folders of `craft/mg-styles/` (source `mg-styles`, e.g. `05-cel-boil`; each `prompt.md` holds the style's signature features), and `papercraft` (source and style `papercraft`).
+- Set it when the treatment's look matches one of them, and write why in one line in a YAML comment above it. Leave it out when nothing matches; the look stays what `look` describes.
+- The mg-styles prompts are also a catalog of looks and prompt material: borrow their wording for `look.keywords` and keyframe prompts when the style fits.
+
 ## Look references from Openverse
 
 For a set or mood without a user reference of kind `look` or `location`:
@@ -63,6 +73,7 @@ A look reference is never credited in the release; its sidecar keeps the record.
 A meme (`kind: meme`) has no brief, no treatment, and no canon: its `style-character` stage writes its own bibles after the script, autonomously. Decide every open choice from the files below and record it in the bibles; the stage never asks the user.
 
 - **Reads** `pitch.md`, `script.yaml` (each scene's `set` and `description`), and the user references in `references.yaml` of kind `look` and `location`, in place of the brief and treatment.
+- **Decides** `motion.craft` the same way, without asking.
 - **Writes** `style.yaml` for the one 9:16 format and always `sets.yaml`: one set per `set` id the script names, with exactly that id. One or two sets is typical. Give each set the plates its scenes frame more than once, and a prop for every object the punchline hinges on.
 - The character bible comes next (`.claude/skills/character-bible/SKILL.md`, **A meme**); mark the stage done with `--outputs style.yaml,characters.yaml,sets.yaml` once both are ready.
 

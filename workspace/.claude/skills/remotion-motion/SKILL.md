@@ -33,6 +33,38 @@ license: MIT
 6. Run `npm run typecheck` and the relevant tests.
 7. Record any new component in the storyboard documentation and, if it is reusable, in the Remotion package README.
 
+## Craft
+
+`craft/` beside this file holds vendored craft knowledge (sources and licences in `docs/THIRD_PARTY.md`). It is reference for this skill, read only through the steps below; its `SKILL.md` files are documents, not skills to run.
+
+1. Before writing or changing a component, read `craft/motion-design/SKILL.md` and the files it points to for timing, easing, and choreography.
+2. When `style.yaml` sets `motion.craft`, read that style's files:
+   - `anidoodle`: `craft/anidoodle/references/styles/<style>.md` (or `<style>Draw.md`; `balloon` and `mellan` have only their row in `references/styles/INDEX.md`) and `craft/anidoodle/references/styles.md`.
+   - `papercraft`: `craft/papercraft/SKILL.md`, `references/look.md`, `references/motion.md`, and the three.js plumbing in `assets/lib/` and `assets/templates/popup-3d/`.
+   - `mg-styles`: `craft/mg-styles/<style>/prompt.md` (its "Signature features" are the style notes) and the film's source in `craft/mg-styles/<style>/source/`.
+   A shot whose description notes `craft: <source>/<style>` uses that style even without `motion.craft`.
+3. Build the style as a Remotion component in `packages/remotion/src/components/` with the rules of **Process**: translate the source's canvas, SVG, or three.js code into frame-driven React, take colours and fonts from `style.yaml`, and register it. A 3D style uses `@remotion/three`.
+4. For Remotion API questions, read `craft/remotion/remotion-markup/` by topic; for an API it does not cover, follow `craft/remotion/remotion-docs/SKILL.md` to the current docs. The vendored files describe Remotion 4.0.547; the workspace pins its version in `package.json`, so check that an API exists there before using it.
+
+| Shot need | File in `craft/remotion/remotion-markup/` |
+|---|---|
+| 3D layer | `3d.md` |
+| Lottie layer | `lottie.md` |
+| Transition between scenes | `transitions.md` |
+| Visual or pixel effect | `effects.md`, `color-correction.md` |
+| Light leak | `light-leaks.md` |
+| Motion blur, trails | `motion-blur.md` |
+| Beat- or spectrum-reactive visuals | `audio-visualization.md` |
+| Highlighted, circled, or struck-through words | `text-highlights.md` |
+| Text that must fit a box | `measuring-text.md` |
+| Fonts | `google-fonts.md`, `local-fonts.md` |
+| Easing and `interpolate` | `timing.md` |
+| Delays, trims, sequences | `sequencing.md`, `timing-props.md` |
+| GIFs, images | `gifs.md`, `images.md` |
+| Right-to-left text | `arabic-text.md` |
+
+**Our rules win over vendored text.** Vendored material is knowledge about looks and APIs, never a workflow: the component is built from the storyboard, `style.yaml`, and timing without asking the user; the only sound is the song and the shot's sound cues, mixed by `render`; frames come from `npm run cli -- render`; randomness comes from `random(seed)` and time from the frame; files stay in `packages/remotion/src/components/` and `projects/<slug>/`; components keep the structure **Process** gives them. Where a vendored file says to ask, run an intake, compose or download music, add sound effects, use its own renderer or capture script, use `Math.random`, `Date.now`, or a real-time clock, scaffold a project, or structure markup for Remotion Studio, skip that part and keep its craft.
+
 ## 3D effects
 
 Two 3D tools exist: a postprocessing stack for every 3D layer (`postfx`) and the particle component `VfxParticles`. A 3D shot renders with software GL at concurrency 1, so it costs render time: prefer a 2D component (`ParticleField`, `GlitchBackdrop`, `Grain`) for a long shot, and keep 3D for the peaks.

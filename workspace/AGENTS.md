@@ -226,6 +226,8 @@ Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `st
 
 Vendored from Matt Pocock (MIT, see `docs/THIRD_PARTY.md`): `grill-me`, `grilling`.
 
+Vendored craft references (Remotion, motion design, anidoodle, papercraft, mg-styles; `docs/THIRD_PARTY.md`) live in `.claude/skills/remotion-motion/craft/` and are read only through `remotion-motion`; `style.yaml` `motion.craft` picks a style. Our rules win over vendored text: it never makes an agent ask the user, add sound, render outside `render`, or create a project outside `projects/<slug>/`.
+
 Use `grilling` before briefs, treatments, and storyboards.
 
 ## Conventions

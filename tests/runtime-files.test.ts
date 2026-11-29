@@ -112,6 +112,24 @@ describe('the runtime of this repository', () => {
     }
   });
 
+  it('ships the motion craft as references beside remotion-motion, not as skills, engines, or media', () => {
+    const craft = [...shipped].filter((path) => path.startsWith('.claude/skills/remotion-motion/craft/'));
+    expect(craft).toEqual(expect.arrayContaining([
+      '.claude/skills/remotion-motion/craft/anidoodle/NOTICE',
+      '.claude/skills/remotion-motion/craft/anidoodle/references/styles/INDEX.md',
+      '.claude/skills/remotion-motion/craft/motion-design/SKILL.md',
+      '.claude/skills/remotion-motion/craft/papercraft/SKILL.md',
+      '.claude/skills/remotion-motion/craft/mg-styles/05-cel-boil/prompt.md',
+      '.claude/skills/remotion-motion/craft/remotion/remotion-markup/3d.md',
+    ]));
+    const skills = [...shipped].map((path) => /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]).filter(Boolean);
+    for (const vendored of ['anidoodle', 'papercraft', 'motion-design', 'mg-styles', 'remotion-markup', 'remotion-best-practices', 'remotion-create']) {
+      expect(skills, vendored).not.toContain(vendored);
+    }
+    expect(craft.filter((path) => path.includes('/anidoodle/engine/'))).toEqual([]);
+    expect(craft.filter((path) => /\.(mp4|webm|mov|wav|mp3|ogg|flac|m4a|aac|png|jpe?g|webp)$/i.test(path))).toEqual([]);
+  });
+
   it('ships every skill a shipped skill, command, or agent names', () => {
     const skills = new Set(
       [...shipped].map((path) => /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]).filter(Boolean),
