@@ -203,6 +203,31 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .shot-picture { display: block; margin-top: 10px; aspect-ratio: 16 / 9; background: var(--sheet-bg); }
 .shot-picture img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .shot-picture.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); }
+/* Shot notes (ST-084): circles drawn on the picture, numbered in the order drawn; the notes panel with the draft diff. */
+.shot-picture:not(.placeholder) { display: flex; align-items: center; justify-content: center; aspect-ratio: auto; min-height: 120px; }
+.shot-canvas { position: relative; display: inline-block; max-width: 100%; max-height: 100%; cursor: crosshair; touch-action: none; user-select: none; }
+.shot-canvas img { width: auto; height: auto; max-width: 100%; max-height: 60vh; object-fit: initial; pointer-events: none; }
+.shot-mark-circle { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid var(--bad); border-radius: 50%; box-shadow: 0 0 0 1px var(--panel); pointer-events: none; }
+.shot-mark-circle.preview { border-style: dashed; }
+.shot-mark-circle span { position: absolute; top: -10px; left: -10px; min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--bad); color: var(--on-status); font-size: var(--fs-xs); font-weight: 700; line-height: 20px; text-align: center; }
+.shot-notes-panel h4, .shot-notes h4 { margin: 16px 0 6px; }
+.shot-mark { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.shot-mark-n { min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--bad); color: var(--on-status); font-size: var(--fs-xs); line-height: 20px; text-align: center; }
+.shot-mark .shot-mark-text { flex: 1; }
+.shot-model-choice { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 6px; }
+.shot-model-choice b { min-width: 70px; }
+.shot-note-field, .shot-prompt-change { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.shot-note-field textarea, .shot-prompt-change textarea { width: 100%; box-sizing: border-box; }
+.shot-note-buttons { display: flex; gap: 8px; margin-top: 8px; }
+.shot-note { padding: 8px 10px; margin-top: 6px; border: var(--border); border-radius: var(--radius); }
+.shot-note p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.shot-note-marks { margin: 0 0 4px; padding-left: 0; list-style: none; }
+.shot-note-marks b { display: inline-block; min-width: 18px; border-radius: var(--radius-pill); background: var(--bad); color: var(--on-status); font-size: var(--fs-2xs); text-align: center; }
+.shot-note-diff { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.shot-note-diff del { color: var(--bad); }
+.shot-note-diff ins { color: var(--ok); text-decoration: none; }
+.shot-note-actions { display: flex; gap: 8px; margin-top: 6px; }
+.chip.notes { background: var(--tint-warn); color: var(--warn); font-weight: 600; }
 .shot-facts p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .shot-clip h4, .shot-prompts h4 { margin: 16px 0 6px; }
 .shot-player { width: 100%; max-height: 60vh; background: var(--media-bg); display: block; }

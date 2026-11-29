@@ -498,6 +498,12 @@ export function boardHandler(options: BoardOptions = {}) {
         const { stillsRoute } = await import('./board-contact-sheet.js');
         return stillsRoute(res, await workspaceDir(projectDirs, stillsMatch[1]!, 'project'), root, options.stills);
       }
+      const shotNotesMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/([^/]+)\/notes$/.exec(path);
+      if (req.method === 'POST' && shotNotesMatch) {
+        const { shotNotesRoute } = await import('./board-shot-notes.js');
+        const dir = await workspaceDir(projectDirs, shotNotesMatch[1]!, 'project');
+        return json(res, await shotNotesRoute(dir, shotNotesMatch[2]!, () => body(req), now()));
+      }
       const shotMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && shotMatch) {
         const { shotDetail } = await import('./board-shot-detail.js');

@@ -26,6 +26,7 @@ import {
   stillShots,
   type StillsDeps,
 } from './contact-sheet-stills.js';
+import { shotDraftCounts } from './board-shot-notes-file.js';
 import { StoryboardValidationError, validateProject } from './validate.js';
 
 // The board's contact sheet (RM-ContactSheet, G-70): one card per shot of the
@@ -56,6 +57,8 @@ export interface ContactSheetCard {
    * shot, none for motion and footage. `override`: the value is the shot's own `model_choice`.
    */
   models?: Partial<Record<ModelPurpose, CardModel>>;
+  /** The shot's draft notes (ST-084), when it has any. */
+  drafts?: number;
 }
 
 /** One purpose's model on a card; `model` is missing when config/models.yaml has none for the provider. */
@@ -175,7 +178,13 @@ export async function shotCard(projectDir: string, shot: ResolvedShot, config: P
 export async function contactSheet(projectDir: string): Promise<ContactSheet> {
   const source = await sheetSource(projectDir);
   if (source.status !== 'ok') return source;
-  const cards = await Promise.all(source.shots.map((shot) => shotCard(projectDir, shot, source.config, source.models)));
+  const drafts = await shotDraftCounts(projectDir);
+  const cards = await Promise.all(
+    source.shots.map(async (shot) => {
+      const card = await shotCard(projectDir, shot, source.config, source.models);
+      return drafts[shot.id] ? { ...card, drafts: drafts[shot.id] } : card;
+    }),
+  );
   return { status: 'ok', durationSeconds: source.durationSeconds, cards };
 }
 
