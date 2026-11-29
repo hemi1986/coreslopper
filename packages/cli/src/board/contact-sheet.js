@@ -12,7 +12,7 @@ addStrings({
     sheetNone: 'Noch kein Storyboard.', sheetInvalid: 'Das Storyboard ist nicht gültig:', sheetUnchecked: 'Das Storyboard lässt sich nicht prüfen, weil das Projekt nicht gültig ist:', sheetEmpty: 'Das Storyboard hat keine Shots.',
     sheetShots: function (n) { return n + ' Shots'; }, sheetNoKeyframe: 'noch kein Keyframe',
     sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' },
-    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override',
+    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override', sheetPlanned: 'geplant',
     sheetStill: 'Still', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
     stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
@@ -40,7 +40,7 @@ addStrings({
     sheetNone: 'No storyboard yet.', sheetInvalid: 'The storyboard is not valid:', sheetUnchecked: 'The storyboard cannot be checked because the project is not valid:', sheetEmpty: 'The storyboard has no shots.',
     sheetShots: function (n) { return n + ' shots'; }, sheetNoKeyframe: 'no keyframe yet',
     sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' },
-    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override',
+    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override', sheetPlanned: 'planned',
     sheetStill: 'Still', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
     stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
@@ -77,14 +77,20 @@ function sourceLabel(source) { return t('sources')[source] || source; }
 
 const PURPOSES = ['keyframe', 'clip', 'lipsync'];
 
-/** The card's models (ADR 0060): one line per purpose, "Clip: <model> · <provider>", a shot's own value with its chip. */
-function modelLines(models) {
+/**
+ * The card's models (ADR 0060): one line per purpose, "Clip: <model> · <provider>". Once the purpose's asset exists,
+ * the model that made it (`used`, from the manifest, ST-093); before that the planned one with its "planned" chip, and a
+ * shot's own value with its override chip.
+ */
+function modelLines(models, used) {
   if (!models) return null;
   const lines = PURPOSES.filter(function (purpose) { return models[purpose]; }).map(function (purpose) {
-    const m = models[purpose];
-    return el('div', { class: 'sheet-model', 'data-purpose': purpose }, [
+    const made = used && used[purpose];
+    const m = made || models[purpose];
+    return el('div', { class: 'sheet-model', 'data-purpose': purpose, 'data-state': made ? 'used' : 'planned' }, [
       el('span', { text: t('purposes')[purpose] + ': ' + (m.model || t('sheetNoModel')) + ' · ' + m.provider }),
-      m.override ? el('span', { class: 'chip override', text: t('sheetOverride') }) : null
+      made ? null : el('span', { class: 'chip planned', text: t('sheetPlanned') }),
+      !made && m.override ? el('span', { class: 'chip override', text: t('sheetOverride') }) : null
     ]);
   });
   return lines.length ? el('div', { class: 'sheet-models' }, lines) : null;
@@ -119,7 +125,7 @@ export function shotCard(slug, card) {
         card.drafts ? el('span', { class: 'chip notes', text: t('sheetDrafts')(card.drafts) }) : null
       ]),
       el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
-      modelLines(card.models),
+      modelLines(card.models, card.used),
       el('p', { text: card.description }),
       card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null,
       card.stillError ? el('p', { class: 'error sheet-still-error', text: t('sheetStillFailed') + ' ' + card.stillError }) : null
@@ -567,7 +573,7 @@ export function shotModal(slug, detail) {
       card.keyframe || !card.still ? null : el('span', { class: 'chip still', text: t('sheetStill') }),
       el('div', { class: 'shot-facts' }, [
         el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
-        modelLines(card.models),
+        modelLines(card.models, card.used),
         el('p', { text: card.description }),
         card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null
       ]),
