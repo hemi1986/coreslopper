@@ -351,4 +351,17 @@ describe('shot notes in the shot modal', () => {
     const review = JSON.parse((await call(handler, 'GET', '/api/review/demo')).body) as { renders: Array<{ name: string }> };
     expect(review.renders.map((render) => render.name)).not.toContain('contact-sheet.mp4');
   });
+
+  it('a broken contact-sheet.json is named relative to the project, never by its absolute path', async () => {
+    const { dir } = await openModal();
+    await mkdir(join(dir, 'review', 'notes'), { recursive: true });
+    await writeFile(join(dir, 'review', 'notes', 'contact-sheet.json'), '{"video":"contact-sheet.mp4","notes":[]}');
+    const detail = JSON.parse((await call(handler, 'GET', '/api/production/projects/demo/contact-sheet/shot-004')).body) as { notesError?: string };
+    expect(detail.notesError).toContain('review/notes/contact-sheet.json');
+    expect(detail.notesError).not.toContain(dir);
+    const refused = await call(handler, 'POST', '/api/production/projects/demo/contact-sheet/shot-004/notes', JSON.stringify({ action: 'add', text: 'x' }));
+    expect(refused.status).toBe(400);
+    expect(refused.body).toContain('review/notes/contact-sheet.json');
+    expect(refused.body).not.toContain(dir);
+  });
 });

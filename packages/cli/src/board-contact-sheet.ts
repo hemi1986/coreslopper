@@ -26,6 +26,7 @@ import {
   stillShots,
   type StillsDeps,
 } from './contact-sheet-stills.js';
+import { shotDraftCounts } from './board-shot-notes-file.js';
 import { StoryboardValidationError, validateProject } from './validate.js';
 
 // The board's contact sheet (RM-ContactSheet, G-70): one card per shot of the
@@ -177,7 +178,6 @@ export async function shotCard(projectDir: string, shot: ResolvedShot, config: P
 export async function contactSheet(projectDir: string): Promise<ContactSheet> {
   const source = await sheetSource(projectDir);
   if (source.status !== 'ok') return source;
-  const { shotDraftCounts } = await import('./board-shot-notes.js');
   const drafts = await shotDraftCounts(projectDir);
   const cards = await Promise.all(
     source.shots.map(async (shot) => {

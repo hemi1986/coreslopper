@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { asErrorMessage, modelCatalog, projectPaths, type ModelCatalog, type ResolvedShot, type ShotNote } from '@coreslopper/core';
 import { fileStamp, sheetSource, shotCard, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
-import { loadShotNotes, notesOfShot } from './board-shot-notes.js';
+import { loadShotNotes, notesOfShot } from './board-shot-notes-file.js';
 import { loadQueue, type QueueAttempt, type QueueEntry } from './queue.js';
 
 // A shot's details on the board (ST-083): what the contact sheet's modal shows for one shot – its card, the prompts,

@@ -1,23 +1,19 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   MAX_SHOT_MARKS,
   MODEL_PURPOSES,
   ShotNotesSchema,
   ValidationError,
-  draftNotes,
   modelCatalog,
   modelPickProblem,
-  readJsonFile,
   writeTextAtomic,
   type ModelPurpose,
   type ShotMark,
   type ShotNote,
   type ShotNoteChange,
-  type ShotNotes,
 } from '@coreslopper/core';
-import { SHOT_NOTES_STEM, lockPath, notesDir } from './board-review.js';
+import { lockPath } from './board-review.js';
+import { loadShotNotes, notesOfShot, shotNotesPath } from './board-shot-notes-file.js';
 import { sheetSource } from './board-contact-sheet.js';
 import { withFileLock } from './file-lock.js';
 
@@ -28,27 +24,6 @@ import { withFileLock } from './file-lock.js';
 
 const MAX_TEXT = 4000;
 const EMPTY = 'Write a note, draw a mark, or change the prompt or model.';
-
-export const shotNotesPath = (projectDir: string) => join(notesDir(projectDir), `${SHOT_NOTES_STEM}.json`);
-
-export async function loadShotNotes(projectDir: string): Promise<ShotNotes> {
-  const path = shotNotesPath(projectDir);
-  return existsSync(path) ? readJsonFile(path, ShotNotesSchema) : { notes: [] };
-}
-
-/** The draft notes per shot, for the contact sheet's cards; none while the file is missing or broken. */
-export async function shotDraftCounts(projectDir: string): Promise<Record<string, number>> {
-  const counts: Record<string, number> = {};
-  try {
-    for (const note of draftNotes((await loadShotNotes(projectDir)).notes)) counts[note.shot] = (counts[note.shot] ?? 0) + 1;
-  } catch {
-    // a broken notes file shows in the shot modal
-  }
-  return counts;
-}
-
-/** A shot's notes, drafts and sent ones, in the order they were added. */
-export const notesOfShot = (file: ShotNotes, shot: string): ShotNote[] => file.notes.filter((note) => note.shot === shot);
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
