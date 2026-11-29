@@ -274,7 +274,7 @@ const aiDetail = {
 const byClass = (name: string) => main.all().filter((node) => node.className.split(' ').includes(name));
 
 describe('the shot modal', () => {
-  it('opens with the filed clip playing and three attempts, the filed one marked; a click plays that attempt', async () => {
+  it('opens with the filed clip paused at its first frame and three attempts, the filed one marked; a click plays that attempt', async () => {
     main = new FakeElement('main');
     responses = sheetResponses(['shot-002', aiDetail]);
     await sheet.showContactSheet('demo', 'shot-002');
@@ -283,7 +283,8 @@ describe('the shot modal', () => {
     expect(modal!.getAttribute('data-shot')).toBe('shot-002');
     const video = modal!.all().find((node) => node.tagName === 'VIDEO')!;
     expect(video.getAttribute('src')).toMatch(/^\/files\/demo\/assets\/clips\/shot-002\.mp4\?v=/);
-    expect(video.getAttribute('autoplay')).toBe('');
+    expect(video.getAttribute('autoplay')).toBeNull();
+    expect(video.getAttribute('preload')).toBe('metadata');
     const attempts = byClass('shot-attempt');
     expect(attempts.map((node) => node.getAttribute('data-attempt'))).toEqual(['1', '2', '3']);
     expect(attempts.map((node) => node.className.includes('filed'))).toEqual([false, true, false]);
@@ -322,6 +323,20 @@ describe('the shot modal', () => {
     const [modal] = byClass('shot-modal');
     expect(modal!.all().find((node) => node.tagName === 'IMG')!.getAttribute('src')).toMatch(/review\/stills\/shot-001\.png/);
     expect(modal!.all().some((node) => node.tagName === 'VIDEO' || node.className === 'shot-clip' || node.className === 'shot-attempts')).toBe(false);
+  });
+
+  it('a motion shot\'s modal shows no prompt section; an AI shot\'s modal still shows it', async () => {
+    main = new FakeElement('main');
+    responses = sheetResponses(['shot-001', { status: 'ok', card: card('shot-001', 'motion', { still: picture('review/stills/shot-001.png') }), prompts: {} }]);
+    await sheet.showContactSheet('demo', 'shot-001');
+    expect(byClass('shot-modal')).toHaveLength(1);
+    expect(byClass('shot-prompts')).toHaveLength(0);
+    expect(byClass('shot-prompt')).toHaveLength(0);
+    main = new FakeElement('main');
+    responses = sheetResponses(['shot-002', aiDetail]);
+    await sheet.showContactSheet('demo', 'shot-002');
+    expect(byClass('shot-prompts')).toHaveLength(1);
+    expect(byClass('shot-prompt')).toHaveLength(2);
   });
 
   it('an unknown shot in the URL shows "This shot is not in the storyboard" and the grid', async () => {
