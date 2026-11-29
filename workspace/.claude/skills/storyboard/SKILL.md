@@ -28,6 +28,7 @@ license: MIT
    - Shots ordered by start time, IDs `shot-001`, `shot-002`, …
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
    - Source-specific fields: `motion.component`, `prompts.keyframe`/`prompts.video`, `asset`, or `layers` for mixed shots.
+   - A section's energy peak may take `motion.component: VfxParticles` (sparks, embers, confetti, …), alone or as a mixed layer over a clip (a layer's props go into the shot's `motion.props`); at most 30 s per shot. Its props and the `postfx` override are in the `remotion-motion` skill (3D effects).
    - Lip-sync shots: `source: ai-clip` plus `lipSync: { character: <id> }`. Anchor start/end tightly to the sung line (word timestamps), keep each ≤ 30 s, and write `prompts.keyframe` for a frontal face shot.
    - Text, highlights, transition, style refs, character refs, and chaining when relevant.
    - `model_choice` on a shot only when it needs another model than the project's choice (a hero shot): the same shape as in `project.yaml`, e.g. `model_choice: { clip: { provider: fal, model: kling/v4/image-to-video } }`, with a model `config/models.yaml` lists for that purpose at that provider. The shot's keyframes, clips, or lip-sync then run on it.

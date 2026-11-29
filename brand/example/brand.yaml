@@ -26,6 +26,13 @@ typography:
 motion:
   easing: easeOut
   grain: 0.08
+  # Postprocessing of the 3D layers (NeonTorus, VfxParticles): a synthwave glow and a darkened frame edge.
+  postfx:
+    - effect: bloom
+      intensity: 1.2
+      threshold: 0.55
+    - effect: vignette
+      darkness: 0.55
 fonts:
   - family: Orbitron
     file: fonts/Orbitron.ttf

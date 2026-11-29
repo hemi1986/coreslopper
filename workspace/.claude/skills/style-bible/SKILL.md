@@ -29,7 +29,7 @@ license: MIT
    - `roles` (optional): map the renderer roles `background`, `surface`, `primary`, `secondary`, `accent`, `text`, `muted` to palette keys or hex colors when the palette uses its own names. Unmapped roles fall back to name hints, then neutral defaults.
    - `typography`: display, body, and mono families with weights.
    - `look`: keywords, negative prompts, licensed references.
-   - `motion`: easing and grain.
+   - `motion`: easing and grain, and `postfx` when the look calls for glow (`bloom`) or a VHS/HUD finish (`scanline`, `noise`, `chromatic-aberration`); it applies to the 3D layers only. The effects and their parameters are in the `remotion-motion` skill (3D effects).
 4. Use only fonts and references whose licenses allow the project. OFL fonts are safe; commercial fonts need a license.
 5. Check contrast and legibility at the target sizes. A color that looks good as a swatch may fail on a 9:16 screen.
 6. If AI shots return to the same place or show the same object more than once, write the project's `sets.yaml` (music videos; an episode uses the series canon) — see "Sets, plates, and props" below.
