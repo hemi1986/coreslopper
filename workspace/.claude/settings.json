@@ -15,7 +15,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/announce-rounds.mjs"
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/announce-rounds.mjs\"",
+            "timeout": 5
           }
         ]
       }
