@@ -50,11 +50,11 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | board | cli, tests | 27 | – | 2 layers: cli, tests; 2 packages; 27 files | yes |
 | publish | cli, tests | 11 | – | 2 layers: cli, tests; 2 packages; 11 files | yes |
 | character | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | yes |
+| contact | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | – |
 | sery | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | – |
 | sound | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | – |
 | clip | cli, tests | 4 | – | 2 layers: cli, tests; 2 packages; 4 files | – |
 | lipsync | cli, tests | 4 | – | 2 layers: cli, tests; 2 packages; 4 files | – |
-| queue | cli, tests | 4 | – | 2 layers: cli, tests; 2 packages; 4 files | – |
 | render | cli, tests | 3 | – | 2 layers: cli, tests; 2 packages; 3 files | yes |
 | pipeline | – | 0 | – | marked adopted manually | yes |
 | verdict | – | 0 | – | marked adopted manually | yes |
@@ -81,7 +81,7 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 324 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 332 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
 | 4 | `packages/remotion` (@coreslopper/remotion) | 0.07 | 4 changed files in recent history; shared library; shared infrastructure – not a domain slice |

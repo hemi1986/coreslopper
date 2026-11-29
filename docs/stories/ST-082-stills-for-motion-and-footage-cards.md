@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:shot-workbench]
 feature: shot-workbench
-status: in-progress
+status: done
 ---
 
 ## Task
