@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:model-catalog]
 feature: model-catalog
-status: in-progress
+status: done
 ---
 
 ## Task
