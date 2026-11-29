@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import {
   ShotNotesSchema,
   ShotRoundSchema,
@@ -25,6 +25,19 @@ import { annotateImage } from './shot-marks-image.js';
 // circles drawn in, review/rounds/<NNN>/<shot>-<note id>.png. The sent notes get their round and never change.
 
 export const NOTHING_TO_SEND = 'No draft notes to send.';
+
+/** A note id the board writes (`n` + hex) and a shot id: plain names, safe in a file name. */
+const PLAIN_ID = /^[a-z0-9][a-z0-9_-]*$/i;
+const SHOT_ID = /^shot-[0-9]{3}$/;
+
+/** The annotated copy's path for a note, relative to the project; refused unless it is a plain file in the round's folder. */
+function annotatedPath(projectDir: string, folder: string, shot: string, id: string): string {
+  if (!SHOT_ID.test(shot) || !PLAIN_ID.test(id)) throw new ValidationError(`the note ${JSON.stringify(id)} on ${JSON.stringify(shot)} has an id that cannot name a file; its note cannot be sent.`);
+  const path = `${folder}/${shot}-${id}.png`;
+  const inside = relative(resolve(projectDir, folder), resolve(projectDir, path));
+  if (!inside || inside.startsWith('..') || inside.includes(sep)) throw new ValidationError(`the annotated copy of ${shot} would leave ${folder}; its note cannot be sent.`);
+  return path;
+}
 
 /** The folder of a round's annotated pictures, relative to the project. */
 export const roundFilesDir = (round: number) => `review/rounds/${roundFileName(round).replace(/\.json$/, '')}`;
@@ -53,7 +66,7 @@ export async function sendShotRound(projectDir: string, now = new Date()): Promi
         if (marks.length && !image) throw new ValidationError(`${note.shot} has no keyframe or still for the marks of its note.`);
         let annotated: string | undefined;
         if (marks.length && image) {
-          annotated = `${folder}/${note.shot}-${note.id}.png`;
+          annotated = annotatedPath(projectDir, folder, note.shot, note.id);
           try {
             await annotateImage(join(projectDir, image.path), marks, join(projectDir, annotated));
           } catch (error) {

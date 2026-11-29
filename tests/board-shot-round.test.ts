@@ -322,6 +322,26 @@ describe('sending the contact sheet\'s shot notes', () => {
     expect(existsSync(join(dir, 'review', 'rounds', '003'))).toBe(false);
   });
 
+  it('refuses a note id that would name a file outside the round folder, and writes nothing', async () => {
+    const { dir } = await openSheet();
+    await addNote('shot-004', { marks: [{ x: 0.5, y: 0.5, r: 0.1, text: 'here' }] });
+    const path = join(dir, 'review', 'notes', 'contact-sheet.json');
+    const file = await readJson(path);
+    const hostile = 'x/../../../assets/keyframes/shot-004';
+    file.notes[0]!.id = hostile;
+    await writeFile(path, JSON.stringify(file));
+    const keyframe = await readFile(join(dir, 'assets', 'keyframes', 'shot-004.png'));
+    const before = await readdir(join(dir, 'assets', 'keyframes'));
+    const refused = await call(handler, 'POST', '/api/production/projects/demo/contact-sheet/send', '{}');
+    expect(refused.status).toBe(400);
+    expect(refused.body).toContain('cannot name a file');
+    expect(existsSync(join(dir, 'review', 'rounds'))).toBe(false);
+    expect(await readdir(join(dir, 'assets', 'keyframes'))).toEqual(before);
+    expect(await readFile(join(dir, 'assets', 'keyframes', 'shot-004.png'))).toEqual(keyframe);
+    expect(existsSync(join(dir, 'assets', 'keyframes', 'shot-004.png.png'))).toBe(false);
+    expect((await readJson(path)).notes[0]!.round).toBeUndefined();
+  });
+
   it('refuses marks on a shot whose picture is gone, without writing a round', async () => {
     const { dir } = await openSheet();
     await addNote('shot-004', { marks: [{ x: 0.5, y: 0.5, r: 0.1, text: 'here' }] });
