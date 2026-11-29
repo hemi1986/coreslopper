@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-091, ST-095]
 labels: [feature:h3-full-hd]
 feature: h3-full-hd
-status: ready
+status: in-progress
 ---
 
 ## Task

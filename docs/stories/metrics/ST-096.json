@@ -1,0 +1,3 @@
+{"version":1,"target":"ST-096","entries":[
+{"key":"claude-code|2b6cdca4-d28e-4450-8374-0ca4f251b5ad|main|ST-096|kontext|2026-11-29T20:04:58.809Z|claude-code|2b6cdca4-d28e-4450-8374-0ca4f251b5ad|main|/","target":"ST-096","phase":"kontext","harness":"claude-code","run":"2b6cdca4-d28e-4450-8374-0ca4f251b5ad","session":"2b6cdca4-d28e-4450-8374-0ca4f251b5ad","agent":"main","agentType":"main","model":null,"provider":null,"start":"2026-11-29T20:04:58.809Z","end":"2026-11-29T20:05:04.613Z","messages":0,"tokens":{"input":0,"output":0,"reasoning":0,"cacheRead":0,"cacheWrite":0,"cacheWrite1h":0},"harnessCostUsd":null,"agentMs":5804,"userWaitMs":0,"recorded":"2026-11-29T20:05:04.632Z"}
+]}
