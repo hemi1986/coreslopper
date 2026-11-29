@@ -89,7 +89,7 @@
     "react-dom": "^19.2.0",
     "remotion": "4.0.541",
     "three": "^0.181.0",
-    "three.quarks": "^0.16.0",
+    "three.quarks": "0.16.0",
     "tsup": "^9.0.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
