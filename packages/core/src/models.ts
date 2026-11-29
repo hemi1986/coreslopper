@@ -184,6 +184,15 @@ export function modelCatalog(models: ModelsConfig): ModelCatalog {
 }
 
 /**
+ * The models the catalog offers for a purpose at a provider. Only the catalog's own providers count, so a provider
+ * named like an `Object.prototype` key (`constructor`, `__proto__`) offers none.
+ */
+function offeredModels(catalog: ModelCatalog, purpose: ModelPurpose, provider: string): string[] {
+  const byProvider = catalog.purposes[purpose];
+  return Object.hasOwn(byProvider, provider) ? byProvider[provider]!.map((entry) => entry.model) : [];
+}
+
+/**
  * Every pick of a `model_choice` that the catalog does not offer, as a message naming the purpose, the provider,
  * and the allowed models. Empty when the choice is valid.
  */
@@ -192,7 +201,7 @@ export function modelChoiceProblems(choice: ModelChoice, catalog: ModelCatalog):
   for (const purpose of MODEL_PURPOSES) {
     const pick = choice[purpose];
     if (!pick) continue;
-    const allowed = (catalog.purposes[purpose][pick.provider] ?? []).map((entry) => entry.model);
+    const allowed = offeredModels(catalog, purpose, pick.provider);
     if (allowed.includes(pick.model)) continue;
     problems.push(
       `model_choice.${purpose}: "${pick.model}" is not a ${purpose} model at ${pick.provider} in config/models.yaml; ` +
@@ -237,7 +246,7 @@ export function rolePick(
  * `model_choice.clip: fal has no clip model "unknown/model"; allowed: …`. Undefined when the catalog offers it.
  */
 export function modelPickProblem(purpose: ModelPurpose, pick: ModelPick, catalog: ModelCatalog): string | undefined {
-  const allowed = (catalog.purposes[purpose][pick.provider] ?? []).map((entry) => entry.model);
+  const allowed = offeredModels(catalog, purpose, pick.provider);
   if (allowed.includes(pick.model)) return undefined;
   return (
     `model_choice.${purpose}: ${pick.provider} has no ${purpose} model "${pick.model}" in config/models.yaml; ` +

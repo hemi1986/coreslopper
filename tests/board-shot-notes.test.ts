@@ -307,6 +307,11 @@ describe('shot notes in the shot modal', () => {
     expect([unknown.status, unknown.body]).toEqual([400, JSON.stringify({ error: 'shot-999 is not in the storyboard' })]);
     for (const payload of ['{"action":', 'null', '[]', '"add"']) expect((await call(handler, 'POST', url, payload)).status).toBe(400);
     expect((await call(handler, 'POST', url, JSON.stringify({ action: 'add', change: { prompts: { video: 7 } } }))).status).toBe(400);
+    for (const provider of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      const answer = await call(handler, 'POST', url, JSON.stringify({ action: 'add', change: { model_choice: { clip: { provider, model: 'x' } } } }));
+      expect([provider, answer.status]).toEqual([provider, 400]);
+      expect(answer.body).toContain(`${provider} offers no clip model`);
+    }
   });
 
   it('removing a mark renumbers the rest, and the card shows the shot\'s draft notes', async () => {
