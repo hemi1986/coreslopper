@@ -152,7 +152,7 @@ firstLastFrameToVideo(input)
 lipSync(input)
 ```
 
-The cloud adapters are fal.ai, Higgsfield, and Topview, the local video adapter is ComfyUI, and the mock adapter returns deterministic SVG placeholders. Model IDs, provider-specific slugs, params, and prices live in `config/models.yaml`: each role names a base provider and can add `alternatives.<provider>` for another adapter. A project selects `providers.image`, `.video`, and optional `.lipsync`. The `GenerationRunner`:
+The cloud adapters are fal.ai, Higgsfield, and Topview, the local video adapter is ComfyUI, and the mock adapter returns deterministic SVG placeholders. Model IDs, provider-specific slugs, params, and prices live in the model catalog `config/models.yaml`: per provider and model, the operations it can do (ADR 0062). A project picks a provider and a model per group in `model_choice`; each operation resolves to one catalog model. The `GenerationRunner`:
 
 1. hashes the canonical request, including SHA-256 hashes of every reference file;
 2. checks `.cache/generations/<hash>/result.json`;

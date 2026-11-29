@@ -473,7 +473,7 @@ A JSON or YAML array of one or more generation requests executed with budget, ca
 _Avoid_: job
 
 **Generation**:
-One request of a batch item run for its model role: a new result from the provider, a reuse from the **Generation Cache**, or a failure. Each one is one line in the **Manifest**.
+One request of a batch item run on the model its operation resolves to: a new result from the provider, a reuse from the **Generation Cache**, or a failure. Each one is one line in the **Manifest**.
 _Avoid_: job, call, request (the batch item it comes from)
 
 **Generation Operation**:
@@ -515,7 +515,7 @@ The results of earlier generations under `.cache/generations/<cache key>/`, shar
 _Avoid_: asset store
 
 **Project Budget**:
-The `budget_usd` of a project, or the series budget for the canon. Every new paid generation is billed at its planned cost from the model role; the board shows the planned spend, not the provider's invoice. A batch or spend that would exceed it is a hard stop.
+The `budget_usd` of a project, or the series budget for the canon. Every new paid generation is billed at its planned cost from the **Model Catalog**; the board shows the planned spend, not the provider's invoice. A batch or spend that would exceed it is a hard stop.
 _Avoid_: credits, balance
 
 **Batch Cap**:
