@@ -3,8 +3,9 @@
 // "Still"), else a placeholder with the shot's source. The server builds it on every request, so the user's refresh
 // shows a keyframe or still filed after the page loaded. "Render stills" streams its progress; nothing here polls.
 // A click on a card opens the shot's modal (ST-083) at #/p/<slug>/contact-sheet/<shot>: the picture large, the
-// shot's facts and models, the filed clip with every attempt of its queue item, and the prompts.
-import { addStrings, api, copyButton, el, go, pending, post, postLines, projectFile, setLang, showError, t, viewTabs } from './lib.js';
+// shot's facts and models, the filed clip with every attempt of its queue item, and the prompts. "Send to agent"
+// sends every draft shot note as one review round (ST-085); the tab lists those rounds with their replies.
+import { addStrings, api, copyButton, el, go, local, pending, post, postLines, projectFile, setLang, showError, t, viewTabs } from './lib.js';
 
 addStrings({
   de: {
@@ -26,7 +27,13 @@ addStrings({
     shotMarkRemove: 'Entfernen', shotNoteAdd: 'Zu den Notizen', shotNoteSave: 'Notiz speichern', shotNoteCancel: 'Abbrechen',
     shotNoteEdit: 'Bearbeiten', shotNoteRemove: 'Löschen', shotNoteSent: function (n) { return 'gesendet in Runde ' + n; },
     shotNotesError: 'Die Notizen lassen sich nicht lesen:', shotPromptChange: 'Ändern', shotModels: 'Modelle', shotModelProvider: 'Provider', shotModelModel: 'Modell',
-    sheetDrafts: function (n) { return n === 1 ? '1 Notiz' : n + ' Notizen'; }
+    sheetDrafts: function (n) { return n === 1 ? '1 Notiz' : n + ' Notizen'; },
+    sheetSend: function (n) { return 'An den Agenten senden (' + (n === 1 ? '1 Notiz' : n + ' Notizen') + ')'; },
+    sheetConfirmSend: function (n) { return (n === 1 ? '1 Notiz' : n + ' Notizen') + ' als Review-Runde an den Agenten senden? Gesendete Notizen lassen sich nicht mehr ändern.'; },
+    sheetSentRound: function (n) { return 'Runde ' + n + ' ist gesendet. In Claude Code ausführen:'; },
+    sheetRounds: 'Review-Runden', sheetRoundsError: 'Die Review-Runden lassen sich nicht lesen:', sheetRoundOpen: 'offen', sheetRoundAnswered: 'beantwortet',
+    sheetRoundNotes: function (n) { return n === 1 ? '1 Notiz' : n + ' Notizen'; }, sheetMarksOnly: function (n) { return n === 1 ? '1 Markierung' : n + ' Markierungen'; },
+    sheetChangeOnly: 'Änderung', replyStates: { fixed: 'behoben', partly: 'teilweise', 'not-fixed': 'nicht behoben', question: 'Rückfrage' }
   },
   en: {
     sheetNone: 'No storyboard yet.', sheetInvalid: 'The storyboard is not valid:', sheetUnchecked: 'The storyboard cannot be checked because the project is not valid:', sheetEmpty: 'The storyboard has no shots.',
@@ -47,7 +54,13 @@ addStrings({
     shotMarkRemove: 'Remove', shotNoteAdd: 'Add to notes', shotNoteSave: 'Save note', shotNoteCancel: 'Cancel',
     shotNoteEdit: 'Edit', shotNoteRemove: 'Delete', shotNoteSent: function (n) { return 'sent in round ' + n; },
     shotNotesError: 'The notes cannot be read:', shotPromptChange: 'Change', shotModels: 'Models', shotModelProvider: 'Provider', shotModelModel: 'Model',
-    sheetDrafts: function (n) { return n === 1 ? '1 note' : n + ' notes'; }
+    sheetDrafts: function (n) { return n === 1 ? '1 note' : n + ' notes'; },
+    sheetSend: function (n) { return 'Send to agent (' + (n === 1 ? '1 note' : n + ' notes') + ')'; },
+    sheetConfirmSend: function (n) { return 'Send ' + (n === 1 ? '1 note' : n + ' notes') + ' to the agent as a review round? Sent notes cannot change.'; },
+    sheetSentRound: function (n) { return 'Round ' + n + ' is sent. Run in Claude Code:'; },
+    sheetRounds: 'Review rounds', sheetRoundsError: 'The review rounds cannot be read:', sheetRoundOpen: 'open', sheetRoundAnswered: 'answered',
+    sheetRoundNotes: function (n) { return n === 1 ? '1 note' : n + ' notes'; }, sheetMarksOnly: function (n) { return n === 1 ? '1 mark' : n + ' marks'; },
+    sheetChangeOnly: 'change', replyStates: { fixed: 'fixed', partly: 'partly', 'not-fixed': 'not fixed', question: 'question' }
   }
 });
 
@@ -123,8 +136,75 @@ export function renderStills(slug, log) {
   });
 }
 
-/** What the tab shows for a contact sheet: no storyboard, the validation error, or the grid. */
-export function sheetBody(slug, sheet) {
+/** What a sent shot note says in its round: its text, else its marks, else that it asks for a change. */
+function roundNoteText(note) {
+  if (note.text) return note.text;
+  if (note.marks && note.marks.length) return note.marks.map(function (mark) { return mark.n + ' ' + mark.text; }).join(' · ');
+  return t('sheetChangeOnly');
+}
+
+/**
+ * The contact sheet's review rounds (ST-085), newest first: number, sent time, notes, open or answered with the reply
+ * counts, and each note with its shot and, once answered, its reply – as the review view lists render rounds.
+ */
+export function shotRoundsPart(sheet) {
+  const rounds = (sheet.rounds || []).slice().reverse();
+  if (!rounds.length && !sheet.roundsError) return null;
+  return el('section', { class: 'card sheet-rounds' }, [
+    el('h3', { text: t('sheetRounds') }),
+    sheet.roundsError ? el('p', { class: 'error', text: t('sheetRoundsError') + ' ' + sheet.roundsError }) : null
+  ].concat(rounds.map(function (round) {
+    const counts = {};
+    (round.replies ? round.replies.notes : []).forEach(function (reply) { counts[reply.status] = (counts[reply.status] || 0) + 1; });
+    const summary = Object.keys(counts).map(function (status) { return counts[status] + ' ' + t('replyStates')[status]; }).join(' · ');
+    return el('div', { class: 'sheet-round', 'data-round': String(round.round) }, [
+      el('div', { class: 'sheet-round-head' }, [
+        el('b', { text: '#' + round.round }), el('span', { class: 'sub', text: local(round.submitted_at) }),
+        el('span', { text: t('sheetRoundNotes')(round.notes.length) }),
+        el('span', { class: 'pill ' + (round.open ? 'running' : 'done'), text: round.open ? t('sheetRoundOpen') : t('sheetRoundAnswered') }),
+        summary ? el('span', { class: 'sub', text: summary }) : null
+      ]),
+      el('ul', { class: 'sheet-round-notes' }, round.notes.map(function (note) {
+        const reply = round.replies && round.replies.notes.filter(function (entry) { return entry.id === note.id; })[0];
+        return el('li', { 'data-note': note.id }, [
+          el('b', { text: note.shot }), el('span', { text: ' ' + roundNoteText(note) }),
+          reply ? el('div', { class: 'sheet-round-reply' }, [el('span', { class: 'pill ' + reply.status, text: t('replyStates')[reply.status] || reply.status }), ' ' + reply.reply]) : null
+        ]);
+      }))
+    ]);
+  })));
+}
+
+/**
+ * "Send to agent (n notes)" (ST-085): enabled with at least one draft shot note. A send asks first, then posts; once
+ * sent, the tab shows again with the round and the command to run. A refused send shows its reason, and the button
+ * follows the drafts the server still has.
+ */
+function sendButton(slug, sheet, message) {
+  const base = '/api/production/projects/' + encodeURIComponent(slug) + '/contact-sheet';
+  const button = el('button', { class: 'primary sheet-send', text: t('sheetSend')(sheet.drafts || 0), disabled: sheet.drafts ? undefined : true });
+  const follow = function (drafts) {
+    button.textContent = t('sheetSend')(drafts);
+    if (drafts) { button.disabled = false; button.removeAttribute('disabled'); } else { button.disabled = true; button.setAttribute('disabled', ''); }
+  };
+  button.disabled = !sheet.drafts;
+  button.addEventListener('click', function () {
+    if (sheet.drafts && typeof window !== 'undefined' && window.confirm && !window.confirm(t('sheetConfirmSend')(sheet.drafts))) return;
+    message.innerHTML = '';
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    return post(base + '/send', {}).then(function (round) {
+      return showContactSheet(slug, undefined, round.round);
+    }).catch(function (failure) {
+      message.appendChild(el('p', { class: 'error sheet-send-error', text: failure.message }));
+      return api(base).then(function (now) { follow(now.drafts || 0); }, function () { follow(0); });
+    }).finally(function () { button.removeAttribute('aria-busy'); });
+  });
+  return button;
+}
+
+/** What the tab shows for a contact sheet: no storyboard, the validation error, or the grid; `sent` names a round just sent. */
+export function sheetBody(slug, sheet, sent) {
   if (sheet.status === 'none') return [el('p', { class: 'empty', text: t('sheetNone') })];
   if (sheet.status === 'invalid') {
     return [el('div', { class: 'card sheet-invalid' }, [
@@ -134,14 +214,22 @@ export function sheetBody(slug, sheet) {
   }
   if (!sheet.cards.length) return [el('p', { class: 'empty', text: t('sheetEmpty') })];
   const log = el('ul', { class: 'sheet-log', 'aria-live': 'polite' });
+  const message = el('div', { class: 'sheet-send-message', 'aria-live': 'polite' });
+  if (sent) {
+    const command = '/video-next ' + slug;
+    message.appendChild(el('div', { class: 'next' }, [el('span', { text: t('sheetSentRound')(sent) }), el('code', { text: command }), copyButton(command, { copy: t('copy'), copied: t('copied') })]));
+  }
   return [
     el('div', { class: 'sheet-bar' }, [
       el('p', { class: 'sub', text: t('sheetShots')(sheet.cards.length) + ' · ' + clock(sheet.durationSeconds) }),
+      sendButton(slug, sheet, message),
       el('button', { class: 'sheet-stills', text: t('sheetRenderStills'), onclick: pending(function () { return renderStills(slug, log); }) })
     ]),
+    message,
     log,
+    shotRoundsPart(sheet),
     el('div', { class: 'sheet' }, sheet.cards.map(function (card) { return shotCard(slug, card); }))
-  ];
+  ].filter(Boolean);
 }
 
 /** One attempt in the clip strip: its number, score and verdict, the provider and model, and the filed mark. */
@@ -483,9 +571,10 @@ export function shotModal(slug, detail) {
 
 /**
  * The contact sheet tab of a project: `#/p/<slug>/contact-sheet`, and with a shot, `#/p/<slug>/contact-sheet/<shot>`:
- * the grid with that shot's modal over it, or the grid with "This shot is not in the storyboard".
+ * the grid with that shot's modal over it, or the grid with "This shot is not in the storyboard". `sent`: the round the
+ * user just sent from the tab, whose command the tab then shows.
  */
-export function showContactSheet(slug, shot) {
+export function showContactSheet(slug, shot, sent) {
   setLang(null);
   const base = '/api/production/projects/' + encodeURIComponent(slug);
   const reads = [api(base), api(base + '/contact-sheet')];
@@ -498,7 +587,7 @@ export function showContactSheet(slug, shot) {
     main.appendChild(el('header', { class: 'project' }, [el('h2', { text: (p.artist ? p.artist + ' – ' : '') + p.title })]));
     main.appendChild(viewTabs(slug, 'contact-sheet', p.hasRelease));
     if (detail && detail.status === 'unknown') main.appendChild(el('p', { class: 'error shot-unknown', text: t('shotUnknown') + ': ' + detail.shot }));
-    sheetBody(slug, all[1]).forEach(function (node) { main.appendChild(node); });
+    sheetBody(slug, all[1], sent).forEach(function (node) { main.appendChild(node); });
     if (detail && detail.status === 'ok') {
       const modal = main.appendChild(shotModal(slug, detail));
       if (modal.focus) modal.focus();

@@ -1764,10 +1764,12 @@ export const ShotNotesSchema = z
 /** A notes file in `review/notes/`: one render's notes, or the contact sheet's shot notes. */
 export const ReviewNotesSchema = z.union([RenderNotesSchema, ShotNotesSchema]);
 
-/** `review/rounds/<NNN>.json`: notes the user sent to the agent, frozen when sent. */
-export const ReviewRoundSchema = z.object({
+/** `review/rounds/<NNN>.json` of a render: the render's notes the user sent to the agent, frozen when sent. */
+export const RenderRoundSchema = z.object({
   version: z.literal(1),
   round: z.number().int().positive(),
+  /** A render's round; only the contact sheet's round names another source (ST-085). */
+  source: z.literal('render').optional(),
   /** The render the notes refer to, in renders/. Frames and seconds are that file's. */
   video: z.string().min(1),
   fps: z.number().positive(),
@@ -1790,6 +1792,49 @@ export const ReviewRoundSchema = z.object({
     )
     .min(1),
 });
+
+/** A project file and its modification time when the round was sent. */
+const StampedFileSchema = z.object({ path: z.string().min(1), modified: z.string().min(1) }).strict();
+
+/**
+ * `review/rounds/<NNN>.json` of the contact sheet (ST-085): every draft shot note, sent without a render. Each note keeps
+ * its shot and the shot's section, its text, marks and change, and the keyframe or still the marks were drawn on with
+ * its modified time; a note with marks names its annotated copy, `review/rounds/<NNN>/<shot>-<note id>.png`.
+ */
+export const ShotRoundSchema = z
+  .object({
+    version: z.literal(1),
+    round: z.number().int().positive(),
+    source: z.literal('contact-sheet'),
+    submitted_at: z.string().min(1),
+    notes: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1),
+            shot: z.string().min(1),
+            section: z.string().min(1),
+            text: z.string().min(1).max(4000).optional(),
+            marks: z
+              .array(ShotMarkSchema)
+              .max(MAX_SHOT_MARKS)
+              .refine((marks) => marks.every((mark, index) => mark.n === index + 1), 'marks are numbered 1, 2, 3 in the order drawn')
+              .optional(),
+            change: ShotNoteChangeSchema.optional(),
+            /** The keyframe, else the still, the shot showed when the round was sent. */
+            image: StampedFileSchema.optional(),
+            /** The copy of `image` with the marks drawn in as numbered circles; only for a note with marks. */
+            annotated: z.string().min(1).optional(),
+          })
+          .strict()
+          .refine((note) => !note.marks?.length || (note.image !== undefined && note.annotated !== undefined), 'a note with marks names its image and its annotated copy'),
+      )
+      .min(1),
+  })
+  .strict();
+
+/** `review/rounds/<NNN>.json`: notes the user sent to the agent, frozen when sent – a render's, or the contact sheet's without a render. */
+export const ReviewRoundSchema = z.union([RenderRoundSchema, ShotRoundSchema]);
 
 export const ReviewReplyStatusSchema = z.enum(['fixed', 'partly', 'not-fixed', 'question']);
 
@@ -1994,6 +2039,8 @@ export type ShotNoteChange = z.infer<typeof ShotNoteChangeSchema>;
 export type ShotNote = z.infer<typeof ShotNoteSchema>;
 export type ShotNotes = z.infer<typeof ShotNotesSchema>;
 export type ReviewRound = z.infer<typeof ReviewRoundSchema>;
+export type RenderRound = z.infer<typeof RenderRoundSchema>;
+export type ShotRound = z.infer<typeof ShotRoundSchema>;
 export type ReviewReplies = z.infer<typeof ReviewRepliesSchema>;
 export type ModelPricing = z.infer<typeof ModelPricingSchema>;
 export type ModelRoleVariant = z.infer<typeof ModelRoleVariantSchema>;

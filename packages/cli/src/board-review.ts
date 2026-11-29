@@ -4,6 +4,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   RenderNotesSchema,
+  RenderRoundSchema,
   ReviewNotesSchema,
   ReviewRepliesSchema,
   ReviewRoundSchema,
@@ -25,6 +26,7 @@ import {
   type ReviewNote,
   type RenderNotes,
   type ReviewReplies,
+  type RenderRound,
   type ReviewRound,
   type TimedSpan,
 } from '@coreslopper/core';
@@ -59,10 +61,10 @@ export async function loadNotes(projectDir: string, video: string, fps: number):
   return existsSync(path) ? readJsonFile(path, RenderNotesSchema) : { video, fps, notes: [] };
 }
 
-export interface RoundView extends ReviewRound {
+export type RoundView = ReviewRound & {
   replies?: ReviewReplies;
   open: boolean;
-}
+};
 
 export async function loadRounds(projectDir: string): Promise<RoundView[]> {
   const dir = roundsDir(projectDir);
@@ -237,7 +239,7 @@ export async function editNote(projectDir: string, video: unknown, change: NoteC
  * Send the draft notes of one render to the agent: a new round file with each
  * note's shots and section, frozen; the notes are marked with the round.
  */
-export async function submitRound(projectDir: string, video: unknown, now = new Date()): Promise<ReviewRound> {
+export async function submitRound(projectDir: string, video: unknown, now = new Date()): Promise<RenderRound> {
   const render = await knownRender(projectDir, video);
   const { shots } = await shotSpans(projectDir);
   const project = await loadProject(projectDir);
@@ -247,7 +249,7 @@ export async function submitRound(projectDir: string, video: unknown, now = new 
     if (!drafts.length) throw new ValidationError(`no unsent notes on ${render.name}`);
     const number = nextRoundNumber(await loadRounds(projectDir));
     for (const note of file.notes) note.id ??= `n${randomBytes(4).toString('hex')}`;
-    const round: ReviewRound = ReviewRoundSchema.parse({
+    const round: RenderRound = RenderRoundSchema.parse({
       version: 1,
       round: number,
       video: render.name,
@@ -277,5 +279,5 @@ export async function submitRound(projectDir: string, video: unknown, now = new 
 /** The open rounds, for `status` and /video-next. */
 export async function openRoundSummaries(projectDir: string): Promise<string[]> {
   const rounds = (await loadRounds(projectDir)).filter((round) => round.open);
-  return rounds.map((round) => `round ${round.round} open: ${round.notes.length} note(s) on ${round.video} → review/rounds/${roundFileName(round.round)}, reply in review/rounds/${repliesFileName(round.round)}`);
+  return rounds.map((round) => `round ${round.round} open: ${round.notes.length} note(s) on ${'video' in round ? round.video : 'the contact sheet'} → review/rounds/${roundFileName(round.round)}, reply in review/rounds/${repliesFileName(round.round)}`);
 }

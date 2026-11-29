@@ -26,7 +26,8 @@ import {
   stillShots,
   type StillsDeps,
 } from './contact-sheet-stills.js';
-import { shotDraftCounts } from './board-shot-notes-file.js';
+import { shotDraftCounts, shotRounds } from './board-shot-notes-file.js';
+import type { RoundView } from './board-review.js';
 import { StoryboardValidationError, validateProject } from './validate.js';
 
 // The board's contact sheet (RM-ContactSheet, G-70): one card per shot of the
@@ -72,7 +73,16 @@ export type ContactSheet =
   | { status: 'none' }
   /** `scope`: whether the storyboard itself failed, or the project around it (project.yaml, timing, bibles, config). */
   | { status: 'invalid'; scope: 'storyboard' | 'project'; error: string; details: string[] }
-  | { status: 'ok'; durationSeconds: number; cards: ContactSheetCard[] };
+  | {
+      status: 'ok';
+      durationSeconds: number;
+      cards: ContactSheetCard[];
+      /** Every draft shot note (ST-085): what "Send to agent" sends. */
+      drafts: number;
+      /** The contact sheet's review rounds with their replies, oldest first; `roundsError` when a round file is broken. */
+      rounds: RoundView[];
+      roundsError?: string;
+    };
 
 /**
  * A project file with its modification time, when it is a file inside the project: a path that is absolute or has a
@@ -185,7 +195,9 @@ export async function contactSheet(projectDir: string): Promise<ContactSheet> {
       return drafts[shot.id] ? { ...card, drafts: drafts[shot.id] } : card;
     }),
   );
-  return { status: 'ok', durationSeconds: source.durationSeconds, cards };
+  const { rounds, error } = await shotRounds(projectDir);
+  const total = Object.values(drafts).reduce((sum, count) => sum + count, 0);
+  return { status: 'ok', durationSeconds: source.durationSeconds, cards, drafts: total, rounds, ...(error ? { roundsError: error } : {}) };
 }
 
 /**

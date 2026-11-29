@@ -1,93 +1,327 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "type": "object",
-  "properties": {
-    "version": {
-      "type": "number",
-      "const": 1
-    },
-    "round": {
-      "type": "integer",
-      "exclusiveMinimum": 0,
-      "maximum": 9007199254740991
-    },
-    "video": {
-      "type": "string",
-      "minLength": 1
-    },
-    "fps": {
-      "type": "number",
-      "exclusiveMinimum": 0
-    },
-    "submitted_at": {
-      "type": "string",
-      "minLength": 1
-    },
-    "notes": {
-      "minItems": 1,
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "frame": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "seconds": {
-            "type": "number",
-            "minimum": 0
-          },
-          "time": {
-            "type": "string"
-          },
-          "end_frame": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "end_seconds": {
-            "type": "number",
-            "minimum": 0
-          },
-          "end_time": {
-            "type": "string"
-          },
-          "shots": {
-            "default": [],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "section": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1
-          }
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
         },
-        "required": [
-          "id",
-          "frame",
-          "seconds",
-          "time",
-          "text"
-        ]
-      }
+        "round": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "source": {
+          "type": "string",
+          "const": "render"
+        },
+        "video": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "submitted_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "frame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "seconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "time": {
+                "type": "string"
+              },
+              "end_frame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "end_seconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end_time": {
+                "type": "string"
+              },
+              "shots": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "section": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "frame",
+              "seconds",
+              "time",
+              "text"
+            ]
+          }
+        }
+      },
+      "required": [
+        "version",
+        "round",
+        "video",
+        "fps",
+        "submitted_at",
+        "notes"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "round": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "source": {
+          "type": "string",
+          "const": "contact-sheet"
+        },
+        "submitted_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "shot": {
+                "type": "string",
+                "minLength": 1
+              },
+              "section": {
+                "type": "string",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "marks": {
+                "maxItems": 9,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "n": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "r": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 1
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4000
+                    }
+                  },
+                  "required": [
+                    "n",
+                    "x",
+                    "y",
+                    "r",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "change": {
+                "type": "object",
+                "properties": {
+                  "prompts": {
+                    "type": "object",
+                    "properties": {
+                      "keyframe": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "video": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "model_choice": {
+                    "type": "object",
+                    "properties": {
+                      "keyframe": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "fal",
+                              "higgsfield",
+                              "topview",
+                              "comfyui",
+                              "mock"
+                            ]
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "model"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "clip": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "fal",
+                              "higgsfield",
+                              "topview",
+                              "comfyui",
+                              "vast",
+                              "mock"
+                            ]
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "model"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "lipsync": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "fal",
+                              "higgsfield",
+                              "topview",
+                              "comfyui",
+                              "vast",
+                              "mock"
+                            ]
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "model"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              "image": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "modified": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "path",
+                  "modified"
+                ],
+                "additionalProperties": false
+              },
+              "annotated": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "shot",
+              "section"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "version",
+        "round",
+        "source",
+        "submitted_at",
+        "notes"
+      ],
+      "additionalProperties": false
     }
-  },
-  "required": [
-    "version",
-    "round",
-    "video",
-    "fps",
-    "submitted_at",
-    "notes"
   ]
 }
