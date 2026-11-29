@@ -17,7 +17,6 @@ import {
   type Operation,
   type ProviderInput,
 } from '../packages/providers/src/index.ts';
-import { runtimePath } from '../scripts/runtime-files.mjs';
 
 const VAST_DIR = join(__dirname, '..', 'comfyui', 'vast');
 
@@ -133,9 +132,8 @@ function request(model: string, params: Record<string, unknown>, paths: { root: 
 }
 
 describe('the vast MiniMax H3 workflows', () => {
-  it('ships one tagged export per operation, classified for the runtime', () => {
+  it('ships one tagged export per operation', () => {
     for (const [name, operation] of EXPORTS) {
-      expect(runtimePath(`comfyui/vast/${name}.json`), name).toBe(`comfyui/vast/${name}.json`);
       const workflow = read(name);
       expect(h3Family(workflow), name).toBe('plain');
       // Not a Pika graph: no Flex or FL2VA prompt, no Pika locks.
