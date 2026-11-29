@@ -17,7 +17,7 @@ import {
 } from '@coreslopper/core';
 import { pikaVariantOf } from '@coreslopper/providers';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
-import { BatchItemSchema, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
+import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -625,10 +625,12 @@ export interface QueueRunResult {
 
 /**
  * The batch item of a queue entry: its item with the entry's id, and the shot of its review target unless the item
- * names one, so a shot's `model_choice` applies (ADR 0060).
+ * names one, so a shot's `model_choice` applies (ADR 0060). A review target that is not a shot id (a hand-written
+ * batch may name anything) is left out, and the item generates without a shot override.
  */
 export function queueBatchItem(entry: Pick<QueueEntry, 'id' | 'item' | 'review'>): BatchItem {
-  const shot = entry.item.shot === undefined ? entry.review?.shot : undefined;
+  const reviewShot = entry.review?.shot;
+  const shot = entry.item.shot === undefined && reviewShot && SHOT_ID.test(reviewShot) ? reviewShot : undefined;
   return BatchItemSchema.parse({ ...entry.item, id: entry.id, ...(shot ? { shot } : {}) });
 }
 

@@ -175,6 +175,27 @@ describe('the queue item names its shot', () => {
     expect(queueBatchItem({ ...entry, item: { ...entry.item, shot: 'shot-002' } }).shot).toBe('shot-002');
     expect(queueBatchItem({ ...entry, review: { ref: 'characters/mara.png' } }).shot).toBeUndefined();
   });
+
+  it('a queue entry whose review shot is not a shot id still generates, without the shot override', async () => {
+    const entry = {
+      id: 'clip:hero',
+      item: { operation: 'imageToVideo', role: 'video.image_to_video.fast', prompt: 'she turns her head', references: ['frame.png'], durationSeconds: 5 },
+      review: { shot: 'hero-close-up' },
+    };
+    const item = queueBatchItem(entry);
+    expect(item.shot).toBeUndefined();
+    const project = target(
+      { image: 'mock', video: 'comfyui' },
+      {
+        modelChoice: { clip: { provider: 'fal', model: 'kling/v4/image-to-video' } },
+        shots: { 'shot-004': { clip: { provider: 'fal', model: 'bytedance/seedance-2.5/us/image-to-video' } } },
+      },
+    );
+    const { kinds, factory } = recording();
+    const [done] = await runBatch(project, [item], { log: false, providerFactory: factory, cacheKey: { test: randomUUID() } });
+    expect(kinds).toEqual(['fal']);
+    expect(done!.resolved).toMatchObject({ provider: 'fal', model: 'kling/v4/image-to-video' });
+  });
 });
 
 describe('the other purposes', () => {

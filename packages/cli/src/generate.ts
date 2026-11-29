@@ -68,6 +68,9 @@ import { muxOriginalAudio, probeDuration } from './media.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
 
+/** A storyboard shot id, as `ShotSchema` writes it. */
+export const SHOT_ID = /^shot-[0-9]{3}$/;
+
 export const BatchItemSchema = z
   .object({
     operation: z.enum([
@@ -87,7 +90,7 @@ export const BatchItemSchema = z
      * The storyboard shot the item belongs to; its `model_choice` overrides the project's (ADR 0060). A queue item
      * gets the shot of its review target.
      */
-    shot: z.string().regex(/^shot-[0-9]{3}$/, 'shot must be a shot id like shot-004').optional(),
+    shot: z.string().regex(SHOT_ID, 'shot must be a shot id like shot-004').optional(),
     /**
      * Where the result is filed, relative to the project (or series canon), e.g.
      * `assets/keyframes/shot-008.png`. `generate` copies the generated file there
