@@ -57,8 +57,17 @@ function checkMarks(value: unknown): ShotMark[] {
   });
 }
 
-/** The change a note asks for: prompts as written, models the catalog offers. Undefined when nothing changes. */
-function checkChange(value: unknown, catalog: ReturnType<typeof modelCatalog>): ShotNoteChange | undefined {
+/** The shot a note is on: the catalog its models are checked against, and its prompts as the storyboard has them. */
+interface NoteShot {
+  catalog: ReturnType<typeof modelCatalog>;
+  prompts: { keyframe?: string; video?: string };
+}
+
+/**
+ * The change a note asks for: prompts trimmed, 1–4000 characters, each differing from the shot's; models the catalog
+ * offers. Undefined when nothing changes.
+ */
+function checkChange(value: unknown, { catalog, prompts: current }: NoteShot): ShotNoteChange | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isObject(value)) throw new ValidationError('change must be an object');
   const unknownKey = Object.keys(value).find((key) => key !== 'prompts' && key !== 'model_choice');
@@ -70,7 +79,9 @@ function checkChange(value: unknown, catalog: ReturnType<typeof modelCatalog>): 
     for (const [kind, prompt] of Object.entries(value.prompts)) {
       if (kind !== 'keyframe' && kind !== 'video') throw new ValidationError(`a shot has no ${kind} prompt`);
       if (typeof prompt !== 'string' || !prompt.trim()) throw new ValidationError(`prompts.${kind} needs text`);
-      prompts[kind] = prompt;
+      const text = prompt.trim();
+      if (text.length > MAX_TEXT) throw new ValidationError(`prompts.${kind} takes at most ${MAX_TEXT} characters`);
+      if (text !== (current[kind] ?? '').trim()) prompts[kind] = text;
     }
     if (Object.keys(prompts).length) change.prompts = prompts;
   }
@@ -99,20 +110,21 @@ export interface ShotNoteEdit {
   change?: unknown;
 }
 
-/** A shot of the resolved storyboard, and the catalog its models are checked against. */
-async function knownShot(projectDir: string, shot: string): Promise<ReturnType<typeof modelCatalog>> {
+/** A shot of the resolved storyboard, with the catalog its models are checked against. */
+async function knownShot(projectDir: string, shot: string): Promise<NoteShot> {
   const source = await sheetSource(projectDir);
   if (source.status === 'none') throw new ValidationError('the project has no storyboard yet');
   if (source.status === 'invalid') throw new ValidationError(`the storyboard cannot be checked: ${source.error}`);
-  if (!source.shots.some((candidate) => candidate.id === shot)) throw new ValidationError(`${shot} is not in the storyboard`);
-  return modelCatalog(source.models);
+  const found = source.shots.find((candidate) => candidate.id === shot);
+  if (!found) throw new ValidationError(`${shot} is not in the storyboard`);
+  return { catalog: modelCatalog(source.models), prompts: found.prompts ?? {} };
 }
 
 /** What a note carries, checked: text, marks, change – at least one of them. */
-function noteContent(edit: ShotNoteEdit, catalog: ReturnType<typeof modelCatalog>): Pick<ShotNote, 'text' | 'marks' | 'change'> {
+function noteContent(edit: ShotNoteEdit, shot: NoteShot): Pick<ShotNote, 'text' | 'marks' | 'change'> {
   const text = checkText(edit.text, 'A note');
   const marks = checkMarks(edit.marks);
-  const change = checkChange(edit.change, catalog);
+  const change = checkChange(edit.change, shot);
   if (!text && !marks.length && !change) throw new ValidationError(EMPTY);
   return { ...(text ? { text } : {}), ...(marks.length ? { marks } : {}), ...(change ? { change } : {}) };
 }
@@ -122,8 +134,8 @@ function noteContent(edit: ShotNoteEdit, catalog: ReturnType<typeof modelCatalog
  * Returns the shot's notes. A sent note belongs to its round and stays as it is.
  */
 export async function editShotNote(projectDir: string, shot: string, edit: ShotNoteEdit, now = new Date()): Promise<ShotNote[]> {
-  const catalog = edit.action === 'delete' ? undefined : await knownShot(projectDir, shot);
-  const content = catalog ? noteContent(edit, catalog) : undefined;
+  const known = edit.action === 'delete' ? undefined : await knownShot(projectDir, shot);
+  const content = known ? noteContent(edit, known) : undefined;
   return withFileLock(lockPath(projectDir), async () => {
     const file = await loadShotNotes(projectDir);
     if (edit.action === 'add') {

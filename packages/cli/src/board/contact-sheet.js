@@ -440,12 +440,13 @@ function shotNotes(slug, detail) {
   const cancel = el('button', { class: 'small shot-note-cancel', type: 'button', text: t('shotNoteCancel'), hidden: true, onclick: function () { reset(); } });
   const add = el('button', { class: 'shot-note-add', type: 'button', text: t('shotNoteAdd'), onclick: pending(save) });
 
-  /** The change the edits ask for: each prompt and model that differs from the shot's. */
+  /** The change the edits ask for: each prompt (trimmed) and model that differs from the shot's. */
   function change() {
     const result = {};
     ['keyframe', 'video'].forEach(function (kind) {
-      if (promptFields[kind].value === (prompts[kind] || '')) return;
-      (result.prompts = result.prompts || {})[kind] = promptFields[kind].value;
+      const value = promptFields[kind].value.trim();
+      if (value === (prompts[kind] || '').trim()) return;
+      (result.prompts = result.prompts || {})[kind] = value;
     });
     modelRows.forEach(function (row) {
       const now = models[row.purpose];
