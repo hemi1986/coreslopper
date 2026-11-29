@@ -115,7 +115,7 @@ license: MIT
      ```bash
      npm run cli -- patch projects/<slug> --image assets/keyframes/<shot>.png --box <x,y,w,h> --prompt "<what changes inside the box>" [--refs <state or prop png>] --shot <shot> [--workflow qwen-edit-quality] [--replace]
      ```
-     The box is in fractions of the image (`0.3,0.5,0.4,0.3`) or pixels. The command crops it, runs the crop as an `image.edit` generation (the crop is image 1, `--refs` follow), pastes the result back with a soft edge, and files it as the next attempt; pixels outside the box do not change. `--replace` also puts it in place of the image. Review it with `review-image --image <attempt> --shot <shot> --attempt <n>`.
+     The box is in fractions of the image (`0.3,0.5,0.4,0.3`) or pixels. The command crops it, runs the crop as an `image.edit` generation (the crop is image 1, `--refs` follow), pastes the result back with a soft edge, and files it as the next attempt; pixels outside the box do not change. `--replace` also puts it in place of the image. Review it with `review-image --image <attempt> --shot <shot> --attempt <n>`. A mark in a contact-sheet round is such a region: `review-apply` prints its box (`assembly-render`, "A round from the contact sheet").
    - **Cloud fallback.** After 3 failed local attempts, one attempt on a strong cloud model, inside the budget and batch cap (check with `estimate --role <role> --units <n> --provider <p>` first): `queue retry projects/<slug> <id> --provider <p> [--item <file>]`. Cloud roles take the aspect from their params, so the item file sets `{"params": {"aspect_ratio": "<project aspect>"}}`.
      | Item | Role and provider | About |
      |---|---|---|

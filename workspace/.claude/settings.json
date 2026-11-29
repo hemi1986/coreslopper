@@ -9,6 +9,16 @@
             "command": "node .claude/hooks/validate-artifacts.mjs"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/announce-rounds.mjs\"",
+            "timeout": 5
+          }
+        ]
       }
     ]
   }
