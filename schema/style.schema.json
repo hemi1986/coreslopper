@@ -112,6 +112,112 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "craft": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "const": "anidoodle"
+                },
+                "style": {
+                  "type": "string",
+                  "enum": [
+                    "balloon",
+                    "blueprint",
+                    "brokenColour",
+                    "charcoalErasure",
+                    "colouredPencil",
+                    "dreamGlaze",
+                    "embroidery",
+                    "flatVector",
+                    "folkTale",
+                    "fox",
+                    "halftone",
+                    "isometric",
+                    "koi",
+                    "lighthouse",
+                    "lowPoly",
+                    "mellan",
+                    "midCentury",
+                    "moonPhases",
+                    "paintedOil",
+                    "paperCraft",
+                    "pixelArt",
+                    "pocketWatch",
+                    "ranunculus",
+                    "rubberHose",
+                    "scrapbook",
+                    "scratchboard",
+                    "stipple",
+                    "storybook",
+                    "sumiE",
+                    "toyBrick",
+                    "woodcut",
+                    "wren"
+                  ]
+                }
+              },
+              "required": [
+                "source",
+                "style"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "const": "papercraft"
+                },
+                "style": {
+                  "type": "string",
+                  "enum": [
+                    "papercraft"
+                  ]
+                }
+              },
+              "required": [
+                "source",
+                "style"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "const": "mg-styles"
+                },
+                "style": {
+                  "type": "string",
+                  "enum": [
+                    "01-flat-vector",
+                    "02-line-art",
+                    "03-isometric",
+                    "04-3d-render",
+                    "05-cel-boil",
+                    "06-collage",
+                    "07-liquid",
+                    "08-morph",
+                    "09-bauhaus",
+                    "10-synthwave",
+                    "12-aurora-glass",
+                    "18-hanazi",
+                    "19-paperclip",
+                    "20-pixel",
+                    "22-hud"
+                  ]
+                }
+              },
+              "required": [
+                "source",
+                "style"
+              ]
+            }
+          ]
         }
       }
     }

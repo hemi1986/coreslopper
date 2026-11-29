@@ -71,6 +71,66 @@ The published `coreslopper` package uses these MIT-licensed libraries in additio
 - **Summary:** Free for individuals, for-profit organizations with up to 3 employees, and non-profit organizations. Larger for-profit organizations need a company license. The license does not cover third-party codec patents.
 - **Obligation:** This repository's MIT license does not relicense Remotion. Users are responsible for complying with the Remotion License for their entity and use case.
 
+## Motion craft (vendored references)
+
+Outside craft knowledge for motion shots, vendored at a pinned commit on 2026-11-29 (ST-087). Everything lands under
+`workspace/.claude/skills/remotion-motion/craft/` (`.claude/skills/remotion-motion/craft/` in a workspace), where it is
+read only when the `remotion-motion` skill points to it; none of it is a discoverable skill. Re-vendoring is a manual
+chore with a new commit pin that reapplies the changes listed under "Vendored with changes".
+
+| Source | Commit | Vendored paths | Location in `craft/` | Licence |
+|---|---|---|---|---|
+| <https://github.com/remotion-dev/skills> | `a3f4098a2afd0e13f6a6f8c8760e275f75457ea9` (2026-11-24, skills 4.0.547) | `skills/remotion-markup/` (Markdown only, without `remotion-maps/`), `skills/remotion-docs/SKILL.md`, `skills/remotion-captions/` (Markdown only) | `remotion/` | Remotion License, the licence a workspace already accepts with Remotion (see "Remotion" above) |
+| <https://github.com/LottieFiles/motion-design-skill> | `d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb` (2026-11-19) | `skills/motion-design/`, plus `LICENSE` | `motion-design/` | MIT |
+| <https://github.com/alexgreensh/anidoodle> | `4ae27d2c281fcfd01bce87ab13dc5ad4df81a795` (2026-11-05) | `skills/anidoodle/SKILL.md`, `skills/anidoodle/references/`, plus `LICENSE` and `NOTICE` | `anidoodle/` | Apache-2.0; `LICENSE` and `NOTICE` ship beside the files |
+| <https://github.com/xikhar/papercraft> | `30e9aaff8aa244e2237f3ea8921952dcd2e8cda8` (2026-11-28) | `skills/papercraft/` with its three.js plumbing (`assets/lib/`, `assets/templates/`, `assets/examples/`, `assets/lights.json`), plus `LICENSE` | `papercraft/` | MIT |
+| <https://github.com/Vincentwei1021/mg-styles-15> | `51703de5019bd945e8b1ffe1417f425615f9c144` (2026-11-29) | per film: `prompts/<film>.md` as `<film>/prompt.md` and the film's source from `demos/<film>/` as `<film>/source/`; `rubric.md`, `template.md`, `LICENSE` | `mg-styles/` | MIT |
+
+Left out on purpose:
+
+- `remotion-dev/skills`: the router `remotion-best-practices` and `remotion-create`, `remotion-studio`, `remotion-render`,
+  `remotion-interactivity`, `remotion-elements`, `remotion-license`, `remotion-saas`, `remotion-upgrade`,
+  `remotion-multimedia`, `remotion-markup/remotion-maps/`; the Codex metadata (`agents/openai.yaml`) and icons; and
+  `remotion-markup/connected-compositions.md`, `compositions.md` and `video-editing.md`, which are about editing a
+  timeline in Remotion Studio (the storyboard is the source of a production's timeline).
+- anidoodle: the engine, `example/`, `assets/` (the gallery sheet), the music and the sound pack.
+- papercraft: `scripts/*.py` (capture and texture tools) and the gallery images in `assets/gallery/`.
+- mg-styles-15: the rendered films, photos, textures, the HDRI, the instrument samples (`lib/audio/`), the renderer
+  (`harness/`), the site, and per film `audio.py`, `out/` (render output), `tools/`, `work/` and `assets/` (asset
+  preparation scripts and data, map data, glyph meshes).
+
+### Vendored with changes
+
+Only Remotion files changed; every API fact and the `MUST`/`SHOULD` wording stay as upstream wrote them.
+
+| File in `craft/` | Change | Why |
+|---|---|---|
+| `remotion/remotion-markup/SKILL.md` | Removed the "load Remotion Best Practices" line, the `timeline-structure.md` reading step and the Remotion Interactivity pointer, both "Maps" sections, the "Connected compositions" and "Compositions and stills" sections and the `video-editing.md` pointer; the Studio rationale dropped from the fps and transform examples; the example uses a plain `div` instead of `Interactive.Div`; the captions pointer goes to `../remotion-captions/SKILL.md`; "Visual checks" points to `npm run cli -- render` instead of `remotion-studio` and `remotion-render` | Pointers to skills that are not vendored; Studio editing is not how a workspace builds; our `render` does the frames |
+| `remotion/remotion-markup/multi-scene-video.md` | Removed the `timeline-structure.md` and connected-compositions pointer | Not vendored |
+| `remotion/remotion-markup/calculate-metadata.md` | `remotion-multimedia` helpers point to `../remotion-docs/SKILL.md` | Not vendored |
+| `remotion/remotion-markup/audio.md` | `remotion-multimedia` `getAudioDuration` points to `../remotion-docs/SKILL.md` | Not vendored |
+| `remotion/remotion-markup/sequencing.md` | Removed the `Interactive.create()` editing advice, the `timeline-structure.md` and `video-editing.md` pointers | Studio editing; not vendored |
+| `remotion/remotion-markup/transitions.md` | Removed the Studio timeline note; the `Chapter` example no longer points to `timeline-structure.md` | Studio editing; not vendored |
+| `remotion/remotion-markup/text-highlights.md` | "Keep `progress` inline for Studio interactivity" became "Drive `progress` with `interpolate` from the current frame" | Pointer to `remotion-interactivity` |
+| `remotion/remotion-markup/cropping.md` | Removed the Interactivity Best Practices line | Pointer to `remotion-interactivity` |
+| `remotion/remotion-markup/timing-props.md` | Removed the `remotion-interactivity` pointer | Not vendored |
+| `remotion/remotion-markup/timing.md` | "Studio-editable animation patterns" became "Transform shorthands", without the Studio rationale | Studio editing rule |
+| `remotion/remotion-markup/html-in-canvas.md` | `npx remotion render --gl=angle` and the Studio config became a pointer to `npm run cli -- render` | Our `render` picks the GL renderer |
+| `remotion/remotion-markup/light-leaks.md` | "Keep `progress` inline so it is editable in Remotion Studio" became "Compute `progress` from the current frame" | Studio editing rule |
+| `remotion/remotion-markup/effects.md` | Removed "editable in Studio" from the reasons to prefer a custom effect | Studio editing rule |
+| `remotion/remotion-markup/color-correction.md` | Removed "so Studio can edit them" and the "Studio workflow" section, keeping its rule for animating Curves points as "Animating curves" | Studio editing rule |
+| `remotion/remotion-captions/SKILL.md` | Removed "Post-creation" (load Remotion Best Practices, open Remotion Studio) | Not vendored; Studio |
+| `remotion/remotion-captions/display-captions.md` | The Basic Captions element and `remotion elements use` section became a note to build the caption component in `packages/remotion/src/components/`; removed the Caption editor paragraph | Remotion Elements are out of scope; Studio editing |
+| `remotion/remotion-docs/SKILL.md` | Removed the "load Remotion Best Practices" line | Not vendored |
+
+Vendored as-is from `remotion-dev/skills`: `remotion/remotion-markup/` `3d.md`, `arabic-text.md`,
+`audio-visualization.md`, `embedding-videos.md`, `ffmpeg.md`, `gifs.md`, `google-fonts.md`, `images.md`,
+`local-fonts.md`, `lottie.md`, `measuring-dom-nodes.md`, `measuring-text.md`, `motion-blur.md`, `parameters.md`,
+`sfx.md`, `silence-detection.md`, `video-matting.md`; `remotion/remotion-captions/import-srt-captions.md`,
+`remotion/remotion-captions/transcribe-captions.md`. Every file of the other four sources is vendored as-is.
+
+The vendored Remotion skills are written for Remotion 4.0.547; the workspace pins 4.0.541 (`package.json`).
+
 ## ffmpeg
 
 - **Use:** footage normalization, frame extraction, and loudness normalization.
