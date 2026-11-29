@@ -265,7 +265,7 @@ describe('sending the contact sheet\'s shot notes', () => {
       annotated: copy,
     }]);
     expect(await readdir(join(dir, 'review', 'rounds', '001'))).toEqual([`shot-004-${id}.png`]);
-    const { pixels, width, height } = decodeImage(join(dir, copy));
+    const { pixels, width, height } = await decodeImage(join(dir, copy));
     expect([width, height]).toEqual([200, 100]);
     const at = (x: number, y: number) => [...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
     // The keyframe stays where nothing is drawn; each mark is a circle with its number in a badge.

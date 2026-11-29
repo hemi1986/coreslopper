@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -120,12 +120,23 @@ export function encodePng(pixels: Buffer, width: number, height: number): Buffer
   ]);
 }
 
-/** Decode a picture to RGBA pixels through the workspace ffmpeg. */
-export function decodeImage(path: string): { pixels: Buffer; width: number; height: number } {
+/** How long one decode may take: well below the review lock's 60 s stale limit, which the send holds. */
+const DECODE_TIMEOUT_MS = 30_000;
+
+/** Decode a picture to RGBA pixels through the workspace ffmpeg; a decode that takes longer than 30 s is refused. */
+export async function decodeImage(path: string): Promise<{ pixels: Buffer; width: number; height: number }> {
   const { width, height } = imageSize(path);
-  const pixels = execFileSync(resolveBinary('ffmpeg'), ['-v', 'error', '-i', path, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], {
-    maxBuffer: width * height * 4 + 1024,
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const pixels = await new Promise<Buffer>((done, fail) => {
+    execFile(
+      resolveBinary('ffmpeg'),
+      ['-v', 'error', '-i', path, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+      { encoding: 'buffer', maxBuffer: width * height * 4 + 1024, timeout: DECODE_TIMEOUT_MS, killSignal: 'SIGKILL' },
+      (error, stdout, stderr) => {
+        if (!error) return done(stdout);
+        if (error.killed) return fail(new ValidationError(`decoding ${path} took longer than ${DECODE_TIMEOUT_MS / 1000} s`));
+        fail(new ValidationError(`${path} cannot be decoded: ${stderr.toString().trim() || error.message}`));
+      },
+    );
   });
   if (pixels.length !== width * height * 4) throw new ValidationError(`${path} did not decode to ${width}×${height} pixels`);
   return { pixels, width, height };
@@ -133,7 +144,7 @@ export function decodeImage(path: string): { pixels: Buffer; width: number; heig
 
 /** Write a copy of `source` with the marks drawn in to `output` (PNG). */
 export async function annotateImage(source: string, marks: Array<Pick<ShotMark, 'n' | 'x' | 'y' | 'r'>>, output: string): Promise<void> {
-  const { pixels, width, height } = decodeImage(source);
+  const { pixels, width, height } = await decodeImage(source);
   drawMarks(pixels, width, height, marks);
   await ensureDir(dirname(output));
   // The round's folder is new; the round file that names this copy is written after it.
