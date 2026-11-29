@@ -29,6 +29,7 @@ import {
   renderFlexPrompt,
   repoRoot,
   resolveModelRole,
+  defaultRolePick,
   resolveRolePick,
   rolePick,
   saveState,
@@ -42,6 +43,8 @@ import {
   type ModelPricing,
   type ProjectConfig,
   type RolePick,
+  type RolePickOptions,
+  type ResolvedRolePick,
   type Storyboard,
   type ProviderKind,
 } from '@coreslopper/core';
@@ -337,7 +340,7 @@ function roleOverride(config: BatchConfig, role: string): Record<string, unknown
 export interface RoleQuote {
   provider: ProviderKind;
   role: string;
-  resolved: ReturnType<typeof resolveModelRole>;
+  resolved: ResolvedRolePick;
   pricing: ModelPricing;
   /** The planned cost of `units`; local and mock generations cost nothing. */
   cost(units: number): number;
@@ -356,6 +359,8 @@ export interface RoleQuoteOptions {
    * takes model, params, and price from its catalog entry (ADR 0060); `override` does not apply to it.
    */
   pick?: RolePick;
+  /** How a keyframe pick treats the item's reference images (`resolveRolePick`). */
+  pickOptions?: RolePickOptions;
 }
 
 /**
@@ -366,13 +371,19 @@ export interface RoleQuoteOptions {
 export function quoteRole(roleName: string, options: RoleQuoteOptions): RoleQuote {
   const role = options.models.roles[roleName];
   if (!role) throw new ValidationError(`Unknown model role "${roleName}". Add it to config/models.yaml.`);
-  const pick = options.pick ?? (options.provider ? undefined : rolePick(roleName, options.config?.model_choice));
+  const chosen = options.pick ?? (options.provider ? undefined : rolePick(roleName, options.config?.model_choice));
   const provider: ProviderKind =
-    (pick?.pick.provider as ProviderKind | undefined) ??
+    (chosen?.pick.provider as ProviderKind | undefined) ??
     options.provider ??
     (options.config ? providerForRole(options.config, roleName) : (role.provider as ProviderKind));
   const override = options.override ?? (options.config ? roleOverride(options.config, roleName) : {});
-  const resolved = pick ? resolveRolePick(options.models, pick) : resolveModelRole(role, provider, override, roleName);
+  // Without a choice, the purpose's default at the provider (ADR 0061) – unless a batch names the provider or the
+  // project overrides the role by hand.
+  const pick =
+    chosen ?? (options.provider || Object.keys(override).length > 0 ? undefined : defaultRolePick(options.models, roleName, provider));
+  const resolved: ResolvedRolePick = pick
+    ? resolveRolePick(options.models, pick, options.pickOptions)
+    : resolveModelRole(role, provider, override, roleName);
   const local = FREE_PER_GENERATION.has(provider);
   const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : resolved.pricing;
   if (!pricing) {
@@ -405,7 +416,15 @@ export function itemPick(
   lipsyncOverride?: LipSyncProviderKind,
 ): RolePick | undefined {
   if ((item.operation === 'lipSync' ? lipsyncOverride : providerOverride) !== undefined) return undefined;
-  return rolePick(item.role, config.model_choice, item.shot ? { id: item.shot, choice: shots[item.shot] } : undefined);
+  return rolePick(pickRole(item), config.model_choice, item.shot ? { id: item.shot, choice: shots[item.shot] } : undefined);
+}
+
+/**
+ * The role an item is picked as: an `image.edit` of a storyboard shot is that shot's keyframe with references, so the
+ * keyframe purpose decides it (ADR 0061); every other item by its own role.
+ */
+export function pickRole(item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role' | 'shot'>): string {
+  return item.role === 'image.edit' && item.operation === 'editImage' && item.shot ? 'image.keyframe' : item.role;
 }
 
 /**
@@ -440,7 +459,15 @@ function resolveItem(
   shots: Record<string, ModelChoice> = {},
 ): ResolvedItem {
   const provider = itemProvider(config, item, providerOverride, lipsyncOverride, shots);
-  const pick = itemPick(config, item, shots, providerOverride, lipsyncOverride);
+  const overridden = (item.operation === 'lipSync' ? lipsyncOverride : providerOverride) !== undefined;
+  const role = pickRole(item);
+  const pick =
+    itemPick(config, item, shots, providerOverride, lipsyncOverride) ??
+    // The purpose's default at the provider (ADR 0061), unless the batch names the provider or the project
+    // overrides the role by hand; a reference-to-video item runs on its own graph, whatever its role.
+    (overridden || Object.keys(roleOverride(config, item.role)).length > 0 || item.operation === 'referenceToVideo'
+      ? undefined
+      : defaultRolePick(models, role, provider));
   const vast = provider === 'vast';
   if (vast && (item.flex || item.fl2va)) {
     throw new ValidationError(
@@ -467,7 +494,15 @@ function resolveItem(
         'Cut the line with `audio-segment` and drop audioStartSeconds.',
     );
   }
-  const quote = quoteRole(item.role, { models, provider, override: roleOverride(config, item.role), ...(pick ? { pick } : {}) });
+  const quote = quoteRole(item.role, {
+    models,
+    provider,
+    override: roleOverride(config, item.role),
+    ...(pick ? { pick } : {}),
+    ...(pick?.purpose === 'keyframe'
+      ? { pickOptions: { references: item.operation === 'editImage', editOverride: roleOverride(config, 'image.edit') } }
+      : {}),
+  });
   const { resolved, pricing } = quote;
   const { workflow, ...merged } = { ...resolved.params, ...item.params };
   const { options: clip, rest } = takeClipOptions(merged);
@@ -491,10 +526,12 @@ function resolveItem(
   }
   if (provider === 'comfyui' && typeof workflow === 'string') resolved.model = workflow;
   // referenceToVideo exists only as Pika Ref2VA, also when the workflow file is not installed yet;
-  // the Pika lip-sync workflow is a Ref2VA graph with an anchored vocal.
+  // the Pika lip-sync workflow is a Ref2VA graph with an anchored vocal. A catalog model names its graph itself,
+  // unless params.workflow swapped the model.
   const pika =
     provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation)
-      ? (pikaVariantOf(resolved.model) ??
+      ? ((typeof workflow === 'string' ? undefined : resolved.pika) ??
+        pikaVariantOf(resolved.model) ??
         (item.operation === 'referenceToVideo' || /^pika-h3-ref2va/.test(resolved.model) ? 'ref2va' : undefined))
       : undefined;
   const pikaLipSync = pika === 'ref2va' && item.operation === 'lipSync';

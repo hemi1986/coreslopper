@@ -554,7 +554,7 @@ function duplicateIds(items: { id: string }[], ctx: z.RefinementCtx, path: (stri
   const seen = new Set<string>();
   for (const [index, item] of items.entries()) {
     if (seen.has(item.id)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, index, 'id'], message: `duplicate ${what} id "${item.id}"` });
+      ctx.addIssue({ code: 'custom', path: [...path, index, 'id'], message: `duplicate ${what} id "${item.id}"` });
     }
     seen.add(item.id);
   }
@@ -803,7 +803,7 @@ export const ScriptLineSchema = z.discriminatedUnion('kind', [
 ]).superRefine((line, ctx) => {
   // A generated effect needs its length; the sound or prompt rule needs the project kind and stays in validateScript.
   if (line.kind === 'sfx' && line.sound === undefined && line.prompt !== undefined && line.duration === undefined) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['duration'], message: 'a generated effect needs a duration' });
+    ctx.addIssue({ code: 'custom', path: ['duration'], message: 'a generated effect needs a duration' });
   }
 });
 
@@ -941,10 +941,73 @@ export const ComfyUILockSchema = z
   )
   .strict();
 
+/**
+ * One model of the flat catalog (ADR 0061): a provider, its slug, the name the board shows, and the params, price,
+ * and length limit it runs with. `default` marks the model a project gets for that purpose and provider when nothing
+ * chose another. A keyframe model with `references` takes reference images (an edit model). `pika` names the local
+ * Pika H3 graph the model is, so its prompt, start frame, canvas, and sound follow from the model.
+ */
+export const CatalogModelEntrySchema = z
+  .object({
+    provider: ProviderKindSchema.exclude(['mock']),
+    model: z.string().min(1),
+    label: z.string().min(1),
+    params: z.record(z.string(), z.unknown()).default({}),
+    pricing: ModelPricingSchema.optional(),
+    maxDuration: z.number().positive().optional(),
+    default: z.boolean().optional(),
+    references: z.boolean().optional(),
+    pika: z.enum(['fl2va', 'ref2va']).optional(),
+    notes: z.string().optional(),
+  })
+  .strict();
+
+/** The three purposes of the catalog; the order of `MODEL_PURPOSES` in core/models.ts. */
+const CATALOG_PURPOSES = ['keyframe', 'clip', 'lipsync'] as const;
+
+export const ModelCatalogConfigSchema = z
+  .object(
+    Object.fromEntries(CATALOG_PURPOSES.map((purpose) => [purpose, z.array(CatalogModelEntrySchema).default([])])) as Record<
+      (typeof CATALOG_PURPOSES)[number],
+      z.ZodDefault<z.ZodArray<typeof CatalogModelEntrySchema>>
+    >,
+  )
+  .strict()
+  .superRefine((catalog, ctx) => {
+    for (const purpose of CATALOG_PURPOSES) {
+      const entries = catalog[purpose];
+      const providers = [...new Set(entries.map((entry) => entry.provider))];
+      for (const provider of providers) {
+        const defaults = entries.filter((entry) => entry.provider === provider && entry.default).length;
+        if (defaults !== 1) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [purpose],
+            message: `catalog.${purpose}: ${provider} needs exactly one model with default: true, not ${defaults}`,
+          });
+        }
+      }
+      entries.forEach((entry, index) => {
+        if (entries.findIndex((other) => other.provider === entry.provider && other.model === entry.model) !== index) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [purpose, index],
+            message: `catalog.${purpose}: ${entry.provider} lists "${entry.model}" twice`,
+          });
+        }
+        if (entry.references && purpose !== 'keyframe') {
+          ctx.addIssue({ code: 'custom', path: [purpose, index, 'references'], message: 'references is only for keyframe models' });
+        }
+      });
+    }
+  });
+
 export const ModelsConfigSchema = z.object({
   version: z.literal(1).default(1),
   last_verified: z.string().optional(),
   roles: z.record(z.string(), ModelRoleSchema),
+  /** The models the board offers per purpose (ADR 0061); the purpose roles resolve through it. */
+  catalog: ModelCatalogConfigSchema.default({ keyframe: [], clip: [], lipsync: [] }),
   /** Allowed model files per fixed workflow family: `pika-h3-ref2va`, `pika-h3-fl2va`. */
   comfyui_locks: z.record(z.string(), ComfyUILockSchema).default({}),
 });
@@ -2021,7 +2084,7 @@ export const LibrarySoundSchema = z
     added: z.string().min(1),
   })
   .superRefine((sound, ctx) => {
-    for (const problem of librarySoundTimeProblems(sound)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [problem.field], message: problem.message });
+    for (const problem of librarySoundTimeProblems(sound)) ctx.addIssue({ code: 'custom', path: [problem.field], message: problem.message });
   });
 
 export type LibrarySound = z.infer<typeof LibrarySoundSchema>;
@@ -2097,6 +2160,7 @@ export type ModelRoleVariant = z.infer<typeof ModelRoleVariantSchema>;
 export type ModelRole = z.infer<typeof ModelRoleSchema>;
 export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
 export type ModelsConfig = z.infer<typeof ModelsConfigSchema>;
+export type CatalogModelEntry = z.infer<typeof CatalogModelEntrySchema>;
 export type ProviderKind = z.infer<typeof ProviderKindSchema>;
 export type ImageProviderKind = z.infer<typeof ImageProviderKindSchema>;
 export type VideoProviderKind = z.infer<typeof VideoProviderKindSchema>;

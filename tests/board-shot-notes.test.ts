@@ -275,6 +275,30 @@ describe('shot notes in the shot modal', () => {
     expect(model.value).toBe('unknown/model');
   });
 
+  it('ST-091: the model rows list the whole catalog of a provider, its default preselected', async () => {
+    await openModal();
+    const row = (purpose: string) => byClass('shot-model-choice').find((node) => node.getAttribute('data-purpose') === purpose)!;
+    const options = (node: FakeElement) => node.children.map((option) => [option.getAttribute('value'), option.textContent]);
+    const clip = row('clip');
+    const clipProvider = one('shot-model-provider', clip);
+    clipProvider.value = 'comfyui';
+    await clipProvider.fire('change');
+    const clipModel = one('shot-model-model', clip);
+    expect(options(clipModel)).toEqual([
+      ['pika-h3-flf2va', 'Pika H3 Flex FL2VA (pika-h3-flf2va)'],
+      ['ltx-i2v', 'LTX 2.5 image-to-video (draft) (ltx-i2v)'],
+      ['ltx-i2v-quality', 'LTX 2.5 image-to-video (quality) (ltx-i2v-quality)'],
+    ]);
+    expect(clipModel.value).toBe('pika-h3-flf2va');
+    const keyframe = row('keyframe');
+    const keyframeProvider = one('shot-model-provider', keyframe);
+    keyframeProvider.value = 'comfyui';
+    await keyframeProvider.fire('change');
+    const keyframeModel = one('shot-model-model', keyframe);
+    expect(options(keyframeModel).map(([value]) => value)).toEqual(['qwen-t2i', 'qwen-t2i-quality', 'qwen-edit', 'qwen-edit-quality']);
+    expect(keyframeModel.value).toBe('qwen-t2i');
+  });
+
   it('ST-084: An empty note is rejected', async () => {
     const { dir } = await openModal();
     await type(one('shot-note-text'), '   ');

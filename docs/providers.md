@@ -26,7 +26,7 @@ Clips without lip-sync default to `referenceToVideo` with the keyframe as the fi
 
 ### Model choice
 
-The board wizards for a music video, a series, and a meme pick a model per purpose in the field group "Models" ([ADR 0060](adr/0060-model-choice-per-purpose.md)): **Keyframes** (`image.keyframe`, `image.keyframe.budget`), **Clips** (`video.image_to_video.*`), and **Lip-sync** (`video.lipsync`). Each row is a provider and then a model that `config/models.yaml` offers for that purpose at that provider, with its price. Creating writes the providers and `model_choice`:
+The board wizards for a music video, a series, and a meme pick a model per purpose in the field group "Models" ([ADR 0060](adr/0060-model-choice-per-purpose.md)): **Keyframes** (`image.keyframe`, `image.keyframe.budget`), **Clips** (`video.image_to_video.*`), and **Lip-sync** (`video.lipsync`). Each row is a provider and then a model of the flat catalog in `config/models.yaml` ([ADR 0061](adr/0061-flat-model-catalog.md)) for that purpose at that provider, shown with its name, slug, and price; a provider's default for the purpose is preselected, and the shot modal lists the same models. Creating writes the providers and `model_choice`:
 
 ```yaml
 providers: { image: fal, video: higgsfield, lipsync: comfyui }
@@ -38,7 +38,9 @@ model_choice:
 
 An episode copies its series' `model_choice`. `validate-file` rejects a model the catalog does not list for that purpose and provider. `new`, `new-series`, and the meme CLI write no `model_choice`.
 
-A batch item of a covered role runs on the choice, whatever tier its role names: it gets the model, params, and price of the catalog entry that lists the model at that provider; the item's own `params` still win, a `models.<role>` override in `project.yaml` does not apply. A shot may override a purpose in `storyboard.yaml` with its own `model_choice` (same shape; `validate` checks it against the catalog). The order is the batch's `--provider` (for lip-sync `--lipsync-provider`; the model is then that provider's entry of the role, as before) > the shot's `model_choice` > the project's > the role as before. An item belongs to a shot through its `shot` field; a queue item gets the shot of its review target. `generate --dry-run`, `estimate`, and the budget check price the same way. A series canon batch runs on the series' choice.
+A batch item of a covered role runs on the choice, whatever tier its role names (the tiers `video.image_to_video.*` are aliases of the clip purpose): it gets the model, params, price, and `maxDuration` of the catalog entry; the item's own `params` still win, a `models.<role>` override in `project.yaml` does not apply. A shot may override a purpose in `storyboard.yaml` with its own `model_choice` (same shape; `validate` checks it against the catalog). The order is the batch's `--provider` (for lip-sync `--lipsync-provider`; the model is then that provider's entry of the role, as before) > the shot's `model_choice` > the project's > the purpose's `default: true` entry at the project's provider. A project without `model_choice` that overrides the role by hand (`models.<role>`), and the mock, resolve the role as before.
+
+A keyframe with references (an `image.edit` item of a shot, as `queue add --kind keyframe` builds it) runs on the keyframe choice when that model has `references: true`, else on the provider's `image.edit` model; a keyframe without references on an edit model is refused. A catalog model that is a local Pika H3 graph says so (`pika: fl2va` or `ref2va`): the clip default at ComfyUI is `pika-h3-flf2va`, so a ComfyUI clip from `queue add --kind clip` gets the FL2VA prompt, its start frame, the canvas from the start frame, and the clip sound without `--workflow`. Choose `ltx-i2v` or `ltx-i2v-quality` for LTX. An item belongs to a shot through its `shot` field; a queue item gets the shot of its review target. `generate --dry-run`, `estimate`, and the budget check price the same way. A series canon batch runs on the series' choice.
 
 Without any key, use the mock provider everywhere:
 
@@ -254,9 +256,22 @@ Every call is cached by a SHA-256 hash of the canonical request and recorded in 
 
 To decide between workflows, checkpoints, servers, or providers, run the model bench instead of a project: `bench/targets.yaml` names each variant per operation, and `npm run cli -- bench run` renders fixed scenes from past projects on them, with its own budget in `bench/bench.yaml`. See [`bench/README.md`](../bench/README.md) and [ADR 0020](adr/0020-model-bench.md). Change `config/models.yaml` once a bench shows the switch is worth it.
 
+## Model catalog
+
+`catalog:` in `config/models.yaml` lists per purpose (`keyframe`, `clip`, `lipsync`) every model the board offers, any number per provider:
+
+```yaml
+catalog:
+  clip:
+    - { provider: comfyui, model: pika-h3-flf2va, label: Pika H3 Flex FL2VA, params: { fps: 24 }, maxDuration: 10, default: true, pika: fl2va }
+    - { provider: comfyui, model: ltx-i2v-quality, label: LTX 2.5 image-to-video (quality), params: { fps: 24 }, maxDuration: 10 }
+```
+
+Exactly one entry per purpose and provider has `default: true`, and a provider lists a slug once; the schema refuses anything else. Slugs are the cache's and the manifest's model names, so they do not change. The mock offers the fal entries. A new model is one catalog entry.
+
 ## Model roles
 
-A role has a base provider and optional alternatives:
+A role has a base provider and optional alternatives. The purposes' roles keep their entries for `--provider` runs and for projects that override them by hand:
 
 ```yaml
 roles:

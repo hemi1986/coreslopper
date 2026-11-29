@@ -124,6 +124,263 @@
         ]
       }
     },
+    "catalog": {
+      "default": {
+        "keyframe": [],
+        "clip": [],
+        "lipsync": []
+      },
+      "type": "object",
+      "properties": {
+        "keyframe": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "fal",
+                  "higgsfield",
+                  "topview",
+                  "comfyui",
+                  "vast"
+                ]
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "params": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              "pricing": {
+                "type": "object",
+                "properties": {
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "second",
+                      "request"
+                    ]
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "unit",
+                  "usd"
+                ]
+              },
+              "maxDuration": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "references": {
+                "type": "boolean"
+              },
+              "pika": {
+                "type": "string",
+                "enum": [
+                  "fl2va",
+                  "ref2va"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "model",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "clip": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "fal",
+                  "higgsfield",
+                  "topview",
+                  "comfyui",
+                  "vast"
+                ]
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "params": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              "pricing": {
+                "type": "object",
+                "properties": {
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "second",
+                      "request"
+                    ]
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "unit",
+                  "usd"
+                ]
+              },
+              "maxDuration": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "references": {
+                "type": "boolean"
+              },
+              "pika": {
+                "type": "string",
+                "enum": [
+                  "fl2va",
+                  "ref2va"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "model",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "lipsync": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "fal",
+                  "higgsfield",
+                  "topview",
+                  "comfyui",
+                  "vast"
+                ]
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "params": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              "pricing": {
+                "type": "object",
+                "properties": {
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "second",
+                      "request"
+                    ]
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "unit",
+                  "usd"
+                ]
+              },
+              "maxDuration": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "references": {
+                "type": "boolean"
+              },
+              "pika": {
+                "type": "string",
+                "enum": [
+                  "fl2va",
+                  "ref2va"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "model",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "comfyui_locks": {
       "default": {},
       "type": "object",

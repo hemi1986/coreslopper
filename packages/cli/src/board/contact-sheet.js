@@ -424,9 +424,13 @@ function shotNotes(slug, detail) {
     const model = el('select', { class: 'text shot-model-model', onchange: edited });
     const fill = function (selected) {
       model.innerHTML = '';
-      (offered[provider.value] || []).forEach(function (entry) { model.appendChild(el('option', { value: entry.model, text: entry.model })); });
-      const first = (offered[provider.value] || [])[0];
-      model.value = selected !== undefined ? selected : first ? first.model : '';
+      const entries = offered[provider.value] || [];
+      entries.forEach(function (entry) {
+        model.appendChild(el('option', { value: entry.model, text: entry.label && entry.label !== entry.model ? entry.label + ' (' + entry.model + ')' : entry.model }));
+      });
+      // A new provider starts on its default for the purpose (ADR 0061).
+      const preset = entries.filter(function (entry) { return entry.default; })[0] || entries[0];
+      model.value = selected !== undefined ? selected : preset ? preset.model : '';
     };
     provider.addEventListener('change', function () { fill(); edited(); });
     const reset = function (pick) { provider.value = (pick || models[purpose]).provider; fill((pick || models[purpose]).model || ''); };

@@ -7,9 +7,16 @@ import {
   BudgetError,
   ConfigError,
   ValidationError,
+  catalogEntry,
+  defaultRolePick,
   ensureDir,
+  loadModelsConfig,
   loadProject,
+  modelCatalog,
+  providerForRole,
   resolveAnchor,
+  rolePick,
+  type ModelsConfig,
   type LoadedProject,
   type ProviderKind,
   type Shot,
@@ -301,6 +308,24 @@ function isFl2va(workflow: string): boolean {
 }
 
 /**
+ * Whether a shot's clip runs on the Pika FL2VA graph: by `--workflow`, else by the catalog model it resolves to – the
+ * shot's `model_choice.clip`, the project's, or the clip default at the project's provider (ADR 0061). A project
+ * override of the role (`models.<role>`) keeps the role's own resolution.
+ */
+function clipIsFl2va(project: LoadedProject, shot: Shot, role: string, models: ModelsConfig | undefined, workflow?: string): boolean {
+  if (workflow) return isFl2va(workflow);
+  if (!models) return false;
+  const override = project.config.models[role];
+  const hand = override && typeof override === 'object' && Object.keys(override).length > 0;
+  const picked =
+    rolePick(role, project.config.model_choice, { id: shot.id, choice: shot.model_choice }) ??
+    (hand ? undefined : defaultRolePick(models, role, providerForRole(project.config, role)));
+  if (!picked) return false;
+  const entry = catalogEntry(modelCatalog(models), picked.purpose, picked.pick);
+  return entry?.pika === 'fl2va';
+}
+
+/**
  * A plain clip prompt as a Pika FL2VA prompt: one shot that starts on the
  * keyframe, with the sentences after "Sound:" as the soundscape. A shot that
  * needs time marks or several beats gets a hand-written `fl2va` override.
@@ -328,6 +353,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
   const storyboard = project.storyboard;
   if (!storyboard) throw new ValidationError(`storyboard.yaml is missing in ${project.paths.root}.`);
   const cues = await projectSoundCues(project);
+  const models = options.kind === 'clip' && !options.workflow ? await loadModelsConfig() : undefined;
   const wanted = options.shots?.length ? expandShotIds(options.shots) : undefined;
   for (const id of wanted ?? []) {
     if (!storyboard.shots.some((shot) => shot.id === id)) throw new ValidationError(`Shot ${id} is not in storyboard.yaml.`);
@@ -378,6 +404,8 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         continue;
       }
       const start = chained ? `assets/keyframes/chain/${shot.id}-start.png` : `assets/keyframes/${shot.id}.png`;
+      const role = options.role ?? 'video.image_to_video.quality';
+      const fl2va = clipIsFl2va(project, shot, role, models, options.workflow);
       item = {
         id: `clip:${shot.id}`,
         out: `assets/clips/${shot.id}.mp4`,
@@ -385,8 +413,8 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         after: chained ? [] : [`keyframe:${shot.id}`],
         ...(chained ? { chainFrom: `clip:${chained}` } : {}),
         operation: 'imageToVideo',
-        role: options.role ?? 'video.image_to_video.quality',
-        ...(options.workflow && isFl2va(options.workflow) ? { fl2va: fl2vaFromPlain(shot.prompts.video) } : { prompt: shot.prompts.video }),
+        role,
+        ...(fl2va ? { fl2va: fl2vaFromPlain(shot.prompts.video) } : { prompt: shot.prompts.video }),
         references: [start],
         durationSeconds: clipSeconds(project, shot, cues),
         seed: 2000 + number,

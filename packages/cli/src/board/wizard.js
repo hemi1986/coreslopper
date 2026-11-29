@@ -104,9 +104,11 @@ function providerSelect(kinds, selected) {
  */
 const PURPOSES = [['keyframe', 'modelKeyframe', IMAGE_PROVIDERS], ['clip', 'modelClip', VIDEO_PROVIDERS], ['lipsync', 'modelLipsync', VIDEO_PROVIDERS]];
 function modelLabel(provider, entry) {
-  if (provider === 'comfyui' || provider === 'vast' || provider === 'mock') return entry.model + ' – ' + t('free')[provider];
-  if (!entry.pricing) return entry.model + ' – ' + t('noPrice');
-  return entry.model + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];
+  // The catalog's name, then the slug the manifest and the cache record (ADR 0061).
+  const name = entry.label && entry.label !== entry.model ? entry.label + ' (' + entry.model + ')' : entry.model;
+  if (provider === 'comfyui' || provider === 'vast' || provider === 'mock') return name + ' – ' + t('free')[provider];
+  if (!entry.pricing) return name + ' – ' + t('noPrice');
+  return name + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];
 }
 function modelsGroup(imageDefault, videoDefault) {
   const catalog = options.models;
@@ -122,6 +124,9 @@ function modelsGroup(imageDefault, videoDefault) {
       model.innerHTML = '';
       if (!entries.length) model.appendChild(el('option', { value: '', text: t('noModel') }));
       entries.forEach(function (entry) { model.appendChild(el('option', { value: entry.model, text: modelLabel(provider.value, entry) })); });
+      // The provider's default for the purpose is preselected.
+      const preset = entries.filter(function (entry) { return entry.default; })[0] || entries[0];
+      if (preset) model.value = preset.model;
       model.disabled = !entries.length;
     };
     provider.onchange = function () { fill(); showFollow(); };

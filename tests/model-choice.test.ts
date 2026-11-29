@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
-import { SeriesSchema, loadModelsConfig, loadProject, modelCatalog, modelChoiceProblems, readYamlFile } from '@coreslopper/core';
+import { ModelsConfigSchema, SeriesSchema, loadModelsConfig, loadProject, modelCatalog, modelChoiceProblems, readYamlFile } from '@coreslopper/core';
 import { createEpisode, createMeme, createSeriesCanon, createVideoProject, wizardOptions } from '../packages/cli/src/board-wizard.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 
@@ -34,7 +34,8 @@ const VIDEO = { slug: 'glass-harbor', title: 'Glass Harbor', artist: 'Test Artis
 describe('the model catalog', () => {
   it('lists each purpose’s distinct models per provider, the default role’s model first, with its price', async () => {
     const catalog = modelCatalog(await loadModelsConfig(repo));
-    expect(catalog.purposes.keyframe.fal!.map((entry) => entry.model)).toEqual(['fal-ai/flux-2-pro', 'fal-ai/flux-2']);
+    // ST-091: the keyframe purpose also lists the edit models (ADR 0061).
+    expect(catalog.purposes.keyframe.fal!.map((entry) => entry.model)).toEqual(['fal-ai/flux-2-pro', 'fal-ai/flux-2', 'fal-ai/flux-2-pro/edit']);
     expect(catalog.purposes.keyframe.fal![0]).toMatchObject({ role: 'image.keyframe', pricing: { unit: 'image', usd: 0.05 } });
     const clips = catalog.purposes.clip.higgsfield!.map((entry) => entry.model);
     expect(clips[0]).toBe('kling-video/v3.0/std/image-to-video');
@@ -217,17 +218,72 @@ describe('the wizard page', () => {
       const offset = kind === 'series' ? 2 : 0;
       const at = (row: string) => selects[['keyframe', 'keyframeModel', 'clip', 'clipModel', 'lipsync', 'lipsyncModel'].indexOf(row) + offset]!;
       const keyframeModel = at('keyframeModel');
-      expect(optionsOf(keyframeModel)).toEqual([['fal-ai/flux-2-pro', 'fal-ai/flux-2-pro – $0.05/image'], ['fal-ai/flux-2', 'fal-ai/flux-2 – $0.03/image']]);
+      // ST-091: the catalog's name and the slug, edit models included (ADR 0061).
+      expect(optionsOf(keyframeModel)).toEqual([
+        ['fal-ai/flux-2-pro', 'FLUX.2 [pro] (fal-ai/flux-2-pro) – $0.05/image'],
+        ['fal-ai/flux-2', 'FLUX.2 [dev] (fal-ai/flux-2) – $0.03/image'],
+        ['fal-ai/flux-2-pro/edit', 'FLUX.2 [pro] edit (fal-ai/flux-2-pro/edit) – $0.05/image'],
+      ]);
       const clip = at('clip');
       clip.value = 'higgsfield';
       clip.onchange!();
-      expect(optionsOf(at('clipModel'))[0]).toEqual(['kling-video/v3.0/std/image-to-video', 'kling-video/v3.0/std/image-to-video – $0.063/s']);
+      expect(optionsOf(at('clipModel'))[0]).toEqual(['kling-video/v3.0/std/image-to-video', 'Kling 3.0 Standard (kling-video/v3.0/std/image-to-video) – $0.063/s']);
       const lipsync = at('lipsync');
       lipsync.value = 'comfyui';
       lipsync.onchange!();
-      expect(optionsOf(at('lipsyncModel'))).toEqual([['pika-h3-ref2va-lipsync', 'pika-h3-ref2va-lipsync – local – free']]);
+      expect(optionsOf(at('lipsyncModel'))).toEqual([['pika-h3-ref2va-lipsync', 'Pika H3 Flex lip-sync (pika-h3-ref2va-lipsync) – local – free']]);
     });
   }
+
+  it('ST-091: two clip models of one provider are both offered, the default preselected', async () => {
+    const full = catalog;
+    const models = ModelsConfigSchema.parse({
+      roles: {},
+      catalog: {
+        clip: [
+          { provider: 'fal', model: 'kling/v4/flash/image-to-video', label: 'Kling 4 Flash', pricing: { unit: 'second', usd: 0.08 } },
+          { provider: 'fal', model: 'kling/v4/image-to-video', label: 'Kling 4', pricing: { unit: 'second', usd: 0.17 }, default: true },
+        ],
+      },
+    });
+    const offered = modelCatalog(models).purposes.clip;
+    expect(offered.fal!.map((entry) => [entry.model, entry.default])).toEqual([['kling/v4/image-to-video', true], ['kling/v4/flash/image-to-video', false]]);
+    catalog = { ...full, purposes: { ...full.purposes, clip: offered } };
+    try {
+      main = new FakeElement('main');
+      await wizard.showWizard('video');
+      const selects = main.all().filter((e) => e.tagName === 'SELECT');
+      expect(optionsOf(selects[3]!)).toEqual([
+        ['kling/v4/image-to-video', 'Kling 4 (kling/v4/image-to-video) – $0.17/s'],
+        ['kling/v4/flash/image-to-video', 'Kling 4 Flash (kling/v4/flash/image-to-video) – $0.08/s'],
+      ]);
+      expect(selects[3]!.value).toBe('kling/v4/image-to-video');
+    } finally {
+      catalog = full;
+    }
+  });
+
+  it('ST-091: the wizard shows pika-h3-flf2va, qwen-t2i-quality, and qwen-edit-quality at comfyui', async () => {
+    main = new FakeElement('main');
+    await wizard.showWizard('video');
+    const selects = main.all().filter((e) => e.tagName === 'SELECT');
+    for (const index of [0, 2]) {
+      selects[index]!.value = 'comfyui';
+      selects[index]!.onchange!();
+    }
+    const values = (select: FakeElement) => optionsOf(select).map(([value]) => value);
+    expect(values(selects[1]!)).toEqual(expect.arrayContaining(['qwen-t2i-quality', 'qwen-edit-quality']));
+    expect(values(selects[3]!)).toEqual(['pika-h3-flf2va', 'ltx-i2v', 'ltx-i2v-quality']);
+    expect(selects[3]!.value).toBe('pika-h3-flf2va');
+    expect(selects[1]!.value).toBe('qwen-t2i');
+  });
+
+  it('ST-091: the catalog needs exactly one default per purpose and provider, and no model twice', () => {
+    const entry = { provider: 'fal', model: 'kling/v4/image-to-video', label: 'Kling 4' };
+    expect(() => ModelsConfigSchema.parse({ roles: {}, catalog: { clip: [entry] } })).toThrow(/fal needs exactly one model with default: true, not 0/);
+    expect(() => ModelsConfigSchema.parse({ roles: {}, catalog: { clip: [{ ...entry, default: true }, { ...entry, model: 'x', default: true }] } })).toThrow(/not 2/);
+    expect(() => ModelsConfigSchema.parse({ roles: {}, catalog: { clip: [{ ...entry, default: true }, entry] } })).toThrow(/fal lists .*kling\/v4\/image-to-video.* twice/);
+  });
 
   it('a provider without a catalog model for a row is not offered there; one without credentials keeps its hint', async () => {
     const full = catalog;
