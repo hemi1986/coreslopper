@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:motion-toolkit]
 feature: motion-toolkit
-status: ready
+status: in-progress
 sources: [https://github.com/remotion-dev/skills, https://github.com/LottieFiles/motion-design-skill, https://github.com/alexgreensh/anidoodle, https://github.com/xikhar/papercraft, https://github.com/Vincentwei1021/mg-styles-15]
 ---
 
