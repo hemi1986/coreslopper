@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { renderedMotionComponents } from './motion-props.js';
 
-export { renderedMotionComponents };
-
 /**
  * 3D effects of the motion toolkit (ST-088): the postprocessing stack of a 3D layer (`postfx`) and the particle
  * component `VfxParticles`. The schema accepts an effect by its name (`bloom`) or as an object with its parameters

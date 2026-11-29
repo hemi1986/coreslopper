@@ -55,7 +55,8 @@ function presetOwner(shot: ShotComponents): string | undefined {
 /**
  * The `motion.props` of one component of a shot: the keys it owns, the shot's keys (`chimes`, `postfx`) and any key
  * no rendered component owns (so a strict schema names a misspelt key). A key only another rendered component owns is
- * left out. A contested `preset` goes to its owner; the other layer gets its fallback preset.
+ * left out. A contested `preset` goes to its owner; the other layer gets its fallback preset, and without any `preset`
+ * every contender gets its fallback.
  */
 export function motionPropsFor(shot: ShotComponents, component: string): Record<string, unknown> {
   const props = shot.motion?.props ?? {};
@@ -65,25 +66,25 @@ export function motionPropsFor(shot: ShotComponents, component: string): Record<
     if (name !== component) for (const key of MOTION_PROP_KEYS[name] ?? []) others.add(key);
   }
   const result = Object.fromEntries(Object.entries(props).filter(([key]) => own.includes(key) || !others.has(key)));
+  if (!presetContenders(shot).includes(component)) return result;
   const owner = presetOwner(shot);
-  if (owner && owner !== component && presetContenders(shot).includes(component)) {
-    result.preset = PRESET_FALLBACK[component];
-  }
+  // No preset at all: nothing is contested, each layer plays its default. A preset that is another layer's: the fallback.
+  if (!('preset' in props) || (owner && owner !== component)) result.preset = PRESET_FALLBACK[component];
   return result;
 }
 
 /**
- * A mixed shot whose layers both need `preset` (VfxParticles and KineticLyrics) must say whose it is: the shot's
- * `motion.component` names that layer, and the other plays its fallback preset (a warning says which). Without that,
- * the shot is refused.
+ * A mixed shot whose layers both take `preset` (VfxParticles and KineticLyrics) and sets it must say whose it is: the
+ * shot's `motion.component` names that layer, and the other plays its fallback preset (a warning says which). Without
+ * that, the shot is refused. Without a `preset`, nothing is contested and both layers play their defaults.
  */
 export function checkMotionPropsOwnership(shot: ShotComponents & { id: string }, warnings: string[]): void {
   const contenders = presetContenders(shot);
-  if (contenders.length === 0) return;
+  if (contenders.length === 0 || !('preset' in (shot.motion?.props ?? {}))) return;
   const owner = presetOwner(shot);
   if (!owner) {
     throw new ValidationError(
-      `Shot "${shot.id}" renders ${contenders.join(' and ')}: both layers need motion.props.preset, and the layers of a mixed shot share their props. Set motion.component to the layer the preset is for; the other layer then plays its default preset.`,
+      `Shot "${shot.id}" renders ${contenders.join(' and ')}: both layers read motion.props.preset, and the layers of a mixed shot share their props. Set motion.component to the layer the preset is for; the other layer then plays its default preset.`,
     );
   }
   for (const name of contenders.filter((candidate) => candidate !== owner)) {

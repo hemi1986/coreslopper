@@ -14,10 +14,10 @@ import {
 } from './schema.js';
 import { ValidationError } from './errors.js';
 import { MODEL_PURPOSES, modelPickProblem, type ModelCatalog } from './models.js';
-import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem, renderedMotionComponents } from './motion-fx.js';
+import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem } from './motion-fx.js';
 import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
-import { checkMotionPropsOwnership, motionPropsFor } from './motion-props.js';
+import { checkMotionPropsOwnership, motionPropsFor, renderedMotionComponents } from './motion-props.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
