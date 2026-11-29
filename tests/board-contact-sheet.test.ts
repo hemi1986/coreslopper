@@ -257,7 +257,7 @@ const card = (id: string, keyframe?: string) => ({
 const nodes = (body: FakeElement[]) => body.flatMap((node) => [node, ...node.all()]);
 
 describe('the contact sheet tab', () => {
-  it('draws one card per shot, the keyframe opening full size, a placeholder with the source otherwise', () => {
+  it('draws one card per shot, the keyframe opening the shot\'s modal (ST-083), a placeholder with the source otherwise', () => {
     const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [card('shot-001'), card('shot-002', 'assets/keyframes/shot-002.png'), card('shot-003')] });
     const cards = nodes(body).filter((node) => node.className === 'sheet-card');
     expect(cards.map((node) => node.getAttribute('data-shot'))).toEqual(['shot-001', 'shot-002', 'shot-003']);
@@ -265,8 +265,10 @@ describe('the contact sheet tab', () => {
     expect(images).toHaveLength(1);
     expect(images[0]!.getAttribute('src')).toMatch(/^\/files\/demo\/assets\/keyframes\/shot-002\.png\?v=/);
     const link = nodes(body).find((node) => node.tagName === 'A')!;
-    expect(link.getAttribute('href')).toBe(images[0]!.getAttribute('src'));
-    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('href')).toBe('#/p/demo/contact-sheet/shot-001');
+    const picture = nodes(body).find((node) => node.tagName === 'A' && node.className === 'sheet-frame')!;
+    expect(picture.getAttribute('href')).toBe('#/p/demo/contact-sheet/shot-002');
+    expect(picture.getAttribute('target')).toBeNull();
     expect(cards[0]!.text()).toContain('AI clip');
     expect(cards[0]!.text()).toContain('0:04.0–0:08.5');
   });

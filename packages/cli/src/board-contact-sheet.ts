@@ -72,7 +72,7 @@ export type ContactSheet =
   | { status: 'ok'; durationSeconds: number; cards: ContactSheetCard[] };
 
 /** A picture of a card, relative to the project, when it is a file. */
-async function picture(projectDir: string, path: string): Promise<{ path: string; modified: string } | undefined> {
+export async function picture(projectDir: string, path: string): Promise<{ path: string; modified: string } | undefined> {
   const info = await stat(join(projectDir, path)).catch(() => undefined);
   return info?.isFile() ? { path, modified: info.mtime.toISOString() } : undefined;
 }
@@ -126,20 +126,20 @@ function cardModels(shot: ResolvedShot, config: ProjectConfig, models: ModelsCon
   return Object.fromEntries(purposes.map((purpose) => [purpose, cardModel(purpose, shot, config, models)]));
 }
 
-export async function contactSheet(projectDir: string): Promise<ContactSheet> {
+/** A validated project's shots with what their cards need, or why it has no grid. */
+export type SheetSource =
+  | Exclude<ContactSheet, { status: 'ok' }>
+  | { status: 'ok'; durationSeconds: number; shots: ResolvedShot[]; config: ProjectConfig; models: ModelsConfig };
+
+/** Validate the project without writing, as the contact sheet and a shot's details read it. */
+export async function sheetSource(projectDir: string): Promise<SheetSource> {
   const storyboardPath = projectPaths(projectDir).storyboard;
   if (!existsSync(storyboardPath)) return { status: 'none' };
-  let shots: ResolvedShot[];
-  let durationSeconds: number;
-  let config: ProjectConfig;
-  let models: ModelsConfig;
   try {
     const { project, resolved } = await validateProject(projectDir, { write: false });
-    shots = resolved.shots;
-    durationSeconds = resolved.durationSeconds;
-    config = project.config;
     // validateProject has read config/models.yaml already, so it parses here.
-    models = await loadModelsConfig();
+    const models = await loadModelsConfig();
+    return { status: 'ok', durationSeconds: resolved.durationSeconds, shots: resolved.shots, config: project.config, models };
   } catch (error) {
     const details = error instanceof ValidationError ? error.details : [];
     const message = (error as Error).message;
@@ -147,26 +147,32 @@ export async function contactSheet(projectDir: string): Promise<ContactSheet> {
     const scope = error instanceof StoryboardValidationError || message.includes(storyboardPath) ? 'storyboard' : 'project';
     return { status: 'invalid', scope, error: message, details };
   }
-  const cards = await Promise.all(
-    shots.map(async (shot): Promise<ContactSheetCard> => {
-      const image = await keyframe(projectDir, shot.id);
-      const stills = await still(projectDir, shot);
-      const named = cardModels(shot, config, models);
-      return {
-        id: shot.id,
-        source: shot.source,
-        section: shot.section,
-        startSeconds: shot.startSeconds,
-        endSeconds: shot.endSeconds,
-        description: shot.description,
-        ...(shot.text ? { text: shot.text } : {}),
-        ...(image ? { keyframe: image } : {}),
-        ...stills,
-        ...(named ? { models: named } : {}),
-      };
-    }),
-  );
-  return { status: 'ok', durationSeconds, cards };
+}
+
+/** One shot's card. */
+export async function shotCard(projectDir: string, shot: ResolvedShot, config: ProjectConfig, models: ModelsConfig): Promise<ContactSheetCard> {
+  const image = await keyframe(projectDir, shot.id);
+  const stills = await still(projectDir, shot);
+  const named = cardModels(shot, config, models);
+  return {
+    id: shot.id,
+    source: shot.source,
+    section: shot.section,
+    startSeconds: shot.startSeconds,
+    endSeconds: shot.endSeconds,
+    description: shot.description,
+    ...(shot.text ? { text: shot.text } : {}),
+    ...(image ? { keyframe: image } : {}),
+    ...stills,
+    ...(named ? { models: named } : {}),
+  };
+}
+
+export async function contactSheet(projectDir: string): Promise<ContactSheet> {
+  const source = await sheetSource(projectDir);
+  if (source.status !== 'ok') return source;
+  const cards = await Promise.all(source.shots.map((shot) => shotCard(projectDir, shot, source.config, source.models)));
+  return { status: 'ok', durationSeconds: source.durationSeconds, cards };
 }
 
 /**

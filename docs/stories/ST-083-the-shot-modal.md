@@ -28,11 +28,11 @@ generated for a shot, how, and why the agent kept it.
 - One API route returns the shot's details: `/api/production/projects/<slug>/contact-sheet/<shot>`.
 
 ## Acceptance Criteria
-- [ ] A card of an AI shot with three attempts opens the modal with the filed clip playing and three attempts, the filed one marked
-- [ ] An attempt shows its score, verdict, provider and model
-- [ ] A motion shot's modal shows its still and no clip strip
-- [ ] A shot id in a review note opens that shot's modal
-- [ ] An unknown shot in the URL shows "This shot is not in the storyboard" and the grid
+- [x] A card of an AI shot with three attempts opens the modal with the filed clip playing and three attempts, the filed one marked
+- [x] An attempt shows its score, verdict, provider and model
+- [x] A motion shot's modal shows its still and no clip strip
+- [x] A shot id in a review note opens that shot's modal
+- [x] An unknown shot in the URL shows "This shot is not in the storyboard" and the grid
 
 ## Out of Scope
 - Editing anything in the modal (ST-084)

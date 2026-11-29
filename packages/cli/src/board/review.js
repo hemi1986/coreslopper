@@ -212,7 +212,11 @@ function drawNotes() {
     panel.appendChild(el('div', { class: 'note' + (note.round ? ' sent' : '') }, [
       el('div', { class: 'note-head' }, [
         el('a', { href: '#', text: note.time + (note.end_time ? ' – ' + note.end_time : ''), onclick: function (e) { e.preventDefault(); seekFrame(note.frame); } }),
-        shots.length ? el('span', { class: 'sub', text: shots.join(', ') }) : null,
+        shots.length ? el('span', { class: 'sub note-shots' }, shots.flatMap(function (id, index) {
+          // Each shot opens its modal on the contact sheet (ST-083).
+          const link = el('a', { href: '#/p/' + view.slug + '/contact-sheet/' + encodeURIComponent(id), text: id });
+          return index ? [', ', link] : [link];
+        })) : null,
         el('span', { class: 'pill' + (reply ? ' ' + reply.status : ''), text: reply ? t('replyStates')[reply.status] : note.round ? t('sent')(note.round) : t('draft') })
       ]),
       el('div', { class: 'note-text', text: note.text }),
