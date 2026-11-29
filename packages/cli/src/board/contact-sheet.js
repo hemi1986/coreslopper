@@ -260,16 +260,19 @@ function attemptButton(attempt, play) {
   return button;
 }
 
-/** The clip part of the modal: a player with the filed clip, and the strip of attempts; a click plays that attempt. */
+/**
+ * The clip part of the modal: a player with the filed clip, paused at its first frame until the user presses play
+ * (ST-094), and the strip of attempts; a click plays that attempt.
+ */
 function clipPart(slug, clip) {
   const filed = fileOf(slug, clip.filed);
-  const player = filed ? el('video', { class: 'shot-player', src: filed, controls: true, autoplay: true, muted: true, playsinline: true }) : null;
+  const player = filed ? el('video', { class: 'shot-player', src: filed, controls: true, preload: 'metadata', muted: true, playsinline: true }) : null;
   const holder = el('div', { class: 'shot-player-box' }, [player || el('p', { class: 'empty', text: t('shotNoClip') })]);
   const play = function (attempt, button) {
     let video = holder.querySelector ? holder.querySelector('video') : null;
     if (!video) {
       holder.innerHTML = '';
-      video = holder.appendChild(el('video', { class: 'shot-player', controls: true, autoplay: true, muted: true, playsinline: true }));
+      video = holder.appendChild(el('video', { class: 'shot-player', controls: true, preload: 'metadata', muted: true, playsinline: true }));
     }
     video.src = fileOf(slug, attempt.file);
     if (video.play) video.play().catch(function () {});
@@ -553,7 +556,10 @@ function shotNotes(slug, detail) {
   return { canvas: canvas, prompts: promptsPart(prompts, promptFields), panel: box, list: list };
 }
 
-/** A shot's modal (ST-083) over the grid; closing it goes back to the contact sheet's address. */
+/**
+ * A shot's modal (ST-083) over the grid; closing it goes back to the contact sheet's address. A motion shot has no
+ * prompts, so its modal has no prompt section (ST-094).
+ */
 export function shotModal(slug, detail) {
   const card = detail.card;
   const close = function () { go(sheetHash(slug)); };
@@ -580,7 +586,7 @@ export function shotModal(slug, detail) {
       notes.panel,
       notes.list,
       detail.clip ? clipPart(slug, detail.clip) : null,
-      notes.prompts
+      card.source === 'motion' ? null : notes.prompts
     ])
   ]);
   return overlay;

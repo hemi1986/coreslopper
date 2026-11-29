@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:model-catalog]
 feature: model-catalog
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -19,8 +19,8 @@ Two fixes in the shot modal (ST-083):
 - A motion shot has no prompts, so the modal shows no prompt section for it.
 
 ## Acceptance Criteria
-- [ ] Opening the modal of an AI shot with a clip: the video is paused at its first frame
-- [ ] The modal of a motion shot shows no prompt section; an AI shot still shows it
+- [x] Opening the modal of an AI shot with a clip: the video is paused at its first frame
+- [x] The modal of a motion shot shows no prompt section; an AI shot still shows it
 
 ## Out of Scope
 - Other changes to the modal
