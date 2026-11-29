@@ -2,7 +2,7 @@
 // render, KineticLyrics lands each word on its sung frame, and a scramble frame renders the same twice. Needs the
 // Remotion browser (`npx remotion browser ensure`); CI sets the variable after that step.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hashFile, repoRoot, type ResolvedShot } from '@coreslopper/core';
@@ -62,6 +62,13 @@ describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('2D motion componen
     await renderer.renderStill({ composition, serveUrl, output, frame, inputProps: props, imageFormat: 'png', overwrite: true });
     return hashFile(output);
   }
+
+  it('the bundle plays Lottie files with the light lottie-web player, which has no expression engine', async () => {
+    const code = (await Promise.all((await readdir(serveUrl)).filter((file) => file.endsWith('.js')).map((file) => readFile(join(serveUrl, file), 'utf8')))).join('\n');
+    expect(code).toContain('build/player/lottie_light.js');
+    expect(code).not.toContain('build/player/lottie.js');
+    expect(code).not.toContain('eval(');
+  });
 
   it('LottieLayer: --still 40 matches frame 40 of the full render, and the animation moves', async () => {
     const props = withShot('LottieLayer', { src: LOTTIE, sync: 'beat' });

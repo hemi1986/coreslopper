@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { renderedMotionComponents } from './motion-props.js';
+
+export { renderedMotionComponents };
 
 /**
  * 3D effects of the motion toolkit (ST-088): the postprocessing stack of a 3D layer (`postfx`) and the particle
@@ -117,24 +120,7 @@ export const VFX_MAX_RATE = 2000;
 /** The motion components that render a 3D scene (software GL at concurrency 1). */
 export const THREE_D_COMPONENTS = new Set(['NeonTorus', 'VfxParticles']);
 
-interface ShotComponents {
-  source?: string | undefined;
-  motion?: { component?: string | undefined } | undefined;
-  layers?: ReadonlyArray<{ type?: string | undefined; component?: string | undefined }> | undefined;
-}
-
-/**
- * The motion components a shot renders, as `MotionLayer` in ShotRenderer.tsx picks them: `motion.component`
- * (default TitleCard) of a `source: motion` shot, and the component (default Grid) of each `type: motion` layer of a
- * mixed shot. A component named on another source or layer type is not rendered.
- */
-export function renderedMotionComponents(shot: ShotComponents): string[] {
-  if (shot.source === 'motion') return [shot.motion?.component ?? 'TitleCard'];
-  if (shot.source === 'mixed' && shot.layers) {
-    return shot.layers.filter((layer) => layer.type === 'motion').map((layer) => layer.component ?? 'Grid');
-  }
-  return [];
-}
+type ShotComponents = Parameters<typeof renderedMotionComponents>[0];
 
 /** Whether any shot renders a 3D component, as its motion component or as a motion layer. */
 export function usesThreeD(shots: ReadonlyArray<ShotComponents>): boolean {

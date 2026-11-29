@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
-import { VFX_PROP_KEYS, renderedMotionComponents } from './motion-fx.js';
+import { motionPropsFor, renderedMotionComponents } from './motion-props.js';
 import { resolveColorToken } from './palette.js';
 import type { Shot, StyleBible, Timing } from './schema.js';
 
@@ -95,28 +95,15 @@ export const KineticPropsSchema = strictProps({
 });
 export type KineticProps = z.output<typeof KineticPropsSchema>;
 
-const LOTTIE_KEYS = Object.keys(LottiePropsSchema.shape);
-const KINETIC_KEYS = Object.keys(KineticPropsSchema.shape);
-
-/** The props of a component in a shot: the keys only other rendered components own are left out (a mixed shot shares them). */
-function ownProps(props: Record<string, unknown>, own: string[], components: string[]): Record<string, unknown> {
-  const others = new Set<string>();
-  if (components.includes('ChatWindow')) others.add('lines');
-  if (components.includes('VfxParticles')) VFX_PROP_KEYS.forEach((key) => others.add(key));
-  if (components.includes('LottieLayer')) LOTTIE_KEYS.forEach((key) => others.add(key));
-  if (components.includes('KineticLyrics')) KINETIC_KEYS.forEach((key) => others.add(key));
-  return Object.fromEntries(Object.entries(props).filter(([key]) => own.includes(key) || !others.has(key)));
-}
-
 /** The parsed LottieLayer props of a shot (any `src`), or undefined when they are invalid (validation has refused those). */
 export function lottieProps(shot: Pick<Shot, 'motion' | 'source' | 'layers'>): LottieProps | undefined {
-  const parsed = LottieRenderPropsSchema.safeParse(ownProps(shot.motion?.props ?? {}, LOTTIE_KEYS, renderedMotionComponents(shot)));
+  const parsed = LottieRenderPropsSchema.safeParse(motionPropsFor(shot, 'LottieLayer'));
   return parsed.success ? parsed.data : undefined;
 }
 
 /** The parsed KineticLyrics props of a shot, or undefined when they are invalid. */
 export function kineticProps(shot: Pick<Shot, 'motion' | 'source' | 'layers'>): KineticProps | undefined {
-  const parsed = KineticPropsSchema.safeParse(ownProps(shot.motion?.props ?? {}, KINETIC_KEYS, renderedMotionComponents(shot)));
+  const parsed = KineticPropsSchema.safeParse(motionPropsFor(shot, 'KineticLyrics'));
   return parsed.success ? parsed.data : undefined;
 }
 
@@ -143,7 +130,7 @@ export function validateMotion2d(shot: Shot, timing: Timing, style: StyleBible, 
   const components = renderedMotionComponents(shot);
   const props = shot.motion?.props ?? {};
   if (components.includes('LottieLayer')) {
-    const parsed = LottiePropsSchema.safeParse(ownProps(props, LOTTIE_KEYS, components));
+    const parsed = LottiePropsSchema.safeParse(motionPropsFor(shot, 'LottieLayer'));
     if (!parsed.success) throw propsError('LottieLayer', shot.id, parsed.error);
     const { tint, sync } = parsed.data;
     if (tint !== undefined && resolveColorToken(style, tint, '') === '') {
@@ -160,7 +147,7 @@ export function validateMotion2d(shot: Shot, timing: Timing, style: StyleBible, 
     if (!shot.text?.trim()) {
       throw new ValidationError(`KineticLyrics shot "${shot.id}" has no lyric text; set text to the line it animates.`);
     }
-    const parsed = KineticPropsSchema.safeParse(ownProps(props, KINETIC_KEYS, components));
+    const parsed = KineticPropsSchema.safeParse(motionPropsFor(shot, 'KineticLyrics'));
     if (!parsed.success) throw propsError('KineticLyrics', shot.id, parsed.error);
     if (!style.typography[parsed.data.typography]) {
       throw new ValidationError(
@@ -205,4 +192,52 @@ export type LottieSource = z.infer<typeof LottieSourceSchema>;
 /** The sidecar path of a Lottie file: `assets/lottie/<name>.source.yaml` for `assets/lottie/<name>.json`. */
 export function lottieSidecarPath(file: string): string {
   return `${file.replace(/\.json$/i, '')}.source.yaml`;
+}
+
+/** The fields of a Lottie file the renderer's clock and layout read; every other field is lottie-web's business. */
+export const LottieFileSchema = z
+  .object({
+    fr: z.number({ error: 'fr (frame rate) must be a number' }).positive({ error: 'fr (frame rate) must be above 0' }),
+    ip: z.number({ error: 'ip (first frame) must be a number' }).default(0),
+    op: z.number({ error: 'op (last frame) must be a number' }),
+    w: z.number({ error: 'w (width) must be a number' }).positive({ error: 'w (width) must be above 0' }),
+    h: z.number({ error: 'h (height) must be a number' }).positive({ error: 'h (height) must be above 0' }),
+  })
+  .refine((data) => data.op > data.ip, { error: 'op (last frame) must be after ip (first frame)' });
+
+/**
+ * The first reason a parsed Lottie file cannot be played, as a sentence, or undefined. Refused: a file without a
+ * positive frame rate, size and frame range; any After Effects expression (a string `x` on a property, which the full
+ * lottie-web build runs through `eval`); an image or other asset that is not embedded as a `data:` URI, which the
+ * render would fetch.
+ */
+export function lottieFileProblem(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'it is not a Lottie animation (a JSON object)';
+  const parsed = LottieFileSchema.safeParse(data);
+  if (!parsed.success) return parsed.error.issues[0]!.message;
+  let expression = false;
+  const walk = (value: unknown): void => {
+    if (expression || !value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    const object = value as Record<string, unknown>;
+    if (typeof object.x === 'string') {
+      expression = true;
+      return;
+    }
+    Object.values(object).forEach(walk);
+  };
+  walk(data);
+  if (expression) return 'it has After Effects expressions, which the renderer does not run; export it without expressions';
+  const assets = (data as { assets?: unknown }).assets;
+  for (const asset of Array.isArray(assets) ? assets : []) {
+    if (!asset || typeof asset !== 'object') continue;
+    const { p, id } = asset as { p?: unknown; id?: unknown };
+    if (typeof p === 'string' && !p.startsWith('data:')) {
+      return `its asset ${JSON.stringify(id ?? p)} is not embedded (${JSON.stringify(p)}); export the animation with its images embedded`;
+    }
+  }
+  return undefined;
 }

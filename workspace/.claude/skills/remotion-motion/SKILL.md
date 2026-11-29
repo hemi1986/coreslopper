@@ -81,7 +81,7 @@ The simulation is seeded from the shot id and replayed from the shot's first fra
 
 ## Lottie animations and kinetic lyrics
 
-Two 2D components, each as a motion shot or as a mixed layer (transparent background). As with `VfxParticles`, a mixed shot's layer props go into the shot's `motion.props`; an unknown key fails validation.
+Two 2D components, each as a motion shot or as a mixed layer (transparent background). As with `VfxParticles`, a mixed shot's layer props go into the shot's `motion.props`; an unknown key fails validation. A mixed shot with `VfxParticles` and `KineticLyrics` shares one `preset`: set `motion.component` to the layer it is for, and the other plays its default (`sparks`, `rise`).
 
 **`KineticLyrics`**: the shot's `text` (the sung line), animated word by word with GSAP. Each word starts on its sung time from the word timing, so it lands on the vocal; the text overlay is left out of the shot. Use it for hook lines and choruses; keep running lyrics on the text overlay of an ordinary shot. `motion.props`:
 
@@ -126,7 +126,7 @@ motion:
    retrieved: 2026-11-29T10:00:00Z
    ```
 
-4. Then use it in the storyboard. `validate` refuses a LottieLayer whose file has no sidecar, and the release credits carry the sidecar's `credit`.
+4. Then use it in the storyboard. `validate` refuses a LottieLayer whose file has no sidecar, has After Effects expressions, or links an image instead of embedding it; pick another file then. The release credits carry the sidecar's `credit`.
 
 ## Pose tracks
 
