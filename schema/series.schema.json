@@ -143,6 +143,86 @@
         }
       }
     },
+    "model_choice": {
+      "type": "object",
+      "properties": {
+        "keyframe": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": [
+                "fal",
+                "higgsfield",
+                "topview",
+                "comfyui",
+                "mock"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "provider",
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "clip": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": [
+                "fal",
+                "higgsfield",
+                "topview",
+                "comfyui",
+                "vast",
+                "mock"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "provider",
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "lipsync": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": [
+                "fal",
+                "higgsfield",
+                "topview",
+                "comfyui",
+                "vast",
+                "mock"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "provider",
+            "model"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "brand": {
       "default": "example",
       "type": "string",

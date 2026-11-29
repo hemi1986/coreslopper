@@ -1,5 +1,5 @@
 import { ConfigError } from './errors.js';
-import type { LipSyncProviderKind, ModelPricing, ModelRole, ProjectConfig, ProviderKind, VideoProviderKind } from './schema.js';
+import type { LipSyncProviderKind, ModelChoice, ModelPricing, ModelRole, ModelsConfig, ProjectConfig, ProviderKind, VideoProviderKind } from './schema.js';
 
 export interface ResolvedModelRole {
   provider: string;
@@ -101,4 +101,103 @@ export function providerForRole(config: Pick<ProjectConfig, 'providers'>, role: 
   if (role.startsWith('audio.')) return config.providers.audio ?? 'comfyui';
   if (role.startsWith('video.')) return config.providers.video;
   return config.providers.image;
+}
+
+// ------------------------------------------------------------ model choice
+
+/** The three purposes a project picks a model for (ADR 0060). */
+export const MODEL_PURPOSES = ['keyframe', 'clip', 'lipsync'] as const;
+export type ModelPurpose = (typeof MODEL_PURPOSES)[number];
+
+/** The roles each purpose covers, default role first; `clip` also takes any further `video.image_to_video.*`. */
+const PURPOSE_ROLES: Record<ModelPurpose, string[]> = {
+  keyframe: ['image.keyframe', 'image.keyframe.budget'],
+  clip: ['video.image_to_video.quality', 'video.image_to_video.fast', 'video.image_to_video.premium', 'video.image_to_video.budget'],
+  lipsync: ['video.lipsync'],
+};
+
+/** Whether a role is covered by a purpose. */
+export function purposeOfRole(role: string): ModelPurpose | undefined {
+  if (PURPOSE_ROLES.keyframe.includes(role)) return 'keyframe';
+  if (role.startsWith('video.image_to_video.')) return 'clip';
+  if (role === 'video.lipsync') return 'lipsync';
+  return undefined;
+}
+
+function purposeRoles(models: ModelsConfig, purpose: ModelPurpose): string[] {
+  const named = PURPOSE_ROLES[purpose].filter((role) => models.roles[role]);
+  const further = Object.keys(models.roles).filter((role) => purposeOfRole(role) === purpose && !named.includes(role)).sort();
+  return [...named, ...further];
+}
+
+/** A model the catalog offers: its slug, the params and price of the first role that names it, and that role. */
+export interface CatalogModel {
+  model: string;
+  role: string;
+  params: Record<string, unknown>;
+  pricing?: ModelPricing;
+}
+
+/**
+ * What the wizard offers per purpose and provider, from `config/models.yaml`: every distinct model the purpose's
+ * roles name for that provider, the default role's model first. `follow` names the model an edit (`image.edit`) and a
+ * first/last-frame clip (`video.first_last_frame`) get at each provider, which follow the purposes' providers.
+ * The mock runs any role with its base model, as `resolveModelRole` does.
+ */
+export interface ModelCatalog {
+  purposes: Record<ModelPurpose, Record<string, CatalogModel[]>>;
+  follow: { edit: Record<string, string>; firstLastFrame: Record<string, string> };
+}
+
+/** The model, params, and price a role has at a provider in `config/models.yaml`, or none. */
+function variantAt(role: ModelRole, provider: string): Omit<CatalogModel, 'role'> | undefined {
+  if (provider === 'mock' || provider === role.provider) return { model: role.model, params: role.params, pricing: role.pricing };
+  const alternative = role.alternatives[provider];
+  return alternative ? { model: alternative.model, params: alternative.params, pricing: alternative.pricing } : undefined;
+}
+
+function providersOf(role: ModelRole): string[] {
+  return [role.provider, ...Object.keys(role.alternatives), 'mock'];
+}
+
+export function modelCatalog(models: ModelsConfig): ModelCatalog {
+  const purposes = {} as ModelCatalog['purposes'];
+  for (const purpose of MODEL_PURPOSES) {
+    const byProvider: Record<string, CatalogModel[]> = {};
+    for (const name of purposeRoles(models, purpose)) {
+      const role = models.roles[name]!;
+      for (const provider of providersOf(role)) {
+        const variant = variantAt(role, provider);
+        if (!variant) continue;
+        const list = (byProvider[provider] ??= []);
+        if (!list.some((entry) => entry.model === variant.model)) list.push({ ...variant, role: name });
+      }
+    }
+    purposes[purpose] = byProvider;
+  }
+  const followed = (name: string): Record<string, string> => {
+    const role = models.roles[name];
+    if (!role) return {};
+    return Object.fromEntries(providersOf(role).map((provider) => [provider, variantAt(role, provider)!.model]));
+  };
+  return { purposes, follow: { edit: followed('image.edit'), firstLastFrame: followed('video.first_last_frame') } };
+}
+
+/**
+ * Every pick of a `model_choice` that the catalog does not offer, as a message naming the purpose, the provider,
+ * and the allowed models. Empty when the choice is valid.
+ */
+export function modelChoiceProblems(choice: ModelChoice, catalog: ModelCatalog): string[] {
+  const problems: string[] = [];
+  for (const purpose of MODEL_PURPOSES) {
+    const pick = choice[purpose];
+    if (!pick) continue;
+    const allowed = (catalog.purposes[purpose][pick.provider] ?? []).map((entry) => entry.model);
+    if (allowed.includes(pick.model)) continue;
+    problems.push(
+      `model_choice.${purpose}: "${pick.model}" is not a ${purpose} model at ${pick.provider} in config/models.yaml; ` +
+        (allowed.length ? `allowed: ${allowed.join(', ')}` : `${pick.provider} offers no ${purpose} model`),
+    );
+  }
+  return problems;
 }

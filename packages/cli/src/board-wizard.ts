@@ -7,11 +7,17 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { stringify } from 'yaml';
 import {
+  MODEL_PURPOSES,
+  ModelChoiceSchema,
   ReferencesSchema,
   ValidationError,
+  defaultLipSyncProvider,
   loadDefaults,
+  loadModelsConfig,
   loadProject,
   lyricsSections,
+  modelCatalog,
+  modelChoiceProblems,
   pathExists,
   readYamlFile,
   saveState,
@@ -21,6 +27,8 @@ import {
   writeTextAtomic,
   type ImageProviderKind,
   type LipSyncProviderKind,
+  type ModelCatalog,
+  type ModelChoice,
   type Reference,
   type ReferenceKind,
   type References,
@@ -214,8 +222,14 @@ export interface NewVideoInput {
   title: unknown;
   artist: unknown;
   budget: unknown;
-  imageProvider: unknown;
-  videoProvider: unknown;
+  /** Left out when `modelChoice` is given: the keyframe provider. */
+  imageProvider?: unknown;
+  /** Left out when `modelChoice` is given: the clip provider. */
+  videoProvider?: unknown;
+  /** Left out when `modelChoice` is given: the lip-sync provider; else the video provider's default. */
+  lipsyncProvider?: unknown;
+  /** The "Models" rows (ADR 0060): `{ keyframe, clip, lipsync }`, each `{ provider, model }`. */
+  modelChoice?: unknown;
   language: unknown;
   rights: unknown;
   license: unknown;
@@ -235,6 +249,26 @@ function required(value: unknown, name: string, max = 200): string {
 function choice<T extends string>(value: unknown, options: readonly T[], name: string): T {
   if (typeof value !== 'string' || !options.includes(value as T)) throw new ValidationError(`${name} must be one of ${options.join(', ')}`);
   return value as T;
+}
+
+/** The wizard's "Models" rows (ADR 0060): all three purposes, each a model the catalog offers at its provider. */
+async function modelChoiceInput(root: string, value: unknown): Promise<Required<ModelChoice> | undefined> {
+  if (value === undefined || value === null) return undefined;
+  const parsed = ModelChoiceSchema.safeParse(value);
+  const missing = parsed.success ? MODEL_PURPOSES.filter((purpose) => !parsed.data[purpose]) : [];
+  if (!parsed.success || missing.length) {
+    throw new ValidationError(`the model choice needs ${MODEL_PURPOSES.join(', ')}, each with a provider and a model`);
+  }
+  const problems = modelChoiceProblems(parsed.data, modelCatalog(await loadModelsConfig(root)));
+  if (problems.length) throw new ValidationError(problems.join('; '));
+  return parsed.data as Required<ModelChoice>;
+}
+
+/** A purpose's provider: the picked one when there is a model choice (a different provider field is refused), else the field. */
+function providerOf<T extends string>(pick: { provider: string } | undefined, given: unknown, options: readonly T[], name: string): T {
+  if (!pick) return choice(given, options, name);
+  if (given !== undefined && given !== pick.provider) throw new ValidationError(`${name} "${String(given)}" differs from the model choice's provider "${pick.provider}"`);
+  return choice(pick.provider, options, name);
 }
 
 function budget(value: unknown): number {
@@ -260,13 +294,17 @@ function slugOf(value: unknown): string {
 export async function createVideoProject(root: string, input: NewVideoInput): Promise<string> {
   const language = required(input.language, 'language', 12);
   if (!/^[a-z]{2,3}(-[A-Za-z]{2})?$/.test(language)) throw new ValidationError('the language is an ISO code like en, de, or pt-BR');
+  const models = await modelChoiceInput(root, input.modelChoice);
+  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, VIDEO_PROVIDERS, 'lip-sync provider') : undefined;
   const dir = await createProject({
     root,
     slug: slugOf(input.slug),
     title: required(input.title, 'title'),
     budget: budget(input.budget),
-    imageProvider: choice(input.imageProvider, IMAGE_PROVIDERS, 'image provider') as ImageProviderKind,
-    videoProvider: choice(input.videoProvider, VIDEO_PROVIDERS, 'video provider') as VideoProviderKind,
+    imageProvider: providerOf(models?.keyframe, input.imageProvider, IMAGE_PROVIDERS, 'image provider') as ImageProviderKind,
+    videoProvider: providerOf(models?.clip, input.videoProvider, VIDEO_PROVIDERS, 'video provider') as VideoProviderKind,
+    ...(lipsync ? { lipsyncProvider: lipsync as LipSyncProviderKind } : {}),
+    ...(models ? { modelChoice: models } : {}),
     ...distribution(input.internal),
   });
   await writeJsonAtomic(join(dir, 'song.json'), {
@@ -377,12 +415,20 @@ export interface NewSeriesInput {
   title: unknown;
   budget: unknown;
   format: unknown;
-  imageProvider: unknown;
-  videoProvider: unknown;
+  /** Left out when `modelChoice` is given: the keyframe provider. */
+  imageProvider?: unknown;
+  /** Left out when `modelChoice` is given: the clip provider. */
+  videoProvider?: unknown;
+  /** Left out when `modelChoice` is given: the lip-sync provider; else the video provider's default. */
+  lipsyncProvider?: unknown;
+  /** The "Models" rows (ADR 0060): `{ keyframe, clip, lipsync }`, each `{ provider, model }`. */
+  modelChoice?: unknown;
   audioProvider: unknown;
 }
 
 export async function createSeriesCanon(root: string, input: NewSeriesInput): Promise<string> {
+  const models = await modelChoiceInput(root, input.modelChoice);
+  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, VIDEO_PROVIDERS, 'lip-sync provider') : undefined;
   return createSeries({
     root,
     slug: slugOf(input.slug),
@@ -390,10 +436,12 @@ export async function createSeriesCanon(root: string, input: NewSeriesInput): Pr
     budget: budget(input.budget),
     format: choice(input.format, Object.keys(FORMAT_SIZES) as (keyof typeof FORMAT_SIZES)[], 'format'),
     providers: {
-      image: choice(input.imageProvider, IMAGE_PROVIDERS, 'image provider'),
-      video: choice(input.videoProvider, VIDEO_PROVIDERS, 'video provider'),
+      image: providerOf(models?.keyframe, input.imageProvider, IMAGE_PROVIDERS, 'image provider'),
+      video: providerOf(models?.clip, input.videoProvider, VIDEO_PROVIDERS, 'video provider'),
+      ...(lipsync ? { lipsync } : {}),
       audio: choice(input.audioProvider, ['comfyui', 'mock'] as const, 'audio provider'),
     } as NewSeriesOptions['providers'],
+    ...(models ? { modelChoice: models } : {}),
   });
 }
 
@@ -424,10 +472,14 @@ export interface NewMemeInput {
   title?: unknown;
   /** Defaults to `MEME_DEFAULT_BUDGET_USD`. */
   budget?: unknown;
-  imageProvider: unknown;
-  videoProvider: unknown;
-  /** Defaults to the video provider's lip-sync default. */
+  /** Left out when `modelChoice` is given: the keyframe provider. */
+  imageProvider?: unknown;
+  /** Left out when `modelChoice` is given: the clip provider. */
+  videoProvider?: unknown;
+  /** Left out when `modelChoice` is given: the lip-sync provider; else the video provider's lip-sync default. */
   lipsyncProvider?: unknown;
+  /** The board's "Models" rows (ADR 0060): `{ keyframe, clip, lipsync }`, each `{ provider, model }`; the CLI sends none. */
+  modelChoice?: unknown;
   /** Required: what the meme is about, in the user's words. */
   idea: unknown;
   setting?: unknown;
@@ -476,6 +528,8 @@ export async function createMeme(root: string, input: NewMemeInput): Promise<str
   const slug = slugOf(input.slug);
   if (existsSync(join(root, 'projects', slug))) throw new ValidationError(`the slug "${slug}" is taken`);
   const characters = characterIds(input.characters);
+  const models = await modelChoiceInput(root, input.modelChoice);
+  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, VIDEO_PROVIDERS, 'lip-sync provider') : undefined;
   const { loadLibraryCharacter, useCharacter } = await import('./character-library.js');
   for (const id of characters) await loadLibraryCharacter(root, id);
 
@@ -486,9 +540,10 @@ export async function createMeme(root: string, input: NewMemeInput): Promise<str
     // The CLI may leave the title out; createProject derives it from the slug.
     title: optionalText(input.title, 'title', 200),
     budget: input.budget === undefined || input.budget === '' ? await memeDefaultBudget(root) : budget(input.budget),
-    imageProvider: choice(input.imageProvider, IMAGE_PROVIDERS, 'image provider') as ImageProviderKind,
-    videoProvider: choice(input.videoProvider, VIDEO_PROVIDERS, 'video provider') as VideoProviderKind,
-    ...(input.lipsyncProvider === undefined ? {} : { lipsyncProvider: choice(input.lipsyncProvider, VIDEO_PROVIDERS, 'lip-sync provider') as LipSyncProviderKind }),
+    imageProvider: providerOf(models?.keyframe, input.imageProvider, IMAGE_PROVIDERS, 'image provider') as ImageProviderKind,
+    videoProvider: providerOf(models?.clip, input.videoProvider, VIDEO_PROVIDERS, 'video provider') as VideoProviderKind,
+    ...(lipsync ? { lipsyncProvider: lipsync as LipSyncProviderKind } : {}),
+    ...(models ? { modelChoice: models } : {}),
     ...distribution(input.internal),
   });
   try {
@@ -513,6 +568,10 @@ export interface WizardOptions {
   /** The library characters a meme can take, sorted by id. */
   library: Array<{ id: string; name: string }>;
   memeDefaultBudgetUsd: number;
+  /** The "Models" rows' catalog from config/models.yaml (ADR 0060). */
+  models: ModelCatalog;
+  /** The lip-sync provider each video provider defaults to (`defaultLipSyncProvider`). */
+  lipsyncDefaults: Record<string, string>;
 }
 
 /** What the wizard offers: providers with credentials, the series with their next planned episode, and the slugs in use. */
@@ -548,6 +607,8 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
       .map((entry) => ({ id: entry.id, name: entry.name }))
       .sort((a, b) => a.id.localeCompare(b.id)),
     memeDefaultBudgetUsd: MEME_DEFAULT_BUDGET_USD,
+    models: modelCatalog(await loadModelsConfig(root)),
+    lipsyncDefaults: Object.fromEntries(VIDEO_PROVIDERS.map((provider) => [provider, defaultLipSyncProvider(provider)])),
   };
 }
 

@@ -102,6 +102,7 @@ describe('the wizard page', () => {
       json: async () => ({
         providers: { fal: true, higgsfield: false, topview: false, comfyui: false, vast: false },
         minimumBudgetUsd: 5, formats: ['16x9', '9x16'], series: [], slugs: [], library: [], memeDefaultBudgetUsd: 10,
+        models: { purposes: { keyframe: {}, clip: {}, lipsync: {} }, follow: { edit: {}, firstLastFrame: {} } }, lipsyncDefaults: { fal: 'fal' },
       }),
     }));
     // @ts-expect-error the board's page modules are plain JS without type declarations
@@ -111,7 +112,8 @@ describe('the wizard page', () => {
   it('offers MiniMax H3 on vast.ai for clips only, never preselected', async () => {
     main = new FakeElement('main');
     await wizard.showWizard('video');
-    const [image, video] = main.all().filter((e) => e.tagName === 'SELECT') as [FakeElement, FakeElement];
+    // The "Models" rows: keyframe provider and model, clip provider and model, lip-sync provider and model (ST-079).
+    const [image, , video] = main.all().filter((e) => e.tagName === 'SELECT') as [FakeElement, FakeElement, FakeElement];
     const options = (select: FakeElement) => select.children.map((o) => [o.attributes.get('value'), o.textContent]);
     expect(options(video)).toContainEqual(['vast', 'vast – MiniMax H3 on vast.ai (no access in .env)']);
     expect(options(image).map(([value]) => value)).not.toContain('vast');
