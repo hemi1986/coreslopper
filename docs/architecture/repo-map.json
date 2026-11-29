@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "332 changed files in recent history",
+        "334 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "70 changed files in recent history",
+        "73 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -672,10 +672,12 @@
         "demo",
         "detail",
         "feedback",
+        "file",
         "gpu",
         "http",
         "look",
         "nav",
+        "note",
         "production",
         "project",
         "release",
@@ -697,6 +699,8 @@
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
         "packages/cli/src/board-shot-detail.ts",
+        "packages/cli/src/board-shot-notes-file.ts",
+        "packages/cli/src/board-shot-notes.ts",
         "packages/cli/src/board-wizard.ts",
         "tests/board-character-wizard.test.ts",
         "tests/board-characters.test.ts",
@@ -715,6 +719,7 @@
         "tests/board-sets.test.ts",
         "tests/board-shell-characterization.test.ts",
         "tests/board-shot-detail.test.ts",
+        "tests/board-shot-notes.test.ts",
         "tests/board-sound-list.test.ts",
         "tests/board-sound-wizard.test.ts",
         "tests/board-sounds.test.ts",
@@ -733,7 +738,7 @@
       "reasons": [
         "2 layers: cli, tests",
         "2 packages",
-        "29 files"
+        "32 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
