@@ -21,12 +21,14 @@ Run the autonomous pipeline for one project: a music video or an episode of a se
 
 Each `Review:` line of `status` is an open round: notes the user sent from the board's review view. Answer them oldest first, one runner per round:
 
-1. Dispatch **one** `stage-runner` with the project path, the stage ID `review-fix`, the skill `assembly-render` (section "Review rounds"), the round file, and the replies file to write. Add `ai-clips` when a note asks for new or changed generated media.
+1. Dispatch **one** `stage-runner` with the project path, the stage ID `review-fix`, the skill `assembly-render` (section "Review rounds"; for a round from the contact sheet its part "A round from the contact sheet"), the round file, and the replies file to write. Add `ai-clips` when a note asks for new or changed generated media, and always for a round from the contact sheet.
 2. On `STATUS: blocked`, print the reason and stop; the round stays open.
 3. On success, check the answer: `npm run cli -- validate-file projects/<slug>/review/rounds/<NNN>.replies.json`.
 4. If `qa-export` was done and the fixes changed the picture, run `npm run cli -- stage-reset projects/<slug> qa-export`, so the stage loop builds QA and the release again from the fixed renders.
 
 Done when `status` prints no `Review:` line.
+
+A round the user sends while this command runs reaches the session after its current tool step, as a hook line "Review round <n> of <slug> … is open". Finish the step in front of you (a stage runner you are waiting for, a `stage-done`), then answer the round as above before the next stage.
 
 ## Stage loop
 

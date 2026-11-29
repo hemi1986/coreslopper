@@ -33,6 +33,7 @@ import { generateBatch, quoteRole } from './generate.js';
 import { runQa } from './qa.js';
 import { reviewImage } from './review-image.js';
 import { patchImage } from './patch.js';
+import { applyShotRound } from './review-apply.js';
 import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
 import { formatMediaInfo, makeSheet, mediaInfo } from './image-ops.js';
@@ -1376,6 +1377,18 @@ program
     run(async () => {
       const rows = await summarizeVerdicts(projectDirFromArg(project), { failed: options.failed });
       console.log(options.json ? JSON.stringify(rows) : formatVerdicts(rows));
+    }),
+  );
+
+program
+  .command('review-apply [project]')
+  .description("Fix pass on a contact-sheet review round: write each note's change into its shot in storyboard.yaml verbatim, and print the regions to repair, the shots to generate again, and the renders that show them (JSON).")
+  .requiredOption('--round <n>', 'Round number, as in review/rounds/<NNN>.json')
+  .action((project: string | undefined, options: { round: string }) =>
+    run(async () => {
+      const round = Number(options.round);
+      if (!Number.isInteger(round) || round < 1) throw new ValidationError(`--round must be a round number, not ${JSON.stringify(options.round)}.`);
+      console.log(JSON.stringify(await applyShotRound(projectDirFromArg(project), round), null, 2));
     }),
   );
 

@@ -56,6 +56,16 @@ A fix pass:
 
 The round and notes files are the user's: read them, write only the replies file. Done when every note has a reply, the replies file validates, and the preview shows the fixes.
 
+### A round from the contact sheet
+
+A round with `source: contact-sheet` has no `video`: each note names its `shot` and carries `text`, numbered `marks` (circles on the keyframe or still, each with its comment), and a `change` (new `prompts.keyframe`/`prompts.video`, a `model_choice` per purpose). A note with marks names the `image` it was drawn on and its `annotated` copy with the numbered circles. Its fix pass:
+
+1. `npm run cli -- review-apply projects/<slug> --round <NNN>` writes every note's `change` into its shot in `storyboard.yaml` verbatim and prints the plan as JSON: `changes`, `repairs` (one per mark, with its `box` for `patch`), `stills` (marks on a rendered still), `regenerate` per shot, `missing` shots, and the `renders` that show a changed shot. The user's wording is the prompt: write it as the command did, never rephrase it. A shot in `missing` gets `not-fixed`.
+2. Look at each `annotated` copy, then repair every entry of `repairs` as a region of the keyframe (`ai-clips`, local defect): `npm run cli -- patch projects/<slug> --image projects/<slug>/<image> --box <box> --prompt "<the mark's text as an edit>" --shot <shot> --replace`. A marked region is repaired, not rerolled; generate a new keyframe only when the note's text asks for one or the keyframe prompt changed. A repair marked `stale` refers to an older keyframe: compare the annotated copy with today's keyframe and repair only what still shows. Marks in `stills` are fixed in the shot's motion component or footage.
+3. Generate again what `regenerate` lists through `ai-clips`: the keyframe where `keyframe` is true, then the clip (`queue add --kind clip --shots <shot>`), each through the queue and its review.
+4. When `renders` lists a render and a shot changed, re-render it as for a render round (step 4 above); otherwise the round needs no render and the replies carry no `render`.
+5. Answer every note in `review/rounds/<NNN>.replies.json` as in step 5 above.
+
 ## Episodes
 
 - The master format is `formats.master` in `project.yaml` (usually 9:16 for a series); `render` without `--format` renders it, as `renders/<format>.mp4`. Every step above applies with that format in place of 16x9.

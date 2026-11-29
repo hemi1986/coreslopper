@@ -18,6 +18,8 @@ runtime/
 
 # Caches and local tools
 .cache/
+# Hook state: the review rounds a session was told about (announce-rounds.mjs)
+.claude/state/
 .tools/
 .vitest/
 *.log

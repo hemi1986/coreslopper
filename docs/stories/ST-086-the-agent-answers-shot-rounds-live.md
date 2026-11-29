@@ -31,10 +31,10 @@ the command and the hook.
 - `scripts/runtime-files.mjs` classifies the new hook script.
 
 ## Acceptance Criteria
-- [ ] A fixture shot round with a prompt change and two marks: the fix pass writes the prompt into the storyboard verbatim and the replies answer both notes (tested with the mock provider)
-- [ ] The hook prints the round once in the main session and nothing on the next tool step
-- [ ] The hook prints nothing for a subagent's tool step and nothing without an open round
-- [ ] `npm test` covers the hook script; `tests/runtime-files.test.ts` is green
+- [x] A fixture shot round with a prompt change and two marks: the fix pass writes the prompt into the storyboard verbatim and the replies answer both notes (tested with the mock provider)
+- [x] The hook prints the round once in the main session and nothing on the next tool step
+- [x] The hook prints nothing for a subagent's tool step and nothing without an open round
+- [x] `npm test` covers the hook script; `tests/runtime-files.test.ts` is green
 
 ## Out of Scope
 - Interrupting the agent in the middle of a tool step or a running queue
