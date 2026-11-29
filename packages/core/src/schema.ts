@@ -438,6 +438,11 @@ export const ShotSchema = z.object({
       from: z.string().optional(),
     })
     .optional(),
+  /**
+   * The shot's visible exception to the project's `model_choice` (ADR 0060): the same shape, per purpose. A queue
+   * item of this shot runs on it; the batch's `--provider` still wins. `validate` checks it against the catalog.
+   */
+  model_choice: ModelChoiceSchema.optional(),
 });
 
 export const StoryboardSchema = z.object({

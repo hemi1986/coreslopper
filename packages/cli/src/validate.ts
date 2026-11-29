@@ -2,6 +2,7 @@ import {
   ValidationError,
   assertTimingMatchesScript,
   loadModelsConfig,
+  modelCatalog,
   providerForRole,
   resolveModelRole,
   loadProject,
@@ -107,8 +108,9 @@ export async function validateProject(projectDir: string, options: { write?: boo
     );
   }
 
+  let models: Awaited<ReturnType<typeof loadModelsConfig>>;
   try {
-    await loadModelsConfig();
+    models = await loadModelsConfig();
   } catch (error) {
     if (error instanceof ValidationError) {
       throw new ValidationError('config/models.yaml is invalid', error.details);
@@ -125,7 +127,7 @@ export async function validateProject(projectDir: string, options: { write?: boo
       characters,
       config.formats.master.fps,
       1,
-      { episode: episodeContext, sets: project.sets, cues },
+      { episode: episodeContext, sets: project.sets, cues, catalog: modelCatalog(models) },
     );
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);

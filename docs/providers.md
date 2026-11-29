@@ -38,6 +38,8 @@ model_choice:
 
 An episode copies its series' `model_choice`. `validate-file` rejects a model the catalog does not list for that purpose and provider. `new`, `new-series`, and the meme CLI write no `model_choice`.
 
+A batch item of a covered role runs on the choice, whatever tier its role names: it gets the model, params, and price of the catalog entry that lists the model at that provider; the item's own `params` still win, a `models.<role>` override in `project.yaml` does not apply. A shot may override a purpose in `storyboard.yaml` with its own `model_choice` (same shape; `validate` checks it against the catalog). The order is the batch's `--provider` (for lip-sync `--lipsync-provider`; the model is then that provider's entry of the role, as before) > the shot's `model_choice` > the project's > the role as before. An item belongs to a shot through its `shot` field; a queue item gets the shot of its review target. `generate --dry-run`, `estimate`, and the budget check price the same way. A series canon batch runs on the series' choice.
+
 Without any key, use the mock provider everywhere:
 
 ```yaml

@@ -17,7 +17,7 @@ import {
 } from '@coreslopper/core';
 import { pikaVariantOf } from '@coreslopper/providers';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
-import { BatchItemSchema, itemProvider, projectTarget, resolveOut, runBatch } from './generate.js';
+import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -623,10 +623,21 @@ export interface QueueRunResult {
   blocked: string[];
 }
 
+/**
+ * The batch item of a queue entry: its item with the entry's id, and the shot of its review target unless the item
+ * names one, so a shot's `model_choice` applies (ADR 0060). A review target that is not a shot id (a hand-written
+ * batch may name anything) is left out, and the item generates without a shot override.
+ */
+export function queueBatchItem(entry: Pick<QueueEntry, 'id' | 'item' | 'review'>): BatchItem {
+  const reviewShot = entry.review?.shot;
+  const shot = entry.item.shot === undefined && reviewShot && SHOT_ID.test(reviewShot) ? reviewShot : undefined;
+  return BatchItemSchema.parse({ ...entry.item, id: entry.id, ...(shot ? { shot } : {}) });
+}
+
 function defaultDeps(): QueueDeps {
   return {
     async generate(project, entry) {
-      const item = BatchItemSchema.parse({ ...entry.item, id: entry.id });
+      const item = queueBatchItem(entry);
       const fresh = await loadProject(project.paths.root);
       const [done] = await runBatch(projectTarget(fresh), [item], {
         ...(entry.provider ? { provider: entry.provider as ProviderKind } : {}),
@@ -666,6 +677,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
   const project = await loadProject(projectDir);
   const assets = project.paths.assets;
   const deps: QueueDeps = { ...defaultDeps(), ...options.deps };
+  const shots = shotModelChoices(project.storyboard);
   const maxAttempts = options.maxAttempts ?? 3;
   const maxReviews = Math.max(1, options.reviews ?? 2);
   const tries = Math.max(1, options.tries ?? 2);
@@ -735,8 +747,13 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
   };
 
   const onVast = (entry: QueueEntry): boolean => {
-    const item = BatchItemSchema.safeParse({ ...entry.item, id: entry.id });
-    return item.success && itemProvider(project.config, item.data, entry.provider as ProviderKind | undefined) === 'vast';
+    let item: BatchItem;
+    try {
+      item = queueBatchItem(entry);
+    } catch {
+      return false;
+    }
+    return itemProvider(project.config, item, entry.provider as ProviderKind | undefined, undefined, shots) === 'vast';
   };
 
   const generate = async (entry: QueueEntry): Promise<void> => {
