@@ -1,14 +1,17 @@
 import { existsSync } from 'node:fs';
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
-import { isMap, isSeq, parseDocument, type YAMLMap } from 'yaml';
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAlias, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type Document, type YAMLMap } from 'yaml';
 import {
   ReviewRoundSchema,
+  StoryboardSchema,
   ValidationError,
   asErrorMessage,
+  formatZodError,
   readJsonFile,
   repliesFileName,
   roundFileName,
+  writeTextAtomic,
   type ShotMark,
   type ShotRound,
 } from '@coreslopper/core';
@@ -66,6 +69,8 @@ export interface ShotRoundPlan {
   regenerate: Array<{ shot: string; keyframe: boolean; clip: boolean }>;
   /** Notes on a shot the storyboard no longer has; nothing was written for them. */
   missing: Array<{ note: string; shot: string }>;
+  /** Notes whose image or annotated copy is not a path inside the project; nothing was written for them. */
+  refused: Array<{ note: string; shot: string; reason: string }>;
   /** Renders in renders/ when a shot changed: they show the old shot until they are rendered again. */
   renders: string[];
 }
@@ -83,10 +88,42 @@ export function markBox(mark: Pick<ShotMark, 'x' | 'y' | 'r'>, width: number, he
   return [x0, y0, x1 - x0, y1 - y0].map(round).join(',');
 }
 
-/** The shot's map in the storyboard document, or undefined. */
-function shotNode(shots: unknown, id: string): YAMLMap | undefined {
+/** A project-relative path that stays inside the project: not absolute, no `..`. */
+function insideProject(projectDir: string, path: string): boolean {
+  if (isAbsolute(path) || path.split(/[\\/]/).includes('..')) return false;
+  const inside = relative(resolve(projectDir), resolve(projectDir, path));
+  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside);
+}
+
+/** Every step of `path` below the shot is a plain map or missing; a null, scalar, alias or merge key is refused. */
+function assertWritable(node: YAMLMap, shot: string, path: string[]): void {
+  let current: YAMLMap = node;
+  for (const [index, key] of path.slice(0, -1).entries()) {
+    const field = path.slice(0, index + 1).join('.');
+    if (current.items.some((pair) => isScalar(pair.key) && pair.key.value === '<<')) {
+      throw new ValidationError(`${shot} takes fields through a YAML merge key; write ${path.join('.')} by hand.`);
+    }
+    if (!current.has(key)) return;
+    const next = current.get(key, true);
+    if (!isMap(next)) throw new ValidationError(`${shot}: ${field} in storyboard.yaml is not a map (null, a value or an alias), so ${path.join('.')} cannot be written.`);
+    current = next;
+  }
+  if (current.items.some((pair) => isScalar(pair.key) && pair.key.value === '<<')) {
+    throw new ValidationError(`${shot} takes fields through a YAML merge key; write ${path.join('.')} by hand.`);
+  }
+}
+
+/** The shot's map in the storyboard document, or undefined; a shot written as an alias is refused. */
+function shotNode(document: Document, shots: unknown, id: string): YAMLMap | undefined {
   if (!isSeq(shots)) return undefined;
-  return shots.items.find((item): item is YAMLMap => isMap(item) && item.get('id') === id);
+  for (const item of shots.items) {
+    if (isMap(item) && item.get('id') === id) return item;
+    if (isAlias(item)) {
+      const target = item.resolve(document);
+      if (isMap(target) && target.get('id') === id) throw new ValidationError(`${id} is written as a YAML alias in storyboard.yaml; write its change by hand.`);
+    }
+  }
+  return undefined;
 }
 
 /** The fields a change writes, in order; each value verbatim. */
@@ -122,7 +159,7 @@ export async function applyShotRound(projectDir: string, round: number, cwd = pr
   if (document.errors.length) throw new ValidationError(`storyboard.yaml cannot be read: ${document.errors[0]!.message}`);
   const shots = document.get('shots');
 
-  const plan: ShotRoundPlan = { round, changes: [], repairs: [], stills: [], regenerate: [], missing: [], renders: [] };
+  const plan: ShotRoundPlan = { round, changes: [], repairs: [], stills: [], regenerate: [], missing: [], refused: [], renders: [] };
   const touched = new Map<string, { keyframe: boolean; clip: boolean }>();
   const touch = (shot: string, keyframe: boolean) => {
     const entry = touched.get(shot) ?? { keyframe: false, clip: false };
@@ -130,12 +167,18 @@ export async function applyShotRound(projectDir: string, round: number, cwd = pr
   };
 
   for (const note of sent.notes) {
-    const node = shotNode(shots, note.shot);
+    const outside = [note.image?.path, note.annotated].find((path) => path !== undefined && !insideProject(projectDir, path));
+    if (outside !== undefined) {
+      plan.refused.push({ note: note.id, shot: note.shot, reason: `${JSON.stringify(outside)} is not a path inside the project` });
+      continue;
+    }
+    const node = shotNode(document, shots, note.shot);
     if (!node) {
       plan.missing.push({ note: note.id, shot: note.shot });
       continue;
     }
     for (const { path, value } of changeFields(note)) {
+      assertWritable(node, note.shot, path);
       node.setIn(path, document.createNode(value));
       plan.changes.push({ note: note.id, shot: note.shot, field: path.join('.') });
       touch(note.shot, path[1] === 'keyframe');
@@ -166,13 +209,21 @@ export async function applyShotRound(projectDir: string, round: number, cwd = pr
 
   plan.regenerate = [...touched].map(([shot, what]) => ({ shot, ...what }));
   if (plan.changes.length) {
-    await writeFile(storyboardPath, document.toString());
+    // The project must pass before the round's changes, so a failure after them is theirs.
     try {
-      await validateProject(projectDir);
+      await validateProject(projectDir, { write: false });
     } catch (error) {
-      await writeFile(storyboardPath, original);
+      throw new ValidationError(`the project does not validate before round ${round}'s changes, so nothing was written; fix that first: ${asErrorMessage(error)}`);
+    }
+    const changed = document.toString();
+    const storyboard = StoryboardSchema.safeParse(parseYaml(changed));
+    try {
+      if (!storyboard.success) throw new ValidationError('storyboard.yaml does not match its schema', formatZodError(storyboard.error));
+      await validateProject(projectDir, { write: false, storyboard: storyboard.data });
+    } catch (error) {
       throw new ValidationError(`round ${round}'s changes leave storyboard.yaml invalid, so nothing was written: ${asErrorMessage(error)}`);
     }
+    await writeTextAtomic(storyboardPath, changed);
   }
   if (plan.regenerate.length) {
     const rendersDir = join(projectDir, 'renders');

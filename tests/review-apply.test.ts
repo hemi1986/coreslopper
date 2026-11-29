@@ -7,7 +7,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/pro
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { parse, stringify } from 'yaml';
+import { parse, parseDocument, stringify, type YAMLMap, type YAMLSeq } from 'yaml';
 import { loadProject } from '../packages/core/src/index.ts';
 import { BatchSchema, projectTarget, runBatch } from '../packages/cli/src/generate.ts';
 import { buildShotItems, queueBatchItem } from '../packages/cli/src/queue.ts';
@@ -103,7 +103,7 @@ describe('review-apply', () => {
       { note: 'n2', shot: 'shot-004', mark: 2, text: 'a logo on the sign', image: 'assets/keyframes/shot-004.png', annotated: 'review/rounds/003/shot-004-n2.png', box: '0.85,0,0.15,0.3', stale: false },
     ]);
     expect(plan.regenerate).toEqual([{ shot: 'shot-004', keyframe: false, clip: true }]);
-    expect([plan.missing, plan.stills, plan.renders]).toEqual([[], [], []]);
+    expect([plan.missing, plan.stills, plan.refused, plan.renders]).toEqual([[], [], [], []]);
 
     // The clip of the changed shot is built from the storyboard and generated again on the mock provider.
     const project = await loadProject(dir);
@@ -170,6 +170,46 @@ describe('review-apply', () => {
     const before = await readFile(join(dir, 'storyboard.yaml'), 'utf8');
     await expect(applyShotRound(dir, 3)).rejects.toThrow(/leave storyboard.yaml invalid, so nothing was written/);
     expect(await readFile(join(dir, 'storyboard.yaml'), 'utf8')).toBe(before);
+  });
+
+  it('reports a project that was invalid before the round as such and writes nothing', async () => {
+    const { dir } = await workspace();
+    await rm(join(dir, 'style.yaml'));
+    const before = await readFile(join(dir, 'storyboard.yaml'), 'utf8');
+    await expect(applyShotRound(dir, 3)).rejects.toThrow(/does not validate before round 3's changes, so nothing was written/);
+    expect(await readFile(join(dir, 'storyboard.yaml'), 'utf8')).toBe(before);
+  });
+
+  it('refuses a note whose picture lies outside the project and writes nothing for it', async () => {
+    const { dir } = await workspace();
+    const path = join(dir, 'review', 'rounds', '003.json');
+    const round = JSON.parse(await readFile(path, 'utf8'));
+    round.notes[0].image = { path: '../../../etc/passwd', modified: 'x' };
+    round.notes[1].annotated = '/tmp/elsewhere.png';
+    await writeFile(path, JSON.stringify(round));
+    const before = await readFile(join(dir, 'storyboard.yaml'), 'utf8');
+    const plan = await applyShotRound(dir, 3);
+    expect(plan.refused).toEqual([
+      { note: 'n1', shot: 'shot-004', reason: '"../../../etc/passwd" is not a path inside the project' },
+      { note: 'n2', shot: 'shot-004', reason: '"/tmp/elsewhere.png" is not a path inside the project' },
+    ]);
+    expect([plan.changes, plan.repairs, plan.regenerate]).toEqual([[], [], []]);
+    expect(await readFile(join(dir, 'storyboard.yaml'), 'utf8')).toBe(before);
+  });
+
+  it('names the shot when its prompts are null, a value or an alias', async () => {
+    for (const prompts of ['null', '"just text"', '*base']) {
+      const { dir } = await workspace();
+      const text = await readFile(join(dir, 'storyboard.yaml'), 'utf8');
+      const document = parseDocument(text);
+      const shots = document.get('shots') as YAMLSeq<YAMLMap>;
+      const shot = shots.items.find((item) => item.get('id') === 'shot-004')!;
+      shot.delete('prompts');
+      let changed = document.toString().replace(/(- id: shot-004\n)/, `$1    prompts: ${prompts}\n`);
+      if (prompts === '*base') changed = `base: &base { keyframe: k, video: v }\n${changed}`;
+      await writeFile(join(dir, 'storyboard.yaml'), changed);
+      await expect(applyShotRound(dir, 3), prompts).rejects.toThrow(/shot-004: prompts in storyboard.yaml is not a map/);
+    }
   });
 
   it("refuses a render's round", async () => {
