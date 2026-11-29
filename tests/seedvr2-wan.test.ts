@@ -1,3 +1,4 @@
+import { loadModelsConfig, modelCatalog, modelChoiceProblems, resolveModel } from '@coreslopper/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -194,15 +195,15 @@ describe('SeedVR2 restore', () => {
 });
 
 describe('clip options', () => {
-  it('defaults to LTX draft without SeedVR2, and restore with lab on final', () => {
+  it('defaults to a draft without SeedVR2, and restore with lab on final', () => {
     expect(takeClipOptions({}).options).toEqual({
-      videoModel: 'ltx', quality: 'draft', seedvr2: 'off', colorCorrection: 'lab', turbo: true,
+      quality: 'draft', seedvr2: 'off', colorCorrection: 'lab', turbo: true,
     });
     const final = takeClipOptions({ quality: 'final', fps: 24 });
     expect(final.options.seedvr2).toBe('restore');
     expect(final.rest).toEqual({ fps: 24 });
     expect(takeClipOptions({ quality: 'draft', seedvr2: 'upscale' }).options.seedvr2).toBe('off');
-    expect(() => takeClipOptions({ video_model: 'kling' })).toThrow(/video_model/);
+    expect(() => takeClipOptions({ seedvr2: 'sharp' })).toThrow(/seedvr2/);
   });
 
   it('halves the LTX size to multiples of 64 and scales Wan to the master', () => {
@@ -240,8 +241,8 @@ describe('local clip batches', () => {
       label: 'project',
       config: {
         providers: { image: 'comfyui', video: 'comfyui', lipsync: 'comfyui' },
-        // LTX is no longer the local clip default (pika-h3-flf2va is, ADR 0061); these batches pick it.
-        model_choice: { clip: { provider: 'comfyui', model: 'ltx-i2v' } },
+        // LTX is not the local clip default (MiniMax H3 + Pika is); these batches pick it (ADR 0062).
+        model_choice: { video: { provider: 'comfyui', model: 'ltx-2.5' } },
         models: {},
         formats: { master: { id: '16x9', width: 1920, height: 1080 } },
         batch_cap_usd: undefined,
@@ -262,9 +263,11 @@ describe('local clip batches', () => {
     params,
   });
 
-  it('routes Wan to its workflow with the start frame aspect, turbo, and character descriptions', async () => {
-    const batch = BatchSchema.parse([item({ video_model: 'wan', quality: 'final' }, ['tall.png'])]);
-    const [entry] = await runBatch(await target(), batch, { dryRun: true, log: false });
+  it('runs Wan when it is the video model, with the start frame aspect, turbo, and character descriptions', async () => {
+    const batch = BatchSchema.parse([item({ quality: 'final' }, ['tall.png'])]);
+    const wan = await target();
+    wan.config = { ...wan.config, model_choice: { video: { provider: 'comfyui', model: 'wan-2.2' } } };
+    const [entry] = await runBatch(wan, batch, { dryRun: true, log: false });
     expect(entry!.resolved.model).toBe('wan22-i2v');
     expect(entry!.resolved.params).toMatchObject({ width: 720, height: 1280, turbo: true, fps: 16, frame_step: 4 });
     expect(entry!.resolved.params).not.toHaveProperty('megapixels');
@@ -290,18 +293,14 @@ describe('local clip batches', () => {
     expect(draft!.resolved.params).toMatchObject({ megapixels: 0.8 });
   });
 
-  it('refuses Wan for a lip-sync shot', async () => {
-    const batch = BatchSchema.parse([
-      {
-        operation: 'lipSync',
-        role: 'video.lipsync',
-        prompt: 'She sings.',
-        references: ['start.png'],
-        audio: 'vocals.wav',
-        params: { video_model: 'wan' },
-      },
-    ]);
-    await expect(runBatch(await target(), batch, { dryRun: true, log: false })).rejects.toThrow(/run on Pika H3 or LTX/);
+  it('a Wan video model leaves lip-sync and first/last-frame clips to models that can do them', async () => {
+    const wan = await target();
+    wan.config = { ...wan.config, model_choice: { video: { provider: 'comfyui', model: 'wan-2.2' } } };
+    const catalog = modelCatalog(await loadModelsConfig());
+    expect(resolveModel(catalog, { operation: 'first_last_frame', config: wan.config }).model).toBe('pika-h3-flf2va');
+    expect(resolveModel(catalog, { operation: 'image_to_video', config: wan.config }).model).toBe('wan22-i2v');
+    expect(resolveModel(catalog, { operation: 'lipsync', config: wan.config }).model).toBe('pika-h3-ref2va-lipsync');
+    expect(modelChoiceProblems({ lipsync: { provider: 'comfyui', model: 'wan-2.2' } }, catalog)[0]).toMatch(/comfyui has no lipsync "wan-2.2"/);
   });
 });
 

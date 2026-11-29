@@ -34,7 +34,10 @@ export async function manifestLines(projectDir: string): Promise<ManifestLine[]>
 /** The provider and model of a generation. */
 export interface UsedModel {
   provider: string;
+  /** The slug or workflow the manifest records. */
   model: string;
+  /** The catalog model it belongs to, when config/models.yaml lists it (ADR 0062). */
+  label?: string;
 }
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);

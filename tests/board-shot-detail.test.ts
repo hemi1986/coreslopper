@@ -105,7 +105,7 @@ describe('a shot\'s details', () => {
     await threeAttempts(dir);
     const detail = ok(await shotDetail(dir, 'shot-002'));
     expect(detail.card).toMatchObject({ id: 'shot-002', source: 'ai-clip', section: expect.any(String), description: expect.any(String) });
-    expect(detail.card.models).toHaveProperty('clip');
+    expect(detail.card.models).toHaveProperty('video');
     expect(detail.clip?.filed?.path).toBe('assets/clips/shot-002.mp4');
     expect(detail.clip?.attempts.map((a) => [a.n, a.filed])).toEqual([[1, false], [2, true], [3, false]]);
     expect(detail.clip?.attempts[0]!.file?.path).toBe('assets/clips/attempts/shot-002-a1.mp4');
@@ -260,7 +260,7 @@ const sheetResponses = (detail?: [string, unknown]) => ({
 });
 const aiDetail = {
   status: 'ok',
-  card: card('shot-002', 'ai-clip', { keyframe: picture('assets/keyframes/shot-002.png'), models: { clip: { provider: 'comfyui', model: 'ltx-2', override: true } } }),
+  card: card('shot-002', 'ai-clip', { keyframe: picture('assets/keyframes/shot-002.png'), models: { video: { provider: 'comfyui', model: 'ltx-2.5', label: 'LTX 2.5 (draft)', operation: 'image_to_video', override: true } } }),
   prompts: { keyframe: 'a rain-lit street' },
   clip: {
     filed: picture('assets/clips/shot-002.mp4'),

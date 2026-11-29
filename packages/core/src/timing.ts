@@ -13,7 +13,7 @@ import {
   type TimingOverrides,
 } from './schema.js';
 import { ValidationError } from './errors.js';
-import { MODEL_PURPOSES, modelPickProblem, type ModelCatalog } from './models.js';
+import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem } from './motion-fx.js';
 import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
@@ -578,7 +578,7 @@ export interface StoryboardContext {
   sets?: SetBible;
   /** A meme's sound cues by script line id, for `cue` anchors (CMD-ValidateStoryboard). */
   cues?: SoundCues;
-  /** The model catalog of config/models.yaml; with it, each shot's `model_choice` is checked (ADR 0060). */
+  /** The model catalog of config/models.yaml; with it, each shot's `model_choice` is checked (ADR 0062). */
   catalog?: ModelCatalog;
 }
 
@@ -603,11 +603,8 @@ export function resolveStoryboard(
     ids.add(shot.id);
 
     if (shot.model_choice && context.catalog) {
-      for (const purpose of MODEL_PURPOSES) {
-        const pick = shot.model_choice[purpose];
-        const problem = pick ? modelPickProblem(purpose, pick, context.catalog) : undefined;
-        if (problem) throw new ValidationError(`${shot.id}: ${problem}`);
-      }
+      const problem = modelChoiceProblems(shot.model_choice, context.catalog)[0];
+      if (problem) throw new ValidationError(`${shot.id}: ${problem}`);
     }
 
     if (!timing.sections.some((section) => section.id === shot.section)) {

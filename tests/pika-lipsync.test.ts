@@ -225,17 +225,19 @@ describe.skipIf(!hasFfprobe())('Pika lip-sync batch items', () => {
     await expect(runBatch(target(), three, { dryRun: true, log: false })).rejects.toThrow(/reference 2 is never named/);
   });
 
-  it('keeps LTX reachable with params.workflow, with a plain prompt and at most two frames', async () => {
+  it('runs LTX lip-sync when it is the lip-sync model, with a plain prompt and at most two frames (ADR 0062)', async () => {
     const { flex: _flex, ...rest } = item;
-    const ltx = BatchSchema.parse([{ ...rest, prompt: 'She sings with accurate lip sync.', params: { workflow: 'ltx25-lipsync-flf2v' } }]);
-    const [entry] = await runBatch(target(), ltx, { dryRun: true, log: false });
+    const onLtx = () => {
+      const chosen = target();
+      chosen.config = { ...chosen.config, model_choice: { lipsync: { provider: 'comfyui', model: 'ltx-2.5-lipsync' } } };
+      return chosen;
+    };
+    const ltx = BatchSchema.parse([{ ...rest, prompt: 'She sings with accurate lip sync.' }]);
+    const [entry] = await runBatch(onLtx(), ltx, { dryRun: true, log: false });
     expect(entry?.resolved.model).toBe('ltx25-lipsync-flf2v');
     expect(entry?.resolved.params).toMatchObject({ frame_step: 8, megapixels: 0.8 });
-    const flexOnLtx = BatchSchema.parse([{ ...item, params: { workflow: 'ltx25-lipsync-flf2v' } }]);
-    await expect(runBatch(target(), flexOnLtx, { dryRun: true, log: false })).rejects.toThrow(/need the Pika lip-sync workflow/);
-    const threeOnLtx = BatchSchema.parse([
-      { ...rest, prompt: 'x', references: ['face.png', 'ref1.png', 'ref2.png'], params: { workflow: 'ltx25-lipsync-flf2v' } },
-    ]);
-    await expect(runBatch(target(), threeOnLtx, { dryRun: true, log: false })).rejects.toThrow(/only Pika lip-sync takes more/);
+    await expect(runBatch(onLtx(), BatchSchema.parse([item]), { dryRun: true, log: false })).rejects.toThrow(/need the Pika lip-sync workflow/);
+    const threeOnLtx = BatchSchema.parse([{ ...rest, prompt: 'x', references: ['face.png', 'ref1.png', 'ref2.png'] }]);
+    await expect(runBatch(onLtx(), threeOnLtx, { dryRun: true, log: false })).rejects.toThrow(/only Pika lip-sync takes more/);
   });
 });

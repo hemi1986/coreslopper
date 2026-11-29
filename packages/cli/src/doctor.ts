@@ -14,7 +14,7 @@ import {
   linkedinTokenDaysLeft,
   instagramTokenDaysLeft,
 } from '@coreslopper/providers';
-import { loadReleaseSchedule, scheduleZoneWarning } from '@coreslopper/core';
+import { loadModelsConfig, loadReleaseSchedule, modelCatalog, scheduleZoneWarning } from '@coreslopper/core';
 import { detectTools, type ToolCheck } from './tools.js';
 import { isWorkspace, loadWorkspaceEnv } from './workspace.js';
 import { LEGACY_LAYOUT_HINT, legacySeries } from './migrate-layout.js';
@@ -89,6 +89,34 @@ async function comfyUIChecks(root: string): Promise<DoctorCheck[]> {
       name: 'ComfyUI workflows',
       ok: false,
       detail: `none in ${dir} (see comfyui/README.md)`,
+      required: false,
+      group: 'local',
+    });
+  }
+  // The catalog and the workflow folder name the same workflows (ADR 0062).
+  const catalog = modelCatalog(await loadModelsConfig(root).catch(() => ({ catalog: [] })));
+  const named = new Set(
+    catalog.models.filter((model) => model.provider === 'comfyui').flatMap((model) => Object.values(model.operations).map((entry) => entry!.model)),
+  );
+  const present = new Set(reports.map((report) => report.name.replace(/\.json$/, '')));
+  const missing = [...named].filter((name) => !present.has(name)).sort();
+  const unlisted = [...present].filter((name) => !named.has(name)).sort();
+  if (reports.length > 0 && missing.length > 0) {
+    checks.push({
+      id: 'comfyui-catalog-missing',
+      name: 'ComfyUI workflows of the catalog',
+      ok: false,
+      detail: `config/models.yaml names workflows that are not in ${dir}: ${missing.join(', ')} (run update, or export them there)`,
+      required: false,
+      group: 'local',
+    });
+  }
+  if (unlisted.length > 0) {
+    checks.push({
+      id: 'comfyui-catalog-unlisted',
+      name: 'ComfyUI workflows outside the catalog',
+      ok: false,
+      detail: `${unlisted.join(', ')}: no model in config/models.yaml runs them; add a catalog entry to use one (comfyui/README.md)`,
       required: false,
       group: 'local',
     });

@@ -141,7 +141,7 @@ describe('canon generations', () => {
             operation: 'generateImage',
             role: 'image.character_sheet',
             prompt: 'canon test character sheet, front and side',
-            params: { num_images: 70 },
+            params: { num_images: 210 },
           },
         ]),
         {

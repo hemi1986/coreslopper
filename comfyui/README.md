@@ -1,32 +1,32 @@
 # ComfyUI workflows
 
-Put ComfyUI workflow exports here to generate locally instead of on fal.ai or Higgsfield: stills, image edits, video clips, lip-sync, and audio. A local run costs $0 against the project budget.
+The local workflows coreslopper runs on your own GPU: stills, image edits, character sheets, cutouts, video clips, lip-sync, the restore pass, speech, sound, and music. They ship with the workspace in `workflows/`, and every one belongs to a catalog model in `config/models.yaml` ([ADR 0062](../docs/adr/0062-operation-model-catalog.md)). A local run costs $0 against the project budget.
 
-## Tested workflows
+## Shipped workflows
 
-The repository ships no graphs for `workflows/` (only the `vast` provider's, below): node names change between ComfyUI and model releases, and you own your workflows. `config/models.yaml` expects these file names; put a tagged export under each name, or point the role at your own file.
+The file name is the workflow the catalog model sends. Picking the model in the board wizard (or `model_choice`) runs it; nothing picks a workflow per item. Where the chosen provider has no model for an operation, the operation runs on the local default (marked *default*).
 
-| File | Operations | Default roles | Built from |
+| File | Operations | Catalog model | Built from |
 |---|---|---|---|
-| `qwen-t2i.json` | `generateImage` | `image.keyframe`, `image.keyframe.budget` (comfyui alternative) | ComfyUI template *Qwen Image 2.1 Turbo t2i* |
-| `qwen-edit.json` | `editImage` (up to 16 references) | `image.edit`, `image.character_sheet` (comfyui alternative) | Template *Qwen Image 2.1 Turbo image edit* |
-| `qwen-bg-remove.json` | `editImage` | `image.background_removal` | Template *Qwen Image 2.1 background removal*; outputs a transparent PNG |
-| `pika-h3-ref2va-lipsync.json` | `lipSync` (1–4 reference images, up to 9) | `video.lipsync` (comfyui alternative, the first local choice) | `pika-h3-ref2va.json` plus the vocal anchored as the soundtrack from frame 0; tagging below |
-| `ltx25-lipsync-flf2v.json` | `lipSync` | none; pick per item with `params.workflow` (LTX fallback) | The community graph *LTX2.5_FLF2V_Lipsync_SinglePass_HQ*: start + end frame + vocal stem, one pass |
-| `ltx-i2v.json` | `imageToVideo` | `video.image_to_video.*`, `video.premium.veo` (comfyui alternative) | LTX 2.5 official image-to-video template |
-| `ltx-t2v.json` | `textToVideo` | `video.text_to_video` | LTX 2.5 official text-to-video template |
-| `ltx-flf2v.json` | `firstLastFrameToVideo` | `video.first_last_frame` | LTX 2.5 official first/last-frame template |
-| `qwen-t2i-quality.json`, `qwen-edit-quality.json` | `generateImage`, `editImage` | none; pick per item with `params.workflow` | Templates *Qwen Image 2.1 t2i* and *image edit* (non-turbo): `KSampler`, 40 steps |
-| `ltx-i2v-quality.json`, `ltx-t2v-quality.json`, `ltx-flf2v-quality.json`, `ltx25-lipsync-flf2v-quality.json` | as their base workflow | none; pick per item with `params.workflow` | The same graphs with the int8 UNet (`…-comfy-int8-convrot`) and the full video VAE (`ltx-2.5-video-vae-bf16`) instead of nvfp4 and the conv VAE |
-| `pika-h3-ref2va.json` | `referenceToVideo` (1–4 reference images, up to 9) | `video.reference_to_video` | Template *Pika H3 Flex Ref2VA* (MiniMax H3 reference-to-video + Pika LoRA); rules below |
-| `pika-h3-flf2va.json` | `firstLastFrameToVideo`, `imageToVideo` (end frame optional) | none; pick per item with `params.workflow: "pika-h3-flf2va"` | Template *Pika H3 Flex FL2VA* (MiniMax H3 first/last-frame + Pika LoRA); rules below |
-| `wan22-i2v.json` | `imageToVideo` | `video.wan`, picked per item with `params.video_model: "wan"` | Template *Wan2.2 14B I2V* plus a RIFE VFI node (×3) before the save |
-| `seedvr2-upscale.json` | `upscaleVideo` | `video.upscale`, runs after a clip with `params.quality: "final"` | Template *Video Upscale: SeedVR2 3B Int8* |
-| `music-minimax.json` | `generateAudio` | `audio.music` | Template *MiniMax Music 3* |
-| `music-ace.json` | `generateAudio` | (set `models.audio.music.model: music-ace`) | Template *ACE-Step 1.5 XL Turbo* |
-| `voxcpm-clone.json` | `generateAudio` (reference voice + transcript) | `audio.voice` | A VoxCPM2 voice-cloning graph (ComfyUI-VoxCPM nodes); default for all speech |
-| `voxcpm-design.json` | `generateAudio` | `audio.voice_design` | A VoxCPM2 TTS graph; voice from a description |
-| `audio-stable.json` | `generateAudio` | `audio.sfx` | Template *Stable Audio 3 Medium* |
+| `qwen-t2i.json` | `text_to_image` | `qwen-image` *default* | ComfyUI template *Qwen Image 2.1 Turbo t2i* |
+| `qwen-edit.json` | `image_edit`, `character_sheet` (up to 16 references) | `qwen-image` *default* | Template *Qwen Image 2.1 Turbo image edit* |
+| `qwen-bg-remove.json` | `background_removal` | `qwen-image` *default*, `qwen-image-quality` | Template *Qwen Image 2.1 background removal*; outputs a transparent PNG |
+| `qwen-t2i-quality.json`, `qwen-edit-quality.json` | `text_to_image`; `image_edit`, `character_sheet` | `qwen-image-quality` | Templates *Qwen Image 2.1 t2i* and *image edit* (non-turbo): `KSampler`; t2i 40 steps, edit 24 steps with references resized to about 1152² (`459:474.resolution`) |
+| `pika-h3-flf2va.json` | `image_to_video`, `first_last_frame` (end frame optional) | `minimax-h3-pika` *default* | Template *Pika H3 Flex FL2VA* (MiniMax H3 first/last-frame + Pika LoRA); rules below |
+| `pika-h3-ref2va.json` | `reference_to_video` (1–4 reference images, up to 9) | `minimax-h3-pika` *default* | Template *Pika H3 Flex Ref2VA* (MiniMax H3 reference-to-video + Pika LoRA); rules below |
+| `ltx-t2v.json`, `ltx-i2v.json`, `ltx-flf2v.json` | `text_to_video` *default*, `image_to_video`, `first_last_frame` | `ltx-2.5` | LTX 2.5 official templates |
+| `ltx-t2v-quality.json`, `ltx-i2v-quality.json`, `ltx-flf2v-quality.json` | as the base workflow | `ltx-2.5-quality` | The same graphs with the int8 UNet (`…-comfy-int8-convrot`) and the full video VAE (`ltx-2.5-video-vae-bf16`) instead of nvfp4 and the conv VAE |
+| `wan22-i2v.json` | `image_to_video` | `wan-2.2` | Template *Wan2.2 14B I2V* plus a RIFE VFI node (×3) before the save |
+| `seedvr2-upscale.json` | `video_upscale` | `seedvr2` *default*; runs after a clip with `params.quality: "final"` | Template *Video Upscale: SeedVR2 3B Int8* |
+| `pika-h3-ref2va-lipsync.json` | `lipsync` (1–4 reference images, up to 9) | `minimax-h3-pika-lipsync` *default* | `pika-h3-ref2va.json` plus the vocal anchored as the soundtrack from frame 0; tagging below |
+| `ltx25-lipsync-flf2v.json`, `ltx25-lipsync-flf2v-quality.json` | `lipsync` | `ltx-2.5-lipsync`, `ltx-2.5-lipsync-quality` | The community graph *LTX2.5_FLF2V_Lipsync_SinglePass_HQ*: start + end frame + vocal stem, one pass; the quality one with the int8 UNet and full VAE |
+| `voxcpm-clone.json` | `voice` (reference voice + transcript) | `voxcpm` *default* | A VoxCPM2 voice-cloning graph (ComfyUI-VoxCPM nodes) |
+| `voxcpm-design.json` | `voice_design` | `voxcpm` *default* | A VoxCPM2 TTS graph; voice from a description |
+| `audio-stable.json` | `sfx` | `stable-audio-3` *default* | Template *Stable Audio 3 Medium* |
+| `music-minimax.json` | `music` | `minimax-music-3` *default* | Template *MiniMax Music 3* |
+| `music-ace.json` | `music` | `ace-step-1.5` | Template *ACE-Step 1.5 XL Turbo* |
+
+The sample prompts, voices, and lyrics inside the graphs are placeholders; the adapter overwrites every tagged input on each run. `doctor` checks every file against its tags, names a workflow the catalog names that is missing, and one no catalog model runs.
 
 How they were tagged:
 
@@ -50,19 +50,19 @@ Notes from test runs on a 16 GB GPU:
 - `qwen-t2i` and `qwen-edit` take about 10–20 s per image. Put the image to edit first (`references[0]` sets the output size), then the other references.
 - The `-quality` workflows are slower but cleaner (measured 2026-11-17): `qwen-t2i-quality` about 17 s for 1 MP, `qwen-edit-quality` about 25–30 s (turbo 10–15 s) with visibly more natural textures, `ltx-i2v-quality` about 40 s for a 2 s clip at 0.8 MP including model load. Use them for character references, face close-ups, hero keyframes, clip start frames, and final clip renders; keep the turbo/nvfp4 workflows for drafts and background stills. The 8-step sigma override (`node_inputs` on `459:502`/`459:484`) does not apply to the Qwen quality graphs; set `"459:458.steps"` there instead.
 - **Local clip options** (batch item `params`, ComfyUI only; cloud providers ignore them):
-  - `video_model`: `ltx` (default) or `wan`. Wan is image-to-video only, makes no sound, and never lip-syncs; a lip-sync or first/last-frame item with `wan` is rejected. Character names and ids in a Wan prompt are replaced by their `characters.yaml` description.
-  - `quality`: `draft` (default) or `final`. LTX draft keeps the role's 0.8 MP; LTX final renders at the master size in multiples of 64 (1920×1088). Wan follows the start frame's aspect: draft 832×480, final 1280×720 (swapped for 9:16), multiples of 16; `turbo` (default `true`) switches the 4-step Lightning LoRAs, and `turbo: false` runs 20 steps at CFG 3.5, very slow on 16 GB.
+  - The Wan 2.2 video model is image-to-video only and makes no sound; with it as the video model, lip-sync and first/last-frame clips run on their local defaults. Character names and ids in a Wan prompt are replaced by their `characters.yaml` description.
+  - `quality`: `draft` (default) or `final`. LTX draft keeps the model's 0.8 MP; LTX final renders at the master size in multiples of 64 (1920×1088). Wan follows the start frame's aspect: draft 832×480, final 1280×720 (swapped for 9:16), multiples of 16; `turbo` (default `true`) switches the 4-step Lightning LoRAs, and `turbo: false` runs 20 steps at CFG 3.5, very slow on 16 GB.
   - `seedvr2`: after a `final` clip, `restore` (default, scale 1), `upscale` (LTX renders at half size, 960×576 for 1920×1080, and SeedVR2 scales ×2; Wan scales its 720p ×1.5), or `off` for a shot that looks oversharpened. `color_correction`: `lab` (default) or `wavelet`.
   - The SeedVR2 result lands next to the clip as `<clip>_upscaled.mp4`, with the clip's audio stream copied back (`-c copy`), so lip-sync clips keep their sound. The original is never overwritten. It uses the clip's seed and runs through the same cache and manifest. On an out-of-memory error it retries once with `split_latent: true`, then stops.
-  - `generate` logs `video_model`, `quality`, turbo, size, seed, the SeedVR2 mode, and `color_correction` per item; `--dry-run` shows the same.
+  - `generate` logs the catalog model, `quality`, turbo, size, seed, the SeedVR2 mode, and `color_correction` per item; `--dry-run` shows the same.
 - Before queueing, the adapter checks every model file a workflow loads (`unet_name`, `vae_name`, `clip_name`, `lora_name`, `ckpt_name`) against `GET /object_info` and stops with a list of the missing files.
 - `pika-h3-ref2va` took 87 s for a 2.3 s clip (56 frames, 1344×768) with two references, including model load (measured 2026-11-19). The graph rounds the duration up to 17n+5 frames at 24 fps and keeps its sound (SFX, dialogue, ambience). References are identity anchors, not a start frame: `references[0]` is `<Picture 1>` in the prompt. The prompt follows the Flex schema: six sections in this order, `subject_definitions` / `summary` / `retention_analysis` / `detailed_description` / `overall_soundscape` / `non_diegetic_music`; retention labels `fully_preserved`, `attribute_transfer`, `weak_reference`; `detailed_description` in `[Shot N]` blocks with time marks ("at about 1.5 seconds …"); reference images named `<Picture N>` in wiring order. The template's own prompt is a good example; `generate` renders a batch item's `flex` object into it and checks a raw prompt. `non_diegetic_music` is always `none - No music, no score, no melody of any kind.`: the score comes in post-production, and music that plays inside the scene goes in `overall_soundscape`. The aspect follows the project's master format (16:9 or 9:16). Audio references are rejected (they break identity); MiniMax H3 also takes up to 3 video and 3 audio references, which the adapter does not wire yet.
 - `pika-h3-flf2va` took about 98 s (image-to-video, including the switch from the Ref2VA model) and 108 s (first/last frame) of ComfyUI execution for a 3 s 9:16 clip (73 frames, 736×1312 from a 928×1632 keyframe), measured 2026-11-20 on 16 GB with no out-of-memory error. The first frame matches the keyframe (PSNR about 30 dB, only grain and codec loss), and with the same image as end frame the clip returns to it.
-- **Length of a Pika clip** (both variants): the adapter writes the item's `durationSeconds` into `cs:duration` as is (required; `frame_step`, `size_multiple`, and `megapixels` of the role are ignored), and the graph renders `round(seconds × 24)` frames, at least 5, rounded up to 17n+5 (`pikaFrames` in `packages/core/src/flex.ts`): 3 s → 73 frames, 4.4 s → 107, 5 s → 124, 8 s → 192.
+- **Length of a Pika clip** (both variants): the adapter writes the item's `durationSeconds` into `cs:duration` as is (required; `frame_step`, `size_multiple`, and `megapixels` of the model are ignored), and the graph renders `round(seconds × 24)` frames, at least 5, rounded up to 17n+5 (`pikaFrames` in `packages/core/src/flex.ts`): 3 s → 73 frames, 4.4 s → 107, 5 s → 124, 8 s → 192.
 - **FL2VA prompt schema** (`packages/core/src/fl2va.ts`), not the Ref2VA Flex schema; `generate` and the adapter reject a prompt that mixes them, in both directions. First the alignment line, then three sections, each header with its text on the same line: `integrated_multimodal_description:` (`[Shot N]` blocks; "The shot begins exactly on Picture 1 …"; time marks where something happens), `overall_soundscape:` (SFX, dialogue, ambience, and music that plays inside the scene), `non_diegetic_music: none - No music, no score, no melody of any kind.` Keyframes are `Picture 1` and `Picture 2`, without angle brackets. The alignment line is `How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot N) aligns with the <frames/24, two decimals>-second mark of the target video.` (5 s → `5.17`); without an end frame it ends after the Picture 1 part, and Picture 2 may not appear anywhere. `generate` writes the line itself: give a structured `fl2va` object (`style`, `shots`, `soundscape`), or a plain `prompt` that starts with `integrated_multimodal_description:`; a prompt that already has an alignment line must have the right marks. The graph stretches the first frame to the canvas and cover-crops the end frame, so `generate` stops when the two frames differ in aspect by more than 1 %.
 - `pika-h3-ref2va-lipsync` took about 4.5 min for a 5.5 s line (141 frames, 1344×768) with one keyframe and a lead-only segment, including model load (measured 2026-11-20). Identity, set, and framing held, and the mouth followed the vocal with natural head motion. The prompt is a Flex prompt like Ref2VA: the sung words in quotes in the `[Shot 1]` block, "her lips follow the anchored vocal", `overall_soundscape` "Only her lead vocal, as anchored", and the usual `non_diegetic_music` none line. The clip rounds up to 17n+5 frames, so it can run a few frames past the vocal; that tail is silent.
 - `qwen-bg-remove` works on a clear subject. On dark, low-contrast scenes it can return a fully transparent image, so generate cutouts on a plain background.
-- `ltx25-lipsync-flf2v` (the LTX lip-sync fallback, `params.workflow: "ltx25-lipsync-flf2v"`) takes about 48 s for a 4.7 s clip at 0.8 MP, `ltx-i2v` about 31 s for 4 s, `ltx-flf2v` about 45 s for 5 s. The lip-sync graph cuts the vocal stem itself: `audio` is `audio/stems/vocals.wav`, `audioStartSeconds` the line's start, `durationSeconds` the line plus about 0.3 s of the following pause. Frames round down to 8n+1, so the clip never outruns the audio and only that silent tail is dropped. The graph has no vocal separator; `generate` rejects the full mix. With one keyframe, the adapter uploads it as start and end frame.
+- `ltx25-lipsync-flf2v` (lip-sync model `ltx-2.5-lipsync`) takes about 48 s for a 4.7 s clip at 0.8 MP, `ltx-i2v` about 31 s for 4 s, `ltx-flf2v` about 45 s for 5 s. The lip-sync graph cuts the vocal stem itself: `audio` is `audio/stems/vocals.wav`, `audioStartSeconds` the line's start, `durationSeconds` the line plus about 0.3 s of the following pause. Frames round down to 8n+1, so the clip never outruns the audio and only that silent tail is dropped. The graph has no vocal separator; `generate` rejects the full mix. With one keyframe, the adapter uploads it as start and end frame.
 - LTX prompts are short and concrete and say what should happen ("her mouth stays closed", "static camera"). Drafts render at 0.8 MP, finals at 1.9 MP (`megapixels`), in multiples of 64.
 - `generateAudio` is for teasers, stingers, SFX, and voice-overs. It never replaces the song a video is made for.
 - `music-ace` makes 30 s in about 11 s. Set `bpm`, `keyscale`, `language`, or `timesignature` with `node_inputs`, e.g. `{"cs_prompt.bpm": 110, "cs_prompt.language": "de"}`.
@@ -77,19 +77,25 @@ In `projects/<slug>/project.yaml`:
 
 ```yaml
 providers:
-  image: comfyui      # qwen stills and edits
-  video: comfyui      # LTX clips
-  lipsync: comfyui    # Pika H3 lip-sync (LTX FLF2V as fallback); the default when video is comfyui
-  # audio: comfyui    # audio.* roles; comfyui is the default
+  image: comfyui      # Qwen stills, edits, character sheets, cutouts
+  video: comfyui      # MiniMax H3 + Pika Flex clips, LTX text-to-video, SeedVR2
+  lipsync: comfyui    # MiniMax H3 + Pika Flex lip-sync; the default when video is comfyui
+  # audio: comfyui    # speech, sound, music; comfyui is the default
 ```
+
+Another local model for a group or one operation goes into `model_choice` (the board wizard writes it), e.g. `video: { provider: comfyui, model: ltx-2.5-quality }`. `npm run cli -- models projects/<slug>` prints what every operation runs on.
 
 A single batch can also run on ComfyUI with `npm run cli -- generate <project> --batch <file> --provider comfyui` (lip-sync keeps its own provider). Run `npm run cli -- doctor` first. It shows whether ComfyUI is reachable and which operations each workflow fits.
 
-## Add a workflow
+## Adding a workflow
 
 1. Build and test the workflow in ComfyUI.
 2. Give the nodes the adapter must fill a title tag (right-click a node > Title). The table below lists the tags.
-3. Save the workflow with **Workflow > Export (API)**, not the normal Save, and put it in `workflows/`. The file name is the `model` in `config/models.yaml` (`alternatives.comfyui.model`, or the role's `model` when its provider is `comfyui`).
+3. Save the workflow with **Workflow > Export (API)**, not the normal Save, and put it in `workflows/<name>.json`.
+4. Add it to `config/models.yaml`: as a new catalog model (`provider: comfyui`, an `id`, a `label`, and under `operations` the operation it does with `model: <name>` and its params), or as another operation of an existing model. Mark it `default: true` only to make it the local default of that operation, and take the flag off the old one.
+5. Run `npm run cli -- doctor` (the workflow fits its operation, the catalog names it) and `npm test` (the catalog test checks every entry against its file). Compare it with the current model in the bench before it becomes a default.
+
+Upstream, a new workflow is the file plus its catalog entry in one change; a workspace gets both with `update`.
 
 ## Title tags
 
@@ -140,18 +146,17 @@ A batch item for another operation is rejected before anything is queued.
 
 ## Adapter params
 
-Set these under `params` in `config/models.yaml`, or in a project override (`models.<role>.params` in `project.yaml`):
+Set these under an operation's `params` in `config/models.yaml`, or per batch item:
 
 | Param | Meaning |
 |---|---|
 | `fps` | Frame rate the workflow renders at. Default 24. It is written to `cs_fps` only when you set it. |
 | `frame_step` | Rounds frame counts up to `step × n + 1`. LTX needs 8. |
-| `size_multiple` | Rounds width and height to a multiple. The LTX roles use 64. |
+| `size_multiple` | Rounds width and height to a multiple. The LTX models use 64. |
 | `megapixels` | Scales the target size to this many megapixels, keeping the aspect. LTX: 0.8 for drafts, 1.9 for final renders. |
 | `width`, `height` | Override the project's master size, e.g. render at 1280×704 for drafts. |
 | `lyrics` | Lyrics for `cs_lyrics` (music workflows). |
 | `transcript` | Exact text of the reference voice for `cs_transcript` (voice clone). |
-| `workflow` | Run this item on another workflow file, e.g. `"workflow": "ltx-i2v-quality"`. Applies only when the item runs on ComfyUI; on a cloud provider it is dropped and the role's model is used. Works per batch item or as `models.<role>.params.workflow` in `project.yaml`. |
 | `scale`, `color_correction`, `split_latent` | SeedVR2: resize multiplier, color transfer method, temporal chunking. Set by `generate` from the clip options. |
 | `turbo` | Boolean for `cs_turbo`, e.g. Wan's 4-step LoRAs. |
 | `max_references` | Reference-to-video: images allowed per item. Default 4, hard limit 9. |
@@ -161,19 +166,19 @@ Any other param is an error, so typos do not pass silently.
 
 ## vast's MiniMax H3 workflows
 
-`vast/` holds the workflows of the `vast` provider ([ADR 0059](../docs/adr/0059-rented-gpu-on-vast.md)), which runs vast.ai's MiniMax H3 ComfyUI template on a rented GPU. Unlike `workflows/`, they ship with the workspace: the template's own graphs (Export API from a rental of template `6c54167e40e8ceed220393d585126a1c`, ComfyUI 0.44.0, workflow templates 0.11.101), unchanged except for their `cs:` title tags. When vast changes its template, export and tag them again.
+`vast/` holds the workflows of the `vast` provider ([ADR 0059](../docs/adr/0059-rented-gpu-on-vast.md)), which runs vast.ai's MiniMax H3 ComfyUI template on a rented GPU. They ship with the workspace like `workflows/`: the template's own graphs (Export API from a rental of template `6c54167e40e8ceed220393d585126a1c`, ComfyUI 0.44.0, workflow templates 0.11.101), unchanged except for their `cs:` title tags. When vast changes its template, export and tag them again.
 
-| File | Operations | Role (`alternatives.vast`) | Built from |
+| File | Operations | Catalog model | Built from |
 |---|---|---|---|
-| `h3-t2v.json` | `textToVideo` | `video.text_to_video` | `video_minimax_h3_t2v` (the FL2VA graph without a frame) |
-| `h3-i2v.json` | `imageToVideo` | `video.image_to_video.*`, `video.premium.veo` | `video_minimax_h3_i2v` |
-| `h3-flf2v.json` | `firstLastFrameToVideo`, `imageToVideo` | `video.first_last_frame` | `video_minimax_h3_i2v` plus a `LoadImage` `cs:end_image` on `last_frame` (the template ships no first/last-frame graph) |
-| `h3-ref2va.json` | `referenceToVideo` (1–4 reference images, up to 9) | `video.reference_to_video` | `video_minimax_h3_r2v` |
-| `h3-ref2va-lipsync.json` | `lipSync` | `video.lipsync` (`providers.lipsync: vast`) | `video_minimax_h3_r2v` with one reference slot, plus `LoadAudio` (`cs:audio`), `TrimAudioDuration` (`cs:audio_start`, its duration linked to `cs:duration`), and a `MiniMaxH3AddGuide` at `frame_idx` 0 between the reference-to-video conditioning and the guider: ADR 0027's graph without the Pika LoRA |
+| `h3-t2v.json` | `text_to_video` | `minimax-h3` | `video_minimax_h3_t2v` (the FL2VA graph without a frame) |
+| `h3-i2v.json` | `image_to_video` | `minimax-h3` | `video_minimax_h3_i2v` |
+| `h3-flf2v.json` | `first_last_frame` | `minimax-h3` | `video_minimax_h3_i2v` plus a `LoadImage` `cs:end_image` on `last_frame` (the template ships no first/last-frame graph) |
+| `h3-ref2va.json` | `reference_to_video` (1–4 reference images, up to 9) | `minimax-h3` | `video_minimax_h3_r2v` |
+| `h3-ref2va-lipsync.json` | `lipsync` | `minimax-h3-lipsync` (`providers.lipsync: vast`) | `video_minimax_h3_r2v` with one reference slot, plus `LoadAudio` (`cs:audio`), `TrimAudioDuration` (`cs:audio_start`, its duration linked to `cs:duration`), and a `MiniMaxH3AddGuide` at `frame_idx` 0 between the reference-to-video conditioning and the guider: ADR 0027's graph without the Pika LoRA |
 
 Tags: `cs:prompt` on the MiniMax H3 node (t2v, i2v) or the prompt string (r2v), `cs:seed` on `RandomNoise`, `cs:duration` on the duration float, `cs:aspect` on `ResolutionSelector`, `cs:output` on `SaveVideo`, `cs:start_image`/`cs:end_image` on the frames, `cs:ref_<n>` on the reference images.
 
-The adapter tells these graphs from Pika's by their sigmas: a MiniMax H3 graph without `ManualSigmas` is plain H3. It checks their tags like Pika's (a frame tag only where the graph loads that frame), keeps sampler `res_multistep` on one `BasicScheduler` `simple`, and loads only the files in `comfyui_locks.h3-ref2va` and `h3-fl2va` of `config/models.yaml`: the diffusion models, text encoder, VAEs, and Lightning LoRAs the template downloads. The Lightning switch stays off. A lip-sync graph needs the vocal on the frame-0 guide into the guider, never on `ref_audios`. Size: `ResolutionSelector` in the master format's aspect at `params.megapixels` (0.9 in the roles, as ST-070 ran it; the template exports 0.4); length: the shot's `durationSeconds`, rounded by the graph to 17n+5 frames at 24 fps. `node_inputs` reach only `cs:` tags.
+The adapter tells these graphs from Pika's by their sigmas: a MiniMax H3 graph without `ManualSigmas` is plain H3. It checks their tags like Pika's (a frame tag only where the graph loads that frame), keeps sampler `res_multistep` on one `BasicScheduler` `simple`, and loads only the files in `comfyui_locks.h3-ref2va` and `h3-fl2va` of `config/models.yaml`: the diffusion models, text encoder, VAEs, and Lightning LoRAs the template downloads. The Lightning switch stays off. A lip-sync graph needs the vocal on the frame-0 guide into the guider, never on `ref_audios`. Size: `ResolutionSelector` in the master format's aspect at `params.megapixels` (0.9 in the catalog, as ST-070 ran it; the template exports 0.4); length: the shot's `durationSeconds`, rounded by the graph to 17n+5 frames at 24 fps. `node_inputs` reach only `cs:` tags.
 
 ## Server
 

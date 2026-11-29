@@ -17,7 +17,7 @@ license: MIT
 
 - `brief.md`, `treatment.md`, `style.yaml`
 - The user references in `references.yaml` of kind `character` (`subject` names the character)
-- `config/models.yaml` (character-sheet and image-edit roles)
+- `config/models.yaml` (the catalog: the project's character-sheet and image-edit models; `npm run cli -- models <project>` names them)
 - `packages/providers` (generation adapter)
 - `docs/glossary.md`
 

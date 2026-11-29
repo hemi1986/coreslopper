@@ -1,9 +1,10 @@
 # Bench targets: where and with which model each operation runs.
 #
-# A target runs only the operations it lists. An operation with `{}` uses the
-# role's entry for that provider in config/models.yaml; `model` names a ComfyUI
-# workflow (comfyui/workflows/<model>.json) or a provider model slug, `params`
-# are merged over the role and case params, and `pricing` is required for a
+# A target runs only the operations it lists. An operation with `{}` runs the
+# provider's default model for it in config/models.yaml (ADR 0062); `model`
+# pins a ComfyUI workflow (comfyui/workflows/<model>.json) or a provider model
+# slug for the bench only (a catalog slug brings its catalog settings), `params`
+# are merged over the model and case params, and `pricing` is required for a
 # paid model that config/models.yaml does not price.
 #
 # ComfyUI targets can point at another server (`comfyui_url`) and another
@@ -12,7 +13,7 @@
 version: 1
 targets:
   local:
-    description: Local ComfyUI with the default workflows (Qwen Image 2.1 Turbo, LTX 2.5, 0.8 MP drafts)
+    description: Local ComfyUI with the default models (Qwen Image 2.1 Turbo, MiniMax H3 + Pika Flex, its lip-sync)
     provider: comfyui
     operations:
       generateImage: {}
@@ -65,17 +66,17 @@ targets:
     provider: comfyui
     operations:
       imageToVideo:
-        params: { workflow: ltx-i2v-quality, megapixels: 1.9 }
+        model: ltx-i2v-quality
+        params: { megapixels: 1.9 }
 
   wan:
     description: Local Wan 2.2 14B I2V (4-step Lightning, draft 832x480, RIFE to 48 fps, no sound)
     provider: comfyui
     operations:
-      imageToVideo:
-        params: { video_model: wan }
+      imageToVideo: { model: wan22-i2v }
 
   pika:
-    description: Local Pika H3 Flex reference-to-video; i2v cases run with the start frame as <Picture 1> and the case's flex prompt
+    description: Local MiniMax H3 + Pika Flex reference-to-video; i2v cases run with the start frame as <Picture 1> and the case's flex prompt
     provider: comfyui
     operations:
       imageToVideo: { as: referenceToVideo }

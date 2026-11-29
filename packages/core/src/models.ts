@@ -1,86 +1,100 @@
 import { ConfigError } from './errors.js';
-import type { LipSyncProviderKind, ModelChoice, ModelPricing, ModelRole, ModelsConfig, ProjectConfig, ProviderKind, VideoProviderKind } from './schema.js';
+import {
+  MODEL_GROUP_OPERATIONS,
+  MODEL_GROUPS,
+  MODEL_OPERATIONS,
+  type CatalogOperation,
+  type LipSyncProviderKind,
+  type ModelChoice,
+  type ModelGroup,
+  type ModelOperation,
+  type ModelPricing,
+  type ModelsConfig,
+  type ProjectConfig,
+  type ProviderKind,
+  type VideoProviderKind,
+} from './schema.js';
 
-export interface ResolvedModelRole {
-  provider: string;
-  model: string;
-  params: Record<string, unknown>;
-  pricing?: ModelPricing;
-  maxDuration?: number;
+export { MODEL_GROUP_OPERATIONS, MODEL_GROUPS, MODEL_OPERATIONS, type ModelGroup, type ModelOperation };
+
+/**
+ * The model catalog (ADR 0062). A catalog model is what the user picks – a provider and a model – and it lists the
+ * operations it does. Every generation names one operation; `resolveOperation` is the one rule that turns the
+ * project's and the shot's `model_choice` into the provider, slug, params, price, and length limit it runs with.
+ */
+
+/** The local provider every operation falls back to when the chosen provider has no model for it. */
+export const LOCAL_PROVIDER = 'comfyui';
+
+/** The operation a group's model is named after: the one the board shows first and the group default is judged by. */
+export const GROUP_PRIMARY: Record<ModelGroup, ModelOperation> = {
+  image: 'text_to_image',
+  video: 'image_to_video',
+  lipsync: 'lipsync',
+  audio: 'voice',
+};
+
+/** The group an operation belongs to. */
+export function groupOfOperation(operation: ModelOperation): ModelGroup {
+  return MODEL_GROUPS.find((group) => (MODEL_GROUP_OPERATIONS[group] as readonly string[]).includes(operation))!;
 }
 
-function objectValue(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+export function isModelOperation(value: string): value is ModelOperation {
+  return (MODEL_OPERATIONS as readonly string[]).includes(value);
 }
 
 /**
- * Pick the model slug, params, and price for the provider the project selected.
- *
- * The base role is written for `role.provider`. A project that selects a
- * different provider needs either an `alternatives.<provider>` entry in
- * `config/models.yaml` or an explicit `models.<role>.model` and `.pricing`
- * override in `project.yaml`.
+ * The catalog operation of a batch item, from its generation operation and its role name. A role is only a name for
+ * what the item is for (a keyframe, a character sheet, a voice); it never picks a model (ADR 0062).
  */
-export function resolveModelRole(
-  role: ModelRole,
-  provider: string,
-  override: Record<string, unknown> = {},
-  roleName = role.model,
-): ResolvedModelRole {
-  const overrideParams = objectValue(override.params);
-  const overrideModel = typeof override.model === 'string' ? override.model : undefined;
-  const overridePricing =
-    override.pricing && typeof override.pricing === 'object' && !Array.isArray(override.pricing)
-      ? (override.pricing as ModelPricing)
-      : undefined;
-
-  // The mock adapter ignores the slug and costs nothing. It can run any role
-  // without provider-specific configuration.
-  if (provider === 'mock') {
-    return {
-      provider,
-      model: overrideModel ?? role.model,
-      params: { ...role.params, ...overrideParams },
-      pricing: overridePricing ?? role.pricing,
-      maxDuration: role.maxDuration,
-    };
+export function operationOfItem(operation: string, role: string): ModelOperation {
+  switch (operation) {
+    case 'generateImage':
+      return 'text_to_image';
+    case 'editImage':
+      if (role === 'image.background_removal') return 'background_removal';
+      if (role === 'image.character_sheet') return 'character_sheet';
+      return 'image_edit';
+    case 'textToVideo':
+      return 'text_to_video';
+    case 'imageToVideo':
+      return 'image_to_video';
+    case 'firstLastFrameToVideo':
+      return 'first_last_frame';
+    case 'referenceToVideo':
+      return 'reference_to_video';
+    case 'lipSync':
+      return 'lipsync';
+    case 'upscaleVideo':
+      return 'video_upscale';
+    case 'generateAudio':
+      if (role === 'audio.music') return 'music';
+      if (role === 'audio.sfx') return 'sfx';
+      if (role === 'audio.voice_design') return 'voice_design';
+      if (role === 'audio.voice') return 'voice';
+      throw new ConfigError(`generateAudio needs the role audio.voice, audio.voice_design, audio.sfx, or audio.music, not "${role}".`);
+    default:
+      throw new ConfigError(`Unknown generation operation "${operation}".`);
   }
+}
 
-  const isBaseProvider = provider === role.provider;
-  const alternative = role.alternatives?.[provider];
-
-  if (!isBaseProvider && !alternative) {
-    if (!overrideModel) {
-      throw new ConfigError(
-        `Role "${roleName}" is configured for provider "${role.provider}", not "${provider}". ` +
-          `Add alternatives.${provider} to config/models.yaml or set models.${roleName}.model in project.yaml.`,
-      );
-    }
-    // A local backend and the rented GPU have no price per generation; everything else needs one.
-    if (!overridePricing && provider !== 'comfyui' && provider !== 'vast') {
-      throw new ConfigError(
-        `Role "${roleName}" has no pricing for provider "${provider}". ` +
-          `Add alternatives.${provider}.pricing to config/models.yaml or set models.${roleName}.pricing in project.yaml.`,
-      );
-    }
-  }
-
-  // Without an alternative, the base role's params and price belong to another
-  // provider's model; only the project override applies.
-  const source = isBaseProvider ? role : alternative;
-  const params = { ...(source?.params ?? {}), ...overrideParams };
-  const pricing = overridePricing ?? source?.pricing;
-  const maxDuration = source?.maxDuration ?? role.maxDuration;
-
-  return {
-    provider,
-    model: overrideModel ?? source?.model ?? role.model,
-    params,
-    pricing,
-    maxDuration,
-  };
+/** The catalog operation a role name stands for when no item says more: `image.keyframe` is a text-to-image, … */
+export function operationOfRole(role: string): ModelOperation | undefined {
+  if (role === 'image.keyframe' || role === 'image.keyframe.budget') return 'text_to_image';
+  if (role === 'image.edit') return 'image_edit';
+  if (role === 'image.character_sheet') return 'character_sheet';
+  if (role === 'image.background_removal') return 'background_removal';
+  if (role.startsWith('video.image_to_video') || role === 'video.premium.veo' || role === 'video.wan') return 'image_to_video';
+  if (role === 'video.first_last_frame') return 'first_last_frame';
+  if (role === 'video.text_to_video') return 'text_to_video';
+  if (role === 'video.reference_to_video') return 'reference_to_video';
+  if (role === 'video.upscale') return 'video_upscale';
+  if (role === 'video.lipsync') return 'lipsync';
+  if (role === 'audio.music') return 'music';
+  if (role === 'audio.sfx') return 'sfx';
+  if (role === 'audio.voice') return 'voice';
+  if (role === 'audio.voice_design') return 'voice_design';
+  return undefined;
 }
 
 /**
@@ -95,242 +109,314 @@ export function defaultLipSyncProvider(video: VideoProviderKind): LipSyncProvide
   return video;
 }
 
-/** The provider a role uses in a given project. */
-export function providerForRole(config: Pick<ProjectConfig, 'providers'>, role: string): ProviderKind {
-  if (role === 'video.lipsync') return config.providers.lipsync ?? defaultLipSyncProvider(config.providers.video);
-  if (role.startsWith('audio.')) return config.providers.audio ?? 'comfyui';
-  if (role.startsWith('video.')) return config.providers.video;
+/** The provider a group runs on in a project: `providers.<group>`, with the lip-sync and audio defaults. */
+export function groupProvider(config: Pick<ProjectConfig, 'providers'>, group: ModelGroup): ProviderKind {
+  if (group === 'lipsync') return config.providers.lipsync ?? defaultLipSyncProvider(config.providers.video);
+  if (group === 'audio') return config.providers.audio ?? 'comfyui';
+  if (group === 'video') return config.providers.video;
   return config.providers.image;
 }
 
-// ------------------------------------------------------------ model choice
+/** The provider a role name's group uses in a project. */
+export function providerForRole(config: Pick<ProjectConfig, 'providers'>, role: string): ProviderKind {
+  const operation = operationOfRole(role);
+  if (operation) return groupProvider(config, groupOfOperation(operation));
+  if (role.startsWith('audio.')) return groupProvider(config, 'audio');
+  if (role.startsWith('video.')) return groupProvider(config, 'video');
+  return groupProvider(config, 'image');
+}
 
-/** The three purposes a project picks a model for (ADR 0060). */
-export const MODEL_PURPOSES = ['keyframe', 'clip', 'lipsync'] as const;
-export type ModelPurpose = (typeof MODEL_PURPOSES)[number];
+// ------------------------------------------------------------ the catalog
 
-/** The roles each purpose covers; `clip` also takes any further `video.image_to_video.*` (the tiers are its aliases). */
-const PURPOSE_ROLES: Record<ModelPurpose, string[]> = {
-  keyframe: ['image.keyframe', 'image.keyframe.budget'],
-  clip: ['video.image_to_video.quality', 'video.image_to_video.fast', 'video.image_to_video.premium', 'video.image_to_video.budget'],
-  lipsync: ['video.lipsync'],
-};
+/** A model the user picks: a provider, an id, the name the board shows, and the operations it does. */
+export interface CatalogModel {
+  provider: string;
+  id: string;
+  label: string;
+  operations: Partial<Record<ModelOperation, CatalogOperation>>;
+}
 
-/** The role an edit of a keyframe runs on when the chosen keyframe model takes no references. */
-const EDIT_ROLE = 'image.edit';
+export interface ModelCatalog {
+  models: CatalogModel[];
+}
 
-/** Whether a role is covered by a purpose. */
-export function purposeOfRole(role: string): ModelPurpose | undefined {
-  if (PURPOSE_ROLES.keyframe.includes(role)) return 'keyframe';
-  if (role.startsWith('video.image_to_video.')) return 'clip';
-  if (role === 'video.lipsync') return 'lipsync';
+function copyModel(model: CatalogModel, provider = model.provider): CatalogModel {
+  return {
+    provider,
+    id: model.id,
+    label: model.label,
+    operations: Object.fromEntries(
+      Object.entries(model.operations).filter(([, entry]) => entry !== undefined).map(([operation, entry]) => [operation, { ...entry!, params: { ...entry!.params } }]),
+    ) as CatalogModel['operations'],
+  };
+}
+
+/**
+ * The catalog of `config/models.yaml`, plus the mock: it offers the fal and the local models (offline, at no cost)
+ * and defaults to fal's model of an operation, else to the local one, so every operation runs in CI.
+ */
+export function modelCatalog(models: Pick<ModelsConfig, 'catalog'>): ModelCatalog {
+  const real = models.catalog.map((model) => copyModel(model as CatalogModel));
+  const mock = real.filter((model) => model.provider === 'fal' || model.provider === LOCAL_PROVIDER).map((model) => copyModel(model, 'mock'));
+  const hasFalDefault = (operation: ModelOperation) => real.some((model) => model.provider === 'fal' && model.operations[operation]?.default);
+  for (const model of mock) {
+    const source = real.find((candidate) => candidate.id === model.id && (candidate.provider === 'fal' || candidate.provider === LOCAL_PROVIDER))!;
+    for (const [operation, entry] of Object.entries(model.operations) as [ModelOperation, CatalogOperation][]) {
+      entry.default = source.provider === 'fal' ? entry.default === true : entry.default === true && !hasFalDefault(operation);
+    }
+  }
+  return { models: [...real, ...mock] };
+}
+
+/** Every provider the catalog lists a model of, in file order. */
+export function catalogProviders(catalog: ModelCatalog): string[] {
+  return [...new Set(catalog.models.map((model) => model.provider))];
+}
+
+/** The models of a provider that do at least one operation of a group, the group default first. */
+export function groupModels(catalog: ModelCatalog, group: ModelGroup, provider: string): CatalogModel[] {
+  const operations = MODEL_GROUP_OPERATIONS[group] as readonly ModelOperation[];
+  const models = catalog.models.filter(
+    (model) => model.provider === provider && operations.some((operation) => model.operations[operation]),
+  );
+  const preset = groupDefault(catalog, group, provider);
+  return preset ? [preset, ...models.filter((model) => model !== preset)] : models;
+}
+
+/** The providers that offer a model for an operation, in file order. */
+export function providersFor(catalog: ModelCatalog, operation: ModelOperation): string[] {
+  return catalogProviders(catalog).filter((provider) => catalog.models.some((model) => model.provider === provider && model.operations[operation]));
+}
+
+/** The model a provider runs an operation on when nothing picks another (`default: true`). */
+export function defaultModelAt(catalog: ModelCatalog, provider: string, operation: ModelOperation): CatalogModel | undefined {
+  return catalog.models.find((model) => model.provider === provider && model.operations[operation]?.default);
+}
+
+/** The model the board preselects for a group at a provider: the default of the group's primary operation, else of any. */
+export function groupDefault(catalog: ModelCatalog, group: ModelGroup, provider: string): CatalogModel | undefined {
+  const primary = defaultModelAt(catalog, provider, GROUP_PRIMARY[group]);
+  if (primary) return primary;
+  for (const operation of MODEL_GROUP_OPERATIONS[group] as readonly ModelOperation[]) {
+    const model = defaultModelAt(catalog, provider, operation);
+    if (model) return model;
+  }
   return undefined;
 }
 
-/** The local Pika H3 graph a catalog model is. */
-export type PikaGraph = 'fl2va' | 'ref2va';
-
-/** A model the catalog offers at one provider (ADR 0061). */
-export interface CatalogModel {
-  model: string;
-  /** The name the board shows. */
-  label: string;
-  /** The role the entry stands for: the purpose's first role, `image.edit` for a keyframe model that takes references. */
-  role: string;
-  params: Record<string, unknown>;
-  pricing?: ModelPricing;
-  maxDuration?: number;
-  /** The model a project gets for this purpose and provider when nothing picks another. */
-  default: boolean;
-  /** A keyframe model that takes reference images. */
-  references: boolean;
-  pika?: PikaGraph;
-}
-
 /**
- * What the board offers per purpose and provider: the `catalog` of `config/models.yaml`, the default first, then in
- * file order. `follow` names the model an edit (`image.edit`) and a first/last-frame clip (`video.first_last_frame`)
- * get at each provider, which follow the purposes' providers. The mock offers the fal entries, as it runs any role.
+ * The catalog model a pick names: by its id, or – for picks written before ADR 0062 – by a slug or workflow one of
+ * its operations sends (preferring a model that sends it for `operation`). Undefined when the provider has none.
  */
-export interface ModelCatalog {
-  purposes: Record<ModelPurpose, Record<string, CatalogModel[]>>;
-  follow: { edit: Record<string, string>; firstLastFrame: Record<string, string> };
+export function findCatalogModel(
+  catalog: ModelCatalog,
+  provider: string,
+  model: string,
+  operation?: ModelOperation,
+): CatalogModel | undefined {
+  const own = catalog.models.filter((candidate) => candidate.provider === provider);
+  const byId = own.find((candidate) => candidate.id === model);
+  if (byId) return byId;
+  const bySlug = own.filter((candidate) => Object.values(candidate.operations).some((entry) => entry?.model === model));
+  return (operation ? bySlug.find((candidate) => candidate.operations[operation]?.model === model) : undefined) ?? bySlug[0];
 }
 
-/** The model a role has at a provider in `config/models.yaml`, or none. */
-function roleModelAt(role: ModelRole, provider: string): string | undefined {
-  if (provider === 'mock' || provider === role.provider) return role.model;
-  return role.alternatives[provider]?.model;
-}
-
-export function modelCatalog(models: ModelsConfig): ModelCatalog {
-  const purposes = {} as ModelCatalog['purposes'];
-  for (const purpose of MODEL_PURPOSES) {
-    const byProvider: Record<string, CatalogModel[]> = {};
-    for (const entry of models.catalog[purpose]) {
-      (byProvider[entry.provider] ??= []).push({
-        model: entry.model,
-        label: entry.label,
-        role: entry.references ? EDIT_ROLE : PURPOSE_ROLES[purpose][0]!,
-        params: { ...entry.params },
-        ...(entry.pricing ? { pricing: entry.pricing } : {}),
-        ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
-        default: entry.default === true,
-        references: entry.references === true,
-        ...(entry.pika ? { pika: entry.pika } : {}),
-      });
-    }
-    for (const list of Object.values(byProvider)) list.sort((a, b) => Number(b.default) - Number(a.default));
-    if (byProvider.fal) byProvider.mock = byProvider.fal.map((entry) => ({ ...entry, params: { ...entry.params } }));
-    purposes[purpose] = byProvider;
-  }
-  const followed = (name: string): Record<string, string> => {
-    const role = models.roles[name];
-    if (!role) return {};
-    const providers = [role.provider, ...Object.keys(role.alternatives), 'mock'];
-    return Object.fromEntries(providers.map((provider) => [provider, roleModelAt(role, provider)!]));
-  };
-  return { purposes, follow: { edit: followed(EDIT_ROLE), firstLastFrame: followed('video.first_last_frame') } };
-}
-
-/**
- * The models the catalog offers for a purpose at a provider. Only the catalog's own providers count, so a provider
- * named like an `Object.prototype` key (`constructor`, `__proto__`) offers none.
- */
-function offeredEntries(catalog: ModelCatalog, purpose: ModelPurpose, provider: string): CatalogModel[] {
-  const byProvider = catalog.purposes[purpose];
-  return Object.hasOwn(byProvider, provider) ? byProvider[provider]! : [];
-}
-
-function offeredModels(catalog: ModelCatalog, purpose: ModelPurpose, provider: string): string[] {
-  return offeredEntries(catalog, purpose, provider).map((entry) => entry.model);
-}
-
-/**
- * Every pick of a `model_choice` that the catalog does not offer, as a message naming the purpose, the provider,
- * and the allowed models. Empty when the choice is valid.
- */
-export function modelChoiceProblems(choice: ModelChoice, catalog: ModelCatalog): string[] {
-  const problems: string[] = [];
-  for (const purpose of MODEL_PURPOSES) {
-    const pick = choice[purpose];
-    if (!pick) continue;
-    const allowed = offeredModels(catalog, purpose, pick.provider);
-    if (allowed.includes(pick.model)) continue;
-    problems.push(
-      `model_choice.${purpose}: "${pick.model}" is not a ${purpose} model at ${pick.provider} in config/models.yaml; ` +
-        (allowed.length ? `allowed: ${allowed.join(', ')}` : `${pick.provider} offers no ${purpose} model`),
-    );
-  }
-  return problems;
-}
-
-/** One purpose's pick of a model choice: a provider and a model. */
+/** A pick of a model choice: a provider and a catalog model id. */
 export interface ModelPick {
   provider: string;
   model: string;
 }
 
-/**
- * The pick that decides a role, and where it came from: a shot id, the project (neither set), or the catalog's
- * default for the project's provider (`fallback`).
- */
-export interface RolePick {
-  purpose: ModelPurpose;
-  pick: ModelPick;
-  shot?: string;
-  fallback?: true;
-}
-
-/**
- * The pick a role runs on (ADR 0060): the shot's `model_choice.<purpose>`, else the project's, else none – a role no
- * purpose covers, or a purpose neither names, resolves as before.
- */
-export function rolePick(
-  role: string,
-  project: ModelChoice | undefined,
-  shot?: { id: string; choice?: ModelChoice },
-): RolePick | undefined {
-  const purpose = purposeOfRole(role);
-  if (!purpose) return undefined;
-  const fromShot = shot?.choice?.[purpose];
-  if (fromShot) return { purpose, pick: fromShot, shot: shot!.id };
-  const fromProject = project?.[purpose];
-  return fromProject ? { purpose, pick: fromProject } : undefined;
-}
-
-/**
- * The catalog's default for a role's purpose at a provider (ADR 0061), the last step of shot > project > default.
- * Undefined for a role no purpose covers, for the mock, and for a provider the catalog lists nothing of that purpose at.
- */
-export function defaultRolePick(models: ModelsConfig, role: string, provider: string): RolePick | undefined {
-  const purpose = purposeOfRole(role);
-  // The mock ignores the slug and runs any role as before.
-  if (!purpose || provider === 'mock') return undefined;
-  const entry = offeredEntries(modelCatalog(models), purpose, provider).find((candidate) => candidate.default);
-  return entry ? { purpose, pick: { provider, model: entry.model }, fallback: true } : undefined;
-}
-
-/** The catalog entry of a pick, or none when the catalog does not offer it. */
-export function catalogEntry(catalog: ModelCatalog, purpose: ModelPurpose, pick: ModelPick): CatalogModel | undefined {
-  return offeredEntries(catalog, purpose, pick.provider).find((entry) => entry.model === pick.model);
-}
-
-/**
- * The problem of one pick the catalog does not offer, worded for a shot's override:
- * `model_choice.clip: fal has no clip model "unknown/model"; allowed: …`. Undefined when the catalog offers it.
- */
-export function modelPickProblem(purpose: ModelPurpose, pick: ModelPick, catalog: ModelCatalog): string | undefined {
-  const allowed = offeredModels(catalog, purpose, pick.provider);
-  if (allowed.includes(pick.model)) return undefined;
+/** The problem of one pick, or none: an unknown model, or a model that does none of the key's operations. */
+export function modelPickProblem(key: ModelGroup | ModelOperation, pick: ModelPick, catalog: ModelCatalog): string | undefined {
+  const operations = isModelOperation(key) && key !== 'lipsync' ? [key] : ([...MODEL_GROUP_OPERATIONS[key as ModelGroup]] as ModelOperation[]);
+  const model = findCatalogModel(catalog, pick.provider, pick.model, operations[0]);
+  const offered = catalog.models
+    .filter((candidate) => candidate.provider === pick.provider && operations.some((operation) => candidate.operations[operation]))
+    .map((candidate) => candidate.id);
+  if (model && operations.some((operation) => model.operations[operation])) return undefined;
+  const what = operations.length === 1 ? operations[0]! : `${key} model`;
   return (
-    `model_choice.${purpose}: ${pick.provider} has no ${purpose} model "${pick.model}" in config/models.yaml; ` +
-    (allowed.length ? `allowed: ${allowed.join(', ')}` : `${pick.provider} offers no ${purpose} model`)
+    `model_choice.${key}: ${pick.provider} has no ${what} "${pick.model}" in config/models.yaml; ` +
+    (offered.length ? `allowed: ${offered.join(', ')}` : `${pick.provider} offers no ${what}`)
   );
 }
 
-/** A resolved pick: the catalog entry's model and settings, and the Pika graph it is. */
-export interface ResolvedRolePick extends ResolvedModelRole {
-  pika?: PikaGraph;
+/** Every pick of a `model_choice` the catalog does not offer, as a message. Empty when the choice is valid. */
+export function modelChoiceProblems(choice: ModelChoice | undefined, catalog: ModelCatalog): string[] {
+  if (!choice) return [];
+  const problems: string[] = [];
+  for (const [key, pick] of Object.entries(choice) as [ModelGroup | ModelOperation, ModelPick | undefined][]) {
+    if (!pick) continue;
+    const problem = modelPickProblem(key, pick, catalog);
+    if (problem) problems.push(problem);
+  }
+  return problems;
 }
 
-export interface RolePickOptions {
-  /**
-   * Whether the keyframe item gives reference images. With references, a keyframe model without `references` hands
-   * the item to the provider's `image.edit` model; without, a model that needs references is refused.
-   */
-  references?: boolean;
-  /** The project's `models.image.edit` override, for that hand-over. */
-  editOverride?: Record<string, unknown>;
+// ------------------------------------------------------------ resolution
+
+/** Where a resolved operation's model came from. */
+export type ResolutionSource = 'shot' | 'project' | 'override' | 'default' | 'local';
+
+export interface OperationResolution {
+  operation: ModelOperation;
+  provider: string;
+  /** The catalog model. */
+  model: CatalogModel;
+  entry: CatalogOperation;
+  source: ResolutionSource;
+  /** The shot whose `model_choice` decided it. */
+  shot?: string;
+}
+
+export interface ResolveOperationInput {
+  operation: ModelOperation;
+  config: Pick<ProjectConfig, 'providers'> & { model_choice?: ModelChoice };
+  /** The storyboard shot the item belongs to, with its own `model_choice`. */
+  shot?: { id: string; choice?: ModelChoice };
+  /** A batch's provider override (`--provider`, `--lipsync-provider`): the operation runs at that provider. */
+  provider?: ProviderKind;
 }
 
 /**
- * The model, params, price, and length limit a pick runs with: those of its catalog entry (ADR 0061). A pick the
- * catalog does not offer is a ConfigError, so nothing runs.
+ * The model an operation runs on (ADR 0062), in this order: the shot's pick for the operation, then for its group;
+ * the project's pick for the operation, then for its group; the provider's default for the operation; the local
+ * default when that provider has none. A group pick whose model lacks the operation hands it to its provider's
+ * default. A batch's provider override keeps a pick at that provider and else takes the provider's default.
+ * Throws a ConfigError naming the providers that offer the operation when nothing can run it.
  */
-export function resolveRolePick(models: ModelsConfig, rolePicked: RolePick, options: RolePickOptions = {}): ResolvedRolePick {
-  const { purpose, pick, shot } = rolePicked;
-  const catalog = modelCatalog(models);
-  const problem = modelPickProblem(purpose, pick, catalog);
-  if (problem) throw new ConfigError(shot ? `${shot}: ${problem}` : problem);
-  const entry = catalogEntry(catalog, purpose, pick)!;
-  if (purpose === 'keyframe' && options.references === true && !entry.references) {
-    const edit = models.roles[EDIT_ROLE];
-    if (!edit) throw new ConfigError(`Role "${EDIT_ROLE}" is missing from config/models.yaml.`);
-    return resolveModelRole(edit, pick.provider, options.editOverride, EDIT_ROLE);
+export function resolveOperation(catalog: ModelCatalog, input: ResolveOperationInput): OperationResolution {
+  const { operation, config, shot, provider: forced } = input;
+  const group = groupOfOperation(operation);
+  const candidates: { pick: ModelPick; source: 'shot' | 'project'; exact: boolean }[] = [];
+  const add = (choice: ModelChoice | undefined, source: 'shot' | 'project') => {
+    if (!choice) return;
+    const own = operation === 'lipsync' ? undefined : (choice as Record<string, ModelPick | undefined>)[operation];
+    if (own) candidates.push({ pick: own, source, exact: true });
+    // A choice that did not pass the schema may still carry the keys of ADR 0060.
+    const legacy = group === 'image' ? 'keyframe' : group === 'video' ? 'clip' : undefined;
+    const byGroup = (choice as Record<string, ModelPick | undefined>)[group] ?? (legacy ? (choice as Record<string, ModelPick | undefined>)[legacy] : undefined);
+    if (byGroup) candidates.push({ pick: byGroup, source, exact: false });
+  };
+  add(shot?.choice, 'shot');
+  add(config.model_choice, 'project');
+
+  const unknown = (pick: ModelPick, source: string) =>
+    new ConfigError(`${source === 'shot' && shot ? `${shot.id}: ` : ''}${modelPickProblem(group, pick, catalog) ?? `unknown model ${pick.provider}/${pick.model}`}`);
+  const at = (model: CatalogModel, provider: string, source: ResolutionSource, shotId?: string): OperationResolution => ({
+    operation,
+    provider,
+    model,
+    entry: model.operations[operation]!,
+    source,
+    ...(shotId ? { shot: shotId } : {}),
+  });
+
+  // A pick whose model does the operation wins, in order; an unknown model is an error, never skipped.
+  let groupFallback: { pick: ModelPick; shotId?: string } | undefined;
+  for (const candidate of candidates) {
+    const { pick, source } = candidate;
+    if (forced && pick.provider !== forced) continue;
+    const model = findCatalogModel(catalog, pick.provider, pick.model, operation);
+    if (!model) throw unknown(pick, source);
+    const shotId = source === 'shot' ? shot?.id : undefined;
+    if (model.operations[operation]) return at(model, pick.provider, source, shotId);
+    if (candidate.exact) throw unknown(pick, source);
+    groupFallback ??= { pick, ...(shotId ? { shotId } : {}) };
   }
-  if (purpose === 'keyframe' && options.references === false && entry.references) {
-    throw new ConfigError(
-      `${shot ? `${shot}: ` : ''}model_choice.keyframe: ${pick.provider}/${pick.model} is an edit model and needs reference images; ` +
-        'a keyframe without references needs a text-to-image model.',
-    );
+  // The group's model lacks the operation: its provider's default runs it, else the local one.
+  if (groupFallback) {
+    const fallback = defaultModelAt(catalog, groupFallback.pick.provider, operation);
+    if (fallback) return at(fallback, groupFallback.pick.provider, 'default', groupFallback.shotId);
+    const local = forced ? undefined : defaultModelAt(catalog, LOCAL_PROVIDER, operation);
+    if (local) return at(local, LOCAL_PROVIDER, 'local', groupFallback.shotId);
   }
+
+  const provider = forced ?? groupFallback?.pick.provider ?? groupProvider(config, group);
+  const preset = defaultModelAt(catalog, provider, operation);
+  if (preset) return at(preset, provider, forced ? 'override' : 'default');
+  if (!forced) {
+    const local = defaultModelAt(catalog, LOCAL_PROVIDER, operation);
+    if (local) return at(local, LOCAL_PROVIDER, 'local');
+  }
+  const offering = providersFor(catalog, operation);
+  throw new ConfigError(
+    `${provider} has no ${operation} model in config/models.yaml` +
+      (offering.length ? `; pick one of ${offering.join(', ')} in model_choice.${operation}.` : '.'),
+  );
+}
+
+/** A resolved operation as the generator runs it: provider, slug or workflow, params, price, limit, graph. */
+export interface ResolvedModel {
+  provider: string;
+  model: string;
+  params: Record<string, unknown>;
+  pricing?: ModelPricing;
+  maxDuration?: number;
+  pika?: 'fl2va' | 'ref2va';
+  wan?: boolean;
+  /** The catalog model's id and label, for logs and the board. */
+  catalogId: string;
+  label: string;
+  operation: ModelOperation;
+  source: ResolutionSource;
+}
+
+export function resolvedModel(resolution: OperationResolution): ResolvedModel {
+  const { entry } = resolution;
   return {
-    provider: pick.provider,
+    provider: resolution.provider,
     model: entry.model,
     params: { ...entry.params },
     ...(entry.pricing ? { pricing: entry.pricing } : {}),
     ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
     ...(entry.pika ? { pika: entry.pika } : {}),
+    ...(entry.wan ? { wan: true } : {}),
+    catalogId: resolution.model.id,
+    label: resolution.model.label,
+    operation: resolution.operation,
+    source: resolution.source,
   };
+}
+
+/** Resolve an operation straight to what the generator runs. */
+export function resolveModel(catalog: ModelCatalog, input: ResolveOperationInput): ResolvedModel {
+  return resolvedModel(resolveOperation(catalog, input));
+}
+
+/** One row of `operationTable`: what an operation resolves to in a project, or why nothing can run it. */
+export interface OperationRow {
+  operation: ModelOperation;
+  group: ModelGroup;
+  resolution?: OperationResolution;
+  problem?: string;
+}
+
+/** What every operation resolves to for a project (and optionally a shot): the table `validate` and the board show. */
+export function operationTable(
+  catalog: ModelCatalog,
+  config: ResolveOperationInput['config'],
+  shot?: ResolveOperationInput['shot'],
+): OperationRow[] {
+  return MODEL_OPERATIONS.map((operation) => {
+    const group = groupOfOperation(operation);
+    try {
+      return { operation, group, resolution: resolveOperation(catalog, { operation, config, ...(shot ? { shot } : {}) }) };
+    } catch (error) {
+      return { operation, group, problem: error instanceof Error ? error.message : String(error) };
+    }
+  });
+}
+
+/** The catalog as the board's scripts take it (`packages/cli/src/board/models.js`). */
+export interface BoardCatalog {
+  models: CatalogModel[];
+  groups: typeof MODEL_GROUP_OPERATIONS;
+  primary: typeof GROUP_PRIMARY;
+  local: string;
+}
+
+export function boardCatalog(catalog: ModelCatalog): BoardCatalog {
+  return { models: catalog.models, groups: MODEL_GROUP_OPERATIONS, primary: GROUP_PRIMARY, local: LOCAL_PROVIDER };
 }

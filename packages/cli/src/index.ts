@@ -30,6 +30,7 @@ import { runRelease } from './release.js';
 import { createProject } from './new-project.js';
 import { linkProjectMedia } from './media-dir.js';
 import { generateBatch, quoteRole } from './generate.js';
+import { printProjectModels } from './models-command.js';
 import { runQa } from './qa.js';
 import { reviewImage } from './review-image.js';
 import { patchImage } from './patch.js';
@@ -98,6 +99,19 @@ program
         for (const warning of resolved.warnings) console.log(`  ! ${warning}`);
       }
       console.log(`Effective timing: ${loaded.paths.effectiveTiming}`);
+    }),
+  );
+
+program
+  .command('models [project]')
+  .description(
+    'Show what every operation (text-to-image, image edit, image-to-video, lip-sync, voice, …) runs on for the project ' +
+      'or one shot: provider, catalog model, workflow or slug, and why (model_choice, provider default, local). ADR 0062.',
+  )
+  .option('--shot <id>', 'A storyboard shot, with its own model_choice')
+  .action((project: string | undefined, options: { shot?: string }) =>
+    run(async () => {
+      await printProjectModels(projectDirFromArg(project), options.shot);
     }),
   );
 
@@ -1115,7 +1129,7 @@ program
 program
   .command('estimate')
   .description('Estimate a generation batch cost against the project budget.')
-  .requiredOption('--role <role>', 'Role from config/models.yaml')
+  .requiredOption('--role <role>', 'A role (image.keyframe, video.lipsync, …) or an operation (text_to_image, image_to_video, …)')
   .requiredOption('--units <n>', 'Number of images, seconds, or requests', (value) => Number(value))
   .option('--project <project>', 'Project directory for budget checks')
   .option('--provider <provider>', 'Provider override: fal | higgsfield | topview | comfyui | mock')
@@ -1133,7 +1147,7 @@ program
       });
       const cost = quote.cost(options.units);
       console.log(
-        `${options.role} [${quote.provider}/${quote.resolved.model}]: ${options.units} ${quote.pricing.unit}(s) × ${formatUsd(quote.pricing.usd)} = ${formatUsd(cost)}`,
+        `${options.role} → ${quote.operation} [${quote.provider}/${quote.resolved.catalogId} ${quote.resolved.model}]: ${options.units} ${quote.pricing.unit}(s) × ${formatUsd(quote.pricing.usd)} = ${formatUsd(cost)}`,
       );
       if (loaded) {
         const remaining = remainingBudget(loaded.state);
@@ -1458,7 +1472,7 @@ program
       },
     ) =>
       run(async () => {
-        rejectWorkflowFlag('patch', options.workflow, 'keyframe');
+        rejectWorkflowFlag('patch', options.workflow, 'image');
         const provider = options.provider
           ? validateChoice(options.provider, ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const, 'provider')
           : undefined;
@@ -1617,7 +1631,7 @@ queue
       options: { kind?: string; shots?: string; role?: string; workflow?: string; overrides?: string; batch?: string; replace?: boolean; dryRun?: boolean },
     ) =>
       run(async () => {
-        rejectWorkflowFlag('queue add', options.workflow, options.kind === 'keyframe' ? 'keyframe' : 'clip');
+        rejectWorkflowFlag('queue add', options.workflow, options.kind === 'keyframe' ? 'image' : 'video');
         if (Boolean(options.kind) === Boolean(options.batch)) throw new ValidationError('Pass either --kind keyframe|clip or --batch <file>.');
         const loaded = await loadProject(projectDirFromArg(project));
         let items: QueueItemInput[];

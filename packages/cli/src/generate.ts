@@ -22,17 +22,19 @@ import {
   loadSeries,
   pikaEndMark,
   pikaFrames,
-  providerForRole,
   recordSpend,
   remainingBudget,
   renderFl2vaPrompt,
   renderFlexPrompt,
   repoRoot,
-  resolveModelRole,
-  defaultRolePick,
-  resolveRolePick,
-  rolePick,
   saveState,
+  isModelOperation,
+  MODEL_OPERATIONS,
+  findCatalogModel,
+  modelCatalog,
+  operationOfItem,
+  operationOfRole,
+  resolveModel,
   withFl2vaAlignment,
   writeJsonAtomic,
   type BudgetCommitment,
@@ -42,9 +44,8 @@ import {
   type ModelChoice,
   type ModelPricing,
   type ProjectConfig,
-  type RolePick,
-  type RolePickOptions,
-  type ResolvedRolePick,
+  type ModelOperation,
+  type ResolvedModel,
   type Storyboard,
   type ProviderKind,
 } from '@coreslopper/core';
@@ -52,7 +53,6 @@ import {
   GenerationRunner,
   clipDurationSeconds,
   createProvider,
-  pikaVariantOf,
   type GenerationRequest,
   type GenerationResult,
   type Operation,
@@ -262,7 +262,13 @@ export interface ResolvedItem {
 
 /** The configuration a batch needs: providers, model choice and overrides, master size, and the batch cap. */
 export type BatchConfig = Pick<ProjectConfig, 'providers' | 'models' | 'formats' | 'batch_cap_usd'> &
-  Partial<Pick<ProjectConfig, 'kind' | 'model_choice'>>;
+  Partial<Pick<ProjectConfig, 'kind' | 'model_choice'>> & {
+    /**
+     * The model bench only: run every item on this slug or workflow at the batch's provider, with this price. It is
+     * how a bench target compares a model the catalog does not list; a production never sets it (ADR 0062).
+     */
+    pin?: { model?: string; pricing?: ModelPricing };
+  };
 
 /**
  * Where a batch runs: a project, or a series canon. It owns the budget the
@@ -331,121 +337,110 @@ export function seriesTarget(loaded: LoadedSeries, committedEpisodeBudgetsUsd: n
   };
 }
 
-function roleOverride(config: BatchConfig, role: string): Record<string, unknown> {
-  const value = config.models[role];
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-/** A model role as a batch item would run it: the provider, the resolved entry, and the price of one unit. */
-export interface RoleQuote {
+/** What an operation runs on for a batch item: the provider, the resolved catalog model, and the price of one unit. */
+export interface OperationQuote {
   provider: ProviderKind;
-  role: string;
-  resolved: ResolvedRolePick;
+  operation: ModelOperation;
+  resolved: ResolvedModel;
   pricing: ModelPricing;
   /** The planned cost of `units`; local and mock generations cost nothing. */
   cost(units: number): number;
 }
 
-export interface RoleQuoteOptions {
+export interface QuoteOptions {
   models: Awaited<ReturnType<typeof loadModelsConfig>>;
-  /** The project or series whose provider and `models.<role>` override apply. */
+  /** The project or series whose providers and `model_choice` apply; without one, the operation's local default. */
   config?: BatchConfig;
-  /** A batch's provider override; without one the model choice, the config, or the role picks the provider. */
+  /** A batch's provider override: the operation runs at that provider. */
   provider?: ProviderKind;
-  /** An explicit `models.<role>` override; default `config.models[role]`. */
-  override?: Record<string, unknown>;
-  /**
-   * The model choice's pick for the role; default the config's `model_choice` unless `provider` is given. A pick
-   * takes model, params, and price from its catalog entry (ADR 0060); `override` does not apply to it.
-   */
-  pick?: RolePick;
-  /** How a keyframe pick treats the item's reference images (`resolveRolePick`). */
-  pickOptions?: RolePickOptions;
+  /** The storyboard shot the item belongs to, with its own `model_choice`. */
+  shot?: { id: string; choice?: ModelChoice };
 }
 
+/** Without a project: every group on the local provider. */
+const LOCAL_CONFIG: BatchConfig = {
+  providers: { image: 'comfyui', video: 'comfyui', lipsync: 'comfyui', audio: 'comfyui' },
+  models: {},
+  formats: { master: { aspect: '16:9', width: 1920, height: 1080, fps: 30 }, derivatives: [] },
+};
+
 /**
- * The one price rule for a model role: role lookup, provider choice, the
- * project's override, the role's price at that provider, and the zero price of
- * local and mock generations. `runBatch` and `estimate` both quote through it.
+ * The one price rule (ADR 0062): the operation's catalog model for the project and shot (`resolveOperation`), its
+ * price there, and the zero price of local and mock generations. `runBatch` and `estimate` both quote through it.
  */
-export function quoteRole(roleName: string, options: RoleQuoteOptions): RoleQuote {
-  const role = options.models.roles[roleName];
-  if (!role) throw new ValidationError(`Unknown model role "${roleName}". Add it to config/models.yaml.`);
-  const chosen = options.pick ?? (options.provider ? undefined : rolePick(roleName, options.config?.model_choice));
-  const provider: ProviderKind =
-    (chosen?.pick.provider as ProviderKind | undefined) ??
-    options.provider ??
-    (options.config ? providerForRole(options.config, roleName) : (role.provider as ProviderKind));
-  const override = options.override ?? (options.config ? roleOverride(options.config, roleName) : {});
-  // Without a choice, the purpose's default at the provider (ADR 0061) – unless a batch names the provider or the
-  // project overrides the role by hand.
-  const pick =
-    chosen ?? (options.provider || Object.keys(override).length > 0 ? undefined : defaultRolePick(options.models, roleName, provider));
-  const resolved: ResolvedRolePick = pick
-    ? resolveRolePick(options.models, pick, options.pickOptions)
-    : resolveModelRole(role, provider, override, roleName);
+export function quoteOperation(operation: ModelOperation, options: QuoteOptions): OperationQuote {
+  const resolved = resolveModel(modelCatalog(options.models), {
+    operation,
+    config: options.config ?? LOCAL_CONFIG,
+    ...(options.shot ? { shot: options.shot } : {}),
+    ...(options.provider ? { provider: options.provider } : {}),
+  });
+  const provider = resolved.provider as ProviderKind;
+  const pin = options.config?.pin;
+  if (pin?.model && pin.model !== resolved.model) {
+    // A bench target's model: the catalog's settings when it lists the slug at this provider, else none.
+    const listed = findCatalogModel(modelCatalog(options.models), provider, pin.model, operation);
+    const entry = listed?.operations[operation]?.model === pin.model ? listed.operations[operation] : undefined;
+    Object.assign(resolved, {
+      model: pin.model,
+      params: { ...(entry?.params ?? {}) },
+      pricing: entry?.pricing,
+      maxDuration: entry?.maxDuration ?? resolved.maxDuration,
+      pika: entry?.pika,
+      wan: entry?.wan,
+    });
+  }
+  if (pin?.pricing) resolved.pricing = pin.pricing;
   const local = FREE_PER_GENERATION.has(provider);
   const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : resolved.pricing;
   if (!pricing) {
-    throw new ConfigError(
-      `Role "${roleName}" has no pricing entry for provider "${provider}". ` +
-        'Add pricing to config/models.yaml or override models.<role>.pricing in project.yaml.',
+    throw new ConfigError(`${provider}/${resolved.catalogId} has no price for ${operation}. Add pricing to config/models.yaml.`);
+  }
+  return { provider, operation, resolved, pricing, cost: (units: number) => (local ? 0 : estimateCost(units, pricing)) };
+}
+
+/** `quoteOperation` for a role name or an operation name, as `estimate --role` takes it. */
+export function quoteRole(roleOrOperation: string, options: QuoteOptions): OperationQuote {
+  const operation = isModelOperation(roleOrOperation) ? roleOrOperation : operationOfRole(roleOrOperation);
+  if (!operation) {
+    throw new ValidationError(
+      `Unknown role or operation "${roleOrOperation}". Operations: ${MODEL_OPERATIONS.join(', ')}.`,
     );
   }
-  return {
-    provider,
-    role: roleName,
-    resolved,
-    pricing,
-    cost: (units: number) => (local ? 0 : estimateCost(units, pricing)),
-  };
+  return quoteOperation(operation, options);
 }
 
 /** Moved to core with the episode rules; re-exported for existing callers. */
 export { checkSpokenText };
 
-/**
- * The model choice's pick for an item (ADR 0060): none when the batch overrides its provider (`--provider`, the
- * lip-sync provider for lip-sync), else the item's shot's `model_choice`, else the project's.
- */
-export function itemPick(
-  config: Pick<BatchConfig, 'model_choice'>,
-  item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role' | 'shot'>,
-  shots: Record<string, ModelChoice> = {},
+/** The provider override that applies to an item: `--lipsync-provider` for lip-sync, `--provider` for the rest. */
+function itemOverride(
+  item: Pick<z.infer<typeof BatchItemSchema>, 'operation'>,
   providerOverride?: ProviderKind,
   lipsyncOverride?: LipSyncProviderKind,
-): RolePick | undefined {
-  if ((item.operation === 'lipSync' ? lipsyncOverride : providerOverride) !== undefined) return undefined;
-  return rolePick(pickRole(item), config.model_choice, item.shot ? { id: item.shot, choice: shots[item.shot] } : undefined);
+): ProviderKind | undefined {
+  return item.operation === 'lipSync' ? lipsyncOverride : providerOverride;
 }
 
 /**
- * The role an item is picked as: an `image.edit` of a storyboard shot is that shot's keyframe with references, so the
- * keyframe purpose decides it (ADR 0061); every other item by its own role.
- */
-export function pickRole(item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role' | 'shot'>): string {
-  return item.role === 'image.edit' && item.operation === 'editImage' && item.shot ? 'image.keyframe' : item.role;
-}
-
-/**
- * The provider an item generates on: the override (`--provider`, the lip-sync provider for lip-sync), else the
- * model choice's pick (the shot's, then the project's), else the role's provider from the project.
+ * The provider an item generates on (ADR 0062): its operation's model for the project, the item's shot, and the
+ * batch's provider override.
  */
 export function itemProvider(
+  models: Awaited<ReturnType<typeof loadModelsConfig>>,
   config: Pick<BatchConfig, 'providers' | 'model_choice'>,
   item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role' | 'shot'>,
   providerOverride?: ProviderKind,
   lipsyncOverride?: LipSyncProviderKind,
   shots: Record<string, ModelChoice> = {},
 ): ProviderKind {
-  const picked = itemPick(config, item, shots, providerOverride, lipsyncOverride)?.pick.provider as ProviderKind | undefined;
-  const chosen =
-    item.operation === 'lipSync'
-      ? (lipsyncOverride ?? picked ?? providerForRole(config, item.role))
-      : (providerOverride ?? picked ?? providerForRole(config, item.role));
-  // Reference-to-video runs on the local Pika H3 Flex workflow or on the rented GPU's plain MiniMax H3; the mock
-  // keeps CI offline.
-  return item.operation === 'referenceToVideo' && chosen !== 'mock' && chosen !== 'vast' ? 'comfyui' : chosen;
+  const forced = itemOverride(item, providerOverride, lipsyncOverride);
+  return resolveModel(modelCatalog(models), {
+    operation: operationOfItem(item.operation, item.role),
+    config,
+    ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
+    ...(forced ? { provider: forced } : {}),
+  }).provider as ProviderKind;
 }
 
 function resolveItem(
@@ -458,16 +453,14 @@ function resolveItem(
   lipsyncOverride?: LipSyncProviderKind,
   shots: Record<string, ModelChoice> = {},
 ): ResolvedItem {
-  const provider = itemProvider(config, item, providerOverride, lipsyncOverride, shots);
-  const overridden = (item.operation === 'lipSync' ? lipsyncOverride : providerOverride) !== undefined;
-  const role = pickRole(item);
-  const pick =
-    itemPick(config, item, shots, providerOverride, lipsyncOverride) ??
-    // The purpose's default at the provider (ADR 0061), unless the batch names the provider or the project
-    // overrides the role by hand; a reference-to-video item runs on its own graph, whatever its role.
-    (overridden || Object.keys(roleOverride(config, item.role)).length > 0 || item.operation === 'referenceToVideo'
-      ? undefined
-      : defaultRolePick(models, role, provider));
+  const forced = itemOverride(item, providerOverride, lipsyncOverride);
+  const quote = quoteOperation(operationOfItem(item.operation, item.role), {
+    models,
+    config,
+    ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
+    ...(forced ? { provider: forced } : {}),
+  });
+  const provider = quote.provider;
   const vast = provider === 'vast';
   if (vast && (item.flex || item.fl2va)) {
     throw new ValidationError(
@@ -475,16 +468,10 @@ function resolveItem(
         'Write the prompt as plain text in the template form (ai-clips skill, vast.md).',
     );
   }
-  if (vast && !VIDEO_OPERATIONS.has(item.operation)) {
-    throw new ConfigError(`The vast GPU runs clips and lip-sync only; ${item.operation} of role "${item.role}" resolved to vast.`);
-  }
-  if (item.operation === 'generateAudio' && provider !== 'comfyui' && provider !== 'mock') {
-    throw new ConfigError(`Only the ComfyUI backend generates audio, but role "${item.role}" resolved to ${provider}.`);
-  }
   if (item.operation === 'generateAudio' && item.role.startsWith('audio.voice')) checkSpokenText(item.prompt);
   if (provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation) && item.negativePrompt) {
     throw new ValidationError(
-      'The local LTX workflows run a distilled model at CFG 1, where a negative prompt has no effect. ' +
+      'The local video workflows run distilled models at CFG 1, where a negative prompt has no effect. ' +
         'Drop negativePrompt and say what should happen instead, e.g. "her mouth stays closed", "static camera".',
     );
   }
@@ -494,62 +481,35 @@ function resolveItem(
         'Cut the line with `audio-segment` and drop audioStartSeconds.',
     );
   }
-  const quote = quoteRole(item.role, {
-    models,
-    provider,
-    override: roleOverride(config, item.role),
-    ...(pick ? { pick } : {}),
-    ...(pick?.purpose === 'keyframe'
-      ? { pickOptions: { references: item.operation === 'editImage', editOverride: roleOverride(config, 'image.edit') } }
-      : {}),
-  });
   const { resolved, pricing } = quote;
-  const { workflow, ...merged } = { ...resolved.params, ...item.params };
-  const { options: clip, rest } = takeClipOptions(merged);
+  if (item.params.workflow !== undefined || item.params.video_model !== undefined) {
+    throw new ValidationError(
+      `${item.id ?? item.role}: params.${item.params.workflow !== undefined ? 'workflow' : 'video_model'} is gone (ADR 0062). ` +
+        'The model comes from model_choice: set it on the shot in storyboard.yaml or in project.yaml.',
+    );
+  }
+  const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
-  if (provider === 'comfyui' && clip.videoModel === 'wan') {
-    if (item.operation === 'lipSync') {
-      throw new ValidationError(
-        'Lip-sync shots run on Pika H3 or LTX: Wan 2.2 makes no sound and cannot follow a vocal. Remove video_model: "wan".',
-      );
-    }
-    if (VIDEO_OPERATIONS.has(item.operation) && item.operation !== 'imageToVideo') {
-      throw new ValidationError(
-        `Wan 2.2 is image-to-video only; ${item.operation} needs LTX. Remove video_model: "wan" or give one start frame.`,
-      );
-    }
-  }
-  // `workflow` picks another local workflow for this item (e.g. a slower quality
-  // variant). It only applies on ComfyUI; cloud providers keep the role's model.
-  if (workflow !== undefined && (typeof workflow !== 'string' || workflow.trim() === '')) {
-    throw new ValidationError('params.workflow must be the name of a workflow in comfyui/workflows/.');
-  }
-  if (provider === 'comfyui' && typeof workflow === 'string') resolved.model = workflow;
-  // referenceToVideo exists only as Pika Ref2VA, also when the workflow file is not installed yet;
-  // the Pika lip-sync workflow is a Ref2VA graph with an anchored vocal. A catalog model names its graph itself,
-  // unless params.workflow swapped the model.
-  const pika =
-    provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation)
-      ? ((typeof workflow === 'string' ? undefined : resolved.pika) ??
-        pikaVariantOf(resolved.model) ??
-        (item.operation === 'referenceToVideo' || /^pika-h3-ref2va/.test(resolved.model) ? 'ref2va' : undefined))
-      : undefined;
+  const local = provider === 'comfyui';
+  const wan = local && resolved.wan === true;
+  // A Pika graph says so in the catalog; the mock and the cloud run none.
+  const pika = local && VIDEO_OPERATIONS.has(item.operation) ? resolved.pika : undefined;
   const pikaLipSync = pika === 'ref2va' && item.operation === 'lipSync';
   if (item.operation === 'lipSync' && !pikaLipSync) {
-    if (item.flex) {
+    if (item.flex && provider !== 'mock') {
       throw new ValidationError(
         `"flex" lip-sync prompts need the Pika lip-sync workflow; this item runs ${provider}/${resolved.model}. ` +
-          'Use providers.lipsync: comfyui (pika-h3-ref2va-lipsync), or give a plain prompt.',
+          'Pick comfyui / minimax-h3-pika-lipsync as the lip-sync model, or give a plain prompt.',
       );
     }
-    if (item.references.length > 2) {
+    if (item.references.length > 2 && provider !== 'mock') {
       throw new ValidationError('lipSync takes a start frame and an optional end frame; only Pika lip-sync takes more references.');
     }
   }
-  if (item.fl2va && pika !== 'fl2va') {
+  if (item.fl2va && pika !== 'fl2va' && provider !== 'mock') {
     throw new ValidationError(
-      `"fl2va" prompts need the Pika H3 FL2VA workflow; this item runs ${provider}/${resolved.model}. ` +
-        'Set params.workflow: "pika-h3-flf2va", or give a plain prompt.',
+      `"fl2va" prompts need the MiniMax H3 + Pika Flex workflow; this item runs ${provider}/${resolved.model}. ` +
+        'Give a plain prompt, or pick comfyui / minimax-h3-pika as the video model.',
     );
   }
   // Pika lip-sync takes its length from the vocal segment when the item gives none; so does lip-sync on vast.
@@ -644,7 +604,7 @@ function resolveItem(
   const notes: string[] = [];
   const localVideo = provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation);
   const setOptions = Object.keys(item.params).filter((key) =>
-    ['video_model', 'quality', 'seedvr2', 'color_correction', 'turbo'].includes(key),
+    ['quality', 'seedvr2', 'color_correction', 'turbo'].includes(key),
   );
   if (!localVideo && setOptions.length > 0) {
     notes.push(`${setOptions.join(', ')} ignored: only local clips (comfyui) use them`);
@@ -652,25 +612,23 @@ function resolveItem(
   if (localVideo) {
     const master = config.formats.master;
     const own = Object.fromEntries(
-      Object.entries(item.params).filter(
-        ([key]) => key !== 'workflow' && !['video_model', 'quality', 'seedvr2', 'color_correction', 'turbo'].includes(key),
-      ),
+      Object.entries(item.params).filter(([key]) => !['quality', 'seedvr2', 'color_correction', 'turbo'].includes(key)),
     );
     const ownSize = ['width', 'height', 'megapixels'].some((key) => key in own);
     let render: { width: number; height: number };
-    if (clip.videoModel === 'wan') {
-      const wanRole = models.roles['video.wan'];
-      if (!wanRole) throw new ConfigError('Role "video.wan" is missing from config/models.yaml.');
-      const wan = resolveModelRole(wanRole, 'comfyui', roleOverride(config, 'video.wan'), 'video.wan');
-      resolved.model = typeof workflow === 'string' ? workflow : wan.model;
+    if (wan) {
+      if (item.operation !== 'imageToVideo') {
+        throw new ValidationError(
+          `Wan 2.2 is image-to-video only and makes no sound; ${item.operation} needs another model. Pick it in model_choice.`,
+        );
+      }
       const start = imageSize(references[0]!);
       const size = wanSize(start.width / start.height, clip.quality);
-      // The shot role's LTX params (megapixels, 8n+1 frames, 24 fps) do not apply to Wan.
-      params = { ...wan.params, width: size.width, height: size.height, turbo: clip.turbo, ...own };
+      params = { ...params, width: size.width, height: size.height, turbo: clip.turbo, ...own };
       render = { width: Number(params.width), height: Number(params.height) };
       prompt = replaceCharacterNames(item.prompt, characters);
       notes.push(
-        `video_model wan · quality ${clip.quality} · turbo ${clip.turbo ? 'on' : 'off'} · ${render.width}x${render.height}` +
+        `wan 2.2 · quality ${clip.quality} · turbo ${clip.turbo ? 'on' : 'off'} · ${render.width}x${render.height}` +
           ' · 16 fps, RIFE x3 to 48 fps, no sound',
       );
     } else if (item.operation === 'referenceToVideo' || pikaLipSync) {
@@ -739,12 +697,14 @@ function resolveItem(
         const factor = Math.sqrt((megapixels * 1_000_000) / (master.width * master.height));
         render = { width: Math.round(master.width * factor), height: Math.round(master.height * factor) };
       }
-      notes.push(`video_model ltx · quality ${clip.quality} · about ${render.width}x${render.height}`);
+      notes.push(`${resolved.catalogId} · quality ${clip.quality} · about ${render.width}x${render.height}`);
     }
     if (clip.seedvr2 !== 'off') {
-      const upscaleRole = models.roles['video.upscale'];
-      if (!upscaleRole) throw new ConfigError('Role "video.upscale" is missing from config/models.yaml.');
-      const upscale = resolveModelRole(upscaleRole, 'comfyui', roleOverride(config, 'video.upscale'), 'video.upscale');
+      // The restore pass is the project's video_upscale model; only a local one runs inside a local clip's pass.
+      const upscale = quoteOperation('video_upscale', { models, config, ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}) }).resolved;
+      if (upscale.provider !== 'comfyui' && upscale.provider !== 'mock') {
+        throw new ConfigError(`The SeedVR2 pass runs locally; video_upscale resolved to ${upscale.provider}/${upscale.catalogId}.`);
+      }
       const scale = seedvr2Scale(clip.seedvr2, render, master);
       restore = {
         mode: clip.seedvr2,

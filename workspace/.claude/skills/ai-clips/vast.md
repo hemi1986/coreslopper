@@ -2,7 +2,7 @@
 
 A project with `providers.video: vast` (and lip-sync with `providers.lipsync: vast`) generates its clips on a rented
 vast.ai GPU running vast's own MiniMax H3 template: plain MiniMax H3, no Pika LoRA. The workflows are
-`comfyui/vast/h3-*.json`; the roles' `alternatives.vast` in `config/models.yaml` name them. A clip costs $0 against
+`comfyui/vast/h3-*.json`; the catalog's vast models in `config/models.yaml` name them. A clip costs $0 against
 the project budget; the rental bills by the hour. The user rents the GPU (`gpu up` or Rent GPU in the board) – a
 stage never does; without a ready rental the batch stops with that hint.
 

@@ -29,9 +29,8 @@ import {
   readYamlFile,
   seriesDir,
   validateScript,
-  MODEL_PURPOSES,
-  defaultLipSyncProvider,
-  purposeOfRole,
+  MODEL_GROUPS,
+  groupProvider,
   type ModelChoice,
   type ProjectConfig,
 } from '@coreslopper/core';
@@ -44,32 +43,30 @@ import { scriptCanon } from './script-canon.js';
 import { loadUploadData } from './upload-text.js';
 import { assertKindMatches, validateProject } from './validate.js';
 
-/** A `model_choice` names only models `config/models.yaml` offers for that purpose and provider (ADR 0060). */
+/**
+ * A `model_choice` names only catalog models that do the key's operations (ADR 0062), and a group's pick runs on the
+ * group's provider (`providers.<group>`), so the two never disagree.
+ */
 async function checkModelChoice(choice: ModelChoice | undefined, providers: Providers): Promise<void> {
   if (!choice) return;
   const problems = modelChoiceProblems(choice, modelCatalog(await loadModelsConfig()));
-  const fields = {
-    keyframe: ['providers.image', providers.image],
-    clip: ['providers.video', providers.video],
-    lipsync: ['providers.lipsync', providers.lipsync ?? defaultLipSyncProvider(providers.video)],
-  } as const;
-  for (const purpose of MODEL_PURPOSES) {
-    const pick = choice[purpose];
-    const [field, provider] = fields[purpose];
+  for (const group of MODEL_GROUPS) {
+    const pick = choice[group];
+    const provider = groupProvider({ providers }, group);
     if (pick && pick.provider !== provider) {
-      problems.push(`model_choice.${purpose}: provider "${pick.provider}" differs from ${field} "${provider}"`);
+      problems.push(`model_choice.${group}: provider "${pick.provider}" differs from providers.${group} "${provider}"`);
     }
   }
   if (problems.length) throw new ValidationError(problems.join('\n'));
 }
 
-/** A `models.<role>` override has no effect on a role whose purpose the project's `model_choice` names (ADR 0060). */
+/** A `models.<role>` override of before ADR 0062 has no effect any more: say so until it is removed. */
 function warnIgnoredOverrides(config: ProjectConfig): void {
   for (const role of Object.keys(config.models)) {
-    const purpose = purposeOfRole(role);
-    if (purpose && config.model_choice?.[purpose]) {
-      console.warn(`! models.${role} has no effect: model_choice.${purpose} decides the model of ${role}.`);
-    }
+    console.warn(
+      `! models.${role} is ignored since ADR 0062: the model and its settings come from model_choice and config/models.yaml. ` +
+        'Remove it; a final local clip renders at full size with params.quality: final.',
+    );
   }
 }
 

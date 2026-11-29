@@ -1,13 +1,13 @@
-// ST-091: the flat model catalog per purpose (ADR 0061) – several models per provider, the purpose's default for the
-// project's provider, the Pika FL2VA job that comes with the catalog model, the tier roles as aliases of the clip
-// purpose, and keyframe edits that follow the keyframe choice.
+// ST-091, reworked by ADR 0062: the model catalog – several models per provider, each with the operations it does,
+// the provider's default per operation, the Pika FL2VA job that comes with the catalog model, the tier roles as names
+// of image-to-video, and keyframe edits that follow the image model.
 import { readFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
-import { loadModelsConfig, loadProject, modelCatalog, type LoadedProject, type ModelChoice } from '@coreslopper/core';
+import { groupModels, loadModelsConfig, loadProject, modelCatalog, type LoadedProject, type ModelChoice } from '@coreslopper/core';
 import { BatchSchema, projectTarget, runBatch } from '../packages/cli/src/generate.js';
 import { buildShotItems } from '../packages/cli/src/queue.js';
 import { validateProject } from '../packages/cli/src/validate.js';
@@ -17,7 +17,7 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-// generate finds the Pika workflow by name in COMFYUI_WORKFLOWS_DIR; the repository ships none.
+// generate finds the Pika workflow by name in COMFYUI_WORKFLOWS_DIR; the test uses its own copy.
 const previous = process.env.COMFYUI_WORKFLOWS_DIR;
 let workflows = '';
 beforeAll(async () => {
@@ -74,46 +74,42 @@ const comfyui = (config: Record<string, unknown>) => {
 };
 
 describe('the catalog offers several models per provider', () => {
-  it('lists pika-h3-flf2va, qwen-t2i-quality, and qwen-edit-quality, each purpose with its default first', async () => {
+  it('lists the local video and image models, each group with its default first', async () => {
     const catalog = modelCatalog(await loadModelsConfig());
-    expect(catalog.purposes.clip.comfyui!.map((entry) => [entry.model, entry.default])).toEqual([
-      ['pika-h3-flf2va', true],
-      ['ltx-i2v', false],
-      ['ltx-i2v-quality', false],
+    expect(groupModels(catalog, 'video', 'comfyui').map((model) => model.id)).toEqual(['minimax-h3-pika', 'ltx-2.5', 'ltx-2.5-quality', 'wan-2.2', 'seedvr2']);
+    expect(groupModels(catalog, 'video', 'comfyui')[0]).toMatchObject({
+      label: 'MiniMax H3 + Pika Flex',
+      operations: { image_to_video: { model: 'pika-h3-flf2va', pika: 'fl2va', maxDuration: 10 }, first_last_frame: { model: 'pika-h3-flf2va' } },
+    });
+    expect(groupModels(catalog, 'image', 'comfyui').map((model) => [model.id, model.operations.text_to_image?.model, model.operations.image_edit?.model])).toEqual([
+      ['qwen-image', 'qwen-t2i', 'qwen-edit'],
+      ['qwen-image-quality', 'qwen-t2i-quality', 'qwen-edit-quality'],
     ]);
-    expect(catalog.purposes.clip.comfyui![0]).toMatchObject({ label: 'Pika H3 Flex FL2VA', pika: 'fl2va', maxDuration: 10 });
-    expect(catalog.purposes.keyframe.comfyui!.map((entry) => [entry.model, entry.references])).toEqual([
-      ['qwen-t2i', false],
-      ['qwen-t2i-quality', false],
-      ['qwen-edit', true],
-      ['qwen-edit-quality', true],
-    ]);
-    // Every purpose has exactly one default per provider.
-    for (const byProvider of Object.values(catalog.purposes)) {
-      for (const entries of Object.values(byProvider)) expect(entries.filter((entry) => entry.default)).toHaveLength(1);
-    }
+    expect(groupModels(catalog, 'lipsync', 'comfyui').map((model) => model.id)).toEqual(['minimax-h3-pika-lipsync', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
   });
 });
 
 describe('the Pika FL2VA job hangs on the catalog model', () => {
-  it('a comfyui clip item without a workflow is the same job as a hand-written item on pika-h3-flf2va', async () => {
+  it('a comfyui clip item without a choice is the same job as one whose project picks minimax-h3-pika', async () => {
     const { project } = await demo(comfyui);
     const [plain] = (await buildShotItems(project, { kind: 'clip', shots: ['004'] })).items;
-    const flagged = { ...plain!, params: { workflow: 'pika-h3-flf2va' } };
     expect(plain).toMatchObject({
       fl2va: { shots: ['The shot begins exactly on Picture 1. Slow push in on the rain.'], soundscape: 'rain on glass, no music.' },
     });
     expect(plain).not.toHaveProperty('prompt');
     expect(plain).not.toHaveProperty('params');
-    const { params: _workflow, ...rest } = flagged!;
-    expect(plain).toEqual(rest);
+    const chosen = await demo((config) => {
+      comfyui(config);
+      config.model_choice = { video: { provider: 'comfyui', model: 'minimax-h3-pika' } } satisfies ModelChoice;
+    });
+    const [picked] = (await buildShotItems(chosen.project, { kind: 'clip', shots: ['004'] })).items;
+    expect(picked).toEqual(plain);
 
-    const target = projectTarget(project);
-    const [a] = await runBatch(target, BatchSchema.parse([{ ...plain, shot: 'shot-004' }]), { dryRun: true, log: false });
-    const [b] = await runBatch(target, BatchSchema.parse([{ ...flagged, shot: 'shot-004' }]), { dryRun: true, log: false });
+    const [a] = await runBatch(projectTarget(project), BatchSchema.parse([{ ...plain, shot: 'shot-004' }]), { dryRun: true, log: false });
+    const [b] = await runBatch(projectTarget(chosen.project), BatchSchema.parse([{ ...picked, shot: 'shot-004' }]), { dryRun: true, log: false });
     const job = (entry: typeof a) => {
-      const { model, params, prompt, notes, durationSeconds, references } = entry!.resolved as unknown as Record<string, unknown>;
-      return { model, params, prompt, notes, durationSeconds, references };
+      const { model, params, prompt, notes, durationSeconds } = entry!.resolved as unknown as Record<string, unknown>;
+      return { model, params, prompt, notes, durationSeconds };
     };
     expect(job(a)).toEqual(job(b));
     expect(job(a)).toMatchObject({ model: 'pika-h3-flf2va', durationSeconds: 4 });
@@ -122,10 +118,10 @@ describe('the Pika FL2VA job hangs on the catalog model', () => {
     expect(String(job(a).prompt)).toContain('aligns with the 0.00-second mark');
   });
 
-  it('a clip whose choice is another comfyui model keeps the plain prompt', async () => {
+  it('a clip whose video model is LTX keeps the plain prompt', async () => {
     const { project } = await demo((config) => {
       comfyui(config);
-      config.model_choice = { clip: { provider: 'comfyui', model: 'ltx-i2v-quality' } } satisfies ModelChoice;
+      config.model_choice = { video: { provider: 'comfyui', model: 'ltx-2.5-quality' } } satisfies ModelChoice;
     });
     const [item] = (await buildShotItems(project, { kind: 'clip', shots: ['004'] })).items;
     expect(item).toMatchObject({ prompt: 'Slow push in on the rain. Sound: rain on glass, no music.' });
@@ -134,7 +130,7 @@ describe('the Pika FL2VA job hangs on the catalog model', () => {
   });
 });
 
-describe('the tier roles are aliases of the clip purpose', () => {
+describe('the tier roles are names of image-to-video', () => {
   const clip = (role: string) => ({
     operation: 'imageToVideo',
     role,
@@ -144,7 +140,7 @@ describe('the tier roles are aliases of the clip purpose', () => {
     durationSeconds: 5,
   });
 
-  it('a storyboard and a batch with an old tier role still validate and resolve to the purpose model', async () => {
+  it('a storyboard and a batch with an old tier role still validate and resolve to the video model', async () => {
     const { dir, project } = await demo((config) => {
       config.providers = { image: 'fal', video: 'fal', song: 'import' };
     });
@@ -152,10 +148,10 @@ describe('the tier roles are aliases of the clip purpose', () => {
     const target = projectTarget(project);
     const tiers = ['video.image_to_video.fast', 'video.image_to_video.premium', 'video.image_to_video.budget', 'video.image_to_video.quality'];
     const resolved = await runBatch(target, BatchSchema.parse(tiers.map(clip)), { dryRun: true, log: false });
-    // No choice: every tier runs on the clip default at fal, at its price.
+    // No choice: every tier runs on fal's image-to-video default, at its price.
     for (const entry of resolved) expect(entry.resolved).toMatchObject({ provider: 'fal', model: 'kling/v4/image-to-video', pricing: { unit: 'second', usd: 0.17 } });
 
-    // A shot's choice decides every tier of that shot.
+    // A shot's choice decides every tier of that shot; a choice written as `clip` with a slug still reads.
     const storyboardPath = join(dir, 'storyboard.yaml');
     const storyboard = parse(await readFile(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
     storyboard.shots.find((shot) => shot.id === 'shot-004')!.model_choice = { clip: { provider: 'fal', model: 'kling/v4/flash/image-to-video' } };
@@ -167,7 +163,7 @@ describe('the tier roles are aliases of the clip purpose', () => {
     }
   });
 
-  it('a queue item with an old tier role resolves to the purpose model', async () => {
+  it('a queue item with an old tier role resolves to the video model', async () => {
     const { project } = await demo((config) => {
       config.providers = { image: 'fal', video: 'higgsfield', song: 'import' };
     });
@@ -179,23 +175,23 @@ describe('the tier roles are aliases of the clip purpose', () => {
 });
 
 describe('validate refuses a model outside the catalog', () => {
-  it('refuses a clip model the roles name but the catalog does not list, and accepts the new catalog models', async () => {
+  it('refuses a video model the catalog does not list, and accepts catalog models by id or by slug', async () => {
     const { dir } = await demo(comfyui);
     const storyboardPath = join(dir, 'storyboard.yaml');
     const storyboard = parse(await readFile(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
     const shot = storyboard.shots.find((candidate) => candidate.id === 'shot-004')!;
-    shot.model_choice = { clip: { provider: 'comfyui', model: 'ltx-flf2v' } };
+    shot.model_choice = { video: { provider: 'comfyui', model: 'ltx-3' } };
     await writeFile(storyboardPath, stringify(storyboard));
     await expect(validateProject(dir, { write: false })).rejects.toThrow(
-      'shot-004: model_choice.clip: comfyui has no clip model "ltx-flf2v" in config/models.yaml; allowed: pika-h3-flf2va, ltx-i2v, ltx-i2v-quality',
+      'shot-004: model_choice.video: comfyui has no video model "ltx-3" in config/models.yaml; allowed: minimax-h3-pika, ltx-2.5, ltx-2.5-quality, wan-2.2, seedvr2',
     );
-    shot.model_choice = { clip: { provider: 'comfyui', model: 'pika-h3-flf2va' }, keyframe: { provider: 'comfyui', model: 'qwen-edit-quality' } };
+    shot.model_choice = { video: { provider: 'comfyui', model: 'ltx-2.5' }, first_last_frame: { provider: 'comfyui', model: 'minimax-h3-pika' }, image: { provider: 'comfyui', model: 'qwen-edit-quality' } };
     await writeFile(storyboardPath, stringify(storyboard));
     await expect(validateProject(dir, { write: false })).resolves.toBeDefined();
   });
 });
 
-describe('a keyframe with references follows the keyframe choice', () => {
+describe('keyframes and edits follow the image model', () => {
   const keyframe = (operation: 'editImage' | 'generateImage', shot?: string) => ({
     operation,
     role: operation === 'editImage' ? 'image.edit' : 'image.keyframe',
@@ -204,32 +200,27 @@ describe('a keyframe with references follows the keyframe choice', () => {
     references: operation === 'editImage' ? ['assets/keyframes/shot-004.png'] : [],
   });
 
-  it('runs on the chosen model when it takes references, else on the provider default edit model', async () => {
-    const edits = await demo((config) => {
+  it('every text-to-image and edit runs on the image model when it does them', async () => {
+    const quality = await demo((config) => {
       comfyui(config);
-      config.model_choice = { keyframe: { provider: 'comfyui', model: 'qwen-edit-quality' } } satisfies ModelChoice;
+      config.model_choice = { image: { provider: 'comfyui', model: 'qwen-image-quality' } } satisfies ModelChoice;
     });
-    const [chosen, other] = await runBatch(projectTarget(edits.project), BatchSchema.parse([keyframe('editImage', 'shot-004'), keyframe('editImage')]), {
-      dryRun: true,
-      log: false,
-    });
-    expect(chosen!.resolved.model).toBe('qwen-edit-quality');
-    // An edit that is no shot's keyframe follows providers.image as before.
-    expect(other!.resolved.model).toBe('qwen-edit');
-    // An edit model cannot make a keyframe without references.
-    await expect(runBatch(projectTarget(edits.project), BatchSchema.parse([keyframe('generateImage', 'shot-004')]), { dryRun: true, log: false })).rejects.toThrow(
-      /qwen-edit-quality is an edit model and needs reference images/,
+    const [shotEdit, edit, still] = await runBatch(
+      projectTarget(quality.project),
+      BatchSchema.parse([keyframe('editImage', 'shot-004'), keyframe('editImage'), keyframe('generateImage', 'shot-004')]),
+      { dryRun: true, log: false },
     );
+    expect([shotEdit!.resolved.model, edit!.resolved.model, still!.resolved.model]).toEqual(['qwen-edit-quality', 'qwen-edit-quality', 'qwen-t2i-quality']);
 
-    const text = await demo((config) => {
+    // A single operation may run on another model.
+    const mixed = await demo((config) => {
       comfyui(config);
-      config.model_choice = { keyframe: { provider: 'comfyui', model: 'qwen-t2i-quality' } } satisfies ModelChoice;
+      config.model_choice = { image: { provider: 'comfyui', model: 'qwen-image-quality' }, image_edit: { provider: 'comfyui', model: 'qwen-image' } } satisfies ModelChoice;
     });
-    const [edit, still] = await runBatch(projectTarget(text.project), BatchSchema.parse([keyframe('editImage', 'shot-004'), keyframe('generateImage', 'shot-004')]), {
+    const [fast, text] = await runBatch(projectTarget(mixed.project), BatchSchema.parse([keyframe('editImage', 'shot-004'), keyframe('generateImage', 'shot-004')]), {
       dryRun: true,
       log: false,
     });
-    expect(edit!.resolved.model).toBe('qwen-edit');
-    expect(still!.resolved.model).toBe('qwen-t2i-quality');
+    expect([fast!.resolved.model, text!.resolved.model]).toEqual(['qwen-edit', 'qwen-t2i-quality']);
   });
 });

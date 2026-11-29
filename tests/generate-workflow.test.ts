@@ -27,26 +27,32 @@ const batch = BatchSchema.parse([
     role: 'image.edit',
     prompt: 'make it night',
     references: ['frame.png'],
-    params: { workflow: 'qwen-edit-quality' },
   },
 ]);
 
-describe('params.workflow', () => {
-  it('picks another local workflow for one item and is not passed on as a param', async () => {
+describe('params.workflow (ADR 0062)', () => {
+  it('runs an edit on the project model: the local default edit model', async () => {
     const [entry] = await runBatch(target(), batch, { dryRun: true, log: false });
-    expect(entry?.resolved.model).toBe('qwen-edit-quality');
-    expect(entry?.resolved.params).not.toHaveProperty('workflow');
+    expect(entry?.resolved.model).toBe('qwen-edit');
   });
 
-  it('is ignored when the item runs on a cloud provider', async () => {
+  it('runs on the model choice: the quality edit model for every operation of the image model', async () => {
+    const chosen = target();
+    chosen.config = { ...chosen.config, model_choice: { image: { provider: 'comfyui', model: 'qwen-image-quality' } } };
+    const [entry] = await runBatch(chosen, batch, { dryRun: true, log: false });
+    expect(entry?.resolved.model).toBe('qwen-edit-quality');
+  });
+
+  it('a cloud provider runs its own edit model', async () => {
     const [entry] = await runBatch(target(), batch, { dryRun: true, log: false, provider: 'higgsfield' });
     expect(entry?.resolved.model).toBe('alibaba/qwen-image-3/edit');
-    expect(entry?.resolved.params).not.toHaveProperty('workflow');
   });
 
-  it('rejects an empty workflow name', async () => {
-    const bad = BatchSchema.parse([{ ...batch[0], params: { workflow: '' } }]);
-    await expect(runBatch(target(), bad, { dryRun: true, log: false })).rejects.toThrow(/params.workflow/);
+  it('refuses params.workflow and params.video_model: the model comes from model_choice', async () => {
+    for (const params of [{ workflow: 'qwen-edit-quality' }, { workflow: '' }, { video_model: 'wan' }]) {
+      const bad = BatchSchema.parse([{ ...batch[0], params }]);
+      await expect(runBatch(target(), bad, { dryRun: true, log: false })).rejects.toThrow(/is gone \(ADR 0062\).*model_choice/);
+    }
   });
 });
 

@@ -6,13 +6,14 @@
 // shot's facts and models, the filed clip with every attempt of its queue item, and the prompts. "Send to agent"
 // sends every draft shot note as one review round (ST-085); the tab lists those rounds with their replies.
 import { addStrings, api, copyButton, el, go, local, pending, post, postLines, projectFile, setLang, showError, t, viewTabs } from './lib.js';
+import { groupModels, groupProviders } from './models.js';
 
 addStrings({
   de: {
     sheetNone: 'Noch kein Storyboard.', sheetInvalid: 'Das Storyboard ist nicht gültig:', sheetUnchecked: 'Das Storyboard lässt sich nicht prüfen, weil das Projekt nicht gültig ist:', sheetEmpty: 'Das Storyboard hat keine Shots.',
     sheetShots: function (n) { return n + ' Shots'; }, sheetNoKeyframe: 'noch kein Keyframe',
     sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' },
-    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override', sheetPlanned: 'geplant',
+    purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override', sheetPlanned: 'geplant',
     sheetStill: 'Still', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
     stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
@@ -40,7 +41,7 @@ addStrings({
     sheetNone: 'No storyboard yet.', sheetInvalid: 'The storyboard is not valid:', sheetUnchecked: 'The storyboard cannot be checked because the project is not valid:', sheetEmpty: 'The storyboard has no shots.',
     sheetShots: function (n) { return n + ' shots'; }, sheetNoKeyframe: 'no keyframe yet',
     sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' },
-    purposes: { keyframe: 'Keyframe', clip: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override', sheetPlanned: 'planned',
+    purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override', sheetPlanned: 'planned',
     sheetStill: 'Still', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
     stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
@@ -75,10 +76,11 @@ export function clock(seconds) {
 
 function sourceLabel(source) { return t('sources')[source] || source; }
 
-const PURPOSES = ['keyframe', 'clip', 'lipsync'];
+/** The groups a card names a model for (ADR 0062): the keyframe's, the clip's, the lip-sync's. */
+const PURPOSES = ['image', 'video', 'lipsync'];
 
 /**
- * The card's models (ADR 0060): one line per purpose, "Clip: <model> · <provider>". Once the purpose's asset exists,
+ * The card's models (ADR 0062): one line per group, "Clip: <model> · <provider>". Once the group's asset exists,
  * the model that made it (`used`, from the manifest, ST-093); before that the planned one with its "planned" chip, and a
  * shot's own value with its override chip.
  */
@@ -88,7 +90,7 @@ function modelLines(models, used) {
     const made = used && used[purpose];
     const m = made || models[purpose];
     return el('div', { class: 'sheet-model', 'data-purpose': purpose, 'data-state': made ? 'used' : 'planned' }, [
-      el('span', { text: t('purposes')[purpose] + ': ' + (m.model || t('sheetNoModel')) + ' · ' + m.provider }),
+      el('span', { text: t('purposes')[purpose] + ': ' + (m.label || m.model || t('sheetNoModel')) + ' · ' + m.provider }),
       made ? null : el('span', { class: 'chip planned', text: t('sheetPlanned') }),
       !made && m.override ? el('span', { class: 'chip override', text: t('sheetOverride') }) : null
     ]);
@@ -330,7 +332,7 @@ function circle(mark, n, preview) {
 }
 
 /** How a model pick reads in a diff: "fal · kling/v4". */
-const pickLabel = function (pick) { return pick ? pick.provider + ' · ' + (pick.model || t('sheetNoModel')) : '–'; };
+const pickLabel = function (pick) { return pick ? pick.provider + ' · ' + (pick.label || pick.model || t('sheetNoModel')) : '–'; };
 
 /** A note's change as a draft diff against the storyboard and the shot's models: what it was, what the note asks for. */
 function diffLines(change, prompts, models) {
@@ -426,20 +428,16 @@ function shotNotes(slug, detail) {
   });
   const models = card.models || {};
   const modelRows = PURPOSES.filter(function (purpose) { return models[purpose]; }).map(function (purpose) {
-    const offered = catalog[purpose] || {};
-    const providers = Object.keys(offered);
+    const providers = catalog.models ? groupProviders(catalog, purpose) : [];
     if (providers.indexOf(models[purpose].provider) < 0) providers.unshift(models[purpose].provider);
     const provider = el('select', { class: 'text shot-model-provider' }, providers.map(function (p) { return el('option', { value: p, text: p }); }));
     const model = el('select', { class: 'text shot-model-model', onchange: edited });
     const fill = function (selected) {
       model.innerHTML = '';
-      const entries = offered[provider.value] || [];
-      entries.forEach(function (entry) {
-        model.appendChild(el('option', { value: entry.model, text: entry.label && entry.label !== entry.model ? entry.label + ' (' + entry.model + ')' : entry.model }));
-      });
-      // A new provider starts on its default for the purpose (ADR 0061).
-      const preset = entries.filter(function (entry) { return entry.default; })[0] || entries[0];
-      model.value = selected !== undefined ? selected : preset ? preset.model : '';
+      const entries = catalog.models ? groupModels(catalog, purpose, provider.value) : [];
+      entries.forEach(function (entry) { model.appendChild(el('option', { value: entry.id, text: entry.label + ' (' + entry.id + ')' })); });
+      // A new provider starts on its default for the group (ADR 0062).
+      model.value = selected !== undefined ? selected : entries[0] ? entries[0].id : '';
     };
     provider.addEventListener('change', function () { fill(); edited(); });
     const reset = function (pick) { provider.value = (pick || models[purpose]).provider; fill((pick || models[purpose]).model || ''); };

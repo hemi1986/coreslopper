@@ -3,6 +3,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { isAlias, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type Document, type YAMLMap } from 'yaml';
 import {
+  MODEL_GROUP_OPERATIONS,
   ReviewRoundSchema,
   StoryboardSchema,
   ValidationError,
@@ -26,11 +27,14 @@ import { validateProject } from './validate.js';
 
 type ShotNote = ShotRound['notes'][number];
 
+/** The model choice keys that decide a keyframe: the image group and its operations (ADR 0062). */
+const IMAGE_KEYS = new Set<string>(['image', ...MODEL_GROUP_OPERATIONS.image]);
+
 /** One field of a shot that a note's change wrote. */
 export interface AppliedChange {
   note: string;
   shot: string;
-  /** `prompts.keyframe`, `prompts.video`, `model_choice.keyframe`, `model_choice.clip`, `model_choice.lipsync`. */
+  /** `prompts.keyframe`, `prompts.video`, `model_choice.<group or operation>` (ADR 0062). */
   field: string;
 }
 
@@ -75,7 +79,6 @@ export interface ShotRoundPlan {
   renders: string[];
 }
 
-const PURPOSES = ['keyframe', 'clip', 'lipsync'] as const;
 
 /** The bounding box of a circle mark, as fractions of the image: `r` is a fraction of the width. */
 export function markBox(mark: Pick<ShotMark, 'x' | 'y' | 'r'>, width: number, height: number): string {
@@ -132,9 +135,8 @@ function changeFields(note: ShotNote): Array<{ path: string[]; value: unknown }>
   const prompts = note.change?.prompts;
   if (prompts?.keyframe !== undefined) fields.push({ path: ['prompts', 'keyframe'], value: prompts.keyframe });
   if (prompts?.video !== undefined) fields.push({ path: ['prompts', 'video'], value: prompts.video });
-  for (const purpose of PURPOSES) {
-    const pick = note.change?.model_choice?.[purpose];
-    if (pick) fields.push({ path: ['model_choice', purpose], value: { provider: pick.provider, model: pick.model } });
+  for (const [key, pick] of Object.entries(note.change?.model_choice ?? {}) as [string, { provider: string; model: string } | undefined][]) {
+    if (pick) fields.push({ path: ['model_choice', key], value: { provider: pick.provider, model: pick.model } });
   }
   return fields;
 }
@@ -181,7 +183,8 @@ export async function applyShotRound(projectDir: string, round: number, cwd = pr
       assertWritable(node, note.shot, path);
       node.setIn(path, document.createNode(value));
       plan.changes.push({ note: note.id, shot: note.shot, field: path.join('.') });
-      touch(note.shot, path[1] === 'keyframe');
+      // A new keyframe prompt or image model makes the keyframe again; everything makes the clip again.
+      touch(note.shot, path[1] === 'keyframe' || (path[0] === 'model_choice' && IMAGE_KEYS.has(path[1]!)));
     }
     const marks = note.marks ?? [];
     if (!marks.length || !note.image || !note.annotated) continue;
