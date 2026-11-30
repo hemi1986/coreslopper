@@ -296,7 +296,9 @@ export async function updateWorkspace(options: UpdateOptions): Promise<UpdateRes
   }
 
   // ADR 0064: scripts and subtitle settings from before the spoken-text rename are renamed in place.
-  const spokenText = await migrateSpokenText(target, { dryRun });
+  // A dry run installs nothing, so it leaves out the files the real run replaces with upstream's before it renames.
+  const replaced = new Set(changes.filter((change) => ['added', 'updated', 'overwritten'].includes(change.action)).map((change) => change.path));
+  const spokenText = await migrateSpokenText(target, { dryRun, ...(dryRun ? { skip: replaced } : {}) });
   const migrated = spokenTextMigrationLines(spokenText);
 
   const warnings: string[] = [];

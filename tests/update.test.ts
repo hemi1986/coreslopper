@@ -294,6 +294,18 @@ describe('update with scripts from before the spoken-text rename', () => {
     expect(again.migrated).toEqual([]);
   });
 
+  it('warns about a file it cannot rename safely and writes nothing to it', async () => {
+    const odd = { 'projects/odd/project.yaml': 'version: 1\nslug: odd\n"subtitles": de\n' };
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', odd));
+    const result = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', odd), install: false });
+
+    expect(result.migrated).toEqual([]);
+    expect(result.warnings).toContain(
+      'projects/odd/project.yaml was left as it is (a subtitles: de the migration cannot rewrite as spoken); rename text_de to text and subtitles: de to spoken by hand.',
+    );
+    expect(await read(target, 'projects/odd/project.yaml')).toBe(odd['projects/odd/project.yaml']);
+  });
+
   it('only reports the rename in a dry run', async () => {
     const target = await workspaceFrom(await runtimeFixture('9.9.0', legacy));
     const result = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', legacy), install: false, dryRun: true });

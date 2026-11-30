@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
-import { ScriptSchema, readYamlFile } from '@coreslopper/core';
-import { migrateSpokenText, renameSpokenText, renameSubtitleSetting } from '../packages/cli/src/migrate-spoken-text.ts';
+import { parse } from 'yaml';
+import { POST_CREDITS_SCENE_ARTIFACT, ScriptSchema, hashObject, loadProject, postCreditsSceneHash, readYamlFile } from '@coreslopper/core';
+import { migrateSpokenText, printSpokenTextMigration, renameSpokenText, renameSubtitleSetting } from '../packages/cli/src/migrate-spoken-text.ts';
+import { createProject } from '../packages/cli/src/new-project.ts';
+import { assertRecordedScene } from '../packages/cli/src/post-credits.ts';
+import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
 import { voiceTrack } from '../packages/cli/src/voice-track.ts';
 
@@ -128,6 +132,13 @@ describe('the spoken-text migration of a workspace', () => {
     expect(await readFile(join(workspace, 'projects/office-prank/script.yaml'), 'utf8')).toBe(MEME_SCRIPT);
   });
 
+  it('leaves out the files a dry run of update would have replaced with upstream first', async () => {
+    const workspace = await legacyWorkspace();
+
+    const plan = await migrateSpokenText(workspace, { dryRun: true, skip: new Set(['projects/office-prank/script.yaml']) });
+    expect(plan.rewrites).toEqual([{ file: 'projects/office-prank/project.yaml', count: 1 }]);
+  });
+
   it('migrates the demo episode of an old workspace into the script that ships now', async () => {
     const workspace = await temporaryDir('coreslopper-migrate-demo-');
     await mkdir(join(workspace, 'projects/demo-episode'), { recursive: true });
@@ -165,5 +176,168 @@ describe('the spoken-text migration of a workspace', () => {
 
     await migrateSpokenText(workspace);
     expect(await readFile(join(workspace, 'projects/neon-rain/project.yaml'), 'utf8')).toBe(before);
+  });
+});
+
+describe('files the migration does not rewrite in place', () => {
+  it('refuses a script.yaml that is not UTF-8 and never writes it', async () => {
+    const workspace = await temporaryDir('coreslopper-migrate-latin1-');
+    await mkdir(join(workspace, 'projects/prank'), { recursive: true });
+    const latin1 = Buffer.from('version: 1\nscenes:\n  - lines:\n      - text_de: Grüße aus München\n', 'latin1');
+    await writeFile(join(workspace, 'projects/prank/script.yaml'), latin1);
+    // A Latin-1 project.yaml without an old name is no concern of the migration.
+    await writeFile(join(workspace, 'projects/prank/project.yaml'), Buffer.from('version: 1\ntitle: Grüße\n', 'latin1'));
+
+    const result = await migrateSpokenText(workspace);
+    expect(result.rewrites).toEqual([]);
+    expect(result.refused).toEqual([{ file: 'projects/prank/script.yaml', reason: 'it is not UTF-8 text' }]);
+    expect(await readFile(join(workspace, 'projects/prank/script.yaml'))).toEqual(latin1);
+  });
+
+  it('does not enter a linked project folder and refuses a linked script.yaml, writing nothing outside projects/', async () => {
+    const workspace = await temporaryDir('coreslopper-migrate-links-');
+    const outside = await temporaryDir('coreslopper-migrate-outside-');
+    const legacy = 'version: 1\nscenes:\n  - lines:\n      - text_de: Hallo.\n';
+    await mkdir(join(outside, 'q'), { recursive: true });
+    await writeFile(join(outside, 'q/script.yaml'), legacy);
+    await writeFile(join(outside, 'r.yaml'), legacy);
+    await mkdir(join(workspace, 'projects/own'), { recursive: true });
+    await symlink(join(outside, 'q'), join(workspace, 'projects/linked'));
+    await symlink(join(outside, 'r.yaml'), join(workspace, 'projects/own/script.yaml'));
+
+    const result = await migrateSpokenText(workspace);
+    expect(result.rewrites).toEqual([]);
+    expect(result.refused).toEqual([{ file: 'projects/own/script.yaml', reason: 'a link' }]);
+    expect(await readFile(join(outside, 'q/script.yaml'), 'utf8')).toBe(legacy);
+    expect(await readFile(join(outside, 'r.yaml'), 'utf8')).toBe(legacy);
+  });
+
+  it('refuses a subtitles: de it cannot rewrite as spoken, and the command exits 1', async () => {
+    const workspace = await temporaryDir('coreslopper-migrate-flow-');
+    await mkdir(join(workspace, 'projects/prank'), { recursive: true });
+    const project = 'version: 1\n"subtitles": de\n';
+    await writeFile(join(workspace, 'projects/prank/project.yaml'), project);
+    expect(renameSubtitleSetting('{ version: 1, subtitles: de }\n')).toEqual({ reason: expect.stringMatching(/subtitles: de/) });
+
+    const result = await migrateSpokenText(workspace);
+    expect(result.refused).toEqual([{ file: 'projects/prank/project.yaml', reason: 'a subtitles: de the migration cannot rewrite as spoken' }]);
+    expect(await readFile(join(workspace, 'projects/prank/project.yaml'), 'utf8')).toBe(project);
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const exitCode = process.exitCode;
+    try {
+      printSpokenTextMigration(result);
+      expect(process.exitCode).toBe(1);
+    } finally {
+      process.exitCode = exitCode;
+    }
+  });
+});
+
+describe('a recorded post-credits scene', () => {
+  const BEFORE_STORYBOARD = ['setup', 'brief', 'treatment', 'audio-analysis', 'style-character'];
+  const LATER = ['voice-track', 'post-credits-track', 'storyboard', 'assets', 'assembly', 'qa-export'];
+  const SCENE = 'version: 1\nscenes:\n  - id: after\n    set: hallway\n    description: The singer comes back for her keys.\n    lines:\n      - id: hello\n        kind: dialogue\n        speaker: mila\n        text: Hallo? Ist da wer?\n      - id: wait\n        kind: pause\n        duration: 1\n';
+  /** The scene as the schema before ADR 0064 parsed it: what the recorded hash was taken from. */
+  const LEGACY_PARSED = {
+    version: 1,
+    scenes: [
+      {
+        id: 'after',
+        set: 'hallway',
+        description: 'The singer comes back for her keys.',
+        lines: [
+          { id: 'hello', kind: 'dialogue', speaker: 'mila', text_de: 'Hallo? Ist da wer?', pause_after: 0 },
+          { id: 'wait', kind: 'pause', duration: 1 },
+        ],
+      },
+    ],
+  };
+  const timing = (duration: number, sections: unknown[], lines: unknown[], meta: Record<string, unknown> = {}) => ({
+    version: 1,
+    audio: { path: 'audio/song.wav', duration, sampleRate: 48_000 },
+    beats: [],
+    downbeats: [],
+    onsets: [],
+    energy: { hop: 512, fps: 93.75, values: [0] },
+    sections,
+    lines,
+    meta,
+  });
+
+  /** "neon-rain" with a recorded, built scene from before the rename, every stage done, and a release that has started. */
+  async function releasedScene(): Promise<{ workspace: string; projectDir: string }> {
+    const workspace = await temporaryDir('coreslopper-migrate-scene-');
+    await cp(join(root, 'config'), join(workspace, 'config'), { recursive: true });
+    await cp(join(root, 'templates'), join(workspace, 'templates'), { recursive: true });
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const projectDir = await createProject({ root: workspace, slug: 'neon-rain', budget: 10 });
+    vi.restoreAllMocks();
+    await writeFile(join(projectDir, 'lyrics.txt'), '[Verse 1]\nCity lights are calling\n\n[Chorus]\nWe are electric\n');
+    const legacyHash = hashObject(LEGACY_PARSED);
+    const state = JSON.parse(await readFile(join(projectDir, 'state.json'), 'utf8'));
+    state.artifacts[POST_CREDITS_SCENE_ARTIFACT] = legacyHash;
+    for (const id of [...BEFORE_STORYBOARD, ...LATER]) state.stages[id] = { status: 'done', outputs: [], attempts: 1, finishedAt: '2026-11-30T10:00:00.000Z' };
+    state.stage = 'qa-export';
+    await writeFile(join(projectDir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`);
+    await writeFile(
+      join(projectDir, 'timing.json'),
+      JSON.stringify(timing(180, [{ id: 'verse_1', label: 'Verse 1', start: 0, end: 180 }], [])),
+    );
+    await writeFile(
+      join(projectDir, 'timing.post-credits.json'),
+      JSON.stringify(
+        timing(
+          4,
+          [{ id: 'after', label: 'after', start: 0, end: 4, confidence: 1, sources: ['script'] }],
+          [
+            { id: 'hello', section: 'after', start: 0, end: 3, text: 'Hallo? Ist da wer?', words: [] },
+            { id: 'wait', section: 'after', start: 3, end: 4, text: '', words: [] },
+          ],
+          { generator: 'post-credits-track', scene: legacyHash },
+        ),
+      ),
+    );
+    await writeFile(join(projectDir, 'script.yaml'), SCENE.replace('text:', 'text_de:'));
+    await mkdir(join(projectDir, 'review'), { recursive: true });
+    await writeFile(join(projectDir, 'review', 'release-status.json'), JSON.stringify({ version: 1, items: { 'youtube-premiere': { done: true, at: '2026-12-01T18:00:00.000Z' } } }));
+    return { workspace, projectDir };
+  }
+
+  it('stays recorded and its track current after the migration, with no stage reset, while its release has started', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    const stagesBefore = JSON.parse(await readFile(join(projectDir, 'state.json'), 'utf8')).stages;
+    // Before the rename the loader refuses text_de, so the scene is no part of the video.
+    expect((await loadProject(projectDir)).script).toBeUndefined();
+
+    const result = await migrateSpokenText(workspace);
+
+    expect(result.rewrites).toEqual([
+      { file: 'projects/neon-rain/script.yaml', count: 1, carried: ['projects/neon-rain/timing.post-credits.json', 'projects/neon-rain/state.json'] },
+    ]);
+    const renamed = ScriptSchema.parse(parse(SCENE));
+    const state = JSON.parse(await readFile(join(projectDir, 'state.json'), 'utf8'));
+    expect(state.artifacts[POST_CREDITS_SCENE_ARTIFACT]).toBe(postCreditsSceneHash(renamed));
+    expect(state.stages).toEqual(stagesBefore);
+    const loaded = await loadProject(projectDir);
+    expect(loaded.script).toEqual(renamed);
+    expect(loaded.postCreditsTiming?.meta.scene).toBe(postCreditsSceneHash(renamed));
+    await expect(assertRecordedScene(loaded)).resolves.toBeUndefined();
+    // The hook sees the scene it recorded: nothing changes, nothing is refused for the started release.
+    const before = await readFile(join(projectDir, 'state.json'), 'utf8');
+    await expect(validateChangedFile(join(projectDir, 'script.yaml'))).resolves.toBe('script');
+    expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(before);
+    expect(await migrateSpokenText(workspace)).toMatchObject({ rewrites: [], refused: [] });
+  });
+
+  it('leaves the records of another scene alone: an edit the hook never accepted stays unaccepted', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    await writeFile(join(projectDir, 'script.yaml'), SCENE.replace('text:', 'text_de:').replace('Ist da wer?', 'Wer ist da?'));
+    const state = await readFile(join(projectDir, 'state.json'), 'utf8');
+
+    const result = await migrateSpokenText(workspace);
+    expect(result.rewrites).toEqual([{ file: 'projects/neon-rain/script.yaml', count: 1 }]);
+    expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(state);
+    expect((await loadProject(projectDir)).script).toBeUndefined();
   });
 });

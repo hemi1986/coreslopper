@@ -6,7 +6,7 @@ license: MIT
 
 # New Meme
 
-This skill runs the two **interactive stages** of a meme in the main session, with the user: `setup` and `script`. A meme is a standalone 9:16 video of about 15 seconds, never over 30, with one punchline and German speech (ADR 0051). It has no series and no canon: its style, set, and character bibles are written after the script by `style-character`, so the script names speakers and sets by id.
+This skill runs the two **interactive stages** of a meme in the main session, with the user: `setup` and `script`. A meme is a standalone 9:16 video of about 15 seconds, never over 30, with one punchline and speech in the project's language (ADR 0051, ADR 0064). It has no series and no canon: its style, set, and character bibles are written after the script by `style-character`, so the script names speakers and sets by id.
 
 Talk to the user in their language. Write every project file in English, except `text`: the spoken or on-screen words, in the project's language (`release.language` in `project.yaml`).
 
