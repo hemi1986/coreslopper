@@ -273,3 +273,32 @@ describe('update with the old series layout', () => {
     expect(result.warnings.join('\n')).toMatch(/migrate-layout/);
   });
 });
+
+describe('update with scripts from before the spoken-text rename', () => {
+  const legacy = {
+    'projects/prank/project.yaml': 'version: 1\nslug: prank\nkind: meme\nsubtitles: de # burned in\n',
+    'projects/prank/script.yaml': 'version: 1\nscenes:\n  - lines:\n      - id: l1   # the joke\n        text_de: Hallo.\n',
+  };
+
+  it('renames text_de to text and subtitles: de to spoken in every project (ADR 0064)', async () => {
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', legacy));
+    const result = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', legacy), install: false });
+
+    expect(await read(target, 'projects/prank/script.yaml')).toBe('version: 1\nscenes:\n  - lines:\n      - id: l1   # the joke\n        text: Hallo.\n');
+    expect(await read(target, 'projects/prank/project.yaml')).toContain('subtitles: spoken # burned in\n');
+    expect(result.migrated).toEqual([
+      'projects/prank/script.yaml: renamed text_de → text (1 line)',
+      'projects/prank/project.yaml: renamed subtitles: de → spoken',
+    ]);
+    const again = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', legacy), install: false });
+    expect(again.migrated).toEqual([]);
+  });
+
+  it('only reports the rename in a dry run', async () => {
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', legacy));
+    const result = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', legacy), install: false, dryRun: true });
+
+    expect(result.migrated).toHaveLength(2);
+    expect(await read(target, 'projects/prank/script.yaml')).toBe(legacy['projects/prank/script.yaml']);
+  });
+});

@@ -14,7 +14,7 @@ export async function writeSubtitles(projectDir: string): Promise<string> {
     throw new ValidationError('Subtitles come from an episode script; this project has none.');
   }
   const path = subtitlesPath(project.paths.renders, project.config.slug);
-  await writeTextAtomic(path, buildSrt(project.script, project.effectiveTiming));
+  await writeTextAtomic(path, buildSrt(project.script, project.effectiveTiming, project.config.release?.language));
   console.log(`Subtitles written to ${path}`);
   return path;
 }

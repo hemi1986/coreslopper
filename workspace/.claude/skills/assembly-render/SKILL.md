@@ -77,7 +77,7 @@ A round with `source: contact-sheet` has no `video`: each note names its `shot` 
 ## Memes
 
 - The master is the meme's one format, 9:16 (`renders/9x16.mp4`); every step above applies with that format.
-- The render burns in the meme's German subtitles from `subtitles` in `project.yaml` (`de` by default, `off` for none). Do not render a separate `.en.mp4`: English subtitles for a meme are out of scope.
+- The render burns in the meme's subtitles as spoken from `subtitles` in `project.yaml` (`spoken` by default, `off` for none). Do not render a separate `.en.mp4`: English subtitles for a meme are out of scope.
 
 ## Completion criteria
 

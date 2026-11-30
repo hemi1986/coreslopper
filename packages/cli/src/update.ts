@@ -13,6 +13,7 @@ import {
   type WorkspaceMarker,
 } from './workspace.js';
 import { LEGACY_LAYOUT_HINT, legacySeries } from './migrate-layout.js';
+import { migrateSpokenText, refusedSpokenTextLine, spokenTextMigrationLines } from './migrate-spoken-text.js';
 
 /** Directories that never belong to the shipped workflow. */
 export const SKIPPED_DIRECTORIES = new Set([
@@ -148,6 +149,8 @@ export interface UpdateResult {
   installed: boolean;
   uvSynced: boolean;
   dirtyGit: boolean;
+  /** The projects' files the spoken-text migration renamed (or, in a dry run, would rename), one line each (ADR 0064). */
+  migrated: string[];
   warnings: string[];
 }
 
@@ -292,8 +295,13 @@ export async function updateWorkspace(options: UpdateOptions): Promise<UpdateRes
     }
   }
 
+  // ADR 0064: scripts and subtitle settings from before the spoken-text rename are renamed in place.
+  const spokenText = await migrateSpokenText(target, { dryRun });
+  const migrated = spokenTextMigrationLines(spokenText);
+
   const warnings: string[] = [];
   if (legacy.size) warnings.push(LEGACY_LAYOUT_HINT);
+  for (const refused of spokenText.refused) warnings.push(refusedSpokenTextLine(refused));
   if (dirtyGit && !dryRun) {
     warnings.push('The workspace had uncommitted changes before the update; "git diff" now mixes them with the update.');
   }
@@ -344,6 +352,7 @@ export async function updateWorkspace(options: UpdateOptions): Promise<UpdateRes
     installed,
     uvSynced,
     dirtyGit,
+    migrated,
     warnings,
   };
 }
@@ -370,6 +379,10 @@ export function printUpdateSummary(result: UpdateResult): void {
   if (result.keptLocal.length > 0) {
     console.log(`  ${result.keptLocal.length} locally changed file(s) kept; upstream did not change them:`);
     for (const path of result.keptLocal) console.log(`    = ${path}`);
+  }
+  if (result.migrated.length > 0) {
+    console.log(`  Scripts and subtitle settings ${result.dryRun ? 'to rename' : 'renamed'} (ADR 0064):`);
+    for (const line of result.migrated) console.log(`    ~ ${line}`);
   }
   for (const warning of result.warnings) console.warn(`  ! ${warning}`);
 

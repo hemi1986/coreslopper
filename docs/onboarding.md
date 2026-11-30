@@ -187,7 +187,7 @@ npx coreslopper@latest update
 
 Merge each `.coreslopper-new` file into the original and delete it. `--force` writes the upstream version over a file changed on both sides instead; a file only you changed is kept even then.
 
-`projects/`, the old `series/` folder (until `migrate-layout` moved it), `library/`, and the model bench's `bench/bench.yaml`, `bench/targets.yaml` and `bench/cases/`, and the GPU rental record `gpu/rentals.json` belong to you: `update` adds new upstream files there but never overwrites or deletes anything. `.env`, `.mcp.json` (if you added one), and `GETTING_STARTED.md` are never touched. `package-lock.json` always follows upstream and comes back when you delete it. When `update` changed a file, it runs `npm install` and `uv sync` afterwards; pass `--no-install` to skip them.
+`projects/`, the old `series/` folder (until `migrate-layout` moved it), `library/`, and the model bench's `bench/bench.yaml`, `bench/targets.yaml` and `bench/cases/`, and the GPU rental record `gpu/rentals.json` belong to you: `update` adds new upstream files there but never overwrites or deletes anything, apart from the spoken-text rename below. `.env`, `.mcp.json` (if you added one), and `GETTING_STARTED.md` are never touched. `package-lock.json` always follows upstream and comes back when you delete it. When `update` changed a file, it runs `npm install` and `uv sync` afterwards; pass `--no-install` to skip them.
 
 | Flag | Effect |
 |---|---|
@@ -203,6 +203,15 @@ npm run cli -- migrate-layout
 ```
 
 It moves each `series/<slug>/` to `projects/<slug>/`, rewrites the paths of episodes and other projects that point into it (`../../series/<slug>/` becomes `../<slug>/`), and stops without a change when a slug exists in both places. `update` and `doctor` remind you until it ran.
+
+**Spoken text renamed.** Since [ADR 0064](adr/0064-spoken-text-field.md) a script line's spoken words are `text`, in the project's language, and the subtitle setting `de` is `spoken`. `update` renames both in every project's `script.yaml` and `project.yaml` – the one change it makes to your files in `projects/` – and keeps comments, order, and every take. To run the rename by hand, or to preview it:
+
+```bash
+npm run cli -- migrate-spoken-text --dry-run
+npm run cli -- migrate-spoken-text
+```
+
+A second run changes nothing. Until it ran, `validate` and the hook refuse a `text_de` line or `subtitles: de` and name the command.
 
 Workspaces created before `update` existed have no baseline, so every file that differs from upstream counts as a conflict once. Commit, then run a plain `npx coreslopper@latest update`: it writes a `.coreslopper-new` copy for each of these files and records the baseline, so later updates merge normally. Merge the copies you want and delete them. `--force` would overwrite your local edits instead.
 

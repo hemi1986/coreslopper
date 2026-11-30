@@ -354,7 +354,7 @@ describe('the post-credits scene around its scenarios', () => {
   it('accepts a spoken line without text_en: the scene has no subtitles', async () => {
     const projectDir = await musicVideo();
     await writeScene(projectDir, [
-      { id: 'keys', kind: 'dialogue', speaker: 'mila', text_de: 'Meine Schlüssel.' },
+      { id: 'keys', kind: 'dialogue', speaker: 'mila', text: 'Meine Schlüssel.' },
       ...TWELVE_SECONDS,
     ]);
 

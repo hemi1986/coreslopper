@@ -752,8 +752,8 @@
     "subtitles": {
       "type": "string",
       "enum": [
+        "spoken",
         "en",
-        "de",
         "off"
       ]
     },

@@ -8,6 +8,7 @@ import {
   formatId,
   formatUsd,
   hashFile,
+  isEnglish,
   isSubtitledLine,
   loadProject,
   projectAudioPath,
@@ -359,11 +360,15 @@ function episodeChecks(project: Awaited<ReturnType<typeof loadProject>>, duratio
   const checks: Check[] = [];
   const lines = project.script ? scriptLines(project.script).map(({ line }) => line) : [];
   const subtitled = lines.filter(isSubtitledLine);
-  const missing = subtitled.filter((line) => !line.text_en?.trim()).map((line) => line.id);
+  // An English project's English subtitles are its spoken text (ADR 0064).
+  const english = isEnglish(project.config.release?.language);
+  const missing = english ? [] : subtitled.filter((line) => !line.text_en?.trim()).map((line) => line.id);
   checks.push({
     name: 'Subtitles text',
     result: missing.length ? 'FAIL' : 'PASS',
-    evidence: missing.length ? `no text_en: ${missing.join(', ')}` : `${subtitled.length} line(s) with text_en`,
+    evidence: missing.length
+      ? `no text_en: ${missing.join(', ')}`
+      : `${subtitled.length} line(s) with ${english ? 'text (an English project)' : 'text_en'}`,
   });
 
   const characterIds = new Set(project.characters?.characters.map((character) => character.id));

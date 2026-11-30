@@ -26,13 +26,13 @@ scenes:
     description: <what is seen>
     atmo: <ambience prompt>     # optional
     lines:
-      - { id: pc01, kind: dialogue, speaker: <character id>, text_de: <the spoken words>, direction: <how>, pause_after: 0.3 }
+      - { id: pc01, kind: dialogue, speaker: <character id>, text: <the spoken words>, direction: <how>, pause_after: 0.3 }
       - { id: pc02, kind: sfx, sound: <library sound id> }
       - { id: pc03, kind: sfx, prompt: <effect>, duration: 0.8 }
       - { id: pc04, kind: pause, duration: 1.0 }
 ```
 
-- `text_de` holds the spoken words in the song's language (`language` in `song.json`), whatever that language is. Spell out every number, year, time, abbreviation, and symbol in words of that language. Leave `text_en` out: the scene has no subtitles.
+- `text` holds the spoken words in the song's language (`language` in `song.json`), whatever that language is. Spell out every number, year, time, abbreviation, and symbol in words of that language. Leave `text_en` out: the scene has no subtitles.
 - Scene ids differ from the song's section ids (`verse_1`, `chorus`, `outro`, …) and line ids from the song's (`l1`, `l2`, …); the `pc` prefix keeps them apart.
 - A sound line names exactly one of `sound: <id>` (a library sound, no `duration`) or a `prompt` with a `duration`. Lines play one after another.
 - Speakers and sets are ids. `style-character` writes them into the bibles, with a reference voice for every speaker.

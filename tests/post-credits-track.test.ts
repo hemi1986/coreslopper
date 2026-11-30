@@ -120,7 +120,7 @@ async function sceneWithTakes(projectDir: string, lines: ScriptLine[], takes: Re
 /** Three knocks of 2 seconds, then Mila's line of 3 seconds. */
 const KNOCK_AND_HELLO: ScriptLine[] = [
   { id: 'knock', kind: 'sfx', prompt: 'three knocks on a door', duration: 2 } as ScriptLine,
-  { id: 'hello', kind: 'dialogue', speaker: 'mila', text_de: 'Hallo? Ist da wer?' } as ScriptLine,
+  { id: 'hello', kind: 'dialogue', speaker: 'mila', text: 'Hallo? Ist da wer?' } as ScriptLine,
 ];
 
 async function build(projectDir: string): Promise<void> {
@@ -163,7 +163,7 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     // The script knows 20 seconds of pause; Mila's take of 14 seconds makes it 34.
     await sceneWithTakes(
       projectDir,
-      [{ id: 'wait', kind: 'pause', duration: 20 } as ScriptLine, { id: 'hello', kind: 'dialogue', speaker: 'mila', text_de: 'Hallo? Ist da wer?' } as ScriptLine],
+      [{ id: 'wait', kind: 'pause', duration: 20 } as ScriptLine, { id: 'hello', kind: 'dialogue', speaker: 'mila', text: 'Hallo? Ist da wer?' } as ScriptLine],
       { hello: 14 },
     );
 
@@ -213,7 +213,7 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     await build(projectDir);
 
     // The agent changes a line; the hook records the new scene, the track is not built again yet.
-    await sceneWithTakes(projectDir, [KNOCK_AND_HELLO[0]!, { ...KNOCK_AND_HELLO[1]!, text_de: 'Hallo? Wer ist da?' } as ScriptLine], { knock: 2, hello: 3 });
+    await sceneWithTakes(projectDir, [KNOCK_AND_HELLO[0]!, { ...KNOCK_AND_HELLO[1]!, text: 'Hallo? Wer ist da?' } as ScriptLine], { knock: 2, hello: 3 });
 
     const { effectiveTiming, postCreditsTiming } = await loadProject(projectDir);
     expect(postCreditsTiming).toBeUndefined();
@@ -257,7 +257,7 @@ describe.skipIf(!hasFfmpeg())('timing overrides on the post-credits scene', () =
     await override(projectDir, [{ id: 'hello', start: 183.5, end: 186.5 }]);
 
     // The agent changes Mila's line: the hook accepts it, the track is not built again yet.
-    const changed = [WITH_PAUSE[0]!, { ...WITH_PAUSE[1]!, text_de: 'Hallo? Wer ist da?' } as ScriptLine, WITH_PAUSE[2]!];
+    const changed = [WITH_PAUSE[0]!, { ...WITH_PAUSE[1]!, text: 'Hallo? Wer ist da?' } as ScriptLine, WITH_PAUSE[2]!];
     await sceneWithTakes(projectDir, changed, { knock: 2, hello: 3 });
     const waiting = await loadProject(projectDir);
     expect(waiting.waitingSceneOverrides).toEqual(['hello']);

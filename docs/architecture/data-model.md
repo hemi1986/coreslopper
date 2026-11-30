@@ -381,8 +381,8 @@ the agent (HS-121).
 | Chat | typing speed (characters per second) and hold (seconds) | when the script has chat lines | EVT-ScriptWritten |
 | Scene | id (unique), set (of the canon), description, ambience prompt (`atmo`) | id, set yes | EVT-ScriptWritten |
 | Script line | id (unique), kind `dialogue` \| `voiceover` \| `announcement` \| `chat` \| `sfx` \| `pause`, pause after | yes | EVT-ScriptWritten |
-| Spoken line fields | speaker (a canon character), `text_de` (TTS rule), `text_en` (subtitle), `direction` (unused today, HS-112) | speaker and text yes | EVT-ScriptWritten |
-| Chat line fields | speaker, `text_de` (shown on screen), `text_en` | yes | EVT-ScriptWritten |
+| Spoken line fields | speaker (a canon character), `text` (as spoken, in the project's language; TTS rule), `text_en` (English subtitle, not needed in an English project), `direction` (unused today, HS-112) | speaker and text yes | EVT-ScriptWritten |
+| Chat line fields | speaker, `text` (shown on screen), `text_en` | yes | EVT-ScriptWritten |
 | Sfx line fields | `sound` or `prompt`, duration, optional `text_en` (on-screen text) | see the source | EVT-ScriptWritten |
 | Sfx line source | exactly one of: `sound` – a Library sound id, memes only, no duration (the length is the sound's trim); or `prompt` with a duration. An episode's sfx line keeps prompt and duration | one of the two | EVT-ScriptWritten (CMD-WriteMemeScript rule), EVT-LibrarySoundTaken |
 | Pause line fields | duration, optional `text_en` (on-screen text) | duration yes | EVT-ScriptWritten |
@@ -419,7 +419,7 @@ read (BC-Timing).
 | Attribute | Type | Required | Source |
 |---|---|---|---|
 | Duration | seconds; the mix and each speaker stem have exactly this length | yes | EVT-EpisodeTrackBuilt |
-| Sections, Lines | one section per scene, one line per script line, in playing order, with `text_de` | yes | EVT-EpisodeTrackBuilt |
+| Sections, Lines | one section per scene, one line per script line, in playing order, with `text` | yes | EVT-EpisodeTrackBuilt |
 | Energy | RMS envelope of the finished mix | yes | EVT-EpisodeTrackBuilt |
 | Mix | takes, ambience (gain 0.3), optional `audio/music.wav` (gain 0.25), raised to the project loudness target | yes | EVT-EpisodeTrackBuilt |
 
