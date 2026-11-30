@@ -174,5 +174,35 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     expect(existsSync(join(projectDir, 'audio', 'stems', 'post-credits'))).toBe(false);
     expect(existsSync(join(projectDir, 'timing.post-credits.json'))).toBe(false);
   });
+
+  it('ST-098: A speaking character gets a stem for lip-sync', async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, KNOCK_AND_HELLO, { knock: 2, hello: 3 });
+
+    await build(projectDir);
+
+    const stem = join(projectDir, 'audio', 'stems', 'post-credits', 'mila.wav');
+    expect(existsSync(stem)).toBe(true);
+    expect(seconds(stem)).toBeCloseTo(seconds(join(projectDir, 'audio', 'post-credits.wav')), 3);
+    // The stem carries Mila's line, where the track places it after the knocks.
+    const { postCreditsTiming } = await loadProject(projectDir);
+    expect(postCreditsTiming!.lines.find((line) => line.id === 'hello')).toMatchObject({ start: 2, end: 5 });
+    expect(measureLoudness(stem).lufs).toBeGreaterThan(-40);
+    expect(existsSync(join(projectDir, 'audio', 'stems', 'post-credits', 'knock.wav'))).toBe(false);
+  });
+
+  it('leaves the track of an older scene out of the effective timing', async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, KNOCK_AND_HELLO, { knock: 2, hello: 3 });
+    await build(projectDir);
+
+    // The agent changes a line; the hook records the new scene, the track is not built again yet.
+    await sceneWithTakes(projectDir, [KNOCK_AND_HELLO[0]!, { ...KNOCK_AND_HELLO[1]!, text_de: 'Hallo? Wer ist da?' } as ScriptLine], { knock: 2, hello: 3 });
+
+    const { effectiveTiming, postCreditsTiming } = await loadProject(projectDir);
+    expect(postCreditsTiming).toBeUndefined();
+    expect(effectiveTiming!.audio.duration).toBe(180);
+    expect(effectiveTiming!.sections.map((section) => section.id)).toEqual(['verse-1', 'chorus']);
+  });
 });
 
