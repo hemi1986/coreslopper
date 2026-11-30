@@ -54,6 +54,11 @@ state in memory), one core transition (`setStageRunning`, `setStageDone`, `setSt
 `resetStage`, `recordSpend`), then `saveState` (atomic: temp file plus rename). As-is:
 
 - Transitions mutate the loaded `State` in place and return it; they check only that the stage ID exists.
+- A music video's post-credits scene (ADR 0063) changes the stage list: `projectStages(state)` is the list of one
+  project, `stagesFor(kind)` that of a kind. Its transitions are `writePostCreditsScene` and
+  `removePostCreditsScene` (core `state.ts`). They are written by the hook (`validate-file` on `script.yaml`, the one
+  validator that writes `state.json`), by `post-credits remove`, and by the release status write
+  (`release-records.ts`), which saves a scene deleted by hand before the release can start.
 - There is no write lock on `state.json` (`withFileLock` in `packages/cli/src/file-lock.ts` is used by review
   and release only) and no version check.
 - Errors are typed: `ValidationError`, `BudgetError`, `ConfigError` (`packages/core/src/errors.ts`).

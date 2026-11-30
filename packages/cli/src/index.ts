@@ -987,6 +987,21 @@ sound
     }),
   );
 
+const postCredits = program
+  .command('post-credits')
+  .description("A music video's post-credits scene (ADR 0063): script.yaml, written by the agent and checked by the hook.");
+
+postCredits
+  .command('remove <project>')
+  .description('Remove the post-credits scene: delete script.yaml, take voice-track and post-credits-track out of the project, and return every stage from storyboard on to pending. Refused once the release has started.')
+  .action((projectArg: string) =>
+    run(async () => {
+      const { removePostCreditsScene } = await import('./post-credits.js');
+      const { removed } = await removePostCreditsScene(projectDirFromArg(projectArg));
+      console.log(removed ? '✔ post-credits scene removed; every stage from storyboard on is pending' : '- no post-credits scene to remove');
+    }),
+  );
+
 const openverse = program
   .command('openverse')
   .description('Openly licensed images and sounds from Openverse (CC0, Public Domain Mark, CC BY, CC BY-SA only): search, fetch with credits.');

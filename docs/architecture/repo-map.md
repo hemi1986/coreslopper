@@ -40,7 +40,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | openverse | cli, core, providers, tests | 4 | – | 4 layers: cli, core, providers, tests; 4 packages; 4 files | – |
 | episode | cli, core, tests | 6 | – | 3 layers: cli, core, tests; 3 packages; 6 files | – |
 | gpu | cli, core, tests | 11 | – | 3 layers: cli, core, tests; 3 packages; 11 files | – |
-| release | cli, core, tests | 42 | – | 3 layers: cli, core, tests; 3 packages; 42 files | yes |
+| release | cli, core, tests | 43 | – | 3 layers: cli, core, tests; 3 packages; 43 files | yes |
 | review | cli, core, tests | 7 | – | 3 layers: cli, core, tests; 3 packages; 7 files | yes |
 | thumbnail | cli, remotion, tests | 7 | – | 3 layers: cli, remotion, tests; 3 packages; 7 files | yes |
 | bench | cli, core, tests | 5 | – | 3 layers: cli, core, tests; 3 packages; 5 files | yes |
@@ -48,13 +48,13 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | lottie | cli, core, remotion | 4 | – | 3 layers: cli, core, remotion; 3 packages; 4 files | – |
 | media | cli, remotion, tests | 4 | – | 3 layers: cli, remotion, tests; 3 packages; 4 files | yes |
 | state | cli, core, tests | 4 | – | 3 layers: cli, core, tests; 3 packages; 4 files | – |
+| post | cli, remotion, tests | 3 | – | 3 layers: cli, remotion, tests; 3 packages; 3 files | – |
 | short | cli, core, tests | 3 | – | 3 layers: cli, core, tests; 3 packages; 3 files | – |
 | board | cli, tests | 35 | – | 2 layers: cli, tests; 2 packages; 35 files | yes |
 | motion | core, tests | 8 | – | 2 layers: core, tests; 2 packages; 8 files | – |
 | publish | cli, tests | 11 | – | 2 layers: cli, tests; 2 packages; 11 files | yes |
 | character | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | yes |
 | contact | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | – |
-| sery | cli, tests | 5 | – | 2 layers: cli, tests; 2 packages; 5 files | – |
 | render | cli, tests | 3 | – | 2 layers: cli, tests; 2 packages; 3 files | yes |
 | pipeline | – | 0 | – | marked adopted manually | yes |
 | verdict | – | 0 | – | marked adopted manually | yes |
@@ -81,11 +81,11 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 322 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 343 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
-| 4 | `packages/remotion` (@coreslopper/remotion) | 0.10 | 25 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.03 | 99 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 4 | `packages/remotion` (@coreslopper/remotion) | 0.10 | 24 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.03 | 103 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 | 6 | `packages/providers` (@coreslopper/providers) | 0.01 | 21 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice

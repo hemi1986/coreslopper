@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 40 of 44 domain stories done** · scenarios 139 of 154
+**Progress: 41 of 44 domain stories done** · scenarios 143 of 154
 
-**101 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 96 · Superseded: 0
+**101 stories** · In Progress: 0 · Ready: 4 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 97 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -12,7 +12,6 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-097](ST-097-a-music-video-takes-a-post-credits-scene.md) | A music video takes a post-credits scene, and loses it again | domain | Scripted audio | should | – | – | – |
 | [ST-098](ST-098-build-the-post-credits-track.md) | The post-credits track follows the song, as loud as the song | domain | Scripted audio | should | – | – | ST-097 |
 | [ST-099](ST-099-the-render-plays-the-post-credits-scene.md) | Every render plays the post-credits scene after the song | domain | Render | should | – | – | ST-098 |
 | [ST-100](ST-100-the-release-keeps-the-song-apart.md) | The release keeps the song apart from the post-credits scene | domain | Release | should | – | – | ST-099 |
@@ -115,6 +114,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-094](ST-094-shot-modal-without-autoplay.md) | The shot modal does not autoplay and hides prompts for motion shots | chore | – | should | – | – | – |
 | [ST-095](ST-095-bench-h3-full-hd-on-vast.md) | Bench MiniMax H3 in Full HD and up to 15 s on vast | task | – | should | – | – | – |
 | [ST-096](ST-096-h3-full-hd-in-the-catalog.md) | H3 Full HD on vast as its own catalog model | task | – | should | – | – | ST-091, ST-095 |
+| [ST-097](ST-097-a-music-video-takes-a-post-credits-scene.md) | A music video takes a post-credits scene, and loses it again | domain | Scripted audio | should | – | – | – |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

@@ -33,7 +33,9 @@ Mode, Hard Stop, Production Phase – defined in `docs/glossary.md`. Resume a fa
 - `projects/<slug>/state.json` is the consistency boundary: `loadProject` → one transition in
   `packages/core/src/state.ts` → `saveState`. `project.yaml` owns the configuration; `budget_usd` there is the
   budget's source, `state.json` holds an equal copy.
-- Writers: the CLI (`new`, `stage-*`, `spend`, `generate`, `render`) and the board wizard for `setup` only
+- Writers: the CLI (`new`, `stage-*`, `spend`, `generate`, `render`, `post-credits remove`), the hook
+  (`validate-file` on a music video's `script.yaml` records its post-credits scene, ADR 0063), the release status
+  write (it saves a post-credits scene deleted by hand) and the board wizard for `setup` only
   (ADR 0037, proposed). Readers: `status`, the board production view, the watchdog.
 - Orchestration rules (interactive gate, review-mode stop, hard stops) live in
   `workspace/.claude/commands/video-next.md`; the next step for the board is `projectNextAction`.

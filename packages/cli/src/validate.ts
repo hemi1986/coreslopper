@@ -18,6 +18,7 @@ import {
 import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
 import { checkLottieFiles } from './lottie.js';
+import { assertRecordedScene } from './post-credits.js';
 
 /** state.json and project.yaml must agree on the project kind; a mismatch is an error, not a guess. */
 export function assertKindMatches(state: Pick<State, 'kind'>, config: Pick<ProjectConfig, 'kind'>): void {
@@ -80,6 +81,8 @@ export async function validateProject(
     if (!project.sets) throw new ValidationError(`sets.yaml is missing in ${paths.root}, but the style-character stage is done.`);
   }
   if (config.kind === 'meme' && project.script) validateScript(project.script, await scriptCanon(project, project.script));
+  // A music video's post-credits scene is the one the hook recorded, checked like a meme's script (ADR 0063).
+  await assertRecordedScene(project);
   // A meme's `cue` anchors resolve against the sound lines of its script and the cues in the library.
   const cues = await projectSoundCues(project);
 

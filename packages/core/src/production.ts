@@ -1,4 +1,4 @@
-import { stagesFor } from './state.js';
+import { projectStages } from './state.js';
 import type { ProjectKind, State, StageStatus } from './schema.js';
 
 // What the board's production view shows per project and series: the phase
@@ -54,7 +54,7 @@ export interface StageView {
 }
 
 export function stageViews(state: State): StageView[] {
-  return stagesFor(state.kind).map((stage) => {
+  return projectStages(state).map((stage) => {
     const entry = state.stages[stage.id];
     return {
       id: stage.id,

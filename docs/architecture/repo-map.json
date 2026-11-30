@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "322 changed files in recent history",
+        "343 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -161,7 +161,7 @@
       "path": "packages/remotion",
       "score": 0.1,
       "reasons": [
-        "25 changed files in recent history",
+        "24 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "99 changed files in recent history",
+        "103 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -413,6 +413,7 @@
         "packages/cli/src/release-timer.ts",
         "packages/cli/src/release.ts",
         "packages/core/src/release-plan.ts",
+        "packages/core/src/release-start.ts",
         "packages/core/src/release.ts",
         "tests/helpers/release-fixture.ts",
         "tests/qa-release-shape.test.ts",
@@ -453,7 +454,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "42 files"
+        "43 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -699,6 +700,36 @@
       ]
     },
     {
+      "name": "post",
+      "terms": [
+        "credit",
+        "post",
+        "scene"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/post-credits.ts",
+        "packages/remotion/src/components/PostFx.tsx",
+        "tests/post-credits-scene.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "remotion",
+        "tests"
+      ],
+      "score": 15,
+      "reasons": [
+        "3 layers: cli, remotion, tests",
+        "3 packages",
+        "3 files"
+      ]
+    },
+    {
       "name": "short",
       "terms": [
         "form",
@@ -937,37 +968,6 @@
         "packages/cli/src/contact-sheet.ts",
         "tests/contact-sheet-stills.test.ts",
         "tests/contact-sheet.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli"
-      ],
-      "layers": [
-        "cli",
-        "tests"
-      ],
-      "score": 13,
-      "reasons": [
-        "2 layers: cli, tests",
-        "2 packages",
-        "5 files"
-      ]
-    },
-    {
-      "name": "sery",
-      "terms": [
-        "budget",
-        "characterization",
-        "sery",
-        "statu"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/new-series.ts",
-        "packages/cli/src/series.ts",
-        "tests/series-budget.test.ts",
-        "tests/series-characterization.test.ts",
-        "tests/series-status.test.ts"
       ],
       "packages": [
         "?",

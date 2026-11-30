@@ -10,6 +10,7 @@ import {
   CharacterBibleSchema,
   ModelsConfigSchema,
   ProjectConfigSchema,
+  ReleaseStatusSchema,
   ScriptSchema,
   SeriesSchema,
   SeriesStateSchema,
@@ -37,7 +38,9 @@ import {
   type Timing,
   type TimingOverrides,
 } from './schema.js';
-import { createInitialState, migrateState } from './state.js';
+import { POST_CREDITS_SCENE_ARTIFACT, createInitialState, hasPostCreditsScene, migrateState, removePostCreditsScene } from './state.js';
+import { hashObject } from './hash.js';
+import { releaseStart } from './release-start.js';
 
 export interface ProjectPaths {
   root: string;
@@ -229,7 +232,7 @@ export interface LoadedProject {
   series?: Series;
   /** The sets, plates, and props: the canon's sets.yaml for an episode, the project's optional sets.yaml for a music video. */
   sets?: SetBible;
-  /** Episode only. */
+  /** An episode's or a meme's script; a music video's post-credits scene, only while script.yaml is the scene the hook accepted (ADR 0063). */
   script?: Script;
   /** Episode only. */
   takes?: Takes;
@@ -263,7 +266,8 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
   const sets = paths.sets && pathExists(paths.sets) ? await readYamlFile(paths.sets, SetBibleSchema) : undefined;
 
   if (!isScriptedKind(config.kind)) {
-    return { config, state, timing, overrides, effectiveTiming, storyboard, style, characters, sets, paths };
+    const script = await acceptedScene(state, paths);
+    return { config, state, timing, overrides, effectiveTiming, storyboard, style, characters, sets, script, paths };
   }
   const script = pathExists(paths.script) ? await readYamlFile(paths.script, ScriptSchema) : undefined;
   const takes = pathExists(paths.takes) ? await readJsonFile(paths.takes, TakesSchema) : undefined;
@@ -294,6 +298,47 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
     takes,
     paths,
   };
+}
+
+/** What a post-credits scene is recorded by: the hash of its parsed script, so a comment or a reformat changes nothing. */
+export function postCreditsSceneHash(script: Script): string {
+  return hashObject(script);
+}
+
+/** A music video's script.yaml as it is on disk, checked by the schema; undefined when there is none. The hook and `validate` read it, nothing else. */
+export async function readSceneFile(paths: Pick<ProjectPaths, 'script'>): Promise<Script | undefined> {
+  return pathExists(paths.script) ? readYamlFile(paths.script, ScriptSchema) : undefined;
+}
+
+/**
+ * A music video's post-credits scene, as every consumer sees it: script.yaml
+ * only while it is the scene the hook accepted (its hash is the recorded
+ * one). A script.yaml without a record, with another hash, or that fails the
+ * schema is no scene: `validate` names it, and `post-credits remove` deletes it.
+ *
+ * A recorded scene whose script.yaml was deleted by hand loses the scene as
+ * `post-credits remove` would remove it, in memory; the next state write saves
+ * it, and the release status saves it before the release can start
+ * (`release-records.ts`). Once the release has started nothing changes: the
+ * scene stays recorded, and `validate` names the missing file.
+ */
+async function acceptedScene(state: State, paths: ProjectPaths): Promise<Script | undefined> {
+  if (!pathExists(paths.script)) {
+    if (hasPostCreditsScene(state) && !(await releaseHasStarted(paths))) removePostCreditsScene(state);
+    return undefined;
+  }
+  if (!hasPostCreditsScene(state)) return undefined;
+  const script = await readSceneFile(paths).catch((error: unknown) => {
+    if (error instanceof ValidationError) return undefined;
+    throw error;
+  });
+  return script && postCreditsSceneHash(script) === state.artifacts[POST_CREDITS_SCENE_ARTIFACT] ? script : undefined;
+}
+
+/** Whether the release status holds a done mark or a live URL; read without its lock, as the file is written atomically. */
+async function releaseHasStarted(paths: Pick<ProjectPaths, 'review'>): Promise<boolean> {
+  const statusPath = join(paths.review, 'release-status.json');
+  return pathExists(statusPath) && releaseStart(await readJsonFile(statusPath, ReleaseStatusSchema)) !== undefined;
 }
 
 export async function saveState(path: string, state: State): Promise<void> {
