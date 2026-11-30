@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-099]
 labels: [feature:music-video-outro]
 feature: music-video-outro
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -31,9 +31,9 @@ approved the recommendations on 2026-11-30).
   `.claude/rules/render.md` is already current (ST-101).
 
 ## Acceptance Criteria
-- [ ] A music video with a recorded master whose post-credits scene changed after the track was built: release with
+- [x] A music video with a recorded master whose post-credits scene changed after the track was built: release with
       `render: false` writes a TODO that quotes the render's refusal and does not place the old master as current
-- [ ] A music video whose inputs are unchanged keeps its master current (no TODO, no render)
-- [ ] `--canvas-from` at a time inside the scene is refused with a message that names the song-only canvas
-- [ ] The AGG-Render invariant in `docs/domain/events.yaml` names the post-credits track after the song
-- [ ] `npm test`, `npm run typecheck` and the verify gate are green
+- [x] A music video whose inputs are unchanged keeps its master current (no TODO, no render)
+- [x] `--canvas-from` at a time inside the scene is refused with a message that names the song-only canvas
+- [x] The AGG-Render invariant in `docs/domain/events.yaml` names the post-credits track after the song
+- [x] `npm test`, `npm run typecheck` and the verify gate are green
