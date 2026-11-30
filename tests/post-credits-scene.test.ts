@@ -100,6 +100,23 @@ describe('a music video\'s post-credits scene', () => {
     for (const id of BEFORE_STORYBOARD) expect(state.stages[id]?.status, id).toBe('done');
     expect(state.stage).toBe('voice-track');
   });
+
+  it('ST-097: A scene over 30 seconds is refused', async () => {
+    const projectDir = await musicVideo();
+    await markDone(projectDir, BEFORE_STORYBOARD);
+    const before = await readFile(join(projectDir, 'state.json'), 'utf8');
+    // A 1-second door slam and a 30-second pause: 31 seconds before any speech.
+    await writeScene(projectDir, [
+      { id: 'slam', kind: 'sfx', sound: 'door-slam' },
+      { id: 'silence', kind: 'pause', duration: 30 },
+    ]);
+
+    const error = await validateChangedFile(join(projectDir, 'script.yaml')).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).details).toEqual([expect.stringMatching(/at most 30 seconds.*add up to 31 s/)]);
+    expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(before);
+    expect(await statusStages(projectDir)).toEqual([...BEFORE_STORYBOARD, ...FROM_STORYBOARD]);
+  });
 });
 
-export { ValidationError };
