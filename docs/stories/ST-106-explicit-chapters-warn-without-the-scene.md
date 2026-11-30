@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-100]
 labels: [feature:music-video-outro]
 feature: music-video-outro
-status: ready
+status: in-progress
 ---
 
 ## Task
