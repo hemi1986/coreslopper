@@ -197,7 +197,8 @@ export async function validateChangedFile(file: string): Promise<string | undefi
     // episode-track, so it is expected to be stale right after a script edit.
     // A meme's script is checked against the sound library, and against its own
     // bibles once style-character wrote them; before that its speakers and sets are ids (HS-262).
-    // A music video's script.yaml is its post-credits scene: checked like a meme's and recorded in state.json (ADR 0063).
+    // A music video's script.yaml is its post-credits scene: checked like a meme's and, once accepted, recorded in
+    // state.json – the one branch of validate-file that writes the project's state (ADR 0063).
     const project = await loadProject(projectDir);
     if (project.config.kind === 'music-video') {
       await writePostCreditsScene(projectDir);
