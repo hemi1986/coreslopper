@@ -246,11 +246,17 @@ export interface LoadedProject {
    */
   postCreditsTiming?: Timing;
   /**
-   * A music video only: the ids of timing overrides for its post-credits scene
-   * that the effective timing leaves out, because the scene's track is not
-   * built from the recorded scene (not yet, stale, or removed).
+   * A music video only: the ids of timing overrides for its recorded
+   * post-credits scene that the effective timing leaves out, because the
+   * scene's track is not built from the recorded scene (not yet, or stale).
    */
   waitingSceneOverrides?: string[];
+  /**
+   * A music video only: the ids of timing overrides that are no section or line
+   * of the song or of its post-credits scene (a scene line renamed or removed,
+   * the scene removed). The effective timing leaves them out; `validate` refuses them.
+   */
+  unknownOverrides?: string[];
   paths: ProjectPaths;
 }
 
@@ -286,8 +292,8 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
     // A track whose ids clash with the song's is no part of the video; validate names the clash.
     const postCreditsTiming = built && timing && postCreditsIdClashes(timing, built).length === 0 ? built : undefined;
     const base = timing && postCreditsTiming ? withPostCredits(timing, postCreditsTiming) : timing;
-    // Overrides of a scene that is not part of the effective timing wait for its next build.
-    const scene = base ? withoutSceneOverrides(overrides, base, await postCreditsSceneIds(paths, script)) : undefined;
+    // An override of an id the effective timing does not hold is left out: a scene's waits for its next build.
+    const scene = base ? withoutSceneOverrides(overrides, base, postCreditsSceneIds(script)) : undefined;
     const effectiveTiming = base && scene ? mergeTiming(base, scene.overrides) : undefined;
     return {
       config,
@@ -302,7 +308,8 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
       script,
       ...(takes ? { takes } : {}),
       ...(postCreditsTiming ? { postCreditsTiming } : {}),
-      ...(scene && scene.left.length > 0 ? { waitingSceneOverrides: scene.left } : {}),
+      ...(scene && scene.waiting.length > 0 ? { waitingSceneOverrides: scene.waiting } : {}),
+      ...(scene && scene.unknown.length > 0 ? { unknownOverrides: scene.unknown } : {}),
       paths,
     };
   }
@@ -387,23 +394,12 @@ async function builtSceneTiming(state: State, paths: ProjectPaths): Promise<Timi
   return timing?.meta.scene === state.artifacts[POST_CREDITS_SCENE_ARTIFACT] ? timing : undefined;
 }
 
-/**
- * Every id a music video's post-credits scene has or had: its scenes and lines,
- * and the sections and lines of the last track built (`timing.post-credits.json`,
- * whatever scene it was built from). A track file that does not parse adds none.
- */
-export async function postCreditsSceneIds(paths: Pick<ProjectPaths, 'postCreditsTiming'>, script?: Script): Promise<Set<string>> {
+/** The ids of a music video's recorded post-credits scene: its scenes and its lines. */
+export function postCreditsSceneIds(script?: Script): Set<string> {
   const ids = new Set<string>();
   for (const scene of script?.scenes ?? []) {
     ids.add(scene.id);
     for (const line of scene.lines) ids.add(line.id);
-  }
-  if (pathExists(paths.postCreditsTiming)) {
-    const built = await readJsonFile(paths.postCreditsTiming, TimingSchema).catch((error: unknown) => {
-      if (error instanceof ValidationError) return undefined;
-      throw error;
-    });
-    for (const item of [...(built?.sections ?? []), ...(built?.lines ?? [])]) ids.add(item.id);
   }
   return ids;
 }

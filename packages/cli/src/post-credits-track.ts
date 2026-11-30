@@ -9,7 +9,6 @@ import {
   loadProject,
   mergeTiming,
   placeLines,
-  postCreditsOverlaps,
   postCreditsSceneIds,
   projectAudioPath,
   validateScript,
@@ -21,6 +20,7 @@ import {
   type Timing,
 } from '@coreslopper/core';
 import { checkTakes, measureLoudness, mixScriptTrack, type ScriptedProject } from './episode-track.js';
+import { assertNoOverlap } from './post-credits.js';
 import { projectLibrarySounds, scriptCanon } from './script-canon.js';
 
 const SAMPLE_RATE = 48_000;
@@ -28,6 +28,9 @@ const ENERGY_HOP = 512;
 /** The post-credits track and the folder of its speaker stems, apart from the song's audio and stems. */
 export const POST_CREDITS_WAV = 'audio/post-credits.wav';
 export const POST_CREDITS_STEMS = 'audio/stems/post-credits';
+
+/** A loudness reading, or null for silence, which has none. */
+const measured = (value: number): number | null => (Number.isFinite(value) ? value : null);
 
 /** A music video with a recorded post-credits scene and an analysed song. */
 function requireScene(project: Awaited<ReturnType<typeof loadProject>>): ScriptedProject & { timing: Timing } {
@@ -46,30 +49,36 @@ function requireScene(project: Awaited<ReturnType<typeof loadProject>>): Scripte
  * The scene's part of the effective timing, from 0 again: the scene appended
  * after the song, the user's overrides applied, then shifted back by the
  * song's length, so an override moves the scene's sound with its picture.
- * Overrides of scene ids the new scene no longer has wait (they are left out
- * and named). An override that moves a section or line of the scene before
- * the song's end is refused: the scene never overlaps the song.
+ * Overrides of ids that neither the song nor the new scene has are left out
+ * and named; `applied` are the ones merged, for the effective timing the build
+ * writes. An override that lets the song and the scene overlap – a scene's
+ * section or line before the song's end, a song's after it – is refused.
  */
-function effectiveScene(song: Timing, scene: Timing, overrides: ScriptedProject['overrides'], sceneIds: ReadonlySet<string>): Timing {
+function effectiveScene(
+  song: Timing,
+  scene: Timing,
+  overrides: ScriptedProject['overrides'],
+  sceneIds: ReadonlySet<string>,
+): { scene: Timing; applied: ScriptedProject['overrides'] } {
   const appended = withPostCredits(song, scene);
-  const { overrides: applied, left } = withoutSceneOverrides(overrides, appended, sceneIds);
-  if (left.length > 0) console.warn(`! timing.overrides.json: overrides of ids the post-credits scene no longer has are not applied: ${left.join(', ')}`);
+  const { overrides: applied, waiting, unknown } = withoutSceneOverrides(overrides, appended, sceneIds);
+  const left = [...waiting, ...unknown];
+  if (left.length > 0) {
+    console.warn(`! timing.overrides.json: overrides of ids that are no section or line of the song or of the post-credits scene are not applied: ${left.join(', ')}`);
+  }
   const whole = mergeTiming(appended, applied);
   const offset = song.audio.duration;
-  const overlaps = postCreditsOverlaps(whole, offset, scene);
-  if (overlaps.length > 0) {
-    throw new ValidationError(
-      'A timing override moves the post-credits scene into the song; the scene starts where the song ends and never overlaps it. Change timing.overrides.json',
-      overlaps,
-    );
-  }
+  assertNoOverlap(whole, offset, scene);
   const back = (seconds: number) => Math.round((seconds - offset) * 1000) / 1000;
   const section = (id: string): Section => whole.sections.find((candidate) => candidate.id === id)!;
   const line = (id: string): Line => whole.lines.find((candidate) => candidate.id === id)!;
   return {
-    ...scene,
-    sections: scene.sections.map(({ id }) => ({ ...section(id), start: back(section(id).start), end: back(section(id).end) })),
-    lines: scene.lines.map(({ id }) => ({ ...line(id), start: back(line(id).start), end: back(line(id).end) })),
+    scene: {
+      ...scene,
+      sections: scene.sections.map(({ id }) => ({ ...section(id), start: back(section(id).start), end: back(section(id).end) })),
+      lines: scene.lines.map(({ id }) => ({ ...line(id), start: back(line(id).start), end: back(line(id).end) })),
+    },
+    applied,
   };
 }
 
@@ -108,7 +117,7 @@ export async function postCreditsTrack(projectDir: string): Promise<Timing> {
     lines: placement.lines,
     meta: { generator: 'post-credits-track', scene: project.state.artifacts[POST_CREDITS_SCENE_ARTIFACT] },
   };
-  const effective = effectiveScene(project.timing, base, project.overrides, await postCreditsSceneIds(paths, script));
+  const { scene: effective, applied } = effectiveScene(project.timing, base, project.overrides, postCreditsSceneIds(script));
 
   // The track is levelled to the song, so the video has no jump in loudness.
   const defaults = await loadDefaults();
@@ -131,12 +140,15 @@ export async function postCreditsTrack(projectDir: string): Promise<Timing> {
     energy: { ...base.energy, values: energy },
     meta: {
       ...base.meta,
-      loudness: { song_lufs: song.lufs, lufs: track.lufs, true_peak_dbtp: track.truePeak },
+      // A scene of pauses only is silence: it has no measurable loudness and is not levelled (user, 2026-11-30).
+      loudness: { song_lufs: song.lufs, lufs: measured(track.lufs), true_peak_dbtp: measured(track.truePeak) },
       speakers: Object.fromEntries(speakers.map((speaker) => [speaker, `${POST_CREDITS_STEMS}/${speaker}.wav`])),
     },
   };
+  // Both files are written only once the effective timing is merged: a refused merge leaves no new track timing behind.
+  const whole = mergeTiming(withPostCredits(project.timing, timing), applied);
   await writeJsonAtomic(paths.postCreditsTiming, timing);
-  await writeJsonAtomic(paths.effectiveTiming, mergeTiming(withPostCredits(project.timing, timing), project.overrides));
+  await writeJsonAtomic(paths.effectiveTiming, whole);
   if (speechLevels.length > 0) console.log(`Speech takes levelled to ${defaults.render.speech_lufs} LUFS:\n${speechLevels.join('\n')}`);
   console.log(
     `✔ ${POST_CREDITS_WAV}: ${placement.duration.toFixed(3)} s from ${project.timing.audio.duration.toFixed(3)} s, ${placement.sections.length} scene(s), ${placement.lines.length} line(s); ` +

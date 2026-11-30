@@ -18,6 +18,7 @@ import {
   POST_CREDITS_SCENE_ARTIFACT,
   TimingSchema,
   type LoadedProject,
+  type Timing,
 } from '@coreslopper/core';
 import { loadStatus, withReleaseLock } from './release-records.js';
 import { scriptCanon } from './script-canon.js';
@@ -88,15 +89,37 @@ export async function removePostCreditsScene(projectDir: string): Promise<{ remo
 }
 
 /**
+ * The song and its post-credits scene never overlap in the effective timing
+ * (AGG-PostCreditsTrack): no section or line of the scene starts before the
+ * song ends, and none of the song ends after it. Refused with the overlaps named.
+ */
+export function assertNoOverlap(effective: Timing, songDuration: number, scene: Pick<Timing, 'sections' | 'lines'>): void {
+  const overlaps = postCreditsOverlaps(effective, songDuration, scene);
+  if (overlaps.length > 0) {
+    throw new ValidationError(
+      'A timing override lets the song and the post-credits scene overlap; the scene starts where the song ends and never overlaps it. Change timing.overrides.json',
+      overlaps,
+    );
+  }
+}
+
+/**
  * `validate`'s check of a music video's post-credits scene: a script.yaml on
  * disk is the scene the hook accepted, and a recorded scene has its script.yaml
  * and still passes the checks of a meme's script. A scene deleted by hand
  * after the release started stays recorded (`loadProject`), so its missing
  * file is named here. Overrides of the scene that wait for its next build are
- * named, not refused.
+ * named, not refused; an override of an id that is no section or line of the
+ * song or of the scene is refused by name (the load leaves it out).
  */
 export async function assertRecordedScene(project: LoadedProject): Promise<void> {
   if (project.config.kind !== 'music-video') return;
+  if (project.unknownOverrides?.length) {
+    throw new ValidationError(
+      'timing.overrides.json moves ids that are no section or line of the song or of the post-credits scene; remove those overrides or give them an id of the effective timing',
+      project.unknownOverrides.map((id) => `"${id}" is no section or line of the song or of the post-credits scene`),
+    );
+  }
   if (project.waitingSceneOverrides?.length) {
     console.warn(
       `! timing.overrides.json: overrides for the post-credits scene are not applied until post-credits-track builds its track: ${project.waitingSceneOverrides.join(', ')}`,
@@ -121,19 +144,13 @@ export async function assertRecordedScene(project: LoadedProject): Promise<void>
 /**
  * `validate`'s check of the post-credits track in the effective timing: a
  * track built from the recorded scene takes no id of the song's timing, and no
- * timing override moves its sections or lines before the song's end.
+ * timing override lets the song and the scene overlap.
  */
 async function assertSceneTiming(project: LoadedProject): Promise<void> {
   const { timing, effectiveTiming, postCreditsTiming, paths, state } = project;
   if (!timing) return;
   if (postCreditsTiming && effectiveTiming) {
-    const overlaps = postCreditsOverlaps(effectiveTiming, timing.audio.duration, postCreditsTiming);
-    if (overlaps.length > 0) {
-      throw new ValidationError(
-        'A timing override moves the post-credits scene into the song; the scene starts where the song ends and never overlaps it. Change timing.overrides.json',
-        overlaps,
-      );
-    }
+    assertNoOverlap(effectiveTiming, timing.audio.duration, postCreditsTiming);
     return;
   }
   if (!existsSync(paths.postCreditsTiming)) return;

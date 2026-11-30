@@ -114,42 +114,55 @@ export function withPostCredits(song: Timing, scene: Timing): Timing {
 }
 
 /**
- * The scene's sections and lines that start before the song ends in a timing
- * with the post-credits scene (`withPostCredits`, overrides merged): a
- * post-credits scene never overlaps the song (AGG-PostCreditsTrack).
+ * Where the song and its post-credits scene overlap in a timing with the scene
+ * (`withPostCredits`, overrides merged): a section or line of the scene that
+ * starts before the song ends, and a section or line of the song that ends
+ * after it. The scene starts where the song ends and never overlaps it
+ * (AGG-PostCreditsTrack); the song keeps within its audio as before.
  */
 export function postCreditsOverlaps(effective: Timing, songDuration: number, scene: Pick<Timing, 'sections' | 'lines'>): string[] {
+  // The scene is placed in milliseconds; the song keeps the tolerance its own audio had before the scene.
   const early = (start: number) => start < songDuration - 0.0005;
+  const late = (end: number) => end > songDuration + TIMING_TOLERANCE_SECONDS;
+  const sceneSections = new Set(scene.sections.map((section) => section.id));
+  const sceneLines = new Set(scene.lines.map((line) => line.id));
+  const songEnd = songDuration.toFixed(3);
   const issues: string[] = [];
-  for (const { id } of scene.sections) {
-    const section = effective.sections.find((candidate) => candidate.id === id);
-    if (section && early(section.start)) issues.push(`section "${id}" starts at ${section.start.toFixed(3)} s, before the song ends at ${songDuration.toFixed(3)} s`);
-  }
-  for (const { id } of scene.lines) {
-    const line = effective.lines.find((candidate) => candidate.id === id);
-    if (line && early(line.start)) issues.push(`line "${id}" starts at ${line.start.toFixed(3)} s, before the song ends at ${songDuration.toFixed(3)} s`);
+  for (const [what, items, ofScene] of [
+    ['section', effective.sections, sceneSections],
+    ['line', effective.lines, sceneLines],
+  ] as const) {
+    for (const { id, start, end } of items) {
+      if (ofScene.has(id)) {
+        if (early(start)) issues.push(`${what} "${id}" of the post-credits scene starts at ${start.toFixed(3)} s, before the song ends at ${songEnd} s`);
+      } else if (late(end)) {
+        issues.push(`${what} "${id}" of the song ends at ${end.toFixed(3)} s, after the song ends at ${songEnd} s`);
+      }
+    }
   }
   return issues;
 }
 
 /**
- * The overrides that can be merged into `timing`: those of a post-credits
- * scene's ids (`sceneIds`) that `timing` does not hold – a scene whose track
- * is not built, is stale, or was removed – are left out and named in `left`,
- * so a load never fails on them. Every other override stays, an unknown id too.
+ * A music video's overrides split by whether `timing` holds their ids: those
+ * it holds are merged, every other one is left out, so a load never fails on
+ * an id that went away. A left-out id of the post-credits scene (`sceneIds`,
+ * the recorded scene's scenes and lines) waits for its track to be built; any
+ * other left-out id is unknown – no section or line of the song or the scene –
+ * and `validate` refuses it by name.
  */
 export function withoutSceneOverrides(
   overrides: TimingOverrides,
   timing: Pick<Timing, 'sections' | 'lines'>,
   sceneIds: ReadonlySet<string>,
-): { overrides: TimingOverrides; left: string[] } {
+): { overrides: TimingOverrides; waiting: string[]; unknown: string[] } {
   const sections = new Set(timing.sections.map((section) => section.id));
   const lines = new Set(timing.lines.map((line) => line.id));
-  const waits = (id: string, held: Set<string>) => sceneIds.has(id) && !held.has(id);
-  const left = new Set<string>();
+  const waiting = new Set<string>();
+  const unknown = new Set<string>();
   const keep = <T>(id: string, held: Set<string>, entry: T): T[] => {
-    if (!waits(id, held)) return [entry];
-    left.add(id);
+    if (held.has(id)) return [entry];
+    (sceneIds.has(id) ? waiting : unknown).add(id);
     return [];
   };
   return {
@@ -159,7 +172,8 @@ export function withoutSceneOverrides(
       lines: overrides.lines.flatMap((entry) => keep(entry.id, lines, entry)),
       words: overrides.words.flatMap((entry) => keep(entry.line, lines, entry)),
     },
-    left: [...left].sort(),
+    waiting: [...waiting].sort(),
+    unknown: [...unknown].sort(),
   };
 }
 

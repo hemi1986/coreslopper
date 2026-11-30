@@ -192,6 +192,21 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     expect(existsSync(join(projectDir, 'audio', 'stems', 'post-credits', 'knock.wav'))).toBe(false);
   });
 
+  it('builds a scene of pauses only as silence, without levelling it', async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, [{ id: 'wait', kind: 'pause', duration: 3 } as ScriptLine], {});
+
+    await build(projectDir);
+
+    const wav = join(projectDir, 'audio', 'post-credits.wav');
+    expect(seconds(wav)).toBeCloseTo(3, 3);
+    expect(Number.isFinite(measureLoudness(wav).lufs)).toBe(false);
+    const { effectiveTiming, postCreditsTiming } = await loadProject(projectDir);
+    expect(effectiveTiming!.audio.duration).toBeCloseTo(183, 3);
+    expect(postCreditsTiming!.meta.speakers).toEqual({});
+    expect(postCreditsTiming!.meta.loudness).toMatchObject({ lufs: null, true_peak_dbtp: null });
+  });
+
   it('leaves the track of an older scene out of the effective timing', async () => {
     const projectDir = await musicVideo();
     await sceneWithTakes(projectDir, KNOCK_AND_HELLO, { knock: 2, hello: 3 });
@@ -259,11 +274,40 @@ describe.skipIf(!hasFfmpeg())('timing overrides on the post-credits scene', () =
     expect(rebuilt.waitingSceneOverrides).toBeUndefined();
     expect(rebuilt.effectiveTiming!.lines.find((line) => line.id === 'hello')).toMatchObject({ start: 183.5, end: 186.5 });
 
-    // The scene is removed; the project still loads, and the override waits.
+    // The scene is removed; the project still loads, and validate names the override that lost its line.
     await removePostCreditsScene(projectDir);
     const removed = await loadProject(projectDir);
     expect(removed.effectiveTiming!.audio.duration).toBe(180);
-    expect(removed.waitingSceneOverrides).toEqual(['hello']);
+    expect(removed.unknownOverrides).toEqual(['hello']);
+    await expect(assertRecordedScene(removed)).rejects.toMatchObject({
+      details: ['"hello" is no section or line of the song or of the post-credits scene'],
+    });
+  });
+
+  it('builds the track after an overridden line left the scene, and keeps the project open', async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, WITH_PAUSE, { knock: 2, hello: 3 });
+    await build(projectDir);
+    await override(projectDir, [{ id: 'hello', start: 183.5, end: 186.5 }]);
+    // The agent renames Mila's line "hello" to "hi"; the hook accepts it.
+    const renamed = [WITH_PAUSE[0]!, { ...WITH_PAUSE[1]!, id: 'hi' } as ScriptLine, WITH_PAUSE[2]!];
+    await sceneWithTakes(projectDir, renamed, { knock: 2, hi: 3 });
+
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await build(projectDir);
+
+    const project = await loadProject(projectDir);
+    expect(project.postCreditsTiming!.lines.map((line) => line.id)).toEqual(['knock', 'hi', 'wait']);
+    expect(project.effectiveTiming!.lines.find((line) => line.id === 'hi')).toMatchObject({ start: 182, end: 185 });
+    expect(project.unknownOverrides).toEqual(['hello']);
+    const written = TimingSchema.parse(JSON.parse(await readFile(join(projectDir, 'timing.effective.json'), 'utf8')));
+    expect(written.lines.map((line) => line.id)).toEqual(['knock', 'hi', 'wait']);
+    // validate names the override instead of failing on it; the scene can still be removed.
+    await expect(assertRecordedScene(project)).rejects.toMatchObject({
+      details: ['"hello" is no section or line of the song or of the post-credits scene'],
+    });
+    await expect(removePostCreditsScene(projectDir)).resolves.toEqual({ removed: true });
+    expect((await loadProject(projectDir)).unknownOverrides).toEqual(['hello']);
   });
 
   it('refuses an override that moves a line of the scene into the song', async () => {
@@ -276,11 +320,31 @@ describe.skipIf(!hasFfmpeg())('timing overrides on the post-credits scene', () =
 
     expect(error).toBeInstanceOf(ValidationError);
     expect((error as ValidationError).message).toMatch(/never overlaps it/);
-    expect((error as ValidationError).details).toEqual(['line "hello" starts at 178.000 s, before the song ends at 180.000 s']);
+    expect((error as ValidationError).details).toEqual(['line "hello" of the post-credits scene starts at 178.000 s, before the song ends at 180.000 s']);
     // validate names it as well.
     await expect(assertRecordedScene(await loadProject(projectDir))).rejects.toMatchObject({
-      details: ['line "hello" starts at 178.000 s, before the song ends at 180.000 s'],
+      details: ['line "hello" of the post-credits scene starts at 178.000 s, before the song ends at 180.000 s'],
     });
+  });
+
+  it("refuses an override that stretches the song into the scene", async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, WITH_PAUSE, { knock: 2, hello: 3 });
+    await build(projectDir);
+    const built = await readFile(join(projectDir, 'timing.post-credits.json'), 'utf8');
+    await writeFile(
+      join(projectDir, 'timing.overrides.json'),
+      JSON.stringify({ version: 1, sections: [{ id: 'chorus', start: 90, end: 183 }, { id: 'after', start: 183, end: 187 }], lines: [], words: [] }),
+    );
+    const details = ['section "chorus" of the song ends at 183.000 s, after the song ends at 180.000 s'];
+
+    const error = await postCreditsTrack(projectDir).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toMatch(/never overlaps it/);
+    expect((error as ValidationError).details).toEqual(details);
+    expect(await readFile(join(projectDir, 'timing.post-credits.json'), 'utf8')).toBe(built);
+    await expect(assertRecordedScene(await loadProject(projectDir))).rejects.toMatchObject({ details });
   });
 });
 
@@ -312,12 +376,9 @@ describe("the song's ids", () => {
       lines: [{ id: 'l1', section: 'chorus', start: 0, end: 2, text: '' }],
     });
 
-    expect(() => withPostCredits(song, scene)).toThrow(ValidationError);
-    try {
-      withPostCredits(song, scene);
-    } catch (error) {
-      expect((error as ValidationError).details).toEqual(['section "chorus"', 'line "l1"']);
-    }
+    expect(() => withPostCredits(song, scene)).toThrow(
+      expect.objectContaining({ constructor: ValidationError, details: ['section "chorus"', 'line "l1"'] }),
+    );
   });
 });
 
