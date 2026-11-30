@@ -110,7 +110,7 @@ async function takeLibrarySound(project: EpisodeProject, sound: LibrarySound, de
  * every scene with an `atmo` prompt. Imported takes are never overwritten.
  */
 export async function voiceTrack(projectDir: string, options: VoiceTrackOptions = {}): Promise<void> {
-  const project = requireEpisode(await loadProject(projectDir), 'voice-track');
+  const project = requireEpisode(await loadProject(projectDir), 'voice-track', { postCredits: true });
   const library = await projectLibrarySounds(project);
   validateScript(project.script, await scriptCanon(project, project.script, library));
   const takes = loadTakes(project);
