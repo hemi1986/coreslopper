@@ -8,6 +8,7 @@ import {
   POST_CREDITS_SCENE_ARTIFACT,
   SUBTITLED_LINE_KINDS,
   ScriptSchema,
+  ValidationError,
   carryPostCreditsScene,
   hashObject,
   loadProject,
@@ -159,7 +160,8 @@ type SceneRecord = { file: string; write: () => Promise<void> };
  * link or lies outside projects/ is never written; the script is refused with
  * it, so script and records stay together.
  */
-async function sceneRecords(projectDir: string, projectsRoot: string, renamed: string): Promise<SceneRecord[] | Refusal> {
+async function sceneRecords(root: string, projectDir: string, renamed: string): Promise<SceneRecord[] | Refusal> {
+  const projectsRoot = join(root, 'projects');
   const statePath = join(projectDir, 'state.json');
   if (!existsSync(statePath)) return [];
   const yaml = parsed(renamed);
@@ -184,9 +186,7 @@ async function sceneRecords(projectDir: string, projectsRoot: string, renamed: s
   }
   // The state goes through core: loaded as every writer loads it, then a transition that moves the record and resets no stage.
   const project = carried.some((record) => record.file === 'state.json') ? await loadProject(projectDir).catch((error: unknown) => error as Error) : undefined;
-  if (project instanceof Error) {
-    return { reason: `its project does not load: ${project.message.split('\n')[0]}`, remedy: 'fix what that names' };
-  }
+  if (project instanceof Error) return { reason: `its project does not load: ${loadError(project, root)}`, remedy: 'fix what that names' };
   return carried.map((record) => ({
     file: record.file,
     write:
@@ -196,6 +196,12 @@ async function sceneRecords(projectDir: string, projectsRoot: string, renamed: s
           }
         : () => writeJsonAtomic(timingPath, { ...timing, meta: { ...timing!.meta, scene: after } }),
   }));
+}
+
+/** A loader error in one line, with paths relative to the workspace. */
+function loadError(error: Error, root: string): string {
+  const details = error instanceof ValidationError ? error.details : [];
+  return [error.message.split('\n')[0]!, ...details].join('; ').replaceAll(`${root}${sep}`, '');
 }
 
 /** A linked project folder's files that hold an old name: the migration does not enter the folder, but names them. */
@@ -209,22 +215,22 @@ async function linkedFolderRefusals(projectsRoot: string, slug: string): Promise
   return refused;
 }
 
+// project.yaml first: a recorded scene's state is carried through loadProject, which refuses `subtitles: de`.
 const FILES = [
-  ['script.yaml', renameSpokenText],
   ['project.yaml', renameSubtitleSetting],
+  ['script.yaml', renameSpokenText],
 ] as const;
 
 /**
  * Rename `text_de` to `text` in every project's `script.yaml` and
  * `subtitles: de` to `spoken` in every `project.yaml` below `projects/`, and
  * move a recorded post-credits scene's records with it. A second run finds
- * nothing to do. A dry run reports the same plan and writes nothing; `skip`
- * leaves out paths (relative to the workspace) a dry run of `update` would
- * have replaced first. A linked project folder is not entered; a linked file,
- * a file outside projects/ and a file that is not UTF-8 are never written:
- * holding an old name, they are refused and named.
+ * nothing to do. A dry run reports the same plan and writes nothing.
+ * A linked project folder is not entered; a linked file, a file outside
+ * projects/ and a file that is not UTF-8 are never written: holding an old
+ * name, they are refused and named.
  */
-export async function migrateSpokenText(root: string, options: { dryRun?: boolean; skip?: ReadonlySet<string> } = {}): Promise<SpokenTextMigration> {
+export async function migrateSpokenText(root: string, options: { dryRun?: boolean } = {}): Promise<SpokenTextMigration> {
   const dryRun = Boolean(options.dryRun);
   const result: SpokenTextMigration = { root, dryRun, rewrites: [], refused: [] };
   const projectsRoot = join(root, 'projects');
@@ -242,16 +248,24 @@ export async function migrateSpokenText(root: string, options: { dryRun?: boolea
     for (const [name, rename] of FILES) {
       const path = join(projectDir, name);
       const file = `projects/${slug}/${name}`;
-      if (options.skip?.has(file) || !existsSync(path)) continue;
+      if (!existsSync(path)) continue;
       const bytes = await readFile(path);
       let before: string;
+      let utf8 = true;
       try {
         before = decoder.decode(bytes);
       } catch {
-        if (LEGACY_HINT.test(bytes.toString('latin1'))) result.refused.push({ file, reason: 'it is not UTF-8 text' });
-        continue;
+        if (LEGACY_HINT.test(bytes.toString('latin1'))) {
+          result.refused.push({ file, reason: 'it is not UTF-8 text' });
+          continue;
+        }
+        // Nothing to rename, but a recorded scene's records may still name its old keys: the loader and the hook read
+        // the file as UTF-8 with replacement characters, so the records are checked against that text. The file
+        // itself is never written.
+        before = bytes.toString('utf8');
+        utf8 = false;
       }
-      const outcome = rename(before);
+      const outcome = utf8 ? rename(before) : { text: before, count: 0 };
       if ('reason' in outcome) {
         result.refused.push({ file, reason: outcome.reason });
         continue;
@@ -263,7 +277,7 @@ export async function migrateSpokenText(root: string, options: { dryRun?: boolea
           continue;
         }
       }
-      const records = name === 'script.yaml' ? await sceneRecords(projectDir, projectsRoot, outcome.text) : [];
+      const records = name === 'script.yaml' ? await sceneRecords(root, projectDir, outcome.text) : [];
       if (!Array.isArray(records)) {
         result.refused.push({ file, ...records });
         continue;

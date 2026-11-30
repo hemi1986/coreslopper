@@ -120,8 +120,8 @@ describe('the spoken-text migration of a workspace', () => {
 
     const first = await migrateSpokenText(workspace);
     expect(first.rewrites).toEqual([
-      { file: 'projects/office-prank/script.yaml', count: 2 },
       { file: 'projects/office-prank/project.yaml', count: 1 },
+      { file: 'projects/office-prank/script.yaml', count: 2 },
     ]);
     expect(first.refused).toEqual([]);
     const script = await readFile(join(workspace, 'projects/office-prank/script.yaml'), 'utf8');
@@ -147,13 +147,6 @@ describe('the spoken-text migration of a workspace', () => {
     const plan = await migrateSpokenText(workspace, { dryRun: true });
     expect(plan.rewrites).toHaveLength(2);
     expect(await readFile(join(workspace, 'projects/office-prank/script.yaml'), 'utf8')).toBe(MEME_SCRIPT);
-  });
-
-  it('leaves out the files a dry run of update would have replaced with upstream first', async () => {
-    const workspace = await legacyWorkspace();
-
-    const plan = await migrateSpokenText(workspace, { dryRun: true, skip: new Set(['projects/office-prank/script.yaml']) });
-    expect(plan.rewrites).toEqual([{ file: 'projects/office-prank/project.yaml', count: 1 }]);
   });
 
   it('migrates the demo episode of an old workspace into the script that ships now', async () => {
@@ -427,11 +420,65 @@ describe('a recorded post-credits scene', () => {
     const result = await migrateSpokenText(workspace);
     expect(result.rewrites).toEqual([]);
     expect(result.refused).toEqual([
-      { file: 'projects/neon-rain/script.yaml', reason: expect.stringMatching(/^its project does not load: /), remedy: 'fix what that names' },
+      { file: 'projects/neon-rain/script.yaml', reason: expect.stringMatching(/^its project does not load: Invalid YAML in projects\/neon-rain\/project\.yaml: /), remedy: 'fix what that names' },
     ]);
+    expect(result.refused[0]!.reason).not.toContain(workspace);
     expect(await readFile(join(projectDir, 'script.yaml'), 'utf8')).toBe(script);
     expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(state);
     expect(await readFile(join(projectDir, 'timing.post-credits.json'), 'utf8')).toBe(track);
+  });
+
+  it('migrates a recorded music video with subtitles: de in one run', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    const config = await readFile(join(projectDir, 'project.yaml'), 'utf8');
+    await writeFile(join(projectDir, 'project.yaml'), `${config.trimEnd()}\nsubtitles: de\n`);
+
+    const result = await migrateSpokenText(workspace);
+    expect(result.refused).toEqual([]);
+    expect(result.rewrites).toEqual([
+      { file: 'projects/neon-rain/project.yaml', count: 1 },
+      { file: 'projects/neon-rain/script.yaml', count: 1, carried: ['projects/neon-rain/timing.post-credits.json', 'projects/neon-rain/state.json'] },
+    ]);
+    const renamed = ScriptSchema.parse(parse(SCENE));
+    const loaded = await loadProject(projectDir);
+    expect(loaded.config.subtitles).toBe('spoken');
+    expect(loaded.script).toEqual(renamed);
+    expect(loaded.postCreditsTiming?.meta.scene).toBe(postCreditsSceneHash(renamed));
+    expect(await migrateSpokenText(workspace)).toMatchObject({ rewrites: [], refused: [] });
+  });
+
+  it('stays recorded when its script is not UTF-8, was refused, and the user renamed it by hand keeping the encoding', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    const latin1Scene = SCENE.replace('Hallo? Ist da wer?', 'Grüße? Ist da wer?');
+    // The hook read the Latin-1 file as the loader reads it (UTF-8 with replacement characters) and recorded that scene.
+    const asRead = (text: string) => Buffer.from(text, 'latin1').toString('utf8');
+    const legacy = { ...LEGACY_PARSED, scenes: [{ ...LEGACY_PARSED.scenes[0]!, lines: [{ ...LEGACY_PARSED.scenes[0]!.lines[0]!, text_de: asRead('Grüße? Ist da wer?') }, LEGACY_PARSED.scenes[0]!.lines[1]!] }] };
+    const legacyHash = hashObject(legacy);
+    const state = JSON.parse(await readFile(join(projectDir, 'state.json'), 'utf8'));
+    state.artifacts[POST_CREDITS_SCENE_ARTIFACT] = legacyHash;
+    await writeFile(join(projectDir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`);
+    const track = JSON.parse(await readFile(join(projectDir, 'timing.post-credits.json'), 'utf8'));
+    await writeFile(join(projectDir, 'timing.post-credits.json'), JSON.stringify({ ...track, meta: { ...track.meta, scene: legacyHash } }));
+    await writeFile(join(projectDir, 'script.yaml'), Buffer.from(latin1Scene.replace('text:', 'text_de:'), 'latin1'));
+
+    expect((await migrateSpokenText(workspace)).refused).toEqual([{ file: 'projects/neon-rain/script.yaml', reason: 'it is not UTF-8 text' }]);
+    // Renamed by hand, still Latin-1.
+    const byHand = Buffer.from(latin1Scene, 'latin1');
+    await writeFile(join(projectDir, 'script.yaml'), byHand);
+    const again = await migrateSpokenText(workspace);
+
+    expect(again).toMatchObject({ refused: [] });
+    expect(again.rewrites).toEqual([
+      { file: 'projects/neon-rain/script.yaml', count: 0, carried: ['projects/neon-rain/timing.post-credits.json', 'projects/neon-rain/state.json'] },
+    ]);
+    // The script itself is never written.
+    expect(await readFile(join(projectDir, 'script.yaml'))).toEqual(byHand);
+    const loaded = await loadProject(projectDir);
+    const scene = ScriptSchema.parse(parse(asRead(latin1Scene)));
+    expect(loaded.script).toEqual(scene);
+    expect(loaded.postCreditsTiming?.meta.scene).toBe(postCreditsSceneHash(scene));
+    await expect(assertRecordedScene(loaded)).resolves.toBeUndefined();
+    expect(await migrateSpokenText(workspace)).toMatchObject({ rewrites: [], refused: [] });
   });
 
   it('moves the scene record only from the old hash, with no stage reset', () => {
