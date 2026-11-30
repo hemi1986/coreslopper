@@ -72,7 +72,7 @@ Track, Episode Track, Speaker Stem, Subtitles – all in `docs/glossary.md`. A s
 - A replaced or unregistered file in `audio/lines/` stops the voice track until `import-takes` or deletion.
 - Ambience length is frozen at the first run, and its hash covers only the prompt; the mix loops or trims it.
 - The episode length is checked only in QA (G-115).
-- Spoken text is `text_de` under a German TTS rule, and subtitles are English only (G-114, intended for now).
+- Spoken text is `text` in the project's language (ADR 0064), but the TTS rule's abbreviations and examples are German (G-114).
 - `lipsync-audio.ts` (lead-only muting) is music-video logic; an episode cuts lip-sync audio from its speaker
   stem.
 

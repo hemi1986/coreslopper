@@ -801,11 +801,11 @@ The episode track reduced to one speaker's takes, at full length; the driving au
 _Avoid_: dialogue stem
 
 **Subtitles**:
-The text of the spoken and chat lines, timed by the effective timing, in the project's subtitle language: English (translated) for an episode, German (as spoken) burned in for a meme, or off. An sfx line adds a cue only for on-screen text it names in English, so a German meme's cues are its spoken and chat text.
+The text of the spoken and chat lines, timed by the effective timing, as the project's subtitle language says: English for an episode (the translation `text_en`, or `text` itself in an English project), as spoken (`text`, in the project's language) burned in for a meme, or off. An sfx line adds a cue only for on-screen text it names in English, so a meme's cues are its spoken and chat text.
 _Avoid_: captions, lyrics
 
 **Subtitle Language**:
-The language of a project's burned-in subtitles, set as `subtitles` in `project.yaml`: `de` (as spoken, a meme's default), `en` (translated, an episode's default), or `off`. A meme accepts `de` or `off`; English subtitles for a meme are not supported yet.
+What a project's burned-in subtitles show, set as `subtitles` in `project.yaml`: `spoken` (the words as spoken, in the project's language; a meme's default), `en` (English, an episode's default), or `off`. A meme accepts `spoken` or `off`; English subtitles for a meme are not supported yet. `de` was the old name of `spoken` (ADR 0064).
 _Avoid_: caption language, subtitle mode
 
 ## Memes

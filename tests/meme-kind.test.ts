@@ -190,7 +190,7 @@ describe('episode-track on a meme', () => {
     await writeScript(projectDir, [20]);
     const scriptPath = join(projectDir, 'script.yaml');
     const script = parse(await readFile(scriptPath, 'utf8'));
-    script.scenes[0].lines.push({ id: 'punch', kind: 'dialogue', speaker: 'mara', text_de: 'Hallo.', text_en: 'Hello.' });
+    script.scenes[0].lines.push({ id: 'punch', kind: 'dialogue', speaker: 'mara', text: 'Hallo.', text_en: 'Hello.' });
     await writeFile(scriptPath, stringify(script), 'utf8');
     await mkdir(join(projectDir, 'audio', 'lines'), { recursive: true });
     execFileSync(resolveBinary('ffmpeg'), ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=10.5', '-ac', '1', join(projectDir, 'audio', 'lines', 'punch.wav')]);

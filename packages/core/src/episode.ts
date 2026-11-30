@@ -3,12 +3,12 @@
  * text of an episode; these checks run before any take is generated.
  */
 import { ValidationError } from './errors.js';
-import { isScriptId, type CharacterBible, type Line, type ProjectKind, type Script, type ScriptLine, type Section, type SetBible, type Timing } from './schema.js';
+import { isEnglish, isScriptId, type CharacterBible, type Line, type ProjectKind, type Script, type ScriptLine, type Section, type SetBible, type Timing } from './schema.js';
 import { MEME_MAX_SECONDS, POST_CREDITS_MAX_SECONDS } from './state.js';
 
 /** Script line kinds that are spoken and therefore follow the TTS text rule. */
 export const SPOKEN_LINE_KINDS = ['dialogue', 'voiceover', 'announcement'] as const;
-/** Script line kinds that go into the subtitles; the English cue needs `text_en`, the German one uses `text_de`. */
+/** Script line kinds that go into the subtitles: the cue as spoken is `text`, the English one `text_en` unless the project speaks English. */
 export const SUBTITLED_LINE_KINDS = [...SPOKEN_LINE_KINDS, 'chat'] as const;
 
 type SpokenLine = Extract<ScriptLine, { kind: (typeof SPOKEN_LINE_KINDS)[number] }>;
@@ -66,6 +66,11 @@ export interface ScriptCanon {
   songSections?: string[];
   /** A music video only: the line ids the song's lyrics have or can get, which no line of its post-credits scene may take. */
   songLines?: string[];
+  /**
+   * The project's language (`release.language`, BCP-47). In an English project the English subtitles are `text`,
+   * so a line needs no `text_en`; without a language every subtitled line needs it (ADR 0064).
+   */
+  language?: string;
 }
 
 /**
@@ -121,7 +126,9 @@ function soundLineIssues(line: Extract<ScriptLine, { kind: 'sfx' }>, label: stri
  * CMD-ValidateScript: check a script against its bibles and, for a meme or a
  * post-credits scene, the sound library. Unique scene and line IDs, known
  * speakers and sets (without bibles yet: valid ids), an English subtitle on
- * every subtitled line (not for a post-credits scene, which has none), the TTS rule on spoken German text, a chat speed when
+ * every subtitled line (not for a post-credits scene, which has none, nor in
+ * an English project, whose English subtitles are `text`), the TTS rule on
+ * spoken text in any language, a chat speed when
  * there are chat lines, no overlapping lines yet, the sound line rules, and for
  * a meme or a post-credits scene at most 30 seconds of the lengths already
  * known (HS-264, ADR 0063); a post-credits scene takes no section id of the
@@ -130,6 +137,8 @@ function soundLineIssues(line: Extract<ScriptLine, { kind: 'sfx' }>, label: stri
 export function validateScript(script: Script, canon: ScriptCanon): void {
   const issues: string[] = [];
   const bounded = boundedScript(canon.kind);
+  // An English project's English subtitles are its spoken text (ADR 0064); a post-credits scene has none (ADR 0063).
+  const needsTextEn = bounded?.subtitles !== false && !isEnglish(canon.language);
   // A meme and a post-credits scene write their own bibles after the script (HS-262).
   const ownBibles = bounded !== undefined;
   const characterIds = canon.characters && new Set(canon.characters.characters.map((character) => character.id));
@@ -176,11 +185,11 @@ export function validateScript(script: Script, canon: ScriptCanon): void {
       else if (!characterIds && ownBibles && !isScriptId(line.speaker)) {
         issues.push(`${label}: speaker "${line.speaker}" is not a valid id (lowercase letters, digits, dashes, underscores)`);
       }
-      if (bounded?.subtitles !== false && !line.text_en?.trim()) issues.push(`${label} needs text_en for the English subtitles`);
+      if (needsTextEn && !line.text_en?.trim()) issues.push(`${label} needs text_en for the English subtitles`);
     }
     if (isSpokenLine(line)) {
       try {
-        checkSpokenText(line.text_de);
+        checkSpokenText(line.text);
       } catch (error) {
         issues.push(`${label}: ${(error as Error).message}`);
       }
@@ -257,7 +266,7 @@ export function expectedTakeSource(
  * different text, speaker, prompt, or effect length makes the take stale.
  */
 export function takeSource(line: ScriptLine, sound?: { hash: string; trim?: { start: number; end: number } }): Record<string, unknown> {
-  if (isSpokenLine(line)) return { kind: line.kind, speaker: line.speaker, text: line.text_de };
+  if (isSpokenLine(line)) return { kind: line.kind, speaker: line.speaker, text: line.text };
   // A library sound's take is a copy of the sound's file, trimmed: both are what it is made from (Q14).
   if (line.kind === 'sfx' && line.sound !== undefined) {
     return sound ? { kind: 'sfx', sound: line.sound, file: sound.hash, trim: sound.trim ?? null } : { kind: 'sfx', sound: line.sound };
@@ -308,12 +317,12 @@ export function placeLines(script: Script, takeDurations: Record<string, number>
         length = ms(take);
       } else if (line.kind === 'chat') {
         if (!script.chat) throw new ValidationError('The script has chat lines but no "chat: { cps, hold }" typing speed.');
-        length = ms(chatSeconds(line.text_de, script.chat));
+        length = ms(chatSeconds(line.text, script.chat));
       } else {
         if (line.duration === undefined) throw new ValidationError(`Script line "${line.id}" has no duration.`);
         length = ms(line.duration);
       }
-      const text = isSubtitledLine(line) ? line.text_de : '';
+      const text = isSubtitledLine(line) ? line.text : '';
       lines.push({ id: line.id, section: scene.id, start: cursor / 1000, end: (cursor + length) / 1000, text, words: [] });
       cursor += length + (line.kind === 'pause' ? 0 : ms(line.pause_after));
     }
@@ -372,24 +381,26 @@ function wrapSubtitle(text: string, width = 42): string {
 }
 
 /**
- * The subtitles in `language`: one cue per dialogue, voice-over, announcement, and chat line, timed by the
- * (effective) timing, in playing order. English is the translation (`text_en`); German is as spoken (`text_de`).
+ * The subtitles that show `shown`: one cue per dialogue, voice-over, announcement, and chat line, timed by the
+ * (effective) timing, in playing order. `spoken` is the words as spoken (`text`); `en` is the English translation
+ * (`text_en`), or `text` itself in a project whose `language` is English (ADR 0064).
  * An sfx or pause line carries a cue only for on-screen text, which a script writes in English.
  */
-export function subtitleCues(script: Script, timing: Timing, language: 'en' | 'de' = 'en'): SubtitleCue[] {
+export function subtitleCues(script: Script, timing: Timing, shown: 'en' | 'spoken' = 'en', language?: string): SubtitleCue[] {
   const cues: SubtitleCue[] = [];
+  const asSpoken = shown === 'spoken' || isEnglish(language);
   for (const { line } of scriptLines(script)) {
     let text: string | undefined;
     if (line.kind === 'sfx' || line.kind === 'pause') {
       // An sfx or pause line carries a subtitle only for on-screen text (a label, a sign, a message), and only in English.
-      if (language !== 'en' || !line.text_en?.trim()) continue;
+      if (shown !== 'en' || !line.text_en?.trim()) continue;
       text = line.text_en;
     } else if (isSubtitledLine(line)) {
-      text = language === 'de' ? spokenText(line.text_de) : line.text_en;
+      text = asSpoken ? spokenText(line.text) : line.text_en;
     } else continue;
     const timed = timing.lines.find((candidate) => candidate.id === line.id);
     if (!timed) throw new ValidationError(`Script line "${line.id}" is not in the timing; re-run episode-track.`);
-    if (!text?.trim()) throw new ValidationError(`Script line "${line.id}" has no text_${language}.`);
+    if (!text?.trim()) throw new ValidationError(`Script line "${line.id}" has no ${asSpoken ? 'text' : 'text_en'}.`);
     cues.push({ id: line.id, start: timed.start, end: timed.end, text: wrapSubtitle(text) });
   }
   return cues.sort((a, b) => a.start - b.start);
@@ -405,9 +416,9 @@ export function srtTime(seconds: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)},${pad(ms, 3)}`;
 }
 
-/** The English subtitles of an episode as an SRT file. */
-export function buildSrt(script: Script, timing: Timing): string {
-  return subtitleCues(script, timing)
+/** The English subtitles of an episode as an SRT file; in an English project (`language`) they are its spoken text. */
+export function buildSrt(script: Script, timing: Timing, language?: string): string {
+  return subtitleCues(script, timing, 'en', language)
     .map((cue, index) => `${index + 1}\n${srtTime(cue.start)} --> ${srtTime(cue.end)}\n${cue.text}\n`)
     .join('\n');
 }

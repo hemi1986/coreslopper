@@ -208,7 +208,7 @@ describe.skipIf(!hasFfmpeg())('voice-track and episode-track on the mock provide
     const before = await readJsonFile(join(project, 'takes.json'), TakesSchema);
     const scriptPath = join(project, 'script.yaml');
     const script = parse(await readFile(scriptPath, 'utf8'));
-    script.scenes[0].lines[3].text_de = 'Wer schreibt mir um diese Zeit noch?';
+    script.scenes[0].lines[3].text = 'Wer schreibt mir um diese Zeit noch?';
     await writeFile(scriptPath, stringify(script));
     await voiceTrack(project);
     const after = await readJsonFile(join(project, 'takes.json'), TakesSchema);
@@ -254,7 +254,7 @@ describe.skipIf(!hasFfmpeg())('voice-track and episode-track on the mock provide
     // A changed text makes the imported take stale; voice-track never overwrites it.
     const scriptPath = join(project, 'script.yaml');
     const script = parse(await readFile(scriptPath, 'utf8'));
-    script.scenes[0].lines[0].text_de = 'Schon wieder so spät.';
+    script.scenes[0].lines[0].text = 'Schon wieder so spät.';
     await writeFile(scriptPath, stringify(script));
     await expect(voiceTrack(project)).rejects.toThrow(/cannot continue/);
     await expect(episodeTrack(project)).rejects.toThrow(/current take/);

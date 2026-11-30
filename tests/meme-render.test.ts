@@ -7,7 +7,7 @@ import { CharacterBibleSchema, ProjectConfigSchema, ScriptSchema, StyleBibleSche
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { buildVideoProps, renderInputsHash } from '../packages/cli/src/render.ts';
 
-// ST-014: a meme's render carries German subtitles in its project's subtitle language.
+// ST-014: a meme's render carries its subtitles as spoken, as its project's subtitle setting says.
 
 const root = process.cwd();
 const temporary: string[] = [];
@@ -45,7 +45,7 @@ function timing(): Timing {
  * The meme "office-prank" with the dialogue line "punchline" (German and English text) and the sound line
  * "reveal-boom" naming the library sound "vine-boom", whose entry lives in the workspace's library.
  */
-async function officePrank(options: { subtitles?: 'de' | 'en' | 'off'; textDe?: string } = {}): Promise<string> {
+async function officePrank(options: { subtitles?: 'spoken' | 'en' | 'off'; text?: string } = {}): Promise<string> {
   const workspace = await mkdtemp(join(tmpdir(), 'coreslopper-meme-render-'));
   temporary.push(workspace);
   for (const folder of ['config', 'templates', 'brand']) await cp(join(root, folder), join(workspace, folder), { recursive: true });
@@ -74,7 +74,7 @@ async function officePrank(options: { subtitles?: 'de' | 'en' | 'off'; textDe?: 
             set: 'open-office',
             description: 'The printer refuses to print.',
             lines: [
-              { id: 'punchline', kind: 'dialogue', speaker: 'kim', text_de: options.textDe ?? 'Ich drucke nicht mehr.', text_en: 'I am not printing anymore.' },
+              { id: 'punchline', kind: 'dialogue', speaker: 'kim', text: options.text ?? 'Ich drucke nicht mehr.', text_en: 'I am not printing anymore.' },
               { id: 'reveal-boom', kind: 'sfx', sound: 'vine-boom' },
             ],
           },
@@ -129,9 +129,16 @@ describe('subtitles for a meme', () => {
   });
 });
 
-describe('the subtitle language setting', () => {
-  it('leaves a leading acting direction out of a German cue', async () => {
-    const projectDir = await officePrank({ textDe: '(flüstert) Ich drucke nicht mehr.' });
+describe('the subtitle setting', () => {
+  it('leaves a leading acting direction out of a cue as spoken', async () => {
+    const projectDir = await officePrank({ text: '(flüstert) Ich drucke nicht mehr.' });
+    const { props } = await buildVideoProps({ projectDir });
+
+    expect(props.subtitles).toEqual([{ start: 2, end: 4, text: 'Ich drucke nicht mehr.' }]);
+  });
+
+  it('burns text into the subtitles with subtitles: spoken, as de did before (ST-102)', async () => {
+    const projectDir = await officePrank({ subtitles: 'spoken' });
     const { props } = await buildVideoProps({ projectDir });
 
     expect(props.subtitles).toEqual([{ start: 2, end: 4, text: 'Ich drucke nicht mehr.' }]);
@@ -156,7 +163,7 @@ describe('the subtitle language setting', () => {
         subtitles: 'en',
         formats: { master: { aspect: '9:16', width: 1080, height: 1920, fps: 30 }, derivatives: [] },
       }),
-    ).toThrow(/German \(de\) or off/);
+    ).toThrow(/spoken or off/);
   });
 
   it('changes the render record when the setting changes', async () => {

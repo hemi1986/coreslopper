@@ -273,3 +273,62 @@ describe('update with the old series layout', () => {
     expect(result.warnings.join('\n')).toMatch(/migrate-layout/);
   });
 });
+
+describe('update with scripts from before the spoken-text rename', () => {
+  const legacy = {
+    'projects/prank/project.yaml': 'version: 1\nslug: prank\nkind: meme\nsubtitles: de # burned in\n',
+    'projects/prank/script.yaml': 'version: 1\nscenes:\n  - lines:\n      - id: l1   # the joke\n        text_de: Hallo.\n',
+  };
+
+  it('renames text_de to text and subtitles: de to spoken in every project (ADR 0064)', async () => {
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', legacy));
+    const result = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', legacy), install: false });
+
+    expect(await read(target, 'projects/prank/script.yaml')).toBe('version: 1\nscenes:\n  - lines:\n      - id: l1   # the joke\n        text: Hallo.\n');
+    expect(await read(target, 'projects/prank/project.yaml')).toContain('subtitles: spoken # burned in\n');
+    expect(result.migrated).toEqual([
+      'projects/prank/project.yaml: renamed subtitles: de → spoken',
+      'projects/prank/script.yaml: renamed text_de → text (1 line)',
+    ]);
+    const again = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', legacy), install: false });
+    expect(again.migrated).toEqual([]);
+  });
+
+  it('warns about a file it cannot rename safely and writes nothing to it', async () => {
+    const odd = { 'projects/odd/project.yaml': 'version: 1\nslug: odd\n"subtitles": de\n' };
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', odd));
+    const result = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', odd), install: false });
+
+    expect(result.migrated).toEqual([]);
+    expect(result.warnings).toContain(
+      'projects/odd/project.yaml was left as it is (a subtitles: de the migration cannot rewrite as spoken); rename text_de to text and subtitles: de to spoken by hand, then run `npm run cli -- migrate-spoken-text` again.',
+    );
+    expect(await read(target, 'projects/odd/project.yaml')).toBe(odd['projects/odd/project.yaml']);
+  });
+
+  it('lists a legacy demo script upstream ships renamed once, as a rename, in a dry run as in the real run', async () => {
+    // Under projects/ update only adds missing files: upstream's renamed script never replaces the workspace's,
+    // so the migration renames it in place, and the dry run says exactly that.
+    const v1 = { 'projects/demo/script.yaml': 'version: 1\nscenes:\n  - lines:\n      - id: l1\n        text_de: Hallo.\n' };
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', v1));
+    const v2 = { 'projects/demo/script.yaml': v1['projects/demo/script.yaml'].replace('text_de', 'text') };
+
+    const plan = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', v2), install: false, dryRun: true });
+    expect(actions(plan.changes)).toEqual({});
+    expect(plan.migrated).toEqual(['projects/demo/script.yaml: would rename text_de → text (1 line)']);
+    expect(await read(target, 'projects/demo/script.yaml')).toBe(v1['projects/demo/script.yaml']);
+
+    const run = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', v2), install: false });
+    expect(actions(run.changes)).toEqual({});
+    expect(run.migrated).toEqual(['projects/demo/script.yaml: renamed text_de → text (1 line)']);
+    expect(await read(target, 'projects/demo/script.yaml')).toBe(v2['projects/demo/script.yaml']);
+  });
+
+  it('only reports the rename in a dry run', async () => {
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', legacy));
+    const result = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', legacy), install: false, dryRun: true });
+
+    expect(result.migrated).toHaveLength(2);
+    expect(await read(target, 'projects/prank/script.yaml')).toBe(legacy['projects/prank/script.yaml']);
+  });
+});

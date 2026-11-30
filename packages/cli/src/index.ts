@@ -706,6 +706,17 @@ program
     }),
   );
 
+program
+  .command('migrate-spoken-text')
+  .description("Rename a script line's text_de to text and subtitles: de to spoken in every project (ADR 0064). update runs it too; a second run changes nothing.")
+  .option('--dry-run', 'Show the renames; write nothing')
+  .action((options: { dryRun?: boolean }) =>
+    run(async () => {
+      const { migrateSpokenText, printSpokenTextMigration } = await import('./migrate-spoken-text.js');
+      printSpokenTextMigration(await migrateSpokenText(repoRoot(), { dryRun: options.dryRun }));
+    }),
+  );
+
 const character = program
   .command('character')
   .description('The workspace character library (library/characters/<id>/): list | import | new | add-file | use | remove.');

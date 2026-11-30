@@ -59,7 +59,7 @@ function lineItem(project: EpisodeProject, line: ScriptLine): BatchItem {
     return {
       operation: 'generateAudio',
       role: 'audio.voice',
-      prompt: line.text_de,
+      prompt: line.text,
       references: [],
       audio: resolve(project.paths.series!, speaker.voice.ref),
       params: { transcript: speaker.voice.transcript },

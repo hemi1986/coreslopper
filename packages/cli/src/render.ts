@@ -45,7 +45,7 @@ export interface RenderOptions {
   requireAudio?: boolean;
   /** Inclusive frame range, for test renders. */
   frames?: [number, number];
-  /** Burn in subtitles in this language (only `en`, an episode's; a meme burns its project's language in); the render is named `<format>.en.mp4`. */
+  /** Burn in English subtitles (only `en`, an episode's; a meme burns in its project's setting); the render is named `<format>.en.mp4`. */
   subtitles?: 'en';
 }
 
@@ -86,7 +86,7 @@ function chatProps(project: LoadedProject): VideoProps['chat'] {
     const timed = effectiveTiming.lines.find((candidate) => candidate.id === line.id);
     if (!timed) continue;
     const sender = characters?.characters.find((character) => character.id === line.speaker)?.name ?? line.speaker;
-    messages.push({ id: line.id, sender, text: line.text_de, start: timed.start, end: timed.end });
+    messages.push({ id: line.id, sender, text: line.text, start: timed.start, end: timed.end });
   }
   return { cps: script.chat.cps, hold: script.chat.hold, messages };
 }
@@ -206,7 +206,7 @@ export async function buildVideoProps(
   const postCredits = postCreditsSound(project, root, size.fps, options.requireAudio);
 
   let subtitles: VideoProps['subtitles'];
-  // The project's subtitle language decides the cues: a meme burns them in, an episode only with --subtitles en,
+  // The project's subtitle setting decides the cues: a meme burns them in, an episode only with --subtitles en,
   // and `off` means none (HS-263).
   const setting = subtitleLanguage(project.config);
   const language = options.subtitles ?? (project.config.kind === 'meme' && setting !== 'off' ? setting : undefined);
@@ -222,9 +222,9 @@ export async function buildVideoProps(
       throw new ValidationError('The project sets subtitles off; remove "subtitles: off" from project.yaml to burn them in.');
     }
     if (options.subtitles && options.subtitles !== setting) {
-      throw new ValidationError(`The project's subtitle language is ${setting}; --subtitles ${options.subtitles} does not match it.`);
+      throw new ValidationError(`The project's subtitles are ${setting}; --subtitles ${options.subtitles} does not match it.`);
     }
-    subtitles = subtitleCues(project.script, project.effectiveTiming, setting).map(({ start, end, text }) => ({ start, end, text }));
+    subtitles = subtitleCues(project.script, project.effectiveTiming, setting, project.config.release?.language).map(({ start, end, text }) => ({ start, end, text }));
   }
 
   const props: VideoProps = {

@@ -43,13 +43,13 @@ license: MIT
 ## Episodes
 
 - Before QA, write the subtitles: `npm run cli -- subtitles projects/<slug>` (`renders/<slug>.en.srt`).
-- `npm run cli -- qa projects/<slug>` adds the episode checks: every subtitled line has `text_en`, every speaker, set, and shot reference exists in the canon, the episode length is inside `limits.episode_seconds` of the series, and the SRT exists.
+- `npm run cli -- qa projects/<slug>` adds the episode checks: every subtitled line has `text_en` (or the project speaks English), every speaker, set, and shot reference exists in the canon, the episode length is inside `limits.episode_seconds` of the series, and the SRT exists.
 - In the stills, read the burned-in subtitles of `renders/<format>.en.mp4` against the speech, and check chat windows for legibility.
 - The master is `renders/<format>.mp4` for the master format; record `review/report.md`, the master, and the SRT with `stage-done ... qa-export`.
 
 ## Memes
 
-- The meme's German subtitles are burned into its master (`renders/9x16.mp4`); read them against the speech in the stills. There is no SRT and no `.en.mp4`.
+- The meme's subtitles, as spoken, are burned into its master (`renders/9x16.mp4`); read them against the speech in the stills. There is no SRT and no `.en.mp4`.
 - The master is `renders/9x16.mp4`; record `review/report.md` and the master with `stage-done ... qa-export`.
 
 ## Completion criteria

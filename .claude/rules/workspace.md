@@ -61,7 +61,8 @@ Container (`docs/glossary.md`); Workspace Payload, Engineering Layer, Sandbox Wo
 - The marker's schema, workspace detection and the runtime's location are in `workspace.ts`.
 - `doctor.ts`: the workspace, file, key, tool and ComfyUI checks. Its publish and autopilot rows are the publish
   slice's.
-- `migrate-layout.ts` moves `series/<slug>/` into `projects/<slug>/` (ADR 0035).
+- `migrate-layout.ts` moves `series/<slug>/` into `projects/<slug>/` (ADR 0035); `migrate-spoken-text.ts` renames
+  `text_de` and `subtitles: de` (ADR 0064), run by `update` and by its own command.
 - `scripts/runtime-files.mjs` classifies every tracked file; `build-runtime.mjs` writes `runtime/`. tsup bundles
   `npx.ts` into `dist/cli.js`; `dev-workspace.mjs` builds the sandbox.
 - `docker/` and `compose.yaml` hold the board container. The board server and the watchdog round it runs belong to
@@ -71,7 +72,7 @@ Container (`docs/glossary.md`); Workspace Payload, Engineering Layer, Sandbox Wo
 
 - Write the marker only from `init` and `update`, whole, as the last step before the install.
 - In `update`, leave `.env`, `.mcp.json`, `GETTING_STARTED.md` and the marker alone. Under `projects/`, `series/` and
-  `library/`, only add missing files. A new user-owned path goes into `USER_OWNED_FILES` or `USER_OWNED_PREFIXES`
+  `library/`, only add missing files; the one rewrite is the spoken-text rename of ADR 0064 (`migrate-spoken-text.ts`). A new user-owned path goes into `USER_OWNED_FILES` or `USER_OWNED_PREFIXES`
   and into `docs/onboarding.md` together.
 - Keep the user's version of a file both sides changed, and write upstream's as the conflict copy. Overwrite only
   with `--force`.

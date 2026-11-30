@@ -41,8 +41,8 @@ async function meme(): Promise<{ ws: string; dir: string }> {
           set: 'open-office',
           description: 'Kim tapes a sign to the coffee machine.',
           lines: [
-            { id: 'setup', kind: 'dialogue', speaker: 'kim', text_de: 'Pass mal auf.', text_en: 'Watch this.' },
-            { id: 'reply', kind: 'dialogue', speaker: 'bo', text_de: 'Oh nein.', text_en: 'Oh no.' },
+            { id: 'setup', kind: 'dialogue', speaker: 'kim', text: 'Pass mal auf.', text_en: 'Watch this.' },
+            { id: 'reply', kind: 'dialogue', speaker: 'bo', text: 'Oh nein.', text_en: 'Oh no.' },
           ],
         },
       ],

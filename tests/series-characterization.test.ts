@@ -54,7 +54,7 @@ describe('take source', () => {
     const line = lineOf(await demoScript(), 'dialogue');
     const hash = hashObject(takeSource(line));
     expect(hashObject(takeSource({ ...line, text_en: 'Another subtitle', pause_after: 3 }))).toBe(hash);
-    expect(hashObject(takeSource({ ...line, text_de: `${line.text_de} Noch etwas.` }))).not.toBe(hash);
+    expect(hashObject(takeSource({ ...line, text: `${line.text} Noch etwas.` }))).not.toBe(hash);
     expect(hashObject(takeSource({ ...line, speaker: 'someone-else' }))).not.toBe(hash);
   });
 
@@ -80,10 +80,10 @@ describe('script rules', () => {
     const bible = await canon();
     const script = await demoScript();
     const spoken = lineOf(script, 'dialogue');
-    const text = spoken.text_de;
-    spoken.text_de = `(leise, nach 2 Sekunden) ${text}`;
+    const text = spoken.text;
+    spoken.text = `(leise, nach 2 Sekunden) ${text}`;
     expect(() => validateScript(script, bible)).not.toThrow();
-    spoken.text_de = `(leise) ${text} Um 23 Uhr.`;
+    spoken.text = `(leise) ${text} Um 23 Uhr.`;
     let details: string[] = [];
     try {
       validateScript(script, bible);

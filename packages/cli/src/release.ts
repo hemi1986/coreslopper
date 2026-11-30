@@ -512,7 +512,7 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   // Subtitles: the episode's English subtitles, or a music video's lyrics as SRT. A meme has its subtitles burned in.
   if (kind === 'episode' && project.script && timing) {
     files.subtitles = `video/${slug}.en.srt`;
-    await writer.text(files.subtitles, buildSrt(project.script, timing), 'subtitles', { language: 'en' });
+    await writer.text(files.subtitles, buildSrt(project.script, timing, project.config.release?.language), 'subtitles', { language: 'en' });
   } else if (music && songTimed?.lines.some((line) => line.text.trim())) {
     // The lyrics only: the post-credits scene has no subtitles.
     files.subtitles = `video/${slug}.${language}.srt`;

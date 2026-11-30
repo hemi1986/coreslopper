@@ -8,7 +8,7 @@ license: MIT
 
 This skill runs the two **interactive stages** of an episode in the main session, with the user: `setup` and `script`. The series and its canon (`projects/<series>/`: `series.yaml`, `bible.md`, `style.yaml`, `characters.yaml`, `sets.yaml`) exist already; an episode reads the canon and never changes it; its storyboard may only append plates, props, and character states (ADR 0025).
 
-Talk to the user in their language. Write every project file in English, except `text_de`, which is the German spoken or on-screen text.
+Talk to the user in their language. Write every project file in English, except `text`: the spoken or on-screen words, in the project's language (`release.language` in `project.yaml`).
 
 ## Start or resume
 
@@ -58,15 +58,15 @@ scenes:
     description: <what happens in the scene>
     atmo: <ambience prompt>     # optional
     lines:
-      - { id: l01, kind: dialogue, speaker: <character id>, text_de: ..., text_en: ..., direction: ..., pause_after: 0.5 }
-      - { id: l02, kind: chat, speaker: <character id>, text_de: ..., text_en: ... }
+      - { id: l01, kind: dialogue, speaker: <character id>, text: ..., text_en: ..., direction: ..., pause_after: 0.5 }
+      - { id: l02, kind: chat, speaker: <character id>, text: ..., text_en: ... }
       - { id: l03, kind: sfx, prompt: <effect>, duration: 1.2 }
       - { id: l04, kind: pause, duration: 1 }
 ```
 
 - Line IDs are unique across the script and stay stable: they name the take files and the storyboard anchors.
-- Spoken `text_de` (`dialogue`, `voiceover`, `announcement`) spells out every number, year, time, abbreviation, and symbol in words ("2077" → "zweitausendsiebenundsiebzig", "z. B." → "zum Beispiel"). Chat text is shown, not spoken, and may keep digits.
-- Every `dialogue`, `voiceover`, `announcement`, and `chat` line has `text_en`: it is the English subtitle.
+- Spoken `text` (`dialogue`, `voiceover`, `announcement`) spells out every number, year, time, abbreviation, and symbol in words of its language ("2077" → "zweitausendsiebenundsiebzig", "z. B." → "zum Beispiel"). Chat text is shown, not spoken, and may keep digits.
+- Every `dialogue`, `voiceover`, `announcement`, and `chat` line has `text_en`, the English subtitle, unless the project's language is English: then the English subtitles are `text`, and `text_en` stays out.
 - An `sfx` or `pause` line may carry `text_en` when the picture shows readable non-English text during it (a label, a sign, a message, a document); it becomes a subtitle for that text and is never spoken.
 - Lines play strictly one after another; leave `with` out.
 

@@ -6,9 +6,9 @@ license: MIT
 
 # New Meme
 
-This skill runs the two **interactive stages** of a meme in the main session, with the user: `setup` and `script`. A meme is a standalone 9:16 video of about 15 seconds, never over 30, with one punchline and German speech (ADR 0051). It has no series and no canon: its style, set, and character bibles are written after the script by `style-character`, so the script names speakers and sets by id.
+This skill runs the two **interactive stages** of a meme in the main session, with the user: `setup` and `script`. A meme is a standalone 9:16 video of about 15 seconds, never over 30, with one punchline and speech in the project's language (ADR 0051, ADR 0064). It has no series and no canon: its style, set, and character bibles are written after the script by `style-character`, so the script names speakers and sets by id.
 
-Talk to the user in their language. Write every project file in English, except `text_de`, which is the German spoken or on-screen text.
+Talk to the user in their language. Write every project file in English, except `text`: the spoken or on-screen words, in the project's language (`release.language` in `project.yaml`).
 
 ## Start or resume
 
@@ -83,7 +83,7 @@ scenes:
     description: <what is seen>
     atmo: <ambience prompt>     # optional
     lines:
-      - { id: l01, kind: dialogue, speaker: <character id>, text_de: ..., text_en: ..., direction: ..., pause_after: 0.3 }
+      - { id: l01, kind: dialogue, speaker: <character id>, text: ..., text_en: ..., direction: ..., pause_after: 0.3 }
       - { id: l02, kind: sfx, sound: <library sound id> }
       - { id: l03, kind: sfx, prompt: <effect>, duration: 0.8 }
       - { id: l04, kind: pause, duration: 0.5 }
@@ -92,8 +92,8 @@ scenes:
 - A sound line names exactly one of `sound: <id>` (a library sound; no `duration`, its trim is its length) or a `prompt` with a `duration`.
 - Lines play strictly one after another; leave `with` out. A sound starts after the line before it, so place a hit right after the line it punctuates; the storyboard lands the shot on its `cue`.
 - Line IDs are unique across the script and stay stable: they name the take files and the storyboard anchors.
-- Spoken `text_de` (`dialogue`, `voiceover`, `announcement`) spells out every number, year, time, abbreviation, and symbol in words ("2077" → "zweitausendsiebenundsiebzig", "z. B." → "zum Beispiel"). Chat text is shown, not spoken, and may keep digits.
-- Every `dialogue`, `voiceover`, `announcement`, and `chat` line has `text_en`; `validate-file` requires it.
+- Spoken `text` (`dialogue`, `voiceover`, `announcement`) spells out every number, year, time, abbreviation, and symbol in words of its language ("2077" → "zweitausendsiebenundsiebzig", "z. B." → "zum Beispiel"). Chat text is shown, not spoken, and may keep digits.
+- Every `dialogue`, `voiceover`, `announcement`, and `chat` line has `text_en`, unless the project's language is English; `validate-file` requires it.
 - Aim at about 15 seconds; the whole track stays under 30. Estimate speech at about 14 characters per second, plus chat, sound, and pause durations and every `pause_after`.
 
 Run `npm run cli -- validate-file projects/<slug>/script.yaml` and fix every reported issue. Then show the user the moments in order (speaker or sound, set), the picked sounds, and the estimated length, and ask them to confirm or correct it.
