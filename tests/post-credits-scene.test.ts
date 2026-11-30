@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { StateSchema, ValidationError, loadProject, stageTable, type State } from '@coreslopper/core';
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
+import { removePostCreditsScene } from '../packages/cli/src/post-credits.ts';
 
 // ST-097: a music video's script.yaml is its post-credits scene (ADR 0063).
 
@@ -135,5 +137,23 @@ describe('a music video\'s post-credits scene', () => {
 
     await expect(validateChangedFile(join(projectDir, 'script.yaml'))).rejects.toThrow(/the release has started/);
     expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(before);
+  });
+
+  it('ST-097: Removing the scene removes its stages', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, TWELVE_SECONDS);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    await markDone(projectDir, [...BEFORE_STORYBOARD, 'voice-track', 'post-credits-track', ...FROM_STORYBOARD]);
+
+    await expect(removePostCreditsScene(projectDir)).resolves.toEqual({ removed: true });
+
+    const stages = await statusStages(projectDir);
+    expect(stages).not.toContain('voice-track');
+    expect(stages).not.toContain('post-credits-track');
+    const state = await readState(projectDir);
+    for (const id of FROM_STORYBOARD) expect(state.stages[id]?.status, id).toBe('pending');
+    for (const id of BEFORE_STORYBOARD) expect(state.stages[id]?.status, id).toBe('done');
+    expect(Object.keys(state.stages)).not.toContain('voice-track');
+    expect(existsSync(join(projectDir, 'script.yaml'))).toBe(false);
   });
 });
