@@ -64,6 +64,8 @@ export interface ScriptCanon {
   sounds?: Record<string, number>;
   /** A music video only: the section ids of the song's lyrics, which no scene of its post-credits scene may take. */
   songSections?: string[];
+  /** A music video only: the line ids the song's lyrics have or can get, which no line of its post-credits scene may take. */
+  songLines?: string[];
 }
 
 /**
@@ -151,12 +153,16 @@ export function validateScript(script: Script, canon: ScriptCanon): void {
   }
 
   const lineIds = new Set<string>();
+  const songLines = new Set(canon.songLines ?? []);
   let hasChat = false;
   let knownSeconds = 0;
   for (const { scene, line } of scriptLines(script)) {
     const label = `line "${line.id}" (scene "${scene}")`;
     if (lineIds.has(line.id)) issues.push(`duplicate line id "${line.id}"`);
     lineIds.add(line.id);
+    if (songLines.has(line.id)) {
+      issues.push(`${label} has the id of a line of the song's lyrics; give the post-credits scene its own line ids`);
+    }
 
     if (line.with !== undefined) {
       issues.push(`${label} sets "with: ${line.with}"; overlapping lines are not supported yet, so lines play one after another`);
