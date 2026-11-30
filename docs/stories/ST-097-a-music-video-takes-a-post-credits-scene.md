@@ -13,7 +13,7 @@ events: [EVT-PostCreditsSceneWritten, EVT-PostCreditsSceneRemoved, EVT-PostCredi
 depends_on: []
 labels: [feature:music-video-outro]
 feature: music-video-outro
-status: in-progress
+status: done
 ---
 
 ## Story
