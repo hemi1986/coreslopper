@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-098]
 labels: [feature:spoken-text]
 feature: spoken-text
-status: ready
+status: in-progress
 ---
 
 ## Task
