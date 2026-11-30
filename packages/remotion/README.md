@@ -62,7 +62,7 @@ Any shot can carry one-shot sounds in `motion.props.chimes`: a list of `{src, at
 
 Use them for a chime on every incoming message, or a slice of a typing take under a typed chat answer. `ShotChimes` (`src/components/ShotChimes.tsx`) plays each cue as a `<Sequence>` with an `<Audio>`, frame-exact, in the Studio and in unmuted renders. A cue is cut at its shot's end, or after `duration`.
 
-`npm run cli -- render` renders muted segments. When it muxes the song (or episode track), it mixes the same cues over it (`soundCues` and `soundCueMix` in `packages/cli/src/render.ts`). The mix ends in a 4x-oversampled true-peak limiter 1 dB under `render.true_peak_dbtp` of `config/defaults.yaml`, so a cue on a loud passage never pushes the render over the target. A cue whose file is missing is left out.
+`npm run cli -- render` renders muted segments. When it muxes the song (or episode track), it mixes the same cues over it (`soundCues` and `soundCueMix` in `packages/cli/src/render.ts`). The mix ends in a 4x-oversampled true-peak limiter 1 dB under `render.true_peak_dbtp` of `config/defaults.yaml`, so a cue on a loud passage never pushes the render over the target. A cue whose file is missing is left out. A music video's post-credits track (ADR 0063) is placed in the same pass from the song's end frame (`soundtrack`), the true-peak limiter covers the whole, and the composition plays it there too (`postCredits` in the props).
 
 ## Rendering
 

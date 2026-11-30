@@ -40,6 +40,11 @@ export interface VideoProps extends Record<string, unknown> {
   fps: number;
   durationInFrames: number;
   audioSrc?: string;
+  /**
+   * A music video's post-credits track (ADR 0063): its public path and the
+   * song's end frame, where it starts; the video runs on until it ends.
+   */
+  postCredits?: { src: string; fromFrame: number };
   style: StyleBible;
   characters: CharacterBible;
   timing: Timing;
