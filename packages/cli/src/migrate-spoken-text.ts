@@ -158,9 +158,10 @@ type SceneRecord = { file: string; write: () => Promise<void> };
  * that has nothing left to rename: a script the migration refused and the
  * user renamed by hand is carried over on the next run. A record that is a
  * link or lies outside projects/ is never written; the script is refused with
- * it, so script and records stay together.
+ * it, so script and records stay together. `plannedConfig` is project.yaml's
+ * text after a rename this dry run planned but did not write.
  */
-async function sceneRecords(root: string, projectDir: string, renamed: string): Promise<SceneRecord[] | Refusal> {
+async function sceneRecords(root: string, projectDir: string, renamed: string, plannedConfig?: string): Promise<SceneRecord[] | Refusal> {
   const projectsRoot = join(root, 'projects');
   const statePath = join(projectDir, 'state.json');
   if (!existsSync(statePath)) return [];
@@ -184,8 +185,10 @@ async function sceneRecords(root: string, projectDir: string, renamed: string): 
       return { reason: `its record ${record.file} is ${outside === 'a link' ? 'a link' : 'outside projects/'}`, remedy: `replace ${file} with the file it links to` };
     }
   }
-  // The state goes through core: loaded as every writer loads it, then a transition that moves the record and resets no stage.
-  const project = carried.some((record) => record.file === 'state.json') ? await loadProject(projectDir).catch((error: unknown) => error as Error) : undefined;
+  // The state goes through core: loaded as every writer loads it, then a transition that moves the record and resets no
+  // stage. A dry run loads project.yaml as its planned rename leaves it, as the real run will have written it by now.
+  const load = () => loadProject(projectDir, plannedConfig === undefined ? {} : { configText: plannedConfig });
+  const project = carried.some((record) => record.file === 'state.json') ? await load().catch((error: unknown) => error as Error) : undefined;
   if (project instanceof Error) return { reason: `its project does not load: ${loadError(project, root)}`, remedy: 'fix what that names' };
   return carried.map((record) => ({
     file: record.file,
@@ -245,6 +248,7 @@ export async function migrateSpokenText(root: string, options: { dryRun?: boolea
     }
     if (!entry.isDirectory()) continue;
     const projectDir = join(projectsRoot, slug);
+    let plannedConfig: string | undefined;
     for (const [name, rename] of FILES) {
       const path = join(projectDir, name);
       const file = `projects/${slug}/${name}`;
@@ -255,17 +259,17 @@ export async function migrateSpokenText(root: string, options: { dryRun?: boolea
       try {
         before = decoder.decode(bytes);
       } catch {
-        if (LEGACY_HINT.test(bytes.toString('latin1'))) {
-          result.refused.push({ file, reason: 'it is not UTF-8 text' });
-          continue;
-        }
-        // Nothing to rename, but a recorded scene's records may still name its old keys: the loader and the hook read
-        // the file as UTF-8 with replacement characters, so the records are checked against that text. The file
-        // itself is never written.
+        // Read as the loader and the hook read it: UTF-8 with replacement characters. The keys decide; a file with one
+        // to rename is refused, as it cannot be written back as it was. One with nothing to rename (a `text_de` left in
+        // a comment counts as nothing) still has its scene's records checked; the file itself is never written.
         before = bytes.toString('utf8');
         utf8 = false;
       }
-      const outcome = utf8 ? rename(before) : { text: before, count: 0 };
+      const outcome = rename(before);
+      if (!utf8 && ('reason' in outcome || outcome.count)) {
+        result.refused.push({ file, reason: 'it is not UTF-8 text' });
+        continue;
+      }
       if ('reason' in outcome) {
         result.refused.push({ file, reason: outcome.reason });
         continue;
@@ -277,14 +281,17 @@ export async function migrateSpokenText(root: string, options: { dryRun?: boolea
           continue;
         }
       }
-      const records = name === 'script.yaml' ? await sceneRecords(root, projectDir, outcome.text) : [];
+      const records = name === 'script.yaml' ? await sceneRecords(root, projectDir, outcome.text, plannedConfig) : [];
       if (!Array.isArray(records)) {
         result.refused.push({ file, ...records });
         continue;
       }
       if (!outcome.count && !records.length) continue;
       result.rewrites.push({ file, count: outcome.count, ...(records.length ? { carried: records.map((record) => `projects/${slug}/${record.file}`) } : {}) });
-      if (dryRun) continue;
+      if (dryRun) {
+        if (name === 'project.yaml') plannedConfig = outcome.text;
+        continue;
+      }
       // The records first: a run cut off before the script is written finds the old script and its records again.
       for (const record of records) await record.write();
       if (outcome.count) await writeTextAtomic(path, outcome.text);

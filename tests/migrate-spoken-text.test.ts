@@ -24,6 +24,8 @@ import {
   spokenTextMigrationLines,
 } from '../packages/cli/src/migrate-spoken-text.ts';
 import { createProject } from '../packages/cli/src/new-project.ts';
+import { initWorkspace } from '../packages/cli/src/init.ts';
+import { updateWorkspace } from '../packages/cli/src/update.ts';
 import { assertRecordedScene } from '../packages/cli/src/post-credits.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
@@ -445,6 +447,68 @@ describe('a recorded post-credits scene', () => {
     expect(loaded.script).toEqual(renamed);
     expect(loaded.postCreditsTiming?.meta.scene).toBe(postCreditsSceneHash(renamed));
     expect(await migrateSpokenText(workspace)).toMatchObject({ rewrites: [], refused: [] });
+  });
+
+  it('plans the same one run for a recorded music video with subtitles: de in a dry run, writes nothing, and exits 0', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    const config = await readFile(join(projectDir, 'project.yaml'), 'utf8');
+    await writeFile(join(projectDir, 'project.yaml'), `${config.trimEnd()}\nsubtitles: de\n`);
+    const files = ['project.yaml', 'script.yaml', 'state.json', 'timing.post-credits.json'];
+    const before = await Promise.all(files.map((file) => readFile(join(projectDir, file), 'utf8')));
+
+    const plan = await migrateSpokenText(workspace, { dryRun: true });
+    expect(plan.refused).toEqual([]);
+    expect(plan.rewrites).toEqual([
+      { file: 'projects/neon-rain/project.yaml', count: 1 },
+      { file: 'projects/neon-rain/script.yaml', count: 1, carried: ['projects/neon-rain/timing.post-credits.json', 'projects/neon-rain/state.json'] },
+    ]);
+    expect(await Promise.all(files.map((file) => readFile(join(projectDir, file), 'utf8')))).toEqual(before);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const exitCode = process.exitCode;
+    try {
+      printSpokenTextMigration(plan);
+      expect(process.exitCode).toBe(exitCode);
+    } finally {
+      process.exitCode = exitCode;
+    }
+
+    // update --dry-run plans it the same way, without a warning.
+    const runtime = await temporaryDir('coreslopper-migrate-runtime-');
+    await cp(join(root, 'config', 'defaults.yaml'), join(runtime, 'config', 'defaults.yaml'));
+    await cp(join(root, 'templates', 'project'), join(runtime, 'templates', 'project'), { recursive: true });
+    await writeFile(join(runtime, 'package.json'), `${JSON.stringify({ name: 'coreslopper', version: '9.9.0', private: true })}\n`);
+    await writeFile(join(runtime, '.mcp.json'), '{"mcpServers":{}}\n');
+    const target = await temporaryDir('coreslopper-migrate-update-');
+    await initWorkspace({ targetDir: target, runtimeDir: runtime, install: false, git: false });
+    await cp(join(workspace, 'config'), join(target, 'config'), { recursive: true });
+    await cp(projectDir, join(target, 'projects/neon-rain'), { recursive: true });
+    const update = await updateWorkspace({ targetDir: target, runtimeDir: runtime, install: false, dryRun: true });
+    expect(update.warnings).toEqual([]);
+    expect(update.migrated).toEqual([
+      'projects/neon-rain/project.yaml: would rename subtitles: de → spoken',
+      'projects/neon-rain/script.yaml: would rename text_de → text (1 line); the post-credits scene stays recorded (projects/neon-rain/timing.post-credits.json, projects/neon-rain/state.json)',
+    ]);
+  });
+
+  it('carries a non-UTF-8 scene renamed by hand whose comment still says text_de', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    const latin1Scene = `# was text_de: Grüße\n${SCENE}`;
+    const asRead = (text: string) => Buffer.from(text, 'latin1').toString('utf8');
+    const legacyHash = hashObject(LEGACY_PARSED);
+    const state = JSON.parse(await readFile(join(projectDir, 'state.json'), 'utf8'));
+    expect(state.artifacts[POST_CREDITS_SCENE_ARTIFACT]).toBe(legacyHash);
+    const byHand = Buffer.from(latin1Scene, 'latin1');
+    await writeFile(join(projectDir, 'script.yaml'), byHand);
+
+    const result = await migrateSpokenText(workspace);
+    expect(result).toMatchObject({ refused: [] });
+    expect(result.rewrites).toEqual([
+      { file: 'projects/neon-rain/script.yaml', count: 0, carried: ['projects/neon-rain/timing.post-credits.json', 'projects/neon-rain/state.json'] },
+    ]);
+    expect(await readFile(join(projectDir, 'script.yaml'))).toEqual(byHand);
+    const loaded = await loadProject(projectDir);
+    expect(loaded.script).toEqual(ScriptSchema.parse(parse(asRead(latin1Scene))));
+    await expect(assertRecordedScene(loaded)).resolves.toBeUndefined();
   });
 
   it('stays recorded when its script is not UTF-8, was refused, and the user renamed it by hand keeping the encoding', async () => {

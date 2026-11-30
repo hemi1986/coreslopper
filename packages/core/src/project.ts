@@ -150,6 +150,11 @@ export async function readYamlFile<T>(path: string, schema: z.ZodType<T>): Promi
   } catch (error) {
     throw new ValidationError(`Cannot read ${path}: ${(error as Error).message}`);
   }
+  return parseYamlText(raw, path, schema);
+}
+
+/** YAML text checked by a schema, with the errors `readYamlFile` gives for the file at `path`. */
+export function parseYamlText<T>(raw: string, path: string, schema: z.ZodType<T>): T {
   let data: unknown;
   try {
     data = parseYaml(raw);
@@ -265,8 +270,17 @@ export interface LoadedProject {
  * series canon; the storyboard's `style` and `characters` path fields are not
  * used, so an episode cannot redirect its canon.
  */
-export async function loadProject(projectDir: string): Promise<LoadedProject> {
-  const config = await readYamlFile(projectPaths(projectDir).config, ProjectConfigSchema);
+/**
+ * Load a project. `configText` stands in for project.yaml's text on disk: a
+ * dry run of the spoken-text migration loads the project as its planned
+ * rename of project.yaml would leave it (ADR 0064).
+ */
+export async function loadProject(projectDir: string, options: { configText?: string } = {}): Promise<LoadedProject> {
+  const configPath = projectPaths(projectDir).config;
+  const config =
+    options.configText === undefined
+      ? await readYamlFile(configPath, ProjectConfigSchema)
+      : parseYamlText(options.configText, configPath, ProjectConfigSchema);
   const paths = projectPaths(projectDir, config);
   const state = pathExists(paths.state)
     ? migrateState(await readJsonFile(paths.state, StateSchema), config)
