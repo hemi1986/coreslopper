@@ -4,15 +4,20 @@
 
 **Progress: 44 of 44 domain stories done** · scenarios 154 of 154
 
-**106 stories** · In Progress: 0 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 103 · Superseded: 0
+**106 stories** · In Progress: 1 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 103 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-104](ST-104-release-sees-a-refused-render.md) | A render the inputs no longer allow is not a current master | task | – | should | – | – | ST-099 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-104](ST-104-release-sees-a-refused-render.md) | A render the inputs no longer allow is not a current master | task | – | should | – | – | ST-099 |
 | [ST-105](ST-105-a-scene-without-its-track-file-is-refused.md) | A recorded scene without its track file is refused, not rendered silent | task | – | should | – | – | ST-099 |
 | [ST-106](ST-106-explicit-chapters-warn-without-the-scene.md) | Explicit chapters without the post-credits scene get a warning | task | – | could | – | – | ST-100 |
 
