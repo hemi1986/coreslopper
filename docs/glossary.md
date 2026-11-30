@@ -162,6 +162,10 @@ _Avoid_: outro (a song section), credits, end credits, epilogue
 _UI (de)_: Post-Credits-Szene
 _UI (en)_: Post-Credits Scene
 
+**Post-Credits Track**:
+The audio of a music video's post-credits scene: `audio/post-credits.wav`, built by `post-credits-track` from the scene's takes, at most 30 seconds, levelled to the song's integrated loudness and played right after the song. Its timing is `timing.post-credits.json`; the speaker stems for lip-sync sit in `audio/stems/post-credits/`.
+_Avoid_: outro track, end track
+
 **Keyframe**:
 A still image that establishes a shot's look and serves as the start frame for image-to-video.
 _Avoid_: still, frame
