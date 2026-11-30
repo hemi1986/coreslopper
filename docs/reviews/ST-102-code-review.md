@@ -1,5 +1,52 @@
 # Code review – ST-102: A script line's spoken text is text, in the project's language
-Base: marathon/2026-11-30-3 · Commits: 10 · Date: 2026-11-30 · Round 3 (fix pass c73f21e)
+Base: marathon/2026-11-30-3 · Commits: 13 · Date: 2026-11-30 · Round 4 (fix pass 7af9963)
+
+## Round 4
+
+I checked findings 16-18 against 7af9963, and did a short bug pass over it (partial writes, links, data loss). I probed
+the edge cases in a scratch test outside the repository and deleted it afterwards. The story tests (43 in
+`migrate-spoken-text`, `update`, `spoken-text-field`), `typecheck` and `check-language.ts` pass.
+
+These hold:
+- **#17 fixed.** A `script.yaml` that is not UTF-8 and holds no old name is now decoded as the loader reads it
+  (`bytes.toString('utf8')`, replacement characters) and goes through the record check with `count` 0. The script is
+  never written: `writeTextAtomic` runs only when `count` is not 0, and the `outcome` of this path is always 0. The new
+  test checks the scenario's "Then" at the seam: refused once, renamed by hand keeping Latin-1, the second run carries
+  both records, the bytes of the script are unchanged, the scene loads, `assertRecordedScene` accepts it, and a third run
+  is a no-op. Its expected hash is built by hand from `LEGACY_PARSED`, so it is not tautological. **Probed** a linked
+  Latin-1 `script.yaml` renamed by hand: `state.json` is carried, the link's target is unchanged byte for byte, and the
+  scene loads.
+- **#18 fixed.** `FILES` runs `project.yaml` first. A recorded music video with `subtitles: de` migrates in one real run
+  (tested, including the no-op second run). The "does not load" reason now has the loader's details and
+  workspace-relative paths (tested with `not.toContain(workspace)`). `update` passes a `resolve`d target and the command
+  passes `repoRoot()`, so the prefix strip matches.
+- **#16 resolved: the reasoning holds.** In `updateWorkspace` (`update.ts:236-276`) a path under `projects/` that exists
+  locally either equals upstream (`continue`) or hits the `USER_OWNED_PREFIXES` check (`continue`) before any
+  `updated`, `overwritten` or `conflict` branch, also with `--force`. A missing one is only ever `added`, and upstream
+  ships the renamed names, so an added file has nothing to rename. So no file the migration reads is replaced by the
+  real run, and the removed `skip` set was unreachable for the rename. The new test pins dry run = real run for a
+  legacy demo script that upstream ships renamed: no change, the dry run says "would rename", the real run renames.
+- **Partial writes with the new order.** A real run cut off after `project.yaml` finds the script and its records on the
+  next run as before. A script refused after `project.yaml` was renamed loses nothing: the loader refused `text_de`
+  anyway, and the next run carries the records.
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| 19 | major | bug | packages/cli/src/migrate-spoken-text.ts:188-189, 228, 287 | The #18 fix makes a dry run differ from the real run. A dry run does not write the planned `project.yaml`, so `loadProject` in `sceneRecords` still reads `subtitles: de` and fails. **Reproduced** with a recorded music video that has `subtitles: de`. `--dry-run` plans `project.yaml` and refuses `script.yaml` with "its project does not load: Invalid projects/neon-rain/project.yaml; subtitles: subtitles: de was renamed to spoken (ADR 0064); run `npm run cli -- migrate-spoken-text`" and the remedy "fix what that names". The real run right after it migrates both with no refusal. So `migrate-spoken-text --dry-run` exits 1, `update --dry-run` shows a warning, and the warning sends the user to the command they just ran. That contradicts the doc comment at :228 ("A dry run reports the same plan") and the dry run = real run claim `update.ts:298-299` now rests on. The reason also says "subtitles:" twice. Nothing is written, so this is not a merge blocker. | ADR 0064 (the command migrates in one run, and a dry run shows that plan); round-1 #4 (dry run = real run) | Make the load check in a dry run see the planned `project.yaml`, or leave a refusal that only the planned rename resolves out of the dry run. Add a dry-run case to the test "migrates a recorded music video with subtitles: de in one run". |
+| 20 | minor | bug | packages/cli/src/migrate-spoken-text.ts:258-261 | The non-UTF-8 path still decides by the raw `LEGACY_HINT`, not by keys. A Latin-1 recorded scene renamed by hand that still has `text_de` in a comment or in its words is refused again as "it is not UTF-8 text", and its records are not checked (probed with `# was text_de`). This is not #17 again: the user can find the leftover `text_de` and remove it, and the next run then carries the records. But the refusal names neither the comment nor the way out. | ADR 0064 (the rename invalidates nothing); same loop as #12/#17 | Decide the non-UTF-8 case with `renameSpokenText` on the replacement-decoded text. Refuse only when it finds a key to rename (`count` > 0 or a reason). Otherwise run the record check as for #17. |
+
+## Round 3, re-checked
+
+| # | Severity | Area | File:line | Finding | Source | Suggested direction |
+|---|---|---|---|---|---|---|
+| 16 | resolved | test | packages/cli/src/update.ts:298-300; tests/update.test.ts:309 | Resolved: `update` never replaces an existing file under `projects/`, so the `skip` set was unreachable. It is removed, and dry run = real run is pinned (see above). | – | – |
+| 17 | fixed | rule-bypass | packages/cli/src/migrate-spoken-text.ts:255-268 | Fixed and tested: a non-UTF-8 recorded scene renamed by hand is carried on the next run, and the script is never written. The leftover-comment case is #20. | – | – |
+| 18 | fixed | bug | packages/cli/src/migrate-spoken-text.ts:189, 201-205, 218-222 | Fixed for the real run and tested. The dry run regressed, see #19. | – | – |
+
+Open after round 4: blocker 0 (merge blockers 0), major 1 (#19), minor 4 (#7, #9, #10 from round 1; #20), question 0. Closed in round 4: #16 (resolved), #17, #18.
+
+Verdict: ready to merge.
+Most important: finding 19. A dry run of a recorded music video with `subtitles: de` refuses the script and exits 1, while the real run migrates it cleanly. Fix it in this story before the merge.
 
 ## Round 3
 
@@ -25,7 +72,7 @@ These hold:
 
 | # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
 |---|---|---|---|---|---|---|
-| 17 | blocker | merge-blocker: rule-bypass | packages/cli/src/migrate-spoken-text.ts:248-253; docs/onboarding.md:214 | The #12 dead end is still open for a recorded scene whose `script.yaml` is not UTF-8. Round 2 named this case in #12. The fatal decode fails, the file holds no old name after the hand rename, and the loop `continue`s before `sceneRecords`. So the record check does not run for this `script.yaml` with a `state.json`. The loader and hook read the file as `utf8` with replacement characters, so they accepted and recorded such a scene. **Reproduced**: a recorded music-video scene saved as Latin-1 (`text_de: Grüße`) is refused with "it is not UTF-8 text; rename … by hand, then run … again". The user renames the key and keeps the encoding, then runs again: `rewrites: []`, `refused: []`, the record keeps the old-key hash, and `loadProject(...).script` is undefined. Once the release has started, the scene is lost, the same way as in #12. | ADR 0064 (the rename invalidates nothing), ADR 0063 (scene recorded by hash, immutable once the release started) | Conservative: when the fatal decode fails and the file holds no old name, still run the record check on the text decoded the way the loader reads it (`bytes.toString('utf8')`). Write only the records and never the script. Add a test: a Latin-1 recorded scene, refused, renamed by hand, then run again, and the scene stays accepted. |
+| 17 | blocker (fixed in round 4) | rule-bypass | packages/cli/src/migrate-spoken-text.ts:248-253; docs/onboarding.md:214 | The #12 dead end is still open for a recorded scene whose `script.yaml` is not UTF-8. Round 2 named this case in #12. The fatal decode fails, the file holds no old name after the hand rename, and the loop `continue`s before `sceneRecords`. So the record check does not run for this `script.yaml` with a `state.json`. The loader and hook read the file as `utf8` with replacement characters, so they accepted and recorded such a scene. **Reproduced**: a recorded music-video scene saved as Latin-1 (`text_de: Grüße`) is refused with "it is not UTF-8 text; rename … by hand, then run … again". The user renames the key and keeps the encoding, then runs again: `rewrites: []`, `refused: []`, the record keeps the old-key hash, and `loadProject(...).script` is undefined. Once the release has started, the scene is lost, the same way as in #12. | ADR 0064 (the rename invalidates nothing), ADR 0063 (scene recorded by hash, immutable once the release started) | Conservative: when the fatal decode fails and the file holds no old name, still run the record check on the text decoded the way the loader reads it (`bytes.toString('utf8')`). Write only the records and never the script. Add a test: a Latin-1 recorded scene, refused, renamed by hand, then run again, and the scene stays accepted. |
 | 18 | minor | bug | packages/cli/src/migrate-spoken-text.ts:186-188, 212-215 | `script.yaml` is processed before `project.yaml`. In a recorded music video whose `project.yaml` still holds `subtitles: de`, `loadProject` fails, so the first run refuses the script. **Probed**: the first run renames `project.yaml`, refuses the script with "its project does not load: Invalid /abs/path/project.yaml; fix what that names, then run … again" and exits 1. The second run carries the scene. Nothing is lost, but one run is not enough, which contradicts "A second run changes nothing" (onboarding.md:214). The reason holds only the first line of the error, so it names neither the cause nor a workspace-relative path. | ADR 0064 (the command migrates in one run); same loop as round-1 #5 | Process `project.yaml` before `script.yaml` in `FILES`. Alternatively, also put the error's detail lines into the reason, with a workspace-relative path. |
 
 ## Round 2, re-checked
@@ -40,7 +87,7 @@ These hold:
 
 Open after round 3: blocker 1 (merge blockers 1: #17), major 0, minor 6 (#7, #9, #10 from round 1; #16; #18), question 0.
 
-Verdict: fix blockers first.
+Round-3 verdict (superseded by round 4): fix blockers first.
 Most important: finding 17. A recorded post-credits scene in a non-UTF-8 `script.yaml` that the user renames by hand, as the refusal line tells them to, is never carried over, and once its release has started there is no way back.
 
 ## Round 2
