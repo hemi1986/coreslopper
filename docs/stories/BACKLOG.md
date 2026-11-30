@@ -2,11 +2,21 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 40 of 40 domain stories done** · scenarios 139 of 139
+**Progress: 40 of 44 domain stories done** · scenarios 139 of 154
 
-**96 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 96 · Superseded: 0
+**101 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 96 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-097](ST-097-a-music-video-takes-a-post-credits-scene.md) | A music video takes a post-credits scene, and loses it again | domain | Scripted audio | should | – | – | – |
+| [ST-098](ST-098-build-the-post-credits-track.md) | The post-credits track follows the song, as loud as the song | domain | Scripted audio | should | – | – | ST-097 |
+| [ST-099](ST-099-the-render-plays-the-post-credits-scene.md) | Every render plays the post-credits scene after the song | domain | Render | should | – | – | ST-098 |
+| [ST-100](ST-100-the-release-keeps-the-song-apart.md) | The release keeps the song apart from the post-credits scene | domain | Release | should | – | – | ST-099 |
+| [ST-101](ST-101-skills-board-and-docs-for-the-post-credits-scene.md) | Skills, board and docs for the post-credits scene | task | – | should | – | – | ST-097, ST-098, ST-099, ST-100 |
 
 ## Done
 

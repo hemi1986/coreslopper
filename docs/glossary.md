@@ -156,6 +156,12 @@ _Avoid_: crop point, anchor (an **Anchor** points into the timing)
 The property that shots start at zero, end at the duration of the song or episode track, and leave no gaps or overlaps, each within one frame.
 _Avoid_: completeness
 
+**Post-Credits Scene**:
+An optional short scene of a music video after the song: at most 30 seconds, with its own audio built from a script like a meme's (speech, sound effects, library sounds, pauses, ambience); no music is generated. It starts where the song ends, without overlap, and is part of every video render, but never of the song's WAV, the Shorts, the canvas, or the lyrics. A music video whose release has started gets none and keeps the one it has.
+_Avoid_: outro (a song section), credits, end credits, epilogue
+_UI (de)_: Post-Credits-Szene
+_UI (en)_: Post-Credits Scene
+
 **Keyframe**:
 A still image that establishes a shot's look and serves as the start frame for image-to-video.
 _Avoid_: still, frame
