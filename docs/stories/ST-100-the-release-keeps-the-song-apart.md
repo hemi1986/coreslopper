@@ -13,7 +13,7 @@ events: [EVT-ReleasePackageBuilt, EVT-ReleaseRulesBroken, EVT-ReleaseCalendarPla
 depends_on: [ST-099]
 labels: [feature:music-video-outro]
 feature: music-video-outro
-status: ready
+status: in-progress
 ---
 
 ## Story

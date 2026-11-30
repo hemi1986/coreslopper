@@ -47,6 +47,8 @@ interface Labels {
   tags: string;
   chapters: string;
   noChapters: string;
+  /** The chapter of a music video's post-credits scene: the glossary's UI word (ADR 0063). */
+  postCreditsScene: string;
   pinned: string;
   community: string;
   english: string;
@@ -142,6 +144,7 @@ const EN: Labels = {
   tags: 'Tags',
   chapters: 'Chapters',
   noChapters: 'No chapters: YouTube needs at least three of at least 10 s each.',
+  postCreditsScene: 'Post-Credits Scene',
   pinned: 'Pinned comment',
   community: 'Community post',
   english: 'English version',
@@ -327,6 +330,7 @@ const DE: Labels = {
   tags: 'Tags',
   chapters: 'Kapitel',
   noChapters: 'Keine Kapitel: YouTube braucht mindestens drei mit je mindestens 10 s.',
+  postCreditsScene: 'Post-Credits-Szene',
   pinned: 'Angepinnter Kommentar',
   community: 'Community-Post',
   english: 'Englische Fassung',

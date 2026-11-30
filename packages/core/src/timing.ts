@@ -114,6 +114,22 @@ export function withPostCredits(song: Timing, scene: Timing): Timing {
 }
 
 /**
+ * The song's part of a music video's timing with its post-credits scene
+ * (`withPostCredits`, overrides merged; ADR 0063): every section and line but
+ * the scene's (`scene`, the track's own timing), and the song's duration. What
+ * is song only – the WAV, the canvas, the lyrics – reads this, never the scene.
+ */
+export function songTiming(effective: Timing, songDuration: number, scene: Pick<Timing, 'sections' | 'lines'>): Timing {
+  const sections = new Set(scene.sections.map((section) => section.id));
+  const lines = new Set(scene.lines.map((line) => line.id));
+  const song = structuredClone(effective);
+  song.audio.duration = songDuration;
+  song.sections = song.sections.filter((section) => !sections.has(section.id));
+  song.lines = song.lines.filter((line) => !lines.has(line.id));
+  return song;
+}
+
+/**
  * Where the song and its post-credits scene overlap in a timing with the scene
  * (`withPostCredits`, overrides merged): a section or line of the scene that
  * starts before the song ends, and a section or line of the song that ends
