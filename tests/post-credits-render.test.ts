@@ -135,10 +135,11 @@ async function buildTrack(projectDir: string): Promise<void> {
 
 /**
  * The music video "neon-rain" in its own workspace – a song of 180 seconds, its
- * 12-second post-credits track built, and a storyboard of `shots` – with the
- * workspace as the working directory, so its files are the render's public files.
+ * 12-second post-credits track built (unless `withScene` is false), and a
+ * storyboard of `shots` – with the workspace as the working directory, so its
+ * files are the render's public files.
  */
-async function neonRain(shots: unknown[]): Promise<string> {
+async function neonRain(shots: unknown[], { withScene = true }: { withScene?: boolean } = {}): Promise<string> {
   const workspace = await mkdtemp(join(tmpdir(), 'coreslopper-post-credits-render-'));
   temporary.push(workspace);
   for (const folder of ['config', 'templates', 'brand']) await cp(join(root, folder), join(workspace, folder), { recursive: true });
@@ -153,8 +154,10 @@ async function neonRain(shots: unknown[]): Promise<string> {
   await writeFile(join(projectDir, 'timing.json'), `${JSON.stringify(SONG_TIMING, null, 2)}\n`);
   await writeFile(join(projectDir, 'style.yaml'), stringify(StyleBibleSchema.parse({ name: 'neon', palette: { background: '#101010', text: '#ffffff' }, typography: {} })));
   await writeFile(join(projectDir, 'characters.yaml'), stringify(CharacterBibleSchema.parse({ version: 1, characters: [] })));
-  await scene(projectDir, KNOCK_WAIT_SLAM);
-  await buildTrack(projectDir);
+  if (withScene) {
+    await scene(projectDir, KNOCK_WAIT_SLAM);
+    await buildTrack(projectDir);
+  }
   await writeStoryboard(projectDir, shots);
   process.chdir(workspace);
   return projectDir;
@@ -269,6 +272,41 @@ describe.skipIf(!hasFfmpeg())('a post-credits scene without its track', () => {
     await scene(projectDir, [KNOCK_WAIT_SLAM[0]!, KNOCK_WAIT_SLAM[2]!]);
 
     await expect(buildVideoProps({ projectDir })).rejects.toThrow(/has a post-credits scene, but its track is not built from it/);
+  });
+
+  // ST-105: a silent scene is never wanted, so a deleted track file is refused even without --require-audio.
+  it('is refused when its track file was deleted, naming the file and post-credits-track, and writes no render', async () => {
+    const projectDir = await neonRain(SONG_AND_SCENE);
+    await rm(join(projectDir, 'audio', 'post-credits.wav'));
+
+    const error = await renderProject({ projectDir }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toContain(join(projectDir, 'audio', 'post-credits.wav'));
+    expect((error as ValidationError).message).toContain('post-credits-track');
+    expect(existsSync(join(projectDir, 'renders', '16x9.mp4'))).toBe(false);
+  });
+
+  it('plays the track file it finds whether audio is required or not', async () => {
+    const projectDir = await neonRain(SONG_AND_SCENE);
+
+    const { props } = await buildVideoProps({ projectDir });
+
+    expect(props.postCredits).toEqual({ src: 'projects/neon-rain/audio/post-credits.wav', fromFrame: 180 * props.fps });
+  });
+});
+
+describe.skipIf(!hasFfmpeg())('a music video without a post-credits scene', () => {
+  it('builds its render without its song file as before, unless audio is required', async () => {
+    const projectDir = await neonRain(SONG_ONLY, { withScene: false });
+    await rm(join(projectDir, 'audio', 'song.wav'));
+
+    const { props } = await buildVideoProps({ projectDir });
+
+    expect(props.audioSrc).toBeUndefined();
+    expect(props.postCredits).toBeUndefined();
+    expect(props.durationInFrames).toBe(180 * props.fps);
+    await expect(buildVideoProps({ projectDir, requireAudio: true })).rejects.toThrow(/Missing .*song\.wav\. Import the song before rendering\./);
   });
 });
 
