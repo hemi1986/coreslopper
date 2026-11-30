@@ -358,7 +358,7 @@ export async function episodeTrack(projectDir: string): Promise<Timing> {
 
   const defaults = await loadDefaults();
   const episodeWav = join(project.paths.root, base.audio.path);
-  const { speakers, speechLevels, energy } = mixScriptTrack(project, effective, {
+  const { speakers, speechLevels, energy } = mixScriptTrack(project, effective, durations, {
     wav: episodeWav,
     stems: join(project.paths.root, 'audio', 'stems'),
     loudness: { lufs: defaults.render.loudness_lufs, peak: defaults.render.true_peak_dbtp },
@@ -401,6 +401,8 @@ export interface ScriptTrackFiles {
 export function mixScriptTrack(
   project: ScriptedProject,
   timing: Timing,
+  /** The take lengths `checkTakes` probed, by line id. */
+  durations: Record<string, number>,
   files: ScriptTrackFiles,
 ): { speakers: string[]; speechLevels: string[]; energy: number[] } {
   const speechLevels: string[] = [];
@@ -411,7 +413,7 @@ export function mixScriptTrack(
     const file = lineTakePath(project, line.id);
     const input: MixInput & { speaker?: string } = { file, start: timed.start, length: timed.end - timed.start };
     if (isSpokenLine(line)) {
-      const { lufs, gain } = speechGain(file, probeDuration(file), files.speechLufs);
+      const { lufs, gain } = speechGain(file, durations[line.id]!, files.speechLufs);
       input.speaker = line.speaker;
       input.gain = gain;
       speechLevels.push(
