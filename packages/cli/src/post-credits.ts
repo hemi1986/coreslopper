@@ -87,3 +87,24 @@ export async function removePostCreditsScene(projectDir: string): Promise<{ remo
   await saveState(project.paths.state, project.state);
   return { removed: true };
 }
+
+/**
+ * `validate`'s check of a music video's recorded post-credits scene: script.yaml
+ * is there, is the scene the hook accepted, and still passes the checks of a
+ * meme's script. A scene deleted by hand after the release started stays
+ * recorded (`loadProject`), so its missing file is named here.
+ */
+export async function assertRecordedScene(project: LoadedProject): Promise<void> {
+  if (project.config.kind !== 'music-video' || !hasPostCreditsScene(project.state)) return;
+  if (!project.script) {
+    throw new ValidationError(
+      `script.yaml is missing in ${project.paths.root}, but the project has a post-credits scene and its release has started, so the scene can no longer be removed. Restore script.yaml.`,
+    );
+  }
+  if (project.state.artifacts[POST_CREDITS_SCENE_ARTIFACT] !== sceneHash(project.script)) {
+    throw new ValidationError(
+      `script.yaml in ${project.paths.root} is not the post-credits scene the hook accepted. Change it until the hook accepts it, or restore it.`,
+    );
+  }
+  validateScript(project.script, await scriptCanon(project, project.script));
+}

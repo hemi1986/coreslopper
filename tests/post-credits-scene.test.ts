@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { StateSchema, ValidationError, loadProject, stageTable, type State } from '@coreslopper/core';
+import { StateSchema, ValidationError, loadProject, lyricsSectionIds, stageTable, type State } from '@coreslopper/core';
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
-import { removePostCreditsScene } from '../packages/cli/src/post-credits.ts';
+import { assertRecordedScene, removePostCreditsScene } from '../packages/cli/src/post-credits.ts';
 
 // ST-097: a music video's script.yaml is its post-credits scene (ADR 0063).
 
@@ -155,5 +155,90 @@ describe('a music video\'s post-credits scene', () => {
     for (const id of BEFORE_STORYBOARD) expect(state.stages[id]?.status, id).toBe('done');
     expect(Object.keys(state.stages)).not.toContain('voice-track');
     expect(existsSync(join(projectDir, 'script.yaml'))).toBe(false);
+  });
+});
+
+describe('the post-credits scene around its scenarios', () => {
+  async function startRelease(projectDir: string): Promise<void> {
+    await mkdir(join(projectDir, 'review'), { recursive: true });
+    await writeFile(join(projectDir, 'review', 'release-status.json'), JSON.stringify({ version: 1, items: { tiktok: { done: false, url: 'https://example.com/v/1' } } }));
+  }
+
+  it('gives lyrics tags the section ids of the song analysis', async () => {
+    const demo = JSON.parse(await readFile(join(root, 'projects', 'demo', 'timing.json'), 'utf8')) as { sections: Array<{ id: string }> };
+    expect(lyricsSectionIds(await readFile(join(root, 'projects', 'demo', 'lyrics.txt'), 'utf8'))).toEqual(demo.sections.map((section) => section.id));
+    expect(lyricsSectionIds('Hello\n[Chorus]\na\n[Chorus]\nb\n[Verse 2]\nc\n[Bridge]\nd')).toEqual(['unlabeled', 'chorus_1', 'chorus_2', 'verse_2', 'bridge']);
+  });
+
+  it('refuses a scene that takes a section id of the lyrics', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, TWELVE_SECONDS, 'verse_1');
+    const error = await validateChangedFile(join(projectDir, 'script.yaml')).catch((caught: unknown) => caught);
+    expect((error as ValidationError).details).toEqual([expect.stringMatching(/scene "verse_1" has the id of a section of the song's lyrics/)]);
+    expect(await statusStages(projectDir)).not.toContain('voice-track');
+  });
+
+  it('changes nothing for the same scene again, and returns the scene\'s own stages to pending for a changed one', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, TWELVE_SECONDS);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    await markDone(projectDir, [...BEFORE_STORYBOARD, 'voice-track', 'post-credits-track', ...FROM_STORYBOARD]);
+    const done = await readFile(join(projectDir, 'state.json'), 'utf8');
+
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(done);
+
+    await writeScene(projectDir, [...TWELVE_SECONDS.slice(0, 2), { id: 'steps', kind: 'sfx', prompt: 'high heels coming back', duration: 9 }]);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    const state = await readState(projectDir);
+    for (const id of ['voice-track', 'post-credits-track', ...FROM_STORYBOARD]) expect(state.stages[id]?.status, id).toBe('pending');
+    expect(state.stages['style-character']?.status).toBe('done');
+  });
+
+  it('notices a script.yaml deleted by hand on the next load, and keeps the scene once the release has started', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, TWELVE_SECONDS);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    await markDone(projectDir, [...BEFORE_STORYBOARD, 'voice-track', 'post-credits-track', ...FROM_STORYBOARD]);
+    await rm(join(projectDir, 'script.yaml'));
+
+    const loaded = await loadProject(projectDir);
+    expect(Object.keys(loaded.state.stages)).not.toContain('post-credits-track');
+    expect(loaded.state.stages.storyboard?.status).toBe('pending');
+
+    await startRelease(projectDir);
+    const started = await loadProject(projectDir);
+    expect(started.state.stages['post-credits-track']?.status).toBe('done');
+    await expect(assertRecordedScene(started)).rejects.toThrow(/script.yaml is missing.*release has started/);
+    await expect(removePostCreditsScene(projectDir)).rejects.toThrow(/the release has started/);
+  });
+
+  it('refuses to remove the scene once the release has started, and leaves the file and the stages', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, TWELVE_SECONDS);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    await startRelease(projectDir);
+
+    await expect(removePostCreditsScene(projectDir)).rejects.toThrow(/the live URL of tiktok.*can no longer be removed/);
+    expect(existsSync(join(projectDir, 'script.yaml'))).toBe(true);
+    expect(await statusStages(projectDir)).toContain('post-credits-track');
+  });
+
+  it('names a script.yaml that is not the scene the hook accepted', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, TWELVE_SECONDS);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    await writeScene(projectDir, [{ id: 'silence', kind: 'pause', duration: 31 }]);
+    await expect(assertRecordedScene(await loadProject(projectDir))).rejects.toThrow(/not the post-credits scene the hook accepted/);
+  });
+
+  it('has no post-credits scene for a meme', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'coreslopper-post-credits-meme-'));
+    temporary.push(dir);
+    await cp(join(root, 'config'), join(dir, 'config'), { recursive: true });
+    await cp(join(root, 'templates'), join(dir, 'templates'), { recursive: true });
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const projectDir = await createProject({ root: dir, slug: 'office-prank', budget: 10, kind: 'meme' });
+    await expect(removePostCreditsScene(projectDir)).rejects.toThrow(/Only a music video has a post-credits scene/);
   });
 });
