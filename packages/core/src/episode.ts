@@ -71,9 +71,10 @@ export interface ScriptCanon {
  * post-credits scene (ADR 0063). They name library sounds, are checked against
  * their own bibles only once style-character wrote them, and fit in 30 seconds.
  */
-function shortScript(kind: ProjectKind | undefined): { what: string; maxSeconds: number } | undefined {
-  if (kind === 'meme') return { what: 'a meme', maxSeconds: MEME_MAX_SECONDS };
-  if (kind === 'music-video') return { what: 'a post-credits scene', maxSeconds: POST_CREDITS_MAX_SECONDS };
+function boundedScript(kind: ProjectKind | undefined): { what: string; maxSeconds: number; subtitles: boolean } | undefined {
+  if (kind === 'meme') return { what: 'a meme', maxSeconds: MEME_MAX_SECONDS, subtitles: true };
+  // A post-credits scene has no subtitles (ADR 0063), so its spoken lines need no text_en.
+  if (kind === 'music-video') return { what: 'a post-credits scene', maxSeconds: POST_CREDITS_MAX_SECONDS, subtitles: false };
   return undefined;
 }
 
@@ -96,13 +97,13 @@ function pauseAfter(line: ScriptLine): number {
 
 /** The sound line rules (CMD-WriteMemeScript): a library sound or a prompt, exactly one; only a generated effect has a duration. */
 function soundLineIssues(line: Extract<ScriptLine, { kind: 'sfx' }>, label: string, canon: ScriptCanon): string[] {
-  const short = shortScript(canon.kind) !== undefined;
-  if (line.sound !== undefined && !short) {
+  const bounded = boundedScript(canon.kind) !== undefined;
+  if (line.sound !== undefined && !bounded) {
     return [`${label} names the library sound "${line.sound}"; library sounds belong to memes and post-credits scenes, an episode's effect needs a prompt and a duration`];
   }
   if (line.sound !== undefined && line.prompt !== undefined) return [`${label} names a library sound or a prompt, not both`];
   if (line.sound === undefined && line.prompt === undefined) {
-    return [short ? `${label} needs a library sound (sound) or a prompt` : `${label} needs a prompt and a duration`];
+    return [bounded ? `${label} needs a library sound (sound) or a prompt` : `${label} needs a prompt and a duration`];
   }
   if (line.sound !== undefined) {
     const issues: string[] = [];
@@ -118,7 +119,7 @@ function soundLineIssues(line: Extract<ScriptLine, { kind: 'sfx' }>, label: stri
  * CMD-ValidateScript: check a script against its bibles and, for a meme or a
  * post-credits scene, the sound library. Unique scene and line IDs, known
  * speakers and sets (without bibles yet: valid ids), an English subtitle on
- * every subtitled line, the TTS rule on spoken German text, a chat speed when
+ * every subtitled line (not for a post-credits scene, which has none), the TTS rule on spoken German text, a chat speed when
  * there are chat lines, no overlapping lines yet, the sound line rules, and for
  * a meme or a post-credits scene at most 30 seconds of the lengths already
  * known (HS-264, ADR 0063); a post-credits scene takes no section id of the
@@ -126,9 +127,9 @@ function soundLineIssues(line: Extract<ScriptLine, { kind: 'sfx' }>, label: stri
  */
 export function validateScript(script: Script, canon: ScriptCanon): void {
   const issues: string[] = [];
-  const short = shortScript(canon.kind);
+  const bounded = boundedScript(canon.kind);
   // A meme and a post-credits scene write their own bibles after the script (HS-262).
-  const ownBibles = short !== undefined;
+  const ownBibles = bounded !== undefined;
   const characterIds = canon.characters && new Set(canon.characters.characters.map((character) => character.id));
   const setIds = canon.sets && new Set(canon.sets.sets.map((set) => set.id));
   if (!ownBibles && !characterIds) issues.push('the script needs the character bible of its series canon');
@@ -169,7 +170,7 @@ export function validateScript(script: Script, canon: ScriptCanon): void {
       else if (!characterIds && ownBibles && !isScriptId(line.speaker)) {
         issues.push(`${label}: speaker "${line.speaker}" is not a valid id (lowercase letters, digits, dashes, underscores)`);
       }
-      if (!line.text_en?.trim()) issues.push(`${label} needs text_en for the English subtitles`);
+      if (bounded?.subtitles !== false && !line.text_en?.trim()) issues.push(`${label} needs text_en for the English subtitles`);
     }
     if (isSpokenLine(line)) {
       try {
@@ -183,9 +184,9 @@ export function validateScript(script: Script, canon: ScriptCanon): void {
   if (hasChat && !script.chat) {
     issues.push('the script has chat lines but no "chat: { cps, hold }" typing speed');
   }
-  if (short && knownSeconds > short.maxSeconds + 1e-9) {
+  if (bounded && knownSeconds > bounded.maxSeconds + 1e-9) {
     issues.push(
-      `${short.what} lasts at most ${short.maxSeconds} seconds; its pauses and sounds alone add up to ${Number(knownSeconds.toFixed(3))} s`,
+      `${bounded.what} lasts at most ${bounded.maxSeconds} seconds; its pauses and sounds alone add up to ${Number(knownSeconds.toFixed(3))} s`,
     );
   }
 
