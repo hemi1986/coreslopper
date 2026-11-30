@@ -269,6 +269,13 @@ describe('InkLyrics cues', () => {
     expect(inkCues(timing, banner, config).find((cue) => cue.line === 'l2')!.end).toBe(5.5);
   });
 
+  it("leaves out the lines of a music video's post-credits scene after the song's end (ADR 0063)", () => {
+    const shots = [shotOf('shot-001', 0, 2.8), shotOf('shot-002', 2.8, 6)];
+    // l2 starts at 3 s: with the song ending there, it is a line of the scene.
+    expect(inkCues(timing, shots, config, 3).map((cue) => cue.line)).toEqual(['l1']);
+    expect(inkCues(timing, shots, config, 6).map((cue) => cue.line)).toEqual(['l1', 'l2']);
+  });
+
   it('finds key words, key phrases, and a phrase to replace', () => {
     const words = ['Not', 'a', 'number,', 'prods', 'it'].map((text, i) => ({ text, start: i, end: i + 1 }));
     expect([...keyTokens(words, config.keyWords)].sort()).toEqual([0, 1, 2, 3]);

@@ -48,7 +48,16 @@ export function MusicVideo(input: VideoProps) {
       />
       <Grain opacity={props.style.motion.grain} />
       {props.inkLyrics ? (
-        <InkLyrics config={props.inkLyrics} timing={props.timing} shots={props.shots} style={props.style} width={props.width} height={props.height} />
+        <InkLyrics
+          config={props.inkLyrics}
+          timing={props.timing}
+          shots={props.shots}
+          style={props.style}
+          width={props.width}
+          height={props.height}
+          // The post-credits scene after the song has no lyric text (ADR 0063).
+          songEnd={props.postCredits ? props.postCredits.fromFrame / props.fps : undefined}
+        />
       ) : null}
       {props.subtitles?.length ? (
         <Subtitles cues={props.subtitles} style={props.style} width={props.width} height={props.height} />
