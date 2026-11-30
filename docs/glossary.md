@@ -137,8 +137,20 @@ One part of a mixed shot: a motion component, an AI clip, or footage, stacked by
 _Avoid_: track, overlay
 
 **Shot Overlay**:
-A text element of the prod kit drawn on top of a shot's picture, whatever its shot source: a neon sign, a word on a drawn banner, typed lines, a stamp, or an end card, placed on a box or a hand-measured track of boxes on the 16:9 source and timed by anchors. Set in the shot's `motion.props.overlay`.
+An element drawn on top of a shot's picture, whatever its shot source: from the prod kit a neon sign, a word on a drawn banner, typed lines, a stamp, or an end card, placed on a box or a hand-measured track of boxes on the 16:9 source and timed by anchors; or a component of the local motion kit that may be drawn as an overlay. Set in the shot's `motion.props.overlay` as a list of `{component, props}`.
 _Avoid_: layer (a **Layer** is one part of a mixed shot), caption
+
+**Motion Component**:
+A piece of the renderer that draws a motion shot, a motion layer of a mixed shot, or a shot overlay from the style bible, the timing and its props: built in, or from the workspace's local motion kit. A shot names it in `motion.component` or a layer's `component`.
+_Avoid_: effect, widget, template
+
+**Motion Registry**:
+The one list of every motion component a run knows – the built-in ones and the local motion kit's – with each one's props schema, whether it draws in 3D, may be a shot overlay, wraps the media below it or draws the shot's text itself, and the project files it reads. Validation and the renderer read only the registry; a local name equal to a built-in one refuses it.
+_Avoid_: component list, switch
+
+**Local Motion Kit**:
+The workspace's own motion components in `local/motion/`: `manifest.ts` names them for validation, `index.ts` pairs them with their React components for the render. `update` never touches `local/`. A shot's local components take their props from `motion.local`.
+_Avoid_: custom kit, plugin, fork
 
 **Ink Lyrics**:
 The prod kit's running lyrics: one lyric line at a time in the lower third over the whole video, needled in on the sung word times, in the look of the shot the line starts in. A project has them when it has `ink-lyrics.yaml`.

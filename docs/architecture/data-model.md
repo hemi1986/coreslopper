@@ -580,6 +580,22 @@ thumbnails and TikTok covers beside the Short, the cover at `renders/cover-3000x
 | Accent, font | a style-bible palette key or role (default `accent`); a typography key (default `display`) | no | EVT-ImageComposed |
 | Recipe | version 1 and every input above | yes | EVT-ImageComposed |
 
+### AGG-MotionRegistry – Motion registry (target)
+
+Not stored: built per run from the built-in manifest in core and, when it exists, the workspace's
+`local/motion/manifest.ts` (core side) and `local/motion/index.ts` (Remotion side, through the alias
+`@coreslopper/local-motion`). ADR 0065.
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Name | a component name, unique across built-in and local (a clash refuses the registry) | yes | EVT-MotionRegistryLoaded |
+| Origin | `builtin` \| `local` | yes | EVT-MotionRegistryLoaded |
+| Props schema | zod schema of the component's props: `motion.props` keys for a built-in, `motion.local` for a local one, the entry's `props` when drawn as a shot overlay | no | EVT-MotionRegistryLoaded |
+| Flags | `threeD`, `overlay`, `wrapsMedia` (`one` \| `each`), `drawsText` | no | EVT-MotionRegistryLoaded |
+| Static props | props merged under the shot's own | no | EVT-MotionRegistryLoaded |
+| Asset props | paths into the props whose values are project-relative files | no | EVT-MotionRegistryLoaded |
+| Data files | key → project file (`<name>.yaml`), its schema and asset paths; the parsed file reaches the components as `localData.<key>` | no | EVT-MotionRegistryLoaded |
+
 ### AGG-ReleasePackage – Release package (as-is)
 
 `renders/release/` and its `manifest.json` (`ReleaseManifestSchema`, `packages/core/src/schema.ts:1268-1311`),
