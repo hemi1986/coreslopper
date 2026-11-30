@@ -32,6 +32,14 @@ character's description or a recording the user gave as a user reference, never 
   and lines after the song's last section, so anchors and coverage reach the scene's end.
 - Loudness: the song's integrated loudness within 1 LU, true peak under `render.true_peak_dbtp`.
 - Over 30 seconds is a hard stop, as for a meme's track (HS-264).
+- The song and the scene never overlap in the effective timing: no section or line of the scene starts before the
+  song's end, and no section or line of the song ends after it (as "outside the audio duration" before the scene).
+  An override that breaks this is refused by `post-credits-track` before it mixes, and by `validate`.
+- Decision of the user (2026-11-30): a post-credits scene of pauses only is allowed. Its track is silence; the
+  levelling to the song's loudness is skipped when the track has no measurable loudness, without an error.
+- Decision of the user (2026-11-30): skipped stages stay skipped. When a post-credits scene is added, changed or
+  removed (ST-097's transition), every stage from storyboard on returns to pending, a running one too, except the
+  stages the user skipped, which keep `skipped`.
 
 ## Acceptance Criteria
 Scenario: The scene's track follows the song
