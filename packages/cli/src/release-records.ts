@@ -4,7 +4,12 @@ import {
   AutopilotLogSchema,
   PublishLogSchema,
   ReleaseStatusSchema,
+  StateSchema,
+  hasPostCreditsScene,
   readJsonFile,
+  releaseStart,
+  removePostCreditsScene,
+  saveState,
   writeJsonAtomic,
   type AutopilotEntry,
   type AutopilotLog,
@@ -38,10 +43,29 @@ export async function loadStatus(projectRoot: string): Promise<ReleaseStatus> {
   return existsSync(path) ? readJsonFile(path, ReleaseStatusSchema) : { version: 1, items: {} };
 }
 
+/**
+ * Before a status write can start the release: a music video's post-credits
+ * scene whose script.yaml was deleted by hand is removed in state.json first
+ * (ADR 0063). `loadProject` notices the deletion only in memory, and once the
+ * release has started a scene can no longer be removed, so the removal the
+ * user made while it was allowed is saved here, before the first done mark or
+ * live URL.
+ */
+async function saveRemovedScene(projectRoot: string, status: ReleaseStatus): Promise<void> {
+  if (releaseStart(status)) return;
+  const path = join(projectRoot, 'state.json');
+  if (!existsSync(path) || existsSync(join(projectRoot, 'script.yaml'))) return;
+  const state = await readJsonFile(path, StateSchema);
+  if (!hasPostCreditsScene(state)) return;
+  removePostCreditsScene(state);
+  await saveState(path, state);
+}
+
 /** The one write path of the release status: read under the lock, mutate, parse, write atomically. */
 async function writeStatus(projectRoot: string, change: (status: ReleaseStatus) => void): Promise<ReleaseStatus> {
   return withReleaseLock(projectRoot, async () => {
     const status = await loadStatus(projectRoot);
+    await saveRemovedScene(projectRoot, status);
     change(status);
     const parsed = ReleaseStatusSchema.parse(status);
     await writeJsonAtomic(statusPath(projectRoot), parsed);
