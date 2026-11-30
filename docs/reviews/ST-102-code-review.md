@@ -1,5 +1,47 @@
 # Code review – ST-102: A script line's spoken text is text, in the project's language
-Base: marathon/2026-11-30-2 · Commits: 6 · Date: 2026-11-30 · Round 2 (fix pass 9859f89)
+Base: marathon/2026-11-30-3 · Commits: 10 · Date: 2026-11-30 · Round 3 (fix pass c73f21e)
+
+## Round 3
+
+I checked findings 12-16 against c73f21e, and did a second, bug-focused pass over the files code: data loss, partial
+writes, links. I probed the edge cases in a scratch test outside the repository. The story tests (42 in
+`migrate-spoken-text`, `update`, `spoken-text-field`), `typecheck` and `check-language.ts` pass.
+
+These hold:
+- **The decided fix for #12 is in.** `sceneRecords` now runs for every UTF-8 `script.yaml` of a project with a
+  `state.json`, also with nothing left to rename (`count` 0). Every refusal line ends with "then run
+  `migrate-spoken-text` again". The new test "stays recorded when the migration refused its script and the user renamed
+  it by hand" checks the scenario's "Then" at the seam: the scene loads, the track is current, no stage reset, the hook
+  accepts it, a third run is a no-op. **Probed** a linked `script.yaml`: refused as "a link", target renamed by hand,
+  second run carries `state.json` and the scene loads.
+- **#13 fixed.** A linked project folder that holds an old name is named with a remedy; tested.
+- **#14 fixed.** A carried record that is a link refuses the script, and nothing is written (tested with `state.json`).
+- **#15 fixed.** The state record moves through `loadProject` → `carryPostCreditsScene` (state.ts) → `saveState`; the
+  rule doc names the new writer. `timing.post-credits.json` is still patched raw, which is fine: it is a build artifact,
+  not state.
+- **Partial writes.** The records go first, then the script. A run cut off after the track, after the state, or
+  before the script ends right on the next run: a moved record no longer equals the old hash and is skipped, and the
+  script is renamed. A dry run calls `loadProject` but writes nothing.
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| 17 | blocker | merge-blocker: rule-bypass | packages/cli/src/migrate-spoken-text.ts:248-253; docs/onboarding.md:214 | The #12 dead end is still open for a recorded scene whose `script.yaml` is not UTF-8. Round 2 named this case in #12. The fatal decode fails, the file holds no old name after the hand rename, and the loop `continue`s before `sceneRecords`. So the record check does not run for this `script.yaml` with a `state.json`. The loader and hook read the file as `utf8` with replacement characters, so they accepted and recorded such a scene. **Reproduced**: a recorded music-video scene saved as Latin-1 (`text_de: Grüße`) is refused with "it is not UTF-8 text; rename … by hand, then run … again". The user renames the key and keeps the encoding, then runs again: `rewrites: []`, `refused: []`, the record keeps the old-key hash, and `loadProject(...).script` is undefined. Once the release has started, the scene is lost, the same way as in #12. | ADR 0064 (the rename invalidates nothing), ADR 0063 (scene recorded by hash, immutable once the release started) | Conservative: when the fatal decode fails and the file holds no old name, still run the record check on the text decoded the way the loader reads it (`bytes.toString('utf8')`). Write only the records and never the script. Add a test: a Latin-1 recorded scene, refused, renamed by hand, then run again, and the scene stays accepted. |
+| 18 | minor | bug | packages/cli/src/migrate-spoken-text.ts:186-188, 212-215 | `script.yaml` is processed before `project.yaml`. In a recorded music video whose `project.yaml` still holds `subtitles: de`, `loadProject` fails, so the first run refuses the script. **Probed**: the first run renames `project.yaml`, refuses the script with "its project does not load: Invalid /abs/path/project.yaml; fix what that names, then run … again" and exits 1. The second run carries the scene. Nothing is lost, but one run is not enough, which contradicts "A second run changes nothing" (onboarding.md:214). The reason holds only the first line of the error, so it names neither the cause nor a workspace-relative path. | ADR 0064 (the command migrates in one run); same loop as round-1 #5 | Process `project.yaml` before `script.yaml` in `FILES`. Alternatively, also put the error's detail lines into the reason, with a workspace-relative path. |
+
+## Round 2, re-checked
+
+| # | Severity | Area | File:line | Finding | Source | Suggested direction |
+|---|---|---|---|---|---|---|
+| 12 | fixed | rule-bypass | packages/cli/src/migrate-spoken-text.ts:162-199, 266-276 | Fixed for a UTF-8 `script.yaml`: the record check runs on every run, and every refusal line names the next run. The non-UTF-8 rest is #17. | – | – |
+| 13 | fixed | files | packages/cli/src/migrate-spoken-text.ts:201-210, 236-239 | Fixed and tested. | – | – |
+| 14 | fixed | files | packages/cli/src/migrate-spoken-text.ts:178-184 | Fixed and tested. | – | – |
+| 15 | fixed | design | packages/core/src/state.ts:461-472; packages/cli/src/migrate-spoken-text.ts:185-198 | Fixed: a transition in `state.ts`, through `loadProject`/`saveState`. | – | – |
+| 16 | minor | test | tests/update.test.ts:309 | Still open. The new test ships the script as `added`, so the dry-run target has no `projects/demo/script.yaml` at all. `migrateSpokenText` would not list it even without `skip`, which means the test passes with the `replaced` set removed. | tdd skill (the test must fail when the behaviour breaks) | As in round 2: the workspace holds the legacy `text_de` script, and upstream ships the renamed one as `updated`. The dry run lists it once, as `updated`, and not as a migration line. |
+
+Open after round 3: blocker 1 (merge blockers 1: #17), major 0, minor 6 (#7, #9, #10 from round 1; #16; #18), question 0.
+
+Verdict: fix blockers first.
+Most important: finding 17. A recorded post-credits scene in a non-UTF-8 `script.yaml` that the user renames by hand, as the refusal line tells them to, is never carried over, and once its release has started there is no way back.
 
 ## Round 2
 
@@ -25,7 +67,7 @@ These hold:
 
 | # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
 |---|---|---|---|---|---|---|
-| 12 | blocker | merge-blocker: rule-bypass | packages/cli/src/migrate-spoken-text.ts:223, 246; docs/onboarding.md:214 | Finding 1 is still open for a recorded scene the migration refuses. The refusal line tells the user to "rename text_de to text … by hand". After a hand rename the file holds no old key, so a second run has `count` 0 and never reaches `sceneRecords`. The record keeps the old-key hash, and the scene drops out. **Reproduced** with a released, recorded scene where one line has a stray `text` next to `text_de` (refused: "Map keys must be unique"). After the hand rename and a second run: `rewrites: []`, `loadProject(...).script` is undefined. The hook throws "the release has started … Restore script.yaml as it was", and the loader refuses the restored `text_de` file. That is the same dead end as round 1. A linked or non-UTF-8 `script.yaml` of a recorded scene leads to it the same way. | ADR 0064 (the rename invalidates nothing), ADR 0063 (scene recorded by hash; immutable once the release started) | Conservative: run the record check for every `script.yaml` with a `state.json`, not only for a renamed one. A record that equals the old-key hash of the file's current words moves, also when the file has nothing left to rename. End the refusal line with "then run `migrate-spoken-text` again". Add a test: a refused recorded scene, renamed by hand, then a second run leaves the scene accepted and the track current. The alternative is round 1's other option: compare the scene hash in a key-stable form in `acceptedScene` and in the hook. |
+| 12 | blocker (fixed in round 3) | rule-bypass | packages/cli/src/migrate-spoken-text.ts:223, 246; docs/onboarding.md:214 | Finding 1 is still open for a recorded scene the migration refuses. The refusal line tells the user to "rename text_de to text … by hand". After a hand rename the file holds no old key, so a second run has `count` 0 and never reaches `sceneRecords`. The record keeps the old-key hash, and the scene drops out. **Reproduced** with a released, recorded scene where one line has a stray `text` next to `text_de` (refused: "Map keys must be unique"). After the hand rename and a second run: `rewrites: []`, `loadProject(...).script` is undefined. The hook throws "the release has started … Restore script.yaml as it was", and the loader refuses the restored `text_de` file. That is the same dead end as round 1. A linked or non-UTF-8 `script.yaml` of a recorded scene leads to it the same way. | ADR 0064 (the rename invalidates nothing), ADR 0063 (scene recorded by hash; immutable once the release started) | Conservative: run the record check for every `script.yaml` with a `state.json`, not only for a renamed one. A record that equals the old-key hash of the file's current words moves, also when the file has nothing left to rename. End the refusal line with "then run `migrate-spoken-text` again". Add a test: a refused recorded scene, renamed by hand, then a second run leaves the scene accepted and the track current. The alternative is round 1's other option: compare the scene hash in a key-stable form in `acceptedScene` and in the hook. |
 | 13 | minor | files | packages/cli/src/migrate-spoken-text.ts:194 | The run skips a linked project folder without a word, so the fix for finding 3 is only partly done. Nothing is written outside any more. But a linked folder that holds `text_de` is neither renamed nor named (probed: `rewrites: [], refused: []`). The loader then refuses the script and names `migrate-spoken-text`, which says "nothing to rename". `docs/onboarding.md:214` promises that "a file that is a link … is left as it is and named". | ADR 0064 (the loader names the command that migrates it); same loop as round-1 finding 5 | List a linked project folder whose `script.yaml` or `project.yaml` holds an old name (`LEGACY_HINT`) in `refused` with "a link". |
 | 14 | minor | files | packages/cli/src/migrate-spoken-text.ts:151-161, 227 | The carried records skip the link check the script gets. The atomic rename replaces a linked `state.json` or `timing.post-credits.json` with a regular file that holds the new hash, and the link's target keeps the old one. Probed with `state.json -> state.real.json`: the link is gone afterwards. That contradicts the doc comment at :196 ("a linked file … is never written"). | rules/workspace.md (the one rewrite under `projects/` is the spoken-text rename) | Run `outsideReason` on each record before writing it. If one is a link, refuse the script with "a link", so that the script and its records stay together. |
 | 15 | minor | design | packages/cli/src/migrate-spoken-text.ts:157-161 | The CLI writes the post-credits record into `state.json` itself, as a raw JSON patch. It skips `state.ts` and `saveState`, so the knowledge of how a scene is recorded now lives in two places. The raw write is a deliberate choice: no stage reset. | rules/pipeline.md (change a state rule in `state.ts`; route state writes through core's transitions and `saveState`); Feature Envy | A transition in `state.ts` that only moves the scene record from one hash to another, with no reset, used through `loadProject`/`saveState`. |
@@ -49,5 +91,5 @@ These hold:
 
 Open after round 2: blocker 1 (merge blockers 1), major 0, minor 7 (#7, #9, #10, #13, #14, #15, #16), question 0.
 
-Verdict: fix blockers first.
+Round-2 verdict (superseded by round 3): fix blockers first.
 Most important: finding 12. A recorded post-credits scene that the migration refuses and the user then renames by hand, as the refusal line tells them to, drops out, and once its release has started there is no way back.
