@@ -118,5 +118,22 @@ describe('a music video\'s post-credits scene', () => {
     expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(before);
     expect(await statusStages(projectDir)).toEqual([...BEFORE_STORYBOARD, ...FROM_STORYBOARD]);
   });
-});
 
+  it('ST-097: The scene is locked once the release has started', async () => {
+    const projectDir = await musicVideo();
+    await markDone(projectDir, BEFORE_STORYBOARD);
+    await writeScene(projectDir, TWELVE_SECONDS);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    // The calendar event "youtube-premiere" is ticked off.
+    await mkdir(join(projectDir, 'review'), { recursive: true });
+    await writeFile(
+      join(projectDir, 'review', 'release-status.json'),
+      JSON.stringify({ version: 1, items: { 'youtube-premiere': { done: true, at: '2026-12-01T18:00:00.000Z' } } }),
+    );
+    const before = await readFile(join(projectDir, 'state.json'), 'utf8');
+    await writeScene(projectDir, [...TWELVE_SECONDS.slice(0, 2), { id: 'steps', kind: 'sfx', prompt: 'high heels coming back', duration: 9 }]);
+
+    await expect(validateChangedFile(join(projectDir, 'script.yaml'))).rejects.toThrow(/the release has started/);
+    expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(before);
+  });
+});
