@@ -68,13 +68,35 @@ function findLine(timing: Timing, id: string): Line {
 }
 
 /**
+ * The ids a post-credits scene's timing shares with the song's, as
+ * `section "<id>"` and `line "<id>"`: one id names one section or line, so an
+ * anchor or an override never means two (ADR 0005).
+ */
+export function postCreditsIdClashes(song: Timing, scene: Timing): string[] {
+  const sections = new Set(song.sections.map((section) => section.id));
+  const lines = new Set(song.lines.map((line) => line.id));
+  return [
+    ...scene.sections.filter((section) => sections.has(section.id)).map((section) => `section "${section.id}"`),
+    ...scene.lines.filter((line) => lines.has(line.id)).map((line) => `line "${line.id}"`),
+  ];
+}
+
+/**
  * A music video's timing with its post-credits scene (ADR 0063): the song's
  * timing, then the scene's sections and lines from the song's end, so anchors
  * and coverage reach the end of the scene. `scene` is the track's own timing,
  * from 0. The song stays as it is: its audio path, tempo, beats, onsets and
  * energy are the song's, and the duration is the song's plus the track's.
+ * A scene that takes an id of the song's timing is refused.
  */
 export function withPostCredits(song: Timing, scene: Timing): Timing {
+  const clashes = postCreditsIdClashes(song, scene);
+  if (clashes.length > 0) {
+    throw new ValidationError(
+      "The post-credits scene takes ids of the song's timing; give the scene its own ids and build its track again",
+      clashes,
+    );
+  }
   const offset = song.audio.duration;
   const ms = (seconds: number) => Math.round((seconds + offset) * 1000) / 1000;
   const merged = structuredClone(song);
@@ -89,6 +111,56 @@ export function withPostCredits(song: Timing, scene: Timing): Timing {
     })),
   );
   return merged;
+}
+
+/**
+ * The scene's sections and lines that start before the song ends in a timing
+ * with the post-credits scene (`withPostCredits`, overrides merged): a
+ * post-credits scene never overlaps the song (AGG-PostCreditsTrack).
+ */
+export function postCreditsOverlaps(effective: Timing, songDuration: number, scene: Pick<Timing, 'sections' | 'lines'>): string[] {
+  const early = (start: number) => start < songDuration - 0.0005;
+  const issues: string[] = [];
+  for (const { id } of scene.sections) {
+    const section = effective.sections.find((candidate) => candidate.id === id);
+    if (section && early(section.start)) issues.push(`section "${id}" starts at ${section.start.toFixed(3)} s, before the song ends at ${songDuration.toFixed(3)} s`);
+  }
+  for (const { id } of scene.lines) {
+    const line = effective.lines.find((candidate) => candidate.id === id);
+    if (line && early(line.start)) issues.push(`line "${id}" starts at ${line.start.toFixed(3)} s, before the song ends at ${songDuration.toFixed(3)} s`);
+  }
+  return issues;
+}
+
+/**
+ * The overrides that can be merged into `timing`: those of a post-credits
+ * scene's ids (`sceneIds`) that `timing` does not hold – a scene whose track
+ * is not built, is stale, or was removed – are left out and named in `left`,
+ * so a load never fails on them. Every other override stays, an unknown id too.
+ */
+export function withoutSceneOverrides(
+  overrides: TimingOverrides,
+  timing: Pick<Timing, 'sections' | 'lines'>,
+  sceneIds: ReadonlySet<string>,
+): { overrides: TimingOverrides; left: string[] } {
+  const sections = new Set(timing.sections.map((section) => section.id));
+  const lines = new Set(timing.lines.map((line) => line.id));
+  const waits = (id: string, held: Set<string>) => sceneIds.has(id) && !held.has(id);
+  const left = new Set<string>();
+  const keep = <T>(id: string, held: Set<string>, entry: T): T[] => {
+    if (!waits(id, held)) return [entry];
+    left.add(id);
+    return [];
+  };
+  return {
+    overrides: {
+      ...overrides,
+      sections: overrides.sections.flatMap((entry) => keep(entry.id, sections, entry)),
+      lines: overrides.lines.flatMap((entry) => keep(entry.id, lines, entry)),
+      words: overrides.words.flatMap((entry) => keep(entry.line, lines, entry)),
+    },
+    left: [...left].sort(),
+  };
 }
 
 export function mergeTiming(base: Timing, overrides: TimingOverrides): Timing {

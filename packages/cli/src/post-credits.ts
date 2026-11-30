@@ -5,7 +5,10 @@ import {
   assertMusicVideo,
   hasPostCreditsScene,
   loadProject,
+  postCreditsIdClashes,
+  postCreditsOverlaps,
   postCreditsSceneHash,
+  readJsonFile,
   readSceneFile,
   releaseStart,
   removePostCreditsScene as removeSceneStages,
@@ -13,6 +16,7 @@ import {
   validateScript,
   writePostCreditsScene as writeSceneStages,
   POST_CREDITS_SCENE_ARTIFACT,
+  TimingSchema,
   type LoadedProject,
 } from '@coreslopper/core';
 import { loadStatus, withReleaseLock } from './release-records.js';
@@ -88,10 +92,16 @@ export async function removePostCreditsScene(projectDir: string): Promise<{ remo
  * disk is the scene the hook accepted, and a recorded scene has its script.yaml
  * and still passes the checks of a meme's script. A scene deleted by hand
  * after the release started stays recorded (`loadProject`), so its missing
- * file is named here.
+ * file is named here. Overrides of the scene that wait for its next build are
+ * named, not refused.
  */
 export async function assertRecordedScene(project: LoadedProject): Promise<void> {
   if (project.config.kind !== 'music-video') return;
+  if (project.waitingSceneOverrides?.length) {
+    console.warn(
+      `! timing.overrides.json: overrides for the post-credits scene are not applied until post-credits-track builds its track: ${project.waitingSceneOverrides.join(', ')}`,
+    );
+  }
   const onDisk = existsSync(project.paths.script);
   if (onDisk && !project.script) {
     throw new ValidationError(
@@ -105,4 +115,35 @@ export async function assertRecordedScene(project: LoadedProject): Promise<void>
     );
   }
   validateScript(project.script, await scriptCanon(project, project.script));
+  await assertSceneTiming(project);
+}
+
+/**
+ * `validate`'s check of the post-credits track in the effective timing: a
+ * track built from the recorded scene takes no id of the song's timing, and no
+ * timing override moves its sections or lines before the song's end.
+ */
+async function assertSceneTiming(project: LoadedProject): Promise<void> {
+  const { timing, effectiveTiming, postCreditsTiming, paths, state } = project;
+  if (!timing) return;
+  if (postCreditsTiming && effectiveTiming) {
+    const overlaps = postCreditsOverlaps(effectiveTiming, timing.audio.duration, postCreditsTiming);
+    if (overlaps.length > 0) {
+      throw new ValidationError(
+        'A timing override moves the post-credits scene into the song; the scene starts where the song ends and never overlaps it. Change timing.overrides.json',
+        overlaps,
+      );
+    }
+    return;
+  }
+  if (!existsSync(paths.postCreditsTiming)) return;
+  const built = await readJsonFile(paths.postCreditsTiming, TimingSchema);
+  if (built.meta.scene !== state.artifacts[POST_CREDITS_SCENE_ARTIFACT]) return;
+  const clashes = postCreditsIdClashes(timing, built);
+  if (clashes.length > 0) {
+    throw new ValidationError(
+      "The post-credits track takes ids of the song's timing, so it is no part of the video; give the scene its own ids and build its track again",
+      clashes,
+    );
+  }
 }

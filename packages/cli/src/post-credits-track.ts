@@ -9,9 +9,12 @@ import {
   loadProject,
   mergeTiming,
   placeLines,
+  postCreditsOverlaps,
+  postCreditsSceneIds,
   projectAudioPath,
   validateScript,
   withPostCredits,
+  withoutSceneOverrides,
   writeJsonAtomic,
   type Line,
   type Section,
@@ -43,10 +46,23 @@ function requireScene(project: Awaited<ReturnType<typeof loadProject>>): Scripte
  * The scene's part of the effective timing, from 0 again: the scene appended
  * after the song, the user's overrides applied, then shifted back by the
  * song's length, so an override moves the scene's sound with its picture.
+ * Overrides of scene ids the new scene no longer has wait (they are left out
+ * and named). An override that moves a section or line of the scene before
+ * the song's end is refused: the scene never overlaps the song.
  */
-function effectiveScene(song: Timing, scene: Timing, overrides: ScriptedProject['overrides']): Timing {
-  const whole = mergeTiming(withPostCredits(song, scene), overrides);
+function effectiveScene(song: Timing, scene: Timing, overrides: ScriptedProject['overrides'], sceneIds: ReadonlySet<string>): Timing {
+  const appended = withPostCredits(song, scene);
+  const { overrides: applied, left } = withoutSceneOverrides(overrides, appended, sceneIds);
+  if (left.length > 0) console.warn(`! timing.overrides.json: overrides of ids the post-credits scene no longer has are not applied: ${left.join(', ')}`);
+  const whole = mergeTiming(appended, applied);
   const offset = song.audio.duration;
+  const overlaps = postCreditsOverlaps(whole, offset, scene);
+  if (overlaps.length > 0) {
+    throw new ValidationError(
+      'A timing override moves the post-credits scene into the song; the scene starts where the song ends and never overlaps it. Change timing.overrides.json',
+      overlaps,
+    );
+  }
   const back = (seconds: number) => Math.round((seconds - offset) * 1000) / 1000;
   const section = (id: string): Section => whole.sections.find((candidate) => candidate.id === id)!;
   const line = (id: string): Line => whole.lines.find((candidate) => candidate.id === id)!;
@@ -92,7 +108,7 @@ export async function postCreditsTrack(projectDir: string): Promise<Timing> {
     lines: placement.lines,
     meta: { generator: 'post-credits-track', scene: project.state.artifacts[POST_CREDITS_SCENE_ARTIFACT] },
   };
-  const effective = effectiveScene(project.timing, base, project.overrides);
+  const effective = effectiveScene(project.timing, base, project.overrides, await postCreditsSceneIds(paths, script));
 
   // The track is levelled to the song, so the video has no jump in loudness.
   const defaults = await loadDefaults();
@@ -102,7 +118,7 @@ export async function postCreditsTrack(projectDir: string): Promise<Timing> {
   const stems = join(paths.root, POST_CREDITS_STEMS);
   // The folder holds this track's stems only: a speaker who left the scene leaves no stem behind.
   rmSync(stems, { recursive: true, force: true });
-  const { speakers, speechLevels, energy } = mixScriptTrack(project, effective, {
+  const { speakers, speechLevels, energy } = mixScriptTrack(project, effective, durations, {
     wav,
     stems,
     loudness: { lufs: song.lufs, peak: defaults.render.true_peak_dbtp },
@@ -113,7 +129,11 @@ export async function postCreditsTrack(projectDir: string): Promise<Timing> {
   const timing: Timing = {
     ...base,
     energy: { ...base.energy, values: energy },
-    meta: { ...base.meta, loudness: { song_lufs: song.lufs, lufs: track.lufs, true_peak_dbtp: track.truePeak } },
+    meta: {
+      ...base.meta,
+      loudness: { song_lufs: song.lufs, lufs: track.lufs, true_peak_dbtp: track.truePeak },
+      speakers: Object.fromEntries(speakers.map((speaker) => [speaker, `${POST_CREDITS_STEMS}/${speaker}.wav`])),
+    },
   };
   await writeJsonAtomic(paths.postCreditsTiming, timing);
   await writeJsonAtomic(paths.effectiveTiming, mergeTiming(withPostCredits(project.timing, timing), project.overrides));
