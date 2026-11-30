@@ -187,6 +187,10 @@ export async function buildVideoProps(
   const setting = subtitleLanguage(project.config);
   const language = options.subtitles ?? (project.config.kind === 'meme' && setting !== 'off' ? setting : undefined);
   if (language) {
+    // A music video's script is its post-credits scene, which has no subtitles (ADR 0063).
+    if (project.config.kind === 'music-video') {
+      throw new ValidationError('A music video has no burned-in subtitles; its post-credits scene has none either.');
+    }
     if (!project.script || !project.effectiveTiming) {
       throw new ValidationError('Burned-in subtitles come from a script; this project has none.');
     }
