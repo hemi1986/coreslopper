@@ -1,5 +1,66 @@
 # Changelog
 
+## [0.18.0](https://github.com/hemi1986/coreslopper/compare/v0.17.0...v0.18.0) (2026-11-30)
+
+
+### Features
+
+* **music-video-outro:** a changed scene makes the render stale (ST-099) ([c8dd42a](https://github.com/hemi1986/coreslopper/commit/c8dd42a746a99f6397f2b3b6bf024c1b48ebe53f))
+* **music-video-outro:** a post-credits scene adds its two stages (ST-097) ([1dff502](https://github.com/hemi1986/coreslopper/commit/1dff502022d832222dfd9898a5814dbfacb52243))
+* **music-video-outro:** a scene of 10 seconds or more is the last chapter (ST-100) ([cfe1b3e](https://github.com/hemi1986/coreslopper/commit/cfe1b3e0e9add6a9f00e8a441db8237b35892998))
+* **music-video-outro:** a scene over 30 seconds is refused (ST-097) ([4136269](https://github.com/hemi1986/coreslopper/commit/413626974c6447590a09c0db164b01a3ad87cc67))
+* **music-video-outro:** a speaking character gets a stem for lip-sync (ST-098) ([b268484](https://github.com/hemi1986/coreslopper/commit/b2684844f8bd6da3e8aa8c4f49bc10d240676629))
+* **music-video-outro:** a storyboard that ends with the song is refused (ST-099) ([286a364](https://github.com/hemi1986/coreslopper/commit/286a364e9604cc2ad72643d69f51e895736ebd4d))
+* **music-video-outro:** a track over 30 seconds stops the pipeline (ST-098) ([6a25fee](https://github.com/hemi1986/coreslopper/commit/6a25fee6c0fb5c17d85d29693de4c3081495dab8))
+* **music-video-outro:** explicit chapters without the post-credits scene get a warning (ST-106) ([631bc58](https://github.com/hemi1986/coreslopper/commit/631bc58786b1f859b4a4005fc959b2828ef26059))
+* **music-video-outro:** removing the scene removes its stages (ST-097) ([0ece6dd](https://github.com/hemi1986/coreslopper/commit/0ece6dd60fd42c64a3a84361a387286d65779abe))
+* **music-video-outro:** skills, board and docs for the post-credits scene (ST-101) ([5fae251](https://github.com/hemi1986/coreslopper/commit/5fae2517a833bf8ccd542336a4912ff1c21e50d2))
+* **music-video-outro:** the post-credits track follows the song, as loud as the song (ST-098) ([7913256](https://github.com/hemi1986/coreslopper/commit/79132562e1032f9928c970f3ac2f49857db669a4))
+* **music-video-outro:** the render plays the scene after the song (ST-099) ([3b1d10d](https://github.com/hemi1986/coreslopper/commit/3b1d10d38e82f891e0019f8bfa20cd5b6254c4e4))
+* **music-video-outro:** the scene is locked once the release has started (ST-097) ([f7bf4ec](https://github.com/hemi1986/coreslopper/commit/f7bf4ecb7206746d5de352fa72e7a4c0dbb366d4))
+* **music-video-outro:** the scene's track follows the song (ST-098) ([0424a2a](https://github.com/hemi1986/coreslopper/commit/0424a2a6e83b5bb8607476667ef56c1c3ea822fd))
+* **music-video-outro:** the track is as loud as the song (ST-098) ([064e76e](https://github.com/hemi1986/coreslopper/commit/064e76eec7ac38318c1ef34bb01b413ece1696be))
+* **music-video-outro:** validate checks the recorded post-credits scene; lyrics section ids and hand deletion (ST-097) ([f557a61](https://github.com/hemi1986/coreslopper/commit/f557a6177a31578b732175657855af02ebe6a996))
+* **remotion:** prod kit – in-picture text overlays, ink lyrics, media on twos ([2b5d223](https://github.com/hemi1986/coreslopper/commit/2b5d22397cb9049dbb903d5ae266a86ee4307873))
+* **remotion:** prod kit for in-picture text overlays, ink lyrics, and media on twos ([33f7ff5](https://github.com/hemi1986/coreslopper/commit/33f7ff5c29cfbbc665085f030bf00a2e2866f6cb))
+* **spoken-text:** a script line's spoken text is text, in the project's language (ST-102) ([8107777](https://github.com/hemi1986/coreslopper/commit/81077779f7805c73b8396ce69527989c0a94206e))
+
+
+### Bug Fixes
+
+* **music-video-outro:** a mistyped timing override is named, not reported as a gap (ST-103) ([4f03516](https://github.com/hemi1986/coreslopper/commit/4f03516764f30150d8731f3c4d6a088f2fbc36ad))
+* **music-video-outro:** a post-credits scene needs no text_en; boundedScript instead of shortScript (ST-097) ([3b8caa4](https://github.com/hemi1986/coreslopper/commit/3b8caa4bae76b54f25e89b47e5b9b76c09e92a8f))
+* **music-video-outro:** a recorded scene without its track file is refused, not rendered silent (ST-105) ([6ee3598](https://github.com/hemi1986/coreslopper/commit/6ee3598a295dea82a0b668149572d73f830f7d10))
+* **music-video-outro:** a render the inputs no longer allow is not a current master (ST-104) ([cd7fd78](https://github.com/hemi1986/coreslopper/commit/cd7fd78ccfc26594ad01db53f61cf31472e27c3a))
+* **music-video-outro:** a scene line never takes the id of a song's lyric line (ST-098) ([0277898](https://github.com/hemi1986/coreslopper/commit/0277898d8a8567cbd0bffc0aba99d4b7365f9cf8))
+* **music-video-outro:** an override that leaves the scene never locks the project, and the song never reaches into the scene (ST-098) ([a85fce5](https://github.com/hemi1986/coreslopper/commit/a85fce55b5ea864db9cbc7b14e957383a2d17a34))
+* **music-video-outro:** only the accepted script.yaml is the post-credits scene; remove takes a broken one (ST-097) ([2e16c37](https://github.com/hemi1986/coreslopper/commit/2e16c37d9837932a00639027964ab4e58e1c1d6f))
+* **music-video-outro:** render burns no subtitles into a music video (ST-097) ([1545221](https://github.com/hemi1986/coreslopper/commit/1545221b12cfaad686670f57df89f1e75953b78b))
+* **music-video-outro:** scene overrides wait for the track, never move the scene into the song, and ids never clash (ST-098) ([532c40b](https://github.com/hemi1986/coreslopper/commit/532c40b80a8772d2beb5b41e65a1cbd85e798f56))
+* **music-video-outro:** skipped stages stay skipped when the post-credits scene changes (ST-098) ([151eaa7](https://github.com/hemi1986/coreslopper/commit/151eaa745c3233a662241a279491ec7dd2fcd932))
+* **music-video-outro:** the release status saves a scene deleted by hand before the release starts (ST-097) ([a8081e3](https://github.com/hemi1986/coreslopper/commit/a8081e3c347610fbe960b1cbabe072ddd715eee0))
+* **spoken-text:** a dry run plans a recorded music video like the real run, and keys decide for a non-UTF-8 script (ST-102) ([bbd72c9](https://github.com/hemi1986/coreslopper/commit/bbd72c90b53f1302d500a8845ae8b5ba9d063404))
+* **spoken-text:** carry a non-UTF-8 recorded scene over and migrate a recorded music video in one run (ST-102) ([7af9963](https://github.com/hemi1986/coreslopper/commit/7af9963aebefc9eccc9fe94e7159bda85eed95d0))
+* **spoken-text:** carry a recorded post-credits scene over on every run and name what the migration leaves (ST-102) ([c73f21e](https://github.com/hemi1986/coreslopper/commit/c73f21e97b81203c6f6c4ac08f755cc7f34c96f2))
+* **spoken-text:** keep a recorded post-credits scene and refuse files the rename cannot rewrite safely (ST-102) ([9859f89](https://github.com/hemi1986/coreslopper/commit/9859f8901ee9a6195c6d17e9785efe0493054e8b))
+
+
+### Documentation
+
+* **adr:** 0064 – a script line's spoken text is text, in the project's language ([fc13ad3](https://github.com/hemi1986/coreslopper/commit/fc13ad38337cf8801b121620562db6cfb3d935c0))
+* **adr:** 0064 – spoken text is text, in the project's language ([ab127d0](https://github.com/hemi1986/coreslopper/commit/ab127d0a3e12fca002c2f66ec7f2264324bdd21f))
+* **music-video-outro:** post-credits scene for music videos – model, ADR 0063, ST-097–ST-101 ([9689781](https://github.com/hemi1986/coreslopper/commit/9689781e704ffa5adefcb69f24bc32f56b5229b5))
+* **music-video-outro:** post-credits scene for music videos (ST-097–ST-101) ([92fbf4b](https://github.com/hemi1986/coreslopper/commit/92fbf4b7146e35ccc5e2b2a52f4090d2905ac868))
+* **music-video-outro:** the hook is a writer of state.json (ST-097) ([b523f3f](https://github.com/hemi1986/coreslopper/commit/b523f3f0aab7ea238713af633b026032e63ba1a9))
+* **readme:** work on one project at a time ([7af2746](https://github.com/hemi1986/coreslopper/commit/7af2746e72ab968040ab7c8b90a982ca313a9323))
+* **readme:** work on one project at a time ([2528431](https://github.com/hemi1986/coreslopper/commit/2528431371feab2ded4d7510bc8aa1259c1019bf))
+* **spoken-text:** ST-102 – a script line's spoken text is text (ADR 0064) ([a512463](https://github.com/hemi1986/coreslopper/commit/a512463d2f9e3f11588d18208eb4a4b4564047ec))
+* **spoken-text:** ST-102 – spoken text is text (ADR 0064) ([f856b66](https://github.com/hemi1986/coreslopper/commit/f856b66fa765ab35b7061996eb59add4db08594d))
+* **ST-098:** the user's decisions on a silent scene and skipped stages ([c2d1f32](https://github.com/hemi1986/coreslopper/commit/c2d1f3273d4cb24479377e4556208906fc140a32))
+* **ST-106:** tick the gate ([7179e01](https://github.com/hemi1986/coreslopper/commit/7179e01a33b43ac9def432f944c24afc77d9c44c))
+* **stories:** post-credits follow-ups (ST-104–ST-106) ([d60f133](https://github.com/hemi1986/coreslopper/commit/d60f133c9d898fc9407136c99a0e36b8a1d4e4b3))
+* **stories:** post-credits follow-ups ST-104–ST-106, ST-102 fix decided ([7a980a6](https://github.com/hemi1986/coreslopper/commit/7a980a68e7a0e97f11e619a40d7bb5f7d0a81085))
+
 ## [0.17.0](https://github.com/hemi1986/coreslopper/compare/v0.16.0...v0.17.0) (2026-11-29)
 
 
