@@ -5,6 +5,7 @@ import { readYamlFile } from './project.js';
 import { buildReleasePlan } from './release-plan.js';
 export { releaseStart } from './release-start.js';
 import { SHORT_FORM_MAX_SECONDS, upToThreeMinutes } from './short-form.js';
+import { songTiming } from './timing.js';
 import {
   ChannelConfigSchema,
   PLATFORM_LIMITS,
@@ -215,10 +216,20 @@ export const CHAPTER_RULES = { min: 3, minSeconds: 10 } as const;
  * Chapters from the timing's sections: each section label starts a chapter;
  * a section shorter than ten seconds joins the one before. Empty when fewer
  * than three remain, since YouTube would ignore them.
+ *
+ * A music video's post-credits scene (`postCredits`, after the song; ADR 0063)
+ * is one last chapter at the song's end when it lasts at least YouTube's ten
+ * seconds; a shorter one runs in the last song chapter. `timing` is then the
+ * song's part (`songTiming`).
  */
-export function chaptersFromSections(timing: Timing): Chapter[] {
+export function chaptersFromSections(timing: Timing, postCredits?: { seconds: number; title: string }): Chapter[] {
+  const sceneChapter = postCredits !== undefined && postCredits.seconds >= CHAPTER_RULES.minSeconds;
+  const sections = [...timing.sections].sort((a, b) => a.start - b.start).map(({ start, end, label }) => ({ start, end, label }));
+  // A shorter scene runs in the last song chapter, so it counts to that chapter's length.
+  const lastSection = sections.at(-1);
+  if (lastSection && postCredits && !sceneChapter) lastSection.end = Math.max(lastSection.end, timing.audio.duration) + postCredits.seconds;
   const chapters: (Chapter & { end: number })[] = [];
-  for (const section of [...timing.sections].sort((a, b) => a.start - b.start)) {
+  for (const section of sections) {
     const last = chapters.at(-1);
     if (last && (section.end - section.start < CHAPTER_RULES.minSeconds || last.end - last.start < CHAPTER_RULES.minSeconds)) {
       last.end = section.end;
@@ -231,7 +242,35 @@ export function chaptersFromSections(timing: Timing): Chapter[] {
     chapters.pop();
     chapters.at(-1)!.end = tail.end;
   }
+  if (sceneChapter) {
+    const start = timing.audio.duration;
+    chapters.push({ start, end: start + postCredits.seconds, title: postCredits.title });
+  }
   return chapters.length >= CHAPTER_RULES.min ? chapters.map(({ start, title }) => ({ start, title })) : [];
+}
+
+/** A project's timings as its release reads them (ADR 0063). */
+export interface ReleaseTimings {
+  /** The video's: the effective timing, which runs on into a music video's post-credits scene. */
+  video?: Timing;
+  /** The song's: the video's without the scene. What is song only – the WAV, the canvas, the lyrics – reads this. */
+  song?: Timing;
+  /** The post-credits scene's length in seconds, when the video has one. */
+  sceneSeconds?: number;
+}
+
+/** The video's and the song's timing of a loaded project; they differ only for a music video with a post-credits scene. */
+export function releaseTimings(project: { timing?: Timing; effectiveTiming?: Timing; postCreditsTiming?: Timing }): ReleaseTimings {
+  const video = project.effectiveTiming ?? project.timing;
+  const scene = project.postCreditsTiming;
+  if (!video || !scene || !project.timing) return { video, song: video };
+  return { video, song: songTiming(video, project.timing.audio.duration, scene), sceneSeconds: scene.audio.duration };
+}
+
+/** The chapters of the main video from its sections, the post-credits scene's titled `sceneTitle` (the upload language's UI word). */
+export function releaseChapters(timings: ReleaseTimings, sceneTitle: string): Chapter[] {
+  if (!timings.song) return [];
+  return chaptersFromSections(timings.song, timings.sceneSeconds !== undefined ? { seconds: timings.sceneSeconds, title: sceneTitle } : undefined);
 }
 
 /** Problems of explicit chapters against YouTube's rules. */

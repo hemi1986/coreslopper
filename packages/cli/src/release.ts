@@ -12,7 +12,8 @@ import {
   canvasWindow,
   buildReleasePlan,
   chapterProblems,
-  chaptersFromSections,
+  releaseChapters,
+  releaseTimings,
   channelTodos,
   formatId,
   calendarIcs,
@@ -410,7 +411,10 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   // A music video releases a song; an episode and a meme release a video only.
   const music = kind === 'music-video';
   const meme = kind === 'meme';
-  const timing = project.effectiveTiming ?? project.timing;
+  // The video's timing measures every video rule; a music video's post-credits scene is in it, never in the song's (ADR 0063).
+  const timings = releaseTimings(project);
+  const timing = timings.video;
+  const songTimed = timings.song;
   const form = releaseForm({ kind, master: project.config.formats.master, durationSeconds: timing?.audio.duration });
   const shape = form.shape;
   // A short episode is one video, as a meme is: no main video, thumbnails or Shorts (ADR 0057).
@@ -509,9 +513,10 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   if (kind === 'episode' && project.script && timing) {
     files.subtitles = `video/${slug}.en.srt`;
     await writer.text(files.subtitles, buildSrt(project.script, timing), 'subtitles', { language: 'en' });
-  } else if (music && timing?.lines.some((line) => line.text.trim())) {
+  } else if (music && songTimed?.lines.some((line) => line.text.trim())) {
+    // The lyrics only: the post-credits scene has no subtitles.
     files.subtitles = `video/${slug}.${language}.srt`;
-    await writer.text(files.subtitles, buildLyricsSrt(timing), 'subtitles', { language, lines: timing.lines.length });
+    await writer.text(files.subtitles, buildLyricsSrt(songTimed), 'subtitles', { language, lines: songTimed.lines.length });
   }
 
   // thumbnails/: the upload thumbnail first, then the alternates (or the folder's order). A meme and a short episode have a 9:16 cover instead.
@@ -602,11 +607,12 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
     } else todos.push(`${COVER_SOURCE} is missing: thumbnail --format 1x1 --text "ARTIST|TITLE" --out ${COVER_SOURCE}`);
 
     const vertical = join(project.paths.root, 'renders', '9x16.mp4');
-    if (!timing) todos.push('no timing: the canvas and the lyrics need timing.json');
+    if (!songTimed) todos.push('no timing: the canvas and the lyrics need timing.json');
     else if (!existsSync(vertical)) todos.push('renders/9x16.mp4 is missing: the canvas is cut from it');
     else {
-      const start = options.canvasFrom !== undefined ? resolveCanvasStart(options.canvasFrom, timing) : undefined;
-      const window = canvasWindow(timing, { start, length: options.canvasSeconds });
+      // The canvas is cut from the song, never from the post-credits scene.
+      const start = options.canvasFrom !== undefined ? resolveCanvasStart(options.canvasFrom, songTimed) : undefined;
+      const window = canvasWindow(songTimed, { start, length: options.canvasSeconds });
       if (!window.textFree) todos.push(`the canvas window at ${window.start.toFixed(1)} s shows lyrics; choose a quiet part with --canvas-from`);
       files.canvas = 'streaming/canvas-9x16.mp4';
       const sourceHash = await hashFileStream(vertical);
@@ -624,9 +630,9 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
       files.lyricsTxt = 'streaming/lyrics.txt';
       await writer.text(files.lyricsTxt, plainLyrics(await readFile(project.paths.lyrics, 'utf8')), 'lyrics', { tags: false });
     } else todos.push('lyrics.txt is missing');
-    if (timing?.lines.some((line) => line.text.trim())) {
+    if (songTimed?.lines.some((line) => line.text.trim())) {
       files.lyricsLrc = 'streaming/lyrics.lrc';
-      await writer.text(files.lyricsLrc, buildLrc(timing, { artist: identity.artist, title: identity.title, length: timing.audio.duration }), 'lyrics', { synced: 'line' });
+      await writer.text(files.lyricsLrc, buildLrc(songTimed, { artist: identity.artist, title: identity.title, length: songTimed.audio.duration }), 'lyrics', { synced: 'line' });
     }
   }
 
@@ -637,7 +643,7 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
     chapters = data.main.chapters;
     const problems = timing ? chapterProblems(chapters, timing.audio.duration) : [];
     errors.push(...problems.map((problem) => `youtube chapters: ${problem}`));
-  } else if (timing) chapters = chaptersFromSections(timing);
+  } else chapters = releaseChapters(timings, releaseLabels(language).postCreditsScene);
   const playlist = seriesPlaylist(project, shape);
   const input: ReleaseTextInput = {
     kind,
