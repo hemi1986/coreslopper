@@ -5,13 +5,14 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { ValidationError, loadDefaults, loadProject, takeSource, type ScriptLine } from '@coreslopper/core';
+import { TimingSchema, ValidationError, loadDefaults, loadProject, takeSource, withPostCredits, type ScriptLine } from '@coreslopper/core';
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
 import { textHash } from '../packages/cli/src/takes.ts';
 import { measureLoudness } from '../packages/cli/src/episode-track.ts';
 import { postCreditsTrack } from '../packages/cli/src/post-credits-track.ts';
+import { assertRecordedScene, removePostCreditsScene } from '../packages/cli/src/post-credits.ts';
 
 // ST-098: a music video's post-credits scene gets its own track after the song (ADR 0063).
 
@@ -203,6 +204,120 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     expect(postCreditsTiming).toBeUndefined();
     expect(effectiveTiming!.audio.duration).toBe(180);
     expect(effectiveTiming!.sections.map((section) => section.id)).toEqual(['verse-1', 'chorus']);
+  });
+});
+
+/** The knocks and Mila's line, then a 2-second pause: room to move her line by an override. */
+const WITH_PAUSE: ScriptLine[] = [...KNOCK_AND_HELLO, { id: 'wait', kind: 'pause', duration: 2 } as ScriptLine];
+
+async function override(projectDir: string, lines: Array<{ id: string; start: number; end: number }>): Promise<void> {
+  await writeFile(join(projectDir, 'timing.overrides.json'), JSON.stringify({ version: 1, sections: [], lines, words: [] }));
+}
+
+/** Integrated loudness of a span of a file in LUFS; NaN for silence. */
+function loudnessBetween(file: string, from: number, to: number): number {
+  return measureLoudness(file, 0, `atrim=${from}:${to}`).lufs;
+}
+
+describe.skipIf(!hasFfmpeg())('timing overrides on the post-credits scene', () => {
+  it("moves the line's sound with an override inside the scene", async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, WITH_PAUSE, { knock: 2, hello: 3 });
+    // Mila's line plays at 2–5 s of the track; the override moves it to 3.5–6.5 s, in video seconds.
+    await override(projectDir, [{ id: 'hello', start: 183.5, end: 186.5 }]);
+
+    await build(projectDir);
+
+    const stem = join(projectDir, 'audio', 'stems', 'post-credits', 'mila.wav');
+    expect(loudnessBetween(stem, 2, 3.4)).not.toBeGreaterThan(-70);
+    expect(loudnessBetween(stem, 4, 6)).toBeGreaterThan(-40);
+    const { effectiveTiming } = await loadProject(projectDir);
+    expect(effectiveTiming!.lines.find((line) => line.id === 'hello')).toMatchObject({ start: 183.5, end: 186.5 });
+  });
+
+  it('lets an override of the scene wait while the scene changes, and after it is removed', async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, WITH_PAUSE, { knock: 2, hello: 3 });
+    await build(projectDir);
+    await override(projectDir, [{ id: 'hello', start: 183.5, end: 186.5 }]);
+
+    // The agent changes Mila's line: the hook accepts it, the track is not built again yet.
+    const changed = [WITH_PAUSE[0]!, { ...WITH_PAUSE[1]!, text_de: 'Hallo? Wer ist da?' } as ScriptLine, WITH_PAUSE[2]!];
+    await sceneWithTakes(projectDir, changed, { knock: 2, hello: 3 });
+    const waiting = await loadProject(projectDir);
+    expect(waiting.waitingSceneOverrides).toEqual(['hello']);
+    expect(waiting.effectiveTiming!.audio.duration).toBe(180);
+    const warnings: string[] = [];
+    vi.spyOn(console, 'warn').mockImplementation((line: unknown) => void warnings.push(String(line)));
+    await assertRecordedScene(waiting);
+    vi.restoreAllMocks();
+    expect(warnings).toEqual([expect.stringMatching(/overrides for the post-credits scene are not applied .*: hello/)]);
+
+    // The track is built again, and the override applies to it.
+    await build(projectDir);
+    const rebuilt = await loadProject(projectDir);
+    expect(rebuilt.waitingSceneOverrides).toBeUndefined();
+    expect(rebuilt.effectiveTiming!.lines.find((line) => line.id === 'hello')).toMatchObject({ start: 183.5, end: 186.5 });
+
+    // The scene is removed; the project still loads, and the override waits.
+    await removePostCreditsScene(projectDir);
+    const removed = await loadProject(projectDir);
+    expect(removed.effectiveTiming!.audio.duration).toBe(180);
+    expect(removed.waitingSceneOverrides).toEqual(['hello']);
+  });
+
+  it('refuses an override that moves a line of the scene into the song', async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, WITH_PAUSE, { knock: 2, hello: 3 });
+    await build(projectDir);
+    await override(projectDir, [{ id: 'hello', start: 178, end: 181 }]);
+
+    const error = await postCreditsTrack(projectDir).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toMatch(/never overlaps it/);
+    expect((error as ValidationError).details).toEqual(['line "hello" starts at 178.000 s, before the song ends at 180.000 s']);
+    // validate names it as well.
+    await expect(assertRecordedScene(await loadProject(projectDir))).rejects.toMatchObject({
+      details: ['line "hello" starts at 178.000 s, before the song ends at 180.000 s'],
+    });
+  });
+});
+
+describe("the song's ids", () => {
+  it.skipIf(!hasFfmpeg())("refuses a scene line that takes the id of a line of the song's lyrics", async () => {
+    const projectDir = await musicVideo();
+    await writeFile(
+      join(projectDir, 'script.yaml'),
+      stringify({
+        version: 1,
+        scenes: [{ id: 'after', set: 'hallway', description: 'The singer comes back.', lines: [{ id: 'l1', kind: 'pause', duration: 2 }] }],
+      }),
+    );
+
+    const error = await validateChangedFile(join(projectDir, 'script.yaml')).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).details).toEqual([
+      expect.stringMatching(/line "l1" .* has the id of a line of the song's lyrics; give the post-credits scene its own line ids/),
+    ]);
+  });
+
+  it("refuses a scene timing that shares an id with the song's timing", () => {
+    const song = TimingSchema.parse({ ...SONG_TIMING, lines: [{ id: 'l1', section: 'chorus', start: 90, end: 92, text: 'We are electric' }] });
+    const scene = TimingSchema.parse({
+      ...SONG_TIMING,
+      audio: { path: 'audio/post-credits.wav', duration: 2, sampleRate: 48_000 },
+      sections: [{ id: 'chorus', label: 'After', start: 0, end: 2 }],
+      lines: [{ id: 'l1', section: 'chorus', start: 0, end: 2, text: '' }],
+    });
+
+    expect(() => withPostCredits(song, scene)).toThrow(ValidationError);
+    try {
+      withPostCredits(song, scene);
+    } catch (error) {
+      expect((error as ValidationError).details).toEqual(['section "chorus"', 'line "l1"']);
+    }
   });
 });
 
