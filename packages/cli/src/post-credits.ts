@@ -1,9 +1,12 @@
+import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import {
   ValidationError,
+  assertMusicVideo,
   hasPostCreditsScene,
-  hashObject,
   loadProject,
+  postCreditsSceneHash,
+  readSceneFile,
   releaseStart,
   removePostCreditsScene as removeSceneStages,
   saveState,
@@ -11,25 +14,15 @@ import {
   writePostCreditsScene as writeSceneStages,
   POST_CREDITS_SCENE_ARTIFACT,
   type LoadedProject,
-  type Script,
 } from '@coreslopper/core';
 import { loadStatus, withReleaseLock } from './release-records.js';
 import { scriptCanon } from './script-canon.js';
 
 // CMD-WritePostCreditsScene (ADR 0063): a music video's script.yaml is its
-// post-credits scene. The hook validates every edit and records the scene in
-// state.json; `post-credits remove` takes it away again.
-
-/** What a post-credits scene is recorded by: its parsed script, so a comment or a reformat changes nothing. */
-export function sceneHash(script: Script): string {
-  return hashObject(script);
-}
-
-function assertMusicVideo(project: LoadedProject): void {
-  if (project.config.kind !== 'music-video') {
-    throw new ValidationError(`Only a music video has a post-credits scene; ${project.config.slug} is a ${project.config.kind}.`);
-  }
-}
+// post-credits scene. The hook (`validate-file`) validates every edit and is a
+// writer of state.json: it records an accepted scene there. `post-credits
+// remove` takes the scene away again. Consumers see the scene as
+// `LoadedProject.script` only while script.yaml is the recorded one.
 
 /**
  * EVT-PostCreditsSceneRefused once the release has started – a done mark or a
@@ -56,12 +49,13 @@ async function assertReleaseNotStarted(project: LoadedProject, change: string): 
  */
 export async function writePostCreditsScene(projectDir: string): Promise<{ written: boolean }> {
   const project = await loadProject(projectDir);
-  assertMusicVideo(project);
-  if (!project.script) throw new ValidationError(`script.yaml is missing in ${projectDir}.`);
-  const hash = sceneHash(project.script);
+  assertMusicVideo(project.state);
+  const script = await readSceneFile(project.paths);
+  if (!script) throw new ValidationError(`script.yaml is missing in ${projectDir}.`);
+  const hash = postCreditsSceneHash(script);
   if (project.state.artifacts[POST_CREDITS_SCENE_ARTIFACT] === hash) return { written: false };
   await assertReleaseNotStarted(project, hasPostCreditsScene(project.state) ? 'changed' : 'added');
-  validateScript(project.script, await scriptCanon(project, project.script));
+  validateScript(script, await scriptCanon(project, script));
   writeSceneStages(project.state, hash);
   await saveState(project.paths.state, project.state);
   return { written: true };
@@ -71,12 +65,13 @@ export async function writePostCreditsScene(projectDir: string): Promise<{ writt
  * CMD-WritePostCreditsScene, removing: delete a music video's script.yaml and
  * take the scene's two stages out of the project; every stage from storyboard
  * on returns to pending (EVT-PostCreditsSceneRemoved). Refused once the
- * release has started. The scene's takes stay where they are.
+ * release has started. It also deletes a script.yaml the hook refused, even one
+ * that fails the schema: it is the way out. The scene's takes stay where they are.
  */
 export async function removePostCreditsScene(projectDir: string): Promise<{ removed: boolean }> {
   const project = await loadProject(projectDir);
-  assertMusicVideo(project);
-  if (!project.script && !hasPostCreditsScene(project.state)) {
+  assertMusicVideo(project.state);
+  if (!existsSync(project.paths.script) && !hasPostCreditsScene(project.state)) {
     // Nothing left to remove; a scene deleted by hand that the load noticed is saved now.
     await saveState(project.paths.state, project.state);
     return { removed: false };
@@ -89,21 +84,24 @@ export async function removePostCreditsScene(projectDir: string): Promise<{ remo
 }
 
 /**
- * `validate`'s check of a music video's recorded post-credits scene: script.yaml
- * is there, is the scene the hook accepted, and still passes the checks of a
- * meme's script. A scene deleted by hand after the release started stays
- * recorded (`loadProject`), so its missing file is named here.
+ * `validate`'s check of a music video's post-credits scene: a script.yaml on
+ * disk is the scene the hook accepted, and a recorded scene has its script.yaml
+ * and still passes the checks of a meme's script. A scene deleted by hand
+ * after the release started stays recorded (`loadProject`), so its missing
+ * file is named here.
  */
 export async function assertRecordedScene(project: LoadedProject): Promise<void> {
-  if (project.config.kind !== 'music-video' || !hasPostCreditsScene(project.state)) return;
+  if (project.config.kind !== 'music-video') return;
+  const onDisk = existsSync(project.paths.script);
+  if (onDisk && !project.script) {
+    throw new ValidationError(
+      `script.yaml in ${project.paths.root} is not accepted as the post-credits scene: the hook refused it or never checked it. Change it until the hook accepts it, restore the accepted scene, or run post-credits remove.`,
+    );
+  }
+  if (!hasPostCreditsScene(project.state)) return;
   if (!project.script) {
     throw new ValidationError(
       `script.yaml is missing in ${project.paths.root}, but the project has a post-credits scene and its release has started, so the scene can no longer be removed. Restore script.yaml.`,
-    );
-  }
-  if (project.state.artifacts[POST_CREDITS_SCENE_ARTIFACT] !== sceneHash(project.script)) {
-    throw new ValidationError(
-      `script.yaml in ${project.paths.root} is not the post-credits scene the hook accepted. Change it until the hook accepts it, or restore it.`,
     );
   }
   validateScript(project.script, await scriptCanon(project, project.script));

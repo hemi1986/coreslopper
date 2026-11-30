@@ -8,6 +8,8 @@ import { StateSchema, ValidationError, loadProject, lyricsSectionIds, stageTable
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { assertRecordedScene, removePostCreditsScene } from '../packages/cli/src/post-credits.ts';
+import { updateStatus } from '../packages/cli/src/release-records.ts';
+import { buildVideoProps } from '../packages/cli/src/render.ts';
 
 // ST-097: a music video's script.yaml is its post-credits scene (ADR 0063).
 
@@ -195,7 +197,7 @@ describe('the post-credits scene around its scenarios', () => {
     expect(state.stages['style-character']?.status).toBe('done');
   });
 
-  it('notices a script.yaml deleted by hand on the next load, and keeps the scene once the release has started', async () => {
+  it('notices a script.yaml deleted by hand on the next load, and saves the removal before the release starts', async () => {
     const projectDir = await musicVideo();
     await writeScene(projectDir, TWELVE_SECONDS);
     await validateChangedFile(join(projectDir, 'script.yaml'));
@@ -205,8 +207,24 @@ describe('the post-credits scene around its scenarios', () => {
     const loaded = await loadProject(projectDir);
     expect(Object.keys(loaded.state.stages)).not.toContain('post-credits-track');
     expect(loaded.state.stages.storyboard?.status).toBe('pending');
+    expect(Object.keys((await readState(projectDir)).stages)).toContain('post-credits-track');
 
+    // The first done mark: the status write saves the removal before the release has started.
+    await updateStatus(projectDir, 'youtube-premiere', { done: true, by: 'user' }, new Date('2026-12-01T18:00:00Z'));
+    expect(Object.keys((await readState(projectDir)).stages)).not.toContain('post-credits-track');
+    const started = await loadProject(projectDir);
+    expect(await statusStages(projectDir)).toEqual([...BEFORE_STORYBOARD, ...FROM_STORYBOARD]);
+    await expect(assertRecordedScene(started)).resolves.toBeUndefined();
+  });
+
+  it('keeps a scene whose script.yaml is deleted by hand after the release started', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, TWELVE_SECONDS);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    await markDone(projectDir, [...BEFORE_STORYBOARD, 'voice-track', 'post-credits-track', ...FROM_STORYBOARD]);
     await startRelease(projectDir);
+    await rm(join(projectDir, 'script.yaml'));
+
     const started = await loadProject(projectDir);
     expect(started.state.stages['post-credits-track']?.status).toBe('done');
     await expect(assertRecordedScene(started)).rejects.toThrow(/script.yaml is missing.*release has started/);
@@ -224,12 +242,52 @@ describe('the post-credits scene around its scenarios', () => {
     expect(await statusStages(projectDir)).toContain('post-credits-track');
   });
 
-  it('names a script.yaml that is not the scene the hook accepted', async () => {
+  it('hands a changed script.yaml the hook refused to no consumer, and validate names it', async () => {
     const projectDir = await musicVideo();
     await writeScene(projectDir, TWELVE_SECONDS);
     await validateChangedFile(join(projectDir, 'script.yaml'));
+    expect((await loadProject(projectDir)).script?.scenes[0]?.id).toBe('after');
     await writeScene(projectDir, [{ id: 'silence', kind: 'pause', duration: 31 }]);
-    await expect(assertRecordedScene(await loadProject(projectDir))).rejects.toThrow(/not the post-credits scene the hook accepted/);
+    await expect(validateChangedFile(join(projectDir, 'script.yaml'))).rejects.toThrow(ValidationError);
+
+    const project = await loadProject(projectDir);
+    expect(project.script).toBeUndefined();
+    await expect(assertRecordedScene(project)).rejects.toThrow(/script.yaml .* is not accepted as the post-credits scene/);
+  });
+
+  it('hands a refused script.yaml without a recorded scene to no consumer, and validate names it', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, [{ id: 'silence', kind: 'pause', duration: 31 }]);
+    await expect(validateChangedFile(join(projectDir, 'script.yaml'))).rejects.toThrow(ValidationError);
+
+    const project = await loadProject(projectDir);
+    expect(project.script).toBeUndefined();
+    await expect(assertRecordedScene(project)).rejects.toThrow(/is not accepted as the post-credits scene/);
+  });
+
+  it('removes a script.yaml that fails the schema', async () => {
+    const projectDir = await musicVideo();
+    await writeFile(join(projectDir, 'script.yaml'), 'version: 1\nscenes: nope\n');
+    await expect(validateChangedFile(join(projectDir, 'script.yaml'))).rejects.toThrow(/Invalid/);
+
+    await expect(removePostCreditsScene(projectDir)).resolves.toEqual({ removed: true });
+    expect(existsSync(join(projectDir, 'script.yaml'))).toBe(false);
+    await expect(assertRecordedScene(await loadProject(projectDir))).resolves.toBeUndefined();
+  });
+
+  it('accepts a spoken line without text_en: the scene has no subtitles', async () => {
+    const projectDir = await musicVideo();
+    await writeScene(projectDir, [
+      { id: 'keys', kind: 'dialogue', speaker: 'mila', text_de: 'Meine Schlüssel.' },
+      ...TWELVE_SECONDS,
+    ]);
+
+    await expect(validateChangedFile(join(projectDir, 'script.yaml'))).resolves.toBe('script');
+    expect(await statusStages(projectDir)).toContain('post-credits-track');
+  });
+
+  it('burns no subtitles into a music video', async () => {
+    await expect(buildVideoProps({ projectDir: join(root, 'projects', 'demo'), subtitles: 'en' })).rejects.toThrow(/A music video has no burned-in subtitles/);
   });
 
   it('has no post-credits scene for a meme', async () => {

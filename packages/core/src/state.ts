@@ -217,7 +217,9 @@ export const MUSIC_VIDEO_POST_CREDITS_STAGES: StageDefinition[] = MUSIC_VIDEO_ST
 /**
  * The state.json artifact that records the accepted post-credits scene: the
  * hash of its parsed script.yaml. While it is there, the project has the
- * scene's two stages.
+ * scene's two stages. Its writers, besides the CLI's `stage-*`: the hook
+ * (`validate-file` on a music video's script.yaml), `post-credits remove`, and
+ * the release status write that saves a scene deleted by hand (ADR 0063).
  */
 export const POST_CREDITS_SCENE_ARTIFACT = 'post-credits-scene:hash';
 
@@ -255,8 +257,8 @@ export function projectStages(state: Pick<State, 'kind' | 'artifacts'>): StageDe
 
 export const STAGE_IDS = STAGES.map((stage) => stage.id);
 
-export function stageDefinition(id: string, kind?: ProjectKind, options: { postCredits?: boolean } = {}): StageDefinition | undefined {
-  return stagesFor(kind, options).find((stage) => stage.id === id);
+export function stageDefinition(id: string, kind?: ProjectKind): StageDefinition | undefined {
+  return stagesFor(kind).find((stage) => stage.id === id);
 }
 
 export function createInitialState(config: ProjectConfig, workflowVersion: string): State {
@@ -408,7 +410,8 @@ export function resetStage(state: State, stageId: string): State {
   return state;
 }
 
-function assertMusicVideo(state: Pick<State, 'kind'>): void {
+/** EVT-PostCreditsSceneRefused for a kind other than a music video: only a music video has a post-credits scene. */
+export function assertMusicVideo(state: Pick<State, 'kind'>): void {
   const kind = state.kind ?? 'music-video';
   if (kind !== 'music-video') {
     throw new ValidationError(`Only a music video has a post-credits scene; this project is a ${kind}.`);
