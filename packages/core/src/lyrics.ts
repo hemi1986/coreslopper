@@ -64,3 +64,43 @@ export function proposeTags(text: string): string {
     })
     .join('\n\n')}\n`;
 }
+
+/** Section labels that are not numbered: `[Intro]` becomes `intro`, `[Chorus]` becomes `chorus_1`. */
+const SINGLETON_LABELS = new Set(['intro', 'outro', 'bridge', 'instrumental', 'break']);
+
+const slugify = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'section';
+
+/**
+ * The section ids the song analysis gives the tags of lyrics.txt, in order:
+ * the same rule as `parse_lyrics` in `scripts/audio-analysis/timing_core.py`
+ * (`[Verse 1]` → `verse_1`, a second `[Chorus]` → `chorus_2`, lines before the
+ * first tag → `unlabeled`).
+ */
+export function lyricsSectionIds(text: string): string[] {
+  const ids: string[] = [];
+  const used = new Set<string>();
+  let open = false;
+  for (const raw of text.split(/\r\n?|\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const tag = TAG.exec(line);
+    if (!tag) {
+      if (!open) ids.push('unlabeled');
+      open = true;
+      continue;
+    }
+    const base = slugify(tag[1]!);
+    const candidate = SINGLETON_LABELS.has(base) || /_\d+$/.test(base) ? base : `${base}_1`;
+    let id = candidate;
+    if (used.has(candidate)) {
+      const stem = base.replace(/_\d+$/, '');
+      let index = 2;
+      while (used.has(`${stem}_${index}`)) index += 1;
+      id = `${stem}_${index}`;
+    }
+    used.add(id);
+    ids.push(id);
+    open = true;
+  }
+  return ids;
+}

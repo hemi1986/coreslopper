@@ -1,4 +1,4 @@
-import { BudgetError } from './errors.js';
+import { BudgetError, ValidationError } from './errors.js';
 import type { ProjectConfig, ProjectKind, State, StageState, StageStatus } from './schema.js';
 
 export interface StageDefinition {
@@ -190,6 +190,37 @@ export const MEME_STAGES: StageDefinition[] = [
 /** A meme lasts at most this many seconds; episode-track refuses a longer track (HS-264). */
 export const MEME_MAX_SECONDS = 30;
 
+/** A music video's post-credits scene lasts at most this many seconds (ADR 0063). */
+export const POST_CREDITS_MAX_SECONDS = 30;
+
+/**
+ * The two stages a music video has only while it has a post-credits scene
+ * (ADR 0063): the scene's takes as for a meme, then its own track after the song.
+ */
+export const POST_CREDITS_STAGES: StageDefinition[] = [
+  { ...stageOf(EPISODE_STAGES, 'voice-track'), label: 'Post-credits takes & ambience' },
+  {
+    id: 'post-credits-track',
+    label: 'Post-credits track',
+    skills: ['post-credits-track'],
+    outputs: ['audio/post-credits.wav'],
+    mechanical: true,
+    interactive: false,
+  },
+];
+
+/** The stages of a music video with a post-credits scene: the scene's two stages come between style-character and storyboard. */
+export const MUSIC_VIDEO_POST_CREDITS_STAGES: StageDefinition[] = MUSIC_VIDEO_STAGES.flatMap((stage) =>
+  stage.id === 'style-character' ? [stage, ...POST_CREDITS_STAGES] : [stage],
+);
+
+/**
+ * The state.json artifact that records the accepted post-credits scene: the
+ * hash of its parsed script.yaml. While it is there, the project has the
+ * scene's two stages.
+ */
+export const POST_CREDITS_SCENE_ARTIFACT = 'post-credits-scene:hash';
+
 /**
  * A stage's outputs for a project: `{master}` becomes the master format ID
  * (`renders/16x9.mp4` for a 16:9 master) and `{slug}` the project slug.
@@ -202,17 +233,30 @@ export function stageOutputs(
   return stage.outputs.map((output) => output.replaceAll('{master}', master).replaceAll('{slug}', config.slug));
 }
 
-/** The stage list of a project kind. A missing kind means `music-video`. */
-export function stagesFor(kind: ProjectKind | undefined): StageDefinition[] {
+/**
+ * The stage list of a project kind. A missing kind means `music-video`; a
+ * music video with a post-credits scene has the scene's two stages as well.
+ */
+export function stagesFor(kind: ProjectKind | undefined, options: { postCredits?: boolean } = {}): StageDefinition[] {
   if (kind === 'episode') return EPISODE_STAGES;
   if (kind === 'meme') return MEME_STAGES;
-  return MUSIC_VIDEO_STAGES;
+  return options.postCredits ? MUSIC_VIDEO_POST_CREDITS_STAGES : MUSIC_VIDEO_STAGES;
+}
+
+/** Whether a project's state records an accepted post-credits scene; only a music video has one. */
+export function hasPostCreditsScene(state: Pick<State, 'kind' | 'artifacts'>): boolean {
+  return (state.kind ?? 'music-video') === 'music-video' && state.artifacts[POST_CREDITS_SCENE_ARTIFACT] !== undefined;
+}
+
+/** The stage list of one project: its kind's, with the post-credits stages while it has a scene. */
+export function projectStages(state: Pick<State, 'kind' | 'artifacts'>): StageDefinition[] {
+  return stagesFor(state.kind, { postCredits: hasPostCreditsScene(state) });
 }
 
 export const STAGE_IDS = STAGES.map((stage) => stage.id);
 
-export function stageDefinition(id: string, kind?: ProjectKind): StageDefinition | undefined {
-  return stagesFor(kind).find((stage) => stage.id === id);
+export function stageDefinition(id: string, kind?: ProjectKind, options: { postCredits?: boolean } = {}): StageDefinition | undefined {
+  return stagesFor(kind, options).find((stage) => stage.id === id);
 }
 
 export function createInitialState(config: ProjectConfig, workflowVersion: string): State {
@@ -257,7 +301,7 @@ const RETIRED_STAGES = ['lyrics', 'song'];
  */
 export function migrateState(state: State, config?: Pick<ProjectConfig, 'kind'>): State {
   if (state.kind === undefined && config) state.kind = config.kind;
-  const list = stagesFor(state.kind);
+  const list = projectStages(state);
   const songDone = state.stages.song?.status === 'done' || state.stages.song?.status === 'skipped';
   for (const stage of list) {
     if (state.stages[stage.id]) continue;
@@ -274,14 +318,14 @@ export function migrateState(state: State, config?: Pick<ProjectConfig, 'kind'>)
 }
 
 export function nextStage(state: State): StageDefinition | undefined {
-  return stagesFor(state.kind).find((stage) => {
+  return projectStages(state).find((stage) => {
     const status = state.stages[stage.id]?.status ?? 'pending';
     return status === 'pending' || status === 'failed';
   });
 }
 
 export function overallStatus(state: State): StageStatus {
-  const statuses = stagesFor(state.kind).map((stage) => state.stages[stage.id]?.status ?? 'pending');
+  const statuses = projectStages(state).map((stage) => state.stages[stage.id]?.status ?? 'pending');
   if (statuses.some((status) => status === 'failed')) return 'failed';
   if (statuses.some((status) => status === 'running')) return 'running';
   if (statuses.every((status) => status === 'done' || status === 'skipped')) return 'done';
@@ -364,6 +408,58 @@ export function resetStage(state: State, stageId: string): State {
   return state;
 }
 
+function assertMusicVideo(state: Pick<State, 'kind'>): void {
+  const kind = state.kind ?? 'music-video';
+  if (kind !== 'music-video') {
+    throw new ValidationError(`Only a music video has a post-credits scene; this project is a ${kind}.`);
+  }
+}
+
+/** Return every stage from storyboard on to pending, then point the project at its next open stage. */
+function resetFromStoryboard(state: State): void {
+  const list = projectStages(state);
+  const from = list.findIndex((stage) => stage.id === 'storyboard');
+  for (const stage of list.slice(from)) {
+    state.stages[stage.id] ??= { status: 'pending', outputs: [], attempts: 0 };
+    resetStage(state, stage.id);
+  }
+  state.stage = nextStage(state)?.id ?? list[list.length - 1]!.id;
+  state.status = overallStatus(state);
+}
+
+/**
+ * EVT-PostCreditsSceneWritten: a music video's script.yaml passed validation.
+ * The project records the scene's hash and gains the stages voice-track and
+ * post-credits-track; every stage from storyboard on returns to pending. A
+ * changed scene also returns its own two stages to pending, so its takes and
+ * track are made again (the cache keeps unchanged takes cheap). The same scene
+ * again changes nothing. Returns whether the state changed.
+ */
+export function writePostCreditsScene(state: State, sceneHash: string): boolean {
+  assertMusicVideo(state);
+  if (state.artifacts[POST_CREDITS_SCENE_ARTIFACT] === sceneHash) return false;
+  state.artifacts[POST_CREDITS_SCENE_ARTIFACT] = sceneHash;
+  for (const stage of POST_CREDITS_STAGES) {
+    state.stages[stage.id] = { status: 'pending', outputs: [], attempts: 0 };
+  }
+  resetFromStoryboard(state);
+  return true;
+}
+
+/**
+ * EVT-PostCreditsSceneRemoved: the music video has no post-credits scene any
+ * more. The scene's two stages leave the project, and every stage from
+ * storyboard on returns to pending. Returns whether the state changed.
+ */
+export function removePostCreditsScene(state: State): boolean {
+  assertMusicVideo(state);
+  if (!hasPostCreditsScene(state)) return false;
+  delete state.artifacts[POST_CREDITS_SCENE_ARTIFACT];
+  for (const stage of POST_CREDITS_STAGES) delete state.stages[stage.id];
+  resetFromStoryboard(state);
+  return true;
+}
+
 /** The unspent, unreserved and uncommitted part of one budget. */
 export function uncommittedBudget(
   totalUsd: number,
@@ -397,7 +493,7 @@ export function recordSpend<T extends Pick<State, 'budget' | 'updatedAt'>>(state
 
 export function stageTable(state: State): string[] {
   const rows = ['Stage                 Status    Attempts  Outputs'];
-  for (const stage of stagesFor(state.kind)) {
+  for (const stage of projectStages(state)) {
     const current = state.stages[stage.id];
     const status = current?.status ?? 'pending';
     const attempts = current?.attempts ?? 0;

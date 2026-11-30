@@ -10,6 +10,7 @@ import {
   CharacterBibleSchema,
   ModelsConfigSchema,
   ProjectConfigSchema,
+  ReleaseStatusSchema,
   ScriptSchema,
   SeriesSchema,
   SeriesStateSchema,
@@ -37,7 +38,8 @@ import {
   type Timing,
   type TimingOverrides,
 } from './schema.js';
-import { createInitialState, migrateState } from './state.js';
+import { createInitialState, hasPostCreditsScene, migrateState, removePostCreditsScene } from './state.js';
+import { releaseStart } from './release-start.js';
 
 export interface ProjectPaths {
   root: string;
@@ -229,7 +231,7 @@ export interface LoadedProject {
   series?: Series;
   /** The sets, plates, and props: the canon's sets.yaml for an episode, the project's optional sets.yaml for a music video. */
   sets?: SetBible;
-  /** Episode only. */
+  /** An episode's or a meme's script; a music video's post-credits scene (ADR 0063). */
   script?: Script;
   /** Episode only. */
   takes?: Takes;
@@ -262,10 +264,11 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
 
   const sets = paths.sets && pathExists(paths.sets) ? await readYamlFile(paths.sets, SetBibleSchema) : undefined;
 
-  if (!isScriptedKind(config.kind)) {
-    return { config, state, timing, overrides, effectiveTiming, storyboard, style, characters, sets, paths };
-  }
   const script = pathExists(paths.script) ? await readYamlFile(paths.script, ScriptSchema) : undefined;
+  if (!isScriptedKind(config.kind)) {
+    await noticeRemovedScene(state, script, paths);
+    return { config, state, timing, overrides, effectiveTiming, storyboard, style, characters, sets, script, paths };
+  }
   const takes = pathExists(paths.takes) ? await readJsonFile(paths.takes, TakesSchema) : undefined;
   if (config.kind === 'meme') {
     // A meme has no series: its bibles are its own, written after the script.
@@ -294,6 +297,21 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
     takes,
     paths,
   };
+}
+
+/**
+ * A music video whose state records a post-credits scene, but whose
+ * script.yaml was deleted by hand, loses the scene as `post-credits remove`
+ * would remove it: in memory, saved with the next state write. Once the
+ * release has started nothing changes: the scene stays recorded, and
+ * `validate` names the missing file.
+ */
+async function noticeRemovedScene(state: State, script: Script | undefined, paths: ProjectPaths): Promise<void> {
+  if (script || !hasPostCreditsScene(state)) return;
+  const statusPath = join(paths.review, 'release-status.json');
+  const status = pathExists(statusPath) ? await readJsonFile(statusPath, ReleaseStatusSchema) : undefined;
+  if (status && releaseStart(status)) return;
+  removePostCreditsScene(state);
 }
 
 export async function saveState(path: string, state: State): Promise<void> {

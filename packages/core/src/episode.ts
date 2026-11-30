@@ -4,7 +4,7 @@
  */
 import { ValidationError } from './errors.js';
 import { isScriptId, type CharacterBible, type Line, type ProjectKind, type Script, type ScriptLine, type Section, type SetBible, type Timing } from './schema.js';
-import { MEME_MAX_SECONDS } from './state.js';
+import { MEME_MAX_SECONDS, POST_CREDITS_MAX_SECONDS } from './state.js';
 
 /** Script line kinds that are spoken and therefore follow the TTS text rule. */
 export const SPOKEN_LINE_KINDS = ['dialogue', 'voiceover', 'announcement'] as const;
@@ -52,7 +52,7 @@ export function scriptLines(script: Script): Array<{ scene: string; line: Script
 }
 
 export interface ScriptCanon {
-  /** The project kind; a missing kind means `episode`. */
+  /** The project kind; a missing kind means `episode`. A music video's script is its post-credits scene (ADR 0063). */
   kind?: ProjectKind;
   /**
    * The character and set bible. An episode always has them (its series canon). A meme writes its own
@@ -60,8 +60,21 @@ export interface ScriptCanon {
    */
   characters?: CharacterBible;
   sets?: SetBible;
-  /** Seconds each library sound plays (`librarySoundSeconds`), by id: the sounds a meme's script names that the library holds. */
+  /** Seconds each library sound plays (`librarySoundSeconds`), by id: the sounds a meme's script or a post-credits scene names that the library holds. */
   sounds?: Record<string, number>;
+  /** A music video only: the section ids of the song's lyrics, which no scene of its post-credits scene may take. */
+  songSections?: string[];
+}
+
+/**
+ * The scripts that are checked like a meme's: a meme's, and a music video's
+ * post-credits scene (ADR 0063). They name library sounds, are checked against
+ * their own bibles only once style-character wrote them, and fit in 30 seconds.
+ */
+function shortScript(kind: ProjectKind | undefined): { what: string; maxSeconds: number } | undefined {
+  if (kind === 'meme') return { what: 'a meme', maxSeconds: MEME_MAX_SECONDS };
+  if (kind === 'music-video') return { what: 'a post-credits scene', maxSeconds: POST_CREDITS_MAX_SECONDS };
+  return undefined;
 }
 
 /**
@@ -83,12 +96,13 @@ function pauseAfter(line: ScriptLine): number {
 
 /** The sound line rules (CMD-WriteMemeScript): a library sound or a prompt, exactly one; only a generated effect has a duration. */
 function soundLineIssues(line: Extract<ScriptLine, { kind: 'sfx' }>, label: string, canon: ScriptCanon): string[] {
-  if (line.sound !== undefined && canon.kind !== 'meme') {
-    return [`${label} names the library sound "${line.sound}"; library sounds belong to memes, an episode's effect needs a prompt and a duration`];
+  const short = shortScript(canon.kind) !== undefined;
+  if (line.sound !== undefined && !short) {
+    return [`${label} names the library sound "${line.sound}"; library sounds belong to memes and post-credits scenes, an episode's effect needs a prompt and a duration`];
   }
   if (line.sound !== undefined && line.prompt !== undefined) return [`${label} names a library sound or a prompt, not both`];
   if (line.sound === undefined && line.prompt === undefined) {
-    return [canon.kind === 'meme' ? `${label} needs a library sound (sound) or a prompt` : `${label} needs a prompt and a duration`];
+    return [short ? `${label} needs a library sound (sound) or a prompt` : `${label} needs a prompt and a duration`];
   }
   if (line.sound !== undefined) {
     const issues: string[] = [];
@@ -101,29 +115,36 @@ function soundLineIssues(line: Extract<ScriptLine, { kind: 'sfx' }>, label: stri
 }
 
 /**
- * CMD-ValidateScript: check a script against its bibles and, for a meme, the
- * sound library. Unique scene and line IDs, known speakers and sets (for a meme
- * without bibles yet: valid ids), an English subtitle on every subtitled line,
- * the TTS rule on spoken German text, a chat speed when there are chat lines,
- * no overlapping lines yet, the sound line rules, and for a meme at most 30
- * seconds of the lengths already known (HS-264). Throws one ValidationError
- * that lists every issue.
+ * CMD-ValidateScript: check a script against its bibles and, for a meme or a
+ * post-credits scene, the sound library. Unique scene and line IDs, known
+ * speakers and sets (without bibles yet: valid ids), an English subtitle on
+ * every subtitled line, the TTS rule on spoken German text, a chat speed when
+ * there are chat lines, no overlapping lines yet, the sound line rules, and for
+ * a meme or a post-credits scene at most 30 seconds of the lengths already
+ * known (HS-264, ADR 0063); a post-credits scene takes no section id of the
+ * song's lyrics. Throws one ValidationError that lists every issue.
  */
 export function validateScript(script: Script, canon: ScriptCanon): void {
   const issues: string[] = [];
-  const meme = canon.kind === 'meme';
+  const short = shortScript(canon.kind);
+  // A meme and a post-credits scene write their own bibles after the script (HS-262).
+  const ownBibles = short !== undefined;
   const characterIds = canon.characters && new Set(canon.characters.characters.map((character) => character.id));
   const setIds = canon.sets && new Set(canon.sets.sets.map((set) => set.id));
-  if (!meme && !characterIds) issues.push('the script needs the character bible of its series canon');
-  if (!meme && !setIds) issues.push('the script needs the set bible of its series canon');
+  if (!ownBibles && !characterIds) issues.push('the script needs the character bible of its series canon');
+  if (!ownBibles && !setIds) issues.push('the script needs the set bible of its series canon');
 
   const sceneIds = new Set<string>();
+  const songSections = new Set(canon.songSections ?? []);
   for (const scene of script.scenes) {
     if (sceneIds.has(scene.id)) issues.push(`duplicate scene id "${scene.id}"`);
     sceneIds.add(scene.id);
+    if (songSections.has(scene.id)) {
+      issues.push(`scene "${scene.id}" has the id of a section of the song's lyrics; give the post-credits scene its own scene ids`);
+    }
     if (setIds && !setIds.has(scene.set)) {
       issues.push(`scene "${scene.id}" plays in unknown set "${scene.set}"; known sets: ${[...setIds].join(', ') || 'none'}`);
-    } else if (!setIds && meme && !isScriptId(scene.set)) {
+    } else if (!setIds && ownBibles && !isScriptId(scene.set)) {
       issues.push(`scene "${scene.id}": set "${scene.set}" is not a valid id (lowercase letters, digits, dashes, underscores)`);
     }
   }
@@ -145,7 +166,7 @@ export function validateScript(script: Script, canon: ScriptCanon): void {
 
     if (isSubtitledLine(line)) {
       if (characterIds && !characterIds.has(line.speaker)) issues.push(`${label} has unknown speaker "${line.speaker}"`);
-      else if (!characterIds && meme && !isScriptId(line.speaker)) {
+      else if (!characterIds && ownBibles && !isScriptId(line.speaker)) {
         issues.push(`${label}: speaker "${line.speaker}" is not a valid id (lowercase letters, digits, dashes, underscores)`);
       }
       if (!line.text_en?.trim()) issues.push(`${label} needs text_en for the English subtitles`);
@@ -162,9 +183,9 @@ export function validateScript(script: Script, canon: ScriptCanon): void {
   if (hasChat && !script.chat) {
     issues.push('the script has chat lines but no "chat: { cps, hold }" typing speed');
   }
-  if (meme && knownSeconds > MEME_MAX_SECONDS + 1e-9) {
+  if (short && knownSeconds > short.maxSeconds + 1e-9) {
     issues.push(
-      `a meme lasts at most ${MEME_MAX_SECONDS} seconds; its pauses and sounds alone add up to ${Number(knownSeconds.toFixed(3))} s`,
+      `${short.what} lasts at most ${short.maxSeconds} seconds; its pauses and sounds alone add up to ${Number(knownSeconds.toFixed(3))} s`,
     );
   }
 

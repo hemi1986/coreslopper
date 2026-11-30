@@ -40,6 +40,7 @@ import { isLibrarySoundFile, validateLibrarySoundEntry } from './sound-library.j
 import { isOpenverseSidecar } from './openverse.js';
 import { isLottieSidecar } from './lottie.js';
 import { scriptCanon } from './script-canon.js';
+import { writePostCreditsScene } from './post-credits.js';
 import { loadUploadData } from './upload-text.js';
 import { assertKindMatches, validateProject } from './validate.js';
 
@@ -196,9 +197,11 @@ export async function validateChangedFile(file: string): Promise<string | undefi
     // episode-track, so it is expected to be stale right after a script edit.
     // A meme's script is checked against the sound library, and against its own
     // bibles once style-character wrote them; before that its speakers and sets are ids (HS-262).
+    // A music video's script.yaml is its post-credits scene: checked like a meme's and recorded in state.json (ADR 0063).
     const project = await loadProject(projectDir);
-    if (project.config.kind !== 'episode' && project.config.kind !== 'meme') {
-      throw new ValidationError(`script.yaml belongs to episode and meme projects; ${projectDir} is a ${project.config.kind}.`);
+    if (project.config.kind === 'music-video') {
+      await writePostCreditsScene(projectDir);
+      return 'script';
     }
     if (!project.script) throw new ValidationError(`script.yaml is missing in ${projectDir}.`);
     if (project.config.kind === 'episode') {
