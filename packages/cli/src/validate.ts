@@ -127,7 +127,14 @@ export async function validateProject(
       characters,
       config.formats.master.fps,
       1,
-      { episode: episodeContext, sets: project.sets, cues, catalog: modelCatalog(models) },
+      {
+        episode: episodeContext,
+        sets: project.sets,
+        cues,
+        catalog: modelCatalog(models),
+        // A music video's storyboard covers its post-credits scene too (ADR 0063).
+        ...(project.postCreditsTiming && project.timing ? { songSeconds: project.timing.audio.duration } : {}),
+      },
     );
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);

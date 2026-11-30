@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-098]
 labels: [feature:music-video-outro]
 feature: music-video-outro
-status: ready
+status: done
 ---
 
 ## Task
@@ -24,8 +24,8 @@ behalf, who delegated such follow-ups on 2026-11-30).
 - A silent post-credits track logs `true peak NaN dBTP`; log that the track is silent instead.
 
 ## Acceptance Criteria
-- [ ] `verse-1 0–80` plus a mistyped `chrous 80–180` in a music video without a scene: `validate` reports the unknown
+- [x] `verse-1 0–80` plus a mistyped `chrous 80–180` in a music video without a scene: `validate` reports the unknown
       section `chrous` by name, and no gap error
-- [ ] The same in a music video with a post-credits scene names `chrous` and says it is neither the song's nor the
+- [x] The same in a music video with a post-credits scene names `chrous` and says it is neither the song's nor the
       scene's
-- [ ] Building a post-credits scene of pauses only logs no `NaN`
+- [x] Building a post-credits scene of pauses only logs no `NaN`

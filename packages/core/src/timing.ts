@@ -114,6 +114,22 @@ export function withPostCredits(song: Timing, scene: Timing): Timing {
 }
 
 /**
+ * The song's part of a music video's timing with its post-credits scene
+ * (`withPostCredits`, overrides merged; ADR 0063): every section and line but
+ * the scene's (`scene`, the track's own timing), and the song's duration. What
+ * is song only – the WAV, the canvas, the lyrics – reads this, never the scene.
+ */
+export function songTiming(effective: Timing, songDuration: number, scene: Pick<Timing, 'sections' | 'lines'>): Timing {
+  const sections = new Set(scene.sections.map((section) => section.id));
+  const lines = new Set(scene.lines.map((line) => line.id));
+  const song = structuredClone(effective);
+  song.audio.duration = songDuration;
+  song.sections = song.sections.filter((section) => !sections.has(section.id));
+  song.lines = song.lines.filter((line) => !lines.has(line.id));
+  return song;
+}
+
+/**
  * Where the song and its post-credits scene overlap in a timing with the scene
  * (`withPostCredits`, overrides merged): a section or line of the scene that
  * starts before the song ends, and a section or line of the song that ends
@@ -151,7 +167,7 @@ export function postCreditsOverlaps(effective: Timing, songDuration: number, sce
  * other left-out id is unknown – no section or line of the song or the scene –
  * and `validate` refuses it by name.
  */
-export function withoutSceneOverrides(
+export function splitOverrides(
   overrides: TimingOverrides,
   timing: Pick<Timing, 'sections' | 'lines'>,
   sceneIds: ReadonlySet<string>,
@@ -175,6 +191,38 @@ export function withoutSceneOverrides(
     waiting: [...waiting].sort(),
     unknown: [...unknown].sort(),
   };
+}
+
+/**
+ * The refusal of overrides whose ids are no section or line of a music video's
+ * timing (`splitOverrides`'s `unknown`). It names the post-credits scene only
+ * when the project records one (`scene`).
+ */
+export function unknownOverridesError(unknown: readonly string[], scene: boolean): ValidationError {
+  const where = scene ? 'the song or of the post-credits scene' : 'the song';
+  return new ValidationError(
+    `timing.overrides.json moves ids that are no section or line of ${where}; remove those overrides or give them an id of the effective timing`,
+    unknown.map((id) => `"${id}" is no section or line of ${where}`),
+  );
+}
+
+/**
+ * `mergeTiming` of a split's held overrides (`splitOverrides`). When that merge
+ * fails while ids were left out as unknown, the unknown ids are named instead:
+ * a mistyped id is the likelier cause than the gap its missing half leaves
+ * (`scene` as in `unknownOverridesError`).
+ */
+export function mergeSplitOverrides(
+  base: Timing,
+  split: { overrides: TimingOverrides; unknown: readonly string[] },
+  scene: boolean,
+): Timing {
+  try {
+    return mergeTiming(base, split.overrides);
+  } catch (error) {
+    if (error instanceof ValidationError && split.unknown.length > 0) throw unknownOverridesError(split.unknown, scene);
+    throw error;
+  }
 }
 
 export function mergeTiming(base: Timing, overrides: TimingOverrides): Timing {
@@ -690,6 +738,11 @@ export interface StoryboardContext {
   cues?: SoundCues;
   /** The model catalog of config/models.yaml; with it, each shot's `model_choice` is checked (ADR 0062). */
   catalog?: ModelCatalog;
+  /**
+   * A music video with a post-credits scene: the seconds where the song ends.
+   * The timing then runs on to the scene's end, and so must the storyboard (ADR 0063).
+   */
+  songSeconds?: number;
 }
 
 export function resolveStoryboard(
@@ -783,6 +836,12 @@ export function resolveStoryboard(
   }
 
   if (Math.abs(previousEnd - durationInFrames) > toleranceFrames) {
+    if (context.songSeconds !== undefined) {
+      const at = (frame: number) => `${(frame / fps).toFixed(3)} s (frame ${frame})`;
+      throw new ValidationError(
+        `Storyboard ends at ${at(previousEnd)}; the video ends at ${at(durationInFrames)}, with its post-credits scene after the song's end at ${context.songSeconds.toFixed(3)} s.`,
+      );
+    }
     throw new ValidationError(
       `Storyboard ends at frame ${previousEnd}; song ends at frame ${durationInFrames}.`,
     );

@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import {
   ReleaseManifestSchema,
   buildReleasePlan,
-  chaptersFromSections,
+  releaseChapters,
+  releaseTimings,
   formatId,
   loadChannel,
   loadProject,
@@ -133,7 +134,9 @@ export async function loadReleaseFacts(projectRoot: string, root: string): Promi
   const calendar: ReleaseCalendar | undefined = await loadCalendar(project.paths.root).catch(() => undefined);
   const status = await loadStatus(project.paths.root);
   const schedule = await loadReleaseSchedule(root);
-  const timing = project.effectiveTiming ?? project.timing;
+  // The video's timing measures the video; the chapters take a music video's post-credits scene as release does (ADR 0063).
+  const timings = releaseTimings(project);
+  const timing = timings.video;
   const meme = kind === 'meme';
   // The shape the release folder was built with; before the first release, the project's (ADR 0057).
   const projectForm = { kind, master: project.config.formats.master, durationSeconds: timing?.audio.duration };
@@ -152,7 +155,7 @@ export async function loadReleaseFacts(projectRoot: string, root: string): Promi
     release: releaseFacts,
     channel,
     limits,
-    chapters: oneVideo ? [] : (data?.main.chapters ?? (timing ? chaptersFromSections(timing) : [])),
+    chapters: oneVideo ? [] : (data?.main.chapters ?? releaseChapters(timings, l.postCreditsScene)),
     credits: await releaseCredits(project, root),
     files,
     calendar,

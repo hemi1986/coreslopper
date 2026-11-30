@@ -77,6 +77,10 @@ A meme (`kind: meme`) has no brief, no treatment, and no canon: its `style-chara
 - **Writes** `style.yaml` for the one 9:16 format and always `sets.yaml`: one set per `set` id the script names, with exactly that id. One or two sets is typical. Give each set the plates its scenes frame more than once, and a prop for every object the punchline hinges on.
 - The character bible comes next (`.claude/skills/character-bible/SKILL.md`, **A meme**); mark the stage done with `--outputs style.yaml,characters.yaml,sets.yaml` once both are ready.
 
+## A music video's post-credits scene
+
+A music video whose `script.yaml` exists has a post-credits scene after the song (ADR 0063): its scenes name sets by id, and the hook checks them against `sets.yaml` once this stage has started. Write one set per `set` id of `script.yaml`, with exactly that id, in the video's style; read each scene's `description` and the treatment's **Post-credits scene** section for what it needs. Mark the stage done with `,sets.yaml` in the outputs.
+
 ## Completion criteria
 
 - `style.yaml` validates against `schema/style.schema.json`.
@@ -85,7 +89,7 @@ A meme (`kind: meme`) has no brief, no treatment, and no canon: its `style-chara
 - Fonts and references have a recorded license.
 - The style works at 16:9, 9:16, and 1:1.
 - Every plate and prop in `sets.yaml` has a reference image the art director passed.
-- A meme: every `set` id of `script.yaml` is a set in `sets.yaml`.
+- A meme, or a music video with a post-credits scene: every `set` id of `script.yaml` is a set in `sets.yaml`.
 
 ## Common failures
 

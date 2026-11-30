@@ -3,6 +3,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import {
   approvalHolds,
+  hasPostCreditsScene,
   isScriptedKind,
   loadProject,
   productionPhase,
@@ -66,6 +67,11 @@ export interface ProductionProject {
   demo: boolean;
   approved: boolean;
   releaseDate?: string;
+  /**
+   * A music video's post-credits scene (ADR 0063), while it has one: `seconds` is the length of its track once
+   * post-credits-track built it from the recorded scene, missing before.
+   */
+  postCredits?: { seconds?: number };
   /** When state.json last changed. */
   updatedAt?: string;
   /** Renders in progress (`review/progress/`). */
@@ -258,6 +264,9 @@ async function written(projectDir: string, file: string, config: { kind?: Projec
   return text.trim() !== fresh.trim();
 }
 
+/** The card's facts of a post-credits scene: its track's length, once one is built. */
+const postCreditsSeconds = (seconds: number | undefined): { seconds?: number } => (seconds !== undefined ? { seconds } : {});
+
 async function collect(projectDir: string, detail: boolean): Promise<ProductionDetail> {
   const project = await loadProject(projectDir);
   const { config, state, paths } = project;
@@ -297,6 +306,7 @@ async function collect(projectDir: string, detail: boolean): Promise<ProductionD
     demo,
     approved,
     ...(config.release?.release_date ? { releaseDate: config.release.release_date } : {}),
+    ...(hasPostCreditsScene(state) ? { postCredits: postCreditsSeconds(project.postCreditsTiming?.audio.duration) } : {}),
     ...(stateInfo ? { updatedAt: stateInfo.mtime.toISOString() } : {}),
     progress: await loadRenderProgress(projectDir),
     review,

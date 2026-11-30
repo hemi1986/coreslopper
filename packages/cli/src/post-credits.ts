@@ -13,6 +13,7 @@ import {
   releaseStart,
   removePostCreditsScene as removeSceneStages,
   saveState,
+  unknownOverridesError,
   validateScript,
   writePostCreditsScene as writeSceneStages,
   POST_CREDITS_SCENE_ARTIFACT,
@@ -114,12 +115,7 @@ export function assertNoOverlap(effective: Timing, songDuration: number, scene: 
  */
 export async function assertRecordedScene(project: LoadedProject): Promise<void> {
   if (project.config.kind !== 'music-video') return;
-  if (project.unknownOverrides?.length) {
-    throw new ValidationError(
-      'timing.overrides.json moves ids that are no section or line of the song or of the post-credits scene; remove those overrides or give them an id of the effective timing',
-      project.unknownOverrides.map((id) => `"${id}" is no section or line of the song or of the post-credits scene`),
-    );
-  }
+  if (project.unknownOverrides?.length) throw unknownOverridesError(project.unknownOverrides, hasPostCreditsScene(project.state));
   if (project.waitingSceneOverrides?.length) {
     console.warn(
       `! timing.overrides.json: overrides for the post-credits scene are not applied until post-credits-track builds its track: ${project.waitingSceneOverrides.join(', ')}`,

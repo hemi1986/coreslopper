@@ -55,6 +55,16 @@ For a project with `kind: episode` the storyboard covers the episode track inste
 - Copy lyric `text` from `lyrics.txt` as written, parentheses included. The renderer drops Suno parentheses on screen (`My Machine (my machine)` shows as `My Machine my machine`); leave out a backing vocal you do not want on screen.
 - A lip-sync shot (`lipSync: { character: <id> }`) is driven by that character's speaker stem. Only characters with the display rule `full` or `screen-only` can have one. `validate` rejects a shot longer than `maxDuration` of `video.lipsync` for the selected provider or than `limits.lipsync_seconds_max` of the series; anchor it to the line's `start` and `end`.
 
+## A music video's post-credits scene
+
+A music video with `script.yaml` ends with a post-credits scene after the song (ADR 0063). Once `post-credits-track` built its track, the effective timing holds the song's sections and lines and then the scene's: each scene of `script.yaml` is one section, its script lines are lines, all starting at or after the song's end.
+
+- Inputs: `script.yaml` and the treatment's **Post-credits scene** section, next to the treatment.
+- The storyboard covers both: the last shots run from the song's end to the scene's end, or `validate` refuses it.
+- Anchor the scene's shots to its `section` and `line` edges; the scene has no beats.
+- A shot in a scene's set names it in `refs.sets`, as for an episode.
+- Lip-sync is allowed for a speaker of the scene: `lipSync: { character: <id>, source: audio/stems/post-credits/<id>.wav }`, anchored to the line's `start` and `end`. The speaker's stem starts at 0 where the song ends (`ai-clips`).
+
 ## Memes
 
 A project with `kind: meme` covers its episode track like an episode, but is one 9:16 clip of at most 30 seconds.
@@ -87,7 +97,7 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 
 - `storyboard.yaml` passes schema validation.
 - Every AI shot follows the composition rules.
-- Shots start at 0, end at the song duration, and have no gaps or overlaps.
+- Shots start at 0, end at the song duration (or at the post-credits scene's end), and have no gaps or overlaps.
 - Every style, character, plate, prop, and state reference exists.
 - Every AI shot after a story change names the character's state.
 - Every source-specific rule is satisfied.

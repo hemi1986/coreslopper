@@ -151,6 +151,15 @@ function kindLabel(project) {
   return project.kind === 'meme' ? t('kindMeme') : t('kindVideo');
 }
 
+/**
+ * A music video's post-credits scene (ADR 0063) on its card: "Post-Credits Scene · 12 s" once its track is built,
+ * the name alone before; nothing for a project without one.
+ */
+export function postCreditsLabel(postCredits) {
+  if (!postCredits) return null;
+  return t('postCreditsScene') + (postCredits.seconds !== undefined ? ' · ' + Math.round(postCredits.seconds) + ' s' : '');
+}
+
 function queueLine(queue) {
   return Object.keys(queue).map(function (status) { return queue[status] + ' ' + (t('queueStates')[status] || status); }).join(' · ');
 }
@@ -166,6 +175,7 @@ function projectCard(project) {
       el('span', { class: 'phase ' + project.phase, text: t('phases')[project.phase] })
     ]),
     el('div', { class: 'meta' }, [kindLabel(project), project.releaseDate ? ' · ' + t('release') + ' ' + project.releaseDate : null]),
+    project.postCredits ? el('div', { class: 'meta post-credits', text: postCreditsLabel(project.postCredits) }) : null,
     stageStrip(project.stages),
     current ? el('div', { class: 'meta' }, [el('b', { text: current.label }), running && current.startedAt ? ' · ' + t('since') + ' ' + ago(current.startedAt) : null, current.lastError && current.status === 'failed' ? el('div', { class: 'error', text: current.lastError }) : null]) : null,
     stalledNote(project),

@@ -1,6 +1,6 @@
 ---
 name: character-bible
-description: Use when a video has recurring characters, or a meme has speakers, and needs consistent reference images, character sheets, character states, reference voices, and per-character prompt rules before AI shot generation.
+description: Use when a video has recurring characters, or a meme or a music video's post-credits scene has speakers, and needs consistent reference images, character sheets, character states, reference voices, and per-character prompt rules before AI shot generation.
 license: MIT
 ---
 
@@ -46,6 +46,15 @@ A meme (`kind: meme`) has no treatment and no canon: its `style-character` stage
 
 Done when `npm run cli -- validate-file projects/<slug>/script.yaml` passes: every speaker and set of the script is in the bibles.
 
+## A music video's post-credits scene
+
+A music video whose `script.yaml` exists has a post-credits scene after the song (ADR 0063); the hook checks its speakers against `characters.yaml` once this stage has started.
+
+- **Every speaker** of `script.yaml` gets an entry with exactly its script id, unless the treatment's characters already hold it: `name`, `description`, `prompt`, and `face` (`voice-only` for a voice nobody sees). An on-screen one gets its sheet as in Process, steps 2–5.
+- **A reference voice** for every speaker without one, a library character included: a user reference of kind `voice` whose `subject` names the character, or else an `audio.voice_design` take from the character's description ("(voice description)Text", the text in the song's language) queued as an audio item with `"out": "characters/<id>/voice.wav"`. Record `voice.ref` and the exact `voice.transcript`. Never cut a voice from the song's vocal stem: the singer's voice is the song's.
+
+Done when `npm run cli -- validate-file projects/<slug>/script.yaml` passes after the stage started.
+
 ## Character states
 
 A **character state** is a named look the story puts a character in from some shot on: a hatch open, a cable plugged in, headphones on (`docs/glossary.md`, ADR 0025). Every later keyframe derives from the state's reference, so one wrong state reference spreads into every shot after it. Make each one right before anything uses it.
@@ -59,7 +68,7 @@ A **character state** is a named look the story puts a character in from some sh
 ## Completion criteria
 
 - Every recurring character has a sheet and at least one reference image.
-- A meme: every speaker of `script.yaml` is in `characters.yaml`, and every spoken one has a reference voice.
+- A meme, or a music video with a post-credits scene: every speaker of `script.yaml` is in `characters.yaml`, and every spoken one has a reference voice.
 - `characters.yaml` validates against `schema/characters.schema.json`.
 - Every character shot in the storyboard references a character that exists.
 - The art-director critic passes the sheet.

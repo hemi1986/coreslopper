@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "331 changed files in recent history",
+        "336 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -161,7 +161,7 @@
       "path": "packages/remotion",
       "score": 0.1,
       "reasons": [
-        "24 changed files in recent history",
+        "27 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.03,
       "reasons": [
-        "100 changed files in recent history",
+        "99 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -363,6 +363,41 @@
       ]
     },
     {
+      "name": "post",
+      "terms": [
+        "credit",
+        "post",
+        "render",
+        "scene",
+        "track"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/post-credits-track.ts",
+        "packages/cli/src/post-credits.ts",
+        "packages/remotion/src/components/PostFx.tsx",
+        "tests/post-credits-render.test.ts",
+        "tests/post-credits-scene.test.ts",
+        "tests/post-credits-track.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "remotion",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, remotion, tests",
+        "3 packages",
+        "6 files"
+      ]
+    },
+    {
       "name": "release",
       "terms": [
         "autopilot",
@@ -370,6 +405,7 @@
         "calendar",
         "caption",
         "characterization",
+        "credit",
         "data",
         "episode",
         "fact",
@@ -382,6 +418,7 @@
         "microsite",
         "plan",
         "playlist",
+        "post",
         "record",
         "reel",
         "release",
@@ -428,6 +465,7 @@
         "tests/release-internal.test.ts",
         "tests/release-microsite.test.ts",
         "tests/release-plan.test.ts",
+        "tests/release-post-credits.test.ts",
         "tests/release-records.test.ts",
         "tests/release-reel.test.ts",
         "tests/release-routes.test.ts",
@@ -454,7 +492,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "43 files"
+        "44 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -603,39 +641,6 @@
         "3 layers: cli, scripts, tests",
         "2 packages",
         "7 files"
-      ]
-    },
-    {
-      "name": "post",
-      "terms": [
-        "credit",
-        "post",
-        "scene",
-        "track"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/post-credits-track.ts",
-        "packages/cli/src/post-credits.ts",
-        "packages/remotion/src/components/PostFx.tsx",
-        "tests/post-credits-scene.test.ts",
-        "tests/post-credits-track.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/remotion"
-      ],
-      "layers": [
-        "cli",
-        "remotion",
-        "tests"
-      ],
-      "score": 17,
-      "reasons": [
-        "3 layers: cli, remotion, tests",
-        "3 packages",
-        "5 files"
       ]
     },
     {

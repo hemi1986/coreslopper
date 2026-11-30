@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { ValidationError, formatZodError } from './errors.js';
-import { mergeTiming, postCreditsIdClashes, withPostCredits, withoutSceneOverrides } from './timing.js';
+import { mergeSplitOverrides, mergeTiming, postCreditsIdClashes, splitOverrides, withPostCredits } from './timing.js';
 import {
   BrandKitSchema,
   CharacterBibleSchema,
@@ -293,8 +293,9 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
     const postCreditsTiming = built && timing && postCreditsIdClashes(timing, built).length === 0 ? built : undefined;
     const base = timing && postCreditsTiming ? withPostCredits(timing, postCreditsTiming) : timing;
     // An override of an id the effective timing does not hold is left out: a scene's waits for its next build.
-    const scene = base ? withoutSceneOverrides(overrides, base, postCreditsSceneIds(script)) : undefined;
-    const effectiveTiming = base && scene ? mergeTiming(base, scene.overrides) : undefined;
+    // When the rest does not merge, the unknown ids are named first (ST-103).
+    const scene = base ? splitOverrides(overrides, base, postCreditsSceneIds(script)) : undefined;
+    const effectiveTiming = base && scene ? mergeSplitOverrides(base, scene, hasPostCreditsScene(state)) : undefined;
     return {
       config,
       state,

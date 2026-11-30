@@ -1,6 +1,6 @@
 ---
 name: new-video
-description: Create a new music-video project for an existing song, or resume one whose setup, brief, or treatment is unfinished. Asks for the project data, lyrics, and optional release data, imports the song and vocal stem, then grills the user into the brief and treatment.
+description: Create a new music-video project for an existing song, or resume one whose setup, brief, or treatment is unfinished. Asks for the project data, lyrics, and optional release data, imports the song and vocal stem, then grills the user into the brief, the treatment, and an optional post-credits scene. Also when the user wants a music video's post-credits scene added, changed, or removed.
 license: MIT
 ---
 
@@ -14,6 +14,7 @@ Talk to the user in their language. Write every project file in English, except 
 
 1. If the user named a slug and `projects/<slug>/project.yaml` exists (the board's wizard may have created it, with lyrics, song, and user references), run `npm run cli -- status projects/<slug>` and jump to the first stage that is not `done`: `setup` → step 1 below (skip project creation), `brief` → step 6, `treatment` → step 7. If all three are done, go to step 8. When `setup` is done and `project.yaml` has no `release:` block, offer step 4 first; the user may skip it.
 2. Otherwise start at step 1.
+3. When the user asks to add, change, or remove the post-credits scene of an existing music video, follow [post-credits.md](post-credits.md) alone.
 
 ## Steps
 
@@ -99,13 +100,13 @@ Done when the grilling frontier is empty, the user has confirmed shared understa
 
 ### 7. Treatment
 
-Follow `.claude/skills/video-treatment/SKILL.md`, using `grilling` only for decisions the brief left open (core idea, visual world, shot mix per section). Summarize the treatment in a few lines and ask whether it fits; revise once if the user wants changes.
+Follow `.claude/skills/video-treatment/SKILL.md`, using `grilling` only for decisions the brief left open (core idea, visual world, shot mix per section). Summarize the treatment in a few lines and ask whether it fits; revise once if the user wants changes. Then ask for the optional post-credits scene and, with a yes, write it as [post-credits.md](post-credits.md) describes.
 
-Done when `treatment.md` is written, the user has accepted it, and `npm run cli -- stage-done projects/<slug> treatment --outputs treatment.md` succeeded.
+Done when `treatment.md` is written, the user has accepted it, the post-credits scene is decided (none, or a `script.yaml` the hook accepted and the user confirmed), and `npm run cli -- stage-done projects/<slug> treatment --outputs treatment.md` (plus `,script.yaml` with a scene) succeeded.
 
 ### 8. Hand-over to the pipeline
 
-Report the project path, budget, providers, and song duration. Tell the user that `/video-next <slug>` now runs the rest without further questions: audio analysis, style and character bible, storyboard, assets, assembly, and QA. Ask whether to start it now; if yes, run `/video-next <slug>`.
+Report the project path, budget, providers, song duration, and the post-credits scene's estimated length when it has one. Tell the user that `/video-next <slug>` now runs the rest without further questions: audio analysis, style and character bible, storyboard, assets, assembly, and QA. Ask whether to start it now; if yes, run `/video-next <slug>`.
 
 ## Rules
 
