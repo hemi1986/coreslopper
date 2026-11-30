@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { ValidationError, formatZodError } from './errors.js';
-import { mergeTiming } from './timing.js';
+import { mergeTiming, withPostCredits } from './timing.js';
 import {
   BrandKitSchema,
   CharacterBibleSchema,
@@ -57,6 +57,8 @@ export interface ProjectPaths {
   timing: string;
   overrides: string;
   effectiveTiming: string;
+  /** A music video only: the timing of its post-credits track, from 0 (`post-credits-track`, ADR 0063). */
+  postCreditsTiming: string;
   storyboard: string;
   storyboardMd: string;
   /** For an episode, the canon's style bible in the series folder. */
@@ -104,6 +106,7 @@ export function projectPaths(projectDir: string, config?: Pick<ProjectConfig, 'k
     timing: join(root, 'timing.json'),
     overrides: join(root, 'timing.overrides.json'),
     effectiveTiming: join(root, 'timing.effective.json'),
+    postCreditsTiming: join(root, 'timing.post-credits.json'),
     storyboard: join(root, 'storyboard.yaml'),
     storyboardMd: join(root, 'storyboard.md'),
     style: join(canon ?? root, 'style.yaml'),
@@ -234,8 +237,14 @@ export interface LoadedProject {
   sets?: SetBible;
   /** An episode's or a meme's script; a music video's post-credits scene, only while script.yaml is the scene the hook accepted (ADR 0063). */
   script?: Script;
-  /** Episode only. */
+  /** An episode's or a meme's takes; a music video's, only while it has a post-credits scene. */
   takes?: Takes;
+  /**
+   * A music video only: the timing of its post-credits track, from 0, while it
+   * was built from the recorded scene. The effective timing then carries the
+   * scene after the song (ADR 0063).
+   */
+  postCreditsTiming?: Timing;
   paths: ProjectPaths;
 }
 
@@ -254,7 +263,6 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
   const overrides = pathExists(paths.overrides)
     ? await readJsonFile(paths.overrides, TimingOverridesSchema)
     : TimingOverridesSchema.parse({});
-  const effectiveTiming = timing ? mergeTiming(timing, overrides) : undefined;
   const storyboard = pathExists(paths.storyboard)
     ? await readYamlFile(paths.storyboard, StoryboardSchema)
     : undefined;
@@ -267,8 +275,26 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
 
   if (!isScriptedKind(config.kind)) {
     const script = await acceptedScene(state, paths);
-    return { config, state, timing, overrides, effectiveTiming, storyboard, style, characters, sets, script, paths };
+    const takes = script && pathExists(paths.takes) ? await readJsonFile(paths.takes, TakesSchema) : undefined;
+    const postCreditsTiming = script && timing ? await builtSceneTiming(state, paths) : undefined;
+    const effectiveTiming = timing ? mergeTiming(postCreditsTiming ? withPostCredits(timing, postCreditsTiming) : timing, overrides) : undefined;
+    return {
+      config,
+      state,
+      timing,
+      overrides,
+      effectiveTiming,
+      storyboard,
+      style,
+      characters,
+      sets,
+      script,
+      ...(takes ? { takes } : {}),
+      ...(postCreditsTiming ? { postCreditsTiming } : {}),
+      paths,
+    };
   }
+  const effectiveTiming = timing ? mergeTiming(timing, overrides) : undefined;
   const script = pathExists(paths.script) ? await readYamlFile(paths.script, ScriptSchema) : undefined;
   const takes = pathExists(paths.takes) ? await readJsonFile(paths.takes, TakesSchema) : undefined;
   if (config.kind === 'meme') {
@@ -333,6 +359,17 @@ async function acceptedScene(state: State, paths: ProjectPaths): Promise<Script 
     throw error;
   });
   return script && postCreditsSceneHash(script) === state.artifacts[POST_CREDITS_SCENE_ARTIFACT] ? script : undefined;
+}
+
+/**
+ * The timing of a music video's post-credits track, only while
+ * `post-credits-track` built it from the recorded scene: a track of an older
+ * scene is no part of the video until it is built again.
+ */
+async function builtSceneTiming(state: State, paths: ProjectPaths): Promise<Timing | undefined> {
+  if (!pathExists(paths.postCreditsTiming)) return undefined;
+  const timing = await readJsonFile(paths.postCreditsTiming, TimingSchema);
+  return timing.meta.scene === state.artifacts[POST_CREDITS_SCENE_ARTIFACT] ? timing : undefined;
 }
 
 /** Whether the release status holds a done mark or a live URL; read without its lock, as the file is written atomically. */

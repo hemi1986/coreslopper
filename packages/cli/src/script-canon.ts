@@ -77,9 +77,11 @@ export async function keptSounds(project: LoadedProject, script: Script, library
   return kept;
 }
 
-/** The library entries a project's script names: a meme's, or none for an episode. */
+/** The library entries a project's script names: a meme's or a music video's post-credits scene's, or none for an episode. */
 export async function projectLibrarySounds(project: LoadedProject & { script: Script }): Promise<Record<string, LibrarySound>> {
-  return project.config.kind === 'meme' ? scriptLibrarySounds(project.paths.root, project.script) : {};
+  return project.config.kind === 'meme' || project.config.kind === 'music-video'
+    ? scriptLibrarySounds(project.paths.root, project.script)
+    : {};
 }
 
 /**

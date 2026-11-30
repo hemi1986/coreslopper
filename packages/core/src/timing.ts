@@ -67,6 +67,30 @@ function findLine(timing: Timing, id: string): Line {
   return line;
 }
 
+/**
+ * A music video's timing with its post-credits scene (ADR 0063): the song's
+ * timing, then the scene's sections and lines from the song's end, so anchors
+ * and coverage reach the end of the scene. `scene` is the track's own timing,
+ * from 0. The song stays as it is: its audio path, tempo, beats, onsets and
+ * energy are the song's, and the duration is the song's plus the track's.
+ */
+export function withPostCredits(song: Timing, scene: Timing): Timing {
+  const offset = song.audio.duration;
+  const ms = (seconds: number) => Math.round((seconds + offset) * 1000) / 1000;
+  const merged = structuredClone(song);
+  merged.audio.duration = ms(scene.audio.duration);
+  merged.sections.push(...scene.sections.map((section) => ({ ...section, start: ms(section.start), end: ms(section.end) })));
+  merged.lines.push(
+    ...scene.lines.map((line) => ({
+      ...line,
+      start: ms(line.start),
+      end: ms(line.end),
+      words: line.words.map((word) => ({ ...word, start: ms(word.start), end: ms(word.end) })),
+    })),
+  );
+  return merged;
+}
+
 export function mergeTiming(base: Timing, overrides: TimingOverrides): Timing {
   const merged = structuredClone(base);
 
