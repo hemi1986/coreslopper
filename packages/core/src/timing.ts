@@ -67,6 +67,116 @@ function findLine(timing: Timing, id: string): Line {
   return line;
 }
 
+/**
+ * The ids a post-credits scene's timing shares with the song's, as
+ * `section "<id>"` and `line "<id>"`: one id names one section or line, so an
+ * anchor or an override never means two (ADR 0005).
+ */
+export function postCreditsIdClashes(song: Timing, scene: Timing): string[] {
+  const sections = new Set(song.sections.map((section) => section.id));
+  const lines = new Set(song.lines.map((line) => line.id));
+  return [
+    ...scene.sections.filter((section) => sections.has(section.id)).map((section) => `section "${section.id}"`),
+    ...scene.lines.filter((line) => lines.has(line.id)).map((line) => `line "${line.id}"`),
+  ];
+}
+
+/**
+ * A music video's timing with its post-credits scene (ADR 0063): the song's
+ * timing, then the scene's sections and lines from the song's end, so anchors
+ * and coverage reach the end of the scene. `scene` is the track's own timing,
+ * from 0. The song stays as it is: its audio path, tempo, beats, onsets and
+ * energy are the song's, and the duration is the song's plus the track's.
+ * A scene that takes an id of the song's timing is refused.
+ */
+export function withPostCredits(song: Timing, scene: Timing): Timing {
+  const clashes = postCreditsIdClashes(song, scene);
+  if (clashes.length > 0) {
+    throw new ValidationError(
+      "The post-credits scene takes ids of the song's timing; give the scene its own ids and build its track again",
+      clashes,
+    );
+  }
+  const offset = song.audio.duration;
+  const ms = (seconds: number) => Math.round((seconds + offset) * 1000) / 1000;
+  const merged = structuredClone(song);
+  merged.audio.duration = ms(scene.audio.duration);
+  merged.sections.push(...scene.sections.map((section) => ({ ...section, start: ms(section.start), end: ms(section.end) })));
+  merged.lines.push(
+    ...scene.lines.map((line) => ({
+      ...line,
+      start: ms(line.start),
+      end: ms(line.end),
+      words: line.words.map((word) => ({ ...word, start: ms(word.start), end: ms(word.end) })),
+    })),
+  );
+  return merged;
+}
+
+/**
+ * Where the song and its post-credits scene overlap in a timing with the scene
+ * (`withPostCredits`, overrides merged): a section or line of the scene that
+ * starts before the song ends, and a section or line of the song that ends
+ * after it. The scene starts where the song ends and never overlaps it
+ * (AGG-PostCreditsTrack); the song keeps within its audio as before.
+ */
+export function postCreditsOverlaps(effective: Timing, songDuration: number, scene: Pick<Timing, 'sections' | 'lines'>): string[] {
+  // The scene is placed in milliseconds; the song keeps the tolerance its own audio had before the scene.
+  const early = (start: number) => start < songDuration - 0.0005;
+  const late = (end: number) => end > songDuration + TIMING_TOLERANCE_SECONDS;
+  const sceneSections = new Set(scene.sections.map((section) => section.id));
+  const sceneLines = new Set(scene.lines.map((line) => line.id));
+  const songEnd = songDuration.toFixed(3);
+  const issues: string[] = [];
+  for (const [what, items, ofScene] of [
+    ['section', effective.sections, sceneSections],
+    ['line', effective.lines, sceneLines],
+  ] as const) {
+    for (const { id, start, end } of items) {
+      if (ofScene.has(id)) {
+        if (early(start)) issues.push(`${what} "${id}" of the post-credits scene starts at ${start.toFixed(3)} s, before the song ends at ${songEnd} s`);
+      } else if (late(end)) {
+        issues.push(`${what} "${id}" of the song ends at ${end.toFixed(3)} s, after the song ends at ${songEnd} s`);
+      }
+    }
+  }
+  return issues;
+}
+
+/**
+ * A music video's overrides split by whether `timing` holds their ids: those
+ * it holds are merged, every other one is left out, so a load never fails on
+ * an id that went away. A left-out id of the post-credits scene (`sceneIds`,
+ * the recorded scene's scenes and lines) waits for its track to be built; any
+ * other left-out id is unknown – no section or line of the song or the scene –
+ * and `validate` refuses it by name.
+ */
+export function withoutSceneOverrides(
+  overrides: TimingOverrides,
+  timing: Pick<Timing, 'sections' | 'lines'>,
+  sceneIds: ReadonlySet<string>,
+): { overrides: TimingOverrides; waiting: string[]; unknown: string[] } {
+  const sections = new Set(timing.sections.map((section) => section.id));
+  const lines = new Set(timing.lines.map((line) => line.id));
+  const waiting = new Set<string>();
+  const unknown = new Set<string>();
+  const keep = <T>(id: string, held: Set<string>, entry: T): T[] => {
+    if (held.has(id)) return [entry];
+    (sceneIds.has(id) ? waiting : unknown).add(id);
+    return [];
+  };
+  return {
+    overrides: {
+      ...overrides,
+      sections: overrides.sections.flatMap((entry) => keep(entry.id, sections, entry)),
+      lines: overrides.lines.flatMap((entry) => keep(entry.id, lines, entry)),
+      words: overrides.words.flatMap((entry) => keep(entry.line, lines, entry)),
+    },
+    waiting: [...waiting].sort(),
+    unknown: [...unknown].sort(),
+  };
+}
+
 export function mergeTiming(base: Timing, overrides: TimingOverrides): Timing {
   const merged = structuredClone(base);
 

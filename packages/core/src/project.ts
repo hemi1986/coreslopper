@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { ValidationError, formatZodError } from './errors.js';
-import { mergeTiming } from './timing.js';
+import { mergeTiming, postCreditsIdClashes, withPostCredits, withoutSceneOverrides } from './timing.js';
 import {
   BrandKitSchema,
   CharacterBibleSchema,
@@ -57,6 +57,8 @@ export interface ProjectPaths {
   timing: string;
   overrides: string;
   effectiveTiming: string;
+  /** A music video only: the timing of its post-credits track, from 0 (`post-credits-track`, ADR 0063). */
+  postCreditsTiming: string;
   storyboard: string;
   storyboardMd: string;
   /** For an episode, the canon's style bible in the series folder. */
@@ -104,6 +106,7 @@ export function projectPaths(projectDir: string, config?: Pick<ProjectConfig, 'k
     timing: join(root, 'timing.json'),
     overrides: join(root, 'timing.overrides.json'),
     effectiveTiming: join(root, 'timing.effective.json'),
+    postCreditsTiming: join(root, 'timing.post-credits.json'),
     storyboard: join(root, 'storyboard.yaml'),
     storyboardMd: join(root, 'storyboard.md'),
     style: join(canon ?? root, 'style.yaml'),
@@ -234,8 +237,26 @@ export interface LoadedProject {
   sets?: SetBible;
   /** An episode's or a meme's script; a music video's post-credits scene, only while script.yaml is the scene the hook accepted (ADR 0063). */
   script?: Script;
-  /** Episode only. */
+  /** An episode's or a meme's takes; a music video's, only while it has a post-credits scene. */
   takes?: Takes;
+  /**
+   * A music video only: the timing of its post-credits track, from 0, while it
+   * was built from the recorded scene. The effective timing then carries the
+   * scene after the song (ADR 0063).
+   */
+  postCreditsTiming?: Timing;
+  /**
+   * A music video only: the ids of timing overrides for its recorded
+   * post-credits scene that the effective timing leaves out, because the
+   * scene's track is not built from the recorded scene (not yet, or stale).
+   */
+  waitingSceneOverrides?: string[];
+  /**
+   * A music video only: the ids of timing overrides that are no section or line
+   * of the song or of its post-credits scene (a scene line renamed or removed,
+   * the scene removed). The effective timing leaves them out; `validate` refuses them.
+   */
+  unknownOverrides?: string[];
   paths: ProjectPaths;
 }
 
@@ -254,7 +275,6 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
   const overrides = pathExists(paths.overrides)
     ? await readJsonFile(paths.overrides, TimingOverridesSchema)
     : TimingOverridesSchema.parse({});
-  const effectiveTiming = timing ? mergeTiming(timing, overrides) : undefined;
   const storyboard = pathExists(paths.storyboard)
     ? await readYamlFile(paths.storyboard, StoryboardSchema)
     : undefined;
@@ -267,8 +287,33 @@ export async function loadProject(projectDir: string): Promise<LoadedProject> {
 
   if (!isScriptedKind(config.kind)) {
     const script = await acceptedScene(state, paths);
-    return { config, state, timing, overrides, effectiveTiming, storyboard, style, characters, sets, script, paths };
+    const takes = script && pathExists(paths.takes) ? await readJsonFile(paths.takes, TakesSchema) : undefined;
+    const built = script && timing ? await builtSceneTiming(state, paths) : undefined;
+    // A track whose ids clash with the song's is no part of the video; validate names the clash.
+    const postCreditsTiming = built && timing && postCreditsIdClashes(timing, built).length === 0 ? built : undefined;
+    const base = timing && postCreditsTiming ? withPostCredits(timing, postCreditsTiming) : timing;
+    // An override of an id the effective timing does not hold is left out: a scene's waits for its next build.
+    const scene = base ? withoutSceneOverrides(overrides, base, postCreditsSceneIds(script)) : undefined;
+    const effectiveTiming = base && scene ? mergeTiming(base, scene.overrides) : undefined;
+    return {
+      config,
+      state,
+      timing,
+      overrides,
+      effectiveTiming,
+      storyboard,
+      style,
+      characters,
+      sets,
+      script,
+      ...(takes ? { takes } : {}),
+      ...(postCreditsTiming ? { postCreditsTiming } : {}),
+      ...(scene && scene.waiting.length > 0 ? { waitingSceneOverrides: scene.waiting } : {}),
+      ...(scene && scene.unknown.length > 0 ? { unknownOverrides: scene.unknown } : {}),
+      paths,
+    };
   }
+  const effectiveTiming = timing ? mergeTiming(timing, overrides) : undefined;
   const script = pathExists(paths.script) ? await readYamlFile(paths.script, ScriptSchema) : undefined;
   const takes = pathExists(paths.takes) ? await readJsonFile(paths.takes, TakesSchema) : undefined;
   if (config.kind === 'meme') {
@@ -333,6 +378,30 @@ async function acceptedScene(state: State, paths: ProjectPaths): Promise<Script 
     throw error;
   });
   return script && postCreditsSceneHash(script) === state.artifacts[POST_CREDITS_SCENE_ARTIFACT] ? script : undefined;
+}
+
+/**
+ * The timing of a music video's post-credits track, only while
+ * `post-credits-track` built it from the recorded scene: a track of an older
+ * scene is no part of the video until it is built again.
+ */
+async function builtSceneTiming(state: State, paths: ProjectPaths): Promise<Timing | undefined> {
+  if (!pathExists(paths.postCreditsTiming)) return undefined;
+  const timing = await readJsonFile(paths.postCreditsTiming, TimingSchema).catch((error: unknown) => {
+    if (error instanceof ValidationError) return undefined;
+    throw error;
+  });
+  return timing?.meta.scene === state.artifacts[POST_CREDITS_SCENE_ARTIFACT] ? timing : undefined;
+}
+
+/** The ids of a music video's recorded post-credits scene: its scenes and its lines. */
+export function postCreditsSceneIds(script?: Script): Set<string> {
+  const ids = new Set<string>();
+  for (const scene of script?.scenes ?? []) {
+    ids.add(scene.id);
+    for (const line of scene.lines) ids.add(line.id);
+  }
+  return ids;
 }
 
 /** Whether the release status holds a done mark or a live URL; read without its lock, as the file is written atomically. */

@@ -1,11 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   MEME_MAX_SECONDS,
   ValidationError,
   ambienceSource,
-  ensureDir,
   isAudibleLine,
   isSpokenLine,
   loadDefaults,
@@ -18,6 +17,8 @@ import {
   validateScript,
   writeJsonAtomic,
   type LibrarySound,
+  type LoadedProject,
+  type Script,
   type Timing,
 } from '@coreslopper/core';
 import { probeDuration, resolveBinary } from './media.js';
@@ -29,7 +30,6 @@ import {
   requireEpisode,
   takeStatus,
   textHash,
-  type EpisodeProject,
 } from './takes.js';
 import { projectLibrarySounds, scriptCanon } from './script-canon.js';
 
@@ -285,8 +285,18 @@ function decodeMono(file: string): Float32Array {
   return new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 4));
 }
 
-/** Every audible line and every ambience must have a current take; returns the probed take lengths. */
-async function checkTakes(project: EpisodeProject, library: Record<string, LibrarySound>): Promise<Record<string, number>> {
+/** A loaded project with the script its track is built from: an episode, a meme, or a music video's post-credits scene. */
+export type ScriptedProject = LoadedProject & { script: Script };
+
+/**
+ * Every audible line and every ambience must have a current take; returns the
+ * probed take lengths. `command` names the stage in the hard stop.
+ */
+export async function checkTakes(
+  project: ScriptedProject,
+  library: Record<string, LibrarySound>,
+  command = 'episode-track',
+): Promise<Record<string, number>> {
   const takes = loadTakes(project);
   const issues: string[] = [];
   const durations: Record<string, number> = {};
@@ -310,7 +320,7 @@ async function checkTakes(project: EpisodeProject, library: Record<string, Libra
       );
     }
   }
-  if (issues.length > 0) throw new ValidationError('episode-track needs a current take for every audible line', issues);
+  if (issues.length > 0) throw new ValidationError(`${command} needs a current take for every audible line`, issues);
   return durations;
 }
 
@@ -346,18 +356,64 @@ export async function episodeTrack(projectDir: string): Promise<Timing> {
     );
   }
 
-  // Inputs from the effective timing. Speech takes are levelled to one loudness
-  // through their mix gain; the take files stay untouched. sfx keep gain 1.
   const defaults = await loadDefaults();
+  const episodeWav = join(project.paths.root, base.audio.path);
+  const { speakers, speechLevels, energy } = mixScriptTrack(project, effective, durations, {
+    wav: episodeWav,
+    stems: join(project.paths.root, 'audio', 'stems'),
+    loudness: { lufs: defaults.render.loudness_lufs, peak: defaults.render.true_peak_dbtp },
+    speechLufs: defaults.render.speech_lufs,
+    music: join(project.paths.root, 'audio', 'music.wav'),
+  });
+
+  const timing: Timing = { ...base, energy: { ...base.energy, values: energy } };
+  await writeJsonAtomic(project.paths.timing, timing);
+  await writeJsonAtomic(project.paths.effectiveTiming, mergeTiming(timing, project.overrides));
+  if (speechLevels.length > 0) console.log(`Speech takes levelled to ${defaults.render.speech_lufs} LUFS:\n${speechLevels.join('\n')}`);
+  console.log(
+    `✔ ${base.audio.path}: ${placement.duration.toFixed(3)} s, ${placement.sections.length} scene(s), ${placement.lines.length} line(s); stems: ${speakers.join(', ') || 'none'}`,
+  );
+  console.log(`Timing written to ${project.paths.timing}`);
+  return timing;
+}
+
+export interface ScriptTrackFiles {
+  /** The mix. */
+  wav: string;
+  /** The folder of the speaker stems, `<character>.wav` each. */
+  stems: string;
+  /** What the finished mix is levelled to: integrated loudness and true-peak ceiling. */
+  loudness: { lufs: number; peak: number };
+  /** The loudness every speech take is brought to through its mix gain. */
+  speechLufs: number;
+  /** An optional music bed under the whole track, mixed when the file exists. */
+  music?: string;
+}
+
+/**
+ * Mix a script's takes into one track and one speaker stem per character, from
+ * `timing` (the track's own timing from 0, overrides applied), so a timing
+ * override moves sound and picture together. Speech takes are levelled to one
+ * loudness through their mix gain; the take files stay untouched. sfx keep
+ * gain 1, ambience and music play under the lines at fixed gains. Returns the
+ * speakers, the speech levels for the summary and the mix's energy envelope.
+ */
+export function mixScriptTrack(
+  project: ScriptedProject,
+  timing: Timing,
+  /** The take lengths `checkTakes` probed, by line id. */
+  durations: Record<string, number>,
+  files: ScriptTrackFiles,
+): { speakers: string[]; speechLevels: string[]; energy: number[] } {
   const speechLevels: string[] = [];
   const lineInputs: Array<MixInput & { speaker?: string }> = [];
   for (const { line } of scriptLines(project.script)) {
     if (!isAudibleLine(line)) continue;
-    const timed = effective.lines.find((candidate) => candidate.id === line.id)!;
+    const timed = timing.lines.find((candidate) => candidate.id === line.id)!;
     const file = lineTakePath(project, line.id);
     const input: MixInput & { speaker?: string } = { file, start: timed.start, length: timed.end - timed.start };
     if (isSpokenLine(line)) {
-      const { lufs, gain } = speechGain(file, durations[line.id]!, defaults.render.speech_lufs);
+      const { lufs, gain } = speechGain(file, durations[line.id]!, files.speechLufs);
       input.speaker = line.speaker;
       input.gain = gain;
       speechLevels.push(
@@ -367,10 +423,10 @@ export async function episodeTrack(projectDir: string): Promise<Timing> {
     lineInputs.push(input);
   }
   const scenes: AmbienceScene[] = project.script.scenes.map((scene) => {
-    const section = effective.sections.find((candidate) => candidate.id === scene.id)!;
+    const section = timing.sections.find((candidate) => candidate.id === scene.id)!;
     return { id: scene.id, start: section.start, end: section.end, atmo: Boolean(scene.atmo) };
   });
-  const beds: MixInput[] = ambienceBeds(scenes, effective.audio.duration).map((bed) => {
+  const beds: MixInput[] = ambienceBeds(scenes, timing.audio.duration).map((bed) => {
     const file = ambiencePath(project, bed.id);
     return {
       file,
@@ -383,36 +439,19 @@ export async function episodeTrack(projectDir: string): Promise<Timing> {
       span: audibleSpan(decodeMono(file), SAMPLE_RATE),
     };
   });
-  const music = join(project.paths.root, 'audio', 'music.wav');
-  if (existsSync(music)) beds.push({ file: music, start: 0, length: effective.audio.duration, gain: MUSIC_GAIN });
+  if (files.music && existsSync(files.music)) beds.push({ file: files.music, start: 0, length: timing.audio.duration, gain: MUSIC_GAIN });
 
-  const episodeWav = join(project.paths.root, base.audio.path);
-  await ensureDir(join(project.paths.root, 'audio', 'stems'));
-  mix([...beds, ...lineInputs], effective.audio.duration, episodeWav, {
-    lufs: defaults.render.loudness_lufs,
-    peak: defaults.render.true_peak_dbtp,
-  });
+  mkdirSync(files.stems, { recursive: true });
+  mix([...beds, ...lineInputs], timing.audio.duration, files.wav, files.loudness);
   const speakers = [...new Set(lineInputs.flatMap((input) => (input.speaker ? [input.speaker] : [])))].sort();
   for (const speaker of speakers) {
     mix(
       lineInputs.filter((input) => input.speaker === speaker),
-      effective.audio.duration,
-      join(project.paths.root, 'audio', 'stems', `${speaker}.wav`),
+      timing.audio.duration,
+      join(files.stems, `${speaker}.wav`),
     );
   }
-
-  const timing: Timing = {
-    ...base,
-    energy: { ...base.energy, values: rmsEnvelope(decodeMono(episodeWav), ENERGY_HOP) },
-  };
-  await writeJsonAtomic(project.paths.timing, timing);
-  await writeJsonAtomic(project.paths.effectiveTiming, mergeTiming(timing, project.overrides));
-  if (speechLevels.length > 0) console.log(`Speech takes levelled to ${defaults.render.speech_lufs} LUFS:\n${speechLevels.join('\n')}`);
-  console.log(
-    `✔ ${base.audio.path}: ${placement.duration.toFixed(3)} s, ${placement.sections.length} scene(s), ${placement.lines.length} line(s); stems: ${speakers.join(', ') || 'none'}`,
-  );
-  console.log(`Timing written to ${project.paths.timing}`);
-  return timing;
+  return { speakers, speechLevels, energy: rmsEnvelope(decodeMono(files.wav), ENERGY_HOP) };
 }
 
 function formatDb(db: number): string {

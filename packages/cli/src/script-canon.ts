@@ -8,6 +8,7 @@ import {
   librarySoundTakeSource,
   takeSource,
   librarySoundSeconds,
+  lyricsLineIds,
   lyricsSectionIds,
   readYamlFile,
   scriptLines,
@@ -77,9 +78,11 @@ export async function keptSounds(project: LoadedProject, script: Script, library
   return kept;
 }
 
-/** The library entries a project's script names: a meme's, or none for an episode. */
+/** The library entries a project's script names: a meme's or a music video's post-credits scene's, or none for an episode. */
 export async function projectLibrarySounds(project: LoadedProject & { script: Script }): Promise<Record<string, LibrarySound>> {
-  return project.config.kind === 'meme' ? scriptLibrarySounds(project.paths.root, project.script) : {};
+  return project.config.kind === 'meme' || project.config.kind === 'music-video'
+    ? scriptLibrarySounds(project.paths.root, project.script)
+    : {};
 }
 
 /**
@@ -100,6 +103,12 @@ async function songSections(project: LoadedProject): Promise<string[]> {
   return [...new Set([...lyrics, ...(project.timing?.sections.map((section) => section.id) ?? [])])];
 }
 
+/** The song's line ids: those its timing.json has and those its lyrics.txt can get before the analysis ran. */
+async function songLines(project: LoadedProject): Promise<string[]> {
+  const lyrics = existsSync(project.paths.lyrics) ? lyricsLineIds(await readFile(project.paths.lyrics, 'utf8')) : [];
+  return [...new Set([...lyrics, ...(project.timing?.lines.map((line) => line.id) ?? [])])];
+}
+
 /**
  * What a project's script is validated against: its kind, its bibles and, for
  * a meme or a music video's post-credits scene, the library sounds it names –
@@ -107,7 +116,7 @@ async function songSections(project: LoadedProject): Promise<string[]> {
  * bibles count once style-character has started: before, characters.yaml holds
  * just the library characters taken at setup, and the script's other speakers
  * are ids that stage invents (HS-262). A post-credits scene also gets the song's
- * section ids, which its scenes may not take (ADR 0063).
+ * section and line ids, which its scenes and lines may not take (ADR 0063).
  */
 export async function scriptCanon(project: LoadedProject, script: Script, library?: Record<string, LibrarySound>): Promise<ScriptCanon> {
   const { config, characters, sets, paths, state } = project;
@@ -115,6 +124,6 @@ export async function scriptCanon(project: LoadedProject, script: Script, librar
   const held = library ?? (await scriptLibrarySounds(paths.root, script));
   const sounds = Object.fromEntries(Object.entries(held).map(([id, sound]) => [id, librarySoundSeconds(sound)]));
   const bibles = (state.stages['style-character']?.status ?? 'pending') === 'pending' ? {} : { characters, sets };
-  const song = config.kind === 'music-video' ? { songSections: await songSections(project) } : {};
+  const song = config.kind === 'music-video' ? { songSections: await songSections(project), songLines: await songLines(project) } : {};
   return { kind: config.kind, ...bibles, ...song, sounds: { ...(await keptSounds(project, script, held)), ...sounds } };
 }

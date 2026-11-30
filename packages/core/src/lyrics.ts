@@ -71,6 +71,17 @@ const SINGLETON_LABELS = new Set(['intro', 'outro', 'bridge', 'instrumental', 'b
 const slugify = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'section';
 
 /**
+ * Every line id the song analysis can give a line of lyrics.txt: `l1` to `lN`
+ * for its N lines that are no section tag (`timing_core.py` numbers the timed
+ * lines in order). An upper bound: a line the analysis keeps as a cue gets no
+ * id, so a post-credits scene that avoids these ids never takes a song's.
+ */
+export function lyricsLineIds(text: string): string[] {
+  const count = text.split(/\r\n?|\n/).filter((raw) => raw.trim() && !TAG.exec(raw.trim())).length;
+  return Array.from({ length: count }, (_, index) => `l${index + 1}`);
+}
+
+/**
  * The section ids the song analysis gives the tags of lyrics.txt, in order:
  * the same rule as `parse_lyrics` in `scripts/audio-analysis/timing_core.py`
  * (`[Verse 1]` → `verse_1`, a second `[Chorus]` → `chorus_2`, lines before the

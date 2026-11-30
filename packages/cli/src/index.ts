@@ -60,6 +60,7 @@ import { parseMuteSpans } from './lipsync-audio.js';
 import { POSE_MODES, poseExtract } from './pose-extract.js';
 import { voiceTrack } from './voice-track.js';
 import { episodeTrack } from './episode-track.js';
+import { postCreditsTrack } from './post-credits-track.js';
 import { writeSubtitles } from './subtitles.js';
 import { runDoctor } from './doctor.js';
 import { runInitCommand, validateChoice, type InitCommandOptions } from './init-command.js';
@@ -1286,6 +1287,17 @@ program
   .action((project: string | undefined) =>
     run(async () => {
       await episodeTrack(projectDirFromArg(project));
+    }),
+  );
+
+program
+  .command('post-credits-track [project]')
+  .description(
+    "Music video: build the post-credits scene's track from its takes – audio/post-credits.wav after the song, at the song's loudness, and the speaker stems.",
+  )
+  .action((project: string | undefined) =>
+    run(async () => {
+      await postCreditsTrack(projectDirFromArg(project));
     }),
   );
 
