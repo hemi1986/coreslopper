@@ -5,7 +5,7 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { loadDefaults, loadProject, takeSource, type ScriptLine } from '@coreslopper/core';
+import { ValidationError, loadDefaults, loadProject, takeSource, type ScriptLine } from '@coreslopper/core';
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
@@ -156,4 +156,23 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     expect(Math.abs(track.lufs - -9)).toBeLessThanOrEqual(1);
     expect(track.truePeak).toBeLessThan((await loadDefaults()).render.true_peak_dbtp);
   });
+
+  it('ST-098: A track over 30 seconds stops the pipeline', async () => {
+    const projectDir = await musicVideo();
+    // The script knows 20 seconds of pause; Mila's take of 14 seconds makes it 34.
+    await sceneWithTakes(
+      projectDir,
+      [{ id: 'wait', kind: 'pause', duration: 20 } as ScriptLine, { id: 'hello', kind: 'dialogue', speaker: 'mila', text_de: 'Hallo? Ist da wer?' } as ScriptLine],
+      { hello: 14 },
+    );
+
+    const error = await postCreditsTrack(projectDir).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toMatch(/lasts 34\.000 s; a post-credits scene lasts at most 30 s/);
+    expect(existsSync(join(projectDir, 'audio', 'post-credits.wav'))).toBe(false);
+    expect(existsSync(join(projectDir, 'audio', 'stems', 'post-credits'))).toBe(false);
+    expect(existsSync(join(projectDir, 'timing.post-credits.json'))).toBe(false);
+  });
 });
+
