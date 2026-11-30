@@ -273,6 +273,20 @@ export function releaseChapters(timings: ReleaseTimings, sceneTitle: string): Ch
   return chaptersFromSections(timings.song, timings.sceneSeconds !== undefined ? { seconds: timings.sceneSeconds, title: sceneTitle } : undefined);
 }
 
+/**
+ * The post-credits scene's chapter that explicit chapters leave out: the one
+ * `releaseChapters` would end with (a scene of at least ten seconds, at the
+ * song's end), when no explicit chapter starts there. Starts compare in whole
+ * seconds, as YouTube reads them. Undefined when nothing is missing, and for an
+ * empty list: no chapters at all is a choice, not a missing one.
+ */
+export function missingSceneChapter(chapters: Chapter[], timings: ReleaseTimings, sceneTitle: string): Chapter | undefined {
+  if (!chapters.length || !timings.song || timings.sceneSeconds === undefined || timings.sceneSeconds < CHAPTER_RULES.minSeconds) return undefined;
+  const start = timings.song.audio.duration;
+  if (chapters.some((chapter) => Math.floor(chapter.start) === Math.floor(start))) return undefined;
+  return { start, title: sceneTitle };
+}
+
 /** Problems of explicit chapters against YouTube's rules. */
 export function chapterProblems(chapters: Chapter[], duration: number): string[] {
   const problems: string[] = [];

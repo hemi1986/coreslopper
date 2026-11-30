@@ -167,10 +167,12 @@ export async function brandFonts(projectDir: string, brandId: string, root: stri
 /**
  * A music video's post-credits track as the render plays it (ADR 0063): from
  * the song's end frame, while the track is built from the recorded scene. A
- * recorded scene without its track is refused, so no render leaves the scene
- * out; a missing file is tolerated like a missing song, unless audio is required.
+ * recorded scene without its built track, or whose built track's audio file is
+ * missing, is refused whether audio is required or not, so no render leaves the
+ * scene out or plays it silent. Only a missing song is tolerated without
+ * `requireAudio`.
  */
-function postCreditsSound(project: LoadedProject, root: string, fps: number, requireAudio?: boolean): VideoProps['postCredits'] {
+function postCreditsSound(project: LoadedProject, root: string, fps: number): VideoProps['postCredits'] {
   const { config, state, timing, postCreditsTiming, paths } = project;
   if (config.kind !== 'music-video' || !hasPostCreditsScene(state)) return undefined;
   if (!postCreditsTiming || !timing) {
@@ -179,10 +181,7 @@ function postCreditsSound(project: LoadedProject, root: string, fps: number, req
     );
   }
   const file = join(paths.root, postCreditsTiming.audio.path);
-  if (!existsSync(file)) {
-    if (requireAudio) throw new ValidationError(`Missing ${file}. Run post-credits-track before rendering.`);
-    return undefined;
-  }
+  if (!existsSync(file)) throw new ValidationError(`Missing ${file}. Run post-credits-track before rendering.`);
   return { src: publicAsset(file, paths.root, root)!, fromFrame: Math.round(timing.audio.duration * fps) };
 }
 
@@ -203,7 +202,7 @@ export async function buildVideoProps(
     );
   }
   const audioSrc = hasAudio ? publicAsset(audioPath, paths.root, root) : undefined;
-  const postCredits = postCreditsSound(project, root, size.fps, options.requireAudio);
+  const postCredits = postCreditsSound(project, root, size.fps);
 
   let subtitles: VideoProps['subtitles'];
   // The project's subtitle setting decides the cues: a meme burns them in, an episode only with --subtitles en,

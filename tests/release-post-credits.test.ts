@@ -9,7 +9,7 @@ vi.mock('@coreslopper/core', async (importOriginal) => ({
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { POST_CREDITS_SCENE_ARTIFACT, ScriptSchema, chaptersFromSections, postCreditsSceneHash, type Timing } from '../packages/core/src/index.ts';
+import { POST_CREDITS_SCENE_ARTIFACT, ScriptSchema, ValidationError, chaptersFromSections, missingSceneChapter, postCreditsSceneHash, type Timing } from '../packages/core/src/index.ts';
 import { buildRelease } from '../packages/cli/src/release.ts';
 import { releaseChecks } from '../packages/cli/src/release-qa.ts';
 import { loadReleaseFacts } from '../packages/cli/src/release-facts.ts';
@@ -158,6 +158,24 @@ describe('the song-only files of a music video with a post-credits scene', () =>
     await expect(release).rejects.toThrow(/--canvas-from 185: .*outside 0\.\.180\.000s/);
   });
 
+  it('say why a canvas start in the scene is refused: the canvas is cut from the song only', async () => {
+    const dir = await musicVideoWithScene(180, 12);
+
+    for (const canvasFrom of ['185', 'section:after']) {
+      const release = buildRelease({ projectDir: dir, deps: fakeDeps({}, probes(192, 180)), render: false, canvasFrom });
+      await expect(release).rejects.toThrow(/the canvas is cut from the song only, which ends at 180\.000 s; the post-credits scene follows it/);
+    }
+  });
+
+  it('refuse a canvas start past a song without a scene, without naming a scene', async () => {
+    const dir = await fixture();
+
+    const error = await buildRelease({ projectDir: dir, deps: fakeDeps(), render: false, canvasFrom: '9999' }).catch((caught: unknown) => caught);
+
+    expect((error as Error).message).toMatch(/--canvas-from 9999: .*outside 0\.\./);
+    expect((error as Error).message).not.toMatch(/post-credits/);
+  });
+
   it('give the board the same chapters as the release folder', async () => {
     const dir = await musicVideoWithScene(180, 12);
     await buildRelease({ projectDir: dir, deps: fakeDeps({}, probes(192, 180)), render: false });
@@ -176,6 +194,55 @@ describe('the song-only files of a music video with a post-credits scene', () =>
     const result = await buildRelease({ projectDir: dir, deps: fakeDeps({}, probes(192, 180)), render: false });
 
     expect(chapterLines(result).at(-1)).toBe('3:00 Post-Credits Scene');
+  });
+});
+
+describe('explicit chapters of a music video with a post-credits scene', () => {
+  // ST-106: explicit chapters stay as written; a missing scene chapter is a warning, not an error.
+  const SONG_CHAPTERS = [
+    { start: 0, title: 'Verse 1' },
+    { start: 60, title: 'Chorus 1' },
+    { start: 120, title: 'Chorus 2' },
+  ];
+
+  async function withChapters(sceneSeconds: number, chapters: { start: number; title: string }[]): Promise<Result> {
+    const dir = await musicVideoWithScene(180, sceneSeconds);
+    const data = uploadYaml();
+    await writeFile(join(dir, 'review', 'upload.yaml'), stringify({ ...data, main: { ...data.main, chapters } }));
+    return buildRelease({ projectDir: dir, deps: fakeDeps({}, probes(180 + sceneSeconds, 180)), render: false });
+  }
+
+  const sceneWarnings = (result: Result) => result.warnings.filter((warning) => warning.includes('post-credits scene'));
+
+  it("warn that a 12-second scene's chapter at 3:00 is missing, and keep the chapters as given", async () => {
+    const result = await withChapters(12, SONG_CHAPTERS);
+
+    expect(sceneWarnings(result)).toEqual([
+      'youtube chapters: the post-credits scene has no chapter; add "Post-Credits-Szene" at 3:00 to main.chapters in review/upload.yaml',
+    ]);
+    expect(chapterLines(result)).toEqual(['0:00 Verse 1', '1:00 Chorus 1', '2:00 Chorus 2']);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('do not warn when a chapter starts at the song\'s end', async () => {
+    const result = await withChapters(12, [...SONG_CHAPTERS, { start: 180, title: 'Abspann' }]);
+
+    expect(sceneWarnings(result)).toEqual([]);
+    expect(chapterLines(result)).toEqual(['0:00 Verse 1', '1:00 Chorus 1', '2:00 Chorus 2', '3:00 Abspann']);
+  });
+
+  it('do not warn for a scene shorter than 10 seconds', async () => {
+    const result = await withChapters(6, SONG_CHAPTERS);
+
+    expect(sceneWarnings(result)).toEqual([]);
+  });
+
+  it('compare the starts in whole seconds, as YouTube reads them, and leave no chapters at all alone', () => {
+    const song = timing(180.4, [section('verse', 'verse', 0, 180.4)], []);
+    const timings = { video: song, song, sceneSeconds: 12 };
+    expect(missingSceneChapter([...SONG_CHAPTERS, { start: 180, title: 'Abspann' }], timings, 'Post-Credits Scene')).toBeUndefined();
+    expect(missingSceneChapter(SONG_CHAPTERS, timings, 'Post-Credits Scene')).toEqual({ start: 180.4, title: 'Post-Credits Scene' });
+    expect(missingSceneChapter([], timings, 'Post-Credits Scene')).toBeUndefined();
   });
 });
 
@@ -200,5 +267,76 @@ describe('the chapters of a video with a post-credits scene', () => {
       { start: 40, title: 'chorus' },
       { start: 80, title: 'tag' },
     ]);
+  });
+});
+
+describe('a recorded master the render would now refuse', () => {
+  /** The scene's music video with its master recorded under `hash`. */
+  async function recordedMaster(hash: string): Promise<string> {
+    const dir = await musicVideoWithScene(180, 12);
+    const state = JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')) as { artifacts: Record<string, string> };
+    state.artifacts['render:renders/16x9.mp4:inputs'] = hash;
+    await writeFile(join(dir, 'state.json'), JSON.stringify(state));
+    return dir;
+  }
+
+  const refusal = 'has a post-credits scene, but its track is not built from it. Run post-credits-track before rendering.';
+
+  it('is a TODO that quotes the refusal, and the old master is not placed as current', async () => {
+    const dir = await recordedMaster('recorded');
+    const deps = fakeDeps(
+      {
+        inputsHash: async (_projectDir, format) => {
+          if (format === '16x9') throw new ValidationError(`${dir} ${refusal}`);
+          return undefined;
+        },
+      },
+      probes(192, 180),
+    );
+
+    const result = await buildRelease({ projectDir: dir, deps, render: false });
+
+    const todo = result.todos.find((entry) => entry.startsWith('renders/16x9.mp4'));
+    expect(todo).toContain(refusal);
+    expect(todo).toContain('--format 16x9');
+    expect(result.manifest.files.map((file) => file.path)).not.toContain('video/neon-16x9.mp4');
+    expect(deps.renders).toEqual([]);
+  });
+
+  it("is rendered without --no-render, and the render's own refusal stops the release", async () => {
+    const dir = await recordedMaster('recorded');
+    const deps = fakeDeps(
+      {
+        inputsHash: async () => {
+          throw new ValidationError(`${dir} ${refusal}`);
+        },
+        render: async () => {
+          throw new ValidationError(`${dir} ${refusal}`);
+        },
+      },
+      probes(192, 180),
+    );
+
+    await expect(buildRelease({ projectDir: dir, deps })).rejects.toThrow(refusal);
+  });
+
+  it('stays current while its inputs are unchanged', async () => {
+    const dir = await recordedMaster('same');
+    const deps = fakeDeps({ inputsHash: async () => 'same' }, probes(192, 180));
+
+    const result = await buildRelease({ projectDir: dir, deps, render: false });
+
+    expect(result.todos.filter((entry) => entry.startsWith('renders/16x9.mp4'))).toEqual([]);
+    expect(result.manifest.files.map((file) => file.path)).toContain('video/neon-16x9.mp4');
+    expect(deps.renders).toEqual([]);
+  });
+
+  it('keeps today\'s behaviour for an error that is no refusal: the master counts as current', async () => {
+    const dir = await recordedMaster('recorded');
+    const deps = fakeDeps({ inputsHash: async () => undefined }, probes(192, 180));
+
+    const result = await buildRelease({ projectDir: dir, deps, render: false });
+
+    expect(result.manifest.files.map((file) => file.path)).toContain('video/neon-16x9.mp4');
   });
 });

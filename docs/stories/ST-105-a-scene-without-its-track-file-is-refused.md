@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-099]
 labels: [feature:music-video-outro]
 feature: music-video-outro
-status: ready
+status: done
 ---
 
 ## Task
@@ -26,8 +26,8 @@ Feature `music-video-outro`, follow-up of the ST-099 reviews (`ready` set on the
 - The doc comment of the function says the same.
 
 ## Acceptance Criteria
-- [ ] A music video with a recorded, built scene whose `post-credits.wav` was deleted: `render` without
+- [x] A music video with a recorded, built scene whose `post-credits.wav` was deleted: `render` without
       `--require-audio` is refused with a message naming the file and `post-credits-track`, and writes no render
-- [ ] The same project with its track file renders the scene's sound as before
-- [ ] A music video without a scene and without its song file renders as before
-- [ ] `npm test`, `npm run typecheck` and the verify gate are green
+- [x] The same project with its track file renders the scene's sound as before
+- [x] A music video without a scene and without its song file renders as before
+- [x] `npm test`, `npm run typecheck` and the verify gate are green

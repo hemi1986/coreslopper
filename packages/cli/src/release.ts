@@ -12,6 +12,8 @@ import {
   canvasWindow,
   buildReleasePlan,
   chapterProblems,
+  chapterTime,
+  missingSceneChapter,
   releaseChapters,
   releaseTimings,
   channelTodos,
@@ -111,7 +113,11 @@ export interface ReleaseDeps {
   ffmpeg: FfmpegRunner;
   /** Render one format (segment render with the usual limits); returns the file. */
   render: (projectDir: string, format: string) => Promise<string>;
-  /** The current inputs hash of a format's render; undefined when it cannot be computed. */
+  /**
+   * The current inputs hash of a format's render; undefined when it cannot be
+   * computed. Throws the render's `ValidationError` when the render would refuse
+   * the inputs, so the format is not current.
+   */
   inputsHash: (projectDir: string, format: string) => Promise<string | undefined>;
   /** Compose one thumbnail (the Remotion still); returns the file. */
   thumbnail: (options: ThumbnailOptions) => Promise<string>;
@@ -154,7 +160,9 @@ async function defaultDeps(): Promise<ReleaseDeps> {
       try {
         const { props } = await buildVideoProps({ projectDir, format: format as never });
         return await renderInputsHash(props);
-      } catch {
+      } catch (error) {
+        // The render refuses these inputs: its refusal says why the format is not current.
+        if (error instanceof ValidationError) throw error;
         return undefined;
       }
     },
@@ -476,10 +484,13 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
     let stale = !existsSync(source);
     let reason = 'missing';
     if (!stale && recorded) {
-      const current = await deps.inputsHash(project.paths.root, format.id);
-      if (current && current !== recorded) {
+      const current = await currentInputsHash(deps, project.paths.root, format.id);
+      if (typeof current === 'object') {
         stale = true;
-        reason = 'stale (storyboard, timing, assets, or song changed since it was rendered)';
+        reason = `not current: the render refuses its inputs (${current.refused})`;
+      } else if (current && current !== recorded) {
+        stale = true;
+        reason = 'stale (storyboard, timing, assets, song, or post-credits scene changed since it was rendered)';
       }
     } else if (!stale) {
       warnings.push(`${rel} has no recorded render hash; assumed current (renders made before release tracking)`);
@@ -611,7 +622,7 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
     else if (!existsSync(vertical)) todos.push('renders/9x16.mp4 is missing: the canvas is cut from it');
     else {
       // The canvas is cut from the song, never from the post-credits scene.
-      const start = options.canvasFrom !== undefined ? resolveCanvasStart(options.canvasFrom, songTimed) : undefined;
+      const start = options.canvasFrom !== undefined ? resolveCanvasStart(options.canvasFrom, songTimed, timing) : undefined;
       const window = canvasWindow(songTimed, { start, length: options.canvasSeconds });
       if (!window.textFree) todos.push(`the canvas window at ${window.start.toFixed(1)} s shows lyrics; choose a quiet part with --canvas-from`);
       files.canvas = 'streaming/canvas-9x16.mp4';
@@ -643,6 +654,13 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
     chapters = data.main.chapters;
     const problems = timing ? chapterProblems(chapters, timing.audio.duration) : [];
     errors.push(...problems.map((problem) => `youtube chapters: ${problem}`));
+    // Explicit chapters stay as written; a missing scene chapter is only a warning (ST-106).
+    const scene = missingSceneChapter(chapters, timings, releaseLabels(language).postCreditsScene);
+    if (scene) {
+      warnings.push(
+        `youtube chapters: the post-credits scene has no chapter; add "${scene.title}" at ${chapterTime(scene.start)} to main.chapters in review/upload.yaml`,
+      );
+    }
   } else chapters = releaseChapters(timings, releaseLabels(language).postCreditsScene);
   const playlist = seriesPlaylist(project, shape);
   const input: ReleaseTextInput = {
@@ -838,15 +856,44 @@ async function deriveReleaseMedia(context: {
   }
 }
 
+/** A format's current inputs hash, or the render's refusal of its inputs. */
+async function currentInputsHash(deps: ReleaseDeps, projectDir: string, format: string): Promise<string | undefined | { refused: string }> {
+  try {
+    return await deps.inputsHash(projectDir, format);
+  } catch (error) {
+    if (error instanceof ValidationError) return { refused: error.message };
+    throw error;
+  }
+}
+
 function loadedArtifact(project: LoadedProject, key: string): string | undefined {
   return project.state.artifacts[key];
 }
 
-function resolveCanvasStart(value: string, timing: NonNullable<LoadedProject['effectiveTiming']>): number {
+type ResolvedTiming = NonNullable<LoadedProject['effectiveTiming']>;
+
+/**
+ * The canvas start in the song. A start the video's timing places in the
+ * post-credits scene is refused with the reason: the canvas is song only.
+ */
+function resolveCanvasStart(value: string, song: ResolvedTiming, video?: ResolvedTiming): number {
   try {
-    return resolveAnchor(parseTimePoint(value), timing);
+    return resolveAnchor(parseTimePoint(value), song);
   } catch (error) {
-    throw new ValidationError(`--canvas-from ${value}: ${(error as Error).message}`);
+    const inScene = video !== undefined && video !== song && resolvesFrom(value, video, song.audio.duration);
+    const why = inScene
+      ? `; the canvas is cut from the song only, which ends at ${song.audio.duration.toFixed(3)} s; the post-credits scene follows it`
+      : '';
+    throw new ValidationError(`--canvas-from ${value}: ${(error as Error).message}${why}`);
+  }
+}
+
+/** Whether `value` resolves in `timing` to `end` or later. */
+function resolvesFrom(value: string, timing: ResolvedTiming, end: number): boolean {
+  try {
+    return resolveAnchor(parseTimePoint(value), timing) >= end;
+  } catch {
+    return false;
   }
 }
 
