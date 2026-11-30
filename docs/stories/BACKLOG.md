@@ -2,11 +2,36 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 44 of 44 domain stories done** · scenarios 154 of 154
+**Progress: 44 of 50 domain stories done** · scenarios 154 of 172
 
-**106 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 106 · Superseded: 0
+**121 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 106 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-107](ST-107-one-motion-registry-for-the-built-in-components.md) | One motion registry for the built-in motion components | tech-task | – | must | – | – | – |
+| [ST-108](ST-108-a-local-motion-kit-joins-the-registry.md) | A workspace's local motion kit joins the motion registry | domain | Render | must | – | – | ST-107 |
+| [ST-109](ST-109-local-props-live-in-motion-local.md) | A local component's props live in motion.local and are checked by its own schema | domain | Storyboard | must | – | – | ST-108 |
+| [ST-110](ST-110-local-data-files-and-project-files-are-checked.md) | A local component's project data files and project files are checked | domain | Storyboard | must | – | – | ST-109 |
+| [ST-111](ST-111-the-render-draws-local-components.md) | The render draws local components with their data, their files and in 3D | domain | Render | must | – | – | ST-110 |
+| [ST-113](ST-113-update-leaves-local-alone.md) | Update leaves the workspace's local/ folder alone | domain | Workspace | must | – | – | ST-108 |
+| [ST-112](ST-112-local-components-compose-with-the-shot.md) | Local components compose with the shot's media, overlays and text | domain | Render | should | – | – | ST-111 |
+| [ST-114](ST-114-init-writes-an-example-local-motion-kit.md) | init writes an example local motion kit, and nothing ships below local/ | task | – | should | – | – | ST-108, ST-113 |
+| [ST-115](ST-115-docs-and-fixture-workspace-for-local-motion-kits.md) | Docs and a fixture workspace for local motion kits | task | – | should | – | – | ST-111, ST-112, ST-113, ST-114 |
+
+## Draft
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-116](ST-116-local-cli-flags-through-an-extension-point.md) | Local CLI flags through a workspace extension point | task | – | could | – | – | ST-115 |
+| [ST-117](ST-117-upstream-shared-ui-helpers-for-motion-components.md) | Upstream shared UI helpers for motion components | task | – | could | – | – | ST-107 |
+| [ST-118](ST-118-upstream-media-camera-and-grade.md) | Upstream a camera move and a grade for media shots | task | – | could | – | – | ST-112 |
+| [ST-119](ST-119-upstream-text-overlay-positions.md) | Upstream positions for the shot's text overlay | task | – | could | – | – | ST-107 |
+| [ST-120](ST-120-upstream-media-probe-for-motion-components.md) | Upstream a media probe for clips a component plays itself | task | – | could | – | – | ST-111 |
+| [ST-121](ST-121-upstream-generic-overlay-validation.md) | Upstream generic checks of shot overlays | task | – | could | – | – | ST-109 |
 
 ## Done
 
