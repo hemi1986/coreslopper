@@ -30,4 +30,4 @@ Feature `music-video-outro`, follow-up of the ST-099 reviews (`ready` set on the
       `--require-audio` is refused with a message naming the file and `post-credits-track`, and writes no render
 - [x] The same project with its track file renders the scene's sound as before
 - [x] A music video without a scene and without its song file renders as before
-- [ ] `npm test`, `npm run typecheck` and the verify gate are green
+- [x] `npm test`, `npm run typecheck` and the verify gate are green
