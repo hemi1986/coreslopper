@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.18.1](https://github.com/hemi1986/coreslopper/compare/v0.18.0...v0.18.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **cli:** voice-track and import-takes accept a music video's post-credits scene ([07a0f54](https://github.com/hemi1986/coreslopper/commit/07a0f5416c7a0947406812ebb8b3dc68ca6515a2))
+* **cli:** voice-track finds a meme's or music video's reference voice in the project ([683c0a0](https://github.com/hemi1986/coreslopper/commit/683c0a0c387c2f11b77b7dce55e9a5b67745b7fb))
+* music video post-credits scene – takes, voice path, no lyric text ([4d0d559](https://github.com/hemi1986/coreslopper/commit/4d0d5596084bc5232aa1c4c8221f98771a46468d))
+* **remotion:** InkLyrics shows no text for a music video's post-credits scene ([cf75358](https://github.com/hemi1986/coreslopper/commit/cf753585df464041e280344d08b88502d4cfc743))
+
+
+### Documentation
+
+* **motion:** specify the local motion kit and one motion registry ([5e73261](https://github.com/hemi1986/coreslopper/commit/5e7326142b971eec35666f20bf37cc6a8ad64324))
+* **motion:** specify the local motion kit and one motion registry ([ee730c7](https://github.com/hemi1986/coreslopper/commit/ee730c7e20e63ebac0e71d70b41327fb10809438))
+
 ## [0.18.0](https://github.com/hemi1986/coreslopper/compare/v0.17.0...v0.18.0) (2026-11-30)
 
 
