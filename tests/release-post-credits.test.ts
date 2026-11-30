@@ -9,7 +9,7 @@ vi.mock('@coreslopper/core', async (importOriginal) => ({
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { POST_CREDITS_SCENE_ARTIFACT, ScriptSchema, ValidationError, chaptersFromSections, postCreditsSceneHash, type Timing } from '../packages/core/src/index.ts';
+import { POST_CREDITS_SCENE_ARTIFACT, ScriptSchema, ValidationError, chaptersFromSections, missingSceneChapter, postCreditsSceneHash, type Timing } from '../packages/core/src/index.ts';
 import { buildRelease } from '../packages/cli/src/release.ts';
 import { releaseChecks } from '../packages/cli/src/release-qa.ts';
 import { loadReleaseFacts } from '../packages/cli/src/release-facts.ts';
@@ -194,6 +194,55 @@ describe('the song-only files of a music video with a post-credits scene', () =>
     const result = await buildRelease({ projectDir: dir, deps: fakeDeps({}, probes(192, 180)), render: false });
 
     expect(chapterLines(result).at(-1)).toBe('3:00 Post-Credits Scene');
+  });
+});
+
+describe('explicit chapters of a music video with a post-credits scene', () => {
+  // ST-106: explicit chapters stay as written; a missing scene chapter is a warning, not an error.
+  const SONG_CHAPTERS = [
+    { start: 0, title: 'Verse 1' },
+    { start: 60, title: 'Chorus 1' },
+    { start: 120, title: 'Chorus 2' },
+  ];
+
+  async function withChapters(sceneSeconds: number, chapters: { start: number; title: string }[]): Promise<Result> {
+    const dir = await musicVideoWithScene(180, sceneSeconds);
+    const data = uploadYaml();
+    await writeFile(join(dir, 'review', 'upload.yaml'), stringify({ ...data, main: { ...data.main, chapters } }));
+    return buildRelease({ projectDir: dir, deps: fakeDeps({}, probes(180 + sceneSeconds, 180)), render: false });
+  }
+
+  const sceneWarnings = (result: Result) => result.warnings.filter((warning) => warning.includes('post-credits scene'));
+
+  it("warn that a 12-second scene's chapter at 3:00 is missing, and keep the chapters as given", async () => {
+    const result = await withChapters(12, SONG_CHAPTERS);
+
+    expect(sceneWarnings(result)).toEqual([
+      'youtube chapters: the post-credits scene has no chapter; add "Post-Credits-Szene" at 3:00 to main.chapters in review/upload.yaml',
+    ]);
+    expect(chapterLines(result)).toEqual(['0:00 Verse 1', '1:00 Chorus 1', '2:00 Chorus 2']);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('do not warn when a chapter starts at the song\'s end', async () => {
+    const result = await withChapters(12, [...SONG_CHAPTERS, { start: 180, title: 'Abspann' }]);
+
+    expect(sceneWarnings(result)).toEqual([]);
+    expect(chapterLines(result)).toEqual(['0:00 Verse 1', '1:00 Chorus 1', '2:00 Chorus 2', '3:00 Abspann']);
+  });
+
+  it('do not warn for a scene shorter than 10 seconds', async () => {
+    const result = await withChapters(6, SONG_CHAPTERS);
+
+    expect(sceneWarnings(result)).toEqual([]);
+  });
+
+  it('compare the starts in whole seconds, as YouTube reads them, and leave no chapters at all alone', () => {
+    const song = timing(180.4, [section('verse', 'verse', 0, 180.4)], []);
+    const timings = { video: song, song, sceneSeconds: 12 };
+    expect(missingSceneChapter([...SONG_CHAPTERS, { start: 180, title: 'Abspann' }], timings, 'Post-Credits Scene')).toBeUndefined();
+    expect(missingSceneChapter(SONG_CHAPTERS, timings, 'Post-Credits Scene')).toEqual({ start: 180.4, title: 'Post-Credits Scene' });
+    expect(missingSceneChapter([], timings, 'Post-Credits Scene')).toBeUndefined();
   });
 });
 

@@ -228,6 +228,7 @@ microsite:
 
 - Write each platform's text for that platform: YouTube explains, Instagram hooks in the first line, TikTok talks. Identical Instagram and TikTok captions fail the check.
 - Quote every value that contains `#`: unquoted, YAML reads `#…` as a comment and drops it.
+- Leave out `main.chapters` and `release` derives the chapters from the sections. Explicit chapters (`chapters: [{ start: 0, title: "…" }, …]`, in seconds) are taken as written; those of a music video with a post-credits scene of 10 seconds or more end with the scene's chapter at the song's end, or `release` warns.
 - Every Short in `renders/shorts/` gets an entry; `related: main` becomes a checklist item, since YouTube sets the related video only by hand. No Short is named `main`: that name is the main video.
 - Stories carry no text. Only a story that shows a video takes an optional caption of at most 120 characters: the first Short's `instagram.story` and `announcement.story`.
 - The X post carries the main video unless `x.media` names a Short; the board notes that X takes more than 140 seconds only with Premium.

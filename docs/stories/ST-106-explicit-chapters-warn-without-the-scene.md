@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-100]
 labels: [feature:music-video-outro]
 feature: music-video-outro
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -26,8 +26,8 @@ Feature `music-video-outro`, follow-up of the ST-100 reviews (`ready` set on the
   with a scene end with the scene's chapter.
 
 ## Acceptance Criteria
-- [ ] A 180-s song with a 12-s scene and explicit chapters that end with the song: release warns that the scene's
+- [x] A 180-s song with a 12-s scene and explicit chapters that end with the song: release warns that the scene's
       chapter at 3:00 is missing and writes the chapters as given
-- [ ] The same chapters plus one at 3:00: no warning
-- [ ] A 6-s scene with explicit chapters that end with the song: no warning
-- [ ] `npm test`, `npm run typecheck` and the verify gate are green
+- [x] The same chapters plus one at 3:00: no warning
+- [x] A 6-s scene with explicit chapters that end with the song: no warning
+- [x] `npm test`, `npm run typecheck` and the verify gate are green
