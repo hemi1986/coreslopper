@@ -197,6 +197,46 @@ describe('the post-credits scene around its scenarios', () => {
     expect(state.stages['style-character']?.status).toBe('done');
   });
 
+  it('keeps the stages the user skipped skipped and resets running ones when the scene is added, changed or removed', async () => {
+    const projectDir = await musicVideo();
+    const skipAndRun = async () => {
+      const state = await readState(projectDir);
+      for (const id of BEFORE_STORYBOARD) state.stages[id] = { status: 'done', outputs: [], attempts: 1 };
+      state.stages.storyboard = { status: 'done', outputs: [], attempts: 1 };
+      state.stages.assets = { status: 'running', outputs: [], attempts: 1, startedAt: '2026-11-30T10:00:00.000Z' };
+      state.stages.assembly = { status: 'skipped', outputs: [], attempts: 0, lastError: 'the user skipped it' };
+      state.stages['qa-export'] = { status: 'skipped', outputs: [], attempts: 0 };
+      if (state.stages['voice-track']) state.stages['voice-track'] = { status: 'skipped', outputs: [], attempts: 0 };
+      await writeFile(join(projectDir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`);
+    };
+    const expectReset = async (voiceTrack?: string) => {
+      const state = await readState(projectDir);
+      expect(state.stages.storyboard?.status).toBe('pending');
+      expect(state.stages.assets).toMatchObject({ status: 'pending', attempts: 0 });
+      expect(state.stages.assets?.startedAt).toBeUndefined();
+      expect(state.stages.assembly).toMatchObject({ status: 'skipped', lastError: 'the user skipped it' });
+      expect(state.stages['qa-export']?.status).toBe('skipped');
+      expect(state.stages['voice-track']?.status).toBe(voiceTrack);
+    };
+
+    // Added.
+    await skipAndRun();
+    await writeScene(projectDir, TWELVE_SECONDS);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    await expectReset('pending');
+
+    // Changed: the user had skipped the scene's takes too.
+    await skipAndRun();
+    await writeScene(projectDir, [...TWELVE_SECONDS.slice(0, 2), { id: 'steps', kind: 'sfx', prompt: 'high heels coming back', duration: 9 }]);
+    await validateChangedFile(join(projectDir, 'script.yaml'));
+    await expectReset('skipped');
+
+    // Removed.
+    await skipAndRun();
+    await removePostCreditsScene(projectDir);
+    await expectReset(undefined);
+  });
+
   it('notices a script.yaml deleted by hand on the next load, and saves the removal before the release starts', async () => {
     const projectDir = await musicVideo();
     await writeScene(projectDir, TWELVE_SECONDS);

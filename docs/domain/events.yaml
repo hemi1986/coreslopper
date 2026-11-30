@@ -941,12 +941,12 @@ events:
     name: Post-credits scene written
     aggregate: AGG-Script
     data: [Scenes, Script lines, Known length]
-    description: "A music video's script.yaml passes validation; the project gains the stages voice-track and post-credits-track, and every stage from storyboard on returns to pending"
+    description: "A music video's script.yaml passes validation; the project gains the stages voice-track and post-credits-track, and every stage from storyboard on returns to pending, a running one too; a stage the user skipped stays skipped (user, 2026-11-30)"
   - id: EVT-PostCreditsSceneRemoved
     name: Post-credits scene removed
     aggregate: AGG-Script
     data: []
-    description: "A music video's script.yaml is gone; the two stages leave the project, and every stage from storyboard on returns to pending"
+    description: "A music video's script.yaml is gone; the two stages leave the project, and every stage from storyboard on returns to pending, a running one too; a stage the user skipped stays skipped (user, 2026-11-30)"
   - id: EVT-PostCreditsSceneRefused
     name: Post-credits scene refused
     aggregate: AGG-Script

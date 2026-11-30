@@ -418,12 +418,17 @@ export function assertMusicVideo(state: Pick<State, 'kind'>): void {
   }
 }
 
-/** Return every stage from storyboard on to pending, then point the project at its next open stage. */
+/**
+ * Return every stage from storyboard on to pending – a running one too – then
+ * point the project at its next open stage. A stage the user skipped stays
+ * skipped (user, 2026-11-30).
+ */
 function resetFromStoryboard(state: State): void {
   const list = projectStages(state);
   const from = list.findIndex((stage) => stage.id === 'storyboard');
   for (const stage of list.slice(from)) {
     state.stages[stage.id] ??= { status: 'pending', outputs: [], attempts: 0 };
+    if (state.stages[stage.id]!.status === 'skipped') continue;
     resetStage(state, stage.id);
   }
   state.stage = nextStage(state)?.id ?? list[list.length - 1]!.id;
@@ -435,14 +440,17 @@ function resetFromStoryboard(state: State): void {
  * The project records the scene's hash and gains the stages voice-track and
  * post-credits-track; every stage from storyboard on returns to pending. A
  * changed scene also returns its own two stages to pending, so its takes and
- * track are made again (the cache keeps unchanged takes cheap). The same scene
- * again changes nothing. Returns whether the state changed.
+ * track are made again (the cache keeps unchanged takes cheap). A stage the
+ * user skipped stays skipped. The same scene again changes nothing. Returns
+ * whether the state changed.
  */
 export function writePostCreditsScene(state: State, sceneHash: string): boolean {
   assertMusicVideo(state);
   if (state.artifacts[POST_CREDITS_SCENE_ARTIFACT] === sceneHash) return false;
   state.artifacts[POST_CREDITS_SCENE_ARTIFACT] = sceneHash;
   for (const stage of POST_CREDITS_STAGES) {
+    // A skipped stage stays skipped (user, 2026-11-30).
+    if (state.stages[stage.id]?.status === 'skipped') continue;
     state.stages[stage.id] = { status: 'pending', outputs: [], attempts: 0 };
   }
   resetFromStoryboard(state);
