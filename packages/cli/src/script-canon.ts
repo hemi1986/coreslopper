@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   LIBRARY_SOUND_ENTRY,
@@ -7,6 +8,7 @@ import {
   librarySoundTakeSource,
   takeSource,
   librarySoundSeconds,
+  lyricsSectionIds,
   readYamlFile,
   scriptLines,
   soundCuesByLine,
@@ -90,17 +92,29 @@ export async function projectSoundCues(project: LoadedProject): Promise<SoundCue
 }
 
 /**
+ * The section ids of a music video's song: those of its lyrics.txt tags and
+ * of its timing.json, which a post-credits scene's scenes may not take.
+ */
+async function songSections(project: LoadedProject): Promise<string[]> {
+  const lyrics = existsSync(project.paths.lyrics) ? lyricsSectionIds(await readFile(project.paths.lyrics, 'utf8')) : [];
+  return [...new Set([...lyrics, ...(project.timing?.sections.map((section) => section.id) ?? [])])];
+}
+
+/**
  * What a project's script is validated against: its kind, its bibles and, for
- * a meme, the library sounds it names – a removed one the meme already took
- * counts with its take's length. A meme's bibles count once style-character has
- * started: before, characters.yaml holds just the library characters taken at
- * setup, and the script's other speakers are ids that stage invents (HS-262).
+ * a meme or a music video's post-credits scene, the library sounds it names –
+ * a removed one the project already took counts with its take's length. Their
+ * bibles count once style-character has started: before, characters.yaml holds
+ * just the library characters taken at setup, and the script's other speakers
+ * are ids that stage invents (HS-262). A post-credits scene also gets the song's
+ * section ids, which its scenes may not take (ADR 0063).
  */
 export async function scriptCanon(project: LoadedProject, script: Script, library?: Record<string, LibrarySound>): Promise<ScriptCanon> {
   const { config, characters, sets, paths, state } = project;
-  if (config.kind !== 'meme') return { kind: config.kind, characters, sets };
+  if (config.kind !== 'meme' && config.kind !== 'music-video') return { kind: config.kind, characters, sets };
   const held = library ?? (await scriptLibrarySounds(paths.root, script));
   const sounds = Object.fromEntries(Object.entries(held).map(([id, sound]) => [id, librarySoundSeconds(sound)]));
   const bibles = (state.stages['style-character']?.status ?? 'pending') === 'pending' ? {} : { characters, sets };
-  return { kind: 'meme', ...bibles, sounds: { ...(await keptSounds(project, script, held)), ...sounds } };
+  const song = config.kind === 'music-video' ? { songSections: await songSections(project) } : {};
+  return { kind: config.kind, ...bibles, ...song, sounds: { ...(await keptSounds(project, script, held)), ...sounds } };
 }

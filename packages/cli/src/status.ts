@@ -8,7 +8,6 @@ import {
   getsReleasePackage,
   remainingBudget,
   setupSkill,
-  stageDefinition,
   stageTable,
 } from '@coreslopper/core';
 import { join, relative } from 'node:path';
@@ -32,7 +31,7 @@ export async function printStatus(projectDir: string): Promise<void> {
     `Budget: ${formatUsd(state.budget.spentUsd)} spent / ${formatUsd(state.budget.totalUsd)} total · ${formatUsd(remainingBudget(state))} remaining · batch cap ${formatUsd(effectiveBatchCap(config, state))}`,
   );
   const next = nextStage(state);
-  const interactive = next && stageDefinition(next.id, state.kind)?.interactive;
+  const interactive = next?.interactive;
   // A short episode has a cover and a TikTok cover instead of thumbnails (ADR 0057).
   const shape = releaseShape({ kind: config.kind, master: config.formats.master, durationSeconds: (loaded.effectiveTiming ?? loaded.timing)?.audio.duration });
   const covers = SHORT_EPISODE_COVERS.map((cover) => cover.path).filter((path) => existsSync(join(loaded.paths.root, path)));
