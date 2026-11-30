@@ -4,15 +4,9 @@
 
 **Progress: 44 of 44 domain stories done** · scenarios 154 of 154
 
-**106 stories** · In Progress: 1 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 105 · Superseded: 0
+**106 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 106 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-106](ST-106-explicit-chapters-warn-without-the-scene.md) | Explicit chapters without the post-credits scene get a warning | task | – | could | – | – | ST-100 |
 
 ## Done
 
@@ -123,3 +117,4 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
 | [ST-103](ST-103-clear-message-for-a-mistyped-override.md) | A mistyped timing override is named, not reported as a gap | task | – | could | – | – | ST-098 |
+| [ST-106](ST-106-explicit-chapters-warn-without-the-scene.md) | Explicit chapters without the post-credits scene get a warning | task | – | could | – | – | ST-100 |
