@@ -219,6 +219,49 @@ describe.skipIf(!hasFfmpeg())('the render of a music video with a post-credits s
   });
 });
 
+/** Record the 16x9 master of `projectDir` as the render would: its file and its inputs hash. */
+async function recordMaster(projectDir: string): Promise<void> {
+  const { props } = await buildVideoProps({ projectDir, format: '16x9' });
+  await mkdir(join(projectDir, 'renders'), { recursive: true });
+  await writeFile(join(projectDir, 'renders', '16x9.mp4'), 'the master');
+  const project = await loadProject(projectDir);
+  project.state.artifacts[renderArtifactKeys('renders/16x9.mp4').inputs] = await renderInputsHash(props);
+  await saveState(project.paths.state, project.state);
+}
+
+describe.skipIf(!hasFfmpeg())('the release of a recorded master and its post-credits scene', () => {
+  it('lists a master whose scene changed after its track was built as a TODO that quotes the refusal', async () => {
+    const projectDir = await neonRain(SONG_AND_SCENE);
+    await recordMaster(projectDir);
+    // The hook records a changed scene; its track is not built again yet.
+    await scene(projectDir, [KNOCK_WAIT_SLAM[0]!, KNOCK_WAIT_SLAM[2]!]);
+
+    // Fake media tools; the inputs hash is release's own, from the render's props.
+    const { inputsHash: _fake, ...deps } = fakeDeps();
+    const result = await buildRelease({ projectDir, root: process.cwd(), stills: false, render: false, deps });
+
+    // The render's own refusal, word for word.
+    const refusal = await buildVideoProps({ projectDir, format: '16x9' }).catch((caught: unknown) => caught);
+    expect(refusal).toBeInstanceOf(ValidationError);
+    const todo = result.todos.find((entry) => entry.startsWith('renders/16x9.mp4'));
+    expect(todo).toContain(`renders/16x9.mp4 is not current: the render refuses its inputs (${(refusal as Error).message})`);
+    expect(result.manifest.files.map((file) => file.path)).not.toContain('video/neon-rain-16x9.mp4');
+    expect(deps.renders).toEqual([]);
+  });
+
+  it('keeps a master whose inputs are unchanged current', async () => {
+    const projectDir = await neonRain(SONG_AND_SCENE);
+    await recordMaster(projectDir);
+
+    const { inputsHash: _fake, ...deps } = fakeDeps();
+    const result = await buildRelease({ projectDir, root: process.cwd(), stills: false, render: false, deps });
+
+    expect(result.todos.filter((entry) => entry.startsWith('renders/16x9.mp4'))).toEqual([]);
+    expect(result.manifest.files.map((file) => file.path)).toContain('video/neon-rain-16x9.mp4');
+    expect(deps.renders).toEqual([]);
+  });
+});
+
 describe.skipIf(!hasFfmpeg())('a post-credits scene without its track', () => {
   it('is refused before the render, so no render leaves the scene out', async () => {
     const projectDir = await neonRain(SONG_ONLY);
