@@ -136,6 +136,18 @@ _Avoid_: type, medium, source (alone: a lip-sync shot's audio source is a stem, 
 One part of a mixed shot: a motion component, an AI clip, or footage, stacked by its order. A layer has a layer type, never a shot source of its own.
 _Avoid_: track, overlay
 
+**Shot Overlay**:
+A text element of the prod kit drawn on top of a shot's picture, whatever its shot source: a neon sign, a word on a drawn banner, typed lines, a stamp, or an end card, placed on a box or a hand-measured track of boxes on the 16:9 source and timed by anchors. Set in the shot's `motion.props.overlay`.
+_Avoid_: layer (a **Layer** is one part of a mixed shot), caption
+
+**Ink Lyrics**:
+The prod kit's running lyrics: one lyric line at a time in the lower third over the whole video, needled in on the sung word times, in the look of the shot the line starts in. A project has them when it has `ink-lyrics.yaml`.
+_Avoid_: subtitles (burned-in **Subtitles** come from a script), lyric overlay (the text of one shot)
+
+**On Twos**:
+A shot's media held on every second frame (or every `frameHold` frames), so a drawn world moves like hand animation. Set with `motion.props.onTwos`.
+_Avoid_: low frame rate, stutter
+
 **Continuity Reference**:
 What a shot pins down from the bibles so its keyframe cannot re-imagine it: style tokens, characters, sets, a plate, prop references, and character states. Every one must exist, and a character state belongs to a character on screen in the shot.
 _Avoid_: refs, reference (a **User Reference** is the user's material)

@@ -16,9 +16,68 @@ The central renderer for coreslopper. It receives a serializable `VideoProps` ob
 - `src/components/LottieLayer.tsx` plays a Lottie file (`motion.props.src`, `assets/lottie/<name>.json`) through `@remotion/lottie`. The JSON loads under `delayRender`; the Lottie frame is `lottieFrameAt` of the shot's frame (`src/lib/lottie.ts`), held with `<Freeze>`, so a still equals the same frame of a full render. Props: `loop` (default `true`), `playbackRate` (default 1), `fit` (`contain`, default, or `cover`), `position` (`center`, `top`, `bottom` or `[x, y]` in 0..1), `scale` (default 1), `sync` (`free`, default, or `beat`: one cycle lasts one bar, four beats at the song's BPM), `tint` (a style role that recolours every solid fill and stroke). The file needs its provenance sidecar `assets/lottie/<name>.source.yaml`, and `validate` checks the file against the Lottie allow-list (below). The bundle resolves `lottie-web` to its light SVG player, which has no expression engine (`webpack-override.ts`).
 
 - `src/components/KineticLyrics.tsx` animates the shot's `text` with GSAP: `SplitText` splits it once into words (or characters with `split: chars`), a paused timeline starts each word on its sung start (the word timing of the matching line, `timedLyricWords` in `src/lib/timing.ts`), and every frame calls `seek(frame / fps)` (`src/lib/kinetic.ts`). GSAP's ticker never plays it. Presets: `rise`, `typewriter`, `scramble`, `wave`, `punch`; `scramble` draws its glyphs with `random` of the shot id, the unit and the frame. `typography` names a style key (default `body`, the lyric style). The text overlay is left out of a KineticLyrics shot.
+- `src/prodkit/` is the prod kit: words that live inside the picture when the generated images carry none (see "The prod kit" below).
 - `src/components/Grain.tsx` adds deterministic film grain.
 - `src/hooks/useTiming.ts` exposes `useBeat`, `useDownbeat`, `useEnergy`, `useOnset`, `useSection`, and `useWordTiming`.
 - `src/lib/timing.ts` contains pure beat, energy, onset, and lyric-line helpers.
+
+## The prod kit
+
+`src/prodkit/` puts text into the picture of a video whose generated images carry no text: a neon sign on empty tubes, a word on a drawn banner, lines typed onto a blank sheet, a stamp, an end card, and the running lyrics. Two looks, chosen per shot with `motion.props.world`: `real` (default; neon tubes and violet stencil lettering on stencil paper) and `skin` (flash lettering in ink on drawn banners, the accent red the only colour, every drawing redrawn on twos with a seeded jitter and a turbulence displacement that cycles four drawings, the line boil). Pure helpers are in `src/lib/prodkit.ts` and `src/lib/inkLyrics.ts`; core's `validateProdkit` (`packages/core/src/prodkit.ts`) checks every key below in `resolveStoryboard`.
+
+**Shot overlays.** `motion.props.overlay` is a list of `{ component, props }` that `ShotRenderer` draws above the shot's picture, whatever its source, in list order and below the text overlay:
+
+```yaml
+- id: shot-012
+  source: ai-clip
+  motion:
+    props:
+      world: skin
+      onTwos: true
+      overlay:
+        - component: BannerText
+          props:
+            sequence: [{ text: MOM, until: 0.9 }, { text: NaN, from: 0.9, color: accent }]
+            boxes: [{ t: 0, x: 0.42, y: 0.38, w: 0.16, h: 0.07 }, { t: 2.5, x: 0.45, y: 0.36, w: 0.16, h: 0.07 }]
+            formats: { '9x16': { box: { x: 0.4, y: 0.37, w: 0.2, h: 0.08 } } }
+```
+
+- Placement: `box: {x, y, w, h}`, or a hand-measured track `boxes: [{t, x, y, w, h}]` (`t` seconds into the shot, linear in between), as fractions of the 16:9 source frame. In 9:16, 1:1 and 4:5 a box follows the media's cover crop around the shot's focus point. Set one of `box` and `boxes`.
+- `formats: {'9x16': {...}, '1x1': {...}}` replaces props (`box`/`boxes`, `size`, ...) in that format only, where the crop would cut an element off; the master keeps the plain props. A format's `box` replaces `boxes` and the other way round.
+- Moments (`from`, `until`, `at`, `secondLineAt`, `fill.from`/`fill.to`): seconds into the shot, `start`, `end`, or a timing anchor (`{ type: word, line: l7, index: 4, edge: end }`); `validate` refuses one that does not resolve.
+- Colours (`color`) name a style role or palette key.
+
+| Component | Props |
+|---|---|
+| `NeonSign` | `lines` (one or two), `flickerOn` (the tubes strike on), `secondLineAt` (the second line lights later), `noRefundsOut: {at, flicker}` (the part of the first line after its dash flickers and goes dark) |
+| `BannerText` | `text` (from `from`), or `sequence: [{text, from, until, color}]` (the old word is struck through, the new one inks in), or a progress bar `fill: {from, to, draw}` whose label's `NN %` counts up (`draw: false` when the clip draws the bar itself); `inkIn: {seconds}`, `font: mono`, `color` |
+| `ConflictMarkers` | `markers` (default the three merge-conflict markers), `from` |
+| `DashedNumber` | `text` drawn as a dashed outline, `from` |
+| `SpeechBubble` | `text`, `from`, `tip: {x, y}` (where the tail points, 16:9 source fractions) |
+| `TicketType` | `lines` (lyric line ids, typed word by word on their sung times), `previous` (ids shown already typed), `header`, `size` (font, share of the box height), `pin: top\|bottom`, `color` (light lettering where the sheet lies in shadow) |
+| `InkStamp` | `text`, `color`, `at`, `slam` (default true) |
+| `EndCard` | `lines`, `disclosure`, `from`, `compact` (default true) |
+
+Overlays of a `skin` shot boil on twos; overlays of a `real` shot run at the full frame rate.
+
+**On twos.** `motion.props.onTwos: true` holds every source frame of the shot's media, and its slow zoom, for `frameHold` frames (default 2, at most 12): `MediaLayer` wraps the clip in `<Freeze>` at the held frame. Use it for hand-drawn worlds.
+
+**InkLyrics.** When the project has `ink-lyrics.yaml`, `render` passes it as `inkLyrics` and `MusicVideo` draws one lyric line at a time in the lower third over the whole video: letters needled in on the word times, a small ink blot after the last word, a violet stencil strip in `real` and flash lettering on a drawn banner in `skin` (the look of the shot the line starts in). Parenthesized backing words are never shown. `validate` and the hook check the file:
+
+```yaml
+version: 1
+keyWords: [deploy, rollback, not a number]   # in the accent red; a key word also matches as a prefix
+replace: { Komfi: Comfy }                    # spelling fixes of the shown text
+hide: [l41]                                  # lines never shown
+raise: { shot-014: 0.18 }                    # lift the line in a shot (fraction of the frame height)
+shift: { shot-051: 0.12 }                    # move it sideways in a shot, 16:9 only (fraction of the width)
+lead: 0.06                                   # seconds before the first word (default)
+hold: 0.5                                    # seconds after the last word (default)
+```
+
+Gags come from each shot's `motion.props.lyrics: { lines, gags: [{ line, gag, at, word, words, to, frames }] }`: `beetle-eats-word` (a drawn beetle eats `word` from `at`), `nan-glitch` (`words` glitch to `to` for `frames` frames from `at`, then `to` stays), `double-then-snap` (two offset copies snap into one at `at`), `swallow-on-banner` (a drawn swallow sits on the banner and flies off on the dashed word), `dashed-word` (`word` drawn as a dashed outline), `lines-stack-up` (the shot's earlier `lines` drop on top like blocks at `at`), `eraser-half-erase` (half the line is rubbed out at `at` and snaps back), `ticket-type` (the line is left out; a `TicketType` types it), `stays-and-becomes-banner` (the line stays until the next shot with this gag starts, where a `BannerText` takes it over).
+
+The kit reads optional palette keys of the style bible and falls back to roles: `studio_black`, `studio_surface`, `neon_magenta`, `neon_cyan`, `neon_warm_red`, `stencil_violet`, `stencil_paper`, `ink_black`, `pencil_grey`, `skin_light`, `vaseline_gloss`, `beetle_red` (the red, else `accent`), `paper_white`; and the typography keys `lyric` and `sign` (else `display`), `mono`, `body`.
 
 ## The Lottie allow-list
 
@@ -49,6 +108,8 @@ Lottie files come from LottieFiles, where anyone can upload, so `validate` accep
 4. Set `motion.component` in `storyboard.yaml`.
 5. Render a still at a representative frame and check 16:9, 9:16, and 1:1.
 6. Run `npm run typecheck` and `npm test`.
+
+An overlay component of the prod kit is registered in `OVERLAYS` in `ShotRenderer.tsx` and in `OVERLAY_COMPONENTS` and `OVERLAY_PROP_SCHEMAS` (its strict props) in `packages/core/src/prodkit.ts` instead.
 
 ## Shot sound cues
 

@@ -17,6 +17,7 @@ import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem } from './motion-fx.js';
 import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
+import { validateProdkit } from './prodkit.js';
 import { checkMotionPropsOwnership, motionPropsFor, renderedMotionComponents } from './motion-props.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
@@ -798,6 +799,7 @@ export function resolveStoryboard(
     checkMotionPropsOwnership(shot, warnings);
     validateMotionFx(shot, endSeconds - startSeconds, style, warnings);
     validateMotion2d(shot, timing, style, warnings);
+    validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds });
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);
 

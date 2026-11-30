@@ -32,7 +32,7 @@ Create a workspace with `npx coreslopper init <dir>` (or `npx coreslopper@latest
 
 ## Hooks
 
-`.claude/settings.json` registers a `PostToolUse` hook for `Write|Edit|MultiEdit`. It validates changes to `storyboard.yaml`, `timing.json`, `timing.overrides.json`, `project.yaml`, `state.json`, `style.yaml`, `characters.yaml`, `script.yaml`, `series.yaml`, `sets.yaml`, `references.yaml`, `review/upload.yaml`, `review/calendar.yaml`, the replies to review rounds (`review/rounds/<NNN>.replies.json`), and the Openverse sidecars (`assets/openverse/<name>.source.yaml`) in projects and series canons, the workspace's `config/channel.yaml` and `config/release-schedule.yaml`, and the libraries' `library/characters/<id>/character.yaml` and `library/sounds/<id>/sound.yaml`. Exit code 2 blocks the edit and returns the validation message.
+`.claude/settings.json` registers a `PostToolUse` hook for `Write|Edit|MultiEdit`. It validates changes to `storyboard.yaml`, `ink-lyrics.yaml`, `timing.json`, `timing.overrides.json`, `project.yaml`, `state.json`, `style.yaml`, `characters.yaml`, `script.yaml`, `series.yaml`, `sets.yaml`, `references.yaml`, `review/upload.yaml`, `review/calendar.yaml`, the replies to review rounds (`review/rounds/<NNN>.replies.json`), and the Openverse sidecars (`assets/openverse/<name>.source.yaml`) in projects and series canons, the workspace's `config/channel.yaml` and `config/release-schedule.yaml`, and the libraries' `library/characters/<id>/character.yaml` and `library/sounds/<id>/sound.yaml`. Exit code 2 blocks the edit and returns the validation message.
 
 The hook calls `npm run cli -- validate-file <file>`, which is also runnable by hand.
 

@@ -1,5 +1,6 @@
 import type { StyleBible } from '@coreslopper/core';
-import { Img, OffthreadVideo, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Freeze, Img, OffthreadVideo, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import { heldFrame } from '../lib/prodkit';
 
 const imageExtensions = new Set(['.svg', '.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif']);
 const videoExtensions = new Set(['.mp4', '.webm', '.mov', '.mkv']);
@@ -17,6 +18,7 @@ export function MediaLayer({
   height,
   description,
   focus,
+  hold = 1,
 }: {
   asset?: string;
   style: StyleBible;
@@ -25,8 +27,14 @@ export function MediaLayer({
   description: string;
   /** Focus point (0–1) kept in view when the format crops the media. */
   focus?: { x: number; y: number };
+  /**
+   * Frames each source frame is held for: 2 or more animates the media on twos (`motion.props.onTwos`), the clip's
+   * picture and the slow zoom both step with it. Default 1, every frame its own.
+   */
+  hold?: number;
 }) {
-  const frame = useCurrentFrame();
+  const live = useCurrentFrame();
+  const frame = heldFrame(live, hold);
   // Focus applies only to formats narrower than the 16:9 sources (9:16, 1:1,
   // 4:5). In the master nothing is cropped, and the zoom keeps its centre.
   const cropped = width / height < 1.7;
@@ -73,18 +81,20 @@ export function MediaLayer({
   if (videoExtensions.has(extension)) {
     return (
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: style.palette.background }}>
-        <OffthreadVideo
-          src={src}
-          muted
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            objectPosition: position,
-            transform: `scale(${zoom})`,
-            transformOrigin: position,
-          }}
-        />
+        <Freeze frame={frame} active={hold > 1}>
+          <OffthreadVideo
+            src={src}
+            muted
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              objectPosition: position,
+              transform: `scale(${zoom})`,
+              transformOrigin: position,
+            }}
+          />
+        </Freeze>
         <div
           style={{
             position: 'absolute',

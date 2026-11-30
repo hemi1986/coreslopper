@@ -5,6 +5,7 @@ import { ensureFonts } from './fonts';
 import { Grain } from './components/Grain';
 import { ShotRenderer } from './components/ShotRenderer';
 import { Subtitles } from './components/Subtitles';
+import { InkLyrics } from './prodkit/InkLyrics';
 import type { VideoProps } from './types';
 
 export function MusicVideo(input: VideoProps) {
@@ -46,6 +47,9 @@ export function MusicVideo(input: VideoProps) {
         }}
       />
       <Grain opacity={props.style.motion.grain} />
+      {props.inkLyrics ? (
+        <InkLyrics config={props.inkLyrics} timing={props.timing} shots={props.shots} style={props.style} width={props.width} height={props.height} />
+      ) : null}
       {props.subtitles?.length ? (
         <Subtitles cues={props.subtitles} style={props.style} width={props.width} height={props.height} />
       ) : null}

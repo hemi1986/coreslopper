@@ -1,4 +1,4 @@
-import type { CharacterBible, ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
+import type { CharacterBible, InkLyricsConfig, ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
 
 export type FormatId = '16x9' | '9x16' | '1x1' | '4x5';
 
@@ -55,6 +55,8 @@ export interface VideoProps extends Record<string, unknown> {
   chat?: { cps: number; hold: number; messages: ChatMessage[] };
   /** Burned-in subtitles; absent for a render without them. */
   subtitles?: SubtitleCue[];
+  /** The prod kit's running lyrics (`ink-lyrics.yaml`); absent when the project has none. */
+  inkLyrics?: InkLyricsConfig;
 }
 
 const fixtureTiming: Timing = {

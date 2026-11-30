@@ -1,6 +1,6 @@
 import type { ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
-import { renderedMotionComponents } from '@coreslopper/core/browser';
-import type { ReactNode } from 'react';
+import { renderedMotionComponents, type OverlayComponent } from '@coreslopper/core/browser';
+import type { ComponentType, ReactNode } from 'react';
 import { AbsoluteFill } from 'remotion';
 import { GlitchBackdrop, Grid, LyricCard, ParticleField, Scanlines, TitleCard } from './Backdrops';
 import { ChatWindow } from './ChatWindow';
@@ -13,6 +13,18 @@ import { TextOverlay } from './TextOverlay';
 import { VfxParticles } from './VfxParticles';
 import { Transition } from './Transition';
 import { useBeat, useEnergy } from '../hooks/useTiming';
+import { frameHoldOf } from '../lib/prodkit';
+import {
+  BannerText,
+  ConflictMarkers,
+  DashedNumber,
+  EndCard,
+  InkStamp,
+  NeonSign,
+  SpeechBubble,
+  TicketType,
+  type OverlayProps,
+} from '../prodkit';
 import type { VideoProps } from '../types';
 
 interface ShotRendererProps {
@@ -22,6 +34,30 @@ interface ShotRendererProps {
   width: number;
   height: number;
   chat?: VideoProps['chat'];
+}
+
+/** The prod kit's overlay components, drawn above any shot source from `motion.props.overlay`. */
+const OVERLAYS: Record<OverlayComponent, ComponentType<OverlayProps>> = {
+  NeonSign,
+  BannerText,
+  ConflictMarkers,
+  DashedNumber,
+  SpeechBubble,
+  TicketType,
+  InkStamp,
+  EndCard,
+};
+
+/** The overlays of a shot (`motion.props.overlay`, checked by validateProdkit), in drawing order. */
+function shotOverlays(shot: ResolvedShot): { component: OverlayComponent; props: Record<string, unknown> }[] {
+  const list = shot.motion?.props.overlay;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry) => {
+    const component = (entry as { component?: unknown } | null)?.component;
+    if (typeof component !== 'string' || !(component in OVERLAYS)) return [];
+    const props = (entry as { props?: unknown }).props;
+    return [{ component: component as OverlayComponent, props: props && typeof props === 'object' && !Array.isArray(props) ? (props as Record<string, unknown>) : {} }];
+  });
 }
 
 function MotionLayer({
@@ -90,6 +126,8 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
   const variant = shot.source === 'motion' && isTitleSection ? 'title' : 'lyric';
   // KineticLyrics animates the shot's text itself; the overlay would show it a second time.
   const kinetic = renderedMotionComponents(shot).includes('KineticLyrics');
+  // `motion.props.onTwos`: the shot's media holds every frame for `frameHold` frames (default 2).
+  const hold = frameHoldOf(shot);
 
   const layers: ReactNode[] = [];
   if (shot.source === 'motion') {
@@ -137,6 +175,7 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
             height={height}
             description={shot.description}
             focus={shot.focus}
+            hold={hold}
           />,
         );
       }
@@ -151,6 +190,7 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
         height={height}
         description={shot.description}
         focus={shot.focus}
+        hold={hold}
       />,
     );
   }
@@ -159,6 +199,10 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
     <Transition shot={shot}>
       <AbsoluteFill style={{ backgroundColor: style.palette.background }}>
         {layers}
+        {shotOverlays(shot).map((overlay, index) => {
+          const Overlay = OVERLAYS[overlay.component];
+          return <Overlay key={`overlay-${index}`} shot={shot} timing={timing} style={style} props={overlay.props} width={width} height={height} />;
+        })}
         {shot.text && !kinetic ? (
           <TextOverlay
             text={shot.text}

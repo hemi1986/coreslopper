@@ -160,6 +160,18 @@ motion:
 
 4. Then use it in the storyboard. `validate` refuses a LottieLayer whose file has no sidecar or leaves the allow-list (`packages/remotion/README.md`): After Effects expressions, text layers or fonts, linked images or footage, unknown keys. Its message names the field; pick another file then. The release credits carry the sidecar's `credit`.
 
+## In-picture text: the prod kit
+
+When the treatment wants words inside the picture (a neon sign, a word on a tattoo banner, lines typed onto a clipboard, a stamp) and the generated images carry none, generate the empty surface and put the words on with a prod kit overlay; `packages/remotion/README.md` ("The prod kit") lists every component and prop.
+
+- Overlays go in any shot's `motion.props.overlay` as `{ component, props }`: `NeonSign`, `BannerText`, `ConflictMarkers`, `DashedNumber`, `SpeechBubble`, `TicketType`, `InkStamp`, `EndCard`. Each draws above the shot's picture, whatever its source.
+- Measure the surface on the clip: `box: {x, y, w, h}` in fractions of the 16:9 source, or `boxes: [{t, x, y, w, h}]` with a key wherever the surface moves (`t` seconds into the shot). Render a still of 9:16 and 1:1; where the crop cuts the element off, give that format its own `box` in `formats: {'9x16': {...}}`.
+- Times (`from`, `at`, `until`) are seconds into the shot, `start`, `end`, or a timing anchor; prefer a word or line anchor so the word lands on the vocal.
+- `motion.props.world: skin` gives a shot the drawn look (ink, line boil on twos); `onTwos: true` holds the clip's frames on twos (`frameHold` for threes and more).
+- Running lyrics as one in-world line over the whole video: write `ink-lyrics.yaml` in the project (`keyWords`, `replace`, `hide`, `raise`, `shift`); gags per shot in `motion.props.lyrics.gags`. Do not set `text` on shots that InkLyrics covers, or the line shows twice.
+
+`validate` refuses an unknown component or key, a colour that is no style token, an anchor or a line id that does not exist; fix the prop it names.
+
 ## Pose tracks
 
 A figure that dances like a real person plays a pose track (`assets/poses/<id>.json`, from `pose-extract`; see the `footage` skill). Pass its workspace-relative path in the shot's `motion.props` (e.g. `track: projects/<slug>/assets/poses/<id>.json`); `render` stages it with the other referenced files. In the component:

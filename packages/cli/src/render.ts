@@ -189,7 +189,7 @@ function postCreditsSound(project: LoadedProject, root: string, fps: number, req
 export async function buildVideoProps(
   options: RenderOptions,
 ): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths }> {
-  const { project, resolved } = await validateProject(options.projectDir);
+  const { project, resolved, inkLyrics } = await validateProject(options.projectDir);
   const root = repoRoot();
   const format = options.format ?? masterFormatId(project.config);
   const size = formatConfig(project.config, format);
@@ -242,6 +242,7 @@ export async function buildVideoProps(
     shots: withPublicAssets(resolved.shots, paths.root, root),
     ...(isScriptedKind(project.config.kind) ? { chat: chatProps(project) } : {}),
     ...(subtitles ? { subtitles } : {}),
+    ...(inkLyrics ? { inkLyrics } : {}),
   };
   props.fonts = await brandFonts(paths.root, project.config.brand, root);
   return { props, resolved, paths };
