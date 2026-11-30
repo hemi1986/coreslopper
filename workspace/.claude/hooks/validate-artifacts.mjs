@@ -12,6 +12,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 
 const TRACKED = new Set([
   'storyboard.yaml',
+  'ink-lyrics.yaml',
   'timing.json',
   'timing.overrides.json',
   'project.yaml',

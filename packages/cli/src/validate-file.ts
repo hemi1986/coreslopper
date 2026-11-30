@@ -39,6 +39,7 @@ type Providers = ProjectConfig['providers'];
 import { isLibrarySoundFile, validateLibrarySoundEntry } from './sound-library.js';
 import { isOpenverseSidecar } from './openverse.js';
 import { isLottieSidecar } from './lottie.js';
+import { INK_LYRICS_FILE } from './ink-lyrics.js';
 import { scriptCanon } from './script-canon.js';
 import { writePostCreditsScene } from './post-credits.js';
 import { loadUploadData } from './upload-text.js';
@@ -185,6 +186,10 @@ export async function validateChangedFile(file: string): Promise<string | undefi
   if (name === 'storyboard.yaml') {
     await validateProject(projectDir);
     return 'storyboard';
+  }
+  if (name === INK_LYRICS_FILE) {
+    await validateProject(projectDir);
+    return 'ink lyrics';
   }
   if (name === 'timing.json' || name === 'timing.overrides.json') {
     const project = await loadProject(projectDir);

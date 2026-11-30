@@ -14,6 +14,13 @@ export const MOTION_PROP_KEYS: Readonly<Record<string, readonly string[]>> = {
   KineticLyrics: ['preset', 'split', 'typography', 'position'],
 };
 
+/**
+ * `motion.props` keys of the prod kit that belong to the shot, not to a motion component: the overlays, the look, the
+ * frame hold and the lyric gags (`validateProdkit` checks them). `motionPropsFor` leaves them out of every component's
+ * props.
+ */
+export const PRODKIT_SHOT_KEYS = ['overlay', 'world', 'onTwos', 'frameHold', 'lyrics'] as const;
+
 /** The preset a component plays when a mixed shot's `preset` belongs to another of its layers. */
 export const PRESET_FALLBACK: Readonly<Record<string, string>> = { VfxParticles: 'sparks', KineticLyrics: 'rise' };
 
@@ -54,7 +61,7 @@ function presetOwner(shot: ShotComponents): string | undefined {
 
 /**
  * The `motion.props` of one component of a shot: the keys it owns, the shot's keys (`chimes`, `postfx`) and any key
- * no rendered component owns (so a strict schema names a misspelt key). A key only another rendered component owns is
+ * no rendered component owns, without the prod kit's shot keys (so a strict schema names a misspelt key). A key only another rendered component owns is
  * left out. A contested `preset` goes to its owner; the other layer gets its fallback preset, and without any `preset`
  * every contender gets its fallback.
  */
@@ -65,7 +72,10 @@ export function motionPropsFor(shot: ShotComponents, component: string): Record<
   for (const name of new Set(renderedMotionComponents(shot))) {
     if (name !== component) for (const key of MOTION_PROP_KEYS[name] ?? []) others.add(key);
   }
-  const result = Object.fromEntries(Object.entries(props).filter(([key]) => own.includes(key) || !others.has(key)));
+  const shotKeys: readonly string[] = PRODKIT_SHOT_KEYS;
+  const result = Object.fromEntries(
+    Object.entries(props).filter(([key]) => !shotKeys.includes(key) && (own.includes(key) || !others.has(key))),
+  );
   if (!presetContenders(shot).includes(component)) return result;
   const owner = presetOwner(shot);
   // No preset at all: nothing is contested, each layer plays its default. A preset that is another layer's: the fallback.

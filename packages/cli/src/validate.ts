@@ -14,10 +14,12 @@ import {
   type State,
   type Storyboard,
   type ProjectConfig,
+  type InkLyricsConfig,
 } from '@coreslopper/core';
 import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
 import { checkLottieFiles } from './lottie.js';
+import { readInkLyrics } from './ink-lyrics.js';
 import { assertRecordedScene } from './post-credits.js';
 
 /** state.json and project.yaml must agree on the project kind; a mismatch is an error, not a guess. */
@@ -55,6 +57,8 @@ export class StoryboardValidationError extends ValidationError {}
 export interface ValidatedProject {
   project: LoadedProject;
   resolved: ResolvedStoryboard;
+  /** The prod kit's running lyrics (`ink-lyrics.yaml`), when the project has them. */
+  inkLyrics?: InkLyricsConfig;
 }
 
 /** `maxDuration` of the project's lip-sync model (ADR 0062), from config/models.yaml. */
@@ -149,9 +153,12 @@ export async function validateProject(
     throw error;
   }
 
+  // The prod kit's running lyrics: hidden lines and the shots of `raise` and `shift` must exist.
+  const inkLyrics = await readInkLyrics(project, effectiveTiming, resolved);
+
   if (options.write !== false) {
     await writeEffectiveTiming(project);
   }
 
-  return { project, resolved };
+  return { project, resolved, ...(inkLyrics ? { inkLyrics } : {}) };
 }
