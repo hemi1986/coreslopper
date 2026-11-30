@@ -10,6 +10,7 @@ import {
   ValidationError,
   ensureDir,
   formatId,
+  hasPostCreditsScene,
   hashFileStream,
   isScriptedKind,
   loadProject,
@@ -163,6 +164,28 @@ export async function brandFonts(projectDir: string, brandId: string, root: stri
   return fonts;
 }
 
+/**
+ * A music video's post-credits track as the render plays it (ADR 0063): from
+ * the song's end frame, while the track is built from the recorded scene. A
+ * recorded scene without its track is refused, so no render leaves the scene
+ * out; a missing file is tolerated like a missing song, unless audio is required.
+ */
+function postCreditsSound(project: LoadedProject, root: string, fps: number, requireAudio?: boolean): VideoProps['postCredits'] {
+  const { config, state, timing, postCreditsTiming, paths } = project;
+  if (config.kind !== 'music-video' || !hasPostCreditsScene(state)) return undefined;
+  if (!postCreditsTiming || !timing) {
+    throw new ValidationError(
+      `${paths.root} has a post-credits scene, but its track is not built from it. Run post-credits-track before rendering.`,
+    );
+  }
+  const file = join(paths.root, postCreditsTiming.audio.path);
+  if (!existsSync(file)) {
+    if (requireAudio) throw new ValidationError(`Missing ${file}. Run post-credits-track before rendering.`);
+    return undefined;
+  }
+  return { src: publicAsset(file, paths.root, root)!, fromFrame: Math.round(timing.audio.duration * fps) };
+}
+
 export async function buildVideoProps(
   options: RenderOptions,
 ): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths }> {
@@ -180,6 +203,7 @@ export async function buildVideoProps(
     );
   }
   const audioSrc = hasAudio ? publicAsset(audioPath, paths.root, root) : undefined;
+  const postCredits = postCreditsSound(project, root, size.fps, options.requireAudio);
 
   let subtitles: VideoProps['subtitles'];
   // The project's subtitle language decides the cues: a meme burns them in, an episode only with --subtitles en,
@@ -211,6 +235,7 @@ export async function buildVideoProps(
     fps: size.fps,
     durationInFrames: resolved.durationInFrames,
     audioSrc,
+    ...(postCredits ? { postCredits } : {}),
     style: project.style!,
     characters: project.characters!,
     timing: project.effectiveTiming!,
@@ -356,8 +381,17 @@ export function soundCues(shots: VideoProps['shots'], fps: number, first: number
  */
 export function soundCueMix(cues: SoundCue[], root: string, firstInput = 2, truePeakDbtp = -1): { inputs: string[]; filter: string } {
   const inputs = cues.flatMap((cue) => ['-i', join(root, cue.src)]);
-  const parts = ['[1:a]aformat=sample_rates=48000:channel_layouts=stereo[song]'];
-  const labels = ['[song]'];
+  const cueParts = cueFilters(cues, firstInput);
+  const parts = ['[1:a]aformat=sample_rates=48000:channel_layouts=stereo[song]', ...cueParts.parts];
+  const labels = ['[song]', ...cueParts.labels];
+  parts.push(`${labels.join('')}amix=inputs=${labels.length}:duration=first:dropout_transition=0:normalize=0,${truePeakLimiter(truePeakDbtp)}[aout]`);
+  return { inputs, filter: parts.join(';') };
+}
+
+/** One filter per cue, from input `firstInput` on: its slice, its gain, its delay. */
+function cueFilters(cues: SoundCue[], firstInput: number): { parts: string[]; labels: string[] } {
+  const parts: string[] = [];
+  const labels: string[] = [];
   cues.forEach((cue, index) => {
     const label = `[cue${index}]`;
     const delayMs = Math.round(cue.delay * 1000);
@@ -367,8 +401,126 @@ export function soundCueMix(cues: SoundCue[], root: string, firstInput = 2, true
     );
     labels.push(label);
   });
-  parts.push(`${labels.join('')}amix=inputs=${labels.length}:duration=first:dropout_transition=0:normalize=0,${truePeakLimiter(truePeakDbtp)}[aout]`);
-  return { inputs, filter: parts.join(';') };
+  return { parts, labels };
+}
+
+export interface SoundtrackOptions {
+  /** The repository root the public paths are relative to. */
+  root: string;
+  fps: number;
+  /** The rendered frame range, inclusive. */
+  first: number;
+  last: number;
+  /** Public path of the song (or an episode's or a meme's track). */
+  song?: string;
+  /** A music video's post-credits track and the song's end frame, where it starts (ADR 0063). */
+  scene?: VideoProps['postCredits'];
+  cues: SoundCue[];
+  truePeakDbtp: number;
+}
+
+/**
+ * The ffmpeg inputs (from index 1, after the joined video) and the mapping of a
+ * render's sound in the frame range: the song up to its end frame, then the
+ * post-credits track, plus the shots' sound cues. A song alone is muxed as it
+ * is; anything mixed ends in the true-peak limiter, which covers the whole.
+ * Undefined when the range has no sound.
+ */
+export function soundtrack(options: SoundtrackOptions): { inputs: string[]; map: string[] } | undefined {
+  const { root, fps, first, last, song, scene, truePeakDbtp } = options;
+  const rangeStart = first / fps;
+  const duration = (last - first + 1) / fps;
+  const rangeEnd = rangeStart + duration;
+  const sceneStart = scene ? scene.fromFrame / fps : Number.POSITIVE_INFINITY;
+  const inputs: string[] = [];
+  const parts: string[] = [];
+  const labels: string[] = [];
+  let next = 1;
+  if (song && rangeStart < sceneStart) {
+    inputs.push('-ss', rangeStart.toFixed(6), '-t', Math.min(duration, sceneStart - rangeStart).toFixed(6), '-i', join(root, song));
+    parts.push(`[${next}:a]aformat=sample_rates=48000:channel_layouts=stereo[song]`);
+    labels.push('[song]');
+    next += 1;
+  }
+  const playsScene = scene !== undefined && rangeEnd > sceneStart;
+  if (playsScene) {
+    const skip = Math.max(0, rangeStart - sceneStart);
+    inputs.push(...(skip > 0 ? ['-ss', skip.toFixed(6)] : []), '-i', join(root, scene.src));
+    const delayMs = Math.round(Math.max(0, sceneStart - rangeStart) * 1000);
+    parts.push(`[${next}:a]aformat=sample_rates=48000:channel_layouts=stereo,adelay=${delayMs}:all=1[scene]`);
+    labels.push('[scene]');
+    next += 1;
+  }
+  if (labels.length === 0) return undefined;
+  if (!playsScene) {
+    if (options.cues.length === 0) return { inputs, map: ['-map', '1:a:0'] };
+    const mix = soundCueMix(options.cues, root, next, truePeakDbtp);
+    return { inputs: [...inputs, ...mix.inputs], map: ['-filter_complex', mix.filter, '-map', '[aout]'] };
+  }
+  const cues = cueFilters(options.cues, next);
+  inputs.push(...options.cues.flatMap((cue) => ['-i', join(root, cue.src)]));
+  const all = [...labels, ...cues.labels];
+  const filter = [
+    ...parts,
+    ...cues.parts,
+    `${all.join('')}amix=inputs=${all.length}:duration=longest:dropout_transition=0:normalize=0,${truePeakLimiter(truePeakDbtp)}[aout]`,
+  ].join(';');
+  return { inputs, map: ['-filter_complex', filter, '-map', '[aout]'] };
+}
+
+export interface JoinOptions {
+  segmentFiles: string[];
+  workDir: string;
+  props: VideoProps;
+  root: string;
+  /** The rendered frame range, inclusive. */
+  first: number;
+  last: number;
+  output: string;
+}
+
+/**
+ * Join the muted segments with the concat demuxer (stream copy, no re-encode)
+ * and add the render's sound in the same pass (`soundtrack`); the result is
+ * written in `workDir` and then copied over `output`.
+ */
+export async function joinAndMux(options: JoinOptions): Promise<void> {
+  const { segmentFiles, workDir, props, root, first, last, output } = options;
+  console.log(`Joining ${segmentFiles.length} segment(s) and muxing audio...`);
+  const listFile = join(workDir, 'segments.txt');
+  await writeFile(listFile, segmentFiles.map((file) => `file '${file.replaceAll("'", "'\\''")}'`).join('\n') + '\n');
+  await ensureDir(dirname(output));
+  const duration = (last - first + 1) / props.fps;
+  const scene = props.postCredits && existsSync(join(root, props.postCredits.src)) ? props.postCredits : undefined;
+  const hasSound = Boolean(props.audioSrc || scene);
+  // Per-shot sound cues (`motion.props.chimes`) are mixed over the soundtrack.
+  const cues = hasSound ? soundCues(props.shots, props.fps, first, last).filter((cue) => existsSync(join(root, cue.src))) : [];
+  if (cues.length > 0) console.log(`  mixing ${cues.length} sound cue(s)`);
+  const sound = soundtrack({
+    root,
+    fps: props.fps,
+    first,
+    last,
+    song: props.audioSrc,
+    scene,
+    cues,
+    truePeakDbtp: cues.length > 0 || scene ? (await loadDefaults(root)).render.true_peak_dbtp : -1,
+  });
+  const tempOutput = join(workDir, 'joined.mp4');
+  await runFfmpeg([
+    '-threads', '6',
+    '-f', 'concat', '-safe', '0', '-i', listFile,
+    ...(sound?.inputs ?? []),
+    '-map', '0:v:0',
+    ...(sound ? [...sound.map, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000'] : []),
+    '-c:v', 'copy',
+    '-t', duration.toFixed(6),
+    '-movflags', '+faststart',
+    tempOutput,
+  ]);
+  // Write locally first, then copy (streamed) to the possibly external renders/ folder.
+  await rm(output, { force: true });
+  await copyFile(tempOutput, output);
 }
 
 function runFfmpeg(args: string[]): Promise<void> {
@@ -390,12 +542,18 @@ export function renderArtifactKeys(file: string): { inputs: string; file: string
 
 /**
  * A hash of everything that decides a full render's pixels and sound: the
- * props (storyboard, timing, style, assets, fonts) and the audio file's bytes.
+ * props (storyboard, timing, style, assets, fonts), the audio file's bytes and
+ * a post-credits track's bytes (ADR 0063). Without a track the hash is the one
+ * of before, so a song-only render keeps its record.
  */
 export async function renderInputsHash(props: VideoProps, root = repoRoot()): Promise<string> {
   const audio = props.audioSrc ? join(root, props.audioSrc) : undefined;
   const audioHash = audio && existsSync(audio) ? await hashFileStream(audio) : null;
-  return createHash('sha256').update(JSON.stringify({ props, audioHash, crf: 18 })).digest('hex');
+  const track = props.postCredits ? join(root, props.postCredits.src) : undefined;
+  const postCreditsHash = track ? (existsSync(track) ? await hashFileStream(track) : null) : undefined;
+  return createHash('sha256')
+    .update(JSON.stringify({ props, audioHash, crf: 18, ...(postCreditsHash !== undefined ? { postCreditsHash } : {}) }))
+    .digest('hex');
 }
 
 /** Record a finished full render in state.json, so `release` can tell a current render from a stale one. */
@@ -519,38 +677,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
         await writeFile(`${file}.done`, '');
       }
 
-      // Join with the concat demuxer (stream copy, no re-encode) and add the
-      // song in the same pass.
-      console.log(`Joining ${segmentFiles.length} segment(s) and muxing audio...`);
-      const listFile = join(workDir, 'segments.txt');
-      await writeFile(listFile, segmentFiles.map((file) => `file '${file.replaceAll("'", "'\\''")}'`).join('\n') + '\n');
-      await ensureDir(dirname(outputLocation));
-      const duration = (last - first + 1) / props.fps;
-      const songPath = props.audioSrc ? join(root, props.audioSrc) : undefined;
-      const audioArgs = songPath
-        ? ['-ss', (first / props.fps).toFixed(6), '-t', duration.toFixed(6), '-i', songPath]
-        : [];
-      const tempOutput = join(workDir, 'joined.mp4');
-      // Per-shot sound cues (`motion.props.chimes`) are mixed over the soundtrack.
-      const cues = songPath ? soundCues(props.shots, props.fps, first, last).filter((cue) => existsSync(join(root, cue.src))) : [];
-      if (cues.length > 0) console.log(`  mixing ${cues.length} sound cue(s)`);
-      const cueMix = cues.length > 0 ? soundCueMix(cues, root, 2, (await loadDefaults(root)).render.true_peak_dbtp) : undefined;
-      const audioMap = cueMix ? ['-filter_complex', cueMix.filter, '-map', '[aout]'] : ['-map', '1:a:0'];
-      await runFfmpeg([
-        '-threads', '6',
-        '-f', 'concat', '-safe', '0', '-i', listFile,
-        ...audioArgs,
-        ...(cueMix?.inputs ?? []),
-        '-map', '0:v:0',
-        ...(songPath ? [...audioMap, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000'] : []),
-        '-c:v', 'copy',
-        '-t', duration.toFixed(6),
-        '-movflags', '+faststart',
-        tempOutput,
-      ]);
-      // Write locally first, then copy (streamed) to the possibly external renders/ folder.
-      await rm(outputLocation, { force: true });
-      await copyFile(tempOutput, outputLocation);
+      await joinAndMux({ segmentFiles, workDir, props, root, first, last, output: outputLocation });
       await rm(workDir, { recursive: true, force: true });
       if (!preview && !options.frames && !options.out) {
         await recordRender(options.projectDir, outputLocation, await renderInputsHash(props, root));

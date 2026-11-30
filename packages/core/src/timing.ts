@@ -690,6 +690,11 @@ export interface StoryboardContext {
   cues?: SoundCues;
   /** The model catalog of config/models.yaml; with it, each shot's `model_choice` is checked (ADR 0062). */
   catalog?: ModelCatalog;
+  /**
+   * A music video with a post-credits scene: the seconds where the song ends.
+   * The timing then runs on to the scene's end, and so must the storyboard (ADR 0063).
+   */
+  songSeconds?: number;
 }
 
 export function resolveStoryboard(
@@ -783,6 +788,12 @@ export function resolveStoryboard(
   }
 
   if (Math.abs(previousEnd - durationInFrames) > toleranceFrames) {
+    if (context.songSeconds !== undefined) {
+      const at = (frame: number) => `${(frame / fps).toFixed(3)} s (frame ${frame})`;
+      throw new ValidationError(
+        `Storyboard ends at ${at(previousEnd)}; the video ends at ${at(durationInFrames)}, with its post-credits scene after the song's end at ${context.songSeconds.toFixed(3)} s.`,
+      );
+    }
     throw new ValidationError(
       `Storyboard ends at frame ${previousEnd}; song ends at frame ${durationInFrames}.`,
     );

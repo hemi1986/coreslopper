@@ -13,7 +13,7 @@ events: [EVT-FormatRendered, EVT-RenderFailed]
 depends_on: [ST-098]
 labels: [feature:music-video-outro]
 feature: music-video-outro
-status: ready
+status: in-progress
 ---
 
 ## Story

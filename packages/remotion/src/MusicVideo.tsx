@@ -16,6 +16,11 @@ export function MusicVideo(input: VideoProps) {
   return (
     <AbsoluteFill style={{ backgroundColor: props.style.palette.background }}>
       {props.audioSrc ? <Audio src={staticFile(props.audioSrc)} /> : null}
+      {props.postCredits ? (
+        <Sequence name="post-credits" from={props.postCredits.fromFrame}>
+          <Audio src={staticFile(props.postCredits.src)} />
+        </Sequence>
+      ) : null}
       {props.shots.map((shot) => (
         <Sequence
           key={shot.id}
