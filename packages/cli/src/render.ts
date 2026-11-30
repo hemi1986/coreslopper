@@ -542,12 +542,18 @@ export function renderArtifactKeys(file: string): { inputs: string; file: string
 
 /**
  * A hash of everything that decides a full render's pixels and sound: the
- * props (storyboard, timing, style, assets, fonts) and the audio file's bytes.
+ * props (storyboard, timing, style, assets, fonts), the audio file's bytes and
+ * a post-credits track's bytes (ADR 0063). Without a track the hash is the one
+ * of before, so a song-only render keeps its record.
  */
 export async function renderInputsHash(props: VideoProps, root = repoRoot()): Promise<string> {
   const audio = props.audioSrc ? join(root, props.audioSrc) : undefined;
   const audioHash = audio && existsSync(audio) ? await hashFileStream(audio) : null;
-  return createHash('sha256').update(JSON.stringify({ props, audioHash, crf: 18 })).digest('hex');
+  const track = props.postCredits ? join(root, props.postCredits.src) : undefined;
+  const postCreditsHash = track ? (existsSync(track) ? await hashFileStream(track) : null) : undefined;
+  return createHash('sha256')
+    .update(JSON.stringify({ props, audioHash, crf: 18, ...(postCreditsHash !== undefined ? { postCreditsHash } : {}) }))
+    .digest('hex');
 }
 
 /** Record a finished full render in state.json, so `release` can tell a current render from a stale one. */
