@@ -61,7 +61,8 @@ function lineItem(project: EpisodeProject, line: ScriptLine): BatchItem {
       role: 'audio.voice',
       prompt: line.text,
       references: [],
-      audio: resolve(project.paths.series!, speaker.voice.ref),
+      // An episode's voices sit in the series canon; a meme's and a music video's in the project.
+      audio: resolve(project.paths.series ?? project.paths.root, speaker.voice.ref),
       params: { transcript: speaker.voice.transcript },
     };
   }
