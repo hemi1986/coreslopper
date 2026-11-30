@@ -167,7 +167,7 @@ export function postCreditsOverlaps(effective: Timing, songDuration: number, sce
  * other left-out id is unknown – no section or line of the song or the scene –
  * and `validate` refuses it by name.
  */
-export function withoutSceneOverrides(
+export function splitOverrides(
   overrides: TimingOverrides,
   timing: Pick<Timing, 'sections' | 'lines'>,
   sceneIds: ReadonlySet<string>,
@@ -191,6 +191,38 @@ export function withoutSceneOverrides(
     waiting: [...waiting].sort(),
     unknown: [...unknown].sort(),
   };
+}
+
+/**
+ * The refusal of overrides whose ids are no section or line of a music video's
+ * timing (`splitOverrides`'s `unknown`). It names the post-credits scene only
+ * when the project records one (`scene`).
+ */
+export function unknownOverridesError(unknown: readonly string[], scene: boolean): ValidationError {
+  const where = scene ? 'the song or of the post-credits scene' : 'the song';
+  return new ValidationError(
+    `timing.overrides.json moves ids that are no section or line of ${where}; remove those overrides or give them an id of the effective timing`,
+    unknown.map((id) => `"${id}" is no section or line of ${where}`),
+  );
+}
+
+/**
+ * `mergeTiming` of a split's held overrides (`splitOverrides`). When that merge
+ * fails while ids were left out as unknown, the unknown ids are named instead:
+ * a mistyped id is the likelier cause than the gap its missing half leaves
+ * (`scene` as in `unknownOverridesError`).
+ */
+export function mergeSplitOverrides(
+  base: Timing,
+  split: { overrides: TimingOverrides; unknown: readonly string[] },
+  scene: boolean,
+): Timing {
+  try {
+    return mergeTiming(base, split.overrides);
+  } catch (error) {
+    if (error instanceof ValidationError && split.unknown.length > 0) throw unknownOverridesError(split.unknown, scene);
+    throw error;
+  }
 }
 
 export function mergeTiming(base: Timing, overrides: TimingOverrides): Timing {

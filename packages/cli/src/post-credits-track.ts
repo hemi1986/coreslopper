@@ -7,13 +7,14 @@ import {
   assertMusicVideo,
   loadDefaults,
   loadProject,
+  mergeSplitOverrides,
   mergeTiming,
   placeLines,
   postCreditsSceneIds,
   projectAudioPath,
   validateScript,
+  splitOverrides,
   withPostCredits,
-  withoutSceneOverrides,
   writeJsonAtomic,
   type Line,
   type Section,
@@ -61,12 +62,13 @@ function effectiveScene(
   sceneIds: ReadonlySet<string>,
 ): { scene: Timing; applied: ScriptedProject['overrides'] } {
   const appended = withPostCredits(song, scene);
-  const { overrides: applied, waiting, unknown } = withoutSceneOverrides(overrides, appended, sceneIds);
+  const split = splitOverrides(overrides, appended, sceneIds);
+  const { overrides: applied, waiting, unknown } = split;
   const left = [...waiting, ...unknown];
   if (left.length > 0) {
     console.warn(`! timing.overrides.json: overrides of ids that are no section or line of the song or of the post-credits scene are not applied: ${left.join(', ')}`);
   }
-  const whole = mergeTiming(appended, applied);
+  const whole = mergeSplitOverrides(appended, split, true);
   const offset = song.audio.duration;
   assertNoOverlap(whole, offset, scene);
   const back = (seconds: number) => Math.round((seconds - offset) * 1000) / 1000;
@@ -152,7 +154,7 @@ export async function postCreditsTrack(projectDir: string): Promise<Timing> {
   if (speechLevels.length > 0) console.log(`Speech takes levelled to ${defaults.render.speech_lufs} LUFS:\n${speechLevels.join('\n')}`);
   console.log(
     `✔ ${POST_CREDITS_WAV}: ${placement.duration.toFixed(3)} s from ${project.timing.audio.duration.toFixed(3)} s, ${placement.sections.length} scene(s), ${placement.lines.length} line(s); ` +
-      `${Number.isFinite(track.lufs) ? `${track.lufs.toFixed(1)} LUFS` : 'silent'} (song ${song.lufs.toFixed(1)} LUFS), true peak ${track.truePeak.toFixed(1)} dBTP; stems: ${speakers.join(', ') || 'none'}`,
+      `${Number.isFinite(track.lufs) ? `${track.lufs.toFixed(1)} LUFS` : 'silent'} (song ${song.lufs.toFixed(1)} LUFS), true peak ${Number.isFinite(track.truePeak) ? `${track.truePeak.toFixed(1)} dBTP` : 'silent'}; stems: ${speakers.join(', ') || 'none'}`,
   );
   console.log(`Timing written to ${paths.postCreditsTiming}`);
   return timing;

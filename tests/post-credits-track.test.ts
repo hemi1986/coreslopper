@@ -13,6 +13,7 @@ import { textHash } from '../packages/cli/src/takes.ts';
 import { measureLoudness } from '../packages/cli/src/episode-track.ts';
 import { postCreditsTrack } from '../packages/cli/src/post-credits-track.ts';
 import { assertRecordedScene, removePostCreditsScene } from '../packages/cli/src/post-credits.ts';
+import { validateProject } from '../packages/cli/src/validate.ts';
 
 // ST-098: a music video's post-credits scene gets its own track after the song (ADR 0063).
 
@@ -82,8 +83,8 @@ const SONG_TIMING = {
   meta: {},
 };
 
-/** The music video "neon-rain": a song of 180 seconds at -9 LUFS, analysed. */
-async function musicVideo(): Promise<string> {
+/** The music video "neon-rain": a song of 180 seconds at -9 LUFS, analysed; `song: false` leaves its WAV out (no ffmpeg). */
+async function musicVideo({ song = true }: { song?: boolean } = {}): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'coreslopper-post-credits-track-'));
   temporary.push(dir);
   await cp(join(root, 'config'), join(dir, 'config'), { recursive: true });
@@ -93,9 +94,18 @@ async function musicVideo(): Promise<string> {
   vi.restoreAllMocks();
   await writeFile(join(projectDir, 'lyrics.txt'), '[Verse 1]\nCity lights are calling\n\n[Chorus]\nWe are electric\n');
   await mkdir(join(projectDir, 'audio', 'lines'), { recursive: true });
-  await copyFile(await songWav(), join(projectDir, 'audio', 'song.wav'));
+  if (song) await copyFile(await songWav(), join(projectDir, 'audio', 'song.wav'));
   await writeFile(join(projectDir, 'timing.json'), `${JSON.stringify(SONG_TIMING, null, 2)}\n`);
   return projectDir;
+}
+
+/** A post-credits scene "after" the hook accepted, without takes. */
+async function scene(projectDir: string, lines: ScriptLine[]): Promise<void> {
+  await writeFile(
+    join(projectDir, 'script.yaml'),
+    stringify({ version: 1, scenes: [{ id: 'after', set: 'hallway', description: 'The singer comes back for her keys.', lines }] }),
+  );
+  await validateChangedFile(join(projectDir, 'script.yaml'));
 }
 
 /**
@@ -103,11 +113,7 @@ async function musicVideo(): Promise<string> {
  * audible line: a tone of `takes[id]` seconds, registered in takes.json.
  */
 async function sceneWithTakes(projectDir: string, lines: ScriptLine[], takes: Record<string, number>): Promise<void> {
-  await writeFile(
-    join(projectDir, 'script.yaml'),
-    stringify({ version: 1, scenes: [{ id: 'after', set: 'hallway', description: 'The singer comes back for her keys.', lines }] }),
-  );
-  await validateChangedFile(join(projectDir, 'script.yaml'));
+  await scene(projectDir, lines);
   const registry: Record<string, unknown> = {};
   for (const line of lines) {
     if (!(line.id in takes)) continue;
@@ -196,8 +202,14 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     const projectDir = await musicVideo();
     await sceneWithTakes(projectDir, [{ id: 'wait', kind: 'pause', duration: 3 } as ScriptLine], {});
 
-    await build(projectDir);
+    const logged: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => void logged.push(String(line)));
+    await postCreditsTrack(projectDir);
+    vi.restoreAllMocks();
 
+    // ST-103: the log says the track is silent; it has no true peak to print.
+    expect(logged.join('\n')).not.toMatch(/NaN/);
+    expect(logged.join('\n')).toMatch(/silent \(song -?\d+\.\d LUFS\), true peak silent/);
     const wav = join(projectDir, 'audio', 'post-credits.wav');
     expect(seconds(wav)).toBeCloseTo(3, 3);
     expect(Number.isFinite(measureLoudness(wav).lufs)).toBe(false);
@@ -279,8 +291,9 @@ describe.skipIf(!hasFfmpeg())('timing overrides on the post-credits scene', () =
     const removed = await loadProject(projectDir);
     expect(removed.effectiveTiming!.audio.duration).toBe(180);
     expect(removed.unknownOverrides).toEqual(['hello']);
+    // ST-103: the project has no scene any more, so the message names only the song.
     await expect(assertRecordedScene(removed)).rejects.toMatchObject({
-      details: ['"hello" is no section or line of the song or of the post-credits scene'],
+      details: ['"hello" is no section or line of the song'],
     });
   });
 
@@ -382,3 +395,33 @@ describe("the song's ids", () => {
   });
 });
 
+
+// ST-103: a mistyped override is named, not reported as a gap of the section it was meant to meet.
+describe('a mistyped override', () => {
+  const MISTYPED = { version: 1, sections: [{ id: 'verse-1', start: 0, end: 80 }, { id: 'chrous', start: 80, end: 180 }], lines: [], words: [] };
+
+  it('names the unknown section of a music video without a scene, and no gap', async () => {
+    const projectDir = await musicVideo({ song: false });
+    await writeFile(join(projectDir, 'timing.overrides.json'), JSON.stringify(MISTYPED));
+
+    const error = await validateProject(projectDir).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    const { message, details } = error as ValidationError;
+    expect(details).toEqual(['"chrous" is no section or line of the song']);
+    expect([message, ...details].join('\n')).not.toMatch(/gap|post-credits/);
+  });
+
+  it("says in a music video with a post-credits scene that it is neither the song's nor the scene's", async () => {
+    const projectDir = await musicVideo({ song: false });
+    await scene(projectDir, KNOCK_AND_HELLO);
+    await writeFile(join(projectDir, 'timing.overrides.json'), JSON.stringify(MISTYPED));
+
+    const error = await validateProject(projectDir).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    const { message, details } = error as ValidationError;
+    expect(details).toEqual(['"chrous" is no section or line of the song or of the post-credits scene']);
+    expect([message, ...details].join('\n')).not.toMatch(/gap/);
+  });
+});

@@ -4,7 +4,7 @@
 
 **Progress: 44 of 44 domain stories done** · scenarios 154 of 154
 
-**103 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 101 · Superseded: 0
+**106 stories** · In Progress: 1 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 102 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -18,7 +18,9 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-103](ST-103-clear-message-for-a-mistyped-override.md) | A mistyped timing override is named, not reported as a gap | task | – | could | – | – | ST-098 |
+| [ST-104](ST-104-release-sees-a-refused-render.md) | A render the inputs no longer allow is not a current master | task | – | should | – | – | ST-099 |
+| [ST-105](ST-105-a-scene-without-its-track-file-is-refused.md) | A recorded scene without its track file is refused, not rendered silent | task | – | should | – | – | ST-099 |
+| [ST-106](ST-106-explicit-chapters-warn-without-the-scene.md) | Explicit chapters without the post-credits scene get a warning | task | – | could | – | – | ST-100 |
 
 ## Done
 
@@ -125,3 +127,4 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
+| [ST-103](ST-103-clear-message-for-a-mistyped-override.md) | A mistyped timing override is named, not reported as a gap | task | – | could | – | – | ST-098 |

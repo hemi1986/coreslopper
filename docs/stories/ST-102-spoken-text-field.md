@@ -28,6 +28,11 @@ spoken text becomes `text`.
 - **Migration**: one migration rewrites every project's `script.yaml` (`text_de` → `text`, comments and order kept)
   and `subtitles: de` → `spoken`. `update` runs it like the earlier layout migrations; the loader and the hook refuse
   a leftover `text_de` or `subtitles: de` and name the command that migrates it.
+- **Recorded post-credits scene** (decided by the user on 2026-11-30, after marathon 2026-11-30-2 escalated code
+  review #12): the record check that carries `post-credits-scene:hash` and the track's `meta.scene` over runs for
+  every `script.yaml` with a `state.json`, not only for a file the migration renamed – so a file renamed by hand
+  after a refusal is carried over on the next run. The refusal names that next run. The review's minors #13–#16 are
+  fixed in the same pass.
 - **Takes stay current**: `takeSource` already hashes the words under the key `text`; a migrated script needs no new
   take.
 - **Payload**: the skills that write or read scripts (`new-episode`, `new-meme`, `voice-track`, and every other
