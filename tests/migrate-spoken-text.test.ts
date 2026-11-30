@@ -1,11 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { parse } from 'yaml';
-import { POST_CREDITS_SCENE_ARTIFACT, ScriptSchema, hashObject, loadProject, postCreditsSceneHash, readYamlFile } from '@coreslopper/core';
-import { migrateSpokenText, printSpokenTextMigration, renameSpokenText, renameSubtitleSetting } from '../packages/cli/src/migrate-spoken-text.ts';
+import {
+  MIGRATE_SPOKEN_TEXT_COMMAND,
+  POST_CREDITS_SCENE_ARTIFACT,
+  ScriptSchema,
+  carryPostCreditsScene,
+  hashObject,
+  loadProject,
+  postCreditsSceneHash,
+  readYamlFile,
+  type State,
+} from '@coreslopper/core';
+import {
+  migrateSpokenText,
+  printSpokenTextMigration,
+  refusedSpokenTextLine,
+  renameSpokenText,
+  renameSubtitleSetting,
+  spokenTextMigrationLines,
+} from '../packages/cli/src/migrate-spoken-text.ts';
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { assertRecordedScene } from '../packages/cli/src/post-credits.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
@@ -194,20 +211,35 @@ describe('files the migration does not rewrite in place', () => {
     expect(await readFile(join(workspace, 'projects/prank/script.yaml'))).toEqual(latin1);
   });
 
-  it('does not enter a linked project folder and refuses a linked script.yaml, writing nothing outside projects/', async () => {
+  it('does not enter a linked project folder but names it, and refuses a linked script.yaml, writing nothing outside projects/', async () => {
     const workspace = await temporaryDir('coreslopper-migrate-links-');
     const outside = await temporaryDir('coreslopper-migrate-outside-');
     const legacy = 'version: 1\nscenes:\n  - lines:\n      - text_de: Hallo.\n';
     await mkdir(join(outside, 'q'), { recursive: true });
     await writeFile(join(outside, 'q/script.yaml'), legacy);
     await writeFile(join(outside, 'r.yaml'), legacy);
+    await mkdir(join(outside, 'current'), { recursive: true });
+    await writeFile(join(outside, 'current/script.yaml'), legacy.replace('text_de', 'text'));
     await mkdir(join(workspace, 'projects/own'), { recursive: true });
     await symlink(join(outside, 'q'), join(workspace, 'projects/linked'));
+    // A linked folder with nothing to rename is no concern of the migration.
+    await symlink(join(outside, 'current'), join(workspace, 'projects/linked-current'));
     await symlink(join(outside, 'r.yaml'), join(workspace, 'projects/own/script.yaml'));
 
     const result = await migrateSpokenText(workspace);
     expect(result.rewrites).toEqual([]);
-    expect(result.refused).toEqual([{ file: 'projects/own/script.yaml', reason: 'a link' }]);
+    expect(result.refused).toEqual([
+      {
+        file: 'projects/linked/script.yaml',
+        reason: 'its project folder is a link',
+        remedy: 'move the folder itself into projects/ in place of the link',
+      },
+      { file: 'projects/own/script.yaml', reason: 'a link' },
+    ]);
+    expect(result.refused.map(refusedSpokenTextLine)).toEqual([
+      `projects/linked/script.yaml was left as it is (its project folder is a link); move the folder itself into projects/ in place of the link, then run \`${MIGRATE_SPOKEN_TEXT_COMMAND}\` again.`,
+      `projects/own/script.yaml was left as it is (a link); rename text_de to text and subtitles: de to spoken by hand, then run \`${MIGRATE_SPOKEN_TEXT_COMMAND}\` again.`,
+    ]);
     expect(await readFile(join(outside, 'q/script.yaml'), 'utf8')).toBe(legacy);
     expect(await readFile(join(outside, 'r.yaml'), 'utf8')).toBe(legacy);
   });
@@ -328,6 +360,88 @@ describe('a recorded post-credits scene', () => {
     await expect(validateChangedFile(join(projectDir, 'script.yaml'))).resolves.toBe('script');
     expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(before);
     expect(await migrateSpokenText(workspace)).toMatchObject({ rewrites: [], refused: [] });
+  });
+
+  it('stays recorded when the migration refused its script and the user renamed it by hand', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    const stagesBefore = JSON.parse(await readFile(join(projectDir, 'state.json'), 'utf8')).stages;
+    // A stray text next to text_de: the rename would give a line two text keys.
+    const stray = SCENE.replace('text:', 'text_de:').replace('        text_de:', '        text: Hallo?\n        text_de:');
+    await writeFile(join(projectDir, 'script.yaml'), stray);
+
+    const refused = await migrateSpokenText(workspace);
+    expect(refused.rewrites).toEqual([]);
+    expect(refused.refused).toEqual([{ file: 'projects/neon-rain/script.yaml', reason: expect.stringMatching(/both text and text_de/) }]);
+    expect(refusedSpokenTextLine(refused.refused[0]!)).toMatch(new RegExp(`by hand, then run \`${MIGRATE_SPOKEN_TEXT_COMMAND}\` again\\.$`));
+    expect(await readFile(join(projectDir, 'script.yaml'), 'utf8')).toBe(stray);
+
+    // The user renames it by hand, as the refusal says, and runs the migration again.
+    await writeFile(join(projectDir, 'script.yaml'), SCENE);
+    const again = await migrateSpokenText(workspace);
+
+    expect(again).toMatchObject({ refused: [] });
+    expect(again.rewrites).toEqual([
+      { file: 'projects/neon-rain/script.yaml', count: 0, carried: ['projects/neon-rain/timing.post-credits.json', 'projects/neon-rain/state.json'] },
+    ]);
+    expect(spokenTextMigrationLines(again)).toEqual([
+      'projects/neon-rain/script.yaml: already text; the post-credits scene stays recorded (projects/neon-rain/timing.post-credits.json, projects/neon-rain/state.json)',
+    ]);
+    const renamed = ScriptSchema.parse(parse(SCENE));
+    const loaded = await loadProject(projectDir);
+    expect(loaded.script).toEqual(renamed);
+    expect(loaded.postCreditsTiming?.meta.scene).toBe(postCreditsSceneHash(renamed));
+    expect(loaded.state.stages).toEqual(stagesBefore);
+    await expect(assertRecordedScene(loaded)).resolves.toBeUndefined();
+    await expect(validateChangedFile(join(projectDir, 'script.yaml'))).resolves.toBe('script');
+    expect(await migrateSpokenText(workspace)).toMatchObject({ rewrites: [], refused: [] });
+  });
+
+  it('refuses the script while a record of its scene is a link, and writes neither', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    await rename(join(projectDir, 'state.json'), join(projectDir, 'state.real.json'));
+    await symlink('state.real.json', join(projectDir, 'state.json'));
+    const script = await readFile(join(projectDir, 'script.yaml'), 'utf8');
+    const state = await readFile(join(projectDir, 'state.real.json'), 'utf8');
+
+    const result = await migrateSpokenText(workspace);
+    expect(result.rewrites).toEqual([]);
+    expect(result.refused).toEqual([
+      {
+        file: 'projects/neon-rain/script.yaml',
+        reason: 'its record state.json is a link',
+        remedy: 'replace projects/neon-rain/state.json with the file it links to',
+      },
+    ]);
+    expect(await readFile(join(projectDir, 'script.yaml'), 'utf8')).toBe(script);
+    expect(await readFile(join(projectDir, 'state.real.json'), 'utf8')).toBe(state);
+    expect((await lstat(join(projectDir, 'state.json'))).isSymbolicLink()).toBe(true);
+  });
+
+  it('refuses the script while its project does not load, and writes nothing', async () => {
+    const { workspace, projectDir } = await releasedScene();
+    await writeFile(join(projectDir, 'project.yaml'), 'version: 1\nslug: [\n');
+    const script = await readFile(join(projectDir, 'script.yaml'), 'utf8');
+    const state = await readFile(join(projectDir, 'state.json'), 'utf8');
+    const track = await readFile(join(projectDir, 'timing.post-credits.json'), 'utf8');
+
+    const result = await migrateSpokenText(workspace);
+    expect(result.rewrites).toEqual([]);
+    expect(result.refused).toEqual([
+      { file: 'projects/neon-rain/script.yaml', reason: expect.stringMatching(/^its project does not load: /), remedy: 'fix what that names' },
+    ]);
+    expect(await readFile(join(projectDir, 'script.yaml'), 'utf8')).toBe(script);
+    expect(await readFile(join(projectDir, 'state.json'), 'utf8')).toBe(state);
+    expect(await readFile(join(projectDir, 'timing.post-credits.json'), 'utf8')).toBe(track);
+  });
+
+  it('moves the scene record only from the old hash, with no stage reset', () => {
+    const state = { kind: 'music-video', artifacts: { [POST_CREDITS_SCENE_ARTIFACT]: 'old' }, stages: { storyboard: { status: 'done' } } } as unknown as State;
+
+    expect(carryPostCreditsScene(state, 'other', 'new')).toBe(false);
+    expect(state.artifacts[POST_CREDITS_SCENE_ARTIFACT]).toBe('old');
+    expect(carryPostCreditsScene(state, 'old', 'new')).toBe(true);
+    expect(state.artifacts[POST_CREDITS_SCENE_ARTIFACT]).toBe('new');
+    expect(state.stages).toEqual({ storyboard: { status: 'done' } });
   });
 
   it('leaves the records of another scene alone: an edit the hook never accepted stays unaccepted', async () => {

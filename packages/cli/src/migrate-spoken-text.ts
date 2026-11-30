@@ -1,14 +1,18 @@
 import { existsSync } from 'node:fs';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { join, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import {
+  MIGRATE_SPOKEN_TEXT_COMMAND,
   POST_CREDITS_SCENE_ARTIFACT,
   SUBTITLED_LINE_KINDS,
   ScriptSchema,
+  carryPostCreditsScene,
   hashObject,
+  loadProject,
   postCreditsSceneHash,
+  saveState,
   writeJsonAtomic,
   writeTextAtomic,
   type Script,
@@ -29,7 +33,7 @@ const LEGACY_HINT = /text_de|subtitles\W{0,8}de\b/;
 /** One file the migration rewrote, or would rewrite, relative to the workspace. */
 export interface SpokenTextRewrite {
   file: string;
-  /** How many `text_de` keys became `text`, or 1 for `subtitles: de` → `spoken`. */
+  /** How many `text_de` keys became `text`, or 1 for `subtitles: de` → `spoken`; 0 for a script renamed by hand whose scene records moved. */
   count: number;
   /** The records of a recorded post-credits scene moved to the renamed scene's hash, relative to the workspace. */
   carried?: string[];
@@ -39,8 +43,8 @@ export interface SpokenTextMigration {
   root: string;
   dryRun: boolean;
   rewrites: SpokenTextRewrite[];
-  /** Files that hold the old names but could not be rewritten safely, with why; they stay as they are. */
-  refused: { file: string; reason: string }[];
+  /** Files that hold the old names but could not be rewritten safely, with why and, when it is not a rename by hand, the way out; they stay as they are. */
+  refused: { file: string; reason: string; remedy?: string }[];
 }
 
 type Renamed = { text: string; count: number } | { reason: string };
@@ -131,6 +135,16 @@ function readJson(text: string): Record<string, any> | undefined {
   }
 }
 
+/** Why a project file is not read or written in place: a link, or a path outside projects/. Undefined for a plain file inside. */
+async function outsideReason(path: string, projectsRoot: string): Promise<string | undefined> {
+  if ((await lstat(path)).isSymbolicLink()) return 'a link';
+  const real = await realpath(path);
+  return real.startsWith(`${await realpath(projectsRoot)}${sep}`) ? undefined : 'it resolves outside projects/';
+}
+
+type Refusal = { reason: string; remedy?: string };
+type SceneRecord = { file: string; write: () => Promise<void> };
+
 /**
  * The records of a music video's post-credits scene that name the scene
  * before the rename: `post-credits-scene:hash` in state.json and the built
@@ -138,8 +152,14 @@ function readJson(text: string): Record<string, any> | undefined {
  * names, so a record that equals the old scene's hash moves to the renamed
  * scene's hash: the scene stays recorded and its track current. A record of
  * another scene (an edit the hook never accepted) stays as it is.
+ *
+ * It runs for every script.yaml of a project with a state.json, also one
+ * that has nothing left to rename: a script the migration refused and the
+ * user renamed by hand is carried over on the next run. A record that is a
+ * link or lies outside projects/ is never written; the script is refused with
+ * it, so script and records stay together.
  */
-async function sceneRecords(projectDir: string, renamed: string): Promise<{ file: string; write: () => Promise<void> }[]> {
+async function sceneRecords(projectDir: string, projectsRoot: string, renamed: string): Promise<SceneRecord[] | Refusal> {
   const statePath = join(projectDir, 'state.json');
   if (!existsSync(statePath)) return [];
   const yaml = parsed(renamed);
@@ -147,27 +167,46 @@ async function sceneRecords(projectDir: string, renamed: string): Promise<{ file
   if (!script?.success) return [];
   const before = hashObject(legacyScene(script.data));
   const after = postCreditsSceneHash(script.data);
-  const records: { file: string; write: () => Promise<void> }[] = [];
+  if (before === after) return [];
   const timingPath = join(projectDir, 'timing.post-credits.json');
   const timing = existsSync(timingPath) ? readJson(await readFile(timingPath, 'utf8')) : undefined;
-  if (timing?.meta?.scene === before) {
-    records.push({ file: 'timing.post-credits.json', write: () => writeJsonAtomic(timingPath, { ...timing, meta: { ...timing.meta, scene: after } }) });
-  }
   const state = readJson(await readFile(statePath, 'utf8'));
-  if (state?.artifacts?.[POST_CREDITS_SCENE_ARTIFACT] === before) {
-    records.push({
-      file: 'state.json',
-      write: () => writeJsonAtomic(statePath, { ...state, artifacts: { ...state.artifacts, [POST_CREDITS_SCENE_ARTIFACT]: after } }),
-    });
+  const carried = [
+    ...(timing?.meta?.scene === before ? [{ file: 'timing.post-credits.json', path: timingPath }] : []),
+    ...(state?.artifacts?.[POST_CREDITS_SCENE_ARTIFACT] === before ? [{ file: 'state.json', path: statePath }] : []),
+  ];
+  for (const record of carried) {
+    const outside = await outsideReason(record.path, projectsRoot);
+    if (outside) {
+      const file = `projects/${basename(projectDir)}/${record.file}`;
+      return { reason: `its record ${record.file} is ${outside === 'a link' ? 'a link' : 'outside projects/'}`, remedy: `replace ${file} with the file it links to` };
+    }
   }
-  return records;
+  // The state goes through core: loaded as every writer loads it, then a transition that moves the record and resets no stage.
+  const project = carried.some((record) => record.file === 'state.json') ? await loadProject(projectDir).catch((error: unknown) => error as Error) : undefined;
+  if (project instanceof Error) {
+    return { reason: `its project does not load: ${project.message.split('\n')[0]}`, remedy: 'fix what that names' };
+  }
+  return carried.map((record) => ({
+    file: record.file,
+    write:
+      record.file === 'state.json'
+        ? async () => {
+            if (carryPostCreditsScene(project!.state, before, after)) await saveState(project!.paths.state, project!.state);
+          }
+        : () => writeJsonAtomic(timingPath, { ...timing, meta: { ...timing!.meta, scene: after } }),
+  }));
 }
 
-/** Why a project file is not read or written in place: a link, or a path outside projects/. Undefined for a plain file inside. */
-async function outsideReason(path: string, projectsRoot: string): Promise<string | undefined> {
-  if ((await lstat(path)).isSymbolicLink()) return 'a link';
-  const real = await realpath(path);
-  return real.startsWith(`${await realpath(projectsRoot)}${sep}`) ? undefined : 'it resolves outside projects/';
+/** A linked project folder's files that hold an old name: the migration does not enter the folder, but names them. */
+async function linkedFolderRefusals(projectsRoot: string, slug: string): Promise<SpokenTextMigration['refused']> {
+  const refused: SpokenTextMigration['refused'] = [];
+  for (const [name] of FILES) {
+    const path = join(projectsRoot, slug, name);
+    if (!existsSync(path) || !LEGACY_HINT.test((await readFile(path)).toString('latin1'))) continue;
+    refused.push({ file: `projects/${slug}/${name}`, reason: 'its project folder is a link', remedy: 'move the folder itself into projects/ in place of the link' });
+  }
+  return refused;
 }
 
 const FILES = [
@@ -183,19 +222,22 @@ const FILES = [
  * leaves out paths (relative to the workspace) a dry run of `update` would
  * have replaced first. A linked project folder is not entered; a linked file,
  * a file outside projects/ and a file that is not UTF-8 are never written:
- * holding an old name, they are refused.
+ * holding an old name, they are refused and named.
  */
 export async function migrateSpokenText(root: string, options: { dryRun?: boolean; skip?: ReadonlySet<string> } = {}): Promise<SpokenTextMigration> {
   const dryRun = Boolean(options.dryRun);
   const result: SpokenTextMigration = { root, dryRun, rewrites: [], refused: [] };
   const projectsRoot = join(root, 'projects');
   if (!existsSync(projectsRoot)) return result;
-  const slugs = (await readdir(projectsRoot, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
+  const entries = (await readdir(projectsRoot, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  for (const slug of slugs) {
+  for (const entry of entries) {
+    const slug = entry.name;
+    if (entry.isSymbolicLink()) {
+      result.refused.push(...(await linkedFolderRefusals(projectsRoot, slug)));
+      continue;
+    }
+    if (!entry.isDirectory()) continue;
     const projectDir = join(projectsRoot, slug);
     for (const [name, rename] of FILES) {
       const path = join(projectDir, name);
@@ -214,18 +256,24 @@ export async function migrateSpokenText(root: string, options: { dryRun?: boolea
         result.refused.push({ file, reason: outcome.reason });
         continue;
       }
-      if (!outcome.count) continue;
-      const outside = await outsideReason(path, projectsRoot);
-      if (outside) {
-        result.refused.push({ file, reason: outside });
+      if (outcome.count) {
+        const outside = await outsideReason(path, projectsRoot);
+        if (outside) {
+          result.refused.push({ file, reason: outside });
+          continue;
+        }
+      }
+      const records = name === 'script.yaml' ? await sceneRecords(projectDir, projectsRoot, outcome.text) : [];
+      if (!Array.isArray(records)) {
+        result.refused.push({ file, ...records });
         continue;
       }
-      const records = name === 'script.yaml' ? await sceneRecords(projectDir, outcome.text) : [];
+      if (!outcome.count && !records.length) continue;
       result.rewrites.push({ file, count: outcome.count, ...(records.length ? { carried: records.map((record) => `projects/${slug}/${record.file}`) } : {}) });
       if (dryRun) continue;
       // The records first: a run cut off before the script is written finds the old script and its records again.
       for (const record of records) await record.write();
-      await writeTextAtomic(path, outcome.text);
+      if (outcome.count) await writeTextAtomic(path, outcome.text);
     }
   }
   return result;
@@ -236,14 +284,16 @@ export function spokenTextMigrationLines(result: SpokenTextMigration): string[] 
   const verb = result.dryRun ? 'would rename' : 'renamed';
   return result.rewrites.map(({ file, count, carried }) => {
     const what = file.endsWith('project.yaml') ? 'subtitles: de → spoken' : `text_de → text (${count} line${count === 1 ? '' : 's'})`;
-    const scene = carried?.length ? `; the post-credits scene stays recorded (${carried.join(', ')})` : '';
-    return `${file}: ${verb} ${what}${scene}`;
+    const scene = carried?.length ? `the post-credits scene stays recorded (${carried.join(', ')})` : '';
+    // A script renamed by hand after a refusal has nothing left to rename; only its scene's records move.
+    return count ? `${file}: ${verb} ${what}${scene ? `; ${scene}` : ''}` : `${file}: already text; ${scene}`;
   });
 }
 
-/** Why a file with the old names was left as it is. */
+/** Why a file with the old names was left as it is, and the way out: the next run picks up where this one stopped. */
 export function refusedSpokenTextLine(refused: SpokenTextMigration['refused'][number]): string {
-  return `${refused.file} was left as it is (${refused.reason}); rename text_de to text and subtitles: de to spoken by hand.`;
+  const remedy = refused.remedy ?? 'rename text_de to text and subtitles: de to spoken by hand';
+  return `${refused.file} was left as it is (${refused.reason}); ${remedy}, then run \`${MIGRATE_SPOKEN_TEXT_COMMAND}\` again.`;
 }
 
 export function printSpokenTextMigration(result: SpokenTextMigration): void {

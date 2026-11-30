@@ -301,9 +301,26 @@ describe('update with scripts from before the spoken-text rename', () => {
 
     expect(result.migrated).toEqual([]);
     expect(result.warnings).toContain(
-      'projects/odd/project.yaml was left as it is (a subtitles: de the migration cannot rewrite as spoken); rename text_de to text and subtitles: de to spoken by hand.',
+      'projects/odd/project.yaml was left as it is (a subtitles: de the migration cannot rewrite as spoken); rename text_de to text and subtitles: de to spoken by hand, then run `npm run cli -- migrate-spoken-text` again.',
     );
     expect(await read(target, 'projects/odd/project.yaml')).toBe(odd['projects/odd/project.yaml']);
+  });
+
+  it('lists a script upstream ships already renamed once, as added, in a dry run as in the real run', async () => {
+    const v1 = { 'projects/demo/project.yaml': 'version: 1\nslug: demo\nkind: meme\nsubtitles: de\n' };
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', v1));
+    const v2 = { ...v1, 'projects/demo/script.yaml': 'version: 1\nscenes:\n  - lines:\n      - id: l1\n        text: Hallo.\n' };
+
+    const plan = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', v2), install: false, dryRun: true });
+    const run = await updateWorkspace({ targetDir: target, runtimeDir: await runtimeFixture('9.9.1', v2), install: false });
+
+    for (const result of [plan, run]) {
+      expect(actions(result.changes)).toEqual({ 'projects/demo/script.yaml': 'added' });
+      expect(result.migrated.filter((line) => line.startsWith('projects/demo/script.yaml'))).toEqual([]);
+    }
+    expect(plan.migrated).toEqual(['projects/demo/project.yaml: would rename subtitles: de → spoken']);
+    expect(run.migrated).toEqual(['projects/demo/project.yaml: renamed subtitles: de → spoken']);
+    expect(await read(target, 'projects/demo/script.yaml')).toBe(v2['projects/demo/script.yaml']);
   });
 
   it('only reports the rename in a dry run', async () => {

@@ -211,7 +211,7 @@ npm run cli -- migrate-spoken-text --dry-run
 npm run cli -- migrate-spoken-text
 ```
 
-A second run changes nothing. A music video's post-credits scene stays recorded and its track current, also after its release has started. A file that is a link, lies outside `projects/`, is not UTF-8, or holds an old name the rename cannot rewrite safely is left as it is and named; rename it by hand. Until then, `validate` and the hook refuse a `text_de` line or `subtitles: de` and name the command.
+A second run changes nothing. A music video's post-credits scene stays recorded and its track current, also after its release has started. A file that is a link, lies outside `projects/`, is not UTF-8, or holds an old name the rename cannot rewrite safely is left as it is and named; rename it by hand, then run the command again: the next run carries the scene's records over to the renamed script. A project folder that is a link is not entered, and a scene whose `state.json` or `timing.post-credits.json` is a link is not carried; the line names what to replace first. Until then, `validate` and the hook refuse a `text_de` line or `subtitles: de` and name the command.
 
 Workspaces created before `update` existed have no baseline, so every file that differs from upstream counts as a conflict once. Commit, then run a plain `npx coreslopper@latest update`: it writes a `.coreslopper-new` copy for each of these files and records the baseline, so later updates merge normally. Merge the copies you want and delete them. `--force` would overwrite your local edits instead.
 
