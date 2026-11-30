@@ -153,7 +153,7 @@ The point of a shot's media, as fractions of its width and height, that a narrow
 _Avoid_: crop point, anchor (an **Anchor** points into the timing)
 
 **Coverage**:
-The property that shots start at zero, end at the duration of the song or episode track, and leave no gaps or overlaps, each within one frame.
+The property that shots start at zero, end at the duration of the song or episode track (for a music video with a **Post-Credits Scene**, at the end of the scene after the song), and leave no gaps or overlaps, each within one frame.
 _Avoid_: completeness
 
 **Post-Credits Scene**:
@@ -247,7 +247,7 @@ A reusable package of logo, colors, fonts, tokens, and style guide, stored under
 _Avoid_: theme
 
 **Contact Sheet**:
-A grid of the storyboard's shots for a fast visual review on the board: per shot its id, source, section, times, description, text, its model choice, and its keyframe once one exists (a still for a motion or footage shot). A card opens the shot's keyframe, clip attempts and prompts, and takes **Shot Notes**.
+A grid of the storyboard's shots for a fast visual review on the board: per shot its id, source, section, times, description, text, its model choice, and its keyframe once one exists (a still for a motion or footage shot). The shots of a music video's **Post-Credits Scene** follow under their own heading. A card opens the shot's keyframe, clip attempts and prompts, and takes **Shot Notes**.
 _Avoid_: thumbnail sheet, shot overview
 
 **Thumbnail**:
@@ -259,7 +259,7 @@ An image the `thumbnail` command makes from a generated image, the hook, and the
 _Avoid_: graphic, artwork
 
 **Short**:
-A vertical excerpt of the finished video for YouTube Shorts and similar feeds: 9:16, 30–50 s (never over 60 s), cut from the current 9:16 render on section boundaries with a short fade in and out, stored as `renders/shorts/<name>-9x16.mp4`. The agent picks the excerpts. A video over 3 minutes gets three; a horizontal episode of at most 3 minutes posts its **Vertical Version** instead, and a **Short Episode** gets none.
+A vertical excerpt of the finished video for YouTube Shorts and similar feeds: 9:16, 30–50 s (never over 60 s), cut from the current 9:16 render on section boundaries with a short fade in and out, inside the song (never in a **Post-Credits Scene**), stored as `renders/shorts/<name>-9x16.mp4`. The agent picks the excerpts. A video over 3 minutes gets three; a horizontal episode of at most 3 minutes posts its **Vertical Version** instead, and a **Short Episode** gets none.
 _Avoid_: clip (an AI clip is a generated shot), teaser, reel
 
 **Upload Data**:
@@ -613,7 +613,7 @@ The automated critic that checks coverage, sync, readability, determinism, and m
 _Avoid_: tester
 
 **Render**:
-The encoded video of one whole format of a project: `renders/<format>.mp4`, or `renders/<format>.en.mp4` with English subtitles burned in; a meme's subtitles are burned into its `renders/<format>.mp4`. Every format is rendered from the same composition at its own size and the master's frame rate; a derivative is rendered again, never cropped from the master. The song is the only sound, apart from the shots' **Sound Cues**.
+The encoded video of one whole format of a project: `renders/<format>.mp4`, or `renders/<format>.en.mp4` with English subtitles burned in; a meme's subtitles are burned into its `renders/<format>.mp4`. Every format is rendered from the same composition at its own size and the master's frame rate; a derivative is rendered again, never cropped from the master. A music video's sound is the song, followed by its **Post-Credits Track** when it has a post-credits scene, apart from the shots' **Sound Cues**.
 _Avoid_: export, video file
 
 **Sound Cue**:
@@ -733,7 +733,7 @@ The 9:16 render of a whole horizontal episode of at most 180 seconds. It is that
 _Avoid_: vertical cut, Short (a Short is an excerpt)
 
 **Script**:
-The authoritative text of an episode or a meme: its scenes and their script lines, in playing order. It is to an episode or a meme what lyrics are to a music video.
+The authoritative text of an episode, a meme, or a music video's **Post-Credits Scene**: its scenes and their script lines, in playing order. It is to an episode or a meme what lyrics are to a music video; a music video has one only for its post-credits scene.
 _Avoid_: screenplay, treatment, transcript
 
 **Scene**:
@@ -777,7 +777,7 @@ The audio of one audible script line (spoken or sound effect), generated, record
 _Avoid_: clip, recording, segment
 
 **Take Registry**:
-The record of an episode's or a meme's takes and ambience (`takes.json`): per take its source (generated, imported, or a library sound), length, the hash of what it was made from, and the hash of its file.
+The record of the takes and ambience of an episode, a meme, or a music video's **Post-Credits Scene** (`takes.json`): per take its source (generated, imported, or a library sound), length, the hash of what it was made from, and the hash of its file.
 _Avoid_: take list, audio index
 
 **Take Status**:
@@ -785,7 +785,7 @@ Whether a take still fits its script line: current, missing, stale (its line cha
 _Avoid_: take state
 
 **Voice Track**:
-The stage of an episode or a meme that makes the takes and ambience: it generates what is missing or stale and keeps every imported take.
+The stage of an episode, a meme, or a music video with a **Post-Credits Scene** that makes the takes and ambience: it generates what is missing or stale and keeps every imported take.
 _Avoid_: speaker stem, episode track
 
 **Ambience**:
@@ -793,7 +793,7 @@ The background sound of a scene, such as room tone or machine hum, laid under it
 _Avoid_: background music, soundscape, atmo
 
 **Episode Track**:
-The finished audio of an episode or a meme, mixed from its takes, ambience, and optional music by the effective timing, together with its speaker stems. It takes the place of the song.
+The finished audio of an episode or a meme, mixed from its takes, ambience, and optional music by the effective timing, together with its speaker stems. It takes the place of the song. A music video's post-credits scene gets a **Post-Credits Track** instead, which follows the song.
 _Avoid_: soundtrack, song, mix, voice track
 
 **Speaker Stem**:

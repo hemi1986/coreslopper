@@ -1,19 +1,19 @@
 ---
 name: voice-track
-description: Use when an episode or a meme needs its takes and ambience — generating speech and effects for script lines, copying a meme's library sounds, registering the user's own recordings, or redoing takes after a script change.
+description: Use when an episode, a meme, or a music video's post-credits scene needs its takes and ambience — generating speech and effects for script lines, copying a meme's library sounds, registering the user's own recordings, or redoing takes after a script change.
 license: MIT
 ---
 
 # Voice Track
 
-Stage `voice-track` of an episode or a meme. It produces one **take** per audible script line (`dialogue`, `voiceover`, `announcement`, `sfx`) and one **ambience** per scene with an `atmo` prompt. Chat and pause lines are silent and have no take. Timing and the mix belong to the next stage, `episode-track`.
+Stage `voice-track` of an episode, a meme, or a music video with a post-credits scene. It produces one **take** per audible script line (`dialogue`, `voiceover`, `announcement`, `sfx`) and one **ambience** per scene with an `atmo` prompt. Chat and pause lines are silent and have no take. Timing and the mix belong to the next stage: `episode-track`, or `post-credits-track` for a music video.
 
 ## Inputs
 
 - `script.yaml` — the authoritative text; validated against the canon before anything runs.
-- The series canon: each speaker's reference voice (`voice.ref`, `voice.transcript` in `projects/<series>/characters.yaml`).
+- Each speaker's reference voice (`voice.ref`, `voice.transcript`): in the series canon's `projects/<series>/characters.yaml` for an episode, in the project's own `characters.yaml` for a meme or a music video.
 - `takes.json` — the take registry: source (`generated`, `imported`, or `library:<id>`), duration, text hash, file hash.
-- A meme's library sounds: a sound line with `sound: <id>` names `library/sounds/<id>/`.
+- Library sounds of a meme or a post-credits scene: a sound line with `sound: <id>` names `library/sounds/<id>/`.
 - User recordings in `audio/lines/<line-id>.wav` (or `.mp3`, `.flac`, …).
 
 ## Process

@@ -384,6 +384,38 @@ describe('the contact sheet tab', () => {
     }
   });
 
+  it('groups the shots of a post-credits scene under their heading, after the song\'s', () => {
+    const scene = { ...card('shot-003'), section: 'after', postCredits: true };
+    const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 192, cards: [card('shot-001'), card('shot-002'), scene] });
+    const grids = nodes(body).filter((node) => node.className === 'sheet');
+    expect(grids.map((grid) => grid.children.map((child) => child.getAttribute('data-shot')))).toEqual([['shot-001', 'shot-002'], ['shot-003']]);
+    const heading = nodes(body).find((node) => node.className.includes('sheet-scene'))!;
+    expect(heading.text()).toBe('Post-Credits Scene');
+    expect(body.indexOf(heading)).toBe(body.indexOf(grids[1]!) - 1);
+    // A music video without a scene has one grid and no heading.
+    const plain = nodes(view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [card('shot-001')] }));
+    expect(plain.some((node) => node.className.includes('sheet-scene'))).toBe(false);
+  });
+
+  it('names the scene in German, on the sheet and on the project card', async () => {
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    const lib = (await import('../packages/cli/src/board/lib.js')) as { setLang(lang: string | null): void };
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    const production = (await import('../packages/cli/src/board/production.js')) as { postCreditsLabel(value: unknown): string | null };
+    expect(production.postCreditsLabel({ seconds: 12.04 })).toBe('Post-Credits Scene · 12 s');
+    expect(production.postCreditsLabel({})).toBe('Post-Credits Scene');
+    expect(production.postCreditsLabel(undefined)).toBeNull();
+    lib.setLang('de');
+    try {
+      expect(production.postCreditsLabel({ seconds: 12 })).toBe('Post-Credits-Szene · 12 s');
+      const scene = { ...card('shot-001'), postCredits: true };
+      const heading = nodes(view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [scene] })).find((node) => node.className.includes('sheet-scene'))!;
+      expect(heading.text()).toBe('Post-Credits-Szene');
+    } finally {
+      lib.setLang('en');
+    }
+  });
+
   it('says there is no storyboard yet, or shows the validation error', () => {
     expect(nodes(view.sheetBody('demo', { status: 'none' })).map((node) => node.text()).join('')).toContain('No storyboard yet');
     const invalid = nodes(view.sheetBody('demo', { status: 'invalid', scope: 'storyboard', error: 'storyboard is invalid', details: ['Unknown section "bridge_9"'] }));

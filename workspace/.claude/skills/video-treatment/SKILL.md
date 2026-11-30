@@ -24,7 +24,7 @@ license: MIT
 
 1. Read the brief and lyrics. Identify the emotional arc and the sections that carry it.
 2. Use the `grilling` skill to pressure-test the core idea, the visual world, and the shot mix. Ask what the viewer should feel at the first chorus and at the last frame.
-3. Write `treatment.md` with: Core idea, Visual world, Dramaturgy (section by section), Shot mix, References.
+3. Write `treatment.md` with: Core idea, Visual world, Dramaturgy (section by section), Shot mix, References, and a **Post-credits scene** section when the user wants a scene after the song (`.claude/skills/new-video/post-credits.md`).
 4. Make the shot mix explicit: which sections are motion, AI, footage, or mixed, and why. A shot may still change in the storyboard; the treatment sets the intent.
 5. Check every visual reference for license and availability. Do not build the treatment on footage the project cannot use.
 6. Update the state with `npm run cli -- stage-done <project> treatment --outputs treatment.md`.
@@ -33,6 +33,7 @@ license: MIT
 
 - The core idea can be stated in one sentence.
 - Every song section has a visual intention.
+- The post-credits scene is decided: no section, or a section that matches `script.yaml`.
 - The shot mix names the source types and the reason for each.
 - The treatment does not contradict the brief's budget, formats, or rights.
 - References are either original, licensed, or clearly marked as inspiration only.

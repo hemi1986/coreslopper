@@ -16,7 +16,7 @@ The wizard installs dependencies and stores optional `FAL_KEY` and Higgsfield cr
 
 ## Stage IDs
 
-`setup`, `brief`, `treatment`, `audio-analysis`, `style-character`, `storyboard`, `assets`, `assembly`, `qa-export`. An episode and a meme have their own lists; see [Episodes](#episodes) and [Memes](#memes).
+`setup`, `brief`, `treatment`, `audio-analysis`, `style-character`, `storyboard`, `assets`, `assembly`, `qa-export`. A music video with a post-credits scene adds `voice-track` and `post-credits-track` between `style-character` and `storyboard`; see [Post-credits scene](#post-credits-scene). An episode and a meme have their own lists; see [Episodes](#episodes) and [Memes](#memes).
 
 The first three are **interactive**: the `new-video` skill runs them in the main session with the user. `/video-next` refuses to start while one of them is open and points back to `/new-video <slug>`. Every later stage runs autonomously in a fresh `stage-runner`.
 
@@ -154,7 +154,7 @@ A project with `distribution: internal` in `project.yaml` is never released publ
 
 Once the master passes, the skill makes three YouTube thumbnails: the main character, the cameo or key scene, and the ensemble. The agent picks the stills and writes the hook; the `thumbnail` command composes each image deterministically with the brand fonts and the style bible's palette, as a 1280x720 sRGB JPEG under 2 MB. The art director reviews all three ([ADR 0018](adr/0018-thumbnails.md)).
 
-Then it builds the rest of the release package ([ADR 0019](adr/0019-release-package.md), [ADR 0024](adr/0024-release-folder-manual-distribution.md)). The agent picks three Short moments on section boundaries (typically hook or intro, chorus, climax or drop; 30–50 s each); the `short` command cuts them from `renders/9x16.mp4`, frame-accurately with audio fades, and refuses more than 60 s. Each Short gets a 1080x1920 thumbnail (`thumbnail --format 9x16`), the song a 3000x3000 cover (`thumbnail --format 1x1`, artist and title only). The agent writes every platform's texts into `review/upload.yaml` in the project's language: YouTube title, description, tags, pinned comment, and community post; per Short the YouTube, Instagram, and TikTok texts; the Spotify Artist Pick and pitch; the announcement a week before; the X post; the LinkedIn decision (post or skip, from the song's theme) and post; and the microsite page texts ([ADR 0028](adr/0028-release-board-and-calendar.md), platform rules in [release-platforms.md](release-platforms.md)). Then `release` plans the release calendar and assembles the folder:
+Then it builds the rest of the release package ([ADR 0019](adr/0019-release-package.md), [ADR 0024](adr/0024-release-folder-manual-distribution.md)). The agent picks three Short moments on section boundaries (typically hook or intro, chorus, climax or drop; 30–50 s each); the `short` command cuts them from `renders/9x16.mp4`, frame-accurately with audio fades, and refuses more than 60 s and a window that ends after the song. Each Short gets a 1080x1920 thumbnail (`thumbnail --format 9x16`), the song a 3000x3000 cover (`thumbnail --format 1x1`, artist and title only). The agent writes every platform's texts into `review/upload.yaml` in the project's language: YouTube title, description, tags, pinned comment, and community post; per Short the YouTube, Instagram, and TikTok texts; the Spotify Artist Pick and pitch; the announcement a week before; the X post; the LinkedIn decision (post or skip, from the song's theme) and post; and the microsite page texts ([ADR 0028](adr/0028-release-board-and-calendar.md), platform rules in [release-platforms.md](release-platforms.md)). Then `release` plans the release calendar and assembles the folder:
 
 ```text
 renders/release/
@@ -227,6 +227,26 @@ npm run demo:analyze
 ```
 
 The demo is motion-only and uses no paid provider. It is the fastest way to check the pipeline and the renderer.
+
+## Post-credits scene
+
+A music video may end with a post-credits scene after the song ([ADR 0063](adr/0063-post-credits-scene.md)): at most 30 seconds of its own sound, built from `script.yaml` like a meme's script (speech in the song's language, sound effects, library sounds, pauses, ambience; no subtitles, no music). With a scene the stages are:
+
+`setup` ✋, `brief` ✋, `treatment` ✋, `audio-analysis`, `style-character`, `voice-track`, `post-credits-track`, `storyboard`, `assets`, `assembly`, `qa-export`.
+
+- **Treatment.** `new-video` asks for the scene at the end of the treatment, grills it with the user, picks its sounds from the sound library as `new-meme` does, and writes a section "Post-credits scene" into `treatment.md` and the scene into `script.yaml`. The hook checks every edit of `script.yaml` like a meme's (library sounds, known lengths within 30 seconds, scene ids apart from the song's section ids) and records the accepted scene in `state.json`, which adds the two stages.
+- **Style and characters.** `style-character` writes the scene's sets and speakers into the bibles and gives every speaker a reference voice (a voice design from the character's description, or the user's recording; never the song's vocal stem). From then on the hook checks the scene's speakers and sets against the bibles.
+- **Takes and track.** `voice-track` makes the scene's takes and ambience as for a meme; `post-credits-track` places them one after another into `audio/post-credits.wav`, levelled to the song's integrated loudness under `render.true_peak_dbtp`, writes `timing.post-credits.json` and the speaker stems in `audio/stems/post-credits/`, and stops on a track over 30 seconds. The song's `timing.json` and WAV stay as they are; the effective timing appends the scene's sections and lines at the song's end.
+- **Storyboard and render.** The storyboard covers the song and then the scene; shots in the scene anchor to its sections and lines, and lip-sync is allowed from a speaker's stem. Every render plays the song, then the track. The contact sheet groups the scene's shots under "Post-Credits Scene", and the production card shows the scene's length.
+- **Release.** The song's WAV, the Shorts, the canvas, and the lyrics stay song only: `short` refuses a window that ends after the song. YouTube gets a chapter for a scene of 10 seconds or more.
+- **Change or remove.** The agent edits `script.yaml` when the user asks; a changed scene returns every stage from `storyboard` on to pending. `npm run cli -- post-credits remove projects/<slug>` deletes the scene and its two stages. Once the release has started (a calendar event ticked off or with a live URL) the hook and `post-credits remove` refuse every change.
+
+```bash
+npm run cli -- validate-file projects/my-video/script.yaml   # what the hook runs on every edit
+npm run cli -- voice-track projects/my-video
+npm run cli -- post-credits-track projects/my-video
+npm run cli -- post-credits remove projects/my-video          # the scene and its two stages are gone
+```
 
 ## Episodes
 

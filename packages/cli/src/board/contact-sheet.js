@@ -214,6 +214,19 @@ function sendButton(slug, sheet, message) {
 }
 
 /**
+ * The shots of a music video's post-credits scene (ADR 0063), after the song's, under their own heading; they take
+ * shot notes like every other card. Nothing for a project without one.
+ */
+function scenePart(slug, cards) {
+  const scene = cards.filter(function (card) { return card.postCredits; });
+  if (!scene.length) return [];
+  return [
+    el('h3', { class: 'section-title sheet-scene', text: t('postCreditsScene') }),
+    el('div', { class: 'sheet', 'data-part': 'post-credits' }, scene.map(function (card) { return shotCard(slug, card); }))
+  ];
+}
+
+/**
  * What the tab shows for a contact sheet: no storyboard, the validation error, or the grid; `sent` names a round just
  * sent, `skipped` the shots whose drafts it left out because they are no longer in the storyboard.
  */
@@ -242,8 +255,8 @@ export function sheetBody(slug, sheet, sent, skipped) {
     message,
     log,
     shotRoundsPart(sheet),
-    el('div', { class: 'sheet' }, sheet.cards.map(function (card) { return shotCard(slug, card); }))
-  ].filter(Boolean);
+    el('div', { class: 'sheet' }, sheet.cards.filter(function (card) { return !card.postCredits; }).map(function (card) { return shotCard(slug, card); }))
+  ].concat(scenePart(slug, sheet.cards)).filter(Boolean);
 }
 
 /** One attempt in the clip strip: its number, score and verdict, the provider and model, and the filed mark. */

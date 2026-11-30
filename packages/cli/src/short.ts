@@ -4,6 +4,7 @@ import { join, relative } from 'node:path';
 import {
   ValidationError,
   ensureDir,
+  hasPostCreditsScene,
   loadDefaults,
   loadProject,
   repoRoot,
@@ -90,10 +91,11 @@ export interface ShortWindow {
 
 /**
  * Resolve `--from` and `--to` against the timing and snap both to whole video
- * frames. Fails when the window is empty or longer than 60 s; warns outside the
- * 30–50 s target.
+ * frames. Fails when the window is empty or longer than 60 s, and, given the
+ * song's end, when it ends after the song: a Short never reaches into a music
+ * video's post-credits scene (ADR 0063). Warns outside the 30–50 s target.
  */
-export function shortWindow(from: string, to: string, timing: Timing | undefined, fps: number): ShortWindow {
+export function shortWindow(from: string, to: string, timing: Timing | undefined, fps: number, songEnd?: number): ShortWindow {
   const resolvePoint = (value: string) => {
     const anchor = parseTimePoint(value);
     if (anchor.type === 'time') return anchor.seconds;
@@ -109,6 +111,12 @@ export function shortWindow(from: string, to: string, timing: Timing | undefined
   }
   if (duration > SHORT_MAX_SECONDS) {
     throw new ValidationError(`The Short is ${duration.toFixed(2)} s long; the limit is ${SHORT_MAX_SECONDS} s. Pick a later --from or an earlier --to.`);
+  }
+  // The song's end snapped like the window, so a cut to the song's last edge stays inside it.
+  if (songEnd !== undefined && end > snap(songEnd) + 1e-9) {
+    throw new ValidationError(
+      `The Short ends at ${end.toFixed(2)} s, after the song ends at ${songEnd.toFixed(2)} s; a Short stays inside the song and never reaches into the post-credits scene. Pick an earlier --to.`,
+    );
   }
   const warnings =
     duration < SHORT_TARGET_SECONDS.min || duration > SHORT_TARGET_SECONDS.max
@@ -215,7 +223,8 @@ export async function cutShort(options: ShortOptions): Promise<string> {
   }
   const vertical = [project.config.formats.master, ...project.config.formats.derivatives].find((format) => format.aspect === '9:16');
   const fps = vertical?.fps ?? project.config.formats.master.fps;
-  const window = shortWindow(options.from, options.to, project.effectiveTiming, fps);
+  const songEnd = hasPostCreditsScene(project.state) ? project.timing?.audio.duration : undefined;
+  const window = shortWindow(options.from, options.to, project.effectiveTiming, fps, songEnd);
   const probe = probeVideo(source);
   const sourceProblems = shortProblems({ name: '9x16', ...probe, duration: 0 });
   if (sourceProblems.length) throw new ValidationError(`${relative(project.paths.root, source)} is not a 9:16 render`, sourceProblems);

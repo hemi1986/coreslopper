@@ -35,6 +35,11 @@ license: MIT
 8. Run `npm run cli -- qa projects/<slug>` and complete `review/report.md` with a pass/fail line per check, the warnings that remain, and the exact render, thumbnail, and Short paths.
 9. Update the state with `npm run cli -- stage-done <project> qa-export --outputs review/report.md,review/upload.yaml,renders/release` (an internal project: `--outputs review/report.md`). The stage ends here; uploading is the user's work (or their `publish` command).
 
+## A music video's post-credits scene
+
+- Every format renders the song and then the scene: check stills in the scene too, and its sound right after the song.
+- Shorts and the canvas come from the song only ([release.md](release.md): "Pick three Shorts", and `--canvas-from` only on a part of the song); the song's WAV and the lyrics stay song only by themselves.
+
 ## Episodes
 
 - Before QA, write the subtitles: `npm run cli -- subtitles projects/<slug>` (`renders/<slug>.en.srt`).

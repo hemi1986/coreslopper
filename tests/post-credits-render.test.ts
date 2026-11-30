@@ -15,6 +15,9 @@ import { postCreditsTrack } from '../packages/cli/src/post-credits-track.ts';
 import { buildVideoProps, joinAndMux, renderArtifactKeys, renderInputsHash, renderProject, soundtrack } from '../packages/cli/src/render.ts';
 import { buildRelease } from '../packages/cli/src/release.ts';
 import { fakeDeps } from './helpers/release-fixture.ts';
+import { cutShort } from '../packages/cli/src/short.ts';
+import { contactSheet } from '../packages/cli/src/board-contact-sheet.ts';
+import { productionDetail } from '../packages/cli/src/board-production.ts';
 
 // ST-099: every render of a music video plays its post-credits scene after the song (ADR 0063).
 
@@ -223,6 +226,37 @@ describe.skipIf(!hasFfmpeg())('a post-credits scene without its track', () => {
     await scene(projectDir, [KNOCK_WAIT_SLAM[0]!, KNOCK_WAIT_SLAM[2]!]);
 
     await expect(buildVideoProps({ projectDir })).rejects.toThrow(/has a post-credits scene, but its track is not built from it/);
+  });
+});
+
+describe.skipIf(!hasFfmpeg())('the Shorts and the board of a music video with a post-credits scene', () => {
+  it('refuses a Short that ends after the song, naming the song\'s end', async () => {
+    const projectDir = await neonRain(SONG_AND_SCENE);
+    await mkdir(join(projectDir, 'renders'), { recursive: true });
+    await writeFile(join(projectDir, 'renders', '9x16.mp4'), 'the 9:16 render');
+
+    await expect(cutShort({ projectDir, from: 'section:chorus:start+60', to: 'section:after:end', name: 'N1-after' })).rejects.toThrow(
+      /ends at 192\.00 s, after the song ends at 180\.00 s/,
+    );
+  });
+
+  it('shows the scene\'s length on the project card, and nothing for a music video without one', async () => {
+    const projectDir = await neonRain(SONG_AND_SCENE);
+    expect((await productionDetail(projectDir)).postCredits).toEqual({ seconds: 12 });
+
+    // Removed, the scene leaves the card.
+    await rm(join(projectDir, 'script.yaml'));
+    expect((await productionDetail(projectDir)).postCredits).toBeUndefined();
+  });
+
+  it('marks the scene\'s shots on the contact sheet', async () => {
+    const projectDir = await neonRain(SONG_AND_SCENE);
+    const sheet = await contactSheet(projectDir);
+    if (sheet.status !== 'ok') throw new Error(`expected a grid, got ${JSON.stringify(sheet)}`);
+    expect(sheet.cards.map((card) => [card.id, card.postCredits ?? false])).toEqual([
+      ['shot-001', false],
+      ['shot-002', true],
+    ]);
   });
 });
 
