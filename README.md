@@ -160,6 +160,8 @@ Run these inside the workspace.
 
 The pipeline is resumable: run `/video-next` again after a stop, and it continues where it left off. Generated assets are cached, so a rerun does not pay twice.
 
+Work on one project at a time: start the pipeline for the next project only when the current one has stopped. Parallel runs are not supported, because writes to a project's `state.json` are not locked against each other.
+
 ## Update the workspace
 
 New releases bring new skills and fixes. Commit first, then update from inside the workspace:
