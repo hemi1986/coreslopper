@@ -15,21 +15,35 @@ import {
   type Takes,
 } from '@coreslopper/core';
 
-/** A loaded episode or meme with everything the take commands need. */
+/** A loaded episode, meme, or music video with a post-credits scene, with everything the take commands need. */
 export interface EpisodeProject extends LoadedProject {
   script: Script;
   characters: CharacterBible;
   sets: SetBible;
 }
 
-export function requireEpisode(project: LoadedProject, command: string): EpisodeProject {
+/**
+ * The project as a scripted one. `postCredits` lets a music video through for
+ * the take commands, since its post-credits scene is a script too (ADR 0063);
+ * `episode-track` leaves it out, because a music video's timing is the song's.
+ */
+export function requireEpisode(project: LoadedProject, command: string, options: { postCredits?: boolean } = {}): EpisodeProject {
   const { config, paths, script, characters, sets } = project;
-  if (!isScriptedKind(config.kind)) {
-    throw new ValidationError(`${command} works on episode and meme projects; ${paths.root} is a ${config.kind}.`);
+  const musicVideo = options.postCredits === true && config.kind === 'music-video';
+  if (!isScriptedKind(config.kind) && !musicVideo) {
+    throw new ValidationError(
+      `${command} works on episode and meme projects${options.postCredits ? " and on a music video's post-credits scene" : ''}; ${paths.root} is a ${config.kind}.`,
+    );
   }
-  if (!script) throw new ValidationError(`script.yaml is missing in ${paths.root}. Finish the script stage first.`);
-  // An episode's bibles are the series canon; a meme's are its own, written by style-character.
-  const where = config.kind === 'meme' ? `${paths.root}. Finish the style-character stage first.` : `the series canon ${paths.series}.`;
+  if (!script) {
+    throw new ValidationError(
+      musicVideo
+        ? `${paths.root} has no post-credits scene (script.yaml); ${command} only works on one.`
+        : `script.yaml is missing in ${paths.root}. Finish the script stage first.`,
+    );
+  }
+  // An episode's bibles are the series canon; a meme's and a music video's are its own, written by style-character.
+  const where = config.kind === 'episode' ? `the series canon ${paths.series}.` : `${paths.root}. Finish the style-character stage first.`;
   if (!characters) throw new ValidationError(`characters.yaml is missing in ${where}`);
   if (!sets) throw new ValidationError(`sets.yaml is missing in ${where}`);
   return { ...project, script, characters, sets };

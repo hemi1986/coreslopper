@@ -9,7 +9,7 @@ import { TimingSchema, ValidationError, loadDefaults, loadProject, takeSource, w
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
-import { textHash } from '../packages/cli/src/takes.ts';
+import { requireEpisode, textHash } from '../packages/cli/src/takes.ts';
 import { measureLoudness } from '../packages/cli/src/episode-track.ts';
 import { postCreditsTrack } from '../packages/cli/src/post-credits-track.ts';
 import { assertRecordedScene, removePostCreditsScene } from '../packages/cli/src/post-credits.ts';
@@ -150,6 +150,25 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     expect(effectiveTiming!.audio.duration).toBeCloseTo(180 + track, 3);
     expect(effectiveTiming!.sections.at(-1)!.end).toBeCloseTo(180 + track, 3);
     expect(await readFile(join(projectDir, 'timing.json'), 'utf8')).toBe(songTiming);
+  });
+
+  it("ST-098: The take commands accept a music video's post-credits scene, episode-track does not", async () => {
+    const projectDir = await musicVideo({ song: false });
+    // Without a scene the take commands name what is missing.
+    const bare = await loadProject(projectDir);
+    expect(() => requireEpisode(bare, 'voice-track', { postCredits: true })).toThrow(/no post-credits scene/);
+    await scene(projectDir, KNOCK_AND_HELLO);
+    const project = await loadProject(projectDir);
+    // The kind passes; what can still be missing are the bibles style-character writes into the project.
+    let message = '';
+    try {
+      requireEpisode(project, 'voice-track', { postCredits: true });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).not.toMatch(/works on episode and meme projects/);
+    if (message) expect(message).toMatch(/Finish the style-character stage first/);
+    expect(() => requireEpisode(project, 'episode-track')).toThrow(/works on episode and meme projects; .* is a music-video/);
   });
 
   it('ST-098: The track is as loud as the song', async () => {

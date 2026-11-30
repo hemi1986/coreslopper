@@ -61,7 +61,8 @@ function lineItem(project: EpisodeProject, line: ScriptLine): BatchItem {
       role: 'audio.voice',
       prompt: line.text,
       references: [],
-      audio: resolve(project.paths.series!, speaker.voice.ref),
+      // An episode's voices sit in the series canon; a meme's and a music video's in the project.
+      audio: resolve(project.paths.series ?? project.paths.root, speaker.voice.ref),
       params: { transcript: speaker.voice.transcript },
     };
   }
@@ -110,7 +111,7 @@ async function takeLibrarySound(project: EpisodeProject, sound: LibrarySound, de
  * every scene with an `atmo` prompt. Imported takes are never overwritten.
  */
 export async function voiceTrack(projectDir: string, options: VoiceTrackOptions = {}): Promise<void> {
-  const project = requireEpisode(await loadProject(projectDir), 'voice-track');
+  const project = requireEpisode(await loadProject(projectDir), 'voice-track', { postCredits: true });
   const library = await projectLibrarySounds(project);
   validateScript(project.script, await scriptCanon(project, project.script, library));
   const takes = loadTakes(project);

@@ -64,10 +64,10 @@ interface Props {
 
 export { inkCues };
 
-export function InkLyrics({ config, timing, shots, style, width, height }: Props) {
+export function InkLyrics({ config, timing, shots, style, width, height, songEnd }: Props & { songEnd?: number }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const cues = useMemo(() => inkCues(timing, shots, config), [timing, shots, config]);
+  const cues = useMemo(() => inkCues(timing, shots, config, songEnd), [timing, shots, config, songEnd]);
   const t = frame / fps;
   const cue = cues.find((candidate) => t >= candidate.start && t < candidate.end);
   if (!cue) return null;

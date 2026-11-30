@@ -418,7 +418,7 @@ export interface ImportTakesOptions {
  * duration and the hash of the line's current text.
  */
 export async function importTakes(projectDir: string, options: ImportTakesOptions = {}): Promise<void> {
-  const project = requireEpisode(await loadProject(projectDir), 'import-takes');
+  const project = requireEpisode(await loadProject(projectDir), 'import-takes', { postCredits: true });
   const linesDir = join(project.paths.root, 'audio', 'lines');
   const lines = new Map(scriptLines(project.script).map(({ line }) => [line.id, line]));
   const takes = loadTakes(project);

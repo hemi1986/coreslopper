@@ -55,9 +55,15 @@ export function gagsOf(shot: ResolvedShot): Rec[] {
  * The cues of the whole song: each lyric line not hidden and not typed by a TicketType (`ticket-type` gag), with
  * `replace` applied and backing words dropped. Words take the line's word timing when it matches the shown tokens,
  * else they are spread over the line. A cue ends `hold` after its last word, but before the next cue's lead; a line
- * with `stays-and-becomes-banner` stays until the next shot that names that gag for it starts.
+ * with `stays-and-becomes-banner` stays until the next shot that names that gag for it starts. A line from `songEnd`
+ * on belongs to the music video's post-credits scene, which has no lyric text (ADR 0063).
  */
-export function inkCues(timing: Timing, shots: ResolvedShot[], config: Pick<InkLyricsConfig, 'replace' | 'hide' | 'lead' | 'hold'>): InkCue[] {
+export function inkCues(
+  timing: Timing,
+  shots: ResolvedShot[],
+  config: Pick<InkLyricsConfig, 'replace' | 'hide' | 'lead' | 'hold'>,
+  songEnd?: number,
+): InkCue[] {
   const replace = Object.entries(config.replace ?? {});
   const hide = new Set(config.hide ?? []);
   const lead = config.lead ?? 0.06;
@@ -65,6 +71,7 @@ export function inkCues(timing: Timing, shots: ResolvedShot[], config: Pick<InkL
   const raw: InkCue[] = [];
   for (const line of timing.lines) {
     if (hide.has(line.id)) continue;
+    if (songEnd !== undefined && line.start >= songEnd) continue;
     const gags = shots.flatMap((shot) => gagsOf(shot).filter((gag) => gag.line === line.id));
     if (gags.some((gag) => gag.gag === 'ticket-type')) continue;
     let text = stripParens(line.text);
