@@ -250,7 +250,7 @@ aggregates:
       - resolveStoryboard checks all shots together – unique ids, order, coverage, chaining – against the effective timing and the bibles, in one call whose only caller is validateProject (packages/core/src/timing.ts:455-577; packages/cli/src/validate.ts:106)
       - the hook validates the whole project on every edit of storyboard.yaml and blocks a failing edit (workspace/.claude/hooks/validate-artifacts.mjs:13-15; packages/cli/src/validate-file.ts:124-127)
     invariants:
-      - Shots cover the song or episode track from frame 0 to its duration with no gap or overlap, each within one frame (the code does this, timing.ts:519-554)
+      - Shots cover the song or episode track from frame 0 to its duration with no gap or overlap, each within one frame (the code does this, timing.ts:519-554); a music video with a post-credits scene is covered to the end of the scene (user, 2026-11-30, feature music-video-outro)
       - Shots are in start order with unique ids shot-NNN, each at least one frame long, and each names a section of the effective timing (the code does this, timing.ts:471-502,515-517; schema.ts:293)
       - Every shot has what its source needs – a known motion component; a keyframe and a video prompt for an AI clip; an asset for footage; two or more renderable layers for a mixed shot (the code does this, timing.ts:396-439); a lip-sync shot needs no video prompt and a chained shot no keyframe prompt (decided 2026-11-21, HS-73; the code requires both prompts – gap register)
       - Every layer of a mixed shot can be rendered – an AI-clip layer has an asset (decided 2026-11-21, HS-82; a video prompt alone passes and renders empty – gap register)
@@ -328,6 +328,7 @@ aggregates:
       - Spoken text follows the TTS rule – numbers, symbols and abbreviations spelled out; a leading voice description in brackets is not spoken and not checked (the code does this, episode.ts:29-41; ADR 0015)
       - Script lines play strictly one after another; an overlapping line (with) is refused (the code does this; ADR 0016)
       - Only the agent writes script.yaml, in the script stage and when the user asks for a change (user, 2026-11-22, HS-121)
+      - A music video's script.yaml is its post-credits scene; its known lengths (pauses, effects, library sounds) fit in 30 seconds, and its speakers and sets are of the music video's bibles once style-character wrote them, as for a meme (user, 2026-11-30, feature music-video-outro)
   - id: AGG-TakeRegistry
     name: Take registry
     context: BC-ScriptedAudio
@@ -355,6 +356,15 @@ aggregates:
       - The episode track and every speaker stem last exactly the timing's duration, and the mix meets the project's loudness target (the code does this, episode-track.ts:224-253)
       - The timing has no tempo, no beats, downbeats or onsets; its energy is the RMS envelope of the mix (the code does this; ADR 0016)
       - The episode's length stays within the series' episode length, checked when the track is built (decided 2026-11-22, HS-114; only QA checks it – gap register)
+  - id: AGG-PostCreditsTrack
+    name: Post-credits track
+    context: BC-ScriptedAudio
+    status: target
+    invariants:
+      - The track of a music video's post-credits scene is built from its script's takes like an episode track and lasts at most 30 seconds; a longer one is a hard stop (user, 2026-11-30, feature music-video-outro)
+      - It starts where the song ends and never overlaps it; the song's own timing stays as the analysis and the overrides make it, and the scene's sections and lines follow it in the effective timing (user, 2026-11-30, feature music-video-outro)
+      - It is levelled to the song's integrated loudness and kept under the render's true-peak target, so the video has no jump in loudness (user, 2026-11-30, feature music-video-outro)
+      - Each speaker of the scene gets a speaker stem of the scene's length for its lip-sync (user, 2026-11-30, feature music-video-outro)
   - id: AGG-StyleBible
     name: Style bible
     context: BC-Bibles
@@ -438,6 +448,7 @@ aggregates:
       - a whole render of a format – not a preview, not --frames, not --out – is recorded in state.json artifacts as render:<file>:inputs (the hash of the props, the song's bytes and crf 18) and render:<file>:sha256 (render.ts:279-303,443-445); release renders a format again when it is missing or its recorded inputs hash differs from the current one (packages/cli/src/release.ts:237-262)
     invariants:
       - Every format of a project is a render of the one MusicVideo composition at the format's size and the master's frame rate; a derivative is rendered again, never cropped from the master (the code does this, packages/remotion/src/Root.tsx:7-24; render.ts:60-71)
+      - A music video's post-credits track plays right after the song, at the song's end frame, and the render lasts until the scene ends (user, 2026-11-30, feature music-video-outro)
       - The song is the only sound apart from the shots' sound cues – clips and footage are muted, and the song is muxed once after the segments are joined; a shot's sound cues (motion.props.chimes) are mixed over it in the same pass, cut at the shot's end, and the sum goes through a true-peak limiter at render.true_peak_dbtp (the code does this, packages/remotion/src/components/MediaLayer.tsx:78; render.ts soundCues, soundCueMix)
       - A recorded render is the file it records – only a whole render of the format writes renders/<format>.mp4 (decided 2026-11-22, HS-146; a --frames render overwrites it unrecorded – gap register)
       - A recorded render is current only while everything that decides its pixels and sound is unchanged – the props, the song, the asset files and the renderer's code (decided 2026-11-22, HS-147; the inputs hash leaves out asset bytes and code – gap register)
@@ -924,6 +935,26 @@ events:
   - id: EVT-EpisodeTrackBuilt
     name: Episode track built
     aggregate: AGG-EpisodeTrack
+    pivotal: true
+    data: [Duration, Scenes, Script lines, Speaker stems, Loudness]
+  - id: EVT-PostCreditsSceneWritten
+    name: Post-credits scene written
+    aggregate: AGG-Script
+    data: [Scenes, Script lines, Known length]
+    description: "A music video's script.yaml passes validation; the project gains the stages voice-track and post-credits-track, and every stage from storyboard on returns to pending"
+  - id: EVT-PostCreditsSceneRemoved
+    name: Post-credits scene removed
+    aggregate: AGG-Script
+    data: []
+    description: "A music video's script.yaml is gone; the two stages leave the project, and every stage from storyboard on returns to pending"
+  - id: EVT-PostCreditsSceneRefused
+    name: Post-credits scene refused
+    aggregate: AGG-Script
+    data: [Reason]
+    description: "Too long, a kind other than a music video, or a release that has started; nothing changes"
+  - id: EVT-PostCreditsTrackBuilt
+    name: Post-credits track built
+    aggregate: AGG-PostCreditsTrack
     pivotal: true
     data: [Duration, Scenes, Script lines, Speaker stems, Loudness]
   - id: EVT-SubtitlesWritten
@@ -1871,6 +1902,7 @@ commands:
       - Every blocking take is listed and nothing is generated until all are resolved (voice-track.ts)
       - Only missing and stale generated takes are generated; current takes are kept (voice-track.ts)
       - Speech needs a reference voice for its speaker or an imported take (voice-track.ts:55-60)
+      - In a music video it makes the takes of the post-credits scene, in the stage order style-character, voice-track, post-credits-track, storyboard (user, 2026-11-30, feature music-video-outro)
   - id: CMD-ImportTakes
     name: Import takes
     actor: ACT-User
@@ -1895,6 +1927,27 @@ commands:
     rules:
       - A meme's track over 30 seconds is refused as a hard stop (user, 2026-11-22, HS-264)
       - An optional audio/music.wav is laid under the whole episode at a fixed gain, ambience at another (episode-track.ts:37-38,224-225)
+  - id: CMD-WritePostCreditsScene
+    name: Write, change or remove the post-credits scene
+    actor: ACT-SetupSkill
+    aggregate: AGG-Script
+    produces: [EVT-PostCreditsSceneWritten, EVT-PostCreditsSceneRemoved, EVT-PostCreditsSceneRefused]
+    description: "new-video writes script.yaml at the end of the treatment with the user; later the agent changes or deletes it when the user asks (ACT-Orchestrator). The hook validates every edit (user, 2026-11-30, feature music-video-outro)"
+    rules:
+      - Only a music video has a post-credits scene; it is optional (user, 2026-11-30)
+      - Refused once the release has started – a calendar event is ticked off or has a live URL – for a change and a removal alike (user, 2026-11-30; the rule of the release shape, ST-051)
+      - Speech is in the song's language (release.language); the scene has no subtitles (user, 2026-11-30)
+      - No music is generated; a piece of music comes in only as a library sound or as a take the user imports (user, 2026-11-30)
+      - A scene id is no section id of the song's lyrics (decided 2026-11-30, feature music-video-outro)
+  - id: CMD-BuildPostCreditsTrack
+    name: Build the post-credits track
+    actor: ACT-StageRunner
+    aggregate: AGG-PostCreditsTrack
+    produces: [EVT-PostCreditsTrackBuilt]
+    description: "post-credits-track in the stage of that name, after voice-track, and again after a script change; deterministic like the episode track (user, 2026-11-30, feature music-video-outro)"
+    rules:
+      - Every audible line has a current take first (the voice track's rule)
+      - Every speaker has a reference voice from style-character – voice design from the character's description, or a recording the user gave as a user reference; never the song's vocal stem (user, 2026-11-30)
   - id: CMD-WriteSubtitles
     name: Write subtitles
     actor: ACT-StageRunner
@@ -2121,6 +2174,7 @@ commands:
     rules:
       - A time point is a number of seconds or an anchor – section, line, word, beat, downbeat – with an optional offset (the code does this, packages/cli/src/short.ts:39-99)
       - The window starts and ends on a section boundary and makes sense without the section before it (video-qa; decided 2026-11-22, HS-149 – short warns otherwise; gap register)
+      - A window that reaches into a music video's post-credits scene is refused; a Short is song only (user, 2026-11-30, feature music-video-outro)
   - id: CMD-ComposeImage
     name: Compose an image
     actor: ACT-StageRunner
@@ -2168,6 +2222,7 @@ commands:
     produces: [EVT-ReleasePackageBuilt, EVT-ReleaseRulesBroken, EVT-ReleaseCalendarPlanned]
     description: "release <project> [--no-render] [--canvas-from <time>] [--canvas-seconds <n>] [--replan], in qa-export or by the user; the board runs it without renders and stills after a live URL or an approval (POL-RefreshAfterStatusChange) (packages/cli/src/index.ts:321-334; release.ts:207-447)"
     rules:
+      - "A music video's post-credits scene is in every video render; the song's WAV, the canvas and the lyrics are song only. Every rule that measures the video – the Reel up to 3 minutes, three Shorts over 3 minutes, the release shape – measures the render; the scene of 10 seconds or more is the last YouTube chapter, a shorter one runs in the last song chapter (user, 2026-11-30, feature music-video-outro)"
       - A project with distribution internal gets no release folder and no release calendar; release says so and exits cleanly, and an earlier folder or calendar is left alone (user, 2026-11-22, ST-036)
       - A meme's release folder holds its one 9:16 video, a 1080x1920 cover and the texts for TikTok, YouTube Shorts and Instagram Reels; no Shorts, WAV, canvas, lyrics or announcement – no announcement images and no announcement in the release calendar (user, 2026-11-22, feature meme)
       - Every used library sound that needs a credit gets its credit text into the platform texts (user, 2026-11-22)
@@ -4381,3 +4436,7 @@ flows:
     name: From renting a GPU to its shutdown
     description: "The user rents the GPU before a production whose video provider is vast, the queue runs its vast items on it, and the user or the watchdog round shuts it down (user, 2026-11-28, feature vast-gpu)"
     sequence: [ACT-User, RM-GpuStatus, CMD-RentGpu, EVT-GpuRented, EVT-GpuReady, ACT-QueueRun, CMD-RunGenerationBatch, EVT-GenerationCompleted, ACT-Watchdog, EVT-GpuRentalOverdue, POL-ShutDownIdleGpu, CMD-ShutDownGpu, EVT-GpuShutDown]
+  - id: FLOW-PostCreditsScene
+    name: From the treatment to a music video with a post-credits scene
+    description: "Optional; music videos only. The scene's track follows the song, every video render carries it, the song's WAV, Shorts, canvas and lyrics do not (user, 2026-11-30, feature music-video-outro)"
+    sequence: [ACT-SetupSkill, CMD-WritePostCreditsScene, EVT-PostCreditsSceneWritten, ACT-StageRunner, CMD-GenerateTakes, EVT-TakeGenerated, CMD-BuildPostCreditsTrack, EVT-PostCreditsTrackBuilt, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-RenderFormat, EVT-FormatRendered, CMD-BuildReleasePackage, EVT-ReleasePackageBuilt]

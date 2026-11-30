@@ -426,6 +426,19 @@ read (BC-Timing).
 **Derived outside the aggregate**: subtitles `renders/<slug>.en.srt` (EVT-SubtitlesWritten) and lip-sync audio
 segments `assets/audio-segments/<name>.mp3|wav` cut from a speaker stem (EVT-LipSyncAudioCut).
 
+### AGG-PostCreditsTrack – Post-credits track (target)
+
+The audio of a music video's post-credits scene, built by `post-credits-track` from the takes of its `script.yaml`
+like an episode track (ADR 0063). It never changes the song's `timing.json` or `audio/song.wav`: the
+effective timing appends the scene after the song's last section.
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Duration | seconds, at most 30; the mix and each speaker stem have exactly this length | yes | EVT-PostCreditsTrackBuilt |
+| Sections, Lines | one section per scene, one line per script line, starting at the song's duration | yes | EVT-PostCreditsTrackBuilt |
+| Speaker stems | one per speaker with spoken lines, the scene's length | no | EVT-PostCreditsTrackBuilt |
+| Loudness | the song's integrated loudness, under the render's true-peak target | yes | EVT-PostCreditsTrackBuilt |
+
 ### AGG-StyleBible – Style bible (as-is)
 
 `style.yaml` of a music video or series canon (`StyleBibleSchema`, `packages/core/src/schema.ts:373-419`), parsed
