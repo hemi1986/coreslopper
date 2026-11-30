@@ -481,6 +481,14 @@ aggregates:
       - The same image, text and options give the same pixels on the same machine with the pinned Remotion version (the code does this as far as the browser's font measurement is stable, packages/remotion/src/Thumbnail.tsx:28-89; tests/thumbnail-render.test.ts, opt-in)
       - Every composed image has its recipe, so release can compose more images from the same source (the code does this, thumbnail.ts:213; release.ts reads it)
       - It reads at a quarter of its size, a cover at 64 px – the art director judges this, no code checks it (decided 2026-11-22, HS-152)
+  - id: AGG-MotionRegistry
+    name: Motion registry
+    context: BC-Render
+    status: target
+    invariants:
+      - One registry holds every motion component a shot can name – the built-in ones and the workspace's local motion kit – with its props schema, whether it draws in 3D, may be drawn as a shot overlay, wraps the media below it, or draws the shot's text itself, the project-relative files its props name and the project data files it reads; validation and the renderer read only the registry (user, 2026-11-30, feature local-motion-registry)
+      - One name is one component; a local component with the name of a built-in one, or a local manifest and component module that do not name the same components, refuse the registry at load, naming each clash – a local component never replaces a built-in one silently (user, 2026-11-30, feature local-motion-registry)
+      - Without local/motion/ the registry holds the built-in components only, and nothing else changes (user, 2026-11-30, feature local-motion-registry)
   - id: AGG-ReleasePackage
     name: Release package
     context: BC-Release
@@ -589,6 +597,7 @@ aggregates:
     invariants:
       - The baseline holds upstream's hash of every file of the runtime last installed or offered – also of a file kept as a conflict, a local change or a local deletion (the code does this, update.ts:232; glossary fixed, HS-208)
       - Every runtime file is decided by three states – baseline, workspace, new runtime – updated when untouched, kept when only the user changed it, removed when upstream dropped an untouched file, a conflict copy when both changed; a file identical to upstream needs nothing (the code does this, update.ts:241-292)
+      - local/ belongs to the workspace – update never reads, writes, removes or reports a file below it, and a runtime never ships one (user, 2026-11-30, feature local-motion-registry)
       - .env and every .env.* but .env.example, .mcp.json, GETTING_STARTED.md and the marker itself are never written by update; under projects/, series/ and library/ update only adds missing files; package-lock.json always follows upstream (the code does this, update.ts:36-56,229-239)
       - No upstream copy of a series canon goes into projects/<slug>/ while the canon is still in series/<slug>/ (the code does this, update.ts:229-235)
       - A downgrade, and an overwrite of a locally changed file, happen only with --force; a dry run writes nothing (the code does this, update.ts:207-211,252-262,306)
@@ -605,6 +614,7 @@ aggregates:
     invariants:
       - Every tracked file is classified; an unclassified file or two sources for one runtime path stop the build (the code does this, runtime-files.mjs:130-149; tests/runtime-files.test.ts)
       - workspace/ becomes the workspace root; the engineering layer and every AGENTS.md or CLAUDE.md outside workspace/ never ship (the code does this, runtime-files.mjs:113-124; ADR 0036)
+      - Nothing ships below local/ – the example local motion kit ships as templates/local-motion/ and init copies it (user, 2026-11-30, feature local-motion-registry)
       - The runtime's package.json is private and has no bin, files, publish settings or build scripts (the code does this, build-runtime.mjs:61-79)
       - The npx CLI carries no render stack – Remotion and React stay development dependencies the workspace installs (the code does this, package.json; tsup.config.ts:14-16; guarded only by the CI pack smoke test – gap register)
       - Only what a workspace can run ships into it – the upstream CI does not (decided 2026-11-22, HS-211; ci.yml ships and runs a build the workspace lacks – gap register)
@@ -803,6 +813,16 @@ events:
     pivotal: true
     description: "storyboard.yaml and storyboard.md written by the agent in the storyboard stage (workspace/.claude/skills/storyboard/SKILL.md steps 3 and 6); no command or template writes either"
     data: [Shots, Sections, Anchors, Shot sources, Continuity references, Prompts, Layers, Transitions, Texts, Highlights, Focus points, Lip-sync characters, Chaining]
+  - id: EVT-MotionRegistryLoaded
+    name: Motion registry loaded
+    aggregate: AGG-MotionRegistry
+    description: "The built-in components and, when local/motion/ exists, the workspace's local motion kit, merged without a clash (user, 2026-11-30, feature local-motion-registry)"
+    data: [Built-in components, Local components, 3D components, Overlay components, Project data files]
+  - id: EVT-MotionRegistryRefused
+    name: Motion registry refused
+    aggregate: AGG-MotionRegistry
+    description: "A local component clashes with a built-in name, the manifest and the component module disagree, or the manifest is not a motion manifest; the run that loaded it stops before any check or render (user, 2026-11-30, feature local-motion-registry)"
+    data: [Clashing names, Missing components, File]
   - id: EVT-StoryboardRevised
     name: Storyboard revised
     aggregate: AGG-Storyboard
@@ -1776,6 +1796,18 @@ commands:
       - A line anchor may name the cue of a sound line with a library sound (line:<id>:cue), resolved to the line's start plus the sound cue; a cue anchor on any other line is refused (user, 2026-11-22, feature meme)
       - A meme has exactly one format, 9:16, and its track lasts at most 30 seconds (user, 2026-11-22)
       - Every consumer that builds from shots – queue items, QA, render, review – reads the validated storyboard (HS-79; the queue and QA read it unvalidated – gap register)
+      - A known motion component is one of the motion registry's; a shot's local components take their props from motion.local, checked only by their own schemas, and motion.props stays upstream's – its shot keys (overlay, world, onTwos, frameHold, lyrics, postfx, chimes) mean what the built-in kit says, and a local overlay in motion.props.overlay is checked by its own schema (user, 2026-11-30, feature local-motion-registry)
+      - A project data file a component of the registry declares is read from the project folder and checked by its schema when the project has it; a project-relative file a local component's props or data file names must exist (user, 2026-11-30, feature local-motion-registry)
+  - id: CMD-LoadMotionRegistry
+    name: Load the motion registry
+    actor: ACT-StageRunner
+    aggregate: AGG-MotionRegistry
+    produces: [EVT-MotionRegistryLoaded, EVT-MotionRegistryRefused]
+    description: "validateProject loads local/motion/manifest.ts, the render bundle local/motion/index.ts through the alias @coreslopper/local-motion; both merge it with the built-in manifest (user, 2026-11-30, feature local-motion-registry)"
+    rules:
+      - The manifest is a plain module (core and zod only), so validation runs it in Node outside the bundle; the component module imports the manifest, so both sides read one list (user, 2026-11-30, feature local-motion-registry)
+      - A local name equal to a built-in name, a manifest name without a component or a component without a manifest entry is refused at load, naming each; nothing is overridden (user, 2026-11-30, feature local-motion-registry)
+      - Workspace code imports from core and never exports into it, so a name clash between local helpers and core's exports cannot arise (user, 2026-11-30, feature local-motion-registry)
   - id: CMD-WriteContactSheet
     name: Write contact sheet
     actor: ACT-StageRunner
@@ -2155,6 +2187,7 @@ commands:
     produces: [EVT-FormatRendered, EVT-RenderFailed]
     description: "render <project> [--format <id>] [--subtitles en]; without --format the master, and a meme burns in subtitles from its project setting while an episode takes --subtitles en. The stage runner renders the master in assembly and every configured format in qa-export; release renders a format again when it is missing or stale (render.ts:305-456; packages/cli/src/release.ts:237-262)"
     rules:
+      - Local components render like built-in ones – a 3D one switches the render to software GL, a project data file reaches its components as props, and the project-relative files their props name are served like a shot's asset (user, 2026-11-30, feature local-motion-registry)
       - The format is the master or a configured derivative, one of 16x9, 9x16, 1x1 and 4x5; the size comes from project.yaml, the frame rate is always the master's (the code does this, render.ts:46-71; HS-150)
       - "Subtitles come from the project's subtitle language (`subtitles` in project.yaml: `spoken` by default for a meme, `en` by default for an episode, or `off`; ADR 0064), inside the format's safe area; a meme's subtitles as spoken are burned into its render, an episode's English ones into renders/<format>.en.mp4 with --subtitles en (the code does this, render.ts:156-173; packages/core/src/episode.ts:346-372; ST-014, HS-263)"
       - Every asset of a shot lies inside the workspace (the code does this, render.ts:88-96)
@@ -2391,6 +2424,7 @@ commands:
     produces: [EVT-WorkspaceCreated, EVT-ProviderKeyStored, EVT-ToolInstalled, EVT-DependenciesInstalled]
     description: "npx coreslopper init [dir], interactive as onboarding on a terminal, or with --yes and flags (packages/cli/src/npx.ts:63-100; init-command.ts:62-164; onboarding.ts:353-536)"
     rules:
+      - init writes local/motion/ from templates/local-motion/ – a manifest, a component module, one example component and its test – unless local/ exists (user, 2026-11-30, feature local-motion-registry)
       - The target is a new or empty directory – not the filesystem root, the home directory, the package itself, the runtime or the upstream repository; --force merges into a non-empty one and overwrites what the runtime ships (the code does this, init.ts:280-304,111-128)
       - Provider keys are checked but never block; the first project needs a budget of at least $5 and a valid slug (the code does this, onboarding.ts:446-465; tools.ts:303-382)
       - Tools are installed only after the user confirmed the workspace (decided 2026-11-22, HS-217; installed before the last question – gap register)
@@ -2405,6 +2439,7 @@ commands:
       - A workspace without a baseline treats every differing file as a conflict; a plain update records the baseline (the code does this, update.ts:301-305,308)
       - Say when an update changed docker/ and the board image needs docker compose build (decided 2026-11-22, HS-212; only docs/board.md says it – gap register)
       - Name the workspace's own changes to workflow files, so the user can carry them upstream (decided 2026-11-22, HS-210; only counted – gap register)
+      - A workspace that only adds a local motion kit under local/ updates without a conflict copy (user, 2026-11-30, feature local-motion-registry)
   - id: CMD-MigrateLayout
     name: Migrate the layout
     actor: ACT-User
@@ -4440,3 +4475,7 @@ flows:
     name: From the treatment to a music video with a post-credits scene
     description: "Optional; music videos only. The scene's track follows the song, every video render carries it, the song's WAV, Shorts, canvas and lyrics do not (user, 2026-11-30, feature music-video-outro)"
     sequence: [ACT-SetupSkill, CMD-WritePostCreditsScene, EVT-PostCreditsSceneWritten, ACT-StageRunner, CMD-GenerateTakes, EVT-TakeGenerated, CMD-BuildPostCreditsTrack, EVT-PostCreditsTrackBuilt, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-RenderFormat, EVT-FormatRendered, CMD-BuildReleasePackage, EVT-ReleasePackageBuilt]
+  - id: FLOW-LocalMotionKit
+    name: From a local motion component to a render that survives an update
+    description: "The workspace adds components under local/motion/, a storyboard names them, validation and the render load the registry, and update leaves local/ alone (user, 2026-11-30, feature local-motion-registry)"
+    sequence: [ACT-User, CMD-CreateWorkspace, EVT-WorkspaceCreated, ACT-StageRunner, CMD-LoadMotionRegistry, EVT-MotionRegistryLoaded, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-RenderFormat, EVT-FormatRendered, CMD-UpdateWorkspace, EVT-WorkspaceUpdated]

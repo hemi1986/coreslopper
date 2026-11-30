@@ -145,7 +145,9 @@ shuts it down.
 
 ### BC-Render – Render
 Purpose: renders every format from one composition, cuts Shorts, composes images, keeps media in the media
-directory. Core terms: Render, Preview, Short, Composed Image. Owner role: the stage runner.
+directory. Core terms: Render, Preview, Short, Composed Image, Motion Registry. Owner role: the stage runner.
+The motion registry (ADR 0065) is read by BC-Storyboard as a published language: validation checks shot sources
+and props against it, the renderer draws from it, and a workspace extends it from `local/motion/` only.
 
 ### BC-Review – Review
 Purpose: the user's frame-accurate notes on renders, sent in rounds and answered note by note.
