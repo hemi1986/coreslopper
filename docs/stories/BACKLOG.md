@@ -4,15 +4,20 @@
 
 **Progress: 44 of 44 domain stories done** · scenarios 154 of 154
 
-**103 stories** · In Progress: 0 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 100 · Superseded: 0
+**103 stories** · In Progress: 1 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 100 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-101](ST-101-skills-board-and-docs-for-the-post-credits-scene.md) | Skills, board and docs for the post-credits scene | task | – | should | – | – | ST-097, ST-098, ST-099, ST-100 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-101](ST-101-skills-board-and-docs-for-the-post-credits-scene.md) | Skills, board and docs for the post-credits scene | task | – | should | – | – | ST-097, ST-098, ST-099, ST-100 |
 | [ST-102](ST-102-spoken-text-field.md) | A script line's spoken text is text, in the project's language | tech-task | – | should | – | – | ST-098 |
 | [ST-103](ST-103-clear-message-for-a-mistyped-override.md) | A mistyped timing override is named, not reported as a gap | task | – | could | – | – | ST-098 |
 
