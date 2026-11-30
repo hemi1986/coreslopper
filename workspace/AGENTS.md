@@ -96,6 +96,13 @@ projects/          Every production: music videos and episodes (project.yaml), s
 | 8 | `assembly` | `assembly-render` | `renders/preview-16x9.mp4` | Preview; sync/legibility |
 | 9 | `qa-export` | `video-qa` | `review/report.md`, `review/upload.yaml`, release folder `renders/release/` (all formats, 3 thumbnails, 3 Shorts, WAV, cover, canvas, lyrics, platform texts, release calendar, microsite data) | Sync, readability, determinism; art director on thumbnails and cover; release checks (PASS/FAIL/TODO) |
 
+A music video may end with a **post-credits scene** after the song ([ADR 0063](docs/adr/0063-post-credits-scene.md)): `new-video` asks for it at the end of the treatment and writes `script.yaml` with the user, like a meme's script (speech in the song's language, sound effects, library sounds, pauses, ambience; no subtitles, no music, at most 30 seconds). The hook records an accepted scene, and the project gets two more stages between `style-character` and `storyboard`; `post-credits remove` takes them out again, and once the release has started the scene can no longer be added, changed, or removed. Every render plays the song and then the scene; the song's WAV, the Shorts, the canvas, and the lyrics stay song only.
+
+| # | Stage ID | Skill(s) | Output |
+|---|---|---|---|
+| 5a | `voice-track` | `voice-track` | the scene's takes and ambience: `takes.json`, `audio/lines/`, `audio/ambience/`; every speaker's reference voice comes from `style-character` |
+| 5b | `post-credits-track` | `post-credits-track` | `audio/post-credits.wav` after the song at the song's loudness, `timing.post-credits.json`, `audio/stems/post-credits/<character>.wav`; a track over 30 seconds is a hard stop |
+
 The song always exists already; the workflow never writes lyrics or generates music. ✋ marks the **interactive stages**: the `new-video` skill runs them in the main session with the user (project data, lyrics, song import, grilling). `/video-next` refuses to start while one is open.
 
 ### Episodes
@@ -160,7 +167,7 @@ npm run schema
 | `npm run cli -- contact-sheet <project> [--stills]` | Write `review/contact-sheet.svg`; `--stills` also renders the missing and outdated stills of motion, mixed and footage shots into `review/stills/` (the board's **Render stills**). |
 | `npm run cli -- render <project> [--format <id>]` | Render with Remotion in segments; the default is the master format. `--frames <a>-<b>` renders a test range. A meme burns in its subtitles from `subtitles` in `project.yaml`; `--subtitles en` burns in an episode's English subtitles. |
 | `npm run cli -- thumbnail <project> --still <file> --text "<a\|b>" --out <file>` | Compose a 1280x720 JPEG thumbnail with the brand fonts and palette; `--format 9x16` for a 1080x1920 Short thumbnail, `--format 1x1` for the 3000x3000 streaming cover (artist and title only); `--tag`, `--layout left\|right\|bottom`, `--accent <role>`, `--focus x,y`. |
-| `npm run cli -- short <project> --from <anchor\|s> --to <anchor\|s> --name <stem>` | Cut a Short (at most 60 s) from `renders/9x16.mp4` into `renders/shorts/<stem>-9x16.mp4`; anchors like `section:chorus_1:end-0.5`. |
+| `npm run cli -- short <project> --from <anchor\|s> --to <anchor\|s> --name <stem>` | Cut a Short (at most 60 s) from `renders/9x16.mp4` into `renders/shorts/<stem>-9x16.mp4`; anchors like `section:chorus_1:end-0.5`. A window that ends after the song (in a music video's post-credits scene) is refused. |
 | `npm run cli -- media-link <project> [--move]` | Move `assets/` and `renders/` to `CORESLOPPER_MEDIA_DIR` and symlink them. |
 | `npm run cli -- new <slug> --budget <usd> [--distribution internal]` | Create a project from the template; `internal`: never released publicly. |
 | `npm run cli -- new <slug> --kind episode --series <s> --episode <n> --budget <usd>` | Create an episode of a series. |
@@ -168,6 +175,8 @@ npm run schema
 | `npm run cli -- import-takes <project> [--lines <ids>]` | Episode: register recordings in `audio/lines/` as takes. |
 | `npm run cli -- clip-audio <project> --line <id> [--shots <ids>]` | Episode: replace an `sfx` take with the sound of the clips that play during the line (cut at their on-screen position, levelled to -20 LUFS); then `episode-track`. |
 | `npm run cli -- episode-track <project>` | Episode: place takes, write `timing.json`, mix the episode track and speaker stems. |
+| `npm run cli -- post-credits-track <project>` | Music video: build the post-credits scene's track from its takes, `audio/post-credits.wav` after the song at the song's loudness, and its speaker stems. |
+| `npm run cli -- post-credits remove <project>` | Music video: remove the post-credits scene (`script.yaml` and its two stages); every stage from `storyboard` on returns to pending. Refused once the release has started. |
 | `npm run cli -- subtitles <project>` | Episode: write `renders/<slug>.en.srt`. |
 | `npm run cli -- series-status <series>` | Series canon, budget, planned and created episodes, stages, spend, length. |
 | `npm run cli -- new-series <slug> --budget <usd> [--format <id>]` | Create a series canon in `projects/<slug>/`. |
@@ -223,7 +232,7 @@ In Claude Code: `/new-video`, `/new-series`, `/new-episode`, and `/new-meme` (sk
 
 ## Skills
 
-Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `style-bible`, `character-bible`, `storyboard`, `remotion-motion`, `ai-clips`, `footage`, `assembly-render`, `video-qa`, and for series and episodes `new-series`, `new-episode`, `voice-track`, `episode-track`, and for memes `new-meme`. Outside the pipeline: `model-bench` compares models and servers before a model switch; `release-backfill` brings an existing or already published project into the release board and calendar.
+Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `style-bible`, `character-bible`, `storyboard`, `remotion-motion`, `ai-clips`, `footage`, `assembly-render`, `video-qa`, and for series and episodes `new-series`, `new-episode`, `voice-track`, `episode-track`, for memes `new-meme`, and for a music video's post-credits scene `post-credits-track`. Outside the pipeline: `model-bench` compares models and servers before a model switch; `release-backfill` brings an existing or already published project into the release board and calendar.
 
 Vendored from Matt Pocock (MIT, see `docs/THIRD_PARTY.md`): `grill-me`, `grilling`.
 

@@ -80,6 +80,13 @@ describe('Short window', () => {
     expect(() => shortWindow('section:intro', '30', undefined, 30)).toThrow(/no timing\.json/);
   });
 
+  it('refuses a window that ends after the song, naming the song\'s end, and keeps one that ends with it', () => {
+    expect(() => shortWindow('150', '181', undefined, 30, 180)).toThrow(/ends at 181\.00 s, after the song ends at 180\.00 s/);
+    // The song's end snapped like the window: a cut to its last edge is inside the song.
+    expect(shortWindow('140', '180.01', undefined, 30, 180.01).end).toBeCloseTo(180);
+    expect(shortWindow('140', '180', undefined, 30, 180).end).toBe(180);
+  });
+
   it('builds a frame-accurate re-encode with volume fades and six threads', () => {
     const args = shortFfmpegArgs('in.mp4', 'out.mp4', { start: 12.3456, duration: 36 }, 30);
     expect(args.slice(args.indexOf('-ss'), args.indexOf('-ss') + 4)).toEqual(['-ss', '12.346', '-i', 'in.mp4']);

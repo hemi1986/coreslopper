@@ -69,6 +69,8 @@ export interface ContactSheetCard {
   used?: Partial<Record<CardGroup, UsedModel>>;
   /** The shot's draft notes (ST-084), when it has any. */
   drafts?: number;
+  /** The shot plays in a section of the music video's post-credits scene (ADR 0063): the sheet groups it under its heading. */
+  postCredits?: true;
 }
 
 /** The groups a card names a model for: the keyframe's, the clip's, the lip-sync's. */
@@ -193,7 +195,15 @@ function cardModels(shot: ResolvedShot, config: ProjectConfig, models: ModelsCon
 /** A validated project's shots with what their cards need, or why it has no grid. */
 export type SheetSource =
   | Exclude<ContactSheet, { status: 'ok' }>
-  | { status: 'ok'; durationSeconds: number; shots: ResolvedShot[]; config: ProjectConfig; models: ModelsConfig };
+  | {
+      status: 'ok';
+      durationSeconds: number;
+      shots: ResolvedShot[];
+      config: ProjectConfig;
+      models: ModelsConfig;
+      /** The section ids of a music video's built post-credits track; empty without one. */
+      sceneSections: ReadonlySet<string>;
+    };
 
 /** Validate the project without writing, as the contact sheet and a shot's details read it. */
 export async function sheetSource(projectDir: string): Promise<SheetSource> {
@@ -203,7 +213,8 @@ export async function sheetSource(projectDir: string): Promise<SheetSource> {
     const { project, resolved } = await validateProject(projectDir, { write: false });
     // validateProject has read config/models.yaml already, so it parses here.
     const models = await loadModelsConfig();
-    return { status: 'ok', durationSeconds: resolved.durationSeconds, shots: resolved.shots, config: project.config, models };
+    const sceneSections = new Set(project.postCreditsTiming?.sections.map((section) => section.id) ?? []);
+    return { status: 'ok', durationSeconds: resolved.durationSeconds, shots: resolved.shots, config: project.config, models, sceneSections };
   } catch (error) {
     const details = error instanceof ValidationError ? error.details : [];
     const message = (error as Error).message;
@@ -248,7 +259,11 @@ export async function contactSheet(projectDir: string): Promise<ContactSheet> {
   const cards = await Promise.all(
     source.shots.map(async (shot) => {
       const card = await shotCard(projectDir, shot, source.config, source.models, manifest);
-      return drafts[shot.id] ? { ...card, drafts: drafts[shot.id] } : card;
+      return {
+        ...card,
+        ...(drafts[shot.id] ? { drafts: drafts[shot.id] } : {}),
+        ...(source.sceneSections.has(shot.section) ? { postCredits: true as const } : {}),
+      };
     }),
   );
   const { rounds, error } = await shotRounds(projectDir);

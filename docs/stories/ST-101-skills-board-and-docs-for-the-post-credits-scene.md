@@ -30,12 +30,12 @@ agent meets.
   list the two stages of a music video with a scene.
 
 ## Acceptance Criteria
-- [ ] A treatment with a post-credits scene ends with a `script.yaml` the hook accepts
-- [ ] `short` refuses a window that ends after the song, naming the song's end
-- [ ] The project card shows the scene's length; a music video without one shows nothing
-- [ ] The contact sheet shows the scene's shots under "Post-Credits-Szene"
-- [ ] The glossary, `workspace/AGENTS.md` and `docs/pipeline.md` describe the scene
-- [ ] typecheck and vitest green
+- [x] A treatment with a post-credits scene ends with a `script.yaml` the hook accepts
+- [x] `short` refuses a window that ends after the song, naming the song's end
+- [x] The project card shows the scene's length; a music video without one shows nothing
+- [x] The contact sheet shows the scene's shots under "Post-Credits-Szene"
+- [x] The glossary, `workspace/AGENTS.md` and `docs/pipeline.md` describe the scene
+- [x] typecheck and vitest green
 
 ## Out of Scope
 - A wizard field for the scene

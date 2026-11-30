@@ -35,7 +35,7 @@ A round the user sends while this command runs reaches the session after its cur
 Repeat until the project is done or a hard stop occurs:
 
 1. Determine the next stage and its skills from the `Next:` line of `status`. The autonomous stage IDs are:
-   - music video: `audio-analysis`, `style-character`, `storyboard`, `assets`, `assembly`, `qa-export`;
+   - music video: `audio-analysis`, `style-character`, `storyboard`, `assets`, `assembly`, `qa-export`. With a post-credits scene (`script.yaml`), `voice-track` and `post-credits-track` come between `style-character` and `storyboard`; a track over 30 seconds is a hard stop;
    - episode: `voice-track`, `episode-track`, `storyboard`, `assets`, `assembly`, `qa-export`. An episode has no style stage: its style, characters, and sets are the series canon in `projects/<series>/`, which a stage runner reads and never writes;
    - meme: `style-character`, `voice-track`, `episode-track`, `storyboard`, `assets`, `assembly`, `qa-export`. Its bibles are its own, written in `style-character` after the script; an episode track over 30 seconds is a hard stop.
 2. Mark it running: `npm run cli -- stage-start projects/<slug> <stage>`.

@@ -237,6 +237,6 @@ export function viewTabs(slug, active, hasRelease) {
 }
 
 addStrings({
-  de: { tabProduction: 'Produktion', tabContactSheet: 'Contact Sheet', tabReview: 'Review', tabRelease: 'Release' },
-  en: { tabProduction: 'Production', tabContactSheet: 'Contact sheet', tabReview: 'Review', tabRelease: 'Release' },
+  de: { tabProduction: 'Produktion', tabContactSheet: 'Contact Sheet', tabReview: 'Review', tabRelease: 'Release', postCreditsScene: 'Post-Credits-Szene' },
+  en: { tabProduction: 'Production', tabContactSheet: 'Contact sheet', tabReview: 'Review', tabRelease: 'Release', postCreditsScene: 'Post-Credits Scene' },
 });

@@ -160,6 +160,42 @@ describe('a music video\'s post-credits scene', () => {
   });
 });
 
+describe('the post-credits scene of the new-video skill', () => {
+  /** The script.yaml example of `new-video`'s post-credits.md, its placeholders filled in. */
+  async function skillExample(): Promise<string> {
+    // The payload's root: workspace/ upstream, the workspace itself where the tests ship.
+    const payload = existsSync(join(root, 'workspace', '.claude')) ? join(root, 'workspace') : root;
+    const doc = await readFile(join(payload, '.claude', 'skills', 'new-video', 'post-credits.md'), 'utf8');
+    const example = /```yaml\n([\s\S]*?)```/.exec(doc)![1]!;
+    const values: Record<string, string> = {
+      'scene title': 'The keys',
+      set: 'hallway',
+      'set id': 'hallway',
+      'what is seen': 'The singer comes back for her keys.',
+      'ambience prompt': 'an empty stairwell, a distant hum',
+      'character id': 'singer',
+      'the spoken words': 'Wait, where are my keys?',
+      how: 'out of breath',
+      'library sound id': 'door-slam',
+      effect: 'footsteps on stairs',
+    };
+    return example.replace(/<([^>]+)>/g, (_, name: string) => {
+      if (!(name in values)) throw new Error(`the skill's example has a new placeholder <${name}>`);
+      return values[name]!;
+    });
+  }
+
+  it('ends the treatment with a script.yaml the hook accepts, in English and without subtitles', async () => {
+    const projectDir = await musicVideo();
+    await markDone(projectDir, ['setup', 'brief']);
+    await writeFile(join(projectDir, 'script.yaml'), await skillExample());
+
+    await expect(validateChangedFile(join(projectDir, 'script.yaml'))).resolves.toBe('script');
+
+    expect(await statusStages(projectDir)).toEqual([...BEFORE_STORYBOARD, 'voice-track', 'post-credits-track', ...FROM_STORYBOARD]);
+  });
+});
+
 describe('the post-credits scene around its scenarios', () => {
   async function startRelease(projectDir: string): Promise<void> {
     await mkdir(join(projectDir, 'review'), { recursive: true });
