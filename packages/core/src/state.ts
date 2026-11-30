@@ -218,8 +218,9 @@ export const MUSIC_VIDEO_POST_CREDITS_STAGES: StageDefinition[] = MUSIC_VIDEO_ST
  * The state.json artifact that records the accepted post-credits scene: the
  * hash of its parsed script.yaml. While it is there, the project has the
  * scene's two stages. Its writers, besides the CLI's `stage-*`: the hook
- * (`validate-file` on a music video's script.yaml), `post-credits remove`, and
- * the release status write that saves a scene deleted by hand (ADR 0063).
+ * (`validate-file` on a music video's script.yaml), `post-credits remove`,
+ * the release status write that saves a scene deleted by hand (ADR 0063), and
+ * `migrate-spoken-text`, which carries the record over the key rename (ADR 0064).
  */
 export const POST_CREDITS_SCENE_ARTIFACT = 'post-credits-scene:hash';
 
@@ -454,6 +455,19 @@ export function writePostCreditsScene(state: State, sceneHash: string): boolean 
     state.stages[stage.id] = { status: 'pending', outputs: [], attempts: 0 };
   }
   resetFromStoryboard(state);
+  return true;
+}
+
+/**
+ * The recorded post-credits scene keeps being recorded under a new hash:
+ * the same scene, hashed again after a rename of its keys (ADR 0064's
+ * `text_de` → `text`). The record moves only while it is `from`, and no stage
+ * returns to pending – the scene, its takes and its track did not change.
+ * Returns whether the state changed.
+ */
+export function carryPostCreditsScene(state: State, from: string, to: string): boolean {
+  if (from === to || state.artifacts[POST_CREDITS_SCENE_ARTIFACT] !== from) return false;
+  state.artifacts[POST_CREDITS_SCENE_ARTIFACT] = to;
   return true;
 }
 

@@ -136,7 +136,7 @@ describe('subtitles', () => {
     const cues = subtitleCues(script, project.effectiveTiming!);
     expect(cues).toHaveLength(before + 1);
     expect(cues.find((cue) => cue.id === pause.id)!.text).toBe('why did you delete me?');
-    expect(subtitleCues(script, project.effectiveTiming!, 'de').some((cue) => cue.id === pause.id)).toBe(false);
+    expect(subtitleCues(script, project.effectiveTiming!, 'spoken').some((cue) => cue.id === pause.id)).toBe(false);
   });
 
   it('burns the English subtitles in only when the render asks for them', async () => {

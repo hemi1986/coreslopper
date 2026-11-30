@@ -44,8 +44,8 @@ The command lists every blocking take and generates nothing until all are resolv
 
 ## Notes
 
-- A take is stale when its text hash changes: the speaker or `text_de` of a spoken line, the prompt or `duration` of an effect, or the file or trim of a library sound. A stale library take is copied again.
+- A take is stale when its text hash changes: the speaker or `text` of a spoken line, the prompt or `duration` of an effect, or the file or trim of a library sound. A stale library take is copied again.
 - A library sound removed after the meme took it keeps its take; the run warns and goes on. Only stale and missing takes are generated again; everything else comes from the cache.
 - Ambience is generated as long as its scene on the first run; the mix loops or trims it, so later re-timing keeps it.
-- Spoken `text_de` follows the TTS rule (numbers, years, times, abbreviations, and symbols spelled out); `validate` reports violations before any generation.
+- Spoken `text` follows the TTS rule, in any language (numbers, years, times, abbreviations, and symbols spelled out); `validate` reports violations before any generation.
 - Speech needs ComfyUI (`providers.audio: comfyui`) or imported takes; the mock provider writes silent takes with realistic lengths.

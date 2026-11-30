@@ -35,7 +35,8 @@ Mode, Hard Stop, Production Phase – defined in `docs/glossary.md`. Resume a fa
   budget's source, `state.json` holds an equal copy.
 - Writers: the CLI (`new`, `stage-*`, `spend`, `generate`, `render`, `post-credits remove`), the hook
   (`validate-file` on a music video's `script.yaml` records its post-credits scene, ADR 0063), the release status
-  write (it saves a post-credits scene deleted by hand) and the board wizard for `setup` only
+  write (it saves a post-credits scene deleted by hand), `migrate-spoken-text` (it carries the scene's record over
+  the key rename, ADR 0064) and the board wizard for `setup` only
   (ADR 0037, proposed). Readers: `status`, the board production view, the watchdog.
 - Orchestration rules (interactive gate, review-mode stop, hard stops) live in
   `workspace/.claude/commands/video-next.md`; the next step for the board is `projectNextAction`.

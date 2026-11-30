@@ -1112,7 +1112,7 @@ events:
     aggregate: AGG-Render
     pivotal: true
     data: [Format, Width, Height, Frame rate, Subtitles, Inputs hash, File hash]
-    description: "A whole render of one format, recorded in state.json (render.ts:279-303,443-445); a meme's render carries its German subtitles, an episode's English ones only with --subtitles en (renders/<format>.en.mp4), recorded the same way"
+    description: "A whole render of one format, recorded in state.json (render.ts:279-303,443-445); a meme's render carries its subtitles as spoken, an episode's English ones only with --subtitles en (renders/<format>.en.mp4), recorded the same way"
   - id: EVT-StillRendered
     name: Still rendered
     context: BC-Render
@@ -2156,7 +2156,7 @@ commands:
     description: "render <project> [--format <id>] [--subtitles en]; without --format the master, and a meme burns in subtitles from its project setting while an episode takes --subtitles en. The stage runner renders the master in assembly and every configured format in qa-export; release renders a format again when it is missing or stale (render.ts:305-456; packages/cli/src/release.ts:237-262)"
     rules:
       - The format is the master or a configured derivative, one of 16x9, 9x16, 1x1 and 4x5; the size comes from project.yaml, the frame rate is always the master's (the code does this, render.ts:46-71; HS-150)
-      - "Subtitles come from the project's subtitle language (`subtitles` in project.yaml: `de` by default for a meme, `en` by default for an episode, or `off`), inside the format's safe area; a meme's German subtitles are burned into its render, an episode's English ones into renders/<format>.en.mp4 with --subtitles en (the code does this, render.ts:156-173; packages/core/src/episode.ts:346-372; ST-014, HS-263)"
+      - "Subtitles come from the project's subtitle language (`subtitles` in project.yaml: `spoken` by default for a meme, `en` by default for an episode, or `off`; ADR 0064), inside the format's safe area; a meme's subtitles as spoken are burned into its render, an episode's English ones into renders/<format>.en.mp4 with --subtitles en (the code does this, render.ts:156-173; packages/core/src/episode.ts:346-372; ST-014, HS-263)"
       - Every asset of a shot lies inside the workspace (the code does this, render.ts:88-96)
       - The render runs in segments of 60 s that resume after an interruption; a 3D shot renders with concurrency 1 and software GL (the code does this, render.ts:344-380)
       - Derivatives come after the master passes, one at a time; a shot whose subject leaves a vertical or square frame gets a focus point (skill rule, assembly-render step 6)
@@ -3555,10 +3555,10 @@ hotspots:
     status: resolved
     resolution: "One mechanism: direction is the acting direction; voice-track sends it as the leading voice description and hashes it, and the bracket form in the spoken text stays accepted – gap, low (recommendation, not reviewed by the user – delegated, 2026-11-22)"
   - id: HS-113
-    question: "The spoken text is text_de, the TTS rule's abbreviations and the audio.voice notes are German, subtitles are English only, while the new-series skill grills 'the languages of speech and subtitles' and the glossary calls subtitles 'translated text'. Decision or leftover?"
+    question: "The spoken text is named for German, the TTS rule's abbreviations and the audio.voice notes are German, subtitles are English only, while the new-series skill grills 'the languages of speech and subtitles' and the glossary calls subtitles 'translated text'. Decision or leftover?"
     refs: [AGG-Script, CMD-WriteSubtitles]
     status: resolved
-    resolution: "German speech with English subtitles is how the product works today and how it is used (user, 2026-11-22); language-bound fields are a known lock-in. The spoken and subtitle language become series settings when a series in another language needs them; until then nothing is renamed – gap, low (recommendation, not reviewed by the user – delegated, 2026-11-22)"
+    resolution: "German speech with English subtitles is how the product works today and how it is used (user, 2026-11-22); language-bound fields are a known lock-in. The spoken and subtitle language become series settings when a series in another language needs them; until then nothing is renamed – gap, low (recommendation, not reviewed by the user – delegated, 2026-11-22). Superseded by ADR 0064 (2026-11-30): the spoken text is `text`, in the project's language, and English subtitles are `text` in an English project"
   - id: HS-114
     question: "limits.episode_seconds is checked only in QA; series-status.md says the command checks the length against it. Where is the episode length checked?"
     refs: [AGG-EpisodeTrack]

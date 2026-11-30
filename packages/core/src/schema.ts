@@ -41,8 +41,22 @@ export function isScriptId(value: string): boolean {
 /** What a project produces. A missing kind means `music-video`. */
 export const ProjectKindSchema = z.enum(['music-video', 'episode', 'meme']);
 
-/** The language of a project's subtitles: English (translated), German (as spoken), or none. */
-export const SubtitleLanguageSchema = z.enum(['en', 'de', 'off']);
+/** The workspace CLI command that renames `text_de` to `text` and `subtitles: de` to `spoken` (ADR 0064). */
+export const MIGRATE_SPOKEN_TEXT_COMMAND = 'npm run cli -- migrate-spoken-text';
+
+/**
+ * What a project's burned-in subtitles show (ADR 0064): the words as spoken (`spoken`, in the project's language),
+ * English (`en`, translated unless the project speaks English), or none. `de` was the name of `spoken` before.
+ */
+export const SubtitleLanguageSchema = z.enum(['spoken', 'en', 'off'], {
+  error: (issue) =>
+    issue.input === 'de' ? `subtitles: de was renamed to spoken (ADR 0064); run \`${MIGRATE_SPOKEN_TEXT_COMMAND}\`` : undefined,
+});
+
+/** Whether a BCP-47 language tag names English (`en`, `en-US`, …). */
+export function isEnglish(language: string | undefined): boolean {
+  return language?.trim().toLowerCase().split(/[-_]/)[0] === 'en';
+}
 
 /** Whether a project is released on the platforms (`public`) or only shared privately (`internal`). */
 export const DistributionSchema = z.enum(['public', 'internal']);
@@ -203,7 +217,7 @@ export const ProjectConfigSchema = z
     release: ReleaseMetadataSchema.optional(),
     /** `internal`: never released publicly (a teaser sent by mail or chat), so no release package and no calendar. Unset is `public`. */
     distribution: DistributionSchema.optional(),
-    /** The subtitle language; unset means `de` for a meme and `en` for an episode (HS-263). */
+    /** What the burned-in subtitles show; unset means `spoken` for a meme and `en` for an episode (HS-263, ADR 0064). */
     subtitles: SubtitleLanguageSchema.optional(),
     /** A demo production, shipped with every workspace: it has no next action and the watchdog skips it. Only a hand edit sets it; unset is `false`. */
     demo: z.boolean().optional(),
@@ -212,7 +226,7 @@ export const ProjectConfigSchema = z
     if (config.kind === 'meme') {
       for (const message of memeFormatProblems(config.formats)) ctx.addIssue({ code: 'custom', path: ['formats'], message });
       if (config.subtitles === 'en') {
-        ctx.addIssue({ code: 'custom', path: ['subtitles'], message: "a meme's subtitles are German (de) or off; an English version is not supported yet" });
+        ctx.addIssue({ code: 'custom', path: ['subtitles'], message: "a meme's subtitles are spoken or off; an English version is not supported yet" });
       }
     }
     if (config.kind !== 'episode') return;
@@ -224,12 +238,12 @@ export const ProjectConfigSchema = z
   });
 
 /**
- * The language of a project's subtitles: its `subtitles` setting, else `de` for a meme (German speech, burned in)
- * and `en` for an episode; a music video has none (HS-263).
+ * What a project's subtitles show: its `subtitles` setting, else `spoken` for a meme (as spoken, burned in)
+ * and `en` for an episode; a music video has none (HS-263, ADR 0064).
  */
-export function subtitleLanguage(config: Pick<ProjectConfig, 'kind' | 'subtitles'>): 'en' | 'de' | 'off' {
+export function subtitleLanguage(config: Pick<ProjectConfig, 'kind' | 'subtitles'>): 'spoken' | 'en' | 'off' {
   if (config.subtitles) return config.subtitles;
-  if (config.kind === 'meme') return 'de';
+  if (config.kind === 'meme') return 'spoken';
   return config.kind === 'episode' ? 'en' : 'off';
 }
 
@@ -793,16 +807,31 @@ const PauseAfterSchema = z.number().nonnegative().default(0);
 const SpokenLineFields = {
   ...ScriptLineBase,
   speaker: z.string().min(1),
-  /** The German text that is spoken; follows the TTS text rule. */
-  text_de: z.string().min(1),
-  /** The English subtitle. */
+  /** The words exactly as spoken, in the project's language (`release.language`); follows the TTS text rule (ADR 0064). */
+  text: z.string().min(1),
+  /** The English subtitle translation; a subtitled line needs it unless the project speaks English. */
   text_en: z.string().optional(),
   /** Acting direction for the take. */
   direction: z.string().optional(),
   pause_after: PauseAfterSchema,
 };
 
-export const ScriptLineSchema = z.discriminatedUnion('kind', [
+/**
+ * A script line from before ADR 0064 names its words `text_de`. It is refused with the command that renames
+ * it, instead of a missing `text`; the generated JSON Schema does not show this check.
+ */
+function refuseLegacySpokenText(value: unknown, ctx: z.RefinementCtx): unknown {
+  if (value !== null && typeof value === 'object' && 'text_de' in value) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['text_de'],
+      message: `text_de was renamed to text (ADR 0064); run \`${MIGRATE_SPOKEN_TEXT_COMMAND}\``,
+    });
+  }
+  return value;
+}
+
+const ScriptLineUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('dialogue'), ...SpokenLineFields }),
   z.object({ kind: z.literal('voiceover'), ...SpokenLineFields }),
   z.object({ kind: z.literal('announcement'), ...SpokenLineFields }),
@@ -811,8 +840,8 @@ export const ScriptLineSchema = z.discriminatedUnion('kind', [
     ...ScriptLineBase,
     /** The character who sends the message. */
     speaker: z.string().min(1),
-    /** The message as shown on screen; not spoken. */
-    text_de: z.string().min(1),
+    /** The message as shown on screen, in the project's language; not spoken. */
+    text: z.string().min(1),
     text_en: z.string().optional(),
     pause_after: PauseAfterSchema,
   }),
@@ -844,6 +873,8 @@ export const ScriptLineSchema = z.discriminatedUnion('kind', [
     ctx.addIssue({ code: 'custom', path: ['duration'], message: 'a generated effect needs a duration' });
   }
 });
+
+export const ScriptLineSchema = z.preprocess(refuseLegacySpokenText, ScriptLineUnion);
 
 export const SceneSchema = z.object({
   id: ScriptIdSchema,

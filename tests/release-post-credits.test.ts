@@ -55,7 +55,7 @@ async function musicVideoWithScene(songSeconds: number, sceneSeconds: number): P
   await writeFile(join(dir, 'song.json'), JSON.stringify({ ...songJson, duration: songSeconds }));
   const script = ScriptSchema.parse({
     version: 1,
-    scenes: [{ id: 'after', set: 'hallway', description: 'The singer comes back for her keys.', lines: [{ id: 'hello', kind: 'dialogue', speaker: 'mila', text_de: 'Hallo? Ist da wer?' }] }],
+    scenes: [{ id: 'after', set: 'hallway', description: 'The singer comes back for her keys.', lines: [{ id: 'hello', kind: 'dialogue', speaker: 'mila', text: 'Hallo? Ist da wer?' }] }],
   });
   await writeFile(join(dir, 'script.yaml'), stringify(script));
   const hash = postCreditsSceneHash(script);

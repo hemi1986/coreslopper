@@ -981,8 +981,8 @@ they work:
 4. Only the agent changes a script once it is written.
 
 Answer 1 makes the stale take after a voice change medium (G-112) and keeps the import path intended but rare.
-Answer 2 confirms the episode path works end to end; nothing in it is dead. Answer 3 keeps `text_de` and the
-English subtitles as they are, with generic languages as a later gap (G-114, low). Answer 4 makes the agent the
+Answer 2 confirms the episode path works end to end; nothing in it is dead. Answer 3 keeps the German-named spoken text and the
+English subtitles as they are (renamed to `text` by ADR 0064), with generic languages as a later gap (G-114, low). Answer 4 makes the agent the
 only writer of `script.yaml` (HS-121). ADR 0042 stays `Proposed`.
 
 ## What the repository is (facts)
@@ -1008,7 +1008,7 @@ only writer of `script.yaml` (HS-121). ADR 0042 stays `Proposed`.
   - a replaced or unregistered take always;
   - a stale take only if it was imported; a stale generated take is regenerated.
 
-  The hash covers kind, speaker and `text_de`, or an effect's prompt and duration, or an ambience's prompt. It
+  The hash covers kind, speaker and the spoken text (`text`), or an effect's prompt and duration, or an ambience's prompt. It
   leaves out the reference voice and `direction`, and `direction` is never read.
 - **Episode track.** It is deterministic: it places the lines one after another from the take durations. In one
   run it writes the timing, the mix and one stem per speaker from the effective timing. The mix uses fixed gains
@@ -1064,7 +1064,7 @@ only writer of `script.yaml` (HS-121). ADR 0042 stays `Proposed`.
 | ADR 0016 "never writes the canon", ADR 0025 append-only, versus any canon file writable | ADR 0025 (G-118) |
 | `direction` documented as acting direction, versus never read | wired, hashed (G-113) |
 | ADR 0016: a changed canon changes cache keys, versus takes ignoring the reference voice | a voice change stales the take (G-112) |
-| `new-series` grills "the languages of speech and subtitles", versus `text_de`, the German TTS rule and English subtitles | as it is, generic later (G-114) |
+| `new-series` grills "the languages of speech and subtitles", versus the German-named spoken text (now `text`, ADR 0064), the German TTS rule and English subtitles | as it is, generic later (G-114) |
 | `series-status.md` checks the episode length, versus only QA | checked when the episode track is built (G-115) |
 | Glossary Speaker Stem avoids "voice track", versus the stage `voice-track` | Voice Track is the stage; glossary corrected |
 | `unplanned` for two different things | Planned Episode and episode outside the plan (G-110) |

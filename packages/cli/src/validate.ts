@@ -44,7 +44,7 @@ function validateEpisode(project: LoadedProject, lipsyncMaxDuration?: number): E
   if (!sets) throw new ValidationError(`sets.yaml is missing in the series canon ${paths.series}.`);
   if (!characters) throw new ValidationError(`characters.yaml is missing in the series canon ${paths.series}.`);
   if (!script) throw new ValidationError(`script.yaml is missing in ${paths.root}. Finish the script stage first.`);
-  validateScript(script, { characters, sets });
+  validateScript(script, { characters, sets, language: config.release?.language });
   if (effectiveTiming) assertTimingMatchesScript(script, effectiveTiming);
   return { script, sets, lipsyncMaxDuration, lipsyncSecondsMax: series?.limits.lipsync_seconds_max };
 }

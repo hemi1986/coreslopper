@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-098]
 labels: [feature:spoken-text]
 feature: spoken-text
-status: ready
+status: done
 ---
 
 ## Task
@@ -39,13 +39,13 @@ spoken text becomes `text`.
   mention under `workspace/`), the demo projects, `docs/` and `CONTEXT.md` use `text`.
 
 ## Acceptance Criteria
-- [ ] No `text_de` is left in `packages/`, `schema/`, `workspace/`, `projects/demo*` or `docs/` outside ADRs, reviews
+- [x] No `text_de` is left in `packages/`, `schema/`, `workspace/`, `projects/demo*` or `docs/` outside ADRs, reviews
       and done stories (`git grep -n text_de` shows only those)
-- [ ] A script with `text_de` is refused by the hook and by `validate`, with a message naming the migration command
-- [ ] The migration turns a workspace's `text_de` scripts and `subtitles: de` settings into `text` and `spoken`; run
+- [x] A script with `text_de` is refused by the hook and by `validate`, with a message naming the migration command
+- [x] The migration turns a workspace's `text_de` scripts and `subtitles: de` settings into `text` and `spoken`; run
       twice, it changes nothing the second time
-- [ ] After the migration, `voice-track --dry-run` on a project whose takes were current estimates no take to generate
-- [ ] An English project accepts a dialogue line without `text_en`, and its English subtitles show `text`
-- [ ] A German project still refuses a dialogue line without `text_en`
-- [ ] `subtitles: spoken` burns `text` into the render's subtitles, as `de` did before
-- [ ] `npm test`, `npm run typecheck` and the verify gate are green
+- [x] After the migration, `voice-track --dry-run` on a project whose takes were current estimates no take to generate
+- [x] An English project accepts a dialogue line without `text_en`, and its English subtitles show `text`
+- [x] A German project still refuses a dialogue line without `text_en`
+- [x] `subtitles: spoken` burns `text` into the render's subtitles, as `de` did before
+- [x] `npm test`, `npm run typecheck` and the verify gate are green

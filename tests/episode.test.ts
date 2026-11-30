@@ -115,9 +115,9 @@ describe('episode schemas', () => {
     const parse = (line: Record<string, unknown>) => ScriptSchema.safeParse({ version: 1, scenes: [{ ...scene, lines: [line] }] });
     expect(parse({ id: 'l1', kind: 'pause', duration: 1 }).success).toBe(true);
     expect(parse({ id: 'l1', kind: 'sfx', prompt: 'door' }).success).toBe(false);
-    expect(parse({ id: 'l1', kind: 'dialogue', text_de: 'Hallo.' }).success).toBe(false);
+    expect(parse({ id: 'l1', kind: 'dialogue', text: 'Hallo.' }).success).toBe(false);
     expect(parse({ id: 'L 1', kind: 'pause', duration: 1 }).success).toBe(false);
-    expect(parse({ id: 'l1', kind: 'monologue', speaker: 'a', text_de: 'x' }).success).toBe(false);
+    expect(parse({ id: 'l1', kind: 'monologue', speaker: 'a', text: 'x' }).success).toBe(false);
   });
 });
 
@@ -248,10 +248,10 @@ describe('script validation', () => {
     elevator.id = office.id;
     const [l01, l02] = office.lines as any[];
     l01.speaker = 'stranger';
-    l01.text_de = 'Es ist 23:15 Uhr, z. B. jetzt.';
+    l01.text = 'Es ist 23:15 Uhr, z. B. jetzt.';
     delete l01.text_en;
     l02.with = 'l01';
-    l02.text_de = 'Raum 204?'; // chat text is not spoken; digits are fine
+    l02.text = 'Raum 204?'; // chat text is not spoken; digits are fine
     (elevator.lines[1] as any).id = 'l05';
     delete script.chat;
 

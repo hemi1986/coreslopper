@@ -27,7 +27,7 @@ function officePrank(sound: Record<string, unknown>, extra: Record<string, unkno
         set: 'open-office',
         description: 'Kim tapes a sign to the coffee machine.',
         lines: [
-          { id: 'setup', kind: 'dialogue', speaker: 'kim', text_de: 'Pass mal auf.', text_en: 'Watch this.' },
+          { id: 'setup', kind: 'dialogue', speaker: 'kim', text: 'Pass mal auf.', text_en: 'Watch this.' },
           { id: 'reveal-boom', kind: 'sfx', ...sound },
           ...extra,
         ],

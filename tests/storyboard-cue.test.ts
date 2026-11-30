@@ -138,7 +138,7 @@ describe('a shot lands on a sound cue', () => {
 
   it('ST-012: A cue anchor on a spoken line is refused', () => {
     const timing = timingOf([{ id: 'punchline', start: 6, end: 8 }]);
-    const script = scriptOf([{ id: 'punchline', kind: 'dialogue', speaker: 'kim', text_de: 'Und jetzt?', text_en: 'And now?' }]);
+    const script = scriptOf([{ id: 'punchline', kind: 'dialogue', speaker: 'kim', text: 'Und jetzt?', text_en: 'And now?' }]);
     const cues = soundCuesByLine(script, {});
 
     let failure: unknown;

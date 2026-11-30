@@ -12,14 +12,14 @@ scenes:
       - id: l01
         kind: dialogue
         speaker: mara
-        text_de: Schon wieder nach Mitternacht. Niemand ruft mehr an.
+        text: Schon wieder nach Mitternacht. Niemand ruft mehr an.
         text_en: Past midnight again. Nobody calls anymore.
         direction: tired, under her breath
         pause_after: 0.6
       - id: l02
         kind: chat
         speaker: contact
-        text_de: Bist du noch da?
+        text: Bist du noch da?
         text_en: Are you still there?
         pause_after: 0.4
       - id: l03
@@ -30,7 +30,7 @@ scenes:
       - id: l04
         kind: dialogue
         speaker: mara
-        text_de: Wer schreibt um diese Zeit?
+        text: Wer schreibt um diese Zeit?
         text_en: Who writes at this hour?
         direction: puzzled, quiet
         pause_after: 0.8
@@ -42,7 +42,7 @@ scenes:
       - id: l05
         kind: announcement
         speaker: building
-        text_de: Das Gebäude schließt in fünf Minuten.
+        text: Das Gebäude schließt in fünf Minuten.
         text_en: The building closes in five minutes.
         direction: calm, metallic, from ceiling speakers
         pause_after: 0.6
@@ -52,7 +52,7 @@ scenes:
       - id: l07
         kind: voiceover
         speaker: mara
-        text_de: Ich hätte nicht antworten sollen.
+        text: Ich hätte nicht antworten sollen.
         text_en: I should not have answered.
         direction: inner voice, close
         pause_after: 0.4

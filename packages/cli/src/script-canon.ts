@@ -120,10 +120,12 @@ async function songLines(project: LoadedProject): Promise<string[]> {
  */
 export async function scriptCanon(project: LoadedProject, script: Script, library?: Record<string, LibrarySound>): Promise<ScriptCanon> {
   const { config, characters, sets, paths, state } = project;
-  if (config.kind !== 'meme' && config.kind !== 'music-video') return { kind: config.kind, characters, sets };
+  // The project's language decides whether a line needs its English translation (ADR 0064).
+  const language = config.release?.language ? { language: config.release.language } : {};
+  if (config.kind !== 'meme' && config.kind !== 'music-video') return { kind: config.kind, characters, sets, ...language };
   const held = library ?? (await scriptLibrarySounds(paths.root, script));
   const sounds = Object.fromEntries(Object.entries(held).map(([id, sound]) => [id, librarySoundSeconds(sound)]));
   const bibles = (state.stages['style-character']?.status ?? 'pending') === 'pending' ? {} : { characters, sets };
   const song = config.kind === 'music-video' ? { songSections: await songSections(project), songLines: await songLines(project) } : {};
-  return { kind: config.kind, ...bibles, ...song, sounds: { ...(await keptSounds(project, script, held)), ...sounds } };
+  return { kind: config.kind, ...bibles, ...song, ...language, sounds: { ...(await keptSounds(project, script, held)), ...sounds } };
 }
