@@ -12,6 +12,8 @@ import {
   canvasWindow,
   buildReleasePlan,
   chapterProblems,
+  chapterTime,
+  missingSceneChapter,
   releaseChapters,
   releaseTimings,
   channelTodos,
@@ -652,6 +654,13 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
     chapters = data.main.chapters;
     const problems = timing ? chapterProblems(chapters, timing.audio.duration) : [];
     errors.push(...problems.map((problem) => `youtube chapters: ${problem}`));
+    // Explicit chapters stay as written; a missing scene chapter is only a warning (ST-106).
+    const scene = missingSceneChapter(chapters, timings, releaseLabels(language).postCreditsScene);
+    if (scene) {
+      warnings.push(
+        `youtube chapters: the post-credits scene has no chapter; add "${scene.title}" at ${chapterTime(scene.start)} to main.chapters in review/upload.yaml`,
+      );
+    }
   } else chapters = releaseChapters(timings, releaseLabels(language).postCreditsScene);
   const playlist = seriesPlaylist(project, shape);
   const input: ReleaseTextInput = {
