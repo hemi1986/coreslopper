@@ -5,7 +5,7 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { loadProject, takeSource, type ScriptLine } from '@coreslopper/core';
+import { loadDefaults, loadProject, takeSource, type ScriptLine } from '@coreslopper/core';
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
@@ -143,5 +143,17 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     expect(effectiveTiming!.audio.duration).toBeCloseTo(180 + track, 3);
     expect(effectiveTiming!.sections.at(-1)!.end).toBeCloseTo(180 + track, 3);
     expect(await readFile(join(projectDir, 'timing.json'), 'utf8')).toBe(songTiming);
+  });
+
+  it('ST-098: The track is as loud as the song', async () => {
+    const projectDir = await musicVideo();
+    expect(measureLoudness(join(projectDir, 'audio', 'song.wav')).lufs).toBeCloseTo(-9, 0);
+    await sceneWithTakes(projectDir, KNOCK_AND_HELLO, { knock: 2, hello: 3 });
+
+    await build(projectDir);
+
+    const track = measureLoudness(join(projectDir, 'audio', 'post-credits.wav'));
+    expect(Math.abs(track.lufs - -9)).toBeLessThanOrEqual(1);
+    expect(track.truePeak).toBeLessThan((await loadDefaults()).render.true_peak_dbtp);
   });
 });
