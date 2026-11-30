@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -86,6 +87,18 @@ describe('the render record', () => {
     expect(await renderInputsHash({ ...withSong, shots: withSong.shots.slice(1) }, root)).not.toBe(first);
     await writeFile(join(root, 'song.wav'), 'second take');
     expect(await renderInputsHash(withSong, root)).not.toBe(first);
+  });
+
+  it("is the hash of the props, the song's hash and crf 18, so a song-only render keeps its record", async () => {
+    const root = await folder();
+    await writeFile(join(root, 'song.wav'), 'first take');
+    const { props } = await buildVideoProps({ projectDir: demoDir });
+    const withSong = { ...props, audioSrc: 'song.wav' };
+    const audioHash = createHash('sha256').update('first take').digest('hex');
+
+    expect(await renderInputsHash(withSong, root)).toBe(
+      createHash('sha256').update(JSON.stringify({ props: withSong, audioHash, crf: 18 })).digest('hex'),
+    );
   });
 });
 
