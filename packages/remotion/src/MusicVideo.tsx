@@ -37,6 +37,7 @@ export function MusicVideo(input: VideoProps) {
             width={props.width}
             height={props.height}
             chat={props.chat}
+            terminalRecordings={props.terminalRecordings}
             registry={RENDER_REGISTRY}
             localData={props.localData}
             localProps={props.localProps?.[shot.id]}
