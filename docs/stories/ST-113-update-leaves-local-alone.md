@@ -13,7 +13,7 @@ events: [EVT-WorkspaceUpdated, EVT-ConflictCopyWritten]
 depends_on: [ST-108]
 labels: [feature:local-motion-registry]
 feature: local-motion-registry
-status: in-progress
+status: done
 ---
 
 ## Story
