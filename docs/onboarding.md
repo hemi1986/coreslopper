@@ -83,6 +83,7 @@ my-video/
   GETTING_STARTED.md
   config/                  defaults and the model catalog
   docs/                    workflow documentation
+  local/motion/            your local motion kit, with an example component
   packages/                core, CLI, providers, Remotion composition
   projects/
     demo/                  demo production: the license-safe motion demo "Neon Rain"
@@ -91,6 +92,7 @@ my-video/
     my-video/              your first project
   scripts/                 audio analysis and fixtures
   templates/project/       template for new projects
+  templates/local-motion/  the example local motion kit
   package.json
 ```
 
@@ -163,6 +165,35 @@ The base install is enough for the motion-only demo and for projects that import
 Every workspace ships three demo productions: `projects/demo` ("Neon Rain", a music video), `projects/demo-episode` ("After Midnight", an episode) and `projects/demo-series` ("Night Desk", its series). They are there for the docs, `npm run demo:*` and the tests. `demo: true` in their own `project.yaml` or `series.yaml` marks them: a demo has no next action on the board, and the watchdog reports nothing for it. A demo is not released either: `release` still builds its release package and its own calendar, but that calendar takes no release day or Short slot from your projects, the release autopilot and `release-run --plan` leave the demo alone, and an approval of it is refused. An episode does not inherit the flag from its series, and nothing but a hand edit sets it.
 
 You can delete the demos when you no longer need them. `update` does not bring a deleted demo back; a demo file that changed upstream shows up as `skipped (deleted locally)`.
+
+## Local motion kit
+
+Your own motion components live in `local/motion/` ([ADR 0065](adr/0065-local-motion-kits.md)). `local/` is yours: `update` leaves it alone, and the workspace's `.gitignore` does not ignore it, so commit it with your projects. `init` writes an example kit there, unless the folder already has a `local/`:
+
+| File | What it holds |
+|---|---|
+| `manifest.ts` | the name, props schema and flags of each component. `validate` reads it in Node, so it imports only from `@coreslopper/core/browser` and `zod` |
+| `index.ts` | the same names with their React components, for the render and Remotion Studio |
+| `ExampleCard.tsx` | an example 2D component: a title card |
+| `ExampleCard.test.ts` | checks that the kit loads into the motion registry and that the schema refuses a wrong prop |
+
+A storyboard shot uses the example like this:
+
+```yaml
+motion:
+  component: ExampleCard
+  local: { title: Hello, subtitle: From my kit }
+```
+
+A component takes its props from `motion.local`. Import from `@coreslopper/core/browser`, `remotion` and `zod`, and `defineMotionComponents` and `MotionComponentProps` from `../../packages/remotion/src/motion/registry`; other files under `packages/` are internals that an update may change. `npm test` runs every `local/**/*.test.ts`, and `npm run typecheck` covers `local/`. When you rename or remove `ExampleCard`, change its test with it.
+
+A workspace created before `init` wrote the kit gets the template with `update`, in `templates/local-motion/`. Copy it by hand, only when you have no `local/motion/` yet:
+
+```bash
+mkdir -p local && cp -R templates/local-motion local/motion
+```
+
+The tests and the type check of `local/` need the current `vitest.config.ts` and `tsconfig.json`: if you changed one of them, merge its `.coreslopper-new` copy.
 
 ## Updating a workspace
 

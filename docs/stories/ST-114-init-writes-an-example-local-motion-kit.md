@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-108, ST-113]
 labels: [feature:local-motion-registry]
 feature: local-motion-registry
-status: ready
+status: in-progress
 ---
 
 ## Task
@@ -28,11 +28,11 @@ Feature `local-motion-registry`, ADR 0065.
   workspace's own `.gitignore` must not, so its kit is committed).
 
 ## Acceptance Criteria
-- [ ] `init --yes` in an empty folder leaves `local/motion/` with the four template files, and its Vitest run passes the example test
-- [ ] `init` into a folder whose `local/` exists leaves it as it is
-- [ ] A tracked file below `local/` stops the runtime build with a message naming it
-- [ ] The example component validates and renders a still in a fresh workspace (`npm run dev:workspace`, by hand once)
-- [ ] `npm run typecheck`, `npm test` green
+- [x] `init --yes` in an empty folder leaves `local/motion/` with the four template files, and its Vitest run passes the example test
+- [x] `init` into a folder whose `local/` exists leaves it as it is
+- [x] A tracked file below `local/` stops the runtime build with a message naming it
+- [x] The example component validates and renders a still in a fresh workspace (`npm run dev:workspace`, by hand once)
+- [x] `npm run typecheck`, `npm test` green
 
 ## Out of Scope
 - Writing `local/motion/` during `update`

@@ -27,6 +27,10 @@
     "packages/**/*.tsx",
     "scripts/**/*.ts",
     "tests/**/*.ts",
+    "templates/local-motion/**/*.ts",
+    "templates/local-motion/**/*.tsx",
+    "local/**/*.ts",
+    "local/**/*.tsx",
     "vitest.config.ts",
     "tsup.config.ts"
   ],

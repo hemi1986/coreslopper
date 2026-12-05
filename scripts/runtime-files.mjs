@@ -105,6 +105,9 @@ export const SHIPPED = [
 /** Top-level directories that are local state or build output, never workflow files. */
 const SKIPPED_DIRECTORIES = new Set(['.git', '.cache', '.tools', '.vitest', 'node_modules', 'dist', 'runtime', 'tmp']);
 
+/** A workspace's own folder (ADR 0065): `init` writes it from `templates/local-motion/`, and a runtime ships nothing below it. */
+const WORKSPACE_OWNED = 'local/';
+
 /** Agent instructions outside `workspace/` belong to the engineering layer, at any depth. */
 const AGENT_DOCS = new Set(['AGENTS.md', 'CLAUDE.md']);
 
@@ -129,20 +132,31 @@ export function runtimePath(path) {
 
 /**
  * Plan the runtime from the tracked files: a map from runtime path to source path.
- * Throws when a file is unclassified or two sources would ship at one path.
+ * Throws when a file is tracked below `local/`, is unclassified, or two sources would ship at one path.
  */
 export function planRuntime(trackedFiles) {
   const plan = new Map();
+  const owned = [];
   const unclassified = [];
   const collisions = [];
   for (const source of trackedFiles) {
     const target = runtimePath(source);
+    // The source itself, or one of `workspace/` that would ship there.
+    if (source.startsWith(WORKSPACE_OWNED) || target?.startsWith(WORKSPACE_OWNED)) {
+      owned.push(source);
+      continue;
+    }
     if (target === undefined) unclassified.push(source);
     if (!target) continue;
     if (plan.has(target)) collisions.push(`${target} (from ${plan.get(target)} and ${source})`);
     else plan.set(target, source);
   }
   const problems = [];
+  if (owned.length) {
+    problems.push(
+      `Tracked files below local/, which belongs to a workspace (ADR 0065); remove them from git:\n  ${owned.join('\n  ')}`,
+    );
+  }
   if (unclassified.length) {
     problems.push(
       `Unclassified tracked files; add each to SHIPPED or NOT_SHIPPED in scripts/runtime-files.mjs:\n  ${unclassified.join('\n  ')}`,
