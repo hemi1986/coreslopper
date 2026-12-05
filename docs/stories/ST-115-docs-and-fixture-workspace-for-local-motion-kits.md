@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-111, ST-112, ST-113, ST-114]
 labels: [feature:local-motion-registry]
 feature: local-motion-registry
-status: in-progress
+status: done
 ---
 
 ## Task
