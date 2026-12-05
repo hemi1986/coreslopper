@@ -7,6 +7,7 @@ import { ValidationError, defineMotionManifest } from '@coreslopper/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateProject } from '../packages/cli/src/validate.ts';
 import { BUILTIN_REGISTRY } from '../packages/remotion/src/motion/builtins.tsx';
+import NONE from '../packages/remotion/src/motion/no-local-motion.ts';
 import { motionComponent, overlayComponent, withLocalMotion } from '../packages/remotion/src/motion/registry.ts';
 import { editShots, inWorkspace, localMotionWorkspace, manifestSource, type KitWorkspace } from './helpers/local-motion-workspace.ts';
 
@@ -143,14 +144,14 @@ describe('a local motion kit that is not one', () => {
   });
 });
 
-// What the render bundle does with the two default exports; null stands for a file the workspace does not have.
+// What the render bundle does with the two default exports; NONE stands for a file the workspace does not have.
 describe('the render registry with a local motion kit', () => {
   const Component = () => null;
   const manifest = defineMotionManifest({ PulseCard: {}, ScoreBug: { overlay: true } });
   const kit = (components: Record<string, unknown>) => ({ manifest, components });
 
   it('is the built-in registry without local/motion/', () => {
-    expect(withLocalMotion(BUILTIN_REGISTRY, null, null)).toBe(BUILTIN_REGISTRY);
+    expect(withLocalMotion(BUILTIN_REGISTRY, NONE, NONE)).toBe(BUILTIN_REGISTRY);
   });
 
   it('adds the local components beside the built-in ones', () => {
@@ -171,14 +172,14 @@ describe('the render registry with a local motion kit', () => {
   });
 
   it('names every manifest name when there is no component module', () => {
-    expect(() => withLocalMotion(BUILTIN_REGISTRY, manifest, null)).toThrow(
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, manifest, NONE)).toThrow(
       '"PulseCard" has no component in local/motion/index.ts; "ScoreBug" has no component in local/motion/index.ts',
     );
   });
 
   it('refuses a component module without a manifest, or without paired components by default', () => {
-    expect(() => withLocalMotion(BUILTIN_REGISTRY, null, kit({}))).toThrow('local/motion/index.ts needs local/motion/manifest.ts');
-    for (const notPaired of [undefined, Component, { PulseCard: Component }]) {
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, NONE, kit({}))).toThrow('local/motion/index.ts needs local/motion/manifest.ts');
+    for (const notPaired of [undefined, null, Component, { PulseCard: Component }]) {
       expect(() => withLocalMotion(BUILTIN_REGISTRY, manifest, notPaired)).toThrow(
         'local/motion/index.ts does not export its components by default',
       );
@@ -186,8 +187,15 @@ describe('the render registry with a local motion kit', () => {
   });
 
   it('refuses a built-in name and a default export that is no manifest', () => {
-    expect(() => withLocalMotion(BUILTIN_REGISTRY, { TitleCard: {} }, null)).toThrow('Motion component "TitleCard" is built in');
-    expect(() => withLocalMotion(BUILTIN_REGISTRY, undefined, null)).toThrow('local/motion/manifest.ts does not export a motion manifest');
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, { TitleCard: {} }, NONE)).toThrow('Motion component "TitleCard" is built in');
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, undefined, NONE)).toThrow('local/motion/manifest.ts does not export a motion manifest');
+  });
+
+  it('reads a default export of null as what a file exports, not as a missing file', () => {
+    for (const components of [NONE, null, kit({})]) {
+      expect(() => withLocalMotion(BUILTIN_REGISTRY, null, components)).toThrow('local/motion/manifest.ts does not export a motion manifest');
+    }
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, NONE, null)).toThrow('local/motion/index.ts needs local/motion/manifest.ts');
   });
 });
 

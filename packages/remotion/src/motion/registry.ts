@@ -10,6 +10,7 @@ import {
   type MotionManifestEntry,
 } from '@coreslopper/core/browser';
 import type { ComponentType, ReactNode } from 'react';
+import { NO_LOCAL_MOTION } from './no-local-motion';
 
 /** What every motion component and overlay of the registry gets. */
 export interface MotionComponentProps {
@@ -45,7 +46,7 @@ export function defineMotionComponents<M extends MotionManifest>(
 
 /** The components of what local/motion/index.ts exports by default (`defineMotionComponents`). */
 function pairedComponents(kit: unknown): MotionRegistry['components'] {
-  const components = (kit as { components?: unknown } | undefined)?.components;
+  const components = (kit as { components?: unknown } | null | undefined)?.components;
   if (typeof components !== 'object' || components === null) {
     throw new ValidationError(
       `${LOCAL_MOTION_COMPONENTS} does not export its components by default (defineMotionComponents(manifest, { … })).`,
@@ -56,17 +57,17 @@ function pairedComponents(kit: unknown): MotionRegistry['components'] {
 
 /**
  * The built-in registry with the workspace's local motion kit (ADR 0065). `manifest` and `kit` are the default exports
- * of local/motion/manifest.ts and index.ts, null for a file the workspace does not have. A manifest and a component
+ * of local/motion/manifest.ts and index.ts, `NO_LOCAL_MOTION` for a file the workspace does not have. A manifest and a component
  * module that do not name the same components are refused, naming each.
  */
 export function withLocalMotion(builtin: MotionRegistry, manifest: unknown, kit: unknown): MotionRegistry {
-  if (manifest === null) {
-    if (kit === null) return builtin;
+  if (manifest === NO_LOCAL_MOTION) {
+    if (kit === NO_LOCAL_MOTION) return builtin;
     throw new ValidationError(LOCAL_MOTION_WITHOUT_MANIFEST);
   }
   const local = localMotionManifest(manifest);
   const merged = mergeMotionRegistry(builtin.manifest, local);
-  const components = kit === null ? {} : pairedComponents(kit);
+  const components = kit === NO_LOCAL_MOTION ? {} : pairedComponents(kit);
   const missing = Object.keys(local).filter((name) => !Object.hasOwn(components, name) || !components[name]);
   const unnamed = Object.keys(components).filter((name) => !Object.hasOwn(local, name));
   const problems = [
