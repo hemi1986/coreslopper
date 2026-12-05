@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ValidationError } from './errors.js';
 import { motionPropsFor, renderedMotionComponents } from './motion-props.js';
 import { TerminalPropsSchema, type TerminalProps } from './motion-schemas.js';
 import type { Shot } from './schema.js';
@@ -33,4 +34,15 @@ export function terminalProps(shot: Pick<Shot, 'motion' | 'source' | 'layers'>):
   if (!renderedMotionComponents(shot).includes('Terminal')) return undefined;
   const parsed = TerminalPropsSchema.safeParse(motionPropsFor(shot, 'Terminal'));
   return parsed.success ? parsed.data : undefined;
+}
+
+/** The range of a Terminal shot lies inside its recording; the refusal names the shot, the range and the entry count. */
+export function checkTerminalRange(shotId: string, props: TerminalProps, recording: TerminalRecording): void {
+  const [first, last] = props.entries;
+  const count = recording.entries.length;
+  if (last > count) {
+    throw new ValidationError(
+      `Terminal shot "${shotId}": entries [${first}, ${last}] lie outside ${props.recording}, which has ${count} ${count === 1 ? 'entry' : 'entries'}.`,
+    );
+  }
 }

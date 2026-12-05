@@ -1,10 +1,17 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { TerminalRecordingSchema, readYamlFile, terminalProps, type ResolvedStoryboard, type TerminalRecording } from '@coreslopper/core';
+import {
+  TerminalRecordingSchema,
+  checkTerminalRange,
+  readYamlFile,
+  terminalProps,
+  type ResolvedStoryboard,
+  type TerminalRecording,
+} from '@coreslopper/core';
 
 // The terminal recordings of a storyboard's Terminal shots, read and checked on every validation.
 
-/** The recording of every Terminal shot, by its path as entered. */
+/** The recording of every Terminal shot, by its path as entered, with each shot's range checked against it. */
 export async function readTerminalRecordings(
   projectRoot: string,
   resolved: Pick<ResolvedStoryboard, 'shots'>,
@@ -17,6 +24,8 @@ export async function readTerminalRecordings(
     if (!recordings.has(props.recording) && existsSync(path)) {
       recordings.set(props.recording, await readYamlFile(path, TerminalRecordingSchema));
     }
+    const recording = recordings.get(props.recording);
+    if (recording) checkTerminalRange(shot.id, props, recording);
   }
   return Object.fromEntries(recordings);
 }

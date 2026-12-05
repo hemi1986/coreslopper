@@ -52,4 +52,13 @@ describe('a Terminal shot and its terminal recording', () => {
     // Kept as entered for the render.
     expect(terminalRecordings[RECORDING]).toEqual({ title: 'notes-app', prompt: 'dev@laptop:~$', entries: entries() });
   });
+
+  it('ST-122: A range outside the recording is refused', async () => {
+    const target = await episode({ 'shot-004': terminal({ recording: RECORDING, entries: [12, 20] }) });
+
+    const refused = validate(target);
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('Terminal shot "shot-004": entries [12, 20] lie outside terminal/notes-app.yaml, which has 18 entries.');
+  });
 });
