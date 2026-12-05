@@ -33,4 +33,21 @@ describe('the props of a local motion component', () => {
     await expect(refused).rejects.toThrow(ValidationError);
     await expect(refused).rejects.toThrow('Shot "shot-003" PulseCard motion.local.count: ');
   });
+
+  it('ST-109: Upstream shot keys keep their meaning beside a local component', async () => {
+    // PulseCard takes keys of the names upstream uses in motion.props, with shapes of its own.
+    const target = await workspace(
+      'PulseCard: { props: z.object({ world: z.string(), lyrics: z.object({ style: z.string() }) }) }',
+    );
+    const local = { world: 'hud', lyrics: { style: 'ticker' } };
+    await editShots(target, { 'shot-003': { motion: { component: 'PulseCard', local } } });
+
+    const { resolved } = await validate(target);
+
+    expect(resolved.shots[2]!.motion?.local).toEqual(local);
+    expect(resolved.warnings).toEqual([]);
+
+    await editShots(target, { 'shot-003': { motion: { component: 'PulseCard', props: { world: 'hud' }, local } } });
+    await expect(validate(target)).rejects.toThrow('Shot "shot-003" motion.props.world: world must be real or skin');
+  });
 });
