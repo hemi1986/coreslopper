@@ -1,7 +1,17 @@
 import type { ResolvedShot, StyleBible } from '@coreslopper/core';
 import { terminalProps } from '@coreslopper/core/browser';
+import type { CSSProperties } from 'react';
 import { useCurrentFrame, useVideoConfig } from 'remotion';
-import { TERMINAL_CHARACTER_WIDTH, terminalRows, terminalView, type TerminalRole, type TerminalRow } from '../lib/terminal';
+import {
+  TERMINAL_CAMERA_ANCHOR,
+  TERMINAL_CHARACTER_WIDTH,
+  terminalCamera,
+  terminalRows,
+  terminalView,
+  type TerminalRole,
+  type TerminalRow,
+  type TerminalView,
+} from '../lib/terminal';
 import type { VideoProps } from '../types';
 
 interface TerminalComponentProps {
@@ -18,6 +28,8 @@ const TITLE_BAR = '#161b22';
 const TEXT = '#e6edf3';
 const TITLE = '#8b949e';
 const WINDOW_DOTS = ['#ff5f57', '#febc2e', '#28c840'];
+/** The rows the camera draws above its cursor line: more than a frame holds. */
+const CAMERA_ROWS = 80;
 
 const roleColors = (primary: string): Record<TerminalRole, string> => ({
   time: '#6e7681',
@@ -61,29 +73,16 @@ function Line({ row, colors, fontSize, lineHeight, blink }: LineProps) {
   );
 }
 
-/**
- * A recorded terminal session, retimed: the shot's range of its recording as it types and scrolls, drawn in the style
- * bible's mono font without ligatures. Driven only by useCurrentFrame.
- */
-export function Terminal({ shot, recordings, style, width, height }: TerminalComponentProps) {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const props = terminalProps(shot);
-  const recording = props ? recordings?.[props.recording] : undefined;
-  // A render without its recording says so instead of showing an empty window.
-  if (!props || !recording) throw new Error(`Shot "${shot.id}": the render has no terminal recording for its Terminal.`);
+interface LinesProps {
+  rows: TerminalRow[];
+  line: Omit<LineProps, 'row'>;
+}
 
-  const view = terminalView(props.layout, width, height);
-  const rows = terminalRows(recording, props, frame / fps, view);
-  const mono = style.typography.mono;
-  const { box, pad, fontSize, lineHeight, titleBar } = view;
-  const line = {
-    colors: roleColors(style.palette.primary),
-    fontSize,
-    lineHeight,
-    blink: Math.floor(frame / Math.max(1, Math.round(fps / 2))) % 2 === 0,
-  };
+const Lines = ({ rows, line }: LinesProps) => rows.map((row, index) => <Line key={index} row={row} {...line} />);
 
+/** The window with its title bar over a backdrop, the newest rows at its bottom once it is full. */
+function Window({ rows, line, view, title, style, text }: LinesProps & { view: TerminalView; title?: string; style: StyleBible; text: CSSProperties }) {
+  const { box, pad, fontSize, titleBar } = view;
   return (
     <div
       style={{
@@ -96,16 +95,13 @@ export function Terminal({ shot, recordings, style, width, height }: TerminalCom
         style={{
           position: 'absolute',
           ...box,
+          ...text,
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
           background: SURFACE,
           borderRadius: Math.round(fontSize * 0.5),
           boxShadow: `0 ${pad}px ${pad * 3}px #000000aa`,
-          fontFamily: `'${mono?.family ?? 'JetBrains Mono'}', monospace`,
-          fontWeight: mono?.weight,
-          fontVariantLigatures: 'none',
-          fontSize,
         }}
       >
         <div
@@ -124,13 +120,72 @@ export function Terminal({ shot, recordings, style, width, height }: TerminalCom
           {WINDOW_DOTS.map((color) => (
             <span key={color} style={{ width: fontSize * 0.55, height: fontSize * 0.55, borderRadius: '50%', background: color }} />
           ))}
-          <span style={{ marginLeft: fontSize * 0.6, fontSize: fontSize * 0.7 }}>{recording.title}</span>
+          <span style={{ marginLeft: fontSize * 0.6, fontSize: fontSize * 0.7 }}>{title}</span>
         </div>
         <div style={{ padding: pad }}>
-          {rows.slice(-view.rows).map((row, index) => (
-            <Line key={index} row={row} {...line} />
-          ))}
+          <Lines rows={rows.slice(-view.rows)} line={line} />
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A recorded terminal session, retimed: the shot's range of its recording as it types and scrolls, drawn in the style
+ * bible's mono font without ligatures. Driven only by useCurrentFrame.
+ */
+export function Terminal({ shot, recordings, style, width, height }: TerminalComponentProps) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const props = terminalProps(shot);
+  const recording = props ? recordings?.[props.recording] : undefined;
+  // A render without its recording says so instead of showing an empty window.
+  if (!props || !recording) throw new Error(`Shot "${shot.id}": the render has no terminal recording for its Terminal.`);
+
+  const view = terminalView(props.layout, width, height);
+  const computed = new Map<number, TerminalRow[]>();
+  const rowsAt = (at: number) => {
+    const rows = computed.get(at) ?? terminalRows(recording, props, at / fps, view);
+    computed.set(at, rows);
+    return rows;
+  };
+  const rows = rowsAt(frame);
+  const mono = style.typography.mono;
+  const text: CSSProperties = {
+    fontFamily: `'${mono?.family ?? 'JetBrains Mono'}', monospace`,
+    fontWeight: mono?.weight,
+    fontVariantLigatures: 'none',
+    fontSize: view.fontSize,
+  };
+  const line = {
+    colors: roleColors(style.palette.primary),
+    fontSize: view.fontSize,
+    lineHeight: view.lineHeight,
+    blink: Math.floor(frame / Math.max(1, Math.round(fps / 2))) % 2 === 0,
+  };
+
+  if (view.chrome === 'window') {
+    return <Window rows={rows} line={line} view={view} title={recording.title} style={style} text={text} />;
+  }
+
+  const camera = terminalCamera((at) => rowsAt(at).length, { frame, fps, view });
+  const first = Math.max(0, Math.floor(camera.row) - CAMERA_ROWS);
+  const top = height * TERMINAL_CAMERA_ANCHOR - (view.pad + (camera.row - first + 0.5) * view.lineHeight) * camera.scale;
+  return (
+    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: SURFACE }}>
+      <div
+        style={{
+          ...text,
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width,
+          padding: view.pad,
+          transformOrigin: '0 0',
+          transform: `translate(${(width - width * camera.scale) / 2}px, ${top}px) scale(${camera.scale})`,
+        }}
+      >
+        <Lines rows={rows.slice(first)} line={line} />
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ import { TerminalPropsSchema, type TerminalRecording } from '@coreslopper/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { buildVideoProps, renderInputsHash } from '../packages/cli/src/render.ts';
-import { terminalRows, terminalView, type TerminalRow } from '../packages/remotion/src/lib/terminal.ts';
+import { terminalCamera, terminalRows, terminalView, type TerminalRow } from '../packages/remotion/src/lib/terminal.ts';
 import { editShots, inWorkspace, localMotionWorkspace, type KitWorkspace } from './helpers/local-motion-workspace.ts';
 
 const entry = (at: string, kind: 'command' | 'output', text: string, tone?: 'ok' | 'error' | 'muted') => ({
@@ -120,6 +120,39 @@ describe('the geometry of a Terminal layout', () => {
     expect(terminalView('full', 1080, 1920)).toMatchObject({ columns: 40, portrait: true, chrome: 'window' });
     expect(terminalView('full', 1080, 1350)).toMatchObject({ columns: 40, portrait: true });
     expect(terminalView('full', 1080, 1080)).toMatchObject({ columns: 40, portrait: true });
+  });
+});
+
+describe('the camera of a Terminal shot', () => {
+  const view = terminalView('camera', 1920, 1080);
+  const camera = (rows: (frame: number) => number, frame: number) => terminalCamera(rows, { frame, fps: 30, view });
+
+  it('is a close view of 64 columns without a window, and a full window in a portrait frame', () => {
+    expect(view).toMatchObject({ chrome: 'none', columns: 64 });
+    expect(terminalView('camera', 1080, 1920)).toEqual(terminalView('full', 1080, 1920));
+  });
+
+  it('rests on the cursor line at full size', () => {
+    expect(camera(() => 5, 90)).toEqual({ row: 4, scale: 1 });
+  });
+
+  it('eases to a new cursor line', () => {
+    const typed = (frame: number) => (frame < 60 ? 5 : 6);
+    const rows = [60, 66, 72, 90].map((frame) => camera(typed, frame).row);
+    expect(rows[0]).toBeGreaterThan(4);
+    expect(rows[0]).toBeLessThan(4.2);
+    expect(rows).toEqual([...rows].sort());
+    expect(rows[3]).toBe(5);
+  });
+
+  it('pulls back to 72 % on long output, keeping its newest line on screen, and returns', () => {
+    // 24 lines a second from frame 60 to frame 135.
+    const output = (frame: number) => 5 + Math.min(60, Math.max(0, Math.floor(((frame - 60) / 30) * 24)));
+    const during = camera(output, 120);
+    expect(during.scale).toBeCloseTo(0.72, 2);
+    const below = (output(120) - 1 - during.row) * view.lineHeight * during.scale;
+    expect(below).toBeLessThan(0.4 * 1080 - view.lineHeight / 2);
+    expect(camera(output, 240)).toEqual({ row: 64, scale: 1 });
   });
 });
 

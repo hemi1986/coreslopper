@@ -73,19 +73,21 @@ const terminalShot = (props: Record<string, unknown>) => ({
 });
 
 interface Still {
+  raw: Buffer;
   width: number;
   height: number;
   at(x: number, y: number): [number, number, number];
 }
 
-async function still(target: KitWorkspace, format: FormatId = '16x9'): Promise<Still> {
-  const output = await inWorkspace(target, () => renderProject({ projectDir: target.projectDir, format, stillFrame: FRAME }));
+async function still(target: KitWorkspace, format: FormatId = '16x9', frame = FRAME): Promise<Still> {
+  const output = await inWorkspace(target, () => renderProject({ projectDir: target.projectDir, format, stillFrame: frame }));
   const [width, height] = format === '16x9' ? [1920, 1080] : [1080, 1920];
   const raw = execFileSync(resolveBinary('ffmpeg'), ['-v', 'error', '-i', output, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], {
     maxBuffer: 64 * 1024 * 1024,
   });
   expect(raw.length).toBe(width * height * 3);
   return {
+    raw,
     width,
     height,
     at: (x, y) => [...raw.subarray((y * width + x) * 3, (y * width + x) * 3 + 3)] as [number, number, number],
@@ -117,6 +119,8 @@ const reddish = ([r, g, b]: number[]) => r! > 170 && g! < 130 && r! - b! > 50;
 const pink = ([r, g, b]: number[]) => r! > 170 && g! < 110 && b! > 70;
 const green = ([r, g, b]: number[]) => g! > 120 && g! - r! > 50 && g! - b! > 40;
 const white = ([r, g, b]: number[]) => r! > 180 && g! > 180 && b! > 180;
+
+const redDot = ([r, g, b]: number[]) => r! > 200 && g! > 60 && g! < 130 && b! > 60 && b! < 120;
 
 const count = (pixels: { colour: [number, number, number] }[], matches: (colour: number[]) => boolean) =>
   pixels.filter((pixel) => matches(pixel.colour)).length;
@@ -184,5 +188,31 @@ describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('renders of a Termi
     expect(inkColumns(image, view, 2)).toBeLessThanOrEqual(20);
     expect(count(ink(image, view, 0, 9, 10), pink)).toBeGreaterThan(50);
     expect(count(ink(image, view, 0, 0, 8), pink)).toBe(0);
+  }, 480_000);
+
+  it('ST-123: A camera shot is drawn as a full window in portrait', async () => {
+    const camera = await project(terminalShot({ entries: [3, 7], layout: 'camera' }));
+    const full = await project(terminalShot({ entries: [3, 7] }));
+
+    // A second later than the others, so that the camera has come to rest on the new prompt.
+    const landscape = await still(camera, '16x9', FRAME + 30);
+
+    // No window: nothing has the red of its first dot, and the text starts at the frame's left edge.
+    for (let y = 0; y < 200; y += 2) {
+      for (let x = 0; x < 400; x += 2) expect(redDot(landscape.at(x, y))).toBe(false);
+    }
+    // Close up: 64 columns across the frame, the cursor line six tenths down it.
+    const view = terminalView('camera', 1920, 1080);
+    expect(view.fontSize).toBeGreaterThan(terminalView('full', 1920, 1080).fontSize * 1.4);
+    const cursorLine = { ...view, box: { ...view.box, top: Math.round(0.6 * 1080 - view.lineHeight / 2) - view.pad } };
+    expect(count(ink(landscape, cursorLine, 0, 0, 13), pink)).toBeGreaterThan(100);
+    expect(count(ink(landscape, cursorLine, 0, 14, 15), white)).toBeGreaterThan(200);
+    expect(inkColumns(landscape, cursorLine, 0)).toBe(15);
+    expect(ink(landscape, cursorLine, 1)).toEqual([]);
+    expect(inkColumns(landscape, cursorLine, -1)).toBeGreaterThanOrEqual('Tests 1 failed'.length - 1);
+
+    const portrait = await still(camera, '9x16');
+
+    expect(portrait.raw.equals((await still(full, '9x16')).raw)).toBe(true);
   }, 480_000);
 });

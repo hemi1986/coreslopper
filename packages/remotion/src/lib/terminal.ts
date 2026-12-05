@@ -140,8 +140,8 @@ export function terminalRows(
 export const TERMINAL_CHARACTER_WIDTH = 0.6;
 
 export interface TerminalView {
-  /** `window`: a window with a title bar. */
-  chrome: 'window';
+  /** `window`: a window with a title bar. `none`: the text alone, which the camera moves over. */
+  chrome: 'window' | 'none';
   /** The short prompt and the time without brackets. A square frame counts, being as narrow as a portrait one. */
   portrait: boolean;
   box: { left: number; top: number; width: number; height: number };
@@ -154,7 +154,10 @@ export interface TerminalView {
   titleBar: number;
 }
 
-/** The geometry of a layout in a frame: the window, and the type size its columns ask for. */
+/**
+ * The geometry of a layout in a frame: the window, and the type size its columns ask for. A portrait frame draws a
+ * camera layout as a full window.
+ */
 export function terminalView(layout: TerminalProps['layout'], width: number, height: number): TerminalView {
   const share = (left: number, top: number, w: number, h: number) => ({
     left: Math.round(width * left),
@@ -163,14 +166,18 @@ export function terminalView(layout: TerminalProps['layout'], width: number, hei
     height: Math.round(height * h),
   });
   const portrait = height >= width;
-  const box = portrait ? share(0.04, 0.1, 0.92, 0.8) : share(0.05, 0.07, 0.9, 0.86);
-  const columns = portrait ? 40 : 84;
+  const camera = layout === 'camera' && !portrait;
+  const [box, columns] = camera
+    ? [share(0, 0, 1, 1), 64]
+    : portrait
+      ? [share(0.04, 0.1, 0.92, 0.8), 40]
+      : [share(0.05, 0.07, 0.9, 0.86), 84];
   const pad = Math.round(Math.min(width, height) / 50);
   const fontSize = Math.floor((box.width - pad * 2) / (columns * TERMINAL_CHARACTER_WIDTH));
   const lineHeight = Math.round(fontSize * 1.32);
-  const titleBar = Math.round(fontSize * 1.5);
+  const titleBar = camera ? 0 : Math.round(fontSize * 1.5);
   return {
-    chrome: 'window',
+    chrome: camera ? 'none' : 'window',
     portrait,
     box,
     columns,
@@ -180,4 +187,37 @@ export function terminalView(layout: TerminalProps['layout'], width: number, hei
     pad,
     titleBar,
   };
+}
+
+/** Where the camera holds the cursor line, as a share of the frame's height. */
+export const TERMINAL_CAMERA_ANCHOR = 0.6;
+const PULLED_BACK = 0.72;
+/** More rows than this within a second are long output. */
+const LONG_OUTPUT_ROWS = 6;
+const EASE_SECONDS = 0.8;
+
+/**
+ * The camera at a frame of the shot, from the number of screen rows at this and earlier frames: `row` is the row
+ * (counted from the first one, in fractions) it holds at the anchor, `scale` its zoom. It eases to the cursor line by
+ * averaging the last 0.8 s, pulls back while output is long, and never lets the cursor line leave the frame.
+ */
+export function terminalCamera(
+  rowCountAt: (frame: number) => number,
+  { frame, fps, view }: { frame: number; fps: number; view: TerminalView },
+): { row: number; scale: number } {
+  const average = (frames: number, step: number, value: (at: number) => number) => {
+    let sum = 0;
+    let samples = 0;
+    for (let at = frame; at >= Math.max(0, frame - frames); at -= step) {
+      sum += value(at);
+      samples += 1;
+    }
+    return sum / samples;
+  };
+  const added = (at: number) => rowCountAt(at) - rowCountAt(Math.max(0, at - fps));
+  const scale = average(fps, 3, (at) => (added(at) > LONG_OUTPUT_ROWS ? PULLED_BACK : 1));
+  const below = view.box.height * (1 - TERMINAL_CAMERA_ANCHOR) - view.lineHeight / 2;
+  const lag = Math.max(0, Math.floor(below / (view.lineHeight * scale)) - 1);
+  const eased = average(Math.round(fps * EASE_SECONDS), 2, (at) => rowCountAt(at) - 1);
+  return { row: Math.max(eased, rowCountAt(frame) - 1 - lag), scale };
 }
