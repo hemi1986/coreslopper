@@ -9,6 +9,7 @@ import { stringify } from 'yaml';
 import { buildVideoProps, renderInputsHash } from '../packages/cli/src/render.ts';
 import { terminalCamera, terminalRows, terminalView, type TerminalRow } from '../packages/remotion/src/lib/terminal.ts';
 import { editShots, inWorkspace, localMotionWorkspace, type KitWorkspace } from './helpers/local-motion-workspace.ts';
+import { FIXTURE_FILE, FIXTURE_RECORDING, FIXTURE_SOURCE } from './helpers/terminal-recording.ts';
 
 const entry = (at: string, kind: 'command' | 'output', text: string, tone?: 'ok' | 'error' | 'muted') => ({
   at: `2026-01-15T${at}`,
@@ -171,10 +172,10 @@ afterEach(async () => {
   for (const created of workspaces.splice(0)) await rm(created.root, { recursive: true, force: true });
 });
 
-const FILE = 'terminal/notes-app.yaml';
+const FILE = FIXTURE_FILE;
 
-async function terminalWorkspace(recording: TerminalRecording = RECORDING): Promise<KitWorkspace> {
-  const created = await localMotionWorkspace({ [`projects/demo/${FILE}`]: stringify(recording) });
+async function terminalWorkspace(): Promise<KitWorkspace> {
+  const created = await localMotionWorkspace({ [`projects/demo/${FILE}`]: FIXTURE_SOURCE });
   workspaces.push(created);
   await editShots(created, { 'shot-001': { motion: { component: 'Terminal', props: { recording: FILE, entries: [3, 4] } } } });
   return created;
@@ -187,10 +188,10 @@ describe('the data path of a terminal recording', () => {
   it('hands the recording to the component as props, and an edited one makes the render stale', async () => {
     const target = await terminalWorkspace();
     const before = await videoProps(target);
-    expect(before.terminalRecordings).toEqual({ [FILE]: RECORDING });
+    expect(before.terminalRecordings).toEqual({ [FILE]: FIXTURE_RECORDING });
     const hash = await inWorkspace(target, () => renderInputsHash(before));
 
-    await writeFile(join(target.projectDir, FILE), stringify({ ...RECORDING, title: 'other' }));
+    await writeFile(join(target.projectDir, FILE), stringify({ ...FIXTURE_RECORDING, title: 'other' }));
 
     const after = await videoProps(target);
     expect(await inWorkspace(target, () => renderInputsHash(after))).not.toBe(hash);

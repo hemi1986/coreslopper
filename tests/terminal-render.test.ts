@@ -11,8 +11,9 @@ import { renderProject } from '../packages/cli/src/render.ts';
 import { terminalRows, terminalView, type TerminalRow } from '../packages/remotion/src/lib/terminal.ts';
 import type { FormatId } from '../packages/remotion/src/types.ts';
 import { inWorkspace, localMotionWorkspace, type KitWorkspace } from './helpers/local-motion-workspace.ts';
+import { FIXTURE_FILE, FIXTURE_RECORDING } from './helpers/terminal-recording.ts';
 
-const FILE = 'terminal/notes-app.yaml';
+const FILE = FIXTURE_FILE;
 
 const entry = (at: string, kind: 'command' | 'output', text: string, tone?: 'ok' | 'error' | 'muted') => ({
   at: `2026-01-15T${at}`,
@@ -21,20 +22,8 @@ const entry = (at: string, kind: 'command' | 'output', text: string, tone?: 'ok'
   ...(tone ? { tone } : {}),
 });
 
-/** The output `package.json` names a file of the workspace's root: the render must not stage it, or it fails. */
-const RECORDING: TerminalRecording = {
-  title: 'notes-app',
-  prompt: 'dev@laptop:~$',
-  entries: [
-    entry('14:01:00', 'command', 'ls'),
-    entry('14:01:01', 'output', 'package.json'),
-    entry('14:02:20', 'command', 'npm test'),
-    entry('14:02:21', 'output', 'RUN notes.test.ts', 'muted'),
-    entry('14:02:21', 'output', 'PASS saves a note', 'ok'),
-    entry('14:02:22', 'output', 'FAIL deletes a note', 'error'),
-    entry('14:02:23', 'output', 'Tests 1 failed'),
-  ],
-};
+/** Its second entry prints `package.json`, a file of the workspace's root: the render must not stage it, or it fails. */
+const RECORDING: TerminalRecording = FIXTURE_RECORDING;
 
 /** The frame 5 s into the shot: the range [3, 7] has played, and the cursor of the new prompt is on. */
 const FRAME = 150;

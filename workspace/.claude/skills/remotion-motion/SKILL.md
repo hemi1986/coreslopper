@@ -1,6 +1,6 @@
 ---
 name: remotion-motion
-description: Use when building or changing motion-graphics shots in Remotion, adding typography components, timing hooks, effects, 3D layers, Lottie animations, kinetic lyrics, or deterministic animation.
+description: Use when building or changing motion-graphics shots in Remotion, adding typography components, timing hooks, effects, 3D layers, Lottie animations, kinetic lyrics, terminal recordings and Terminal shots, or deterministic animation.
 license: MIT
 ---
 
@@ -11,6 +11,7 @@ license: MIT
 - A storyboard shot uses `source: motion`.
 - The user wants a title card, lyric treatment, transition, effect, or 3D layer.
 - A motion component must react to beats, downbeats, onsets, energy, sections, or word timings.
+- A recorded terminal session goes on screen (**Terminal recordings**).
 
 ## Inputs
 
@@ -159,6 +160,70 @@ motion:
    ```
 
 4. Then use it in the storyboard. `validate` refuses a LottieLayer whose file has no sidecar or leaves the allow-list (`packages/remotion/README.md`): After Effects expressions, text layers or fonts, linked images or footage, unknown keys. Its message names the field; pick another file then. The release credits carry the sidecar's `credit`.
+
+## Terminal recordings
+
+`Terminal` plays a range of a **terminal recording**, a session kept in the project's `terminal/<name>.yaml`. It is a motion shot's component or a motion layer of a mixed shot; on a mixed shot its props go into the shot's `motion.props`. Which layout to use where: the `storyboard` skill, "Terminal shots".
+
+`motion.props` (an unknown key fails validation):
+
+| Prop | Value |
+|---|---|
+| `recording` (required) | `terminal/<name>.yaml`, directly under the project's `terminal/` |
+| `entries` (required) | `[first, last]`: entry numbers, counted from 1, both included. The entries before `first` already stand on screen (scrollback) |
+| `layout` | `full` (default), `camera`, or `inset` |
+| `cps` | typing speed of commands, characters a second (default 18) |
+| `maxPause` | the longest recorded gap the playback keeps, in seconds (default 1.5) |
+
+| Layout | Landscape | Portrait and square |
+|---|---|---|
+| `full` | window with a title bar, 84 columns | the same, 40 columns |
+| `camera` | no window, 64 columns; the camera follows the cursor and pulls back on long output | drawn as `full` |
+| `inset` | window over the media below, on the left 64 % of the frame, 64 columns | window in the lower half, 40 columns |
+
+`inset` needs a mixed shot with a footage or AI-clip layer below the Terminal layer. A frame no wider than it is tall (9:16, 4:5, and a square 1:1) gets the portrait form: the prompt is `$`, the time has no brackets, and long lines wrap.
+
+Playback starts 0.4 s into the shot. Commands type at `cps`, output appears at 24 lines a second, and the recorded gap between two entries is kept: at least 0.3 s, at most `maxPause`, which wins when it is lower. After the range a new prompt waits with a blinking cursor. A range that plays longer than its shot is cut off, and `validate` warns about it. The text is set in the style bible's `typography.mono` on a dark surface, the prompt in `palette.primary`.
+
+The recording (no other keys):
+
+```yaml
+# projects/<slug>/terminal/notes-app.yaml
+title: notes-app              # optional: the window's title bar
+prompt: dev@laptop:~/notes$   # optional, default $
+entries:                      # at least one, in recorded order
+  - at: 2026-01-15T14:02:20   # ISO 8601 date-time; the screen shows hh:mm:ss as written
+    kind: command             # command or output
+    text: npm test
+  - at: 2026-01-15T14:02:22
+    kind: output
+    tone: ok                  # optional: ok (green), error (red), muted (grey)
+    text: |
+      PASS saves a note
+      Tests 12 passed
+```
+
+A shot that plays it, and a short passage beside the speaker:
+
+```yaml
+source: motion
+motion:
+  component: Terminal
+  props: { recording: terminal/notes-app.yaml, entries: [1, 2] }
+```
+
+```yaml
+source: mixed
+layers:
+  - { type: footage, asset: assets/footage/host.mp4, zIndex: 0 }
+  - { type: motion, component: Terminal, zIndex: 1 }
+motion:
+  props: { recording: terminal/notes-app.yaml, entries: [1, 2], layout: inset }
+```
+
+- The edit hook does not check `terminal/` files: after editing a recording, run `npm run cli -- validate projects/<slug>`.
+- Write every `at` in the same form, all with a UTC offset or all without: a time without one is read in the machine's time zone.
+- A recording is shown on screen and committed with the project: take keys, tokens, and personal data out of it.
 
 ## In-picture text: the prod kit
 

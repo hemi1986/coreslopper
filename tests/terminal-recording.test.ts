@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { validateProject } from '../packages/cli/src/validate.ts';
 import { editShots, inWorkspace, localMotionWorkspace, type KitWorkspace } from './helpers/local-motion-workspace.ts';
+import { FIXTURE_FILE, FIXTURE_RECORDING, FIXTURE_SOURCE } from './helpers/terminal-recording.ts';
 
 const workspaces: KitWorkspace[] = [];
 
@@ -13,23 +14,12 @@ afterEach(async () => {
   for (const created of workspaces.splice(0)) await rm(created.root, { recursive: true, force: true });
 });
 
-const RECORDING = 'terminal/notes-app.yaml';
-
-type Entry = { at: string; kind: string; text: string; tone?: string };
-
-/** A recording of 18 entries, ten seconds apart: commands and their output in turn. */
-function entries(): Entry[] {
-  return Array.from({ length: 18 }, (_, index) => ({
-    at: `2026-01-15T14:${String(index).padStart(2, '0')}:00`,
-    kind: index % 2 === 0 ? 'command' : 'output',
-    text: index % 2 === 0 ? 'npm test' : 'Tests 21 passed',
-  }));
-}
+const RECORDING = FIXTURE_FILE;
 
 /** The demo project with the given files beside it and the given shots changed. */
 async function episode(
   shots: Record<string, Record<string, unknown>>,
-  files: Record<string, string> = { [RECORDING]: stringify({ title: 'notes-app', prompt: 'dev@laptop:~$', entries: entries() }) },
+  files: Record<string, string> = { [RECORDING]: FIXTURE_SOURCE },
 ): Promise<KitWorkspace> {
   const created = await localMotionWorkspace(Object.fromEntries(Object.entries(files).map(([path, content]) => [`projects/demo/${path}`, content])));
   workspaces.push(created);
@@ -50,7 +40,8 @@ describe('a Terminal shot and its terminal recording', () => {
 
     expect(resolved.shots[3]!.motion?.component).toBe('Terminal');
     // Kept as entered for the render.
-    expect(terminalRecordings[RECORDING]).toEqual({ title: 'notes-app', prompt: 'dev@laptop:~$', entries: entries() });
+    expect(terminalRecordings[RECORDING]).toEqual(FIXTURE_RECORDING);
+    expect(FIXTURE_RECORDING.entries).toHaveLength(18);
   });
 
   it('ST-122: A range outside the recording is refused', async () => {
@@ -63,7 +54,7 @@ describe('a Terminal shot and its terminal recording', () => {
   });
 
   it('ST-122: A malformed recording is refused', async () => {
-    const malformed = entries().map((entry, index) => (index === 4 ? { ...entry, kind: 'input' } : entry));
+    const malformed = FIXTURE_RECORDING.entries.map((entry, index) => (index === 4 ? { ...entry, kind: 'input' } : entry));
     const target = await episode({ 'shot-004': terminal({ recording: RECORDING, entries: [3, 7] }) }, { [RECORDING]: stringify({ entries: malformed }) });
 
     const refused = validate(target);

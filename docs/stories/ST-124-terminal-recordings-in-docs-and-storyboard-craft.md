@@ -28,9 +28,9 @@ cursor now and then in 16:9, an inset only for short passages (user, 2026-12-05)
   content, no personal project).
 
 ## Acceptance Criteria
-- [ ] The workspace docs describe the Terminal props and the terminal recording format with an example that validates
-- [ ] The storyboard skill carries the layout rule from the prototype verdict and the advice to cut per spoken line
-- [ ] `scripts/runtime-files.mjs` classifies every new file; `npm test` and `npm run typecheck` green
+- [x] The workspace docs describe the Terminal props and the terminal recording format with an example that validates
+- [x] The storyboard skill carries the layout rule from the prototype verdict and the advice to cut per spoken line
+- [x] `scripts/runtime-files.mjs` classifies every new file; `npm test` and `npm run typecheck` green
 
 ## Out of Scope
 - A command that records a terminal session or imports asciinema files
