@@ -38,6 +38,22 @@ describe('the data files of a local motion kit', () => {
     await expect(refused).rejects.toThrow(ValidationError);
     await expect(refused).rejects.toThrow('scoreboard.yaml teams.0.score: ');
   });
+
+  it('ST-110: A project without the data file validates', async () => {
+    const target = await workspace(SCOREBOARD_CARD);
+    await editShots(target, { 'shot-003': { motion: { component: 'PulseCard' } } });
+
+    const { resolved, localData } = await validate(target);
+
+    expect(resolved.shots[2]!.motion?.component).toBe('PulseCard');
+    expect(localData).toEqual({});
+  });
+
+  it('returns the parsed data file by its key', async () => {
+    const target = await workspace(SCOREBOARD_CARD, { 'scoreboard.yaml': 'teams:\n  - { name: Reds, score: 3 }\n' });
+
+    await expect(validate(target)).resolves.toMatchObject({ localData: { scoreboard: { teams: [{ name: 'Reds', score: 3 }] } } });
+  });
 });
 
 describe('the project files a local component names', () => {
