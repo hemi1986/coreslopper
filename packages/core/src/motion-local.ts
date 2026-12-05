@@ -11,11 +11,17 @@ import type { Shot } from './schema.js';
 
 /**
  * Checks a value against a local component's props schema; the refusal names `owner` and the field below `field`.
- * A component without a schema takes any value.
+ * A component without a schema takes any value. The schema is the workspace's own code: one that throws, or checks
+ * asynchronously, refuses the shot as well.
  */
 export function checkLocalProps(schema: z.ZodType | undefined, value: unknown, owner: string, field: string): void {
   if (!schema) return;
-  const result = schema.safeParse(value);
+  let result;
+  try {
+    result = schema.safeParse(value);
+  } catch (error) {
+    throw new ValidationError(`${owner} ${field}: its props schema failed: ${asErrorMessage(error)}.`);
+  }
   if (result.success) return;
   const issue = result.error.issues[0]!;
   throw new ValidationError(`${owner} ${[field, ...issue.path.map(String)].join('.')}: ${issue.message}.`);
