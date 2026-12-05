@@ -100,6 +100,9 @@ describe('a local motion kit that is not one', () => {
     ['a misspelt flag', 'export default { PulseCard: { overly: true } };'],
     ['props that are no schema', 'export default { PulseCard: { props: { count: 1 } } };'],
     ['a paired registry', 'export default { manifest: { PulseCard: {} }, components: {} };'],
+    ['an empty paired registry', 'export default { manifest: {}, components: {} };'],
+    ['props with a shape but no safeParse', 'export default { PulseCard: { props: { shape: {} } } };'],
+    ['a data file schema without safeParse', "export default { PulseCard: { dataFiles: { board: { file: 'a.yaml', schema: {} } } } };"],
   ])('refuses a manifest module with %s, naming the file', async (_case, source) => {
     const target = await workspace({ 'local/motion/manifest.ts': source });
 

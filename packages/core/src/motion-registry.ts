@@ -56,12 +56,12 @@ export function defineMotionManifest<const M extends MotionManifest>(manifest: M
 }
 
 // Duck-typed: a workspace's zod may be another instance than this one (the npx CLI).
-const zodSchema = z.custom<z.ZodType>((value) => typeof (value as { safeParse?: unknown } | null)?.safeParse === 'function', {
-  error: 'must be a zod schema',
-});
-const zodObject = z.custom<z.ZodObject>((value) => typeof (value as { shape?: unknown } | null)?.shape === 'object', {
-  error: 'must be a z.object schema',
-});
+const parses = (value: unknown) => typeof (value as { safeParse?: unknown } | null)?.safeParse === 'function';
+const zodSchema = z.custom<z.ZodType>(parses, { error: 'must be a zod schema' });
+const zodObject = z.custom<z.ZodObject>(
+  (value) => parses(value) && typeof (value as { shape?: unknown }).shape === 'object',
+  { error: 'must be a z.object schema' },
+);
 const paths = z.array(z.string()).optional();
 /** The shape of `MotionManifest`, strict so that a misspelt flag is not ignored. */
 const manifestSchema = z.record(
@@ -80,6 +80,11 @@ const manifestSchema = z.record(
 
 /** What keeps a value from being a motion manifest; a name with surrounding whitespace would read as another name. */
 function manifestProblems(exported: unknown): string[] {
+  // An empty one would otherwise pass as two components without flags.
+  const module = (exported ?? {}) as object;
+  if (Object.hasOwn(module, 'manifest') && Object.hasOwn(module, 'components')) {
+    return ['it is a component module (defineMotionComponents), not a manifest'];
+  }
   const parsed = manifestSchema.safeParse(exported);
   if (!parsed.success) return formatZodError(parsed.error);
   return Object.keys(parsed.data)
