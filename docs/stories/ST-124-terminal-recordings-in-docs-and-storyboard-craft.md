@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-123]
 labels: [feature:terminal-motion]
 feature: terminal-motion
-status: ready
+status: in-progress
 ---
 
 ## Task
