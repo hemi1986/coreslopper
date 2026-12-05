@@ -16,6 +16,7 @@ license: MIT
 
 - `treatment.md`, `timing.json`, `timing.overrides.json`
 - `style.yaml`, `characters.yaml`, `sets.yaml` (plates, props) when present
+- The terminal recordings in `terminal/` when present
 - The user references in `references.yaml` of kind `storyboard` and `footage`: shots the user drew or filmed keep their framing and timing unless the treatment changed them.
 - `docs/glossary.md`
 - The storyboard schema in `packages/core/src/schema.ts`
@@ -29,6 +30,7 @@ license: MIT
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
    - Source-specific fields: `motion.component`, `prompts.keyframe`/`prompts.video`, `asset`, or `layers` for mixed shots.
    - A section's energy peak may take `motion.component: VfxParticles` (sparks, embers, confetti, …), alone or as a mixed layer over a clip (a layer's props go into the shot's `motion.props`); at most 30 s per shot. Its props and the `postfx` override are in the `remotion-motion` skill (3D effects).
+   - A recorded terminal session takes `motion.component: Terminal` (**Terminal shots**, below).
    - A hook line or chorus may take `motion.component: KineticLyrics` (its words land on the vocal; the shot's `text` is the line). A sticker, icon, emoji reaction or lower third is a `LottieLayer`, alone or as a mixed layer; its file needs a provenance sidecar first. Props, presets and getting a file: `remotion-motion` (Lottie animations and kinetic lyrics).
    - The motion registry is the list of known components: the built-in manifest (`packages/core/src/motion-registry.ts`) and, when the file exists, the local motion kit's `local/motion/manifest.ts`; read it before naming a component. A local component takes its props from `motion.local`, which every local component of the shot reads; `motion.props` keeps the built-in props and the shot's own keys (`overlay`, `world`, …).
    - A local overlay is an entry `{component, props}` of the `motion.props.overlay` list and reads that entry's `props`, not `motion.local`.
@@ -76,6 +78,15 @@ A project with `kind: meme` covers its episode track like an episode, but is one
 - `edge: cue` on any other line, on a library sound without a cue, or on a sound the library no longer holds (its cue is gone with the entry) fails validation.
 - The cue comes from the library entry, even when the line's take is an import: the anchor means "where the library sound's hit is", not where the imported audio peaks.
 
+## Terminal shots
+
+A project with a terminal recording (`terminal/<name>.yaml`) shows that session with `motion.component: Terminal`: use it where the point is what was typed and what came back. Props, layouts, and the recording's format: `remotion-motion`, "Terminal recordings".
+
+- **A range per spoken line:** each line that talks about the session gets its own shot with the `entries` it speaks of, instead of one long shot over many lines. Earlier entries stay on screen as scrollback, so a later shot goes on where the last one stopped.
+- **Cut back to the speaker** between terminal shots.
+- **Layout:** `full` is the default, in every format. In a 16:9 master, make a terminal shot `camera` now and then, for variety between terminal shots. `inset` is for short passages only, over the speaker's footage or clip in a mixed shot.
+- **Overrun:** `validate` warns `Terminal shot "<id>" plays <n> s past its end; the shot cuts it off.` Shorten the range, raise `cps`, lower `maxPause`, or end the shot later.
+
 ## Continuity references
 
 A keyframe re-imagines everything its references do not pin down. Pin down what must stay the same (ADR 0025):
@@ -104,6 +115,7 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 - Every style, character, plate, prop, and state reference exists.
 - Every AI shot after a story change names the character's state.
 - Every source-specific rule is satisfied.
+- Every Terminal overrun warning of `validate` is fixed, or its cut-off is meant.
 - `storyboard.md` and the contact sheet reflect the YAML.
 - No shot uses an unlicensed asset or an unresolved character.
 
