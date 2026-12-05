@@ -26,6 +26,7 @@ import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
 import { validateLocalProps } from './motion-local.js';
 import { validateProdkit } from './prodkit.js';
+import { validateTerminal } from './terminal.js';
 import { checkMotionPropsOwnership, drawnComponents, motionPropsFor, renderedMotionComponents } from './motion-props.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
@@ -804,6 +805,7 @@ export function resolveStoryboard(
     checkMotionPropsOwnership(shot, warnings);
     validateMotionFx(shot, endSeconds - startSeconds, style, warnings, registry);
     validateMotion2d(shot, timing, style, warnings);
+    validateTerminal(shot);
     validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds }, registry);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);

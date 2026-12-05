@@ -7,6 +7,7 @@ import {
   checkTerminalRange,
   parseTerminalRecording,
   parseYamlText,
+  terminalOverrunWarning,
   terminalProps,
   type ResolvedStoryboard,
   type TerminalRecording,
@@ -30,11 +31,11 @@ async function readRecording(projectRoot: string, file: string): Promise<Termina
 
 /**
  * The recording of every Terminal shot, by its path as entered, with each shot's range checked against it. A refusal
- * names the shot.
+ * names the shot; a range that plays longer than its shot adds a warning.
  */
 export async function readTerminalRecordings(
   projectRoot: string,
-  resolved: Pick<ResolvedStoryboard, 'shots'>,
+  resolved: Pick<ResolvedStoryboard, 'shots' | 'warnings'>,
 ): Promise<Record<string, TerminalRecording>> {
   const recordings = new Map<string, TerminalRecording>();
   for (const shot of resolved.shots) {
@@ -48,6 +49,8 @@ export async function readTerminalRecordings(
       }));
     recordings.set(props.recording, recording);
     checkTerminalRange(shot.id, props, recording);
+    const overrun = terminalOverrunWarning(shot, props, recording);
+    if (overrun) resolved.warnings.push(overrun);
   }
   return Object.fromEntries(recordings);
 }

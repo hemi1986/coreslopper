@@ -72,3 +72,80 @@ export function checkTerminalRange(shotId: string, props: TerminalProps, recordi
     );
   }
 }
+
+/** A mixed shot draws its layers by zIndex; the layers drawn before a Terminal layer lie below it. */
+function hasMediaBelowTerminal(shot: Pick<Shot, 'source' | 'layers'>): boolean {
+  if (shot.source !== 'mixed' || !shot.layers) return false;
+  const drawn = [...shot.layers].sort((a, b) => a.zIndex - b.zIndex);
+  const terminal = drawn.findIndex((layer) => layer.type === 'motion' && layer.component === 'Terminal');
+  return drawn.slice(0, terminal).some((layer) => layer.type !== 'motion');
+}
+
+/**
+ * What a Terminal shot needs without its recording: valid props, and for `layout: inset` a media layer below. The
+ * recording and the range are checked by `validateProject`, which reads the file.
+ */
+export function validateTerminal(shot: Pick<Shot, 'id' | 'motion' | 'source' | 'layers'>): void {
+  if (!renderedMotionComponents(shot).includes('Terminal')) return;
+  const parsed = TerminalPropsSchema.safeParse(motionPropsFor(shot, 'Terminal'));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]!;
+    const field = ['motion.props', ...issue.path.map(String)].join('.');
+    throw new ValidationError(`Terminal shot "${shot.id}" ${field}: ${issue.message}.`);
+  }
+  if (parsed.data.layout === 'inset' && !hasMediaBelowTerminal(shot)) {
+    throw new ValidationError(
+      `Terminal shot "${shot.id}": layout inset needs a mixed shot with a media layer below the Terminal layer.`,
+    );
+  }
+}
+
+/** The wait before the first entry of a range. */
+export const TERMINAL_LEAD_IN_SECONDS = 0.4;
+/** The shortest recorded gap the playback keeps, also for a time that runs backwards. `maxPause` wins when lower. */
+export const TERMINAL_MIN_PAUSE_SECONDS = 0.3;
+export const TERMINAL_OUTPUT_LINES_PER_SECOND = 24;
+
+/** One entry of the range as it plays, in seconds from the shot's start. */
+export interface TerminalStep {
+  /** The entry number in the recording, from 1. */
+  number: number;
+  entry: TerminalEntry;
+  start: number;
+  /** A command is typed, an output is complete. */
+  end: number;
+}
+
+/**
+ * The retimed playback of a range inside its recording: commands type at `cps` characters a second, outputs appear
+ * line by line, and the recorded gap between two entries is kept between the shortest pause and `maxPause`. The
+ * entries before the range are scrollback and take no time.
+ */
+export function terminalPlayback(
+  recorded: readonly TerminalEntry[],
+  { entries: [first, last], cps, maxPause }: Pick<TerminalProps, 'entries' | 'cps' | 'maxPause'>,
+): { steps: TerminalStep[]; seconds: number } {
+  let seconds = TERMINAL_LEAD_IN_SECONDS;
+  const steps = recorded.slice(first - 1, last).map((entry, index): TerminalStep => {
+    if (index > 0) {
+      const gap = (Date.parse(entry.at) - Date.parse(recorded[first + index - 2]!.at)) / 1000;
+      seconds += Math.min(maxPause, Math.max(TERMINAL_MIN_PAUSE_SECONDS, gap));
+    }
+    const start = seconds;
+    seconds +=
+      entry.kind === 'command' ? [...entry.text].length / cps : entry.text.split('\n').length / TERMINAL_OUTPUT_LINES_PER_SECOND;
+    return { number: first + index, entry, start, end: seconds };
+  });
+  return { steps, seconds };
+}
+
+/** The warning for a range that plays longer than its shot, which cuts it off. */
+export function terminalOverrunWarning(
+  shot: { id: string; startSeconds: number; endSeconds: number },
+  props: TerminalProps,
+  recording: TerminalRecording,
+): string | undefined {
+  const over = terminalPlayback(recording.entries, props).seconds - (shot.endSeconds - shot.startSeconds);
+  const rounded = Math.round(over * 100) / 100;
+  return rounded > 0 ? `Terminal shot "${shot.id}" plays ${rounded} s past its end; the shot cuts it off.` : undefined;
+}
