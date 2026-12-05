@@ -15,6 +15,7 @@ import {
   type Storyboard,
   type ProjectConfig,
   type InkLyricsConfig,
+  type TerminalRecording,
 } from '@coreslopper/core';
 import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
@@ -22,6 +23,7 @@ import { checkLottieFiles } from './lottie.js';
 import { readInkLyrics } from './ink-lyrics.js';
 import { checkLocalShotFiles, readLocalData } from './local-files.js';
 import { assertRecordedScene } from './post-credits.js';
+import { readTerminalRecordings } from './terminal-recordings.js';
 import { loadMotionRegistry, type LoadedMotionRegistry } from './local-motion.js';
 
 /** state.json and project.yaml must agree on the project kind; a mismatch is an error, not a guess. */
@@ -65,6 +67,8 @@ export interface ValidatedProject {
   motion: LoadedMotionRegistry;
   /** The project data files of the local motion kit that the project has, parsed, by key. */
   localData: Readonly<Record<string, unknown>>;
+  /** The terminal recordings the Terminal shots play, checked, by their path as entered. */
+  terminalRecordings: Readonly<Record<string, TerminalRecording>>;
 }
 
 /** `maxDuration` of the project's lip-sync model (ADR 0062), from config/models.yaml. */
@@ -154,11 +158,13 @@ export async function validateProject(
     throw error;
   }
 
-  // The storyboard names files the project must hold: a LottieLayer's file and its provenance sidecar (ST-090), and
-  // the files in a local component's props (ADR 0065).
+  // The storyboard names files the project must hold: a LottieLayer's file and its provenance sidecar (ST-090), the
+  // files in a local component's props (ADR 0065), and a Terminal shot's recording.
+  let terminalRecordings: Record<string, TerminalRecording>;
   try {
     await checkLottieFiles(project);
     checkLocalShotFiles(paths.root, resolved.shots, motion.manifest);
+    terminalRecordings = await readTerminalRecordings(paths.root, resolved);
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);
     throw error;
@@ -173,5 +179,5 @@ export async function validateProject(
     await writeEffectiveTiming(project);
   }
 
-  return { project, resolved, motion, localData, ...(inkLyrics ? { inkLyrics } : {}) };
+  return { project, resolved, motion, localData, terminalRecordings, ...(inkLyrics ? { inkLyrics } : {}) };
 }

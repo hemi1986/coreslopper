@@ -5,6 +5,7 @@ import {
   LottiePropsSchema,
   PropAnchorSchema,
   SHARED_PROP_KEYS,
+  TerminalPropsSchema,
   VfxPropsSchema,
   overlayField,
   overlayProps,
@@ -191,6 +192,8 @@ export const BUILTIN_MOTION = defineMotionManifest({
   VfxParticles: { threeD: true, props: VfxPropsSchema },
   LottieLayer: { props: LottiePropsSchema },
   KineticLyrics: { drawsText: true, props: KineticPropsSchema },
+  /** Plays a range of a terminal recording of the project (`terminal/<name>.yaml`). */
+  Terminal: { props: TerminalPropsSchema },
   NeonSign: {
     overlay: true,
     props: overlayProps('NeonSign', {
