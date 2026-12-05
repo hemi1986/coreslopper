@@ -21,8 +21,10 @@ function parseByLocalSchema(schema: z.ZodType, value: unknown, failed: string, r
     throw new ValidationError(`${failed}: ${asErrorMessage(error)}.`);
   }
   if (result.success) return result.data;
-  const issue = result.error.issues[0]!;
-  throw new ValidationError(refusal(issue.path.map(String), issue.message));
+  // A schema is only known to have `safeParse`: one that refuses without an issue is a failed schema, too.
+  const issue = result.error?.issues?.[0];
+  if (!issue) throw new ValidationError(`${failed}: it refused the value without an issue.`);
+  throw new ValidationError(refusal((issue.path ?? []).map(String), issue.message));
 }
 
 /**

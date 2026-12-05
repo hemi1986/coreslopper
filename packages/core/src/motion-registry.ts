@@ -22,6 +22,9 @@ export const LOCAL_MOTION_COMPONENTS = 'local/motion/index.ts';
 /** Half a kit: neither validation nor the bundle loads a component module without its manifest. */
 export const LOCAL_MOTION_WITHOUT_MANIFEST = `${LOCAL_MOTION_COMPONENTS} needs ${LOCAL_MOTION_MANIFEST}, which does not exist.`;
 
+/** The prod kit's running lyrics, the data file of the built-in kit; no local manifest may declare it. */
+export const INK_LYRICS_FILE = 'ink-lyrics.yaml';
+
 /** A project file a component reads; its parsed value reaches the component as `localData.<key>`. */
 export interface MotionDataFile {
   file: string;
@@ -63,6 +66,7 @@ const zodObject = z.custom<z.ZodObject>(
   { error: 'must be a z.object schema' },
 );
 const paths = z.array(z.string()).optional();
+const dataFileName = z.string().regex(/^[^/\\\0]+\.yaml$/, { error: 'must be the name of a .yaml file in the project folder' });
 /** The shape of `MotionManifest`, strict so that a misspelt flag is not ignored. */
 const manifestSchema = z.record(
   z.string(),
@@ -74,7 +78,7 @@ const manifestSchema = z.record(
     drawsText: z.boolean().optional(),
     staticProps: z.record(z.string(), z.unknown()).optional(),
     assets: paths,
-    dataFiles: z.record(z.string(), z.strictObject({ file: z.string().min(1), schema: zodSchema, assets: paths })).optional(),
+    dataFiles: z.record(z.string(), z.strictObject({ file: dataFileName, schema: zodSchema, assets: paths })).optional(),
   }),
 );
 
@@ -105,9 +109,37 @@ export function localMotionManifest(exported: unknown): MotionManifest {
 
 const quoted = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ');
 
+const sameDeclaration = (a: MotionDataFile, b: MotionDataFile) =>
+  a.file === b.file && a.schema === b.schema && JSON.stringify(a.assets ?? []) === JSON.stringify(b.assets ?? []);
+
+/**
+ * A local data file never takes the file of a built-in one, in any case of its letters. Its key is one value of
+ * `localData` for every component, so two components that declare a key declare the same file, schema and assets.
+ */
+function assertDataFiles(local: MotionManifest): void {
+  const declared = new Map<string, { name: string; dataFile: MotionDataFile }>();
+  for (const [name, entry] of Object.entries(local)) {
+    for (const [key, dataFile] of Object.entries(entry.dataFiles ?? {})) {
+      if (dataFile.file.toLowerCase() === INK_LYRICS_FILE) {
+        throw new ValidationError(
+          `Motion data file "${dataFile.file}" of ${name} is built in: ${LOCAL_MOTION_MANIFEST} must not name it.`,
+        );
+      }
+      const first = declared.get(key);
+      if (!first) {
+        declared.set(key, { name, dataFile });
+      } else if (!sameDeclaration(first.dataFile, dataFile)) {
+        throw new ValidationError(
+          `Motion data key "${key}" is declared differently by ${first.name} and ${name} in ${LOCAL_MOTION_MANIFEST}: localData.${key} is one value, so both take the same file, schema and assets.`,
+        );
+      }
+    }
+  }
+}
+
 /**
  * The registry: the built-in components, and a local manifest's beside them. A local one never replaces a built-in,
- * and none may differ from a built-in name in case only.
+ * and none may differ from a built-in name in case only. Its data files are checked by `assertDataFiles`.
  */
 export function mergeMotionRegistry(builtin: MotionManifest, local?: MotionManifest): MotionManifest {
   if (!local) return builtin;
@@ -118,6 +150,7 @@ export function mergeMotionRegistry(builtin: MotionManifest, local?: MotionManif
       `Motion component ${quoted(clashes)} is built in: ${LOCAL_MOTION_MANIFEST} must not name it, because a local component never replaces a built-in one.`,
     );
   }
+  assertDataFiles(local);
   return { ...builtin, ...local };
 }
 

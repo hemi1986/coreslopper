@@ -137,3 +137,76 @@ describe('asset paths', () => {
     await expect(validate(target)).resolves.toMatchObject({ localData: { board: { crest: 'assets/local/crest.png' } } });
   });
 });
+
+const dataEntry = (name: string, file: string, schema = 'z.object({})') =>
+  `${name}: { dataFiles: { scoreboard: { file: '${file}', schema: ${schema} } } }`;
+
+describe('data file declarations that are refused at load', () => {
+  it.each(['ink-lyrics.yaml', 'Ink-Lyrics.yaml'])('refuses the file of a built-in data file, %s', async (file) => {
+    const refused = validate(await workspace(dataEntry('PulseCard', file)));
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow(
+      `Motion data file "${file}" of PulseCard is built in: local/motion/manifest.ts must not name it.`,
+    );
+  });
+
+  it.each(['../project.yaml', 'data/scoreboard.yaml', 'scoreboard.json', '.yaml'])(
+    'refuses %s, which is no name of a YAML file in the project folder',
+    async (file) => {
+      const refused = validate(await workspace(dataEntry('PulseCard', file)));
+
+      await expect(refused).rejects.toThrow(ValidationError);
+      await expect(refused).rejects.toThrow('PulseCard.dataFiles.scoreboard.file: must be the name of a .yaml file in the project folder');
+    },
+  );
+
+  it('refuses one key declared in two ways, naming both components', async () => {
+    const entries = `${dataEntry('PulseCard', 'scoreboard.yaml')}, ${dataEntry('ScoreBug', 'bug.yaml')}`;
+
+    const refused = validate(await workspace(entries));
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('Motion data key "scoreboard" is declared differently by PulseCard and ScoreBug');
+  });
+
+  it('lets two components share one declaration', async () => {
+    const source = `import { z } from 'zod';
+      const scoreboard = { file: 'scoreboard.yaml', schema: z.object({ round: z.number() }) };
+      export default { PulseCard: { dataFiles: { scoreboard } }, ScoreBug: { overlay: true, dataFiles: { scoreboard: { ...scoreboard } } } };`;
+    const target = await localMotionWorkspace({ 'local/motion/manifest.ts': source, 'projects/demo/scoreboard.yaml': 'round: 2\n' });
+    workspaces.push(target);
+
+    await expect(validate(target)).resolves.toMatchObject({ localData: { scoreboard: { round: 2 } } });
+  });
+});
+
+describe('a data file that cannot be read as one', () => {
+  it.each([
+    ['broken YAML', 'teams: [', 'Invalid YAML in scoreboard.yaml: '],
+    ['an empty file', '', 'scoreboard.yaml: '],
+  ])('refuses %s, naming the file', async (_case, content, message) => {
+    const refused = validate(await workspace(SCOREBOARD_CARD, { 'scoreboard.yaml': content }));
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow(message);
+  });
+
+  it('refuses a folder of that name', async () => {
+    const refused = validate(await workspace(SCOREBOARD_CARD, { 'scoreboard.yaml/entry': '' }));
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('scoreboard.yaml cannot be read: ');
+  });
+
+  it.each([
+    ['a schema that throws', "z.object({}).transform(() => { throw new Error('boom'); })", 'scoreboard.yaml: its schema failed: boom.'],
+    ['a schema that checks asynchronously', 'z.object({}).refine(async () => true)', 'scoreboard.yaml: its schema failed: '],
+    ['a schema that refuses without an issue', '{ safeParse: () => ({ success: false }) }', 'scoreboard.yaml: its schema failed: '],
+  ])('refuses %s', async (_case, schema, message) => {
+    const refused = validate(await workspace(dataEntry('PulseCard', 'scoreboard.yaml', schema), { 'scoreboard.yaml': '{}\n' }));
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow(message);
+  });
+});
