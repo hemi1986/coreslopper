@@ -39,3 +39,15 @@ describe('the data files of a local motion kit', () => {
     await expect(refused).rejects.toThrow('scoreboard.yaml teams.0.score: ');
   });
 });
+
+describe('the project files a local component names', () => {
+  it('ST-110: A missing project file of a local component is refused', async () => {
+    const target = await workspace("PulseCard: { props: z.object({ image: z.string() }), assets: ['image'] }");
+    await editShots(target, { 'shot-005': { motion: { component: 'PulseCard', local: { image: 'assets/local/missing.png' } } } });
+
+    const refused = validate(target);
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('Shot "shot-005" PulseCard motion.local.image: assets/local/missing.png does not exist.');
+  });
+});

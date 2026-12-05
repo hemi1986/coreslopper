@@ -41,11 +41,50 @@ export function parseLocalData(schema: z.ZodType, value: unknown, file: string):
   );
 }
 
+type LocalShot = Pick<Shot, 'id' | 'source' | 'motion' | 'layers'>;
+
+/** The local components a shot renders from `motion.local`, each once. */
+function renderedLocalComponents(shot: LocalShot): string[] {
+  // A local component never takes a built-in name, so every other name of the registry is a local one.
+  return [...new Set(renderedMotionComponents(shot))].filter((component) => !Object.hasOwn(BUILTIN_MOTION, component));
+}
+
 /** `motion.local` of a shot against the schema of every local component it renders. */
-export function validateLocalProps(shot: Pick<Shot, 'id' | 'source' | 'motion' | 'layers'>, registry: MotionManifest): void {
-  for (const component of new Set(renderedMotionComponents(shot))) {
-    // A local component never takes a built-in name, so every other name of the registry is a local one.
-    if (Object.hasOwn(BUILTIN_MOTION, component)) continue;
+export function validateLocalProps(shot: LocalShot, registry: MotionManifest): void {
+  for (const component of renderedLocalComponents(shot)) {
     checkLocalProps(registry[component]!.props, shot.motion?.local ?? {}, `Shot "${shot.id}" ${component}`, 'motion.local');
   }
+}
+
+/** What a value holds at an asset path, and the field it is in. */
+export interface AssetValue {
+  field: string;
+  value: unknown;
+}
+
+/**
+ * The values at the asset paths of `root` (`image`, `clips.*.src`), where `*` stands for every item of a list or a
+ * map. A path the value does not have names no file. `field` is the name of `root` in the fields returned.
+ */
+export function assetValues(root: unknown, paths: readonly string[], field = ''): AssetValue[] {
+  const found: AssetValue[] = [];
+  const walk = (value: unknown, steps: readonly string[], at: readonly string[]): void => {
+    const [step, ...rest] = steps;
+    if (step === undefined) {
+      if (value !== undefined) found.push({ field: at.join('.'), value });
+      return;
+    }
+    if (typeof value !== 'object' || value === null) return;
+    const keys = step === '*' ? Object.keys(value) : Object.hasOwn(value, step) ? [step] : [];
+    for (const key of keys) walk((value as Record<string, unknown>)[key], rest, [...at, key]);
+  };
+  for (const path of paths) walk(root, path.split('.'), field ? [field] : []);
+  return found;
+}
+
+/** What the local components of a shot hold at their asset paths in `motion.local`. */
+export function localShotAssets(shot: LocalShot, registry: MotionManifest): (AssetValue & { component: string })[] {
+  return renderedLocalComponents(shot).flatMap((component) =>
+    assetValues(shot.motion?.local, registry[component]!.assets ?? [], 'motion.local').map((asset) => ({ ...asset, component })),
+  );
 }

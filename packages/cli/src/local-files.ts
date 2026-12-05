@@ -1,10 +1,49 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { ValidationError, asErrorMessage, motionDataFiles, parseLocalData, parseYamlText, type MotionManifest } from '@coreslopper/core';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import {
+  ValidationError,
+  asErrorMessage,
+  localShotAssets,
+  motionDataFiles,
+  parseLocalData,
+  parseYamlText,
+  type MotionManifest,
+  type Shot,
+} from '@coreslopper/core';
 import { z } from 'zod';
 
 // The project files of the local motion kit (ADR 0065), checked on every validation.
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The value at an asset path must name a file below the project folder. The storyboard and the data files are input:
+ * an absolute path or one that leaves the folder is refused, so a render never serves a file from elsewhere.
+ */
+function assertProjectFile(projectRoot: string, value: unknown, owner: string): void {
+  if (typeof value !== 'string' || value === '') throw new ValidationError(`${owner}: must name a project file.`);
+  const within = relative(projectRoot, resolve(projectRoot, value));
+  if (isAbsolute(value) || isAbsolute(within) || within === '..' || within.startsWith(`..${sep}`)) {
+    throw new ValidationError(`${owner}: ${value} is not a path inside the project folder.`);
+  }
+  if (!isFile(resolve(projectRoot, value))) throw new ValidationError(`${owner}: ${value} does not exist.`);
+}
+
+/** Every file a shot's local components name in their props exists in the project. */
+export function checkLocalShotFiles(projectRoot: string, shots: readonly Shot[], registry: MotionManifest): void {
+  for (const shot of shots) {
+    for (const { component, field, value } of localShotAssets(shot, registry)) {
+      assertProjectFile(projectRoot, value, `Shot "${shot.id}" ${component} ${field}`);
+    }
+  }
+}
 
 /**
  * The project data files the registry declares, each parsed by its schema, by key. A file the project does not have

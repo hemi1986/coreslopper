@@ -20,7 +20,7 @@ import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
 import { checkLottieFiles } from './lottie.js';
 import { readInkLyrics } from './ink-lyrics.js';
-import { readLocalData } from './local-files.js';
+import { checkLocalShotFiles, readLocalData } from './local-files.js';
 import { assertRecordedScene } from './post-credits.js';
 import { loadMotionRegistry, type LoadedMotionRegistry } from './local-motion.js';
 
@@ -154,9 +154,11 @@ export async function validateProject(
     throw error;
   }
 
-  // A LottieLayer's file and its provenance sidecar (ST-090): the storyboard names a file the project must hold.
+  // The storyboard names files the project must hold: a LottieLayer's file and its provenance sidecar (ST-090), and
+  // the files in a local component's props (ADR 0065).
   try {
     await checkLottieFiles(project);
+    checkLocalShotFiles(paths.root, resolved.shots, motion.manifest);
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);
     throw error;
