@@ -229,7 +229,7 @@ export async function buildVideoProps(
     subtitles = subtitleCues(project.script, project.effectiveTiming, setting, project.config.release?.language).map(({ start, end, text }) => ({ start, end, text }));
   }
 
-  // The local motion kit's data, props and files (ADR 0065); nothing is added without a local component.
+  // The local motion kit's data, props and files (ADR 0065); a project with none of them gets no key for them.
   const { shots, ...local } = localRenderValues(resolved.shots, motion.manifest, localData, (file) => publicAsset(file, paths.root, root)!);
 
   const props: VideoProps = {

@@ -16,6 +16,7 @@ import {
   inWorkspace,
   localMotionWorkspace,
   manifestSource,
+  REGISTRY_MODULE,
   type KitWorkspace,
 } from './helpers/local-motion-workspace.ts';
 
@@ -59,7 +60,7 @@ ${manifestSource(`PulseCard: {
 }`)}`,
   'local/motion/index.ts': `import { createElement as h } from 'react';
 import { AbsoluteFill, Img, staticFile } from 'remotion';
-import { defineMotionComponents, type MotionComponentProps } from '../../packages/remotion/src/motion/registry';
+import { defineMotionComponents, type MotionComponentProps } from '${REGISTRY_MODULE}';
 import manifest from './manifest';
 
 function PulseCard({ props, localData }: MotionComponentProps) {

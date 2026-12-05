@@ -56,12 +56,15 @@ export function manifestSource(entries: string): string {
   return `import { defineMotionManifest } from '@coreslopper/core/browser';\n\nexport default defineMotionManifest({ ${entries} });\n`;
 }
 
+/** What a module in `local/motion/` imports the Remotion side of the registry from. */
+export const REGISTRY_MODULE = '../../packages/remotion/src/motion/registry';
+
 /** `local/motion/index.ts` that pairs the manifest with a component per name: a red box, and no type check of the names. */
 export function componentsSource(names: string[]): string {
   const pairs = names.map((name) => `${name}: Box`).join(', ');
   return [
     `import { createElement } from 'react';`,
-    `import { defineMotionComponents } from '../../packages/remotion/src/motion/registry';`,
+    `import { defineMotionComponents } from '${REGISTRY_MODULE}';`,
     `import manifest from './manifest';`,
     ``,
     `const Box = () => createElement('div', { style: { width: 100, height: 100, background: 'red' } });`,
