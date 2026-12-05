@@ -78,12 +78,21 @@ const manifestSchema = z.record(
   }),
 );
 
+/** What keeps a value from being a motion manifest; a name with surrounding whitespace would read as another name. */
+function manifestProblems(exported: unknown): string[] {
+  const parsed = manifestSchema.safeParse(exported);
+  if (!parsed.success) return formatZodError(parsed.error);
+  return Object.keys(parsed.data)
+    .filter((name) => name !== name.trim())
+    .map((name) => `${JSON.stringify(name)} has surrounding whitespace`);
+}
+
 /** The default export of local/motion/manifest.ts; anything that is no motion manifest is refused, naming the file. */
 export function localMotionManifest(exported: unknown): MotionManifest {
-  const parsed = manifestSchema.safeParse(exported);
-  if (!parsed.success) {
+  const problems = manifestProblems(exported);
+  if (problems.length > 0) {
     throw new ValidationError(
-      `${LOCAL_MOTION_MANIFEST} does not export a motion manifest by default (defineMotionManifest): ${formatZodError(parsed.error).join('; ')}.`,
+      `${LOCAL_MOTION_MANIFEST} does not export a motion manifest by default (defineMotionManifest): ${problems.join('; ')}.`,
     );
   }
   return exported as MotionManifest;
