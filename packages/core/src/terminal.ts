@@ -12,22 +12,48 @@ import type { Shot } from './schema.js';
 export const TERMINAL_ENTRY_KINDS = ['command', 'output'] as const;
 export const TERMINAL_TONES = ['ok', 'error', 'muted'] as const;
 
+/** The refused value, when it is a scalar: a YAML alias can make a list or a mapping contain itself. */
+const got = (input: unknown) => (typeof input === 'object' && input !== null ? '' : `; got ${JSON.stringify(input)}`);
+
+const optionalText = z.string({ error: 'must be a string' }).optional();
+
+/** A mapping with these keys and no other; zod's own message names an unknown key. */
+const mapping = <S extends z.ZodRawShape>(shape: S, message: string) =>
+  z.strictObject(shape, { error: (issue) => (issue.code === 'invalid_type' ? message : undefined) });
+
 /** An entry of a terminal recording: a command or its output, with the time it was recorded. */
-export const TerminalEntrySchema = z.strictObject({
-  at: z.iso.datetime({ local: true, offset: true }),
-  kind: z.enum(TERMINAL_ENTRY_KINDS),
-  text: z.string(),
-  tone: z.enum(TERMINAL_TONES).optional(),
-});
+export const TerminalEntrySchema = mapping(
+  {
+    at: z.iso.datetime({ local: true, offset: true, error: (issue) => `must be an ISO 8601 date-time${got(issue.input)}` }),
+    kind: z.enum(TERMINAL_ENTRY_KINDS, { error: (issue) => `must be ${TERMINAL_ENTRY_KINDS.join(' or ')}${got(issue.input)}` }),
+    text: z.string({ error: 'must be a string' }),
+    tone: z.enum(TERMINAL_TONES, { error: (issue) => `must be ok, error or muted${got(issue.input)}` }).optional(),
+  },
+  'must be a mapping with at, kind and text',
+);
 export type TerminalEntry = z.infer<typeof TerminalEntrySchema>;
 
 /** Strict, so that a misspelt key is not ignored. */
-export const TerminalRecordingSchema = z.strictObject({
-  title: z.string().optional(),
-  prompt: z.string().optional(),
-  entries: z.array(TerminalEntrySchema).min(1),
-});
+export const TerminalRecordingSchema = mapping(
+  {
+    title: optionalText,
+    prompt: optionalText,
+    entries: z.array(TerminalEntrySchema, { error: 'must be a list of entries' }).min(1, { error: 'must hold at least one entry' }),
+  },
+  'must be a mapping with a list of entries',
+);
 export type TerminalRecording = z.infer<typeof TerminalRecordingSchema>;
+
+/** The content of the recording `file`, checked; the refusal names the file, the entry number and the field. */
+export function parseTerminalRecording(value: unknown, file: string): TerminalRecording {
+  const parsed = TerminalRecordingSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0]!;
+  const path = issue.path.map(String);
+  const [head, index, ...field] = path;
+  const place = head === 'entries' && index !== undefined ? ['entry', String(Number(index) + 1), ...field] : path;
+  throw new ValidationError(`${[file, ...place].join(' ')}: ${issue.message}.`);
+}
 
 /** The parsed Terminal props of a shot, or undefined when it renders no Terminal or they are invalid. */
 export function terminalProps(shot: Pick<Shot, 'motion' | 'source' | 'layers'>): TerminalProps | undefined {

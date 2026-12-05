@@ -1,17 +1,37 @@
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  TerminalRecordingSchema,
+  ValidationError,
+  asErrorMessage,
   checkTerminalRange,
-  readYamlFile,
+  parseTerminalRecording,
+  parseYamlText,
   terminalProps,
   type ResolvedStoryboard,
   type TerminalRecording,
 } from '@coreslopper/core';
+import { z } from 'zod';
 
 // The terminal recordings of a storyboard's Terminal shots, read and checked on every validation.
 
-/** The recording of every Terminal shot, by its path as entered, with each shot's range checked against it. */
+/** A recording of the project; `file` is its project path, which the messages name. */
+async function readRecording(projectRoot: string, file: string): Promise<TerminalRecording> {
+  const path = join(projectRoot, file);
+  if (!existsSync(path)) throw new ValidationError(`${file} does not exist.`);
+  let text: string;
+  try {
+    text = await readFile(path, 'utf8');
+  } catch (error) {
+    throw new ValidationError(`${file} cannot be read: ${asErrorMessage(error)}`);
+  }
+  return parseTerminalRecording(parseYamlText(text, file, z.unknown()), file);
+}
+
+/**
+ * The recording of every Terminal shot, by its path as entered, with each shot's range checked against it. A refusal
+ * names the shot.
+ */
 export async function readTerminalRecordings(
   projectRoot: string,
   resolved: Pick<ResolvedStoryboard, 'shots'>,
@@ -20,12 +40,14 @@ export async function readTerminalRecordings(
   for (const shot of resolved.shots) {
     const props = terminalProps(shot);
     if (!props) continue;
-    const path = join(projectRoot, props.recording);
-    if (!recordings.has(props.recording) && existsSync(path)) {
-      recordings.set(props.recording, await readYamlFile(path, TerminalRecordingSchema));
-    }
-    const recording = recordings.get(props.recording);
-    if (recording) checkTerminalRange(shot.id, props, recording);
+    const recording =
+      recordings.get(props.recording) ??
+      (await readRecording(projectRoot, props.recording).catch((error: unknown) => {
+        if (!(error instanceof ValidationError)) throw error;
+        throw new ValidationError(`Terminal shot "${shot.id}": ${error.message}`, error.details);
+      }));
+    recordings.set(props.recording, recording);
+    checkTerminalRange(shot.id, props, recording);
   }
   return Object.fromEntries(recordings);
 }
