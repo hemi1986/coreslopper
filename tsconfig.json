@@ -17,7 +17,9 @@
       "@coreslopper/core": ["packages/core/src/index.ts"],
       "@coreslopper/core/*": ["packages/core/src/*"],
       "@coreslopper/providers": ["packages/providers/src/index.ts"],
-      "@coreslopper/providers/*": ["packages/providers/src/*"]
+      "@coreslopper/providers/*": ["packages/providers/src/*"],
+      "@coreslopper/local-motion": ["packages/remotion/src/motion/no-local-motion.ts"],
+      "@coreslopper/local-motion-manifest": ["packages/remotion/src/motion/no-local-motion.ts"]
     }
   },
   "include": [

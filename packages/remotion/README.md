@@ -8,7 +8,7 @@ The central renderer for coreslopper. It receives a serializable `VideoProps` ob
 - `src/Thumbnail.tsx` composes a video thumbnail (1280x720, or 1080x1920 for a Short) from a still and the hook lines (`npm run cli -- thumbnail`); the layout math is in `src/lib/thumbnail.ts`.
 - `src/MusicVideo.tsx` maps every resolved shot to a `<Sequence>` and renders the audio, vignette, and grain.
 - `src/components/ShotRenderer.tsx` chooses motion backdrops, media layers, mixed layers, and text overlays.
-- `src/motion/` is the Remotion side of the motion registry: `builtins.tsx` pairs the names of the built-in manifest with their components.
+- `src/motion/` is the Remotion side of the motion registry: `builtins.tsx` pairs the names of the built-in manifest with their components. A workspace's local motion kit (`local/motion/`, ADR 0065) is loaded by `render-registry.ts` through the aliases of `webpack-override.ts`; a kit whose manifest and component module do not name the same components stops the bundle. `ShotRenderer` draws the built-in components only.
 - `src/components/TextOverlay.tsx` animates lyric words and highlights.
 - `src/components/Backdrops.tsx` contains the grid, particles, title card, lyric card, and glitch backdrop.
 - `src/components/NeonTorus.tsx` is the `@remotion/three` 3D layer.

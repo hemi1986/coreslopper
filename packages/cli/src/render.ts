@@ -30,7 +30,7 @@ import {
   type ResolvedStoryboard,
 } from '@coreslopper/core';
 import type { BrandFont, ChatMessage, FormatId, VideoProps } from '../../remotion/src/types.js';
-import { webpackOverride } from '../../remotion/webpack-override.js';
+import { webpackOverrideFor } from '../../remotion/webpack-override.js';
 import { resolveBinary, truePeakLimiter } from './media.js';
 import { startProgress } from './render-progress.js';
 import { validateProject } from './validate.js';
@@ -320,7 +320,7 @@ export async function bundleFor(props: { project: { slug: string } }, root: stri
     entryPoint: join(root, 'packages/remotion/src/index.ts'),
     publicDir,
     symlinkPublicDir: true,
-    webpackOverride,
+    webpackOverride: webpackOverrideFor(root),
   });
 }
 
