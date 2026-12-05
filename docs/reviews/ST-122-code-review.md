@@ -1,0 +1,11 @@
+# Code review – ST-122: A Terminal shot and its terminal recording are checked by validation
+Base: marathon/2026-12-05-3 · Commits: 7 · Date: 2026-12-05
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| 1 | minor | Messages | packages/core/src/terminal.ts:21-22 | A misspelt key in a recording reports zod's own `Unrecognized key: "promt"` and no valid keys, while a misspelt Terminal prop reports `unknown key "speed"; valid keys: …` (`strictProps`, motion-schemas.ts:34-39). The same mistake in a recording file and in the shot's props gets two different messages, and only one of them tells the user what to write instead. | CMD-ValidateStoryboard rule (refusals name what is wrong); Duplicated Code / inconsistency with `strictProps` | Have `mapping` map `unrecognized_keys` to the same `unknown key …; valid keys: …` wording, for both the recording and its entries. |
+
+Checked and not a finding. Reading the recording: a missing file, a folder in its place, YAML that does not parse, an empty file, a list or scalar at the root, a null entry, a self-referencing alias (`got` skips non-scalars), numbers or YAML timestamps in `at` (yaml 1.2 keeps them as strings), and unknown kinds or tones are all refused through `ValidationError` with the shot, the file and the entry number. The path regex keeps `recording` inside `terminal/` (no `/`, `\` or NUL; `..` cannot form a traversal). Every `at` that `z.iso.datetime` accepts parses with `Date.parse` (a `+01` offset is refused), so the playback never gets a NaN time. The range check, the inset check (zIndex order, the same as `ShotRenderer`), and the overrun warning match the story. All of this runs before `writeEffectiveTiming`, so a refusal records nothing. The core module is browser-safe and the CLI does the file reading (package boundaries hold). The four scenario tests have the exact titles, and the overrun expectation is worked out by hand, not recomputed. `check-language` is green. The Remotion stub that throws until ST-123 is the declared out-of-scope render, and the docs come with ST-124.
+
+ready to merge
+Most important finding: none blocks. The only open point is the different unknown-key wording for a recording (#1).

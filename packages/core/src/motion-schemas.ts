@@ -53,6 +53,36 @@ const positive = (name: string) =>
     .number({ error: (issue) => `${name} must be a number; got ${JSON.stringify(issue.input)}` })
     .positive({ error: `${name} must be above 0` });
 
+/** The project path of a terminal recording: `terminal/<name>.yaml`. */
+export const TERMINAL_RECORDING_PATH = /^terminal\/[^/\\\0]+\.yaml$/;
+
+/** How a Terminal shot shows its recording; the first is the default. */
+export const TERMINAL_LAYOUTS = ['full', 'camera', 'inset'] as const;
+
+const entryNumber = z
+  .number({ error: (issue) => `entries must be [first, last], two entry numbers; got ${JSON.stringify(issue.input)}` })
+  .int({ error: 'entries are whole entry numbers' })
+  .min(1, { error: 'entries are counted from 1' });
+
+/** `motion.props` of a Terminal shot. Strict: an unknown key fails. */
+export const TerminalPropsSchema = strictProps({
+  recording: z
+    .string({ error: 'recording must name the terminal recording, terminal/<name>.yaml' })
+    .regex(TERMINAL_RECORDING_PATH, { error: (issue) => `recording must be a file terminal/<name>.yaml; got ${JSON.stringify(issue.input)}` }),
+  /** `[first, last]`, 1-based and inclusive; the entries before `first` are the scrollback. */
+  entries: z
+    .tuple([entryNumber, entryNumber], { error: (issue) => `entries must be [first, last], two entry numbers; got ${JSON.stringify(issue.input)}` })
+    .refine(([first, last]) => first <= last, { error: (issue) => `entries must not start after their end; got ${JSON.stringify(issue.input)}` }),
+  layout: z
+    .enum(TERMINAL_LAYOUTS, { error: (issue) => `layout must be one of ${TERMINAL_LAYOUTS.join(', ')}; got ${JSON.stringify(issue.input)}` })
+    .default('full'),
+  /** The typing speed of commands, characters a second. */
+  cps: positive('cps').default(18),
+  /** The longest recorded gap the playback keeps, in seconds. */
+  maxPause: positive('maxPause').default(1.5),
+});
+export type TerminalProps = z.infer<typeof TerminalPropsSchema>;
+
 /** `motion.props` of a LottieLayer. Strict: an unknown key fails. */
 export const LottiePropsSchema = strictProps({
   src: z

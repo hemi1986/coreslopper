@@ -38,6 +38,11 @@ function ChatWindowEntry({ shot, style, width, height }: MotionComponentProps) {
   return <ChatWindow shot={shot} chat={useContext(ChatContext)} style={style} width={width} height={height} />;
 }
 
+/** Validation accepts a Terminal shot before the renderer draws one (ST-123): a render says so, not an empty window. */
+function TerminalNotDrawn({ shot }: MotionComponentProps): never {
+  throw new Error(`Shot "${shot.id}": the Terminal component is not rendered yet.`);
+}
+
 /** The built-in components of `BUILTIN_MOTION`. */
 export const BUILTIN_REGISTRY: MotionRegistry = defineMotionComponents(BUILTIN_MOTION, {
   TitleCard: backdrop(TitleCard),
@@ -51,6 +56,7 @@ export const BUILTIN_REGISTRY: MotionRegistry = defineMotionComponents(BUILTIN_M
   VfxParticles,
   LottieLayer,
   KineticLyrics,
+  Terminal: TerminalNotDrawn,
   NeonSign,
   BannerText,
   ConflictMarkers,

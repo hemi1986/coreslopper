@@ -13,7 +13,7 @@ events: [EVT-StoryboardValidated]
 depends_on: [ST-107]
 labels: [feature:terminal-motion]
 feature: terminal-motion
-status: ready
+status: in-progress
 ---
 
 ## Story

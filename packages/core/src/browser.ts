@@ -14,3 +14,4 @@ export * from './motion-props.js';
 export * from './motion-fx.js';
 export * from './motion-2d.js';
 export * from './prodkit.js';
+export * from './terminal.js';
