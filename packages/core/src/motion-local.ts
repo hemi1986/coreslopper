@@ -11,15 +11,36 @@ import type { Shot } from './schema.js';
  */
 
 /**
+ * Runs a local schema. An asynchronous one throws here and leaves promises nobody awaits; each is marked handled, so
+ * one that rejects cannot end the process (a running board). Only Node has the hook; validation runs nowhere else.
+ */
+function withoutStrayRejections<T>(run: () => T): T {
+  const v8 = globalThis.process?.getBuiltinModule?.('node:v8');
+  if (!v8) return run();
+  const left: Promise<unknown>[] = [];
+  const stop = v8.promiseHooks.createHook({
+    init: (promise: Promise<unknown>) => {
+      left.push(promise);
+    },
+  });
+  try {
+    return run();
+  } finally {
+    (stop as () => void)();
+    for (const promise of left) promise.catch(() => {});
+  }
+}
+
+/**
  * A value parsed by a schema of the local manifest. The schema is the workspace's own code: one that throws, or checks
  * asynchronously, refuses the value as well (`failed` names it). `refusal` words the first issue and its path.
  */
 function parseByLocalSchema(schema: z.ZodType, value: unknown, failed: string, refusal: (path: string[], message: string) => string): unknown {
   let result;
   try {
-    result = schema.safeParse(value);
+    result = withoutStrayRejections(() => schema.safeParse(value));
   } catch (error) {
-    throw new ValidationError(`${failed}: ${asErrorMessage(error)}.`);
+    throw new ValidationError(`${failed}: ${asErrorMessage(error).replace(/\.$/, '')}.`);
   }
   if (result.success) return result.data;
   // A schema is only known to have `safeParse`: one that refuses without an issue is a failed schema, too.
