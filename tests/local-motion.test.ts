@@ -2,6 +2,7 @@
 // validation reads. The refusals of the render bundle are covered here at their pure functions, and in real renders by
 // local-motion-render.test.ts.
 import { rm } from 'node:fs/promises';
+import { ValidationError } from '@coreslopper/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateProject } from '../packages/cli/src/validate.ts';
 import { editShots, inWorkspace, localMotionWorkspace, manifestSource, type TestWorkspace } from './helpers/local-motion-workspace.ts';
@@ -30,6 +31,15 @@ describe('validation with a local motion kit', () => {
     expect(resolved.shots[0]!.motion?.component).toBe('PulseCard');
     expect(motion.local).toEqual(['PulseCard']);
     expect(Object.keys(motion.manifest)).toEqual(expect.arrayContaining(['TitleCard', 'NeonSign', 'PulseCard']));
+  });
+
+  it('ST-108: A local component with a built-in name is refused', async () => {
+    const target = await workspace({ 'local/motion/manifest.ts': manifestSource('TitleCard: {}') });
+
+    const refused = validate(target);
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('Motion component "TitleCard" is built in: local/motion/manifest.ts must not name it');
   });
 
   it('accepts a local component in a motion layer, and one with overlay true in motion.props.overlay', async () => {

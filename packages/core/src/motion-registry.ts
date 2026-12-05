@@ -16,6 +16,10 @@ import {
  * Remotion package pairs the same names with their React components.
  */
 
+/** The workspace's local motion kit: its manifest and its component module, relative to the workspace root. */
+export const LOCAL_MOTION_MANIFEST = 'local/motion/manifest.ts';
+export const LOCAL_MOTION_COMPONENTS = 'local/motion/index.ts';
+
 /** A project file a component reads; its parsed value reaches the component as `localData.<key>`. */
 export interface MotionDataFile {
   file: string;
@@ -49,21 +53,19 @@ export function defineMotionManifest<const M extends MotionManifest>(manifest: M
   return manifest;
 }
 
+const quoted = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ');
+
 /** The registry: the built-in components, and a local manifest's beside them. A local one never replaces a built-in. */
 export function mergeMotionRegistry(builtin: MotionManifest, local?: MotionManifest): MotionManifest {
   if (!local) return builtin;
   const clashes = Object.keys(local).filter((name) => Object.hasOwn(builtin, name));
   if (clashes.length > 0) {
     throw new ValidationError(
-      `Motion component ${clashes.map((name) => `"${name}"`).join(', ')} is built in; a local component never replaces a built-in one.`,
+      `Motion component ${quoted(clashes)} is built in: ${LOCAL_MOTION_MANIFEST} must not name it, because a local component never replaces a built-in one.`,
     );
   }
   return { ...builtin, ...local };
 }
-
-/** The workspace's local motion kit: its manifest and its component module, relative to the workspace root. */
-export const LOCAL_MOTION_MANIFEST = 'local/motion/manifest.ts';
-export const LOCAL_MOTION_COMPONENTS = 'local/motion/index.ts';
 
 /** The names a motion shot or a motion layer may use: every component of the registry that is no overlay. */
 export function motionComponentNames(registry: MotionManifest): string[] {
