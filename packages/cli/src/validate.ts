@@ -20,6 +20,7 @@ import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
 import { checkLottieFiles } from './lottie.js';
 import { readInkLyrics } from './ink-lyrics.js';
+import { readLocalData } from './local-files.js';
 import { assertRecordedScene } from './post-credits.js';
 import { loadMotionRegistry, type LoadedMotionRegistry } from './local-motion.js';
 
@@ -62,6 +63,8 @@ export interface ValidatedProject {
   inkLyrics?: InkLyricsConfig;
   /** The motion registry the storyboard was checked against. */
   motion: LoadedMotionRegistry;
+  /** The project data files of the local motion kit that the project has, parsed, by key. */
+  localData: Readonly<Record<string, unknown>>;
 }
 
 /** `maxDuration` of the project's lip-sync model (ADR 0062), from config/models.yaml. */
@@ -162,9 +165,11 @@ export async function validateProject(
   // The prod kit's running lyrics: hidden lines and the shots of `raise` and `shift` must exist.
   const inkLyrics = await readInkLyrics(project, effectiveTiming, resolved);
 
+  const localData = await readLocalData(paths.root, motion.manifest);
+
   if (options.write !== false) {
     await writeEffectiveTiming(project);
   }
 
-  return { project, resolved, motion, ...(inkLyrics ? { inkLyrics } : {}) };
+  return { project, resolved, motion, localData, ...(inkLyrics ? { inkLyrics } : {}) };
 }

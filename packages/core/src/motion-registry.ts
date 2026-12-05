@@ -121,6 +121,12 @@ export function mergeMotionRegistry(builtin: MotionManifest, local?: MotionManif
   return { ...builtin, ...local };
 }
 
+/** The project data files the registry's components declare, by key. */
+export function motionDataFiles(registry: MotionManifest): [string, MotionDataFile][] {
+  const declared = Object.values(registry).flatMap((entry) => Object.entries(entry.dataFiles ?? {}));
+  return [...new Map(declared)];
+}
+
 /** The names a motion shot or a motion layer may use: every component of the registry that is no overlay. */
 export function motionComponentNames(registry: MotionManifest): string[] {
   return Object.keys(registry).filter((name) => !registry[name]!.overlay);
