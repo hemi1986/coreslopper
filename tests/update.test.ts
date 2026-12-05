@@ -261,6 +261,48 @@ describe('workspace update', () => {
   });
 });
 
+describe('update and the workspace’s local/ folder (ADR 0065)', () => {
+  const baselineOf = async (root: string) =>
+    (JSON.parse(await read(root, 'coreslopper.workspace.json')) as { files: Record<string, string> }).files;
+  const belowLocal = (paths: string[]) => paths.filter((path) => path.startsWith('local/'));
+
+  it('ST-113: A runtime file below local/ is never installed', async () => {
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', { 'skills/a.md': 'v1\n' }));
+    await put(target, 'local/motion/manifest.ts', 'mine\n');
+    const v2 = await runtimeFixture('9.10.0', { 'skills/a.md': 'v2\n', 'local/motion/manifest.ts': 'upstream\n' });
+
+    const result = await updateWorkspace({ targetDir: target, runtimeDir: v2, install: false, force: true });
+
+    expect(await read(target, 'local/motion/manifest.ts')).toBe('mine\n');
+    expect(belowLocal(Object.keys(await baselineOf(target)))).toEqual([]);
+    expect(actions(result.changes)).toEqual({ 'skills/a.md': 'updated' });
+  });
+
+  it('neither adds, removes nor reports a file below local/ that a runtime carried, also in a dry run', async () => {
+    // init records what its runtime holds, so this baseline has entries below local/.
+    const carried = { 'local/motion/dropped.ts': 'v1\n', 'local/motion/edited.ts': 'v1\n', 'local/motion/deleted.ts': 'v1\n' };
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', carried));
+    await put(target, 'local/motion/edited.ts', 'mine\n');
+    await rm(join(target, 'local/motion/deleted.ts'));
+    const v2 = await runtimeFixture('9.10.0', {
+      'local/motion/edited.ts': 'v2\n',
+      'local/motion/deleted.ts': 'v2\n',
+      'local/motion/new.ts': 'v2\n',
+    });
+
+    for (const dryRun of [true, false]) {
+      const result = await updateWorkspace({ targetDir: target, runtimeDir: v2, install: false, dryRun });
+
+      expect(actions(result.changes)).toEqual({});
+      expect(result.keptLocal).toEqual([]);
+      expect((await readdir(join(target, 'local/motion'))).sort()).toEqual(['dropped.ts', 'edited.ts']);
+      expect(await read(target, 'local/motion/dropped.ts')).toBe('v1\n');
+      expect(await read(target, 'local/motion/edited.ts')).toBe('mine\n');
+    }
+    expect(belowLocal(Object.keys(await baselineOf(target)))).toEqual([]);
+  });
+});
+
 describe('update with the old series layout', () => {
   it('adds no projects/<slug>/ copy of a canon that still lives in series/<slug>/, and says to migrate', async () => {
     const v1 = await runtimeFixture('9.9.0', { 'series/night/series.yaml': 'slug: night\n' });
