@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ValidationError } from './errors.js';
+import { ValidationError, formatZodError } from './errors.js';
 import {
   KineticPropsSchema,
   LottiePropsSchema,
@@ -19,6 +19,8 @@ import {
 /** The workspace's local motion kit: its manifest and its component module, relative to the workspace root. */
 export const LOCAL_MOTION_MANIFEST = 'local/motion/manifest.ts';
 export const LOCAL_MOTION_COMPONENTS = 'local/motion/index.ts';
+/** Half a kit: neither validation nor the bundle loads a component module without its manifest. */
+export const LOCAL_MOTION_WITHOUT_MANIFEST = `${LOCAL_MOTION_COMPONENTS} needs ${LOCAL_MOTION_MANIFEST}, which does not exist.`;
 
 /** A project file a component reads; its parsed value reaches the component as `localData.<key>`. */
 export interface MotionDataFile {
@@ -51,6 +53,40 @@ export type MotionManifest = Readonly<Record<string, MotionManifestEntry>>;
 /** A motion manifest, with its component names and flags kept as literal types. */
 export function defineMotionManifest<const M extends MotionManifest>(manifest: M): M {
   return manifest;
+}
+
+// Duck-typed: a workspace's zod may be another instance than this one (the npx CLI).
+const zodSchema = z.custom<z.ZodType>((value) => typeof (value as { safeParse?: unknown } | null)?.safeParse === 'function', {
+  error: 'must be a zod schema',
+});
+const zodObject = z.custom<z.ZodObject>((value) => typeof (value as { shape?: unknown } | null)?.shape === 'object', {
+  error: 'must be a z.object schema',
+});
+const paths = z.array(z.string()).optional();
+/** The shape of `MotionManifest`, strict so that a misspelt flag is not ignored. */
+const manifestSchema = z.record(
+  z.string(),
+  z.strictObject({
+    props: zodObject.optional(),
+    threeD: z.boolean().optional(),
+    overlay: z.boolean().optional(),
+    wrapsMedia: z.enum(['one', 'each']).optional(),
+    drawsText: z.boolean().optional(),
+    staticProps: z.record(z.string(), z.unknown()).optional(),
+    assets: paths,
+    dataFiles: z.record(z.string(), z.strictObject({ file: z.string().min(1), schema: zodSchema, assets: paths })).optional(),
+  }),
+);
+
+/** The default export of local/motion/manifest.ts; anything that is no motion manifest is refused, naming the file. */
+export function localMotionManifest(exported: unknown): MotionManifest {
+  const parsed = manifestSchema.safeParse(exported);
+  if (!parsed.success) {
+    throw new ValidationError(
+      `${LOCAL_MOTION_MANIFEST} does not export a motion manifest by default (defineMotionManifest): ${formatZodError(parsed.error).join('; ')}.`,
+    );
+  }
+  return exported as MotionManifest;
 }
 
 const quoted = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ');

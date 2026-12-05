@@ -2,7 +2,9 @@ import type { ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
 import {
   LOCAL_MOTION_COMPONENTS,
   LOCAL_MOTION_MANIFEST,
+  LOCAL_MOTION_WITHOUT_MANIFEST,
   ValidationError,
+  localMotionManifest,
   mergeMotionRegistry,
   type MotionManifest,
   type MotionManifestEntry,
@@ -41,18 +43,36 @@ export function defineMotionComponents<M extends MotionManifest>(
   return { manifest, components };
 }
 
+/** The components of what local/motion/index.ts exports by default (`defineMotionComponents`). */
+function pairedComponents(kit: unknown): MotionRegistry['components'] {
+  const components = (kit as { components?: unknown } | undefined)?.components;
+  if (typeof components !== 'object' || components === null) {
+    throw new ValidationError(
+      `${LOCAL_MOTION_COMPONENTS} does not export its components by default (defineMotionComponents(manifest, { … })).`,
+    );
+  }
+  return components as MotionRegistry['components'];
+}
+
 /**
  * The built-in registry with the workspace's local motion kit (ADR 0065). `manifest` and `kit` are the default exports
  * of local/motion/manifest.ts and index.ts, null for a file the workspace does not have. A manifest and a component
  * module that do not name the same components are refused, naming each.
  */
 export function withLocalMotion(builtin: MotionRegistry, manifest: unknown, kit: unknown): MotionRegistry {
-  if (manifest === null) return builtin;
-  const local = manifest as MotionManifest;
+  if (manifest === null) {
+    if (kit === null) return builtin;
+    throw new ValidationError(LOCAL_MOTION_WITHOUT_MANIFEST);
+  }
+  const local = localMotionManifest(manifest);
   const merged = mergeMotionRegistry(builtin.manifest, local);
-  const components: MotionRegistry['components'] = (kit as MotionRegistry | null)?.components ?? {};
+  const components = kit === null ? {} : pairedComponents(kit);
   const missing = Object.keys(local).filter((name) => !Object.hasOwn(components, name) || !components[name]);
-  const problems = missing.map((name) => `"${name}" has no component in ${LOCAL_MOTION_COMPONENTS}`);
+  const unnamed = Object.keys(components).filter((name) => !Object.hasOwn(local, name));
+  const problems = [
+    ...missing.map((name) => `"${name}" has no component in ${LOCAL_MOTION_COMPONENTS}`),
+    ...unnamed.map((name) => `"${name}" in ${LOCAL_MOTION_COMPONENTS} is not in ${LOCAL_MOTION_MANIFEST}`),
+  ];
   if (problems.length > 0) {
     throw new ValidationError(`The local motion kit is refused: ${problems.join('; ')}.`);
   }

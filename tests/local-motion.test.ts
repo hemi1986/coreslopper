@@ -1,10 +1,13 @@
 // A workspace's local motion kit (ADR 0065): `local/motion/manifest.ts` joins the built-in motion registry, which
 // validation reads. The refusals of the render bundle are covered here at their pure functions, and in real renders by
 // local-motion-render.test.ts.
-import { rm } from 'node:fs/promises';
-import { ValidationError } from '@coreslopper/core';
+import { rm, utimes, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ValidationError, defineMotionManifest } from '@coreslopper/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateProject } from '../packages/cli/src/validate.ts';
+import { BUILTIN_REGISTRY } from '../packages/remotion/src/motion/builtins.tsx';
+import { motionComponent, overlayComponent, withLocalMotion } from '../packages/remotion/src/motion/registry.ts';
 import { editShots, inWorkspace, localMotionWorkspace, manifestSource, type TestWorkspace } from './helpers/local-motion-workspace.ts';
 
 const workspaces: TestWorkspace[] = [];
@@ -67,3 +70,104 @@ describe('validation with a local motion kit', () => {
     await expect(validate(target)).rejects.toThrow(/component must be one of NeonSign, .*, EndCard, ScoreBug; got "PulseCard"/);
   });
 });
+
+describe('a local motion kit that is not one', () => {
+  it.each([
+    ['no default export', 'export const manifest = { PulseCard: {} };'],
+    ['a list', 'export default ["PulseCard"];'],
+    ['an entry that is no object', 'export default { PulseCard: true };'],
+    ['a misspelt flag', 'export default { PulseCard: { overly: true } };'],
+    ['props that are no schema', 'export default { PulseCard: { props: { count: 1 } } };'],
+    ['a paired registry', 'export default { manifest: { PulseCard: {} }, components: {} };'],
+  ])('refuses a manifest module with %s, naming the file', async (_case, source) => {
+    const target = await workspace({ 'local/motion/manifest.ts': source });
+
+    const refused = validate(target);
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('local/motion/manifest.ts does not export a motion manifest by default');
+  });
+
+  it('refuses a manifest module that cannot be loaded, naming the file', async () => {
+    const target = await workspace({ 'local/motion/manifest.ts': "throw new Error('boom');" });
+
+    const refused = validate(target);
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('local/motion/manifest.ts could not be loaded: boom');
+  });
+
+  it('refuses a component module without a manifest', async () => {
+    const target = await workspace({ 'local/motion/index.ts': 'export default null;' });
+
+    await expect(validate(target)).rejects.toThrow('local/motion/index.ts needs local/motion/manifest.ts');
+  });
+
+  it('reads a changed manifest again, as the running board does', async () => {
+    const target = await workspace({ 'local/motion/manifest.ts': manifestSource('PulseCard: {}') });
+    await validate(target);
+
+    const file = join(target.root, 'local/motion/manifest.ts');
+    await writeFile(file, manifestSource('ScoreBug: {}'));
+    await utimes(file, new Date(), new Date(Date.now() + 5_000));
+
+    await expect(validate(target)).resolves.toMatchObject({ motion: { local: ['ScoreBug'] } });
+  });
+
+  it('accepts every option of a manifest entry', async () => {
+    const entries = `PulseCard: { props: z.object({ title: z.string() }), threeD: true, wrapsMedia: 'one', drawsText: true,
+      staticProps: { tone: 'warm' }, assets: ['image'], dataFiles: { board: { file: 'scoreboard.yaml', schema: z.object({}), assets: ['logo'] } } }`;
+    const target = await workspace({ 'local/motion/manifest.ts': `import { z } from 'zod';\n${manifestSource(entries)}` });
+
+    await expect(validate(target)).resolves.toMatchObject({ motion: { local: ['PulseCard'] } });
+  });
+});
+
+// What the render bundle does with the two default exports; null stands for a file the workspace does not have.
+describe('the render registry with a local motion kit', () => {
+  const Component = () => null;
+  const manifest = defineMotionManifest({ PulseCard: {}, ScoreBug: { overlay: true } });
+  const kit = (components: Record<string, unknown>) => ({ manifest, components });
+
+  it('is the built-in registry without local/motion/', () => {
+    expect(withLocalMotion(BUILTIN_REGISTRY, null, null)).toBe(BUILTIN_REGISTRY);
+  });
+
+  it('adds the local components beside the built-in ones', () => {
+    const registry = withLocalMotion(BUILTIN_REGISTRY, manifest, kit({ PulseCard: Component, ScoreBug: Component }));
+
+    expect(motionComponent(registry, 'PulseCard')).toBe(Component);
+    expect(overlayComponent(registry, 'ScoreBug')).toBe(Component);
+    expect(motionComponent(registry, 'TitleCard')).toBe(BUILTIN_REGISTRY.components.TitleCard);
+  });
+
+  it('names every manifest name without a component and every component without a manifest entry', () => {
+    const load = () => withLocalMotion(BUILTIN_REGISTRY, manifest, kit({ PulseCard: undefined, Billboard: Component, TitleCard: Component }));
+
+    expect(load).toThrow(ValidationError);
+    expect(load).toThrow(
+      '"PulseCard" has no component in local/motion/index.ts; "ScoreBug" has no component in local/motion/index.ts; "Billboard" in local/motion/index.ts is not in local/motion/manifest.ts; "TitleCard" in local/motion/index.ts is not in local/motion/manifest.ts',
+    );
+  });
+
+  it('names every manifest name when there is no component module', () => {
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, manifest, null)).toThrow(
+      '"PulseCard" has no component in local/motion/index.ts; "ScoreBug" has no component in local/motion/index.ts',
+    );
+  });
+
+  it('refuses a component module without a manifest, or without paired components by default', () => {
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, null, kit({}))).toThrow('local/motion/index.ts needs local/motion/manifest.ts');
+    for (const notPaired of [undefined, Component, { PulseCard: Component }]) {
+      expect(() => withLocalMotion(BUILTIN_REGISTRY, manifest, notPaired)).toThrow(
+        'local/motion/index.ts does not export its components by default',
+      );
+    }
+  });
+
+  it('refuses a built-in name and a default export that is no manifest', () => {
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, { TitleCard: {} }, null)).toThrow('Motion component "TitleCard" is built in');
+    expect(() => withLocalMotion(BUILTIN_REGISTRY, undefined, null)).toThrow('local/motion/manifest.ts does not export a motion manifest');
+  });
+});
+
