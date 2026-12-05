@@ -1,6 +1,7 @@
 // A workspace's local motion kit in the render bundle (ADR 0065): a manifest and a component module that do not name
-// the same components refuse the render at load, without `local/motion/` the demo renders as before, and a local
-// component draws the project's data and files. Needs the Remotion browser (`npx remotion browser ensure`).
+// the same components refuse the render at load, without `local/motion/` the demo renders as before, a local
+// component draws the project's data and files, and local overlays, media wrappers and text components compose with
+// the shot. Needs the Remotion browser (`npx remotion browser ensure`).
 import { execFileSync } from 'node:child_process';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
