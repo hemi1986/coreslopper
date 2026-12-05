@@ -20,6 +20,7 @@ import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
 import { checkLottieFiles } from './lottie.js';
 import { readInkLyrics } from './ink-lyrics.js';
+import { checkLocalShotFiles, readLocalData } from './local-files.js';
 import { assertRecordedScene } from './post-credits.js';
 import { loadMotionRegistry, type LoadedMotionRegistry } from './local-motion.js';
 
@@ -62,6 +63,8 @@ export interface ValidatedProject {
   inkLyrics?: InkLyricsConfig;
   /** The motion registry the storyboard was checked against. */
   motion: LoadedMotionRegistry;
+  /** The project data files of the local motion kit that the project has, parsed, by key. */
+  localData: Readonly<Record<string, unknown>>;
 }
 
 /** `maxDuration` of the project's lip-sync model (ADR 0062), from config/models.yaml. */
@@ -151,9 +154,11 @@ export async function validateProject(
     throw error;
   }
 
-  // A LottieLayer's file and its provenance sidecar (ST-090): the storyboard names a file the project must hold.
+  // The storyboard names files the project must hold: a LottieLayer's file and its provenance sidecar (ST-090), and
+  // the files in a local component's props (ADR 0065).
   try {
     await checkLottieFiles(project);
+    checkLocalShotFiles(paths.root, resolved.shots, motion.manifest);
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);
     throw error;
@@ -162,9 +167,11 @@ export async function validateProject(
   // The prod kit's running lyrics: hidden lines and the shots of `raise` and `shift` must exist.
   const inkLyrics = await readInkLyrics(project, effectiveTiming, resolved);
 
+  const localData = await readLocalData(paths.root, motion.manifest);
+
   if (options.write !== false) {
     await writeEffectiveTiming(project);
   }
 
-  return { project, resolved, motion, ...(inkLyrics ? { inkLyrics } : {}) };
+  return { project, resolved, motion, localData, ...(inkLyrics ? { inkLyrics } : {}) };
 }
