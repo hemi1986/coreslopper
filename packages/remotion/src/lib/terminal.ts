@@ -77,16 +77,16 @@ function wrapRow({ spans, cursor }: TerminalRow, columns: number): TerminalRow[]
   const rows: TerminalRow[] = [{ spans: [] }];
   let used = 0;
   for (const span of spans) {
-    let rest = [...span.text];
-    while (rest.length > 0) {
+    const characters = [...span.text];
+    for (let from = 0; from < characters.length; ) {
       if (used === columns) {
         rows.push({ spans: [] });
         used = 0;
       }
-      const piece = rest.slice(0, columns - used);
+      const piece = characters.slice(from, from + columns - used);
       rows.at(-1)!.spans.push({ role: span.role, text: piece.join('') });
       used += piece.length;
-      rest = rest.slice(piece.length);
+      from += piece.length;
     }
   }
   if (cursor) {
@@ -120,11 +120,12 @@ export function terminalRows(
   for (const { entry, start, end } of steps) {
     if (seconds < start) break;
     running = seconds < end ? entry.kind : undefined;
-    rows.push(
-      ...(entry.kind === 'command'
+    const played =
+      entry.kind === 'command'
         ? commandRows(entry, prompt, running ? due(start, props.cps) : undefined)
-        : outputRows(entry, running ? due(start, TERMINAL_OUTPUT_LINES_PER_SECOND) + 1 : undefined)),
-    );
+        : outputRows(entry, running ? due(start, TERMINAL_OUTPUT_LINES_PER_SECOND) + 1 : undefined);
+    // One by one: spreading a very long output would overflow the call stack.
+    for (const row of played) rows.push(row);
   }
   if (running === 'command') {
     rows.at(-1)!.cursor = 'solid';

@@ -21,7 +21,7 @@ const entry = (at: string, kind: 'command' | 'output', text: string, tone?: 'ok'
   ...(tone ? { tone } : {}),
 });
 
-/** An output line of `package.json` names a file of the workspace's root: the render must not stage it. */
+/** The output `package.json` names a file of the workspace's root: the render must not stage it, or it fails. */
 const RECORDING: TerminalRecording = {
   title: 'notes-app',
   prompt: 'dev@laptop:~$',

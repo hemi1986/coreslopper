@@ -161,7 +161,7 @@ export function Terminal({ shot, recordings, style, width, height }: TerminalCom
     fontSize: view.fontSize,
   };
   const line = {
-    colors: roleColors(style.palette.primary),
+    colors: roleColors(style.palette.primary ?? TEXT),
     fontSize: view.fontSize,
     lineHeight: view.lineHeight,
     blink: Math.floor(frame / Math.max(1, Math.round(fps / 2))) % 2 === 0,
