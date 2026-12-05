@@ -259,6 +259,7 @@ aggregates:
       - A lip-sync shot is an AI clip of an existing character who shows a face, no longer than the lip-sync model's maximum and, in an episode, the series' limit – in a music video as in an episode (user and decided 2026-11-21, HS-72; the code checks episodes only – gap register)
       - A highlight is a word or a run of consecutive words of the shot's text; validation and the renderer match it by one rule in core (decided 2026-11-21, HS-81; widened to runs of words 2026-11-22, G-77)
       - A chained shot chains from an existing shot that ends before it starts (the code does this, timing.ts:556-569)
+      - A Terminal shot names a terminal recording of its own project and a range of its entries that lies inside the recording, start not after end; an inset layout is a layer of a mixed shot with a media layer below it (user, 2026-12-05, feature terminal-motion)
       - Only the agent writes storyboard.yaml, in the storyboard stage and when the user asks for a change (user, 2026-11-21, HS-77)
   - id: AGG-CachedGeneration
     name: Cached generation
@@ -1772,6 +1773,7 @@ commands:
     produces: [EVT-StoryboardWritten]
     description: "The storyboard stage through the storyboard skill, from the treatment (music video) or the script (episode), the effective timing, the style, character and set bibles, and the user references of kind storyboard and footage"
     rules:
+      - Terminal shots use the full window by default; a camera that follows the cursor comes now and then between them in landscape for variety, and an inset beside the shot's media only for short passages (user, 2026-12-05, feature terminal-motion; prototype/terminal-motion)
       - Anchors are symbolic; a time anchor is the escape hatch and only warns (ADR 0005)
       - Shots the user drew or filmed (user references) keep their framing and timing unless the treatment changed them
       - Missing plates, props or character states are added to the bibles first; an episode only appends them to the canon (ADR 0025)
@@ -1798,6 +1800,7 @@ commands:
       - Every consumer that builds from shots – queue items, QA, render, review – reads the validated storyboard (HS-79; the queue and QA read it unvalidated – gap register)
       - A known motion component is one of the motion registry's; a shot's local components take their props from motion.local, checked only by their own schemas, and motion.props stays upstream's – its shot keys (overlay, world, onTwos, frameHold, lyrics, postfx, chimes) mean what the built-in kit says, and a local overlay in motion.props.overlay is checked by its own schema (user, 2026-11-30, feature local-motion-registry)
       - A project data file a component of the registry declares is read from the project folder and checked by its schema when the project has it; a project-relative file a local component's props or data file names must exist (user, 2026-11-30, feature local-motion-registry)
+      - A Terminal shot's recording is read from terminal/ of the project and checked by the terminal recording schema – every entry has a recorded ISO time, a kind (command or output) and a text, optionally a tone (ok, error, muted); a missing or malformed recording, a range outside it, an unknown layout or an inset without a media layer refuses the storyboard naming the shot; a range that plays longer than its shot is a warning naming the overrun in seconds, and the shot cuts it off; no limit on the number of entries or the length of a text (user, 2026-12-05, feature terminal-motion)
   - id: CMD-LoadMotionRegistry
     name: Load the motion registry
     actor: ACT-StageRunner
@@ -2187,6 +2190,7 @@ commands:
     produces: [EVT-FormatRendered, EVT-RenderFailed]
     description: "render <project> [--format <id>] [--subtitles en]; without --format the master, and a meme burns in subtitles from its project setting while an episode takes --subtitles en. The stage runner renders the master in assembly and every configured format in qa-export; release renders a format again when it is missing or stale (render.ts:305-456; packages/cli/src/release.ts:237-262)"
     rules:
+      - A Terminal shot plays its range of the recording retimed – commands type at the shot's cps (default 18), outputs scroll at 24 lines a second, a recorded gap is kept between 0.3 s and the shot's maxPause (default 1.5 s) – with the recorded time before each prompt and the entries before the range as scrollback; the recording reaches the component as props, read by the CLI. In a portrait format the prompt shrinks to $, long lines wrap instead of shrinking, and a camera layout is drawn as a full window; code shows without ligatures (user, 2026-12-05, feature terminal-motion; prototype/terminal-motion)
       - Local components render like built-in ones – a 3D one switches the render to software GL, a project data file reaches its components as props, and the project-relative files their props name are served like a shot's asset (user, 2026-11-30, feature local-motion-registry)
       - The format is the master or a configured derivative, one of 16x9, 9x16, 1x1 and 4x5; the size comes from project.yaml, the frame rate is always the master's (the code does this, render.ts:46-71; HS-150)
       - "Subtitles come from the project's subtitle language (`subtitles` in project.yaml: `spoken` by default for a meme, `en` by default for an episode, or `off`; ADR 0064), inside the format's safe area; a meme's subtitles as spoken are burned into its render, an episode's English ones into renders/<format>.en.mp4 with --subtitles en (the code does this, render.ts:156-173; packages/core/src/episode.ts:346-372; ST-014, HS-263)"
@@ -4475,6 +4479,10 @@ flows:
     name: From the treatment to a music video with a post-credits scene
     description: "Optional; music videos only. The scene's track follows the song, every video render carries it, the song's WAV, Shorts, canvas and lyrics do not (user, 2026-11-30, feature music-video-outro)"
     sequence: [ACT-SetupSkill, CMD-WritePostCreditsScene, EVT-PostCreditsSceneWritten, ACT-StageRunner, CMD-GenerateTakes, EVT-TakeGenerated, CMD-BuildPostCreditsTrack, EVT-PostCreditsTrackBuilt, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-RenderFormat, EVT-FormatRendered, CMD-BuildReleasePackage, EVT-ReleasePackageBuilt]
+  - id: FLOW-TerminalRecording
+    name: From a terminal recording to an explainer shot in every format
+    description: "The user puts a terminal recording into terminal/ of a project, the storyboard agent names ranges of it in Terminal shots – a full window by default, now and then a camera in landscape, an inset only for short passages – validation checks recording and ranges, and every format renders it in its own layout (user, 2026-12-05, feature terminal-motion)"
+    sequence: [ACT-User, ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-RenderFormat, EVT-FormatRendered]
   - id: FLOW-LocalMotionKit
     name: From a local motion component to a render that survives an update
     description: "The workspace adds components under local/motion/, a storyboard names them, validation and the render load the registry, and update leaves local/ alone (user, 2026-11-30, feature local-motion-registry)"

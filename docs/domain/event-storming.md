@@ -2106,6 +2106,37 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From a terminal recording to an explainer shot in every format
+
+The user puts a terminal recording into terminal/ of a project, the storyboard agent names ranges of it in Terminal shots – a full window by default, now and then a camera in landscape, an inset only for short passages – validation checks recording and ranges, and every format renders it in its own layout (user, 2026-12-05, feature terminal-motion)
+
+```mermaid
+flowchart LR
+    ACT_User(["User"]):::act
+    ACT_StageRunner(["Stage runner"]):::act
+    CMD_WriteStoryboard["Write storyboard"]:::cmd
+    EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
+    CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+    EVT_StoryboardValidated["Storyboard validated"]:::evt
+    CMD_RenderFormat["Render a format"]:::cmd
+    EVT_FormatRendered["⭐ Format rendered"]:::evt
+    ACT_User --> ACT_StageRunner
+    ACT_StageRunner --> CMD_WriteStoryboard
+    CMD_WriteStoryboard --> EVT_StoryboardWritten
+    EVT_StoryboardWritten --> CMD_ValidateStoryboard
+    CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    EVT_StoryboardValidated --> CMD_RenderFormat
+    CMD_RenderFormat --> EVT_FormatRendered
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ### From a local motion component to a render that survives an update
 
 The workspace adds components under local/motion/, a storyboard names them, validation and the render load the registry, and update leaves local/ alone (user, 2026-11-30, feature local-motion-registry)

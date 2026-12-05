@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 44 of 50 domain stories done** · scenarios 154 of 172
+**Progress: 44 of 52 domain stories done** · scenarios 154 of 180
 
-**121 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 106 · Superseded: 0
+**124 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 106 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -21,6 +21,9 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-112](ST-112-local-components-compose-with-the-shot.md) | Local components compose with the shot's media, overlays and text | domain | Render | should | – | – | ST-111 |
 | [ST-114](ST-114-init-writes-an-example-local-motion-kit.md) | init writes an example local motion kit, and nothing ships below local/ | task | – | should | – | – | ST-108, ST-113 |
 | [ST-115](ST-115-docs-and-fixture-workspace-for-local-motion-kits.md) | Docs and a fixture workspace for local motion kits | task | – | should | – | – | ST-111, ST-112, ST-113, ST-114 |
+| [ST-122](ST-122-terminal-shots-and-their-recording-are-checked.md) | A Terminal shot and its terminal recording are checked by validation | domain | Storyboard | should | – | – | ST-107 |
+| [ST-123](ST-123-the-render-plays-a-terminal-recording.md) | The render plays a terminal recording in each format's own layout | domain | Render | should | – | – | ST-122 |
+| [ST-124](ST-124-terminal-recordings-in-docs-and-storyboard-craft.md) | Terminal recordings in the docs and the storyboard agent's craft | task | – | should | – | – | ST-123 |
 
 ## Draft
 
