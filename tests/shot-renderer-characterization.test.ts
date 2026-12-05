@@ -223,3 +223,34 @@ describe('media wrappers of a local kit', () => {
     expect(received[0]!.children).toBeUndefined();
   });
 });
+
+describe('a local component that draws the text', () => {
+  const Words = () => {
+    drawn.push({ name: 'Words', props: {} });
+    return null;
+  };
+  const registry = {
+    manifest: {
+      ...BUILTIN_REGISTRY.manifest,
+      Words: { drawsText: true },
+      Ticker: { drawsText: true, overlay: true },
+    },
+    components: { ...BUILTIN_REGISTRY.components, Words, Ticker: Words },
+  };
+
+  function textShot(over: Partial<ResolvedShot>) {
+    drawn.length = 0;
+    const withText = shot({ ...over, text: 'Hello' });
+    renderToStaticMarkup(createElement(ShotRenderer, { shot: withText, timing, style, width: 640, height: 360, registry }));
+    return drawn.map((entry) => entry.name).filter((name) => name !== 'ShotChimes');
+  }
+
+  it('leaves out the text overlay, as a motion shot and as a motion layer', () => {
+    expect(textShot(motion('Words'))).toEqual(['Words']);
+    expect(textShot(mixed('Grid', 'Words'))).toEqual(['Grid', 'Words']);
+  });
+
+  it('leaves out the text overlay when it is a shot overlay', () => {
+    expect(textShot(motion('Grid', { overlay: [{ component: 'Ticker' }] }))).toEqual(['Grid', 'Words']);
+  });
+});

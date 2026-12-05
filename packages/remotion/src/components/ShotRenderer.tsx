@@ -98,8 +98,11 @@ export function ShotRenderer({
   const beat = useBeat(timing, shot.startSeconds);
   const isTitleSection = ['intro', 'outro'].some((name) => shot.section.includes(name));
   const variant = shot.source === 'motion' && isTitleSection ? 'title' : 'lyric';
-  // A component that shows the shot's text itself (`drawsText`): the text overlay would show it a second time.
-  const drawsText = renderedMotionComponents(shot).some((name) => manifestEntry(BUILTIN_REGISTRY, name)?.drawsText);
+  const overlays = shotOverlays(shot, registry);
+  // A component or overlay that shows the shot's text itself (`drawsText`): the text overlay would show it a second time.
+  const drawsText = [...renderedMotionComponents(shot), ...overlays.map((overlay) => overlay.component)].some(
+    (name) => manifestEntry(registry, name)?.drawsText,
+  );
   // `motion.props.onTwos`: the shot's media holds every frame for `frameHold` frames (default 2).
   const hold = frameHoldOf(shot);
   const frame: ShotFrame = {
@@ -172,7 +175,7 @@ export function ShotRenderer({
       <Transition shot={shot}>
         <AbsoluteFill style={{ backgroundColor: style.palette.background }}>
           {layers}
-          {shotOverlays(shot, registry).map((overlay, index) => {
+          {overlays.map((overlay, index) => {
             const Overlay = overlayComponent(registry, overlay.component)!;
             return <Overlay key={`overlay-${index}`} {...frame} props={overlay.props} layer />;
           })}

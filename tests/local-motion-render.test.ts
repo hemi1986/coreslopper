@@ -106,6 +106,22 @@ export default defineMotionComponents(manifest, { TiltFrame });
 `,
 };
 
+/** A component that writes the shot's text itself, into the top fifth of a black frame. */
+const BIG_WORDS_KIT = {
+  'local/motion/manifest.ts': manifestSource('BigWords: { drawsText: true }'),
+  'local/motion/index.ts': `import { createElement as h } from 'react';
+import { AbsoluteFill } from 'remotion';
+import { defineMotionComponents, type MotionComponentProps } from '${REGISTRY_MODULE}';
+import manifest from './manifest';
+
+const BigWords = ({ shot }: MotionComponentProps) =>
+  h(AbsoluteFill, { style: { backgroundColor: 'black' } },
+    h('div', { style: { color: 'white', fontSize: 150, lineHeight: '216px', textAlign: 'center' } }, shot.text));
+
+export default defineMotionComponents(manifest, { BigWords });
+`,
+};
+
 /** How much a channel (0 red, 1 green, 2 blue) leads the others in each pixel. */
 const leads = (crop: number[][], channel: number) =>
   crop.map((rgb) => rgb[channel]! - Math.max(...rgb.filter((_, index) => index !== channel)));
@@ -169,6 +185,18 @@ describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('renders with a loc
     for (const x of [2, 470]) {
       for (const rgb of pixels(output, { width: 8, height: 8, x, y: 2 })) expect(Math.max(...rgb)).toBeLessThan(80);
     }
+  }, 480_000);
+
+  it('ST-112: A local component that draws the text hides the text overlay', async () => {
+    const target = await workspace(BIG_WORDS_KIT);
+    await editShots(target, { 'shot-001': { text: 'hello world', highlights: [], motion: { component: 'BigWords' } } });
+
+    const output = await shotStill(target);
+
+    // BigWords draws into the top 54 rows of the still; everything below stays as black as it left it.
+    const bright = (crop: number[][]) => crop.filter((rgb) => Math.max(...rgb) > 150).length;
+    expect(bright(pixels(output, { width: 480, height: 54, x: 0, y: 0 }))).toBeGreaterThan(100);
+    expect(bright(pixels(output, { width: 480, height: 210, x: 0, y: 60 }))).toBe(0);
   }, 480_000);
 
   it('ST-111: A local component draws its data file and its project file', async () => {
