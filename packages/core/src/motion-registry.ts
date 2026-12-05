@@ -61,6 +61,20 @@ export function mergeMotionRegistry(builtin: MotionManifest, local?: MotionManif
   return { ...builtin, ...local };
 }
 
+/** The workspace's local motion kit: its manifest and its component module, relative to the workspace root. */
+export const LOCAL_MOTION_MANIFEST = 'local/motion/manifest.ts';
+export const LOCAL_MOTION_COMPONENTS = 'local/motion/index.ts';
+
+/** The names a motion shot or a motion layer may use: every component of the registry that is no overlay. */
+export function motionComponentNames(registry: MotionManifest): string[] {
+  return Object.keys(registry).filter((name) => !registry[name]!.overlay);
+}
+
+/** The names `motion.props.overlay` may use. */
+export function overlayComponentNames(registry: MotionManifest): string[] {
+  return Object.keys(registry).filter((name) => registry[name]!.overlay);
+}
+
 const { number, positive, text, color } = overlayField;
 
 /** The built-in motion components. The order is the order of the lists in validation messages. */
@@ -151,8 +165,8 @@ export type OverlayComponent = {
 
 const builtins: [string, MotionManifestEntry][] = Object.entries(BUILTIN_MOTION);
 
-/** The components a motion shot or a motion layer may name. */
-export const MOTION_COMPONENTS = new Set(builtins.filter(([, entry]) => !entry.overlay).map(([name]) => name));
+/** The built-in components a motion shot or a motion layer may name. */
+export const MOTION_COMPONENTS = new Set(motionComponentNames(BUILTIN_MOTION));
 
 /** The motion components that render a 3D scene. */
 export const THREE_D_COMPONENTS = new Set(builtins.filter(([, entry]) => entry.threeD).map(([name]) => name));
@@ -164,8 +178,8 @@ export const MOTION_PROP_KEYS: Readonly<Record<string, readonly string[]>> = Obj
   ),
 );
 
-/** The overlay components, drawn above a shot's picture from `motion.props.overlay`. */
-export const OVERLAY_COMPONENTS = builtins.filter(([, entry]) => entry.overlay).map(([name]) => name as OverlayComponent);
+/** The built-in overlay components, drawn above a shot's picture from `motion.props.overlay`. */
+export const OVERLAY_COMPONENTS = overlayComponentNames(BUILTIN_MOTION) as OverlayComponent[];
 
 /** The props of each overlay component, without `formats`. One without a schema takes the placement only. */
 export const OVERLAY_PROP_SCHEMAS = Object.fromEntries(

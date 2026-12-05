@@ -15,7 +15,12 @@ import {
 import { ValidationError } from './errors.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
-import { MOTION_COMPONENTS, THREE_D_COMPONENTS } from './motion-registry.js';
+import {
+  BUILTIN_MOTION,
+  THREE_D_COMPONENTS,
+  motionComponentNames,
+  type MotionManifest,
+} from './motion-registry.js';
 import { VfxPropsSchema } from './motion-schemas.js';
 import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
@@ -626,14 +631,15 @@ function validateMotionFx(shot: Shot, seconds: number, style: StyleBible, warnin
   }
 }
 
-function validateSource(shot: Shot): void {
+function validateSource(shot: Shot, registry: MotionManifest): void {
+  const known = motionComponentNames(registry);
   if (shot.source === 'motion') {
     if (!shot.motion?.component) {
       throw new ValidationError(`Motion shot "${shot.id}" must set motion.component.`);
     }
-    if (!MOTION_COMPONENTS.has(shot.motion.component)) {
+    if (!known.includes(shot.motion.component)) {
       throw new ValidationError(
-        `Motion shot "${shot.id}" uses unknown component "${shot.motion.component}". Known: ${[...MOTION_COMPONENTS].join(', ')}.`,
+        `Motion shot "${shot.id}" uses unknown component "${shot.motion.component}". Known: ${known.join(', ')}.`,
       );
     }
   }
@@ -657,7 +663,7 @@ function validateSource(shot: Shot): void {
         if (!layer.component) {
           throw new ValidationError(`Mixed shot "${shot.id}" layer ${index} is motion but has no component.`);
         }
-        if (!MOTION_COMPONENTS.has(layer.component)) {
+        if (!known.includes(layer.component)) {
           throw new ValidationError(
             `Mixed shot "${shot.id}" layer ${index} uses unknown component "${layer.component}".`,
           );
@@ -732,6 +738,8 @@ export interface StoryboardContext {
    * The timing then runs on to the scene's end, and so must the storyboard (ADR 0063).
    */
   songSeconds?: number;
+  /** The motion registry with the workspace's local motion kit (ADR 0065); without it, the built-in components. */
+  motion?: MotionManifest;
 }
 
 export function resolveStoryboard(
@@ -746,6 +754,7 @@ export function resolveStoryboard(
   const sets = context.episode?.sets ?? context.sets;
   const episode = context.episode;
   const cues = context.cues;
+  const registry = context.motion ?? BUILTIN_MOTION;
   const warnings: string[] = [];
   const resolved: ResolvedShot[] = [];
   const ids = new Set<string>();
@@ -782,12 +791,12 @@ export function resolveStoryboard(
     validateRefs(shot, style, characters);
     validateSets(shot, sets, episode);
     validateContinuity(shot, characters, sets, episode);
-    validateSource(shot);
+    validateSource(shot, registry);
     validateChatWindow(shot, episode);
     checkMotionPropsOwnership(shot, warnings);
     validateMotionFx(shot, endSeconds - startSeconds, style, warnings);
     validateMotion2d(shot, timing, style, warnings);
-    validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds });
+    validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds }, registry);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);
 

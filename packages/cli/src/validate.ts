@@ -21,6 +21,7 @@ import { scriptCanon, projectSoundCues } from './script-canon.js';
 import { checkLottieFiles } from './lottie.js';
 import { readInkLyrics } from './ink-lyrics.js';
 import { assertRecordedScene } from './post-credits.js';
+import { loadMotionRegistry, type LoadedMotionRegistry } from './local-motion.js';
 
 /** state.json and project.yaml must agree on the project kind; a mismatch is an error, not a guess. */
 export function assertKindMatches(state: Pick<State, 'kind'>, config: Pick<ProjectConfig, 'kind'>): void {
@@ -59,6 +60,8 @@ export interface ValidatedProject {
   resolved: ResolvedStoryboard;
   /** The prod kit's running lyrics (`ink-lyrics.yaml`), when the project has them. */
   inkLyrics?: InkLyricsConfig;
+  /** The motion registry the storyboard was checked against. */
+  motion: LoadedMotionRegistry;
 }
 
 /** `maxDuration` of the project's lip-sync model (ADR 0062), from config/models.yaml. */
@@ -70,6 +73,8 @@ export async function validateProject(
   projectDir: string,
   options: { write?: boolean; /** Check this storyboard in place of storyboard.yaml on disk (a change not written yet). */ storyboard?: Storyboard } = {},
 ): Promise<ValidatedProject> {
+  // First: a motion registry that is refused stops the run before any check.
+  const motion = await loadMotionRegistry();
   const loaded = await loadProject(projectDir);
   const project = options.storyboard ? { ...loaded, storyboard: options.storyboard } : loaded;
   const { config, effectiveTiming, storyboard, style, characters, paths } = project;
@@ -136,6 +141,7 @@ export async function validateProject(
         sets: project.sets,
         cues,
         catalog: modelCatalog(models),
+        motion: motion.manifest,
         // A music video's storyboard covers its post-credits scene too (ADR 0063).
         ...(project.postCreditsTiming && project.timing ? { songSeconds: project.timing.audio.duration } : {}),
       },
@@ -160,5 +166,5 @@ export async function validateProject(
     await writeEffectiveTiming(project);
   }
 
-  return { project, resolved, ...(inkLyrics ? { inkLyrics } : {}) };
+  return { project, resolved, motion, ...(inkLyrics ? { inkLyrics } : {}) };
 }
