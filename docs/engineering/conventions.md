@@ -196,7 +196,7 @@ folder's manifest, `upload.yaml`, the calendar and the status; whether an approv
 The resolved storyboard (shots in seconds and frames) is made on demand and never stored; render passes it to
 Remotion unchanged as props, apart from public asset paths (`render.ts:98-111`). `storyboard.md`, a derived
 document of the storyboard, is written once and goes stale when the YAML changes (G-81); `review/contact-sheet.svg`
-is only the storyboard stage's output, and no view reads it. Lists that core and Remotion both need (motion components) are kept twice today (G-75).
+is only the storyboard stage's output, and no view reads it. The motion components that core and Remotion both need are one manifest in core (`BUILTIN_MOTION`, ADR 0065); the lists are derived from it, and Remotion pairs the same names with their components (`src/motion/builtins.tsx`).
 
 Timing lookups (`sectionAt`, `energyAt`, `beatIndexAt`) and anchor resolution (`resolveAnchor`) are pure
 functions over the effective timing in `packages/core/src/timing.ts`; Remotion has its own copies today (G-59).

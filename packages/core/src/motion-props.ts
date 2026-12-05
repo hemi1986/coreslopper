@@ -1,18 +1,11 @@
 import { ValidationError } from './errors.js';
+import { MOTION_PROP_KEYS } from './motion-registry.js';
 
 /**
  * Which `motion.props` keys belong to which motion component. A mixed shot's motion layers share one `motion.props`,
  * so every check and every renderer takes its component's props through `motionPropsFor`, the one place that decides
  * the ownership of a key.
  */
-
-/** The keys each component with props owns. `chimes` and `postfx` belong to the shot, not to a component. */
-export const MOTION_PROP_KEYS: Readonly<Record<string, readonly string[]>> = {
-  ChatWindow: ['lines'],
-  VfxParticles: ['preset', 'rate', 'react', 'colors'],
-  LottieLayer: ['src', 'loop', 'playbackRate', 'fit', 'position', 'scale', 'sync', 'tint'],
-  KineticLyrics: ['preset', 'split', 'typography', 'position'],
-};
 
 /**
  * `motion.props` keys of the prod kit that belong to the shot, not to a motion component: the overlays, the look, the
@@ -43,9 +36,14 @@ export function renderedMotionComponents(shot: ShotComponents): string[] {
   return [];
 }
 
+/** The keys a component owns; a name without props (also `constructor` and the like) owns none. */
+function ownedKeys(component: string): readonly string[] {
+  return Object.hasOwn(MOTION_PROP_KEYS, component) ? MOTION_PROP_KEYS[component]! : [];
+}
+
 /** The rendered components that own `preset`, when more than one of them does. */
 function presetContenders(shot: ShotComponents): string[] {
-  const contenders = [...new Set(renderedMotionComponents(shot))].filter((name) => MOTION_PROP_KEYS[name]?.includes('preset'));
+  const contenders = [...new Set(renderedMotionComponents(shot))].filter((name) => ownedKeys(name).includes('preset'));
   return contenders.length > 1 ? contenders : [];
 }
 
@@ -67,10 +65,10 @@ function presetOwner(shot: ShotComponents): string | undefined {
  */
 export function motionPropsFor(shot: ShotComponents, component: string): Record<string, unknown> {
   const props = shot.motion?.props ?? {};
-  const own = MOTION_PROP_KEYS[component] ?? [];
+  const own = ownedKeys(component);
   const others = new Set<string>();
   for (const name of new Set(renderedMotionComponents(shot))) {
-    if (name !== component) for (const key of MOTION_PROP_KEYS[name] ?? []) others.add(key);
+    if (name !== component) for (const key of ownedKeys(name)) others.add(key);
   }
   const shotKeys: readonly string[] = PRODKIT_SHOT_KEYS;
   const result = Object.fromEntries(

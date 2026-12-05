@@ -1,0 +1,173 @@
+import { z } from 'zod';
+import { ValidationError } from './errors.js';
+import {
+  KineticPropsSchema,
+  LottiePropsSchema,
+  PropAnchorSchema,
+  SHARED_PROP_KEYS,
+  VfxPropsSchema,
+  overlayField,
+  overlayProps,
+} from './motion-schemas.js';
+
+/**
+ * The motion registry (ADR 0065): one manifest names every motion component with its props schema and flags. The
+ * built-in components are `BUILTIN_MOTION`; the lists validation and the renderer read are derived from it. The
+ * Remotion package pairs the same names with their React components.
+ */
+
+/** A project file a component reads; its parsed value reaches the component as `localData.<key>`. */
+export interface MotionDataFile {
+  file: string;
+  schema: z.ZodType;
+  /** Paths into the file's value that name project-relative files. */
+  assets?: readonly string[];
+}
+
+export interface MotionManifestEntry {
+  /** The component's props. */
+  props?: z.ZodObject;
+  /** It renders a 3D scene (software GL at concurrency 1). */
+  threeD?: boolean;
+  /** It is drawn above a shot's picture from `motion.props.overlay`. */
+  overlay?: boolean;
+  /** It gets the media below it as children. */
+  wrapsMedia?: 'one' | 'each';
+  /** It shows the shot's text itself, so the text overlay is left out. */
+  drawsText?: boolean;
+  /** Props the component always gets. */
+  staticProps?: Readonly<Record<string, unknown>>;
+  /** Paths into its props that name project-relative files. */
+  assets?: readonly string[];
+  dataFiles?: Readonly<Record<string, MotionDataFile>>;
+}
+
+export type MotionManifest = Readonly<Record<string, MotionManifestEntry>>;
+
+/** A motion manifest, with its component names and flags kept as literal types. */
+export function defineMotionManifest<const M extends MotionManifest>(manifest: M): M {
+  return manifest;
+}
+
+/** The registry: the built-in components, and a local manifest's beside them. A local one never replaces a built-in. */
+export function mergeMotionRegistry(builtin: MotionManifest, local?: MotionManifest): MotionManifest {
+  if (!local) return builtin;
+  const clashes = Object.keys(local).filter((name) => Object.hasOwn(builtin, name));
+  if (clashes.length > 0) {
+    throw new ValidationError(
+      `Motion component ${clashes.map((name) => `"${name}"`).join(', ')} is built in; a local component never replaces a built-in one.`,
+    );
+  }
+  return { ...builtin, ...local };
+}
+
+const { number, positive, text, color } = overlayField;
+
+/** The built-in motion components. The order is the order of the lists in validation messages. */
+export const BUILTIN_MOTION = defineMotionManifest({
+  TitleCard: {},
+  LyricCard: {},
+  GlitchBackdrop: {},
+  ParticleField: {},
+  Grid: {},
+  Scanlines: {},
+  NeonTorus: { threeD: true },
+  /** `lines` names chat lines of the episode script. */
+  ChatWindow: { props: z.object({ lines: z.array(z.string()) }) },
+  VfxParticles: { threeD: true, props: VfxPropsSchema },
+  LottieLayer: { props: LottiePropsSchema },
+  KineticLyrics: { drawsText: true, props: KineticPropsSchema },
+  NeonSign: {
+    overlay: true,
+    props: overlayProps('NeonSign', {
+      lines: z.array(text('a line')).min(1, { error: 'lines must name one or two lines' }).max(2, { error: 'lines takes at most two lines' }),
+      flickerOn: z.boolean().optional(),
+      secondLineAt: PropAnchorSchema.optional(),
+      /** The part of the first line after its dash ("–") flickers and goes dark. */
+      noRefundsOut: z.strictObject({ at: PropAnchorSchema, flicker: number('flicker').int().nonnegative().optional() }).optional(),
+    }),
+  },
+  BannerText: {
+    overlay: true,
+    props: overlayProps('BannerText', {
+      text: z.string().optional(),
+      from: PropAnchorSchema.optional(),
+      color: color.optional(),
+      sequence: z
+        .array(z.strictObject({ text: text('text'), from: PropAnchorSchema.optional(), until: PropAnchorSchema.optional(), color: color.optional() }))
+        .min(1)
+        .optional(),
+      fill: z.strictObject({ from: PropAnchorSchema.optional(), to: PropAnchorSchema.optional(), draw: z.boolean().optional() }).optional(),
+      inkIn: z.strictObject({ seconds: positive('inkIn.seconds') }).optional(),
+      font: z.enum(['lyric', 'mono']).optional(),
+    }),
+  },
+  ConflictMarkers: {
+    overlay: true,
+    props: overlayProps('ConflictMarkers', {
+      markers: z.array(text('a marker')).min(1).optional(),
+      from: PropAnchorSchema.optional(),
+    }),
+  },
+  DashedNumber: { overlay: true, props: overlayProps('DashedNumber', { text: text('text'), from: PropAnchorSchema.optional() }) },
+  SpeechBubble: {
+    overlay: true,
+    props: overlayProps('SpeechBubble', {
+      text: text('text'),
+      from: PropAnchorSchema.optional(),
+      tip: z.strictObject({ x: number('tip.x'), y: number('tip.y') }).optional(),
+    }),
+  },
+  TicketType: {
+    overlay: true,
+    props: overlayProps('TicketType', {
+      lines: z.array(text('a line id')).min(1, { error: 'lines must name at least one lyric line' }),
+      previous: z.array(text('a line id')).optional(),
+      header: z.string().optional(),
+      size: positive('size').max(1).optional(),
+      pin: z.enum(['top', 'bottom']).optional(),
+      color: color.optional(),
+    }),
+  },
+  InkStamp: {
+    overlay: true,
+    props: overlayProps('InkStamp', { text: text('text'), color: color.optional(), at: PropAnchorSchema.optional(), slam: z.boolean().optional() }),
+  },
+  EndCard: {
+    overlay: true,
+    props: overlayProps('EndCard', {
+      lines: z.array(z.string()).optional(),
+      disclosure: z.string().optional(),
+      from: PropAnchorSchema.optional(),
+      compact: z.boolean().optional(),
+    }),
+  },
+});
+
+/** The names of the built-in overlay components. */
+export type OverlayComponent = {
+  [K in keyof typeof BUILTIN_MOTION]: (typeof BUILTIN_MOTION)[K] extends { overlay: true } ? K : never;
+}[keyof typeof BUILTIN_MOTION];
+
+const builtins: [string, MotionManifestEntry][] = Object.entries(BUILTIN_MOTION);
+
+/** The components a motion shot or a motion layer may name. */
+export const MOTION_COMPONENTS = new Set(builtins.filter(([, entry]) => !entry.overlay).map(([name]) => name));
+
+/** The motion components that render a 3D scene. */
+export const THREE_D_COMPONENTS = new Set(builtins.filter(([, entry]) => entry.threeD).map(([name]) => name));
+
+/** The `motion.props` keys each component with props owns; the shot's own keys belong to no component. */
+export const MOTION_PROP_KEYS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  builtins.flatMap(([name, entry]) =>
+    entry.overlay || !entry.props ? [] : [[name, Object.keys(entry.props.shape).filter((key) => !SHARED_PROP_KEYS.includes(key))]],
+  ),
+);
+
+/** The overlay components, drawn above a shot's picture from `motion.props.overlay`. */
+export const OVERLAY_COMPONENTS = builtins.filter(([, entry]) => entry.overlay).map(([name]) => name as OverlayComponent);
+
+/** The props of each overlay component, without `formats`. One without a schema takes the placement only. */
+export const OVERLAY_PROP_SCHEMAS = Object.fromEntries(
+  builtins.flatMap(([name, entry]) => (entry.overlay ? [[name, entry.props ?? overlayProps(name, {})]] : [])),
+) as Record<OverlayComponent, z.ZodObject>;

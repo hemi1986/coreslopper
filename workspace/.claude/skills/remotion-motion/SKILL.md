@@ -22,7 +22,7 @@ license: MIT
 ## Process
 
 1. Read the shot, its section, text, highlights, and style references. Decide whether it needs a new component or an existing one.
-2. Build in `packages/remotion/src/components/` and register the component in the `MotionLayer` switch in `ShotRenderer.tsx` so the storyboard can select it by name.
+2. Build in `packages/remotion/src/components/` and register the component so the storyboard can select it by name: one entry in `BUILTIN_MOTION` (`packages/core/src/motion-registry.ts`) and one under the same name in `packages/remotion/src/motion/builtins.tsx`.
 3. Follow the determinism rules:
    - Animate from `useCurrentFrame()` and `useVideoConfig()`.
    - Use `interpolate`, `spring`, `Easing`, and `random(seed)`.
@@ -195,4 +195,4 @@ A figure that dances like a real person plays a pose track (`assets/poses/<id>.j
 - Using a random seed that changes per render.
 - Building a title card that only works at 16:9.
 - Hard-coding a color that should come from `style.yaml`.
-- Forgetting to register the component in `MotionLayer`.
+- Registering a component on one side only: it needs its manifest entry and its entry in `builtins.tsx`.
