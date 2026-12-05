@@ -1,7 +1,9 @@
 // The webpack override of the render bundle and Remotion Studio: `lottie-web` resolves to its light player (no
 // expression engine, ST-090), and core's NodeNext `./x.js` imports resolve to the TypeScript sources.
 import { describe, expect, it } from 'vitest';
-import { webpackOverride } from '../packages/remotion/webpack-override.ts';
+import { webpackOverrideFor } from '../packages/remotion/webpack-override.ts';
+
+const webpackOverride = webpackOverrideFor(process.cwd());
 
 type Config = Parameters<typeof webpackOverride>[0];
 

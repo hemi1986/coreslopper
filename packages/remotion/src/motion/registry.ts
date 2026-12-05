@@ -1,5 +1,12 @@
 import type { ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
-import type { MotionManifest, MotionManifestEntry } from '@coreslopper/core/browser';
+import {
+  LOCAL_MOTION_COMPONENTS,
+  LOCAL_MOTION_MANIFEST,
+  ValidationError,
+  mergeMotionRegistry,
+  type MotionManifest,
+  type MotionManifestEntry,
+} from '@coreslopper/core/browser';
 import type { ComponentType, ReactNode } from 'react';
 
 /** What every motion component and overlay of the registry gets. */
@@ -32,6 +39,24 @@ export function defineMotionComponents<M extends MotionManifest>(
   components: Record<NoInfer<keyof M & string>, ComponentType<MotionComponentProps>>,
 ): MotionRegistry<M> {
   return { manifest, components };
+}
+
+/**
+ * The built-in registry with the workspace's local motion kit (ADR 0065). `manifest` and `kit` are the default exports
+ * of local/motion/manifest.ts and index.ts, null for a file the workspace does not have. A manifest and a component
+ * module that do not name the same components are refused, naming each.
+ */
+export function withLocalMotion(builtin: MotionRegistry, manifest: unknown, kit: unknown): MotionRegistry {
+  if (manifest === null) return builtin;
+  const local = manifest as MotionManifest;
+  const merged = mergeMotionRegistry(builtin.manifest, local);
+  const components: MotionRegistry['components'] = (kit as MotionRegistry | null)?.components ?? {};
+  const missing = Object.keys(local).filter((name) => !Object.hasOwn(components, name) || !components[name]);
+  const problems = missing.map((name) => `"${name}" has no component in ${LOCAL_MOTION_COMPONENTS}`);
+  if (problems.length > 0) {
+    throw new ValidationError(`The local motion kit is refused: ${problems.join('; ')}.`);
+  }
+  return { manifest: merged, components: { ...builtin.components, ...components } };
 }
 
 /** The manifest entry of a name; only the manifest's own names count (not `constructor` or `toString`). */
