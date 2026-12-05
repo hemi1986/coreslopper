@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { renderedMotionComponents } from './motion-props.js';
+import { drawnComponents, type renderedMotionComponents } from './motion-props.js';
 import { BUILTIN_MOTION, isThreeD, type MotionManifest } from './motion-registry.js';
 
 /**
@@ -110,7 +110,7 @@ export const VFX_MAX_SECONDS = 30;
 
 type ShotComponents = Parameters<typeof renderedMotionComponents>[0];
 
-/** Whether any shot renders a 3D component of the registry, as its motion component or as a motion layer. */
+/** Whether any shot draws a 3D component of the registry: as its motion component, a motion layer or an overlay. */
 export function usesThreeD(shots: ReadonlyArray<ShotComponents>, registry: MotionManifest = BUILTIN_MOTION): boolean {
-  return shots.some((shot) => renderedMotionComponents(shot).some((name) => isThreeD(registry, name)));
+  return shots.some((shot) => drawnComponents(shot).some((name) => isThreeD(registry, name)));
 }

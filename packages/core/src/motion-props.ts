@@ -36,6 +36,16 @@ export function renderedMotionComponents(shot: ShotComponents): string[] {
   return [];
 }
 
+/**
+ * The names of every component a shot draws: its motion components, and the entries of `motion.props.overlay`, which
+ * stand above whatever the shot's source is. What an entry names is checked by `validateProdkit`.
+ */
+export function drawnComponents(shot: ShotComponents): string[] {
+  const overlay = shot.motion?.props?.overlay;
+  const overlays = Array.isArray(overlay) ? overlay.map((entry) => (entry as { component?: unknown } | null)?.component) : [];
+  return [...renderedMotionComponents(shot), ...overlays.filter((name): name is string => typeof name === 'string')];
+}
+
 /** The keys a component owns; a name without props (also `constructor` and the like) owns none. */
 function ownedKeys(component: string): readonly string[] {
   return Object.hasOwn(MOTION_PROP_KEYS, component) ? MOTION_PROP_KEYS[component]! : [];

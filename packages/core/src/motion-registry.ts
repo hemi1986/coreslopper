@@ -40,9 +40,9 @@ export interface MotionManifestEntry {
   threeD?: boolean;
   /** It is drawn above a shot's picture from `motion.props.overlay`. */
   overlay?: boolean;
-  /** It gets the media below it as children. */
+  /** In a mixed shot, it gets the media layers below it as children: stacked as one, or each as its own. */
   wrapsMedia?: 'one' | 'each';
-  /** It shows the shot's text itself, so the text overlay is left out. */
+  /** It shows the shot's text itself, so the text overlay is left out, as a motion component or as an overlay. */
   drawsText?: boolean;
   /** Props the component always gets. */
   staticProps?: Readonly<Record<string, unknown>>;
