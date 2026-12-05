@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 44 of 52 domain stories done** · scenarios 154 of 180
+**Progress: 45 of 52 domain stories done** · scenarios 158 of 180
 
-**124 stories** · In Progress: 1 · Ready: 10 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 107 · Superseded: 0
+**124 stories** · In Progress: 0 · Ready: 10 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 108 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-108](ST-108-a-local-motion-kit-joins-the-registry.md) | A workspace's local motion kit joins the motion registry | domain | Render | must | – | – | ST-107 |
 
 ## Ready
 
@@ -92,6 +86,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-075](ST-075-the-queue-stops-without-the-vast-gpu.md) | The queue run stops when the vast GPU is gone | domain | Generation queue | must | – | – | ST-074 |
 | [ST-077](ST-077-the-gpu-chip-in-the-board.md) | The vast GPU chip and panel in the board | task | – | must | – | – | ST-071, ST-072 |
 | [ST-107](ST-107-one-motion-registry-for-the-built-in-components.md) | One motion registry for the built-in motion components | tech-task | – | must | – | – | – |
+| [ST-108](ST-108-a-local-motion-kit-joins-the-registry.md) | A workspace's local motion kit joins the motion registry | domain | Render | must | – | – | ST-107 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |

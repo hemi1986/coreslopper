@@ -50,7 +50,7 @@
       "roleReasons": [
         "generic package name (@coreslopper/core)",
         "33 concept stems in this package",
-        "21 shared with other packages"
+        "22 shared with other packages"
       ]
     },
     {
@@ -138,7 +138,16 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "311 changed files in recent history",
+        "307 changed files in recent history",
+        "shared library",
+        "shared infrastructure – not a domain slice"
+      ]
+    },
+    {
+      "path": "packages/remotion",
+      "score": 0.16,
+      "reasons": [
+        "55 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -158,19 +167,10 @@
       ]
     },
     {
-      "path": "packages/remotion",
-      "score": 0.14,
-      "reasons": [
-        "45 changed files in recent history",
-        "shared library",
-        "shared infrastructure – not a domain slice"
-      ]
-    },
-    {
       "path": "packages/core",
       "score": 0.04,
       "reasons": [
-        "111 changed files in recent history",
+        "119 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -644,6 +644,39 @@
       ]
     },
     {
+      "name": "local",
+      "terms": [
+        "local",
+        "motion",
+        "render",
+        "workspace"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/local-motion.ts",
+        "packages/remotion/src/motion/no-local-motion.ts",
+        "tests/helpers/local-motion-workspace.ts",
+        "tests/local-motion-render.test.ts",
+        "tests/local-motion.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "remotion",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, remotion, tests",
+        "3 packages",
+        "5 files"
+      ]
+    },
+    {
       "name": "lottie",
       "terms": [
         "file",
@@ -736,6 +769,40 @@
         "3 packages",
         "4 files"
       ]
+    },
+    {
+      "name": "render",
+      "terms": [
+        "characterization",
+        "progress",
+        "registry",
+        "render"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/render-progress.ts",
+        "packages/cli/src/render.ts",
+        "packages/remotion/src/motion/render-registry.ts",
+        "tests/render-characterization.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "remotion",
+        "tests"
+      ],
+      "score": 16,
+      "reasons": [
+        "3 layers: cli, remotion, tests",
+        "3 packages",
+        "4 files"
+      ],
+      "adopted": true,
+      "adoptedAt": "2026-11-22"
     },
     {
       "name": "shot",
@@ -917,44 +984,6 @@
       "adoptedAt": "2026-11-22"
     },
     {
-      "name": "motion",
-      "terms": [
-        "craft",
-        "motion",
-        "prop",
-        "registry",
-        "render"
-      ],
-      "tables": [],
-      "files": [
-        "packages/core/src/motion-2d.ts",
-        "packages/core/src/motion-fx.ts",
-        "packages/core/src/motion-props.ts",
-        "packages/core/src/motion-registry.ts",
-        "packages/core/src/motion-schemas.ts",
-        "tests/motion-2d-render.test.ts",
-        "tests/motion-2d.test.ts",
-        "tests/motion-craft.test.ts",
-        "tests/motion-fx-render.test.ts",
-        "tests/motion-fx.test.ts",
-        "tests/motion-registry.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/core"
-      ],
-      "layers": [
-        "core",
-        "tests"
-      ],
-      "score": 14,
-      "reasons": [
-        "2 layers: core, tests",
-        "2 packages",
-        "11 files"
-      ]
-    },
-    {
       "name": "publish",
       "terms": [
         "auth",
@@ -1026,36 +1055,6 @@
         "2 layers: cli, tests",
         "2 packages",
         "5 files"
-      ],
-      "adopted": true,
-      "adoptedAt": "2026-11-22"
-    },
-    {
-      "name": "render",
-      "terms": [
-        "characterization",
-        "progress",
-        "render"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/render-progress.ts",
-        "packages/cli/src/render.ts",
-        "tests/render-characterization.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli"
-      ],
-      "layers": [
-        "cli",
-        "tests"
-      ],
-      "score": 11,
-      "reasons": [
-        "2 layers: cli, tests",
-        "2 packages",
-        "3 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"

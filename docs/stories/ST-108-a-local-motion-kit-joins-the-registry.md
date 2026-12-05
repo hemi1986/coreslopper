@@ -13,7 +13,7 @@ events: [EVT-MotionRegistryLoaded, EVT-MotionRegistryRefused]
 depends_on: [ST-107]
 labels: [feature:local-motion-registry]
 feature: local-motion-registry
-status: in-progress
+status: done
 ---
 
 ## Story
