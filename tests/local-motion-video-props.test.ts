@@ -78,6 +78,22 @@ describe('the local values of the video props', () => {
     });
   });
 
+  it('gives each entry of a local overlay its static props and makes the files its props name public', async () => {
+    const target = await workspace("ScoreBug: { overlay: true, staticProps: { colour: 'red', label: 'static' }, assets: ['logo'] }", FILES);
+    const stamp = { component: 'InkStamp', props: { text: 'OK' } };
+    const overlay = [{ component: 'ScoreBug', props: { label: 'shot', logo: 'assets/local/badge.png' } }, stamp, { component: 'ScoreBug' }];
+    await editShots(target, { 'shot-005': { motion: { component: 'TitleCard', props: { overlay } } } });
+
+    const props = await propsOf(target);
+
+    expect(props.shots[4]!.motion?.props.overlay).toEqual([
+      { component: 'ScoreBug', props: { colour: 'red', label: 'shot', logo: PUBLIC('badge.png') } },
+      stamp,
+      { component: 'ScoreBug', props: { colour: 'red', label: 'static' } },
+    ]);
+    expect(props.localFiles).toEqual([PUBLIC('badge.png')]);
+  });
+
   it('adds nothing for a project that uses neither a local component nor a data file', async () => {
     const target = await workspace(CARDS);
     const plain = await localMotionWorkspace();

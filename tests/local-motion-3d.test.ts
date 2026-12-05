@@ -107,6 +107,20 @@ describe('a local 3D component', () => {
   });
 });
 
+describe('a local 3D overlay', () => {
+  it('renders with software GL, and motion.props.postfx applies to its shot', async () => {
+    const target = await workspace({ 'local/motion/manifest.ts': manifestSource('CrateBug: { overlay: true, threeD: true }') });
+    const props = { postfx: ['bloom'], overlay: [{ component: 'CrateBug' }] };
+    await editShots(target, { 'shot-003': { motion: { component: 'Grid', props } } });
+
+    const rendered = await renderMaster(target);
+    const { resolved } = await inWorkspace(target, () => validateProject(target.projectDir, { write: false }));
+
+    expect(rendered).toEqual({ gl: 'swangle', concurrency: 1 });
+    expect(resolved.warnings.filter((warning) => warning.includes('postfx'))).toEqual([]);
+  });
+});
+
 describe('the public directory of a render', () => {
   it('serves a file a local component names, whatever its type', async () => {
     const target = await workspace({

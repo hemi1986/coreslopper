@@ -26,7 +26,7 @@ import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
 import { validateLocalProps } from './motion-local.js';
 import { validateProdkit } from './prodkit.js';
-import { checkMotionPropsOwnership, motionPropsFor, renderedMotionComponents } from './motion-props.js';
+import { checkMotionPropsOwnership, drawnComponents, motionPropsFor, renderedMotionComponents } from './motion-props.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
@@ -612,7 +612,7 @@ function validateMotionFx(
   if (postfx !== undefined) {
     const problem = postFxProblem(postfx);
     if (problem) throw new ValidationError(`Shot "${shot.id}" motion.props.postfx ${problem}.`);
-    if (!components.some((name) => isThreeD(registry, name))) {
+    if (!drawnComponents(shot).some((name) => isThreeD(registry, name))) {
       warnings.push(`Shot "${shot.id}" sets motion.props.postfx, which applies to 3D components only.`);
     }
   }
