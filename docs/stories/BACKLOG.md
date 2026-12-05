@@ -4,15 +4,20 @@
 
 **Progress: 44 of 52 domain stories done** · scenarios 154 of 180
 
-**124 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 106 · Superseded: 0
+**124 stories** · In Progress: 1 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 106 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-107](ST-107-one-motion-registry-for-the-built-in-components.md) | One motion registry for the built-in motion components | tech-task | – | must | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-107](ST-107-one-motion-registry-for-the-built-in-components.md) | One motion registry for the built-in motion components | tech-task | – | must | – | – | – |
 | [ST-108](ST-108-a-local-motion-kit-joins-the-registry.md) | A workspace's local motion kit joins the motion registry | domain | Render | must | – | – | ST-107 |
 | [ST-109](ST-109-local-props-live-in-motion-local.md) | A local component's props live in motion.local and are checked by its own schema | domain | Storyboard | must | – | – | ST-108 |
 | [ST-110](ST-110-local-data-files-and-project-files-are-checked.md) | A local component's project data files and project files are checked | domain | Storyboard | must | – | – | ST-109 |
