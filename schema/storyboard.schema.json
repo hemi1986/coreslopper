@@ -469,6 +469,13 @@
                   "type": "string"
                 },
                 "additionalProperties": {}
+              },
+              "local": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
               }
             }
           },

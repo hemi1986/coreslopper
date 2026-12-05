@@ -20,7 +20,9 @@ import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
 import { checkLottieFiles } from './lottie.js';
 import { readInkLyrics } from './ink-lyrics.js';
+import { checkLocalShotFiles, readLocalData } from './local-files.js';
 import { assertRecordedScene } from './post-credits.js';
+import { loadMotionRegistry, type LoadedMotionRegistry } from './local-motion.js';
 
 /** state.json and project.yaml must agree on the project kind; a mismatch is an error, not a guess. */
 export function assertKindMatches(state: Pick<State, 'kind'>, config: Pick<ProjectConfig, 'kind'>): void {
@@ -59,6 +61,10 @@ export interface ValidatedProject {
   resolved: ResolvedStoryboard;
   /** The prod kit's running lyrics (`ink-lyrics.yaml`), when the project has them. */
   inkLyrics?: InkLyricsConfig;
+  /** The motion registry the storyboard was checked against. */
+  motion: LoadedMotionRegistry;
+  /** The project data files of the local motion kit that the project has, parsed, by key. */
+  localData: Readonly<Record<string, unknown>>;
 }
 
 /** `maxDuration` of the project's lip-sync model (ADR 0062), from config/models.yaml. */
@@ -70,6 +76,8 @@ export async function validateProject(
   projectDir: string,
   options: { write?: boolean; /** Check this storyboard in place of storyboard.yaml on disk (a change not written yet). */ storyboard?: Storyboard } = {},
 ): Promise<ValidatedProject> {
+  // First: a motion registry that is refused stops the run before any check.
+  const motion = await loadMotionRegistry();
   const loaded = await loadProject(projectDir);
   const project = options.storyboard ? { ...loaded, storyboard: options.storyboard } : loaded;
   const { config, effectiveTiming, storyboard, style, characters, paths } = project;
@@ -136,6 +144,7 @@ export async function validateProject(
         sets: project.sets,
         cues,
         catalog: modelCatalog(models),
+        motion: motion.manifest,
         // A music video's storyboard covers its post-credits scene too (ADR 0063).
         ...(project.postCreditsTiming && project.timing ? { songSeconds: project.timing.audio.duration } : {}),
       },
@@ -145,9 +154,11 @@ export async function validateProject(
     throw error;
   }
 
-  // A LottieLayer's file and its provenance sidecar (ST-090): the storyboard names a file the project must hold.
+  // The storyboard names files the project must hold: a LottieLayer's file and its provenance sidecar (ST-090), and
+  // the files in a local component's props (ADR 0065).
   try {
     await checkLottieFiles(project);
+    checkLocalShotFiles(paths.root, resolved.shots, motion.manifest);
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);
     throw error;
@@ -156,9 +167,11 @@ export async function validateProject(
   // The prod kit's running lyrics: hidden lines and the shots of `raise` and `shift` must exist.
   const inkLyrics = await readInkLyrics(project, effectiveTiming, resolved);
 
+  const localData = await readLocalData(paths.root, motion.manifest);
+
   if (options.write !== false) {
     await writeEffectiveTiming(project);
   }
 
-  return { project, resolved, ...(inkLyrics ? { inkLyrics } : {}) };
+  return { project, resolved, motion, localData, ...(inkLyrics ? { inkLyrics } : {}) };
 }

@@ -15,12 +15,18 @@ import {
 import { ValidationError } from './errors.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
-import { MOTION_COMPONENTS, THREE_D_COMPONENTS } from './motion-registry.js';
+import {
+  BUILTIN_MOTION,
+  isThreeD,
+  motionComponentNames,
+  type MotionManifest,
+} from './motion-registry.js';
 import { VfxPropsSchema } from './motion-schemas.js';
 import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
+import { validateLocalProps } from './motion-local.js';
 import { validateProdkit } from './prodkit.js';
-import { checkMotionPropsOwnership, motionPropsFor, renderedMotionComponents } from './motion-props.js';
+import { checkMotionPropsOwnership, drawnComponents, motionPropsFor, renderedMotionComponents } from './motion-props.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
@@ -594,13 +600,19 @@ function validateChatWindow(shot: Shot, episode: EpisodeContext | undefined): vo
  * The 3D effects of a shot (ST-088): `motion.props.postfx` must be a valid effect list, and a VfxParticles shot
  * needs valid particle props and may last at most VFX_MAX_SECONDS.
  */
-function validateMotionFx(shot: Shot, seconds: number, style: StyleBible, warnings: string[]): void {
+function validateMotionFx(
+  shot: Shot,
+  seconds: number,
+  style: StyleBible,
+  warnings: string[],
+  registry: MotionManifest,
+): void {
   const components = renderedMotionComponents(shot);
   const postfx = shot.motion?.props.postfx;
   if (postfx !== undefined) {
     const problem = postFxProblem(postfx);
     if (problem) throw new ValidationError(`Shot "${shot.id}" motion.props.postfx ${problem}.`);
-    if (!components.some((name) => THREE_D_COMPONENTS.has(name))) {
+    if (!drawnComponents(shot).some((name) => isThreeD(registry, name))) {
       warnings.push(`Shot "${shot.id}" sets motion.props.postfx, which applies to 3D components only.`);
     }
   }
@@ -626,14 +638,15 @@ function validateMotionFx(shot: Shot, seconds: number, style: StyleBible, warnin
   }
 }
 
-function validateSource(shot: Shot): void {
+function validateSource(shot: Shot, registry: MotionManifest): void {
+  const known = motionComponentNames(registry);
   if (shot.source === 'motion') {
     if (!shot.motion?.component) {
       throw new ValidationError(`Motion shot "${shot.id}" must set motion.component.`);
     }
-    if (!MOTION_COMPONENTS.has(shot.motion.component)) {
+    if (!known.includes(shot.motion.component)) {
       throw new ValidationError(
-        `Motion shot "${shot.id}" uses unknown component "${shot.motion.component}". Known: ${[...MOTION_COMPONENTS].join(', ')}.`,
+        `Motion shot "${shot.id}" uses unknown component "${shot.motion.component}". Known: ${known.join(', ')}.`,
       );
     }
   }
@@ -657,7 +670,7 @@ function validateSource(shot: Shot): void {
         if (!layer.component) {
           throw new ValidationError(`Mixed shot "${shot.id}" layer ${index} is motion but has no component.`);
         }
-        if (!MOTION_COMPONENTS.has(layer.component)) {
+        if (!known.includes(layer.component)) {
           throw new ValidationError(
             `Mixed shot "${shot.id}" layer ${index} uses unknown component "${layer.component}".`,
           );
@@ -732,6 +745,8 @@ export interface StoryboardContext {
    * The timing then runs on to the scene's end, and so must the storyboard (ADR 0063).
    */
   songSeconds?: number;
+  /** The motion registry with the workspace's local motion kit (ADR 0065); without it, the built-in components. */
+  motion?: MotionManifest;
 }
 
 export function resolveStoryboard(
@@ -746,6 +761,7 @@ export function resolveStoryboard(
   const sets = context.episode?.sets ?? context.sets;
   const episode = context.episode;
   const cues = context.cues;
+  const registry = context.motion ?? BUILTIN_MOTION;
   const warnings: string[] = [];
   const resolved: ResolvedShot[] = [];
   const ids = new Set<string>();
@@ -782,12 +798,13 @@ export function resolveStoryboard(
     validateRefs(shot, style, characters);
     validateSets(shot, sets, episode);
     validateContinuity(shot, characters, sets, episode);
-    validateSource(shot);
+    validateSource(shot, registry);
+    validateLocalProps(shot, registry);
     validateChatWindow(shot, episode);
     checkMotionPropsOwnership(shot, warnings);
-    validateMotionFx(shot, endSeconds - startSeconds, style, warnings);
+    validateMotionFx(shot, endSeconds - startSeconds, style, warnings, registry);
     validateMotion2d(shot, timing, style, warnings);
-    validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds });
+    validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds }, registry);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);
 

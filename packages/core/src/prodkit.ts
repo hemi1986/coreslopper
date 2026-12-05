@@ -1,7 +1,15 @@
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
+import { checkLocalProps } from './motion-local.js';
 import { PRODKIT_SHOT_KEYS } from './motion-props.js';
-import { OVERLAY_COMPONENTS, OVERLAY_PROP_SCHEMAS } from './motion-registry.js';
+import {
+  BUILTIN_MOTION,
+  OVERLAY_COMPONENTS,
+  OVERLAY_PROP_SCHEMAS,
+  overlayComponentNames,
+  type MotionManifest,
+  type OverlayComponent,
+} from './motion-registry.js';
 import { PropAnchorSchema, overlayField } from './motion-schemas.js';
 import { resolveColorToken } from './palette.js';
 import { AnchorSchema, type Shot, type StyleBible, type Timing } from './schema.js';
@@ -53,13 +61,16 @@ export function resolvePropAnchor(value: unknown, timing: Timing, shot: { startS
   }
 }
 
+const overlaySchema = <Name extends string>(names: readonly Name[]) =>
+  z.strictObject({
+    component: z.enum(names as Name[], {
+      error: (issue) => `component must be one of ${names.join(', ')}; got ${JSON.stringify(issue.input)}`,
+    }),
+    props: z.record(z.string(), z.unknown()).default({}),
+  });
+
 /** One entry of `motion.props.overlay`. Its props are checked against the component's schema by `validateProdkit`. */
-export const OverlaySchema = z.strictObject({
-  component: z.enum(OVERLAY_COMPONENTS, {
-    error: (issue) => `component must be one of ${OVERLAY_COMPONENTS.join(', ')}; got ${JSON.stringify(issue.input)}`,
-  }),
-  props: z.record(z.string(), z.unknown()).default({}),
-});
+export const OverlaySchema = overlaySchema(OVERLAY_COMPONENTS);
 export type Overlay = z.output<typeof OverlaySchema>;
 
 export const LyricGagSchema = z.strictObject({
@@ -72,9 +83,8 @@ export const LyricGagSchema = z.strictObject({
   frames: finite('frames').int().positive().optional(),
 });
 
-/** The prod kit's shot keys in `motion.props`. */
-export const ProdkitShotPropsSchema = z.object({
-  overlay: z.array(OverlaySchema).optional(),
+const shotPropsSchema = <Name extends string>(overlays: readonly Name[]) => z.object({
+  overlay: z.array(overlaySchema(overlays)).optional(),
   world: z.enum(PRODKIT_WORLDS, { error: (issue) => `world must be real or skin; got ${JSON.stringify(issue.input)}` }).optional(),
   onTwos: z.boolean({ error: 'onTwos must be true or false' }).optional(),
   frameHold: finite('frameHold').int().min(2, { error: 'frameHold must be at least 2' }).max(12, { error: 'frameHold must be at most 12' }).optional(),
@@ -82,6 +92,9 @@ export const ProdkitShotPropsSchema = z.object({
     .strictObject({ lines: z.array(text('a line id')).optional(), gags: z.array(LyricGagSchema).optional() })
     .optional(),
 });
+
+/** The prod kit's shot keys in `motion.props`, with the built-in overlays. */
+export const ProdkitShotPropsSchema = shotPropsSchema(OVERLAY_COMPONENTS);
 
 /** `ink-lyrics.yaml`: the running lyrics of InkLyrics. */
 export const InkLyricsSchema = z.strictObject({
@@ -135,10 +148,11 @@ export function validateProdkit(
   style: StyleBible,
   warnings: string[],
   span: { startSeconds: number; endSeconds: number } = { startSeconds: 0, endSeconds: 0 },
+  registry: MotionManifest = BUILTIN_MOTION,
 ): void {
   const props = shot.motion?.props ?? {};
   if (!PRODKIT_SHOT_KEYS.some((key) => key in props)) return;
-  const parsed = ProdkitShotPropsSchema.safeParse(props);
+  const parsed = shotPropsSchema(overlayComponentNames(registry)).safeParse(props);
   if (!parsed.success) throw new ValidationError(`Shot "${shot.id}" ${issueText(parsed.error, 'motion.props')}.`);
   const { overlay = [], frameHold, onTwos, lyrics } = parsed.data;
   if (frameHold !== undefined && onTwos !== true) {
@@ -155,7 +169,12 @@ export function validateProdkit(
 
   for (const [index, entry] of overlay.entries()) {
     const prefix = `motion.props.overlay.${index}.props`;
-    const schema = OVERLAY_PROP_SCHEMAS[entry.component];
+    // A local overlay's props are its own: only its schema checks them, none of the built-in kit's checks.
+    if (!Object.hasOwn(OVERLAY_PROP_SCHEMAS, entry.component)) {
+      checkLocalProps(registry[entry.component]!.props, entry.props, `${entry.component} overlay of shot "${shot.id}"`, prefix);
+      continue;
+    }
+    const schema = OVERLAY_PROP_SCHEMAS[entry.component as OverlayComponent];
     const { formats, ...plain } = entry.props;
     const checked = schema.safeParse(plain);
     if (!checked.success) throw new ValidationError(`${entry.component} overlay of shot "${shot.id}" ${issueText(checked.error, prefix)}.`);

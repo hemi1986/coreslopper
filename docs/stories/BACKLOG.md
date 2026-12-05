@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 44 of 52 domain stories done** · scenarios 154 of 180
+**Progress: 50 of 52 domain stories done** · scenarios 172 of 180
 
-**124 stories** · In Progress: 0 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 107 · Superseded: 0
+**124 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 113 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -12,12 +12,6 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-108](ST-108-a-local-motion-kit-joins-the-registry.md) | A workspace's local motion kit joins the motion registry | domain | Render | must | – | – | ST-107 |
-| [ST-109](ST-109-local-props-live-in-motion-local.md) | A local component's props live in motion.local and are checked by its own schema | domain | Storyboard | must | – | – | ST-108 |
-| [ST-110](ST-110-local-data-files-and-project-files-are-checked.md) | A local component's project data files and project files are checked | domain | Storyboard | must | – | – | ST-109 |
-| [ST-111](ST-111-the-render-draws-local-components.md) | The render draws local components with their data, their files and in 3D | domain | Render | must | – | – | ST-110 |
-| [ST-113](ST-113-update-leaves-local-alone.md) | Update leaves the workspace's local/ folder alone | domain | Workspace | must | – | – | ST-108 |
-| [ST-112](ST-112-local-components-compose-with-the-shot.md) | Local components compose with the shot's media, overlays and text | domain | Render | should | – | – | ST-111 |
 | [ST-114](ST-114-init-writes-an-example-local-motion-kit.md) | init writes an example local motion kit, and nothing ships below local/ | task | – | should | – | – | ST-108, ST-113 |
 | [ST-115](ST-115-docs-and-fixture-workspace-for-local-motion-kits.md) | Docs and a fixture workspace for local motion kits | task | – | should | – | – | ST-111, ST-112, ST-113, ST-114 |
 | [ST-122](ST-122-terminal-shots-and-their-recording-are-checked.md) | A Terminal shot and its terminal recording are checked by validation | domain | Storyboard | should | – | – | ST-107 |
@@ -87,6 +81,11 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-075](ST-075-the-queue-stops-without-the-vast-gpu.md) | The queue run stops when the vast GPU is gone | domain | Generation queue | must | – | – | ST-074 |
 | [ST-077](ST-077-the-gpu-chip-in-the-board.md) | The vast GPU chip and panel in the board | task | – | must | – | – | ST-071, ST-072 |
 | [ST-107](ST-107-one-motion-registry-for-the-built-in-components.md) | One motion registry for the built-in motion components | tech-task | – | must | – | – | – |
+| [ST-108](ST-108-a-local-motion-kit-joins-the-registry.md) | A workspace's local motion kit joins the motion registry | domain | Render | must | – | – | ST-107 |
+| [ST-109](ST-109-local-props-live-in-motion-local.md) | A local component's props live in motion.local and are checked by its own schema | domain | Storyboard | must | – | – | ST-108 |
+| [ST-110](ST-110-local-data-files-and-project-files-are-checked.md) | A local component's project data files and project files are checked | domain | Storyboard | must | – | – | ST-109 |
+| [ST-111](ST-111-the-render-draws-local-components.md) | The render draws local components with their data, their files and in 3D | domain | Render | must | – | – | ST-110 |
+| [ST-113](ST-113-update-leaves-local-alone.md) | Update leaves the workspace's local/ folder alone | domain | Workspace | must | – | – | ST-108 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |
@@ -141,6 +140,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-102](ST-102-spoken-text-field.md) | A script line's spoken text is text, in the project's language | tech-task | – | should | – | – | ST-098 |
 | [ST-104](ST-104-release-sees-a-refused-render.md) | A render the inputs no longer allow is not a current master | task | – | should | – | – | ST-099 |
 | [ST-105](ST-105-a-scene-without-its-track-file-is-refused.md) | A recorded scene without its track file is refused, not rendered silent | task | – | should | – | – | ST-099 |
+| [ST-112](ST-112-local-components-compose-with-the-shot.md) | Local components compose with the shot's media, overlays and text | domain | Render | should | – | – | ST-111 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

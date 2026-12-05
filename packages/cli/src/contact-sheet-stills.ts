@@ -94,7 +94,7 @@ export const defaultStillsDeps: StillsDeps = {
       import('@remotion/renderer'),
       import('./render.js'),
     ]);
-    const { props } = await buildVideoProps({ projectDir });
+    const { props, motion } = await buildVideoProps({ projectDir });
     const root = repoRoot();
     const workDir = join(root, '.cache', 'render', `${props.project.slug}-stills`);
     await mkdir(workDir, { recursive: true });
@@ -113,7 +113,7 @@ export const defaultStillsDeps: StillsDeps = {
             imageFormat: 'png',
             scale: 0.5,
             overwrite: true,
-            chromiumOptions: { gl: renderGl(props) },
+            chromiumOptions: { gl: renderGl(props, motion) },
             offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
             mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
           });

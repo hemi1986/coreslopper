@@ -1,11 +1,13 @@
 // Characterization of ShotRenderer: which component a motion name draws and with which props, the fallback for a name
 // it does not know, the overlays of `motion.props.overlay` and when the text overlay is left out. Every component is
 // replaced by a stand-in that records its props; the static server render walks the tree in drawing order.
-import { createElement, type ReactNode } from 'react';
+import { Children, createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedShot } from '@coreslopper/core';
 import { ShotRenderer } from '../packages/remotion/src/components/ShotRenderer.tsx';
+import { BUILTIN_REGISTRY } from '../packages/remotion/src/motion/builtins.tsx';
+import type { MotionComponentProps } from '../packages/remotion/src/motion/registry.ts';
 import { defaultVideoProps } from '../packages/remotion/src/types.ts';
 
 const { drawn, standIns } = vi.hoisted(() => {
@@ -166,5 +168,89 @@ describe('the text overlay', () => {
   it('is left out for KineticLyrics, which shows the text itself', () => {
     expect(names({ ...motion('KineticLyrics'), text: 'Hello' })).toEqual(['KineticLyrics']);
     expect(names({ ...mixed('Grid', 'KineticLyrics'), text: 'Hello' })).toEqual(['Grid', 'KineticLyrics']);
+  });
+});
+
+// A workspace's local components in the same renderer (ADR 0065): the manifest's flags place them (ST-112).
+describe('media wrappers of a local kit', () => {
+  const received: { name: string; children: ReactNode; layer: boolean }[] = [];
+  const wrapper = (name: string) => (props: MotionComponentProps) => {
+    received.push({ name, children: props.children, layer: props.layer });
+    drawn.push({ name, props: {} });
+    return createElement('section', { 'data-wrapper': name }, props.children);
+  };
+  const registry = {
+    manifest: { ...BUILTIN_REGISTRY.manifest, One: { wrapsMedia: 'one' as const }, Each: { wrapsMedia: 'each' as const } },
+    components: { ...BUILTIN_REGISTRY.components, One: wrapper('One'), Each: wrapper('Each') },
+  };
+
+  /** Draws a mixed shot of the layers, each a media asset or a motion component, by zIndex. */
+  function compose(...layers: string[]) {
+    drawn.length = 0;
+    received.length = 0;
+    const mixedShot = shot({
+      source: 'mixed',
+      layers: layers.map((name, zIndex) =>
+        name.endsWith('.mp4')
+          ? { type: 'footage' as const, asset: name, zIndex, blend: 'normal' }
+          : { type: 'motion' as const, component: name, zIndex, blend: 'normal' },
+      ),
+    });
+    renderToStaticMarkup(createElement(ShotRenderer, { shot: mixedShot, timing, style, width: 640, height: 360, registry }));
+    return drawn.filter((entry) => entry.name !== 'ShotChimes').map((entry) => (entry.props.asset as string | undefined) ?? entry.name);
+  }
+
+  const children = () => received.map((entry) => Children.count(entry.children));
+
+  it('gives a wrapper of one the media below it as one child, and draws each once', () => {
+    expect(compose('a.mp4', 'Grid', 'b.mp4', 'One', 'c.mp4')).toEqual(['Grid', 'One', 'a.mp4', 'b.mp4', 'c.mp4']);
+    expect(children()).toEqual([1]);
+    expect(received[0]!.layer).toBe(true);
+  });
+
+  it('gives a wrapper of each every media layer below it as its own child, in order', () => {
+    expect(compose('a.mp4', 'b.mp4', 'Each', 'c.mp4')).toEqual(['Each', 'a.mp4', 'b.mp4', 'c.mp4']);
+    expect(children()).toEqual([2]);
+  });
+
+  it('gives a medium to the lowest wrapper above it only', () => {
+    expect(compose('a.mp4', 'Each', 'b.mp4', 'One')).toEqual(['Each', 'a.mp4', 'One', 'b.mp4']);
+    expect(children()).toEqual([1, 1]);
+  });
+
+  it('gives a wrapper without media below it no children', () => {
+    expect(compose('One', 'a.mp4')).toEqual(['One', 'a.mp4']);
+    expect(received[0]!.children).toBeUndefined();
+  });
+});
+
+describe('a local component that draws the text', () => {
+  const Words = () => {
+    drawn.push({ name: 'Words', props: {} });
+    return null;
+  };
+  const registry = {
+    manifest: {
+      ...BUILTIN_REGISTRY.manifest,
+      Words: { drawsText: true },
+      Ticker: { drawsText: true, overlay: true },
+    },
+    components: { ...BUILTIN_REGISTRY.components, Words, Ticker: Words },
+  };
+
+  function textShot(over: Partial<ResolvedShot>) {
+    drawn.length = 0;
+    const withText = shot({ ...over, text: 'Hello' });
+    renderToStaticMarkup(createElement(ShotRenderer, { shot: withText, timing, style, width: 640, height: 360, registry }));
+    return drawn.map((entry) => entry.name).filter((name) => name !== 'ShotChimes');
+  }
+
+  it('leaves out the text overlay, as a motion shot and as a motion layer', () => {
+    expect(textShot(motion('Words'))).toEqual(['Words']);
+    expect(textShot(mixed('Grid', 'Words'))).toEqual(['Grid', 'Words']);
+  });
+
+  it('leaves out the text overlay when it is a shot overlay', () => {
+    expect(textShot(motion('Grid', { overlay: [{ component: 'Ticker' }] }))).toEqual(['Grid', 'Words']);
   });
 });

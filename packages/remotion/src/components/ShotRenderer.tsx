@@ -1,5 +1,5 @@
-import type { ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
-import { motionPropsFor, renderedMotionComponents } from '@coreslopper/core/browser';
+import type { LocalShotProps, ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
+import { BUILTIN_MOTION, motionPropsFor, renderedMotionComponents } from '@coreslopper/core/browser';
 import type { ReactNode } from 'react';
 import { AbsoluteFill } from 'remotion';
 import { MediaLayer } from './MediaLayer';
@@ -9,7 +9,7 @@ import { Transition } from './Transition';
 import { useBeat, useEnergy } from '../hooks/useTiming';
 import { frameHoldOf } from '../lib/prodkit';
 import { BUILTIN_REGISTRY, ChatContext } from '../motion/builtins';
-import { manifestEntry, motionComponent, overlayComponent, type MotionComponentProps } from '../motion/registry';
+import { manifestEntry, motionComponent, overlayComponent, type MotionComponentProps, type MotionRegistry } from '../motion/registry';
 import type { VideoProps } from '../types';
 
 interface ShotRendererProps {
@@ -19,43 +19,97 @@ interface ShotRendererProps {
   width: number;
   height: number;
   chat?: VideoProps['chat'];
+  /** The registry the shot is drawn from: with the workspace's local components in a render (ADR 0065). */
+  registry?: MotionRegistry;
+  localData?: VideoProps['localData'];
+  /** The props of this shot's local components, by name. */
+  localProps?: LocalShotProps[string];
 }
 
 /** What the motion layers and the overlays of one shot share. */
 type ShotFrame = Omit<MotionComponentProps, 'props' | 'layer' | 'children'>;
 
-/** The overlays of a shot (`motion.props.overlay`, checked by validateProdkit), in drawing order. */
-function shotOverlays(shot: ResolvedShot): { component: string; props: Record<string, unknown> }[] {
+/**
+ * The overlays of a shot (`motion.props.overlay`, checked by validateProdkit), built in and local, in drawing order.
+ * The render has already made a local one's props: its `staticProps` and public file paths.
+ */
+function shotOverlays(shot: ResolvedShot, registry: MotionRegistry): { component: string; props: Record<string, unknown> }[] {
   const list = shot.motion?.props.overlay;
   if (!Array.isArray(list)) return [];
   return list.flatMap((entry) => {
     const component = (entry as { component?: unknown } | null)?.component;
-    if (typeof component !== 'string' || !overlayComponent(BUILTIN_REGISTRY, component)) return [];
+    if (typeof component !== 'string' || !overlayComponent(registry, component)) return [];
     const props = (entry as { props?: unknown }).props;
     return [{ component, props: props && typeof props === 'object' && !Array.isArray(props) ? (props as Record<string, unknown>) : {} }];
   });
 }
 
-/** One motion component of the registry; a name it does not have draws TitleCard. */
-function MotionLayer({ name, layer, frame }: { name: string; layer: boolean; frame: ShotFrame }) {
-  const Component = motionComponent(BUILTIN_REGISTRY, name) ?? BUILTIN_REGISTRY.components.TitleCard!;
-  return <Component {...frame} props={motionPropsFor(frame.shot, name)} layer={layer} />;
+interface MotionLayerProps {
+  name: string;
+  layer: boolean;
+  children?: ReactNode;
+  frame: ShotFrame;
+  registry: MotionRegistry;
+  localProps: ShotRendererProps['localProps'];
 }
 
-export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotRendererProps) {
+/** One motion component of the registry; a name it does not have draws TitleCard. */
+function MotionLayer({ name, layer, children, frame, registry, localProps }: MotionLayerProps) {
+  const Component = motionComponent(registry, name) ?? registry.components.TitleCard!;
+  // `motion.props` belongs to the built-ins: a local component gets the props the render made for it.
+  const local = !Object.hasOwn(BUILTIN_MOTION, name) && manifestEntry(registry, name);
+  const props = local ? (localProps?.[name] ?? {}) : motionPropsFor(frame.shot, name);
+  return (
+    <Component {...frame} props={props} layer={layer}>
+      {children}
+    </Component>
+  );
+}
+
+/** One drawn layer of a mixed shot; `media` marks one that a wrapper above it may still take. */
+interface DrawnLayer {
+  node: ReactNode;
+  media: boolean;
+}
+
+/**
+ * Takes the media layers drawn so far out of `drawn` and returns them as a wrapper's children: stacked as one, or each
+ * as its own child, in drawing order. Without any, the wrapper gets no children.
+ */
+function takeMedia(drawn: DrawnLayer[], wraps: 'one' | 'each'): ReactNode {
+  const media = drawn.filter((layer) => layer.media).map((layer) => layer.node);
+  drawn.splice(0, drawn.length, ...drawn.filter((layer) => !layer.media));
+  if (media.length === 0) return undefined;
+  return wraps === 'one' ? <AbsoluteFill>{media}</AbsoluteFill> : media;
+}
+
+export function ShotRenderer({
+  shot,
+  timing,
+  style,
+  width,
+  height,
+  chat,
+  registry = BUILTIN_REGISTRY,
+  localData = {},
+  localProps,
+}: ShotRendererProps) {
   const energy = useEnergy(timing, shot.startSeconds);
   const beat = useBeat(timing, shot.startSeconds);
   const isTitleSection = ['intro', 'outro'].some((name) => shot.section.includes(name));
   const variant = shot.source === 'motion' && isTitleSection ? 'title' : 'lyric';
-  // A component that shows the shot's text itself (`drawsText`): the text overlay would show it a second time.
-  const drawsText = renderedMotionComponents(shot).some((name) => manifestEntry(BUILTIN_REGISTRY, name)?.drawsText);
+  const overlays = shotOverlays(shot, registry);
+  // A component or overlay that shows the shot's text itself (`drawsText`): the text overlay would show it a second time.
+  const drawsText = [...renderedMotionComponents(shot), ...overlays.map((overlay) => overlay.component)].some(
+    (name) => manifestEntry(registry, name)?.drawsText,
+  );
   // `motion.props.onTwos`: the shot's media holds every frame for `frameHold` frames (default 2).
   const hold = frameHoldOf(shot);
   const frame: ShotFrame = {
     shot,
     timing,
     style,
-    localData: {},
+    localData,
     energy,
     beatProgress: beat.progress,
     downbeat: beat.downbeat,
@@ -63,16 +117,29 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
     height,
   };
 
+  const motion = { frame, registry, localProps };
+
   const layers: ReactNode[] = [];
   if (shot.source === 'motion') {
-    layers.push(<MotionLayer key="motion" name={shot.motion?.component ?? 'TitleCard'} layer={false} frame={frame} />);
+    const name = shot.motion?.component ?? 'TitleCard';
+    layers.push(<MotionLayer key="motion" name={name} layer={false} {...motion} />);
   } else if (shot.source === 'mixed' && shot.layers) {
     const ordered = [...shot.layers].sort((a, b) => a.zIndex - b.zIndex);
+    const drawn: DrawnLayer[] = [];
     for (const [index, layer] of ordered.entries()) {
       if (layer.type === 'motion') {
-        layers.push(<MotionLayer key={`layer-${index}`} name={layer.component ?? 'Grid'} layer frame={frame} />);
+        const name = layer.component ?? 'Grid';
+        // A wrapper takes the media below it (`wrapsMedia`), which is then not drawn a second time.
+        const wraps = manifestEntry(registry, name)?.wrapsMedia;
+        const children = wraps ? takeMedia(drawn, wraps) : undefined;
+        const node = (
+          <MotionLayer key={`layer-${index}`} name={name} layer {...motion}>
+            {children}
+          </MotionLayer>
+        );
+        drawn.push({ node, media: false });
       } else {
-        layers.push(
+        const node = (
           <MediaLayer
             key={`layer-${index}`}
             asset={layer.asset}
@@ -82,10 +149,12 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
             description={shot.description}
             focus={shot.focus}
             hold={hold}
-          />,
+          />
         );
+        drawn.push({ node, media: true });
       }
     }
+    layers.push(...drawn.map((layer) => layer.node));
   } else {
     layers.push(
       <MediaLayer
@@ -106,8 +175,8 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
       <Transition shot={shot}>
         <AbsoluteFill style={{ backgroundColor: style.palette.background }}>
           {layers}
-          {shotOverlays(shot).map((overlay, index) => {
-            const Overlay = overlayComponent(BUILTIN_REGISTRY, overlay.component)!;
+          {overlays.map((overlay, index) => {
+            const Overlay = overlayComponent(registry, overlay.component)!;
             return <Overlay key={`overlay-${index}`} {...frame} props={overlay.props} layer />;
           })}
           {shot.text && !drawsText ? (

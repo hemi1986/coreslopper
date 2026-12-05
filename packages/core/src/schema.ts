@@ -417,7 +417,10 @@ export const ShotSchema = z.object({
   motion: z
     .object({
       component: z.string().optional(),
+      /** The built-in kit's props and the shot's own keys (`overlay`, `world`, …). */
       props: z.record(z.string(), z.unknown()).default({}),
+      /** The props of the shot's local components (ADR 0065), checked by their own schemas only. */
+      local: z.record(z.string(), z.unknown()).optional(),
     })
     .optional(),
   prompts: z

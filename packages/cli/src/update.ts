@@ -36,6 +36,12 @@ export const CONFLICT_SUFFIX = '.coreslopper-new';
 /** Files the workspace owns after init; update never touches them. */
 const USER_OWNED_FILES = new Set(['.mcp.json', WORKSPACE_MARKER, 'GETTING_STARTED.md']);
 
+/**
+ * The workspace's own folder (ADR 0065): unlike below a user-owned prefix, update adds nothing there either. It never
+ * reads, writes, removes or reports a workspace file below it, whatever a runtime or a recorded baseline holds there.
+ */
+const WORKSPACE_ONLY_PREFIX = 'local/';
+
 /** Files that are regenerated locally and always follow upstream. */
 const ALWAYS_UPSTREAM_FILES = new Set(['package-lock.json']);
 
@@ -233,6 +239,7 @@ export async function updateWorkspace(options: UpdateOptions): Promise<UpdateRes
   // A series canon still in the old series/ folder must not get a second copy in projects/ before migrate-layout moves it.
   const legacy = new Set(legacySeries(target));
   for (const [path, upstreamHash] of Object.entries(upstream)) {
+    if (path.startsWith(WORKSPACE_ONLY_PREFIX)) continue;
     nextFiles[path] = upstreamHash;
     if (USER_OWNED_FILES.has(path)) continue;
     const projectSlug = /^projects\/([^/]+)\//.exec(path)?.[1];
@@ -280,7 +287,7 @@ export async function updateWorkspace(options: UpdateOptions): Promise<UpdateRes
   }
 
   for (const [path, baseHash] of Object.entries(base)) {
-    if (path in upstream || USER_OWNED_FILES.has(path)) continue;
+    if (path in upstream || USER_OWNED_FILES.has(path) || path.startsWith(WORKSPACE_ONLY_PREFIX)) continue;
     if (USER_OWNED_PREFIXES.some((prefix) => path.startsWith(prefix))) continue;
     const local = join(target, path);
     if (!existsSync(local)) continue;

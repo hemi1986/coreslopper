@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { InkLyricsSchema, readYamlFile, validateInkLyrics, type InkLyricsConfig, type LoadedProject, type ResolvedStoryboard, type Timing } from '@coreslopper/core';
+import { INK_LYRICS_FILE, InkLyricsSchema, readYamlFile, validateInkLyrics, type InkLyricsConfig, type LoadedProject, type ResolvedStoryboard, type Timing } from '@coreslopper/core';
 
 /** The prod kit's running lyrics: a project file that, when present, makes the render draw InkLyrics. */
-export const INK_LYRICS_FILE = 'ink-lyrics.yaml';
+export { INK_LYRICS_FILE };
 
 /**
  * The project's `ink-lyrics.yaml`, checked by its schema and against the timing and the storyboard (hidden lines,
