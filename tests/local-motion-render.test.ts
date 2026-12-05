@@ -92,6 +92,20 @@ export default defineMotionComponents(manifest, { ScoreBug });
 `,
 };
 
+/** A media wrapper that rotates what it gets by 10 degrees. */
+const TILT_FRAME_KIT = {
+  'local/motion/manifest.ts': manifestSource("TiltFrame: { wrapsMedia: 'one' }"),
+  'local/motion/index.ts': `import { createElement as h } from 'react';
+import { AbsoluteFill } from 'remotion';
+import { defineMotionComponents, type MotionComponentProps } from '${REGISTRY_MODULE}';
+import manifest from './manifest';
+
+const TiltFrame = ({ children }: MotionComponentProps) => h(AbsoluteFill, { style: { transform: 'rotate(10deg)' } }, children);
+
+export default defineMotionComponents(manifest, { TiltFrame });
+`,
+};
+
 /** How much a channel (0 red, 1 green, 2 blue) leads the others in each pixel. */
 const leads = (crop: number[][], channel: number) =>
   crop.map((rgb) => rgb[channel]! - Math.max(...rgb.filter((_, index) => index !== channel)));
@@ -135,6 +149,26 @@ describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('renders with a loc
 
     for (const lead of leads(pixels(output, { width: 40, height: 40, x: 100, y: 50 }), 0)) expect(lead).toBeGreaterThan(150);
     for (const lead of leads(pixels(output, { width: 40, height: 40, x: 340, y: 180 }), 2)) expect(lead).toBeGreaterThan(100);
+  }, 480_000);
+
+  it('ST-112: A local media wrapper gets the media below it', async () => {
+    const target = await workspace(TILT_FRAME_KIT);
+    const asset = await footage(target, [0, 0, 255], [0, 255, 0]);
+    const layers = [
+      { type: 'footage', asset, zIndex: 0 },
+      { type: 'motion', component: 'TiltFrame', zIndex: 1 },
+    ];
+    await editShots(target, { 'shot-001': { source: 'mixed', layers, text: undefined, highlights: [], motion: undefined } });
+
+    const output = await shotStill(target);
+
+    // The border between the blue top and the green bottom falls by 10 degrees to the right, through the centre.
+    for (const lead of leads(pixels(output, { width: 10, height: 10, x: 55, y: 115 }), 1)) expect(lead).toBeGreaterThan(100);
+    for (const lead of leads(pixels(output, { width: 10, height: 10, x: 415, y: 145 }), 2)) expect(lead).toBeGreaterThan(100);
+    // The rotated frame leaves the corners empty: no second, upright copy of the footage lies below it.
+    for (const x of [2, 470]) {
+      for (const rgb of pixels(output, { width: 8, height: 8, x, y: 2 })) expect(Math.max(...rgb)).toBeLessThan(80);
+    }
   }, 480_000);
 
   it('ST-111: A local component draws its data file and its project file', async () => {

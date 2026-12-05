@@ -47,17 +47,40 @@ function shotOverlays(shot: ResolvedShot, registry: MotionRegistry): { component
 interface MotionLayerProps {
   name: string;
   layer: boolean;
+  children?: ReactNode;
   frame: ShotFrame;
   registry: MotionRegistry;
   localProps: ShotRendererProps['localProps'];
 }
 
 /** One motion component of the registry; a name it does not have draws TitleCard. */
-function MotionLayer({ name, layer, frame, registry, localProps }: MotionLayerProps) {
+function MotionLayer({ name, layer, children, frame, registry, localProps }: MotionLayerProps) {
   const Component = motionComponent(registry, name) ?? registry.components.TitleCard!;
   // `motion.props` belongs to the built-ins: a local component gets the props the render made for it.
   const local = !Object.hasOwn(BUILTIN_MOTION, name) && manifestEntry(registry, name);
-  return <Component {...frame} props={local ? (localProps?.[name] ?? {}) : motionPropsFor(frame.shot, name)} layer={layer} />;
+  const props = local ? (localProps?.[name] ?? {}) : motionPropsFor(frame.shot, name);
+  return (
+    <Component {...frame} props={props} layer={layer}>
+      {children}
+    </Component>
+  );
+}
+
+/** One drawn layer of a mixed shot; `media` marks one that a wrapper above it may still take. */
+interface DrawnLayer {
+  node: ReactNode;
+  media: boolean;
+}
+
+/**
+ * Takes the media layers drawn so far out of `drawn` and returns them as a wrapper's children: stacked as one, or each
+ * as its own child, in drawing order. Without any, the wrapper gets no children.
+ */
+function takeMedia(drawn: DrawnLayer[], wraps: 'one' | 'each'): ReactNode {
+  const media = drawn.filter((layer) => layer.media).map((layer) => layer.node);
+  drawn.splice(0, drawn.length, ...drawn.filter((layer) => !layer.media));
+  if (media.length === 0) return undefined;
+  return wraps === 'one' ? <AbsoluteFill>{media}</AbsoluteFill> : media;
 }
 
 export function ShotRenderer({
@@ -99,11 +122,21 @@ export function ShotRenderer({
     layers.push(<MotionLayer key="motion" name={name} layer={false} {...motion} />);
   } else if (shot.source === 'mixed' && shot.layers) {
     const ordered = [...shot.layers].sort((a, b) => a.zIndex - b.zIndex);
+    const drawn: DrawnLayer[] = [];
     for (const [index, layer] of ordered.entries()) {
       if (layer.type === 'motion') {
-        layers.push(<MotionLayer key={`layer-${index}`} name={layer.component ?? 'Grid'} layer {...motion} />);
+        const name = layer.component ?? 'Grid';
+        // A wrapper takes the media below it (`wrapsMedia`), which is then not drawn a second time.
+        const wraps = manifestEntry(registry, name)?.wrapsMedia;
+        const children = wraps ? takeMedia(drawn, wraps) : undefined;
+        const node = (
+          <MotionLayer key={`layer-${index}`} name={name} layer {...motion}>
+            {children}
+          </MotionLayer>
+        );
+        drawn.push({ node, media: false });
       } else {
-        layers.push(
+        const node = (
           <MediaLayer
             key={`layer-${index}`}
             asset={layer.asset}
@@ -113,10 +146,12 @@ export function ShotRenderer({
             description={shot.description}
             focus={shot.focus}
             hold={hold}
-          />,
+          />
         );
+        drawn.push({ node, media: true });
       }
     }
+    layers.push(...drawn.map((layer) => layer.node));
   } else {
     layers.push(
       <MediaLayer
