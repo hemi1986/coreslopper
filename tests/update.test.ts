@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { initWorkspace } from '../packages/cli/src/init.ts';
-import { compareVersions, updateWorkspace, type UpdateAction } from '../packages/cli/src/update.ts';
+import { compareVersions, printUpdateSummary, updateWorkspace, type UpdateAction } from '../packages/cli/src/update.ts';
 
 const temporary: string[] = [];
 
@@ -48,6 +48,7 @@ function actions(changes: { path: string; action: UpdateAction }[]): Record<stri
 const read = (root: string, path: string) => readFile(join(root, path), 'utf8');
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
@@ -265,6 +266,36 @@ describe('update and the workspace’s local/ folder (ADR 0065)', () => {
   const baselineOf = async (root: string) =>
     (JSON.parse(await read(root, 'coreslopper.workspace.json')) as { files: Record<string, string> }).files;
   const belowLocal = (paths: string[]) => paths.filter((path) => path.startsWith('local/'));
+
+  it('ST-113: A workspace with a local motion kit updates without a conflict', async () => {
+    const renderer = 'packages/remotion/src/components/ShotRenderer.tsx';
+    const timing = 'packages/core/src/timing.ts';
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', { [renderer]: 'v1\n', [timing]: 'v1\n' }));
+    const kit = {
+      'local/motion/manifest.ts': 'export default { PulseCard: {} };\n',
+      'local/motion/index.ts': "export { default as manifest } from './manifest';\n",
+      'local/motion/PulseCard.tsx': 'export const PulseCard = () => null;\n',
+    };
+    for (const [path, content] of Object.entries(kit)) await put(target, path, content);
+    await put(target, 'projects/mine/storyboard.yaml', 'shots:\n  - id: shot-001\n    motion: { component: PulseCard }\n');
+    const v2 = await runtimeFixture('9.10.0', { [renderer]: 'v2\n', [timing]: 'v2\n' });
+    const printed: string[] = [];
+    const capture = (line: unknown) => void printed.push(String(line));
+    vi.spyOn(console, 'log').mockImplementation(capture);
+    vi.spyOn(console, 'warn').mockImplementation(capture);
+
+    const result = await updateWorkspace({ targetDir: target, runtimeDir: v2, install: false });
+    printUpdateSummary(result);
+
+    expect(actions(result.changes)).toEqual({ [renderer]: 'updated', [timing]: 'updated' });
+    expect((await readdir(target, { recursive: true })).filter((path) => path.endsWith('.coreslopper-new'))).toEqual([]);
+    expect((await readdir(join(target, 'local'), { recursive: true })).sort()).toEqual(
+      ['motion', ...Object.keys(kit).map((path) => path.slice('local/'.length))].sort(),
+    );
+    for (const [path, content] of Object.entries(kit)) expect(await readFile(join(target, path))).toEqual(Buffer.from(content));
+    expect(printed.join('\n')).toContain(renderer);
+    expect(printed.join('\n')).not.toContain('local/');
+  });
 
   it('ST-113: A runtime file below local/ is never installed', async () => {
     const target = await workspaceFrom(await runtimeFixture('9.9.0', { 'skills/a.md': 'v1\n' }));
