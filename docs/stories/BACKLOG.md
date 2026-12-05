@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 49 of 52 domain stories done** · scenarios 169 of 180
+**Progress: 50 of 52 domain stories done** · scenarios 172 of 180
 
-**124 stories** · In Progress: 1 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 112 · Superseded: 0
+**124 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 113 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-112](ST-112-local-components-compose-with-the-shot.md) | Local components compose with the shot's media, overlays and text | domain | Render | should | – | – | ST-111 |
 
 ## Ready
 
@@ -146,6 +140,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-102](ST-102-spoken-text-field.md) | A script line's spoken text is text, in the project's language | tech-task | – | should | – | – | ST-098 |
 | [ST-104](ST-104-release-sees-a-refused-render.md) | A render the inputs no longer allow is not a current master | task | – | should | – | – | ST-099 |
 | [ST-105](ST-105-a-scene-without-its-track-file-is-refused.md) | A recorded scene without its track file is refused, not rendered silent | task | – | should | – | – | ST-099 |
+| [ST-112](ST-112-local-components-compose-with-the-shot.md) | Local components compose with the shot's media, overlays and text | domain | Render | should | – | – | ST-111 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
