@@ -189,6 +189,8 @@ Merge each `.coreslopper-new` file into the original and delete it. `--force` wr
 
 `projects/`, the old `series/` folder (until `migrate-layout` moved it), `library/`, and the model bench's `bench/bench.yaml`, `bench/targets.yaml` and `bench/cases/`, and the GPU rental record `gpu/rentals.json` belong to you: `update` adds new upstream files there but never overwrites or deletes anything, apart from the spoken-text rename below. `.env`, `.mcp.json` (if you added one), and `GETTING_STARTED.md` are never touched. `package-lock.json` always follows upstream and comes back when you delete it. When `update` changed a file, it runs `npm install` and `uv sync` afterwards; pass `--no-install` to skip them.
 
+`local/` is yours alone ([ADR 0065](adr/0065-local-motion-kits.md)); your local motion kit lives in `local/motion/`. `update` never reads, writes, removes or reports a file below it, also with `--force` and in a dry run, and unlike in the folders above it adds nothing there.
+
 | Flag | Effect |
 |---|---|
 | `--dry-run` | List the changes without writing anything. |

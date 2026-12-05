@@ -4,15 +4,20 @@
 
 **Progress: 48 of 52 domain stories done** · scenarios 167 of 180
 
-**124 stories** · In Progress: 0 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 111 · Superseded: 0
+**124 stories** · In Progress: 1 · Ready: 6 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 111 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-113](ST-113-update-leaves-local-alone.md) | Update leaves the workspace's local/ folder alone | domain | Workspace | must | – | – | ST-108 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-113](ST-113-update-leaves-local-alone.md) | Update leaves the workspace's local/ folder alone | domain | Workspace | must | – | – | ST-108 |
 | [ST-112](ST-112-local-components-compose-with-the-shot.md) | Local components compose with the shot's media, overlays and text | domain | Render | should | – | – | ST-111 |
 | [ST-114](ST-114-init-writes-an-example-local-motion-kit.md) | init writes an example local motion kit, and nothing ships below local/ | task | – | should | – | – | ST-108, ST-113 |
 | [ST-115](ST-115-docs-and-fixture-workspace-for-local-motion-kits.md) | Docs and a fixture workspace for local motion kits | task | – | should | – | – | ST-111, ST-112, ST-113, ST-114 |
