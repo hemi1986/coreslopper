@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "297 changed files in recent history",
+        "296 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -168,9 +168,9 @@
     },
     {
       "path": "packages/core",
-      "score": 0.04,
+      "score": 0.05,
       "reasons": [
-        "124 changed files in recent history",
+        "131 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -365,6 +365,7 @@
     {
       "name": "local",
       "terms": [
+        "file",
         "local",
         "motion",
         "prop",
@@ -373,9 +374,11 @@
       ],
       "tables": [],
       "files": [
+        "packages/cli/src/local-files.ts",
         "packages/cli/src/local-motion.ts",
         "packages/remotion/src/motion/no-local-motion.ts",
         "tests/helpers/local-motion-workspace.ts",
+        "tests/local-motion-files.test.ts",
         "tests/local-motion-props.test.ts",
         "tests/local-motion-render.test.ts",
         "tests/local-motion.test.ts"
@@ -394,7 +397,7 @@
       "reasons": [
         "3 layers: cli, remotion, tests",
         "3 packages",
-        "6 files"
+        "8 files"
       ]
     },
     {
