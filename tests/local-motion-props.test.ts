@@ -50,4 +50,15 @@ describe('the props of a local motion component', () => {
     await editShots(target, { 'shot-003': { motion: { component: 'PulseCard', props: { world: 'hud' }, local } } });
     await expect(validate(target)).rejects.toThrow('Shot "shot-003" motion.props.world: world must be real or skin');
   });
+
+  it('ST-109: A local overlay is checked by its own schema', async () => {
+    const target = await workspace('ScoreBug: { overlay: true, props: z.object({ label: z.string() }) }');
+    const overlay = [{ component: 'ScoreBug', props: { label: 3 } }];
+    await editShots(target, { 'shot-004': { source: 'footage', asset: 'assets/footage/street.mp4', motion: { props: { overlay } } } });
+
+    const refused = validate(target);
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('ScoreBug overlay of shot "shot-004" motion.props.overlay.0.props.label: ');
+  });
 });
