@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:local-motion-registry]
 feature: local-motion-registry
-status: ready
+status: done
 ---
 
 ## Task
@@ -35,12 +35,12 @@ registry, so that a local motion kit (ST-108) later takes the same path. Behavio
   built-in manifest and its component", not "add it to two lists"; `packages/remotion/README.md` the same.
 
 ## Acceptance Criteria
-- [ ] Adding a built-in component needs one manifest entry in core and one entry in the Remotion registry, nothing else
-- [ ] `MOTION_COMPONENTS`, the 3D set, the prop keys and the overlay list are derived from `BUILTIN_MOTION`; no hand-kept copy is left
-- [ ] `ShotRenderer.tsx` has no switch over component names; motion layers and overlays come from the registry
-- [ ] A test fails when a built-in manifest name has no Remotion component or the other way round
-- [ ] The existing validation and render tests pass unchanged (including the opt-in render tests with `CORESLOPPER_RENDER_TESTS=1`)
-- [ ] `npm run typecheck`, `npm test` and the boundary checks green
+- [x] Adding a built-in component needs one manifest entry in core and one entry in the Remotion registry, nothing else
+- [x] `MOTION_COMPONENTS`, the 3D set, the prop keys and the overlay list are derived from `BUILTIN_MOTION`; no hand-kept copy is left
+- [x] `ShotRenderer.tsx` has no switch over component names; motion layers and overlays come from the registry
+- [x] A test fails when a built-in manifest name has no Remotion component or the other way round
+- [x] The existing validation and render tests pass unchanged (including the opt-in render tests with `CORESLOPPER_RENDER_TESTS=1`)
+- [x] `npm run typecheck`, `npm test` and the boundary checks green
 
 ## Out of Scope
 - Loading a local motion kit (ST-108), `motion.local` (ST-109)

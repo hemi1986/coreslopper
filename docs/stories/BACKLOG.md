@@ -4,7 +4,7 @@
 
 **Progress: 44 of 52 domain stories done** · scenarios 154 of 180
 
-**124 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 106 · Superseded: 0
+**124 stories** · In Progress: 0 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 107 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -12,7 +12,6 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-107](ST-107-one-motion-registry-for-the-built-in-components.md) | One motion registry for the built-in motion components | tech-task | – | must | – | – | – |
 | [ST-108](ST-108-a-local-motion-kit-joins-the-registry.md) | A workspace's local motion kit joins the motion registry | domain | Render | must | – | – | ST-107 |
 | [ST-109](ST-109-local-props-live-in-motion-local.md) | A local component's props live in motion.local and are checked by its own schema | domain | Storyboard | must | – | – | ST-108 |
 | [ST-110](ST-110-local-data-files-and-project-files-are-checked.md) | A local component's project data files and project files are checked | domain | Storyboard | must | – | – | ST-109 |
@@ -87,6 +86,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-074](ST-074-generate-clips-on-the-vast-gpu.md) | The vast provider generates MiniMax H3 clips on the rented GPU | domain | Generation | must | – | – | ST-071, ST-076 |
 | [ST-075](ST-075-the-queue-stops-without-the-vast-gpu.md) | The queue run stops when the vast GPU is gone | domain | Generation queue | must | – | – | ST-074 |
 | [ST-077](ST-077-the-gpu-chip-in-the-board.md) | The vast GPU chip and panel in the board | task | – | must | – | – | ST-071, ST-072 |
+| [ST-107](ST-107-one-motion-registry-for-the-built-in-components.md) | One motion registry for the built-in motion components | tech-task | – | must | – | – | – |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |

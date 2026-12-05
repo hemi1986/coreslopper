@@ -14,27 +14,15 @@ import {
 } from './schema.js';
 import { ValidationError } from './errors.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
-import { THREE_D_COMPONENTS, VFX_MAX_SECONDS, VfxPropsSchema, postFxProblem } from './motion-fx.js';
+import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
+import { MOTION_COMPONENTS, THREE_D_COMPONENTS } from './motion-registry.js';
+import { VfxPropsSchema } from './motion-schemas.js';
 import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
 import { validateProdkit } from './prodkit.js';
 import { checkMotionPropsOwnership, motionPropsFor, renderedMotionComponents } from './motion-props.js';
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
-
-export const MOTION_COMPONENTS = new Set([
-  'TitleCard',
-  'LyricCard',
-  'GlitchBackdrop',
-  'ParticleField',
-  'Grid',
-  'Scanlines',
-  'NeonTorus',
-  'ChatWindow',
-  'VfxParticles',
-  'LottieLayer',
-  'KineticLyrics',
-]);
 
 export interface ResolvedShot extends Shot {
   startSeconds: number;
