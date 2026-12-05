@@ -49,8 +49,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "30 concept stems in this package",
-        "19 shared with other packages"
+        "33 concept stems in this package",
+        "21 shared with other packages"
       ]
     },
     {
@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "321 changed files in recent history",
+        "311 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -159,18 +159,18 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.11,
+      "score": 0.14,
       "reasons": [
-        "27 changed files in recent history",
+        "45 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/core",
-      "score": 0.03,
+      "score": 0.04,
       "reasons": [
-        "97 changed files in recent history",
+        "111 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -708,6 +708,70 @@
       "adoptedAt": "2026-11-22"
     },
     {
+      "name": "prodkit",
+      "terms": [
+        "prodkit",
+        "render"
+      ],
+      "tables": [],
+      "files": [
+        "packages/core/src/prodkit.ts",
+        "packages/remotion/src/lib/prodkit.ts",
+        "tests/prodkit-render.test.ts",
+        "tests/prodkit.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/core",
+        "packages/remotion"
+      ],
+      "layers": [
+        "core",
+        "remotion",
+        "tests"
+      ],
+      "score": 16,
+      "reasons": [
+        "3 layers: core, remotion, tests",
+        "3 packages",
+        "4 files"
+      ]
+    },
+    {
+      "name": "shot",
+      "terms": [
+        "characterization",
+        "chime",
+        "image",
+        "mark",
+        "renderer",
+        "shot"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/shot-marks-image.ts",
+        "packages/remotion/src/components/ShotChimes.tsx",
+        "packages/remotion/src/components/ShotRenderer.tsx",
+        "tests/shot-renderer-characterization.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "remotion",
+        "tests"
+      ],
+      "score": 16,
+      "reasons": [
+        "3 layers: cli, remotion, tests",
+        "3 packages",
+        "4 files"
+      ]
+    },
+    {
       "name": "state",
       "terms": [
         "characterization",
@@ -858,6 +922,7 @@
         "craft",
         "motion",
         "prop",
+        "registry",
         "render"
       ],
       "tables": [],
@@ -865,11 +930,14 @@
         "packages/core/src/motion-2d.ts",
         "packages/core/src/motion-fx.ts",
         "packages/core/src/motion-props.ts",
+        "packages/core/src/motion-registry.ts",
+        "packages/core/src/motion-schemas.ts",
         "tests/motion-2d-render.test.ts",
         "tests/motion-2d.test.ts",
         "tests/motion-craft.test.ts",
         "tests/motion-fx-render.test.ts",
-        "tests/motion-fx.test.ts"
+        "tests/motion-fx.test.ts",
+        "tests/motion-registry.test.ts"
       ],
       "packages": [
         "?",
@@ -883,7 +951,7 @@
       "reasons": [
         "2 layers: core, tests",
         "2 packages",
-        "8 files"
+        "11 files"
       ]
     },
     {
@@ -961,36 +1029,6 @@
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
-    },
-    {
-      "name": "contact",
-      "terms": [
-        "contact",
-        "sheet",
-        "still"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/board/contact-sheet.js",
-        "packages/cli/src/contact-sheet-stills.ts",
-        "packages/cli/src/contact-sheet.ts",
-        "tests/contact-sheet-stills.test.ts",
-        "tests/contact-sheet.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli"
-      ],
-      "layers": [
-        "cli",
-        "tests"
-      ],
-      "score": 13,
-      "reasons": [
-        "2 layers: cli, tests",
-        "2 packages",
-        "5 files"
-      ]
     },
     {
       "name": "render",

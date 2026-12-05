@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:local-motion-registry]
 feature: local-motion-registry
-status: in-progress
+status: done
 ---
 
 ## Task
