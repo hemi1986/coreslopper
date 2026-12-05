@@ -1,12 +1,13 @@
 import type { z } from 'zod';
 import { ValidationError, asErrorMessage } from './errors.js';
 import { renderedMotionComponents } from './motion-props.js';
-import { BUILTIN_MOTION, type MotionManifest } from './motion-registry.js';
+import { BUILTIN_MOTION, motionDataFiles, type MotionManifest } from './motion-registry.js';
 import type { Shot } from './schema.js';
 
 /**
  * The values a workspace's local motion components get (ADR 0065): their props in `motion.local` and in the entry of a
- * local overlay in `motion.props.overlay`, and their project data files. Only the manifest's own schemas check them.
+ * local overlay in `motion.props.overlay`, and their project data files. Only the manifest's own schemas check them,
+ * and `localRenderValues` is what a render hands the components.
  */
 
 /**
@@ -64,6 +65,13 @@ export interface AssetValue {
   value: unknown;
 }
 
+/** The keys of `value` one step of an asset path names: `*` stands for every item of a list or a map. */
+function keysAt(value: unknown, step: string): string[] {
+  if (typeof value !== 'object' || value === null) return [];
+  if (step === '*') return Object.keys(value);
+  return Object.hasOwn(value, step) ? [step] : [];
+}
+
 /**
  * The values at the asset paths of `root` (`image`, `clips.*.src`), where `*` stands for every item of a list or a
  * map. A path the value does not have names no file. `field` is the name of `root` in the fields returned.
@@ -76,12 +84,81 @@ export function assetValues(root: unknown, paths: readonly string[], field = '')
       if (value !== undefined) found.push({ field: at.join('.'), value });
       return;
     }
-    if (typeof value !== 'object' || value === null) return;
-    const keys = step === '*' ? Object.keys(value) : Object.hasOwn(value, step) ? [step] : [];
-    for (const key of keys) walk((value as Record<string, unknown>)[key], rest, [...at, key]);
+    for (const key of keysAt(value, step)) walk((value as Record<string, unknown>)[key], rest, [...at, key]);
   };
   for (const path of paths) walk(root, path.split('.'), field ? [field] : []);
   return found;
+}
+
+/**
+ * A copy of `root` with `map` of the value at each asset path. `root` stays as it is, and a value two paths name is
+ * mapped once, from the value `root` holds.
+ */
+function mapAssets(root: unknown, paths: readonly string[], map: (value: unknown) => unknown): unknown {
+  const replace = (original: unknown, copy: unknown, steps: readonly string[]): unknown => {
+    const [step, ...rest] = steps;
+    if (step === undefined) return original === undefined ? copy : map(original);
+    const keys = keysAt(original, step);
+    if (keys.length === 0) return copy;
+    const next = (Array.isArray(copy) ? [...copy] : { ...(copy as object) }) as Record<string, unknown>;
+    for (const key of keys) next[key] = replace((original as Record<string, unknown>)[key], next[key], rest);
+    return next;
+  };
+  return paths.reduce((copy, path) => replace(root, copy, path.split('.')), root);
+}
+
+/** The props of each local component a shot renders, by shot id and component name. */
+export type LocalShotProps = Record<string, Record<string, Record<string, unknown>>>;
+
+/** What a render hands the local motion components; a value that would be empty is left out. */
+export interface LocalRenderValues {
+  /** The project data files, parsed, by key. */
+  localData?: Record<string, unknown>;
+  /** Each component's `staticProps`, overridden by the shot's `motion.local`. */
+  localProps?: LocalShotProps;
+  /** The public paths of the project files these values name. */
+  localFiles?: string[];
+}
+
+/**
+ * The local values of a validated project's render. The files a local component's `assets` name, in `motion.local` and
+ * in the data files, become what `publicPath` makes of them, in the returned shots as well.
+ */
+export function localRenderValues<S extends LocalShot>(
+  shots: readonly S[],
+  registry: MotionManifest,
+  data: Readonly<Record<string, unknown>>,
+  publicPath: (file: string) => string,
+): LocalRenderValues & { shots: S[] } {
+  const files = new Set<string>();
+  // Validation has checked that every value at an asset path names a project file.
+  const serve = (value: unknown) => {
+    const path = publicPath(value as string);
+    files.add(path);
+    return path;
+  };
+  const localProps: [string, LocalShotProps[string]][] = [];
+  const served = shots.map((shot) => {
+    const components = renderedLocalComponents(shot);
+    if (components.length === 0) return shot;
+    // The components of a shot share `motion.local`: a file one of them names is public for all of them.
+    const assets = components.flatMap((component) => registry[component]!.assets ?? []);
+    const local = shot.motion?.local && (mapAssets(shot.motion.local, assets, serve) as Record<string, unknown>);
+    localProps.push([
+      shot.id,
+      Object.fromEntries(components.map((component) => [component, { ...registry[component]!.staticProps, ...local }])),
+    ]);
+    return local ? { ...shot, motion: { ...shot.motion!, local } } : shot;
+  });
+  const localData = motionDataFiles(registry).flatMap(([key, { assets }]) =>
+    Object.hasOwn(data, key) ? [[key, mapAssets(data[key], assets ?? [], serve)] as const] : [],
+  );
+  return {
+    shots: served,
+    ...(localData.length > 0 ? { localData: Object.fromEntries(localData) } : {}),
+    ...(localProps.length > 0 ? { localProps: Object.fromEntries(localProps) } : {}),
+    ...(files.size > 0 ? { localFiles: [...files].sort() } : {}),
+  };
 }
 
 /** The entries of `motion.props.overlay` that name a local overlay, with the field their props are in. */

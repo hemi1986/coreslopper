@@ -17,6 +17,7 @@ import {
   saveState,
   loadBrand,
   loadDefaults,
+  localRenderValues,
   projectAudioPath,
   repoRoot,
   scriptLines,
@@ -188,7 +189,7 @@ function postCreditsSound(project: LoadedProject, root: string, fps: number): Vi
 export async function buildVideoProps(
   options: RenderOptions,
 ): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths }> {
-  const { project, resolved, inkLyrics } = await validateProject(options.projectDir);
+  const { project, resolved, inkLyrics, motion, localData } = await validateProject(options.projectDir);
   const root = repoRoot();
   const format = options.format ?? masterFormatId(project.config);
   const size = formatConfig(project.config, format);
@@ -226,6 +227,9 @@ export async function buildVideoProps(
     subtitles = subtitleCues(project.script, project.effectiveTiming, setting, project.config.release?.language).map(({ start, end, text }) => ({ start, end, text }));
   }
 
+  // The local motion kit's data, props and files (ADR 0065); nothing is added without a local component.
+  const { shots, ...local } = localRenderValues(resolved.shots, motion.manifest, localData, (file) => publicAsset(file, paths.root, root)!);
+
   const props: VideoProps = {
     project: { slug: project.config.slug, title: project.config.title },
     format,
@@ -238,7 +242,8 @@ export async function buildVideoProps(
     style: project.style!,
     characters: project.characters!,
     timing: project.effectiveTiming!,
-    shots: withPublicAssets(resolved.shots, paths.root, root),
+    shots: withPublicAssets(shots, paths.root, root),
+    ...local,
     ...(isScriptedKind(project.config.kind) ? { chat: chatProps(project) } : {}),
     ...(subtitles ? { subtitles } : {}),
     ...(inkLyrics ? { inkLyrics } : {}),
@@ -279,11 +284,12 @@ const STAGED_FILE = /\.(png|jpe?g|webp|avif|gif|svg|mp4|webm|mov|mkv|wav|mp3|m4a
 
 /**
  * Build a minimal public directory that exposes only the folders of the files
- * this render references, as symlinks. Remotion copies its public directory into every
+ * this render references, as symlinks: the files of a known type its props name, and every file of `localFiles`,
+ * which a local motion component may draw whatever its type. Remotion copies its public directory into every
  * bundle; using the repository root copied node_modules, .git, .cache and all
  * projects (several GB) on each render.
  */
-async function stagePublicDir(props: unknown, root: string, dir: string): Promise<number> {
+async function stagePublicDir(props: { localFiles?: readonly string[] }, root: string, dir: string): Promise<number> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
   const files = new Set<string>();
@@ -296,6 +302,7 @@ async function stagePublicDir(props: unknown, root: string, dir: string): Promis
     else if (value && typeof value === 'object') Object.values(value).forEach(walk);
   };
   walk(props);
+  for (const file of props.localFiles ?? []) files.add(file);
   // Remotion's file server refuses symlinked files but follows symlinked
   // directories, so link the folders that hold the referenced files (the
   // outermost one wins when folders are nested).
@@ -312,7 +319,11 @@ async function stagePublicDir(props: unknown, root: string, dir: string): Promis
 }
 
 /** Bundle the Remotion entry point with a public dir holding only the files `props` references. */
-export async function bundleFor(props: { project: { slug: string } }, root: string, workDir: string): Promise<string> {
+export async function bundleFor(
+  props: { project: { slug: string }; localFiles?: readonly string[] },
+  root: string,
+  workDir: string,
+): Promise<string> {
   const publicDir = join(workDir, 'public');
   const staged = await stagePublicDir(props, root, publicDir);
   console.log(`Bundling Remotion composition for ${props.project.slug} (${staged} public files)...`);

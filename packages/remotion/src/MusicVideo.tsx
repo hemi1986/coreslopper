@@ -6,6 +6,7 @@ import { Grain } from './components/Grain';
 import { ShotRenderer } from './components/ShotRenderer';
 import { Subtitles } from './components/Subtitles';
 import { InkLyrics } from './prodkit/InkLyrics';
+import { RENDER_REGISTRY } from './motion/render-registry';
 import type { VideoProps } from './types';
 
 export function MusicVideo(input: VideoProps) {
@@ -36,6 +37,9 @@ export function MusicVideo(input: VideoProps) {
             width={props.width}
             height={props.height}
             chat={props.chat}
+            registry={RENDER_REGISTRY}
+            localData={props.localData}
+            localProps={props.localProps?.[shot.id]}
           />
         </Sequence>
       ))}
