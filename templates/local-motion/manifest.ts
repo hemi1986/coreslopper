@@ -1,4 +1,4 @@
-// The manifest of this workspace's local motion kit (docs/onboarding.md, "Local motion kit"): it names each component
+// The manifest of this workspace's local motion kit (docs/motion-kits.md): it names each component
 // with its props schema and flags. `validate` imports it in Node, so it imports only from `@coreslopper/core/browser`
 // and zod: no React, and no component. `index.ts` pairs the same names with their components.
 import { defineMotionManifest } from '@coreslopper/core/browser';

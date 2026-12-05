@@ -32,10 +32,10 @@ person or an agent meets.
   registry as the list of known components; `docs/onboarding.md` names `local/` as workspace-owned.
 
 ## Acceptance Criteria
-- [ ] The fixture test validates the project and survives the simulated update without a conflict copy in plain `npm test`
-- [ ] With `CORESLOPPER_RENDER_TESTS=1` it renders a still of each of the four shots
-- [ ] `docs/motion-kits.md` ships and is linked from `packages/remotion/README.md`, `workspace/AGENTS.md` and `docs/onboarding.md`
-- [ ] `npm run typecheck`, `npm test` green
+- [x] The fixture test validates the project and survives the simulated update without a conflict copy in plain `npm test`
+- [x] With `CORESLOPPER_RENDER_TESTS=1` it renders a still of each of the four shots
+- [x] `docs/motion-kits.md` ships and is linked from `packages/remotion/README.md`, `workspace/AGENTS.md` and `docs/onboarding.md`
+- [x] `npm run typecheck`, `npm test` green
 
 ## Out of Scope
 - Moving any real workspace's kits

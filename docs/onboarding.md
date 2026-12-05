@@ -168,16 +168,7 @@ You can delete the demos when you no longer need them. `update` does not bring a
 
 ## Local motion kit
 
-Your own motion components live in `local/motion/` ([ADR 0065](adr/0065-local-motion-kits.md)). `local/` is yours: `update` leaves it alone, and the workspace's `.gitignore` does not ignore it, so commit it with your projects. `init` writes an example kit there, unless the folder already has a `local/`:
-
-| File | What it holds |
-|---|---|
-| `manifest.ts` | the name, props schema and flags of each component. `validate` reads it in Node, so it imports only from `@coreslopper/core/browser` and `zod` |
-| `index.ts` | the same names with their React components, for the render and Remotion Studio |
-| `ExampleCard.tsx` | an example 2D component: a title card |
-| `ExampleCard.test.ts` | checks that the kit loads into the motion registry and that the schema refuses a wrong prop |
-
-A storyboard shot uses the example like this:
+Your own motion components live in `local/motion/` ([ADR 0065](adr/0065-local-motion-kits.md)). `local/` is yours: `update` leaves it alone, and the workspace's `.gitignore` does not ignore it, so commit it with your projects. `init` writes an example kit there, unless the folder already has a `local/`; a shot uses it like this:
 
 ```yaml
 motion:
@@ -185,15 +176,7 @@ motion:
   local: { title: Hello, subtitle: From my kit }
 ```
 
-A component takes its props from `motion.local`. Import from `@coreslopper/core/browser`, `remotion` and `zod`, and `defineMotionComponents` and `MotionComponentProps` from `../../packages/remotion/src/motion/registry`; other files under `packages/` are internals that an update may change. `npm test` runs every `local/**/*.test.ts`, and `npm run typecheck` covers `local/`. When you rename or remove `ExampleCard`, change its test with it.
-
-A workspace created before `init` wrote the kit gets the template with `update`, in `templates/local-motion/`. Copy it by hand, only when you have no `local/motion/` yet:
-
-```bash
-mkdir -p local && cp -R templates/local-motion local/motion
-```
-
-The tests and the type check of `local/` need the current `vitest.config.ts` and `tsconfig.json`: if you changed one of them, merge its `.coreslopper-new` copy.
+[motion-kits.md](motion-kits.md) describes the folder, the manifest and its options, data files and asset props, how a workspace created before `init` wrote the kit starts one, and how to move components you registered in shipped files.
 
 ## Updating a workspace
 

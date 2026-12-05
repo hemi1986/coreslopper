@@ -1,0 +1,21 @@
+version: 1
+slug: local-motion
+title: Local Motion Kit
+created: "2026-12-05T12:00:00.000Z"
+workflow:
+  version: 0.1.0
+budget_usd: 1
+review_mode: auto
+formats:
+  master:
+    aspect: "16:9"
+    width: 1920
+    height: 1080
+    fps: 30
+  derivatives: []
+providers:
+  image: mock
+  video: mock
+  song: import
+brand: example
+models: {}

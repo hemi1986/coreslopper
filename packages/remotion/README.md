@@ -91,6 +91,10 @@ Lottie files come from LottieFiles, where anyone can upload, so `validate` accep
 - **Assets**: a precomp (`id` and a `layers` list), or an embedded image: `e: 1`, `p` a `data:image/png`, `jpeg`, `gif` or `webp` base64 URI, `u` empty or absent. Footage and image sequences (`t`) are refused.
 - **Keyframes** (strict): `t` within ±100 000, easing handles `i`/`o` as `{ x, y }` numbers or lists of numbers, `h`, `n`. A value keyframe has `s`/`e` as a number or a list of numbers and spatial tangents `to`/`ti`. A path keyframe (`sh` shapes, masks) has `s`/`e` as a list of paths `{ i, o, v, c }`, whose `i`, `o` and `v` are lists of points of the same length. Nothing passes through unmodelled: every object is a strict schema, and an unknown key fails.
 
+## Local motion kits
+
+A workspace adds its own components in `local/motion/` instead of the files above: a manifest, a component module, and their props in a shot's `motion.local`. [docs/motion-kits.md](../../docs/motion-kits.md) is the reference: every manifest option, data files and asset props, what refuses a kit, and how to move one.
+
 ## Determinism rules
 
 - Animate from `useCurrentFrame()` and `useVideoConfig()`.
@@ -102,6 +106,8 @@ Lottie files come from LottieFiles, where anyone can upload, so `validate` accep
 - Use the song as the only audio source, apart from a shot's sound cues; mute generated clips and footage.
 
 ## Adding a component
+
+These steps add a built-in component, which every workspace gets; a workspace's own goes into its [local motion kit](../../docs/motion-kits.md).
 
 1. Create the component in `src/components/`.
 2. Add one entry to the built-in manifest, `BUILTIN_MOTION` in `packages/core/src/motion-registry.ts`: the name, its flags (`threeD`, `drawsText`) and, when it reads `motion.props`, `props`, the schema that names the keys it owns. Storyboard validation accepts the name from this entry. A check of the values is its own code in core.

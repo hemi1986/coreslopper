@@ -1,4 +1,5 @@
-// A workspace in a temp folder with the demo project and, when given, files of a local motion kit (`local/motion/`).
+// Workspaces in a temp folder: one with the demo project and, when given, files of a local motion kit
+// (`local/motion/`), and a copy of the committed fixture workspace.
 // The repository's packages and node_modules are linked in, so the kit's imports resolve as in a real workspace.
 import { cp, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,12 +15,8 @@ export interface KitWorkspace {
 const DEMO_MEDIA = new Set(['assets', 'audio', 'renders', 'review']);
 
 export async function localMotionWorkspace(files: Record<string, string> = {}): Promise<KitWorkspace> {
-  const repository = process.cwd();
-  const root = await mkdtemp(join(tmpdir(), 'coreslopper-motion-'));
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'coreslopper', type: 'module' }));
-  for (const name of ['node_modules', 'packages']) await symlink(join(repository, name), join(root, name), 'dir');
-  for (const name of ['brand', 'config', 'tsconfig.json']) await cp(join(repository, name), join(root, name), { recursive: true });
-  const demo = join(repository, 'projects', 'demo');
+  const root = await emptyWorkspace();
+  const demo = join(process.cwd(), 'projects', 'demo');
   const projectDir = join(root, 'projects', basename(demo));
   await cp(demo, projectDir, {
     recursive: true,
@@ -30,6 +27,29 @@ export async function localMotionWorkspace(files: Record<string, string> = {}): 
     await writeFile(join(root, path), content);
   }
   return { root, projectDir };
+}
+
+/** The committed fixture workspace: a local motion kit, and a project whose storyboard uses its four components. */
+export const FIXTURE_WORKSPACE = join(process.cwd(), 'tests', 'fixtures', 'local-motion-workspace');
+export const FIXTURE_PROJECT = 'projects/local-motion';
+
+/** A copy of the fixture workspace in a temp folder; what a render left in the fixture is not copied. */
+export async function fixtureWorkspace(): Promise<KitWorkspace> {
+  const root = await emptyWorkspace();
+  await cp(FIXTURE_WORKSPACE, root, { recursive: true, filter: (source) => !isDerived(basename(source)) });
+  return { root, projectDir: join(root, FIXTURE_PROJECT) };
+}
+
+const isDerived = (name: string) => name === 'renders' || name === 'review' || name === 'timing.effective.json';
+
+/** A workspace without projects, with the repository's packages, brand and config. */
+async function emptyWorkspace(): Promise<string> {
+  const repository = process.cwd();
+  const root = await mkdtemp(join(tmpdir(), 'coreslopper-motion-'));
+  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'coreslopper', type: 'module' }));
+  for (const name of ['node_modules', 'packages']) await symlink(join(repository, name), join(root, name), 'dir');
+  for (const name of ['brand', 'config', 'tsconfig.json']) await cp(join(repository, name), join(root, name), { recursive: true });
+  return root;
 }
 
 /** Runs `action` with the workspace as the working directory, as the CLI does. */
