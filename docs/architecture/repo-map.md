@@ -35,7 +35,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 
 | Concept | Layers | Files | Tables | Why | Adopted |
 |---|---|---|---|---|---|
-| terminal | cli, core, remotion, tests | 7 | – | 4 layers: cli, core, remotion, tests; 4 packages; 7 files | – |
+| terminal | cli, core, remotion, tests | 9 | – | 4 layers: cli, core, remotion, tests; 4 packages; 9 files | – |
 | timing | core, remotion, scripts, tests | 6 | – | 4 layers: core, remotion, scripts, tests; 4 packages; 6 files | yes |
 | pose | cli, core, scripts, tests | 5 | – | 4 layers: cli, core, scripts, tests; 4 packages; 5 files | – |
 | openverse | cli, core, providers, tests | 4 | – | 4 layers: cli, core, providers, tests; 4 packages; 4 files | – |
@@ -83,7 +83,7 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 269 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 267 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `packages/remotion` (@coreslopper/remotion) | 0.22 | 80 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 3 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 4 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
@@ -92,7 +92,7 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 ## Suggested first slice
 
-- **Concept:** `terminal` – cli, core, remotion, tests (7 file(s))
+- **Concept:** `terminal` – cli, core, remotion, tests (9 file(s))
   Start with `node .claude/skills/adopt/scripts/slice.ts --cluster terminal`.
 - **Package:** `scripts/audio-analysis` (coreslopper-audio-analysis)
 - **Shared library:** `packages/cli` (@coreslopper/cli)
