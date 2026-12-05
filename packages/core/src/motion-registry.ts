@@ -100,10 +100,14 @@ export function localMotionManifest(exported: unknown): MotionManifest {
 
 const quoted = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ');
 
-/** The registry: the built-in components, and a local manifest's beside them. A local one never replaces a built-in. */
+/**
+ * The registry: the built-in components, and a local manifest's beside them. A local one never replaces a built-in,
+ * and none may differ from a built-in name in case only.
+ */
 export function mergeMotionRegistry(builtin: MotionManifest, local?: MotionManifest): MotionManifest {
   if (!local) return builtin;
-  const clashes = Object.keys(local).filter((name) => Object.hasOwn(builtin, name));
+  const taken = new Set(Object.keys(builtin).map((name) => name.toLowerCase()));
+  const clashes = Object.keys(local).filter((name) => taken.has(name.toLowerCase()));
   if (clashes.length > 0) {
     throw new ValidationError(
       `Motion component ${quoted(clashes)} is built in: ${LOCAL_MOTION_MANIFEST} must not name it, because a local component never replaces a built-in one.`,

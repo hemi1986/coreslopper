@@ -56,6 +56,15 @@ describe('validation with a local motion kit', () => {
     await expect(refused).rejects.toThrow('"TitleCard " has surrounding whitespace; "\\tPulseCard" has surrounding whitespace');
   });
 
+  it('refuses a local name that differs from a built-in one in case only', async () => {
+    const target = await workspace({ 'local/motion/manifest.ts': manifestSource('titlecard: {}, NEONSIGN: { overlay: true }, PulseCard: {}') });
+
+    const refused = validate(target);
+
+    await expect(refused).rejects.toThrow(ValidationError);
+    await expect(refused).rejects.toThrow('Motion component "titlecard", "NEONSIGN" is built in: local/motion/manifest.ts must not name it');
+  });
+
   it('accepts a local component in a motion layer, and one with overlay true in motion.props.overlay', async () => {
     const target = await workspace({ 'local/motion/manifest.ts': manifestSource('PulseCard: {}, ScoreBug: { overlay: true }') });
     await editShots(target, {
