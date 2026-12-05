@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   ValidationError,
   asErrorMessage,
+  assetValues,
   localShotAssets,
   motionDataFiles,
   parseLocalData,
@@ -47,11 +48,12 @@ export function checkLocalShotFiles(projectRoot: string, shots: readonly Shot[],
 
 /**
  * The project data files the registry declares, each parsed by its schema, by key. A file the project does not have
- * is left out, and its components get no value for the key.
+ * is left out, and its components get no value for the key. The files the parsed value names at the declaration's
+ * asset paths exist in the project.
  */
 export async function readLocalData(projectRoot: string, registry: MotionManifest): Promise<Record<string, unknown>> {
   const data: [string, unknown][] = [];
-  for (const [key, { file, schema }] of motionDataFiles(registry)) {
+  for (const [key, { file, schema, assets }] of motionDataFiles(registry)) {
     const path = join(projectRoot, file);
     if (!existsSync(path)) continue;
     let text: string;
@@ -60,7 +62,9 @@ export async function readLocalData(projectRoot: string, registry: MotionManifes
     } catch (error) {
       throw new ValidationError(`${file} cannot be read: ${asErrorMessage(error)}`);
     }
-    data.push([key, parseLocalData(schema, parseYamlText(text, file, z.unknown()), file)]);
+    const parsed = parseLocalData(schema, parseYamlText(text, file, z.unknown()), file);
+    for (const { field, value } of assetValues(parsed, assets ?? [])) assertProjectFile(projectRoot, value, `${file} ${field}`);
+    data.push([key, parsed]);
   }
   return Object.fromEntries(data);
 }

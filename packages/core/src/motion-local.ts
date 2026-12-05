@@ -82,9 +82,24 @@ export function assetValues(root: unknown, paths: readonly string[], field = '')
   return found;
 }
 
-/** What the local components of a shot hold at their asset paths in `motion.local`. */
+/** The entries of `motion.props.overlay` that name a local overlay, with the field their props are in. */
+function localOverlays(shot: LocalShot, registry: MotionManifest): { component: string; props: unknown; field: string }[] {
+  const overlay = shot.motion?.props.overlay;
+  if (!Array.isArray(overlay)) return [];
+  return (overlay as { component: string; props?: unknown }[]).flatMap(({ component, props }, index) =>
+    Object.hasOwn(registry, component) && !Object.hasOwn(BUILTIN_MOTION, component)
+      ? [{ component, props, field: `motion.props.overlay.${index}.props` }]
+      : [],
+  );
+}
+
+/** What the local components and overlays of a shot hold at their asset paths in their props. */
 export function localShotAssets(shot: LocalShot, registry: MotionManifest): (AssetValue & { component: string })[] {
-  return renderedLocalComponents(shot).flatMap((component) =>
-    assetValues(shot.motion?.local, registry[component]!.assets ?? [], 'motion.local').map((asset) => ({ ...asset, component })),
+  const drawn = [
+    ...renderedLocalComponents(shot).map((component) => ({ component, props: shot.motion?.local as unknown, field: 'motion.local' })),
+    ...localOverlays(shot, registry),
+  ];
+  return drawn.flatMap(({ component, props, field }) =>
+    assetValues(props, registry[component]!.assets ?? [], field).map((asset) => ({ ...asset, component })),
   );
 }
