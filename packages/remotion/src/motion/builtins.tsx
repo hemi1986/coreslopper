@@ -5,6 +5,7 @@ import { ChatWindow } from '../components/ChatWindow';
 import { KineticLyrics } from '../components/KineticLyrics';
 import { LottieLayer } from '../components/LottieLayer';
 import { NeonTorus } from '../components/NeonTorus';
+import { Terminal } from '../components/Terminal';
 import { VfxParticles } from '../components/VfxParticles';
 import { BannerText, ConflictMarkers, DashedNumber, EndCard, InkStamp, NeonSign, SpeechBubble, TicketType } from '../prodkit';
 import type { VideoProps } from '../types';
@@ -12,6 +13,9 @@ import { defineMotionComponents, type MotionComponentProps, type MotionRegistry 
 
 /** The episode's chat for ChatWindow, which is no part of the contract every component gets. */
 export const ChatContext = createContext<VideoProps['chat']>(undefined);
+
+/** The terminal recordings of the render, for Terminal. */
+export const TerminalContext = createContext<VideoProps['terminalRecordings']>(undefined);
 
 type BackdropComponent = ComponentType<
   Pick<MotionComponentProps, 'style' | 'energy' | 'beatProgress' | 'downbeat' | 'width' | 'height'> & { shotId: string }
@@ -38,6 +42,10 @@ function ChatWindowEntry({ shot, style, width, height }: MotionComponentProps) {
   return <ChatWindow shot={shot} chat={useContext(ChatContext)} style={style} width={width} height={height} />;
 }
 
+function TerminalEntry({ shot, style, width, height }: MotionComponentProps) {
+  return <Terminal shot={shot} recordings={useContext(TerminalContext)} style={style} width={width} height={height} />;
+}
+
 /** The built-in components of `BUILTIN_MOTION`. */
 export const BUILTIN_REGISTRY: MotionRegistry = defineMotionComponents(BUILTIN_MOTION, {
   TitleCard: backdrop(TitleCard),
@@ -51,6 +59,7 @@ export const BUILTIN_REGISTRY: MotionRegistry = defineMotionComponents(BUILTIN_M
   VfxParticles,
   LottieLayer,
   KineticLyrics,
+  Terminal: TerminalEntry,
   NeonSign,
   BannerText,
   ConflictMarkers,

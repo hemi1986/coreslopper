@@ -13,7 +13,7 @@ events: [EVT-FormatRendered, EVT-RenderFailed]
 depends_on: [ST-122]
 labels: [feature:terminal-motion]
 feature: terminal-motion
-status: ready
+status: done
 ---
 
 ## Story

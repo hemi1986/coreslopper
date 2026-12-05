@@ -68,6 +68,7 @@ packages/
   cli/             validate, status, new, render, contact-sheet, stage-*, estimate, doctor, board (page in src/board/), watch
                    npx entry, onboarding, tool checks, workspace init
   remotion/        MusicVideo composition, motion components, effects, 3D
+local/motion/      The workspace's own motion components; `update` never touches it (docs/motion-kits.md)
 library/           The workspace character and set libraries: characters/<id>/character.yaml, sets/<id>/set.yaml (media gitignored)
 schema/            Generated JSON Schema for cross-language validation
 scripts/           Audio analysis and pose extraction (Python/uv), fixture generators
@@ -231,6 +232,12 @@ npm run schema
 
 In Claude Code: `/new-video`, `/new-series`, `/new-episode`, and `/new-meme` (skills), `/video-next`, `/video-status`, `/series-status`.
 
+## Motion components
+
+The motion registry ([ADR 0065](docs/adr/0065-local-motion-kits.md)) is the list of known components: the built-in manifest (`packages/core/src/motion-registry.ts`) and the workspace's `local/motion/manifest.ts`. A local component takes its props from `motion.local`; `motion.props` belongs to the built-in ones. Read [docs/motion-kits.md](docs/motion-kits.md) before writing, using or moving a local component.
+
+The built-in `Terminal` component plays a project's terminal recording (`terminal/<name>.yaml`): its props and the recording's format are in the `remotion-motion` skill (**Terminal recordings**).
+
 ## Skills
 
 Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `style-bible`, `character-bible`, `storyboard`, `remotion-motion`, `ai-clips`, `footage`, `assembly-render`, `video-qa`, and for series and episodes `new-series`, `new-episode`, `voice-track`, `episode-track`, for memes `new-meme`, and for a music video's post-credits scene `post-credits-track`. Outside the pipeline: `model-bench` compares models and servers before a model switch; `release-backfill` brings an existing or already published project into the release board and calendar.
@@ -255,6 +262,7 @@ Use `grilling` before briefs, treatments, and storyboards.
 - `docs/glossary.md` — ubiquitous language.
 - `docs/architecture.md` — data flow, state, cache, providers, rendering.
 - `docs/pipeline.md` — stage-by-stage runbook.
+- `docs/motion-kits.md` — the workspace's own motion components.
 - `docs/providers.md` — provider selection, credentials, the model catalog, batches, and budget.
 - `docs/adr/` — architecture decision records.
 - `docs/THIRD_PARTY.md` — vendored skills, licenses, fonts, providers.

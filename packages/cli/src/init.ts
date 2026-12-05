@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, writeFileSync } from 'node:fs';
 import { chmod, cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
@@ -125,6 +125,18 @@ async function copyRuntime(runtime: string, target: string): Promise<void> {
     errorOnExist: false,
     filter: (source) => shouldCopy(source, runtime),
   });
+}
+
+/**
+ * Writes the example local motion kit (ADR 0065) into `local/motion/`. `local/` belongs to the workspace, so one that
+ * exists stays as it is. A runtime without the template writes nothing.
+ */
+async function writeLocalMotionExample(runtime: string, target: string): Promise<void> {
+  const template = join(runtime, 'templates', 'local-motion');
+  const local = join(target, 'local');
+  // lstat: a `local` link whose target is missing is the user's, too.
+  if (!existsSync(template) || lstatSync(local, { throwIfNoEntry: false })) return;
+  await cp(template, join(local, 'motion'), { recursive: true });
 }
 
 async function ensureEnvFile(
@@ -310,6 +322,7 @@ export async function initWorkspace(options: InitOptions): Promise<InitResult> {
   const warnings: string[] = [];
   options.onProgress?.('Copying the coreslopper runtime...');
   await copyRuntime(runtime, target);
+  await writeLocalMotionExample(runtime, target);
 
   options.onProgress?.('Writing credentials...');
   await ensureEnvFile(target, options.falKey, options.higgsfieldKey, options.topviewKey, options.publishEnv);

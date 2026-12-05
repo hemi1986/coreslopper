@@ -38,7 +38,8 @@ export async function loadMotionRegistry(root = repoRoot()): Promise<LoadedMotio
 
 async function defaultExport(file: string, root: string): Promise<unknown> {
   // Node caches a module by its URL: the query reads a changed manifest again in a long-running process (the board).
-  const url = `${pathToFileURL(file).href}?mtime=${statSync(file).mtimeMs}`;
+  // No dot in it: Vite (a workspace's tests) would read what follows the last one as the file's extension.
+  const url = `${pathToFileURL(file).href}?mtime=${String(statSync(file).mtimeMs).replace('.', '-')}`;
   try {
     try {
       return ((await import(/* @vite-ignore */ url)) as { default?: unknown }).default;

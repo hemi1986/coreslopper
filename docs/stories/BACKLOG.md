@@ -2,21 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 50 of 52 domain stories done** · scenarios 172 of 180
+**Progress: 52 of 52 domain stories done** · scenarios 180 of 180
 
-**124 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 113 · Superseded: 0
+**124 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 118 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## Ready
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-114](ST-114-init-writes-an-example-local-motion-kit.md) | init writes an example local motion kit, and nothing ships below local/ | task | – | should | – | – | ST-108, ST-113 |
-| [ST-115](ST-115-docs-and-fixture-workspace-for-local-motion-kits.md) | Docs and a fixture workspace for local motion kits | task | – | should | – | – | ST-111, ST-112, ST-113, ST-114 |
-| [ST-122](ST-122-terminal-shots-and-their-recording-are-checked.md) | A Terminal shot and its terminal recording are checked by validation | domain | Storyboard | should | – | – | ST-107 |
-| [ST-123](ST-123-the-render-plays-a-terminal-recording.md) | The render plays a terminal recording in each format's own layout | domain | Render | should | – | – | ST-122 |
-| [ST-124](ST-124-terminal-recordings-in-docs-and-storyboard-craft.md) | Terminal recordings in the docs and the storyboard agent's craft | task | – | should | – | – | ST-123 |
 
 ## Draft
 
@@ -141,6 +131,11 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-104](ST-104-release-sees-a-refused-render.md) | A render the inputs no longer allow is not a current master | task | – | should | – | – | ST-099 |
 | [ST-105](ST-105-a-scene-without-its-track-file-is-refused.md) | A recorded scene without its track file is refused, not rendered silent | task | – | should | – | – | ST-099 |
 | [ST-112](ST-112-local-components-compose-with-the-shot.md) | Local components compose with the shot's media, overlays and text | domain | Render | should | – | – | ST-111 |
+| [ST-114](ST-114-init-writes-an-example-local-motion-kit.md) | init writes an example local motion kit, and nothing ships below local/ | task | – | should | – | – | ST-108, ST-113 |
+| [ST-115](ST-115-docs-and-fixture-workspace-for-local-motion-kits.md) | Docs and a fixture workspace for local motion kits | task | – | should | – | – | ST-111, ST-112, ST-113, ST-114 |
+| [ST-122](ST-122-terminal-shots-and-their-recording-are-checked.md) | A Terminal shot and its terminal recording are checked by validation | domain | Storyboard | should | – | – | ST-107 |
+| [ST-123](ST-123-the-render-plays-a-terminal-recording.md) | The render plays a terminal recording in each format's own layout | domain | Render | should | – | – | ST-122 |
+| [ST-124](ST-124-terminal-recordings-in-docs-and-storyboard-craft.md) | Terminal recordings in the docs and the storyboard agent's craft | task | – | should | – | – | ST-123 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

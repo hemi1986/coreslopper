@@ -5,6 +5,7 @@ import {
   LottiePropsSchema,
   PropAnchorSchema,
   SHARED_PROP_KEYS,
+  TerminalPropsSchema,
   VfxPropsSchema,
   overlayField,
   overlayProps,
@@ -190,6 +191,8 @@ export const BUILTIN_MOTION = defineMotionManifest({
   ChatWindow: { props: z.object({ lines: z.array(z.string()) }) },
   VfxParticles: { threeD: true, props: VfxPropsSchema },
   LottieLayer: { props: LottiePropsSchema },
+  /** Plays a range of a terminal recording of the project (`terminal/<name>.yaml`). */
+  Terminal: { props: TerminalPropsSchema },
   KineticLyrics: { drawsText: true, props: KineticPropsSchema },
   NeonSign: {
     overlay: true,

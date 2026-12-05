@@ -1,4 +1,12 @@
-import type { CharacterBible, InkLyricsConfig, LocalRenderValues, ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
+import type {
+  CharacterBible,
+  InkLyricsConfig,
+  LocalRenderValues,
+  ResolvedShot,
+  StyleBible,
+  TerminalRecording,
+  Timing,
+} from '@coreslopper/core';
 
 export type FormatId = '16x9' | '9x16' | '1x1' | '4x5';
 
@@ -53,6 +61,8 @@ export interface VideoProps extends Record<string, unknown>, LocalRenderValues {
   fonts?: BrandFont[];
   /** Episode only: the chat lines and the typing speed. */
   chat?: { cps: number; hold: number; messages: ChatMessage[] };
+  /** The recordings the Terminal shots play, by their path as entered; absent without a Terminal shot. */
+  terminalRecordings?: Readonly<Record<string, TerminalRecording>>;
   /** Burned-in subtitles; absent for a render without them. */
   subtitles?: SubtitleCue[];
   /** The prod kit's running lyrics (`ink-lyrics.yaml`); absent when the project has none. */

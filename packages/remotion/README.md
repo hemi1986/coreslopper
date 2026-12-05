@@ -16,6 +16,7 @@ The central renderer for coreslopper. It receives a serializable `VideoProps` ob
 - `src/components/PostFx.tsx` is the postprocessing stack of every 3D layer (`@react-three/postprocessing`): `style.yaml` `motion.postfx`, or a shot's `motion.props.postfx`. Glitch and noise are own effects whose strength and seed are uniforms set from the frame, the shot id and the beat (`src/lib/postfx.ts`); the library's glitch and noise read the render clock. A local 3D component places `<PostFx {...usePostFx(shot, style, timing)} />` in its own canvas, as `NeonTorus` does.
 - `src/components/LottieLayer.tsx` plays a Lottie file (`motion.props.src`, `assets/lottie/<name>.json`) through `@remotion/lottie`. The JSON loads under `delayRender`; the Lottie frame is `lottieFrameAt` of the shot's frame (`src/lib/lottie.ts`), held with `<Freeze>`, so a still equals the same frame of a full render. Props: `loop` (default `true`), `playbackRate` (default 1), `fit` (`contain`, default, or `cover`), `position` (`center`, `top`, `bottom` or `[x, y]` in 0..1), `scale` (default 1), `sync` (`free`, default, or `beat`: one cycle lasts one bar, four beats at the song's BPM), `tint` (a style role that recolours every solid fill and stroke). The file needs its provenance sidecar `assets/lottie/<name>.source.yaml`, and `validate` checks the file against the Lottie allow-list (below). The bundle resolves `lottie-web` to its light SVG player, which has no expression engine (`webpack-override.ts`).
 
+- `src/components/Terminal.tsx` plays a range of a terminal recording (`terminal/<name>.yaml`, passed by the CLI as the `terminalRecordings` prop; the browser loads no file). `src/lib/terminal.ts` holds the pure part: the rows on screen at a time (retimed by `terminalPlayback`, wrapped by columns), the geometry per layout (`full`, `camera`, `inset`) and the camera. A frame no wider than it is tall gets 40 columns, the prompt `$` and a full window for a camera shot.
 - `src/components/KineticLyrics.tsx` animates the shot's `text` with GSAP: `SplitText` splits it once into words (or characters with `split: chars`), a paused timeline starts each word on its sung start (the word timing of the matching line, `timedLyricWords` in `src/lib/timing.ts`), and every frame calls `seek(frame / fps)` (`src/lib/kinetic.ts`). GSAP's ticker never plays it. Presets: `rise`, `typewriter`, `scramble`, `wave`, `punch`; `scramble` draws its glyphs with `random` of the shot id, the unit and the frame. `typography` names a style key (default `body`, the lyric style). The text overlay is left out of a KineticLyrics shot.
 - `src/prodkit/` is the prod kit: words that live inside the picture when the generated images carry none (see "The prod kit" below).
 - `src/components/Grain.tsx` adds deterministic film grain.
@@ -91,6 +92,10 @@ Lottie files come from LottieFiles, where anyone can upload, so `validate` accep
 - **Assets**: a precomp (`id` and a `layers` list), or an embedded image: `e: 1`, `p` a `data:image/png`, `jpeg`, `gif` or `webp` base64 URI, `u` empty or absent. Footage and image sequences (`t`) are refused.
 - **Keyframes** (strict): `t` within ±100 000, easing handles `i`/`o` as `{ x, y }` numbers or lists of numbers, `h`, `n`. A value keyframe has `s`/`e` as a number or a list of numbers and spatial tangents `to`/`ti`. A path keyframe (`sh` shapes, masks) has `s`/`e` as a list of paths `{ i, o, v, c }`, whose `i`, `o` and `v` are lists of points of the same length. Nothing passes through unmodelled: every object is a strict schema, and an unknown key fails.
 
+## Local motion kits
+
+A workspace adds its own components in `local/motion/` instead of the files above: a manifest, a component module, and their props in a shot's `motion.local`. [docs/motion-kits.md](../../docs/motion-kits.md) is the reference: every manifest option, data files and asset props, what refuses a kit, and how to move one.
+
 ## Determinism rules
 
 - Animate from `useCurrentFrame()` and `useVideoConfig()`.
@@ -102,6 +107,8 @@ Lottie files come from LottieFiles, where anyone can upload, so `validate` accep
 - Use the song as the only audio source, apart from a shot's sound cues; mute generated clips and footage.
 
 ## Adding a component
+
+These steps add a built-in component, which every workspace gets; a workspace's own goes into its [local motion kit](../../docs/motion-kits.md).
 
 1. Create the component in `src/components/`.
 2. Add one entry to the built-in manifest, `BUILTIN_MOTION` in `packages/core/src/motion-registry.ts`: the name, its flags (`threeD`, `drawsText`) and, when it reads `motion.props`, `props`, the schema that names the keys it owns. Storyboard validation accepts the name from this entry. A check of the values is its own code in core.

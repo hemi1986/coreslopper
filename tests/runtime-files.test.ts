@@ -67,6 +67,15 @@ describe('planRuntime', () => {
     expect(() => planRuntime(['docs/new-page.md'])).toThrow(/Unclassified[\s\S]*docs\/new-page\.md/);
     expect(() => planRuntime(['workspace/README.md', 'README.md'])).toThrow(/Two files would ship at one runtime path/);
   });
+
+  // local/ belongs to a workspace (ADR 0065): no tracked file may lie there, whatever its name.
+  it('refuses a tracked file below local/ and names it', () => {
+    for (const path of ['local/motion/manifest.ts', 'local/AGENTS.md', 'local/.env', 'workspace/local/motion/index.ts']) {
+      expect(() => planRuntime(['README.md', path]), path).toThrow(`Tracked files below local/`);
+      expect(() => planRuntime(['README.md', path]), path).toThrow(path);
+    }
+    expect([...planRuntime(['templates/local-motion/manifest.ts']).keys()]).toEqual(['templates/local-motion/manifest.ts']);
+  });
 });
 
 describe('repoOnlyImports', () => {
@@ -121,6 +130,12 @@ describe('the runtime of this repository', () => {
     }
     // A library set's entry stays tracked; its media do not.
     expect(rules('workspace/.gitignore')).toEqual(expect.arrayContaining(['library/sets/*/*', '!library/sets/*/set.yaml', 'library/sets/.removing-*/']));
+  });
+
+  it('ignores local/ in this repository, and not in a workspace, which commits its kit', () => {
+    const rules = (file: string) => readFileSync(file, 'utf8').split('\n').map((line) => line.trim());
+    expect(rules('.gitignore')).toContain('/local/');
+    expect(rules('workspace/.gitignore').filter((line) => /^!?\/?local\b/.test(line))).toEqual([]);
   });
 
   it('ships the vast workflow exports from this repository', () => {
