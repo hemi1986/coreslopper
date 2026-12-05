@@ -152,6 +152,10 @@ _Avoid_: component list, switch
 The workspace's own motion components in `local/motion/`: `manifest.ts` names them for validation, `index.ts` pairs them with their React components for the render. `update` never touches `local/`. A shot's local components take their props from `motion.local`.
 _Avoid_: custom kit, plugin, fork
 
+**Terminal Recording**:
+A recorded terminal session of a project in `terminal/<name>.yaml`: its entries in recorded order, each a command or its output with the time it was recorded. A `Terminal` shot plays a range of its entries, retimed to the shot, as a full window, a camera that follows the cursor, or a window beside the shot's media.
+_Avoid_: terminal log, screencast, cast (an asciinema file is not a terminal recording)
+
 **Ink Lyrics**:
 The prod kit's running lyrics: one lyric line at a time in the lower third over the whole video, needled in on the sung word times, in the look of the shot the line starts in. A project has them when it has `ink-lyrics.yaml`.
 _Avoid_: subtitles (burned-in **Subtitles** come from a script), lyric overlay (the text of one shot)
