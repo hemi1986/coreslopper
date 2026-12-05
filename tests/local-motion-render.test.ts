@@ -11,19 +11,19 @@ import {
   inWorkspace,
   localMotionWorkspace,
   manifestSource,
-  type TestWorkspace,
+  type KitWorkspace,
 } from './helpers/local-motion-workspace.ts';
 
 describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('renders with a local motion kit', () => {
-  const workspaces: TestWorkspace[] = [];
+  const workspaces: KitWorkspace[] = [];
 
-  async function workspace(files?: Record<string, string>): Promise<TestWorkspace> {
+  async function workspace(files?: Record<string, string>): Promise<KitWorkspace> {
     const created = await localMotionWorkspace(files);
     workspaces.push(created);
     return created;
   }
 
-  const still = (target: TestWorkspace) =>
+  const still = (target: KitWorkspace) =>
     inWorkspace(target, () => renderProject({ projectDir: target.projectDir, stillFrame: 130, stillScale: 0.25 }));
 
   afterEach(async () => {

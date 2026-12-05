@@ -8,17 +8,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { validateProject } from '../packages/cli/src/validate.ts';
 import { BUILTIN_REGISTRY } from '../packages/remotion/src/motion/builtins.tsx';
 import { motionComponent, overlayComponent, withLocalMotion } from '../packages/remotion/src/motion/registry.ts';
-import { editShots, inWorkspace, localMotionWorkspace, manifestSource, type TestWorkspace } from './helpers/local-motion-workspace.ts';
+import { editShots, inWorkspace, localMotionWorkspace, manifestSource, type KitWorkspace } from './helpers/local-motion-workspace.ts';
 
-const workspaces: TestWorkspace[] = [];
+const workspaces: KitWorkspace[] = [];
 
-async function workspace(files?: Record<string, string>): Promise<TestWorkspace> {
+async function workspace(files?: Record<string, string>): Promise<KitWorkspace> {
   const created = await localMotionWorkspace(files);
   workspaces.push(created);
   return created;
 }
 
-const validate = (target: TestWorkspace) => inWorkspace(target, () => validateProject(target.projectDir, { write: false }));
+const validate = (target: KitWorkspace) => inWorkspace(target, () => validateProject(target.projectDir, { write: false }));
 
 afterEach(async () => {
   for (const created of workspaces.splice(0)) await rm(created.root, { recursive: true, force: true });
