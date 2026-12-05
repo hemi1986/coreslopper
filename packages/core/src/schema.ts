@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { AnchorSchema } from './anchor-schema.js';
 import { PostFxListSchema } from './motion-fx.js';
+
+export { AnchorSchema };
 
 export const FormatSchema = z.object({
   aspect: z.string().min(1),
@@ -367,43 +370,6 @@ export const TimingOverridesSchema = z.object({
     )
     .default([]),
 });
-
-export const AnchorSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('section'),
-    id: z.string().min(1),
-    edge: z.enum(['start', 'end']).default('start'),
-    offset: z.number().default(0),
-  }),
-  z.object({
-    type: z.literal('line'),
-    id: z.string().min(1),
-    /** `cue` is the moment a sound line's library sound lands, counted from the line's start. */
-    edge: z.enum(['start', 'end', 'cue']).default('start'),
-    offset: z.number().default(0),
-  }),
-  z.object({
-    type: z.literal('word'),
-    line: z.string().min(1),
-    index: z.number().int().nonnegative(),
-    edge: z.enum(['start', 'end']).default('start'),
-    offset: z.number().default(0),
-  }),
-  z.object({
-    type: z.literal('beat'),
-    index: z.number().int().nonnegative(),
-    offset: z.number().default(0),
-  }),
-  z.object({
-    type: z.literal('downbeat'),
-    index: z.number().int().nonnegative(),
-    offset: z.number().default(0),
-  }),
-  z.object({
-    type: z.literal('time'),
-    seconds: z.number().nonnegative(),
-  }),
-]);
 
 export const TransitionSchema = z.object({
   type: z.enum(['cut', 'fade', 'dissolve', 'wipe', 'glitch']).default('cut'),

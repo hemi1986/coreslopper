@@ -8,6 +8,8 @@ export * from './cost.js';
 export * from './models.js';
 export * from './project.js';
 export * from './palette.js';
+export * from './motion-registry.js';
+export * from './motion-schemas.js';
 export * from './motion-props.js';
 export * from './motion-fx.js';
 export * from './motion-2d.js';

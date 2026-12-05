@@ -3,6 +3,7 @@ paths:
   - "packages/remotion/**"
   - "packages/core/src/palette.ts"
   - "packages/core/src/browser.ts"
+  - "packages/core/src/motion-registry.ts"
   - "packages/cli/src/render.ts"
   - "packages/cli/src/render-progress.ts"
   - "packages/cli/src/short.ts"
@@ -71,8 +72,9 @@ previews. "Test render", "media drive" and "Animatic" are not terms.
 - A preview never replaces a whole render and never goes into the release (G-137).
 - Animate only from `useCurrentFrame()` and `useVideoConfig()`; use `random(seed)`. Determinism is promised per
   machine and pinned Remotion version.
-- A new motion component goes into the `MotionLayer` switch in `ShotRenderer.tsx` **and** `MOTION_COMPONENTS` in
-  `packages/core/src/timing.ts`.
+- A new motion component is one entry in the built-in manifest (`BUILTIN_MOTION`,
+  `packages/core/src/motion-registry.ts`) and its component under the same name in
+  `packages/remotion/src/motion/builtins.tsx` (ADR 0065).
 - Remotion stays pinned to one exact version in `package.json`.
 
 ## Typical pitfalls

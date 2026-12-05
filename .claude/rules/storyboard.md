@@ -1,6 +1,8 @@
 ---
 paths:
   - "packages/core/src/timing.ts"
+  - "packages/core/src/motion-registry.ts"
+  - "packages/remotion/src/motion/**"
   - "packages/cli/src/validate.ts"
   - "packages/cli/src/contact-sheet.ts"
   - "packages/remotion/src/components/ShotRenderer.tsx"
@@ -45,8 +47,10 @@ not use "cut" for a shot.
 - The agent writes `storyboard.yaml`, and changes it only at the user's request. No tool regenerates it.
 - Check shots only in `resolveStoryboard`, and build from shots only through `validateProject`. Do not add a third
   continuity-reference resolution (G-76).
-- When you add a motion component, add it to `MOTION_COMPONENTS` in core and to the switch in `ShotRenderer.tsx`.
-  An unknown name falls back silently today (G-75).
+- Add a motion component as one entry in the built-in manifest (`BUILTIN_MOTION`,
+  `packages/core/src/motion-registry.ts`) and its component under the same name in
+  `packages/remotion/src/motion/builtins.tsx`. Every list of component names is derived from the manifest. An unknown
+  name still falls back silently in the renderer (G-75).
 - Change `ShotSchema` only together with `npm run schema`, the skill and the glossary.
 - Sets, plates, props and character states are defined in the bibles and the canon (BC-Bibles, `.claude/rules/character.md`). The
   storyboard only names them.

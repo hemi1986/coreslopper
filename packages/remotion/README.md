@@ -8,6 +8,7 @@ The central renderer for coreslopper. It receives a serializable `VideoProps` ob
 - `src/Thumbnail.tsx` composes a video thumbnail (1280x720, or 1080x1920 for a Short) from a still and the hook lines (`npm run cli -- thumbnail`); the layout math is in `src/lib/thumbnail.ts`.
 - `src/MusicVideo.tsx` maps every resolved shot to a `<Sequence>` and renders the audio, vignette, and grain.
 - `src/components/ShotRenderer.tsx` chooses motion backdrops, media layers, mixed layers, and text overlays.
+- `src/motion/` is the Remotion side of the motion registry: `builtins.tsx` pairs the names of the built-in manifest with their components.
 - `src/components/TextOverlay.tsx` animates lyric words and highlights.
 - `src/components/Backdrops.tsx` contains the grid, particles, title card, lyric card, and glitch backdrop.
 - `src/components/NeonTorus.tsx` is the `@remotion/three` 3D layer.
@@ -103,13 +104,13 @@ Lottie files come from LottieFiles, where anyone can upload, so `validate` accep
 ## Adding a component
 
 1. Create the component in `src/components/`.
-2. Register its name in the `MotionLayer` switch in `ShotRenderer.tsx`.
-3. Add the name to `MOTION_COMPONENTS` in `packages/core/src/timing.ts` so storyboard validation accepts it.
+2. Add one entry to the built-in manifest, `BUILTIN_MOTION` in `packages/core/src/motion-registry.ts`: the name, its flags (`threeD`, `drawsText`) and, when it reads `motion.props`, `props`, the schema that names the keys it owns. Storyboard validation accepts the name from this entry. A check of the values is its own code in core.
+3. Add the component under the same name in `src/motion/builtins.tsx`. It gets `MotionComponentProps` (`src/motion/registry.ts`); a component that takes other props gets a thin adapter there. `npm run typecheck` and `npm test` fail when the two sides name different components.
 4. Set `motion.component` in `storyboard.yaml`.
 5. Render a still at a representative frame and check 16:9, 9:16, and 1:1.
 6. Run `npm run typecheck` and `npm test`.
 
-An overlay component of the prod kit is registered in `OVERLAYS` in `ShotRenderer.tsx` and in `OVERLAY_COMPONENTS` and `OVERLAY_PROP_SCHEMAS` (its strict props) in `packages/core/src/prodkit.ts` instead.
+An overlay component of the prod kit takes the same two entries, with `overlay: true` and its strict props built with `overlayProps`; `validateProdkit` checks `motion.props.overlay` against that schema.
 
 ## Shot sound cues
 

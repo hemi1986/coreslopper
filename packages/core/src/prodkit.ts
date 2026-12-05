@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
 import { PRODKIT_SHOT_KEYS } from './motion-props.js';
+import { OVERLAY_COMPONENTS, OVERLAY_PROP_SCHEMAS } from './motion-registry.js';
+import { PropAnchorSchema, overlayField } from './motion-schemas.js';
 import { resolveColorToken } from './palette.js';
 import { AnchorSchema, type Shot, type StyleBible, type Timing } from './schema.js';
 import { resolveAnchor } from './timing.js';
@@ -13,19 +15,7 @@ import { resolveAnchor } from './timing.js';
  * shot can be held on twos (`onTwos`, `frameHold`).
  */
 
-/** The overlay components of the prod kit, drawn above a shot's picture from `motion.props.overlay`. */
-export const OVERLAY_COMPONENTS = [
-  'NeonSign',
-  'BannerText',
-  'ConflictMarkers',
-  'DashedNumber',
-  'SpeechBubble',
-  'TicketType',
-  'InkStamp',
-  'EndCard',
-] as const;
-export type OverlayComponent = (typeof OVERLAY_COMPONENTS)[number];
-
+const { number: finite, text } = overlayField;
 
 export const PRODKIT_WORLDS = ['real', 'skin'] as const;
 export type ProdkitWorld = (typeof PRODKIT_WORLDS)[number];
@@ -49,16 +39,6 @@ export const INK_GAGS = [
 /** The default frame hold of a shot held on twos. */
 export const DEFAULT_FRAME_HOLD = 2;
 
-/**
- * A moment named in overlay props: seconds into the shot (a number), the shot's `start` or `end`, or a timing anchor
- * object (`{ type: word, line: l7, index: 4, edge: end }`).
- */
-export const PropAnchorSchema = z.union([z.number().finite(), z.enum(['start', 'end']), AnchorSchema], {
-  error: (issue) =>
-    `must be seconds into the shot, start, end, or a timing anchor such as { type: line, id: l1 }; got ${JSON.stringify(issue.input)}`,
-});
-export type PropAnchor = z.infer<typeof PropAnchorSchema>;
-
 /** Song seconds of a prop anchor, or undefined when it does not resolve against the timing. */
 export function resolvePropAnchor(value: unknown, timing: Timing, shot: { startSeconds: number; endSeconds: number }): number | undefined {
   if (value === 'start') return shot.startSeconds;
@@ -72,82 +52,6 @@ export function resolvePropAnchor(value: unknown, timing: Timing, shot: { startS
     return undefined;
   }
 }
-
-const finite = (name: string) => z.number({ error: (issue) => `${name} must be a number; got ${JSON.stringify(issue.input)}` }).finite();
-const positive = (name: string) => finite(name).positive({ error: `${name} must be above 0` });
-const text = (name: string) => z.string({ error: `${name} must be text` }).min(1, { error: `${name} must not be empty` });
-const token = z.string({ error: 'color must name a style role or palette key' }).min(1);
-
-/** Where an element sits, as fractions of the 16:9 source frame (a box may reach past the edge). */
-export const OverlayBoxSchema = z.strictObject({ x: finite('x'), y: finite('y'), w: positive('w'), h: positive('h') });
-/** One key of a hand-measured track: the box `t` seconds into the shot; in between the box moves linearly. */
-export const OverlayTrackBoxSchema = OverlayBoxSchema.extend({ t: finite('t').nonnegative({ error: 't must be 0 or more' }) });
-
-const placement = {
-  box: OverlayBoxSchema.optional(),
-  boxes: z.array(OverlayTrackBoxSchema).min(1, { error: 'boxes must list at least one box' }).optional(),
-};
-
-function strict<S extends z.ZodRawShape>(component: string, shape: S) {
-  const keys = [...Object.keys(placement), ...Object.keys(shape), 'formats'];
-  return z.strictObject(
-    { ...placement, ...shape },
-    {
-      error: (issue) =>
-        issue.code === 'unrecognized_keys'
-          ? `unknown key ${issue.keys.map((key) => JSON.stringify(key)).join(', ')} for ${component}; valid keys: ${keys.join(', ')}`
-          : undefined,
-    },
-  );
-}
-
-/** The props of each overlay component, without `formats`. Strict: an unknown key fails. */
-export const OVERLAY_PROP_SCHEMAS = {
-  NeonSign: strict('NeonSign', {
-    lines: z.array(text('a line')).min(1, { error: 'lines must name one or two lines' }).max(2, { error: 'lines takes at most two lines' }),
-    flickerOn: z.boolean().optional(),
-    secondLineAt: PropAnchorSchema.optional(),
-    /** The part of the first line after its dash ("–") flickers and goes dark. */
-    noRefundsOut: z.strictObject({ at: PropAnchorSchema, flicker: finite('flicker').int().nonnegative().optional() }).optional(),
-  }),
-  BannerText: strict('BannerText', {
-    text: z.string().optional(),
-    from: PropAnchorSchema.optional(),
-    color: token.optional(),
-    sequence: z
-      .array(z.strictObject({ text: text('text'), from: PropAnchorSchema.optional(), until: PropAnchorSchema.optional(), color: token.optional() }))
-      .min(1)
-      .optional(),
-    fill: z.strictObject({ from: PropAnchorSchema.optional(), to: PropAnchorSchema.optional(), draw: z.boolean().optional() }).optional(),
-    inkIn: z.strictObject({ seconds: positive('inkIn.seconds') }).optional(),
-    font: z.enum(['lyric', 'mono']).optional(),
-  }),
-  ConflictMarkers: strict('ConflictMarkers', {
-    markers: z.array(text('a marker')).min(1).optional(),
-    from: PropAnchorSchema.optional(),
-  }),
-  DashedNumber: strict('DashedNumber', { text: text('text'), from: PropAnchorSchema.optional() }),
-  SpeechBubble: strict('SpeechBubble', {
-    text: text('text'),
-    from: PropAnchorSchema.optional(),
-    tip: z.strictObject({ x: finite('tip.x'), y: finite('tip.y') }).optional(),
-  }),
-  TicketType: strict('TicketType', {
-    lines: z.array(text('a line id')).min(1, { error: 'lines must name at least one lyric line' }),
-    previous: z.array(text('a line id')).optional(),
-    header: z.string().optional(),
-    size: positive('size').max(1).optional(),
-    pin: z.enum(['top', 'bottom']).optional(),
-    color: token.optional(),
-  }),
-  InkStamp: strict('InkStamp', { text: text('text'), color: token.optional(), at: PropAnchorSchema.optional(), slam: z.boolean().optional() }),
-  EndCard: strict('EndCard', {
-    lines: z.array(z.string()).optional(),
-    disclosure: z.string().optional(),
-    from: PropAnchorSchema.optional(),
-    compact: z.boolean().optional(),
-  }),
-} as const satisfies Record<OverlayComponent, z.ZodType>;
 
 /** One entry of `motion.props.overlay`. Its props are checked against the component's schema by `validateProdkit`. */
 export const OverlaySchema = z.strictObject({

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { renderedMotionComponents } from './motion-props.js';
+import { THREE_D_COMPONENTS } from './motion-registry.js';
 
 /**
  * 3D effects of the motion toolkit (ST-088): the postprocessing stack of a 3D layer (`postfx`) and the particle
@@ -104,19 +105,8 @@ export function shotPostFx(
   return normalizePostFx(style.motion?.postfx ?? []);
 }
 
-export const VFX_PRESETS = ['sparks', 'embers', 'smoke', 'dust', 'confetti', 'snow'] as const;
-export type VfxPreset = (typeof VFX_PRESETS)[number];
-export const VFX_REACTIONS = ['energy', 'beat', 'none'] as const;
-export type VfxReaction = (typeof VFX_REACTIONS)[number];
-
 /** The longest VfxParticles shot: a frame is simulated from the shot's first frame, so a late frame costs more. */
 export const VFX_MAX_SECONDS = 30;
-
-/** The highest particle rate: every 1/fps step simulates all live particles, so the rate bounds a frame's cost. */
-export const VFX_MAX_RATE = 2000;
-
-/** The motion components that render a 3D scene (software GL at concurrency 1). */
-export const THREE_D_COMPONENTS = new Set(['NeonTorus', 'VfxParticles']);
 
 type ShotComponents = Parameters<typeof renderedMotionComponents>[0];
 
@@ -124,33 +114,3 @@ type ShotComponents = Parameters<typeof renderedMotionComponents>[0];
 export function usesThreeD(shots: ReadonlyArray<ShotComponents>): boolean {
   return shots.some((shot) => renderedMotionComponents(shot).some((name) => THREE_D_COMPONENTS.has(name)));
 }
-
-export const VFX_PROP_KEYS = ['preset', 'rate', 'react', 'colors', 'postfx', 'chimes'] as const;
-
-/**
- * The `motion.props` of a VfxParticles shot. Strict: an unknown key fails. `postfx` and `chimes` (sound cues, any
- * shot) are checked elsewhere.
- */
-export const VfxPropsSchema = z.strictObject(
-  {
-    preset: z.enum(VFX_PRESETS, { error: (issue) => `preset must be one of ${VFX_PRESETS.join(', ')}; got ${JSON.stringify(issue.input)}` }),
-    rate: z
-      .number({ error: (issue) => `rate must be a number of particles per second; got ${JSON.stringify(issue.input)}` })
-      .positive({ error: 'rate must be above 0' })
-      .max(VFX_MAX_RATE, { error: `rate is too high; the limit is ${VFX_MAX_RATE}/s` })
-      .optional(),
-    react: z
-      .enum(VFX_REACTIONS, { error: (issue) => `react must be one of ${VFX_REACTIONS.join(', ')}; got ${JSON.stringify(issue.input)}` })
-      .default('energy'),
-    colors: z.array(z.string().min(1)).min(1).default(['accent', 'primary']),
-    postfx: z.unknown().optional(),
-    chimes: z.unknown().optional(),
-  },
-  {
-    error: (issue) =>
-      issue.code === 'unrecognized_keys'
-        ? `unknown key ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; valid keys: ${VFX_PROP_KEYS.join(', ')}`
-        : undefined,
-  },
-);
-export type VfxProps = z.output<typeof VfxPropsSchema>;

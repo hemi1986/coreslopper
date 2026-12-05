@@ -152,7 +152,7 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
     expect(await readFile(join(projectDir, 'timing.json'), 'utf8')).toBe(songTiming);
   });
 
-  it("ST-098: The take commands accept a music video's post-credits scene, episode-track does not", async () => {
+  it("the take commands accept a music video's post-credits scene, episode-track does not (ST-098)", async () => {
     const projectDir = await musicVideo({ song: false });
     // Without a scene the take commands name what is missing.
     const bare = await loadProject(projectDir);
