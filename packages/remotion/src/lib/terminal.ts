@@ -140,6 +140,10 @@ export function terminalRows(
 export const TERMINAL_CHARACTER_WIDTH = 0.6;
 
 export interface TerminalView {
+  /** `window`: a window with a title bar. */
+  chrome: 'window';
+  /** The short prompt and the time without brackets. A square frame counts, being as narrow as a portrait one. */
+  portrait: boolean;
   box: { left: number; top: number; width: number; height: number };
   columns: number;
   /** The screen rows the box holds. */
@@ -158,13 +162,16 @@ export function terminalView(layout: TerminalProps['layout'], width: number, hei
     width: Math.round(width * w),
     height: Math.round(height * h),
   });
-  const box = share(0.05, 0.07, 0.9, 0.86);
-  const columns = 84;
+  const portrait = height >= width;
+  const box = portrait ? share(0.04, 0.1, 0.92, 0.8) : share(0.05, 0.07, 0.9, 0.86);
+  const columns = portrait ? 40 : 84;
   const pad = Math.round(Math.min(width, height) / 50);
   const fontSize = Math.floor((box.width - pad * 2) / (columns * TERMINAL_CHARACTER_WIDTH));
   const lineHeight = Math.round(fontSize * 1.32);
   const titleBar = Math.round(fontSize * 1.5);
   return {
+    chrome: 'window',
+    portrait,
     box,
     columns,
     rows: Math.max(1, Math.floor((box.height - titleBar - pad * 2) / lineHeight)),

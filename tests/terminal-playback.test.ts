@@ -7,7 +7,7 @@ import { TerminalPropsSchema, type TerminalRecording } from '@coreslopper/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { buildVideoProps, renderInputsHash } from '../packages/cli/src/render.ts';
-import { terminalRows, type TerminalRow } from '../packages/remotion/src/lib/terminal.ts';
+import { terminalRows, terminalView, type TerminalRow } from '../packages/remotion/src/lib/terminal.ts';
 import { editShots, inWorkspace, localMotionWorkspace, type KitWorkspace } from './helpers/local-motion-workspace.ts';
 
 const entry = (at: string, kind: 'command' | 'output', text: string, tone?: 'ok' | 'error' | 'muted') => ({
@@ -90,6 +90,36 @@ describe('the rows of a Terminal shot at a time', () => {
     const rows = text(terminalRows(many, props([301, 301]), 60, landscape));
     expect(rows[0]).toBe('100     x');
     expect(rows).toHaveLength(202);
+  });
+});
+
+describe('the rows of a portrait Terminal shot', () => {
+  const portrait = { portrait: true, columns: 20 };
+
+  it('shortens the prompt to $ and takes the brackets off the time', () => {
+    expect(text(terminalRows(RECORDING, props([3, 3]), 60, portrait))).toEqual([
+      '14:01:00 $ ls',
+      'app notes.md',
+      '14:02:20 $ npm test',
+      '$ _',
+    ]);
+  });
+
+  it('wraps long lines after the columns, a cursor on a full row taking the next one', () => {
+    const long = { entries: [entry('14:00:00', 'command', 'x'.repeat(29))] };
+    const rows = (seconds: number) => text(terminalRows(long, props([1, 1]), seconds, portrait));
+    // "14:00:00 $ " leaves 9 columns of 20 on the first row.
+    expect(rows(60)).toEqual(['14:00:00 $ xxxxxxxxx', 'x'.repeat(20), '$ _']);
+    expect(rows(0.4 + 9 / 18)).toEqual(['14:00:00 $ xxxxxxxxx', '_']);
+  });
+});
+
+describe('the geometry of a Terminal layout', () => {
+  it('gives a full window 84 columns in landscape and 40 in portrait', () => {
+    expect(terminalView('full', 1920, 1080)).toMatchObject({ columns: 84, portrait: false, chrome: 'window' });
+    expect(terminalView('full', 1080, 1920)).toMatchObject({ columns: 40, portrait: true, chrome: 'window' });
+    expect(terminalView('full', 1080, 1350)).toMatchObject({ columns: 40, portrait: true });
+    expect(terminalView('full', 1080, 1080)).toMatchObject({ columns: 40, portrait: true });
   });
 });
 

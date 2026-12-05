@@ -165,4 +165,24 @@ describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('renders of a Termi
     expect(count(ink(image, view, 7, 0, 13), pink)).toBeGreaterThan(100);
     expect(count(ink(image, view, 7, 14, 15), white)).toBeGreaterThan(100);
   }, 480_000);
+
+  it('ST-123: Portrait shortens the prompt and wraps long lines', async () => {
+    const long = 'abcdefghij'.repeat(6);
+    const recording = { ...RECORDING, entries: [RECORDING.entries[2]!, entry('14:02:21', 'output', long)] };
+    const view = terminalView('full', 1080, 1920);
+    const expected = ['14:02:20 $ npm test', long.slice(0, 40), long.slice(40)];
+    const props = TerminalPropsSchema.parse({ recording: FILE, entries: [1, 2] });
+    expect(view.columns).toBe(40);
+    expect(terminalRows(recording, props, FRAME / 30, view).map(text)).toEqual([...expected, '$ ']);
+    const target = await project(terminalShot({ entries: [1, 2] }), recording);
+
+    const image = await still(target, '9x16');
+
+    expectRows(image, view, expected);
+    // The window is narrower than the frame and one type size: 40 columns fill it, the rest of the line wraps to 20.
+    expect(inkColumns(image, view, 1)).toBeGreaterThanOrEqual(39);
+    expect(inkColumns(image, view, 2)).toBeLessThanOrEqual(20);
+    expect(count(ink(image, view, 0, 9, 10), pink)).toBeGreaterThan(50);
+    expect(count(ink(image, view, 0, 0, 8), pink)).toBe(0);
+  }, 480_000);
 });

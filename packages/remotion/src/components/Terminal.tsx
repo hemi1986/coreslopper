@@ -74,7 +74,7 @@ export function Terminal({ shot, recordings, style, width, height }: TerminalCom
   if (!props || !recording) throw new Error(`Shot "${shot.id}": the render has no terminal recording for its Terminal.`);
 
   const view = terminalView(props.layout, width, height);
-  const rows = terminalRows(recording, props, frame / fps, { portrait: false, columns: view.columns });
+  const rows = terminalRows(recording, props, frame / fps, view);
   const mono = style.typography.mono;
   const { box, pad, fontSize, lineHeight, titleBar } = view;
   const line = {
