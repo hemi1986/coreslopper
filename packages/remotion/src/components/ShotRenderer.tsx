@@ -8,7 +8,7 @@ import { TextOverlay } from './TextOverlay';
 import { Transition } from './Transition';
 import { useBeat, useEnergy } from '../hooks/useTiming';
 import { frameHoldOf } from '../lib/prodkit';
-import { BUILTIN_REGISTRY, ChatContext } from '../motion/builtins';
+import { BUILTIN_REGISTRY, ChatContext, TerminalContext } from '../motion/builtins';
 import { manifestEntry, motionComponent, overlayComponent, type MotionComponentProps, type MotionRegistry } from '../motion/registry';
 import type { VideoProps } from '../types';
 
@@ -19,6 +19,7 @@ interface ShotRendererProps {
   width: number;
   height: number;
   chat?: VideoProps['chat'];
+  terminalRecordings?: VideoProps['terminalRecordings'];
   /** The registry the shot is drawn from: with the workspace's local components in a render (ADR 0065). */
   registry?: MotionRegistry;
   localData?: VideoProps['localData'];
@@ -90,6 +91,7 @@ export function ShotRenderer({
   width,
   height,
   chat,
+  terminalRecordings,
   registry = BUILTIN_REGISTRY,
   localData = {},
   localProps,
@@ -172,30 +174,32 @@ export function ShotRenderer({
 
   return (
     <ChatContext.Provider value={chat}>
-      <Transition shot={shot}>
-        <AbsoluteFill style={{ backgroundColor: style.palette.background }}>
-          {layers}
-          {overlays.map((overlay, index) => {
-            const Overlay = overlayComponent(registry, overlay.component)!;
-            return <Overlay key={`overlay-${index}`} {...frame} props={overlay.props} layer />;
-          })}
-          {shot.text && !drawsText ? (
-            <TextOverlay
-              text={shot.text}
-              highlights={shot.highlights}
-              section={shot.section}
-              timing={timing}
-              shotStartSeconds={shot.startSeconds}
-              shotEndSeconds={shot.endSeconds}
-              style={style}
-              width={width}
-              height={height}
-              variant={variant}
-            />
-          ) : null}
-          <ShotChimes shot={shot} />
-        </AbsoluteFill>
-      </Transition>
+      <TerminalContext.Provider value={terminalRecordings}>
+        <Transition shot={shot}>
+          <AbsoluteFill style={{ backgroundColor: style.palette.background }}>
+            {layers}
+            {overlays.map((overlay, index) => {
+              const Overlay = overlayComponent(registry, overlay.component)!;
+              return <Overlay key={`overlay-${index}`} {...frame} props={overlay.props} layer />;
+            })}
+            {shot.text && !drawsText ? (
+              <TextOverlay
+                text={shot.text}
+                highlights={shot.highlights}
+                section={shot.section}
+                timing={timing}
+                shotStartSeconds={shot.startSeconds}
+                shotEndSeconds={shot.endSeconds}
+                style={style}
+                width={width}
+                height={height}
+                variant={variant}
+              />
+            ) : null}
+            <ShotChimes shot={shot} />
+          </AbsoluteFill>
+        </Transition>
+      </TerminalContext.Provider>
     </ChatContext.Provider>
   );
 }

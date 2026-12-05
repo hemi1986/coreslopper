@@ -191,7 +191,7 @@ function postCreditsSound(project: LoadedProject, root: string, fps: number): Vi
 export async function buildVideoProps(
   options: RenderOptions,
 ): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths; motion: MotionManifest }> {
-  const { project, resolved, inkLyrics, motion, localData } = await validateProject(options.projectDir);
+  const { project, resolved, inkLyrics, motion, localData, terminalRecordings } = await validateProject(options.projectDir);
   const root = repoRoot();
   const format = options.format ?? masterFormatId(project.config);
   const size = formatConfig(project.config, format);
@@ -247,6 +247,7 @@ export async function buildVideoProps(
     shots: withPublicAssets(shots, paths.root, root),
     ...local,
     ...(isScriptedKind(project.config.kind) ? { chat: chatProps(project) } : {}),
+    ...(Object.keys(terminalRecordings).length > 0 ? { terminalRecordings } : {}),
     ...(subtitles ? { subtitles } : {}),
     ...(inkLyrics ? { inkLyrics } : {}),
   };
@@ -292,9 +293,13 @@ const STAGED_FILE = /\.(png|jpe?g|webp|avif|gif|svg|mp4|webm|mov|mkv|wav|mp3|m4a
  * this render references, as symlinks: the files of a known type its props name, and every file of `localFiles`,
  * which a local motion component may draw whatever its type. Remotion copies its public directory into every
  * bundle; using the repository root copied node_modules, .git, .cache and all
- * projects (several GB) on each render.
+ * projects (several GB) on each render. A terminal recording is text on screen and names no file.
  */
-async function stagePublicDir(props: { localFiles?: readonly string[] }, root: string, dir: string): Promise<number> {
+async function stagePublicDir(
+  props: { localFiles?: readonly string[]; terminalRecordings?: unknown },
+  root: string,
+  dir: string,
+): Promise<number> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
   const files = new Set<string>();
@@ -306,7 +311,8 @@ async function stagePublicDir(props: { localFiles?: readonly string[] }, root: s
     } else if (Array.isArray(value)) value.forEach(walk);
     else if (value && typeof value === 'object') Object.values(value).forEach(walk);
   };
-  walk(props);
+  const { terminalRecordings: _text, ...naming } = props;
+  walk(naming);
   for (const file of props.localFiles ?? []) files.add(file);
   // Remotion's file server refuses symlinked files but follows symlinked
   // directories, so link the folders that hold the referenced files (the
