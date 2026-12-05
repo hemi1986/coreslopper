@@ -82,6 +82,20 @@ describe('motion.local beyond the story scenarios', () => {
     await expect(validate(target)).rejects.toThrow('Shot "shot-003" Billboard motion.local.title: ');
   });
 
+  // A dropped promise that rejects would end the process; Vitest reports one as an unhandled error and fails the run.
+  it.each([
+    ['a refinement', 'z.object({}).refine(async () => { throw new Error("offline"); })'],
+    ['a super refinement', 'z.object({}).superRefine(async () => { throw new Error("offline"); })'],
+    ['a field transform', 'z.object({ note: z.number().optional().transform(async () => { throw new Error("offline"); }) })'],
+    ['a check after a wait', 'z.object({}).refine(async () => { await new Promise((done) => setTimeout(done, 5)); throw new Error("offline"); })'],
+  ])('refuses %s that is asynchronous and rejects, and leaves no unhandled rejection', async (_kind, schema) => {
+    const target = await workspace(`PulseCard: { props: ${schema} }`);
+    await editShots(target, { 'shot-003': { motion: { component: 'PulseCard' } } });
+
+    await expect(validate(target)).rejects.toThrow('Shot "shot-003" PulseCard motion.local: its props schema failed');
+    await new Promise((done) => setTimeout(done, 30));
+  });
+
   it('checks a shot without motion.local as an empty one', async () => {
     const target = await workspace(PULSE_CARD);
     await editShots(target, { 'shot-003': { motion: { component: 'PulseCard' } } });

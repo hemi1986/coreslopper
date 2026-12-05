@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import {
@@ -288,31 +288,45 @@ export const renderLimits = () => ({
 
 const STAGED_FILE = /\.(png|jpe?g|webp|avif|gif|svg|mp4|webm|mov|mkv|wav|mp3|m4a|aac|ogg|flac|ttf|otf|woff2?|json)$/i;
 
+/** What a render's props can name files in, and the values that never do. */
+type StagedProps = Partial<Pick<VideoProps, 'shots' | 'localFiles' | 'localData' | 'localProps' | 'terminalRecordings'>>;
+
+/**
+ * A shot without the values of its local components: those name files only at the manifest's asset paths, which
+ * `localFiles` lists.
+ */
+function withoutLocalValues(shot: VideoProps['shots'][number]): unknown {
+  if (!shot.motion) return shot;
+  const { local: _local, props, ...motion } = shot.motion;
+  const overlay = props?.overlay;
+  const builtin = (entry: unknown): boolean => Object.hasOwn(BUILTIN_MOTION, String((entry as { component?: unknown } | null)?.component));
+  return { ...shot, motion: { ...motion, props: Array.isArray(overlay) ? { ...props, overlay: overlay.filter(builtin) } : props } };
+}
+
 /**
  * Build a minimal public directory that exposes only the folders of the files
  * this render references, as symlinks: the files of a known type its props name, and every file of `localFiles`,
  * which a local motion component may draw whatever its type. Remotion copies its public directory into every
  * bundle; using the repository root copied node_modules, .git, .cache and all
- * projects (several GB) on each render. A terminal recording is text on screen and names no file.
+ * projects (several GB) on each render. A terminal recording is text on screen and names no file, and a text that
+ * spells a file of the root itself stays text: the root cannot be linked into its own public directory.
  */
-async function stagePublicDir(
-  props: { localFiles?: readonly string[]; terminalRecordings?: unknown },
-  root: string,
-  dir: string,
-): Promise<number> {
+export async function stagePublicDir(props: StagedProps, root: string, dir: string): Promise<number> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
   const files = new Set<string>();
   const walk = (value: unknown): void => {
     if (typeof value === 'string') {
-      if (STAGED_FILE.test(value) && !isAbsolute(value) && !value.startsWith('..') && existsSync(join(root, value))) {
-        files.add(value);
+      const file = normalize(value);
+      if (STAGED_FILE.test(file) && !isAbsolute(file) && !file.startsWith('..') && dirname(file) !== '.' && existsSync(join(root, file))) {
+        files.add(file);
       }
     } else if (Array.isArray(value)) value.forEach(walk);
     else if (value && typeof value === 'object') Object.values(value).forEach(walk);
   };
-  const { terminalRecordings: _text, ...naming } = props;
+  const { terminalRecordings: _text, localData: _data, localProps: _props, shots, ...naming } = props;
   walk(naming);
+  walk(shots?.map(withoutLocalValues));
   for (const file of props.localFiles ?? []) files.add(file);
   // Remotion's file server refuses symlinked files but follows symlinked
   // directories, so link the folders that hold the referenced files (the
@@ -331,7 +345,7 @@ async function stagePublicDir(
 
 /** Bundle the Remotion entry point with a public dir holding only the files `props` references. */
 export async function bundleFor(
-  props: { project: { slug: string }; localFiles?: readonly string[] },
+  props: StagedProps & { project: { slug: string } },
   root: string,
   workDir: string,
 ): Promise<string> {

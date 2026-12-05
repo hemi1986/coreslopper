@@ -18,9 +18,10 @@ export async function localMotionWorkspace(files: Record<string, string> = {}): 
   const root = await emptyWorkspace();
   const demo = join(process.cwd(), 'projects', 'demo');
   const projectDir = join(root, 'projects', basename(demo));
+  // The prefix also leaves out the temporary file another test may be writing the timing through right now.
   await cp(demo, projectDir, {
     recursive: true,
-    filter: (source) => !DEMO_MEDIA.has(relative(demo, source).split(sep)[0]!) && basename(source) !== 'timing.effective.json',
+    filter: (source) => !DEMO_MEDIA.has(relative(demo, source).split(sep)[0]!) && !basename(source).startsWith('timing.effective.json'),
   });
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

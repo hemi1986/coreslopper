@@ -31,7 +31,7 @@ async function workspace(): Promise<{ ws: string; dir: string }> {
     recursive: true,
     filter: (source) => {
       const rel = relative(demo, source).split(sep);
-      return !['renders', 'assets', 'audio', '.cache'].includes(rel[0]!) && rel[0] !== 'timing.effective.json' && rel.join('/') !== 'review/stills';
+      return !['renders', 'assets', 'audio', '.cache'].includes(rel[0]!) && !rel[0]!.startsWith('timing.effective.json') && rel.join('/') !== 'review/stills';
     },
   });
   for (const folder of ['renders', 'assets/footage', 'assets/keyframes', 'audio']) await mkdir(join(dir, folder), { recursive: true });

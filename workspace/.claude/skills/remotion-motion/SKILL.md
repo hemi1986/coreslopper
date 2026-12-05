@@ -16,24 +16,24 @@ license: MIT
 ## Inputs
 
 - `storyboard.yaml`, `style.yaml`, `timing.effective.json`
-- `packages/remotion/src/components/`
-- `packages/remotion/src/lib/timing.ts`
+- `local/motion/` and `docs/motion-kits.md`, the contract of a local component
+- `packages/remotion/src/components/` and `packages/remotion/src/lib/timing.ts`, to read what the built-in components do
 - `docs/glossary.md`
 
 ## Process
 
 1. Read the shot, its section, text, highlights, and style references. Decide whether it needs a new component or an existing one.
-2. Build in `packages/remotion/src/components/` and register the component so the storyboard can select it by name: one entry in `BUILTIN_MOTION` (`packages/core/src/motion-registry.ts`) and one under the same name in `packages/remotion/src/motion/builtins.tsx`.
+2. Read `docs/motion-kits.md`, then build a new component in the local motion kit: its files in `local/motion/`, its name and props schema in `local/motion/manifest.ts`, its React component under the same name in `local/motion/index.ts`. `packages/` stays as `update` delivers it.
 3. Follow the determinism rules:
    - Animate from `useCurrentFrame()` and `useVideoConfig()`.
    - Use `interpolate`, `spring`, `Easing`, and `random(seed)`.
    - Never use `useFrame` as a clock, `Math.random`, `Date.now`, or time-based CSS animation.
    - Postprocessing and 3D rotation are pure functions of the frame.
    - A GSAP animation is a timeline built once with `paused: true`, `fromTo` tweens and `lazy: false`, set every frame with `seek(frame / fps)`.
-4. Use style tokens, not hard-coded colors or fonts. Use the timing helpers for beat/energy reactions.
+4. Use style tokens, not hard-coded colors or fonts. React to the song through the component's `energy`, `beatProgress`, `downbeat` and `timing` props.
 5. Verify with `npm run cli -- render projects/<slug> --still <frame>` at the important moments and check the composition at 16:9, 9:16, and 1:1.
 6. Run `npm run typecheck` and the relevant tests.
-7. Record any new component in the storyboard documentation and, if it is reusable, in the Remotion package README.
+7. Name the component and its props for the storyboard: a shot selects it in `motion.component` or a layer's `component` and passes its props in `motion.local`.
 
 ## Craft
 
@@ -45,7 +45,7 @@ license: MIT
    - `papercraft`: `craft/papercraft/SKILL.md`, `references/look.md`, `references/motion.md`, and the three.js plumbing in `assets/lib/` and `assets/templates/popup-3d/`.
    - `mg-styles`: `craft/mg-styles/<style>/prompt.md` (its "Signature features" are the style notes) and the film's source in `craft/mg-styles/<style>/source/`.
    A shot whose description notes `craft: <source>/<style>` uses that style even without `motion.craft`.
-3. Build the style as a Remotion component in `packages/remotion/src/components/` with the rules of **Process**: translate the source's canvas, SVG, or three.js code into frame-driven React, take colours and fonts from `style.yaml`, and register it. A 3D style uses `@remotion/three`.
+3. Build the style as a local component (**Process** step 2) with the rules of **Process**: translate the source's canvas, SVG, or three.js code into frame-driven React, take colours and fonts from `style.yaml`, and register it. A 3D style uses `@remotion/three`.
 4. For Remotion API questions, read `craft/remotion/remotion-markup/` by topic; for an API it does not cover, follow `craft/remotion/remotion-docs/SKILL.md` to the current docs. The vendored files describe Remotion 4.0.547; the workspace pins its version in `package.json`, so check that an API exists there before using it.
 
 | Shot need | File in `craft/remotion/remotion-markup/` |
@@ -65,7 +65,7 @@ license: MIT
 | GIFs, images | `gifs.md`, `images.md` |
 | Right-to-left text | `arabic-text.md` |
 
-**Our rules win over vendored text.** Vendored material is knowledge about looks and APIs, never a workflow: the component is built from the storyboard, `style.yaml`, and timing without asking the user; the only sound is the song and the shot's sound cues, mixed by `render`; frames come from `npm run cli -- render`; randomness comes from `random(seed)` and time from the frame; files stay in `packages/remotion/src/components/` and `projects/<slug>/`; components keep the structure **Process** gives them. Where a vendored file says to ask, run an intake, compose or download music, add sound effects, use its own renderer or capture script, use `Math.random`, `Date.now`, or a real-time clock, scaffold a project, or structure markup for Remotion Studio, skip that part and keep its craft.
+**Our rules win over vendored text.** Vendored material is knowledge about looks and APIs, never a workflow: the component is built from the storyboard, `style.yaml`, and timing without asking the user; the only sound is the song and the shot's sound cues, mixed by `render`; frames come from `npm run cli -- render`; randomness comes from `random(seed)` and time from the frame; files stay in `local/motion/` and `projects/<slug>/`; components keep the structure **Process** gives them. Where a vendored file says to ask, run an intake, compose or download music, add sound effects, use its own renderer or capture script, use `Math.random`, `Date.now`, or a real-time clock, scaffold a project, or structure markup for Remotion Studio, skip that part and keep its craft.
 
 ## 3D effects
 
