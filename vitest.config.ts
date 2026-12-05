@@ -12,7 +12,8 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['tests/**/*.test.ts'],
+    // local/ is a workspace's own folder (ADR 0065); its tests run with the rest.
+    include: ['tests/**/*.test.ts', 'local/**/*.test.ts'],
     environment: 'node',
     testTimeout: 30_000,
     // The release calendar defaults to the computer's time zone; tests pin one.

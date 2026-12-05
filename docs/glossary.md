@@ -149,7 +149,7 @@ The one list of every motion component a run knows – the built-in ones and the
 _Avoid_: component list, switch
 
 **Local Motion Kit**:
-The workspace's own motion components in `local/motion/`: `manifest.ts` names them for validation, `index.ts` pairs them with their React components for the render. `update` never touches `local/`. A shot's local components take their props from `motion.local`.
+The workspace's own motion components in `local/motion/`: `manifest.ts` names them for validation, `index.ts` pairs them with their React components for the render. `init` writes an example kit from `templates/local-motion/`, and `update` never touches `local/`. A shot's local components take their props from `motion.local`.
 _Avoid_: custom kit, plugin, fork
 
 **Project Data File**:

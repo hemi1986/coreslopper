@@ -96,6 +96,9 @@ bench/manifest.jsonl
 bench/timings.jsonl
 series/*/review/
 
+# A workspace's own folder (ADR 0065): nothing below it is committed upstream. A workspace commits its own.
+/local/
+
 # Kataster
 .claude/node_modules/
 .claude/state/
