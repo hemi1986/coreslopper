@@ -13,7 +13,7 @@ events: [EVT-FormatRendered, EVT-RenderFailed]
 depends_on: [ST-110]
 labels: [feature:local-motion-registry]
 feature: local-motion-registry
-status: in-progress
+status: done
 ---
 
 ## Story
