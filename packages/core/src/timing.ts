@@ -17,7 +17,7 @@ import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
 import {
   BUILTIN_MOTION,
-  THREE_D_COMPONENTS,
+  isThreeD,
   motionComponentNames,
   type MotionManifest,
 } from './motion-registry.js';
@@ -600,13 +600,19 @@ function validateChatWindow(shot: Shot, episode: EpisodeContext | undefined): vo
  * The 3D effects of a shot (ST-088): `motion.props.postfx` must be a valid effect list, and a VfxParticles shot
  * needs valid particle props and may last at most VFX_MAX_SECONDS.
  */
-function validateMotionFx(shot: Shot, seconds: number, style: StyleBible, warnings: string[]): void {
+function validateMotionFx(
+  shot: Shot,
+  seconds: number,
+  style: StyleBible,
+  warnings: string[],
+  registry: MotionManifest,
+): void {
   const components = renderedMotionComponents(shot);
   const postfx = shot.motion?.props.postfx;
   if (postfx !== undefined) {
     const problem = postFxProblem(postfx);
     if (problem) throw new ValidationError(`Shot "${shot.id}" motion.props.postfx ${problem}.`);
-    if (!components.some((name) => THREE_D_COMPONENTS.has(name))) {
+    if (!components.some((name) => isThreeD(registry, name))) {
       warnings.push(`Shot "${shot.id}" sets motion.props.postfx, which applies to 3D components only.`);
     }
   }
@@ -796,7 +802,7 @@ export function resolveStoryboard(
     validateLocalProps(shot, registry);
     validateChatWindow(shot, episode);
     checkMotionPropsOwnership(shot, warnings);
-    validateMotionFx(shot, endSeconds - startSeconds, style, warnings);
+    validateMotionFx(shot, endSeconds - startSeconds, style, warnings, registry);
     validateMotion2d(shot, timing, style, warnings);
     validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds }, registry);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);

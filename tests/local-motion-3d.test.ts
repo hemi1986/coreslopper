@@ -5,11 +5,14 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defaultStillsDeps } from '../packages/cli/src/contact-sheet-stills.ts';
 import { buildVideoProps, renderProject } from '../packages/cli/src/render.ts';
+import { validateProject } from '../packages/cli/src/validate.ts';
 import { editShots, inWorkspace, localMotionWorkspace, manifestSource, type KitWorkspace } from './helpers/local-motion-workspace.ts';
 
-const { segments, bundled } = vi.hoisted(() => ({
+const { segments, stills, bundled } = vi.hoisted(() => ({
   segments: [] as { concurrency: number; chromiumOptions: { gl: string } }[],
+  stills: [] as { chromiumOptions: { gl: string } }[],
   bundled: { serves: (_publicDir: string): void => undefined },
 }));
 
@@ -21,7 +24,9 @@ vi.mock('@remotion/bundler', () => ({
 }));
 vi.mock('@remotion/renderer', () => ({
   selectComposition: async () => ({}),
-  renderStill: async () => undefined,
+  renderStill: async (options: (typeof stills)[number]) => {
+    stills.push(options);
+  },
   renderMedia: async (options: (typeof segments)[number]) => {
     segments.push(options);
     throw new Error('stopped after the first segment');
@@ -65,6 +70,40 @@ describe('the GL of the master render', () => {
 
     expect(gl).toBe('angle');
     expect(concurrency).toBeGreaterThan(1);
+  });
+});
+
+/** The demo with shot-003, its only 3D shot, drawn by the local 3D component "Crate3D" with a postfx list. */
+async function crateWorkspace(): Promise<KitWorkspace> {
+  const target = await workspace({ 'local/motion/manifest.ts': manifestSource('Crate3D: { threeD: true }') });
+  await editShots(target, { 'shot-003': { motion: { component: 'Crate3D', props: { postfx: ['bloom'] } } } });
+  return target;
+}
+
+describe('a local 3D component', () => {
+  it('ST-111: A local 3D component renders with software GL', async () => {
+    const target = await crateWorkspace();
+
+    const rendered = await renderMaster(target);
+    const { resolved } = await inWorkspace(target, () => validateProject(target.projectDir, { write: false }));
+
+    expect(rendered).toEqual({ gl: 'swangle', concurrency: 1 });
+    expect(resolved.warnings.filter((warning) => warning.includes('postfx'))).toEqual([]);
+  });
+
+  it('renders a still and a contact sheet still with software GL, too', async () => {
+    const target = await crateWorkspace();
+    stills.length = 0;
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await inWorkspace(target, async () => {
+      await renderProject({ projectDir: target.projectDir, stillFrame: 130 });
+      const composition = await defaultStillsDeps.composition(target.projectDir);
+      await composition.still(130, join(target.root, 'still.png'));
+      await composition.close();
+    });
+
+    expect(stills.map((still) => still.chromiumOptions.gl)).toEqual(['swangle', 'swangle']);
   });
 });
 

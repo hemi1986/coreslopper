@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { renderedMotionComponents } from './motion-props.js';
-import { THREE_D_COMPONENTS } from './motion-registry.js';
+import { BUILTIN_MOTION, isThreeD, type MotionManifest } from './motion-registry.js';
 
 /**
  * 3D effects of the motion toolkit (ST-088): the postprocessing stack of a 3D layer (`postfx`) and the particle
@@ -110,7 +110,7 @@ export const VFX_MAX_SECONDS = 30;
 
 type ShotComponents = Parameters<typeof renderedMotionComponents>[0];
 
-/** Whether any shot renders a 3D component, as its motion component or as a motion layer. */
-export function usesThreeD(shots: ReadonlyArray<ShotComponents>): boolean {
-  return shots.some((shot) => renderedMotionComponents(shot).some((name) => THREE_D_COMPONENTS.has(name)));
+/** Whether any shot renders a 3D component of the registry, as its motion component or as a motion layer. */
+export function usesThreeD(shots: ReadonlyArray<ShotComponents>, registry: MotionManifest = BUILTIN_MOTION): boolean {
+  return shots.some((shot) => renderedMotionComponents(shot).some((name) => isThreeD(registry, name)));
 }

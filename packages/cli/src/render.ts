@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import {
+  BUILTIN_MOTION,
   LOTTIE_SRC,
   ValidationError,
   ensureDir,
@@ -25,6 +26,7 @@ import {
   subtitleLanguage,
   usesThreeD,
   type LoadedProject,
+  type MotionManifest,
   type ProjectConfig,
   type ProjectPaths,
   type ResolvedShot,
@@ -188,7 +190,7 @@ function postCreditsSound(project: LoadedProject, root: string, fps: number): Vi
 
 export async function buildVideoProps(
   options: RenderOptions,
-): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths }> {
+): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths; motion: MotionManifest }> {
   const { project, resolved, inkLyrics, motion, localData } = await validateProject(options.projectDir);
   const root = repoRoot();
   const format = options.format ?? masterFormatId(project.config);
@@ -249,7 +251,7 @@ export async function buildVideoProps(
     ...(inkLyrics ? { inkLyrics } : {}),
   };
   props.fonts = await brandFonts(paths.root, project.config.brand, root);
-  return { props, resolved, paths };
+  return { props, resolved, paths, motion: motion.manifest };
 }
 
 export function outputPath(paths: Pick<ProjectPaths, 'renders'>, format: FormatId, preview: boolean, subtitles?: 'en'): string {
@@ -266,9 +268,12 @@ function envInt(name: string, fallback: number): number {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 }
-/** The browser's GL for a render: software GL (swangle) when any shot renders a 3D component, else angle. */
-export function renderGl(props: Pick<VideoProps, 'shots'>): 'swangle' | 'angle' {
-  return usesThreeD(props.shots) ? 'swangle' : 'angle';
+/**
+ * The browser's GL for a render: software GL (swangle) when any shot renders a 3D component of the registry, else
+ * angle.
+ */
+export function renderGl(props: Pick<VideoProps, 'shots'>, motion: MotionManifest = BUILTIN_MOTION): 'swangle' | 'angle' {
+  return usesThreeD(props.shots, motion) ? 'swangle' : 'angle';
 }
 
 export const renderLimits = () => ({
@@ -580,7 +585,7 @@ async function recordRender(projectDir: string, output: string, inputs: string):
 }
 
 export async function renderProject(options: RenderOptions): Promise<string> {
-  const { props, paths } = await buildVideoProps(options);
+  const { props, paths, motion } = await buildVideoProps(options);
   const root = repoRoot();
   const format = props.format;
   const preview = options.preview ?? false;
@@ -614,7 +619,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
         imageFormat: 'png',
         scale: options.stillScale ?? 1,
         // The same GL as the full render, so a still of a 3D shot shows the pixels of that frame.
-        chromiumOptions: { gl: renderGl(props) },
+        chromiumOptions: { gl: renderGl(props, motion) },
         overwrite: true,
         offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
         mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
@@ -623,7 +628,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
       return output;
     }
 
-    const uses3d = usesThreeD(props.shots);
+    const uses3d = usesThreeD(props.shots, motion);
     const [first, last] = options.frames ?? [0, props.durationInFrames - 1];
     const segmentFrames = limits.segmentSeconds * props.fps;
     const segments: Array<[number, number]> = [];
@@ -675,7 +680,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
           offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
           mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
           offthreadVideoThreads: limits.offthreadVideoThreads,
-          chromiumOptions: { gl: renderGl(props) },
+          chromiumOptions: { gl: renderGl(props, motion) },
           onProgress: ({ progress: share }) => {
             void progress.update(before + share * (end - start + 1));
             const percent = Math.round(share * 100);
