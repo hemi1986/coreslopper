@@ -27,7 +27,7 @@ async function workspace(): Promise<{ ws: string; dir: string }> {
     recursive: true,
     filter: (source) => {
       const rel = relative(demo, source).split(sep);
-      return !['renders', 'assets', 'audio', '.cache', 'review'].includes(rel[0]!) && rel[0] !== 'timing.effective.json';
+      return !['renders', 'assets', 'audio', '.cache', 'review'].includes(rel[0]!) && !rel[0]!.startsWith('timing.effective.json');
     },
   });
   for (const folder of ['renders', 'assets', 'audio']) await mkdir(join(dir, folder), { recursive: true });
