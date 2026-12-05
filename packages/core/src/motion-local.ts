@@ -110,7 +110,7 @@ function mapAssets(root: unknown, paths: readonly string[], map: (value: unknown
 /** The props of each local component a shot renders, by shot id and component name. */
 export type LocalShotProps = Record<string, Record<string, Record<string, unknown>>>;
 
-/** What a render hands the local motion components; a value that would be empty is left out. */
+/** What a render hands the local motion components and overlays; a value that would be empty is left out. */
 export interface LocalRenderValues {
   /** The project data files, parsed, by key. */
   localData?: Record<string, unknown>;
@@ -121,8 +121,10 @@ export interface LocalRenderValues {
 }
 
 /**
- * The local values of a validated project's render. The files a local component's `assets` name, in `motion.local` and
- * in the data files, become what `publicPath` makes of them, in the returned shots as well.
+ * The local values of a validated project's render. The files a local component's `assets` name, in `motion.local`, in
+ * the entry of a local overlay and in the data files, become what `publicPath` makes of them, in the returned shots as
+ * well. An overlay may stand in a shot more than once, so its `staticProps` go into each entry's props, not into
+ * `localProps`.
  */
 export function localRenderValues<S extends LocalShot>(
   shots: readonly S[],
@@ -138,7 +140,18 @@ export function localRenderValues<S extends LocalShot>(
     return path;
   };
   const localProps: [string, LocalShotProps[string]][] = [];
-  const served = shots.map((shot) => {
+  /** The shot with the props each of its local overlays gets: `staticProps`, overridden by the entry's. */
+  const withOverlayProps = (shot: S): S => {
+    const overlays = localOverlays(shot, registry);
+    if (overlays.length === 0) return shot;
+    const overlay = [...(shot.motion!.props.overlay as object[])];
+    for (const { component, props, index } of overlays) {
+      const { assets = [], staticProps } = registry[component]!;
+      overlay[index] = { component, props: { ...staticProps, ...(mapAssets(props ?? {}, assets, serve) as object) } };
+    }
+    return { ...shot, motion: { ...shot.motion!, props: { ...shot.motion!.props, overlay } } };
+  };
+  const served = shots.map(withOverlayProps).map((shot) => {
     const components = renderedLocalComponents(shot);
     if (components.length === 0) return shot;
     // The components of a shot share `motion.local`: a file one of them names is public for all of them.
@@ -161,13 +174,13 @@ export function localRenderValues<S extends LocalShot>(
   };
 }
 
-/** The entries of `motion.props.overlay` that name a local overlay, with the field their props are in. */
-function localOverlays(shot: LocalShot, registry: MotionManifest): { component: string; props: unknown; field: string }[] {
+/** The entries of `motion.props.overlay` that name a local overlay, with their place and the field their props are in. */
+function localOverlays(shot: LocalShot, registry: MotionManifest): { component: string; props: unknown; index: number; field: string }[] {
   const overlay = shot.motion?.props.overlay;
   if (!Array.isArray(overlay)) return [];
   return (overlay as { component: string; props?: unknown }[]).flatMap(({ component, props }, index) =>
     Object.hasOwn(registry, component) && !Object.hasOwn(BUILTIN_MOTION, component)
-      ? [{ component, props, field: `motion.props.overlay.${index}.props` }]
+      ? [{ component, props, index, field: `motion.props.overlay.${index}.props` }]
       : [],
   );
 }

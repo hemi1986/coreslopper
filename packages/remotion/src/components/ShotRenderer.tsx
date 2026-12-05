@@ -19,7 +19,7 @@ interface ShotRendererProps {
   width: number;
   height: number;
   chat?: VideoProps['chat'];
-  /** The registry the motion layers are drawn from: with the workspace's local components in a render (ADR 0065). */
+  /** The registry the shot is drawn from: with the workspace's local components in a render (ADR 0065). */
   registry?: MotionRegistry;
   localData?: VideoProps['localData'];
   /** The props of this shot's local components, by name. */
@@ -29,13 +29,16 @@ interface ShotRendererProps {
 /** What the motion layers and the overlays of one shot share. */
 type ShotFrame = Omit<MotionComponentProps, 'props' | 'layer' | 'children'>;
 
-/** The overlays of a shot (`motion.props.overlay`, checked by validateProdkit), in drawing order. */
-function shotOverlays(shot: ResolvedShot): { component: string; props: Record<string, unknown> }[] {
+/**
+ * The overlays of a shot (`motion.props.overlay`, checked by validateProdkit), built in and local, in drawing order.
+ * The render has already made a local one's props: its `staticProps` and public file paths.
+ */
+function shotOverlays(shot: ResolvedShot, registry: MotionRegistry): { component: string; props: Record<string, unknown> }[] {
   const list = shot.motion?.props.overlay;
   if (!Array.isArray(list)) return [];
   return list.flatMap((entry) => {
     const component = (entry as { component?: unknown } | null)?.component;
-    if (typeof component !== 'string' || !overlayComponent(BUILTIN_REGISTRY, component)) return [];
+    if (typeof component !== 'string' || !overlayComponent(registry, component)) return [];
     const props = (entry as { props?: unknown }).props;
     return [{ component, props: props && typeof props === 'object' && !Array.isArray(props) ? (props as Record<string, unknown>) : {} }];
   });
@@ -134,8 +137,8 @@ export function ShotRenderer({
       <Transition shot={shot}>
         <AbsoluteFill style={{ backgroundColor: style.palette.background }}>
           {layers}
-          {shotOverlays(shot).map((overlay, index) => {
-            const Overlay = overlayComponent(BUILTIN_REGISTRY, overlay.component)!;
+          {shotOverlays(shot, registry).map((overlay, index) => {
+            const Overlay = overlayComponent(registry, overlay.component)!;
             return <Overlay key={`overlay-${index}`} {...frame} props={overlay.props} layer />;
           })}
           {shot.text && !drawsText ? (

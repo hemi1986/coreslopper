@@ -20,8 +20,8 @@ import {
   type KitWorkspace,
 } from './helpers/local-motion-workspace.ts';
 
-/** A PNG of one colour. */
-function png(width: number, height: number, rgb: [number, number, number]): Buffer {
+/** A PNG of one colour, or of one colour per half: `lower` fills the bottom half. */
+function png(width: number, height: number, rgb: [number, number, number], lower = rgb): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type), data]);
     const framed = Buffer.alloc(body.length + 8);
@@ -34,11 +34,12 @@ function png(width: number, height: number, rgb: [number, number, number]): Buff
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header.set([8, 2, 0, 0, 0], 8);
-  const row = Buffer.from([0, ...Array.from({ length: width }, () => rgb).flat()]);
+  const row = (colour: [number, number, number]) => Buffer.from([0, ...Array.from({ length: width }, () => colour).flat()]);
+  const rows = Array.from({ length: height }, (_, y) => row(y < height / 2 ? rgb : lower));
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+    chunk('IDAT', deflateSync(Buffer.concat(rows))),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
@@ -78,6 +79,23 @@ export default defineMotionComponents(manifest, { PulseCard });
 `,
 };
 
+/** An overlay that draws a red box over the top left quarter of the frame. */
+const SCORE_BUG_KIT = {
+  'local/motion/manifest.ts': manifestSource('ScoreBug: { overlay: true }'),
+  'local/motion/index.ts': `import { createElement as h } from 'react';
+import { defineMotionComponents } from '${REGISTRY_MODULE}';
+import manifest from './manifest';
+
+const ScoreBug = () => h('div', { style: { position: 'absolute', left: 0, top: 0, width: '50%', height: '50%', backgroundColor: '#ff0000' } });
+
+export default defineMotionComponents(manifest, { ScoreBug });
+`,
+};
+
+/** How much a channel (0 red, 1 green, 2 blue) leads the others in each pixel. */
+const leads = (crop: number[][], channel: number) =>
+  crop.map((rgb) => rgb[channel]! - Math.max(...rgb.filter((_, index) => index !== channel)));
+
 describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('renders with a local motion kit', () => {
   const workspaces: KitWorkspace[] = [];
 
@@ -93,6 +111,31 @@ describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('renders with a loc
   afterEach(async () => {
     for (const created of workspaces.splice(0)) await rm(created.root, { recursive: true, force: true });
   });
+
+  /** Writes a project image, whose top half is `top` and bottom half `bottom`. */
+  async function footage(target: KitWorkspace, top: [number, number, number], bottom = top): Promise<string> {
+    const file = join(target.projectDir, 'assets/footage/court.png');
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, png(640, 360, top, bottom));
+    return 'assets/footage/court.png';
+  }
+
+  /** A still of shot-001, 480x270. */
+  const shotStill = (target: KitWorkspace) =>
+    inWorkspace(target, () => renderProject({ projectDir: target.projectDir, stillFrame: 30, stillScale: 0.25 }));
+
+  it('ST-112: A local overlay is drawn above a footage shot', async () => {
+    const target = await workspace(SCORE_BUG_KIT);
+    const asset = await footage(target, [0, 0, 255]);
+    await editShots(target, {
+      'shot-001': { source: 'footage', asset, text: undefined, highlights: [], motion: { props: { overlay: [{ component: 'ScoreBug' }] } } },
+    });
+
+    const output = await shotStill(target);
+
+    for (const lead of leads(pixels(output, { width: 40, height: 40, x: 100, y: 50 }), 0)) expect(lead).toBeGreaterThan(150);
+    for (const lead of leads(pixels(output, { width: 40, height: 40, x: 340, y: 180 }), 2)) expect(lead).toBeGreaterThan(100);
+  }, 480_000);
 
   it('ST-111: A local component draws its data file and its project file', async () => {
     const target = await workspace(PULSE_CARD_KIT);
