@@ -1,0 +1,39 @@
+version: 1
+timing: timing.effective.json
+style: style.yaml
+characters: characters.yaml
+shots:
+  - id: shot-001
+    section: verse_1
+    start: { type: section, id: verse_1, edge: start }
+    end: { type: section, id: verse_1, edge: start, offset: 1 }
+    source: motion
+    description: The title on a plate.
+    motion:
+      component: TitlePlate
+      local: { title: Local motion }
+  - id: shot-002
+    section: verse_1
+    start: { type: section, id: verse_1, edge: start, offset: 1 }
+    end: { type: section, id: verse_1, edge: start, offset: 2 }
+    source: motion
+    description: A box turns.
+    motion:
+      component: SpinBox
+  - id: shot-003
+    section: verse_1
+    start: { type: section, id: verse_1, edge: start, offset: 2 }
+    end: { type: section, id: verse_1, edge: start, offset: 3 }
+    source: motion
+    description: The project's levels as bars.
+    motion:
+      component: LevelChart
+  - id: shot-004
+    section: verse_1
+    start: { type: section, id: verse_1, edge: start, offset: 3 }
+    end: { type: section, id: verse_1, edge: end }
+    source: motion
+    description: The project's picture.
+    motion:
+      component: PictureCard
+      local: { image: assets/local/picture.svg }

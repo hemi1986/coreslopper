@@ -1,0 +1,19 @@
+version: 1
+name: Local motion fixture
+palette:
+  background: "#101010"
+  surface: "#202020"
+  primary: "#ff2a6d"
+  secondary: "#05d9e8"
+  accent: "#f9f002"
+  text: "#f8f8ff"
+  muted: "#8b8ba7"
+typography:
+  display:
+    family: Space Grotesk
+    weight: 700
+  body:
+    family: Space Grotesk
+    weight: 500
+motion:
+  grain: 0
