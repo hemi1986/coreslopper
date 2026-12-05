@@ -24,6 +24,7 @@ import {
 import { VfxPropsSchema } from './motion-schemas.js';
 import { resolveColorToken } from './palette.js';
 import { validateMotion2d } from './motion-2d.js';
+import { validateLocalProps } from './motion-local.js';
 import { validateProdkit } from './prodkit.js';
 import { checkMotionPropsOwnership, motionPropsFor, renderedMotionComponents } from './motion-props.js';
 
@@ -792,6 +793,7 @@ export function resolveStoryboard(
     validateSets(shot, sets, episode);
     validateContinuity(shot, characters, sets, episode);
     validateSource(shot, registry);
+    validateLocalProps(shot, registry);
     validateChatWindow(shot, episode);
     checkMotionPropsOwnership(shot, warnings);
     validateMotionFx(shot, endSeconds - startSeconds, style, warnings);

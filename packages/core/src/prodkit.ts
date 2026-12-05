@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
+import { checkLocalProps } from './motion-local.js';
 import { PRODKIT_SHOT_KEYS } from './motion-props.js';
 import {
   BUILTIN_MOTION,
@@ -167,9 +168,12 @@ export function validateProdkit(
   anchorsOf(lyrics?.gags ?? [], 'motion.props.lyrics.gags', anchors);
 
   for (const [index, entry] of overlay.entries()) {
-    // A local overlay's props are its own: the built-in kit's checks do not apply to them.
-    if (!Object.hasOwn(OVERLAY_PROP_SCHEMAS, entry.component)) continue;
     const prefix = `motion.props.overlay.${index}.props`;
+    // A local overlay's props are its own: only its schema checks them, none of the built-in kit's checks.
+    if (!Object.hasOwn(OVERLAY_PROP_SCHEMAS, entry.component)) {
+      checkLocalProps(registry[entry.component]!.props, entry.props, `${entry.component} overlay of shot "${shot.id}"`, prefix);
+      continue;
+    }
     const schema = OVERLAY_PROP_SCHEMAS[entry.component as OverlayComponent];
     const { formats, ...plain } = entry.props;
     const checked = schema.safeParse(plain);

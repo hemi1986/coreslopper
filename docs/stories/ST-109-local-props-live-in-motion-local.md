@@ -13,7 +13,7 @@ events: [EVT-StoryboardValidated]
 depends_on: [ST-108]
 labels: [feature:local-motion-registry]
 feature: local-motion-registry
-status: ready
+status: in-progress
 ---
 
 ## Story

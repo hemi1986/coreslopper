@@ -243,7 +243,7 @@ and in an episode the script (`packages/core/src/timing.ts:455-577`). One model 
 | Text, Highlights | on-screen text; highlights are words of it (HS-81) | no, default empty |
 | Transition | type cut, fade, dissolve, wipe, glitch (default cut) and duration in seconds (default 0) | default |
 | Continuity references | style tokens (paths into the style bible), characters, sets, plate (`<set>/<plate>`), props, character state per character | default empty |
-| Motion | component (one of the motion components) and untyped props (HS-83) | for motion |
+| Motion | component (one of the motion components), untyped props (HS-83), and optional local props: those of the shot's local components, checked by their own schemas (ADR 0065) | for motion |
 | Prompts | keyframe, video | for an AI clip (HS-73) |
 | Asset | path of the footage or clip | for footage |
 | Lip-sync | character, optional audio source (default the vocal stem, or the speaker stem in an episode) | no |
