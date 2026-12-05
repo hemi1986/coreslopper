@@ -140,8 +140,11 @@ export function terminalRows(
 export const TERMINAL_CHARACTER_WIDTH = 0.6;
 
 export interface TerminalView {
-  /** `window`: a window with a title bar. `none`: the text alone, which the camera moves over. */
-  chrome: 'window' | 'none';
+  /**
+   * `window`: a window with a title bar over a backdrop. `inset`: the window alone, the media below it showing.
+   * `none`: the text alone, which the camera moves over.
+   */
+  chrome: 'window' | 'inset' | 'none';
   /** The short prompt and the time without brackets. A square frame counts, being as narrow as a portrait one. */
   portrait: boolean;
   box: { left: number; top: number; width: number; height: number };
@@ -156,7 +159,8 @@ export interface TerminalView {
 
 /**
  * The geometry of a layout in a frame: the window, and the type size its columns ask for. A portrait frame draws a
- * camera layout as a full window.
+ * camera layout as a full window. An inset lies on the left 64 % of a landscape frame, and in a portrait one in the
+ * lower half above the platforms' bottom controls.
  */
 export function terminalView(layout: TerminalProps['layout'], width: number, height: number): TerminalView {
   const share = (left: number, top: number, w: number, h: number) => ({
@@ -166,18 +170,23 @@ export function terminalView(layout: TerminalProps['layout'], width: number, hei
     height: Math.round(height * h),
   });
   const portrait = height >= width;
-  const camera = layout === 'camera' && !portrait;
-  const [box, columns] = camera
-    ? [share(0, 0, 1, 1), 64]
-    : portrait
-      ? [share(0.04, 0.1, 0.92, 0.8), 40]
-      : [share(0.05, 0.07, 0.9, 0.86), 84];
+  const chrome = layout === 'inset' ? 'inset' : layout === 'camera' && !portrait ? 'none' : 'window';
+  const [box, columns] =
+    chrome === 'none'
+      ? [share(0, 0, 1, 1), 64]
+      : chrome === 'inset'
+        ? portrait
+          ? [share(0.04, 0.5, 0.92, 0.3), 40]
+          : [share(0.025, 0.07, 0.614, 0.86), 64]
+        : portrait
+          ? [share(0.04, 0.1, 0.92, 0.8), 40]
+          : [share(0.05, 0.07, 0.9, 0.86), 84];
   const pad = Math.round(Math.min(width, height) / 50);
   const fontSize = Math.floor((box.width - pad * 2) / (columns * TERMINAL_CHARACTER_WIDTH));
   const lineHeight = Math.round(fontSize * 1.32);
-  const titleBar = camera ? 0 : Math.round(fontSize * 1.5);
+  const titleBar = chrome === 'none' ? 0 : Math.round(fontSize * 1.5);
   return {
-    chrome: camera ? 'none' : 'window',
+    chrome,
     portrait,
     box,
     columns,

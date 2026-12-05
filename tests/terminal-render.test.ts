@@ -122,6 +122,9 @@ const white = ([r, g, b]: number[]) => r! > 180 && g! > 180 && b! > 180;
 
 const redDot = ([r, g, b]: number[]) => r! > 200 && g! > 60 && g! < 130 && b! > 60 && b! < 120;
 
+const blue = ([r, g, b]: number[]) => b! - Math.max(r!, g!) > 100;
+const dark = (colour: number[]) => Math.max(...colour) < 60;
+
 const count = (pixels: { colour: [number, number, number] }[], matches: (colour: number[]) => boolean) =>
   pixels.filter((pixel) => matches(pixel.colour)).length;
 
@@ -214,5 +217,37 @@ describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('renders of a Termi
     const portrait = await still(camera, '9x16');
 
     expect(portrait.raw.equals((await still(full, '9x16')).raw)).toBe(true);
+  }, 480_000);
+
+  it('ST-123: An inset leaves the media below it visible', async () => {
+    const asset = 'assets/footage/speaker.png';
+    const layers = [
+      { type: 'footage', asset, zIndex: 0 },
+      { type: 'motion', component: 'Terminal', zIndex: 1 },
+    ];
+    const target = await project({ ...terminalShot({ entries: [3, 7], layout: 'inset' }), source: 'mixed', layers });
+    const footage = join(target.projectDir, asset);
+    await mkdir(dirname(footage), { recursive: true });
+    execFileSync(resolveBinary('ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=1920x1080', '-frames:v', '1', footage]);
+
+    const landscape = await still(target);
+
+    const wide = terminalView('inset', 1920, 1080);
+    expectRows(landscape, wide, rowsOf({ entries: [3, 7] }, wide).slice(0, 7));
+    // The footage fills the right third; the window's dark surface covers the left.
+    for (const y of [0.15, 0.5, 0.85]) {
+      for (const x of [0.67, 0.8, 0.95]) expect(blue(landscape.at(Math.round(x * 1920), Math.round(y * 1080))), `${x} ${y}`).toBe(true);
+      expect(dark(landscape.at(Math.round(0.5 * 1920), Math.round(y * 1080))), `window ${y}`).toBe(true);
+    }
+
+    const portrait = await still(target, '9x16');
+
+    const tall = terminalView('inset', 1080, 1920);
+    expectRows(portrait, tall, rowsOf({ entries: [3, 7] }, tall).slice(0, 7));
+    // The footage fills the upper half and shows again below the window, above which it lies in the lower half.
+    for (const y of [0.1, 0.3, 0.48, 0.9]) {
+      for (const x of [0.1, 0.5, 0.9]) expect(blue(portrait.at(Math.round(x * 1080), Math.round(y * 1920))), `${x} ${y}`).toBe(true);
+    }
+    for (const y of [0.52, 0.78]) expect(dark(portrait.at(Math.round(0.9 * 1080), Math.round(y * 1920))), `window ${y}`).toBe(true);
   }, 480_000);
 });

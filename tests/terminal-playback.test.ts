@@ -121,6 +121,16 @@ describe('the geometry of a Terminal layout', () => {
     expect(terminalView('full', 1080, 1350)).toMatchObject({ columns: 40, portrait: true });
     expect(terminalView('full', 1080, 1080)).toMatchObject({ columns: 40, portrait: true });
   });
+
+  it('puts an inset on the left 64 % in landscape and in the lower half above the platform controls in portrait', () => {
+    const landscape = terminalView('inset', 1920, 1080);
+    expect(landscape).toMatchObject({ chrome: 'inset', columns: 64 });
+    expect(landscape.box.left + landscape.box.width).toBeLessThanOrEqual(0.64 * 1920);
+    const portrait = terminalView('inset', 1080, 1920);
+    expect(portrait).toMatchObject({ chrome: 'inset', columns: 40 });
+    expect(portrait.box.top).toBeGreaterThanOrEqual(0.5 * 1920);
+    expect(portrait.box.top + portrait.box.height).toBeLessThanOrEqual(0.8 * 1920);
+  });
 });
 
 describe('the camera of a Terminal shot', () => {

@@ -80,7 +80,7 @@ interface LinesProps {
 
 const Lines = ({ rows, line }: LinesProps) => rows.map((row, index) => <Line key={index} row={row} {...line} />);
 
-/** The window with its title bar over a backdrop, the newest rows at its bottom once it is full. */
+/** The window with its title bar, over a backdrop unless it is an inset; the newest rows at its bottom once full. */
 function Window({ rows, line, view, title, style, text }: LinesProps & { view: TerminalView; title?: string; style: StyleBible; text: CSSProperties }) {
   const { box, pad, fontSize, titleBar } = view;
   return (
@@ -88,7 +88,10 @@ function Window({ rows, line, view, title, style, text }: LinesProps & { view: T
       style={{
         position: 'absolute',
         inset: 0,
-        background: `radial-gradient(circle at 50% 40%, ${style.palette.secondary}33, ${style.palette.background} 75%)`,
+        background:
+          view.chrome === 'inset'
+            ? undefined
+            : `radial-gradient(circle at 50% 40%, ${style.palette.secondary}33, ${style.palette.background} 75%)`,
       }}
     >
       <div
@@ -164,7 +167,7 @@ export function Terminal({ shot, recordings, style, width, height }: TerminalCom
     blink: Math.floor(frame / Math.max(1, Math.round(fps / 2))) % 2 === 0,
   };
 
-  if (view.chrome === 'window') {
+  if (view.chrome !== 'none') {
     return <Window rows={rows} line={line} view={view} title={recording.title} style={style} text={text} />;
   }
 
