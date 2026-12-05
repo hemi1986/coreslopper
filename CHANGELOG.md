@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.19.0](https://github.com/hemi1986/coreslopper/compare/v0.18.1...v0.19.0) (2026-12-05)
+
+
+### Features
+
+* **local-motion-registry:** A changed data file makes the render stale (ST-111) ([495a1fc](https://github.com/hemi1986/coreslopper/commit/495a1fc5068754c95c1b2ab3026fabfc6641e68d))
+* **local-motion-registry:** A local 3D component renders with software GL (ST-111) ([d7cf762](https://github.com/hemi1986/coreslopper/commit/d7cf76229361024535c69032f6f9f71163a1c99a))
+* **local-motion-registry:** a local 3D overlay renders with software GL (ST-112) ([b48781b](https://github.com/hemi1986/coreslopper/commit/b48781b187f02c5afc13f63dedc7761190f4b683))
+* **local-motion-registry:** A local component draws its data file and its project file (ST-111) ([d9ce375](https://github.com/hemi1986/coreslopper/commit/d9ce37517cdf2d5a076cab7146b2db3ab6556be2))
+* **local-motion-registry:** A local component is a known motion component (ST-108) ([8241201](https://github.com/hemi1986/coreslopper/commit/82412016627026f86ac902d84738f91870fc797e))
+* **local-motion-registry:** A local component that draws the text hides the text overlay (ST-112) ([ad7d8a3](https://github.com/hemi1986/coreslopper/commit/ad7d8a30b06547cb97ec46e77a7edf05aa36c055))
+* **local-motion-registry:** A local component with a built-in name is refused (ST-108) ([2dde806](https://github.com/hemi1986/coreslopper/commit/2dde80624cc7dcd4c8ddb373cc648c1ce7a63351))
+* **local-motion-registry:** A local component's props are checked by its schema (ST-109) ([cd99147](https://github.com/hemi1986/coreslopper/commit/cd991476651c35211156e3cf364f137d308a5032))
+* **local-motion-registry:** A local media wrapper gets the media below it (ST-112) ([473ab02](https://github.com/hemi1986/coreslopper/commit/473ab02e74d83c660e8fb5575f99c8984101c2b6))
+* **local-motion-registry:** A local overlay is checked by its own schema (ST-109) ([6f2993d](https://github.com/hemi1986/coreslopper/commit/6f2993d5651a1fa0d41d60c73e8ad3c3385a2199))
+* **local-motion-registry:** A local overlay is drawn above a footage shot (ST-112) ([4c5d13a](https://github.com/hemi1986/coreslopper/commit/4c5d13aee1aa74949adee0925f1614ebce952c62))
+* **local-motion-registry:** A manifest name without a component is refused (ST-108) ([7ff125a](https://github.com/hemi1986/coreslopper/commit/7ff125a0810d2131f45de7b1825d3a574eceeff2))
+* **local-motion-registry:** A missing project file of a local component is refused (ST-110) ([2c68200](https://github.com/hemi1986/coreslopper/commit/2c6820019020788d7aaf0143a50fb2c8e22a6541))
+* **local-motion-registry:** A project data file that does not fit its schema is refused (ST-110) ([623cdc0](https://github.com/hemi1986/coreslopper/commit/623cdc0234afab19491cf8ef7b7353b32e1dc953))
+* **local-motion-registry:** A project without the data file validates (ST-110) ([8ded256](https://github.com/hemi1986/coreslopper/commit/8ded256941bc25524c6427b9d07c7e7f9851a51e))
+* **local-motion-registry:** A runtime file below local/ is never installed (ST-113) ([4a4ceb3](https://github.com/hemi1986/coreslopper/commit/4a4ceb3714adda4af1121ef9521161eea4602799))
+* **local-motion-registry:** A workspace with a local motion kit updates without a conflict (ST-113) ([189e679](https://github.com/hemi1986/coreslopper/commit/189e679c266ecf95eb0cb3add7e08b8060c4604c))
+* **local-motion-registry:** check every local component of a shot and refuse a props schema that throws (ST-109) ([e849712](https://github.com/hemi1986/coreslopper/commit/e8497126a274da226fea7e43a3acac9910df4366))
+* **local-motion-registry:** check the files of local overlays and data files, inside the project folder (ST-110) ([e852781](https://github.com/hemi1986/coreslopper/commit/e8527814aa5abbe3ec6781862e4944c7aecc25a5))
+* **local-motion-registry:** init writes an example local motion kit, and nothing ships below local/ (ST-114) ([eb8207c](https://github.com/hemi1986/coreslopper/commit/eb8207cc7dd57686ee69958b03ef61ee1584c85c))
+* **local-motion-registry:** refuse a data file declaration that clashes or leaves the project folder (ST-110) ([14f88fb](https://github.com/hemi1986/coreslopper/commit/14f88fb675836334a8044faca79366cccdede3ad))
+* **local-motion-registry:** refuse a local motion kit that is not one, naming the file (ST-108) ([32585eb](https://github.com/hemi1986/coreslopper/commit/32585eb67c3090ea5243be481d304739d9458492))
+* **local-motion-registry:** Upstream shot keys keep their meaning beside a local component (ST-109) ([89b8599](https://github.com/hemi1986/coreslopper/commit/89b859941ee03a2959beac3e5d5e9aeffb85dfd9))
+* **local-motion-registry:** Without a local motion kit nothing changes (ST-108) ([6c7d44c](https://github.com/hemi1986/coreslopper/commit/6c7d44cb33b5e8b7a2e37a0b21b2f2ebf74a774b))
+* **terminal-motion:** A camera shot is drawn as a full window in portrait (ST-123) ([d8d2b17](https://github.com/hemi1986/coreslopper/commit/d8d2b1768e9cdbe810e3cc739219dbf48daf1342))
+* **terminal-motion:** A full Terminal shot types commands and shows their output with the recorded time (ST-123) ([3b58c36](https://github.com/hemi1986/coreslopper/commit/3b58c3642ffe6b725393d852a045c4a40eb9d0ff))
+* **terminal-motion:** A malformed recording is refused (ST-122) ([f83f304](https://github.com/hemi1986/coreslopper/commit/f83f30403c7ef82211fdbef9326b7a35bb7fa01e))
+* **terminal-motion:** A range outside the recording is refused (ST-122) ([0458190](https://github.com/hemi1986/coreslopper/commit/0458190ae4f459c63c62ff79ea1320597a2dce66))
+* **terminal-motion:** A Terminal shot with a valid recording and range passes (ST-122) ([42a4b9a](https://github.com/hemi1986/coreslopper/commit/42a4b9a69b37259173c443434b30d5c438fb3538))
+* **terminal-motion:** An inset leaves the media below it visible (ST-123) ([557bde0](https://github.com/hemi1986/coreslopper/commit/557bde0978e180e2502f28d93c04ae47fecca7c9))
+* **terminal-motion:** An inset without media below and a range longer than its shot (ST-122) ([1660c7f](https://github.com/hemi1986/coreslopper/commit/1660c7f5d339396fbc63f100a46a4045a32b0efb))
+* **terminal-motion:** Portrait shortens the prompt and wraps long lines (ST-123) ([c56ce1a](https://github.com/hemi1986/coreslopper/commit/c56ce1ad0874bd2f766ef7aeec79366742bf6d44))
+
+
+### Bug Fixes
+
+* local motion kit follow-ups from the marathon reviews ([df15a85](https://github.com/hemi1986/coreslopper/commit/df15a85990bd455b2b520b981627e6e6864b0cfa))
+* **local-motion-registry:** a missing kit file has a value of its own, apart from export default null (ST-108) ([23220f6](https://github.com/hemi1986/coreslopper/commit/23220f6b2e4a03e629be8abd50b7534dc410d936))
+* **local-motion-registry:** a rejecting asynchronous props schema no longer ends the process ([f862775](https://github.com/hemi1986/coreslopper/commit/f86277534d868076af64a114cf376e09c9bb68b9))
+* **local-motion-registry:** compare local with built-in names without regard to case (ST-108) ([9bbccc7](https://github.com/hemi1986/coreslopper/commit/9bbccc74877ff45e41d4799ea07e1dcf2a3d827c))
+* **local-motion-registry:** load the kit's manifest under Vitest (ST-114) ([bd66e38](https://github.com/hemi1986/coreslopper/commit/bd66e382ab9dcae4271b43915b7975372840c497))
+* **local-motion-registry:** refuse a component module and a props schema without safeParse as a manifest (ST-108) ([6df5e30](https://github.com/hemi1986/coreslopper/commit/6df5e3015c437dfbc952cf0a04f76a75f9290940))
+* **local-motion-registry:** refuse a local component name with surrounding whitespace (ST-108) ([403b0d1](https://github.com/hemi1986/coreslopper/commit/403b0d1d2401641aa9c99f84359b7eb0e06c0b73))
+* **local-motion-registry:** the motion skill builds new components in local/motion ([95d3282](https://github.com/hemi1986/coreslopper/commit/95d3282c933f3e85c43711cfa42b2db525a72352))
+* **render:** a text or a local value that spells a file is not made public ([702f334](https://github.com/hemi1986/coreslopper/commit/702f3347181482b4da805000ed1d43396e27615f))
+
+
+### Documentation
+
+* **local-motion-registry:** Docs and a fixture workspace for local motion kits (ST-115) ([49a4deb](https://github.com/hemi1986/coreslopper/commit/49a4debf43cd697cb1ae00f53355c7202d485485))
+* **local-motion-registry:** list local/ as the workspace's own (ST-113) ([a409393](https://github.com/hemi1986/coreslopper/commit/a409393f060d577aadd09a8c6276714c4f9eab24))
+* **local-motion-registry:** name motion.local for local components (ST-109) ([2f40789](https://github.com/hemi1986/coreslopper/commit/2f40789c979b2df34dc87565ce24f5175144e560))
+* **local-motion-registry:** the renderer loads the local motion kit (ST-108) ([ee391c7](https://github.com/hemi1986/coreslopper/commit/ee391c718dd3a0633fe7897c1ca26e2eaf48469d))
+* **terminal-motion:** stories for the Terminal motion component ([0dc56b6](https://github.com/hemi1986/coreslopper/commit/0dc56b6f0610fb9b6d0da4d828f7fbd69dcc60ad))
+* **terminal-motion:** stories for the Terminal motion component ([d49a4b3](https://github.com/hemi1986/coreslopper/commit/d49a4b3fe3fd2d353ac444574c7da98cadc0ace2))
+* **terminal-motion:** Terminal recordings in the docs and the storyboard agent's craft (ST-124) ([e6553d5](https://github.com/hemi1986/coreslopper/commit/e6553d55982031071fa30ba9b4b8e5aee0038314))
+
 ## [0.18.1](https://github.com/hemi1986/coreslopper/compare/v0.18.0...v0.18.1) (2026-11-30)
 
 
