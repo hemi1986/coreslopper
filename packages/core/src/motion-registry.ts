@@ -160,6 +160,11 @@ export function motionDataFiles(registry: MotionManifest): [string, MotionDataFi
   return [...new Map(declared)];
 }
 
+/** Whether a name of the registry renders a 3D scene; a name it does not have (also `constructor`) does not. */
+export function isThreeD(registry: MotionManifest, name: string): boolean {
+  return Object.hasOwn(registry, name) && registry[name]!.threeD === true;
+}
+
 /** The names a motion shot or a motion layer may use: every component of the registry that is no overlay. */
 export function motionComponentNames(registry: MotionManifest): string[] {
   return Object.keys(registry).filter((name) => !registry[name]!.overlay);

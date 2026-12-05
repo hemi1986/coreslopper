@@ -1,4 +1,4 @@
-import type { CharacterBible, InkLyricsConfig, ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
+import type { CharacterBible, InkLyricsConfig, LocalRenderValues, ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
 
 export type FormatId = '16x9' | '9x16' | '1x1' | '4x5';
 
@@ -29,7 +29,7 @@ export interface SubtitleCue {
   text: string;
 }
 
-export interface VideoProps extends Record<string, unknown> {
+export interface VideoProps extends Record<string, unknown>, LocalRenderValues {
   project: {
     slug: string;
     title: string;

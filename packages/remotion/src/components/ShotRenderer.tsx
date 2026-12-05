@@ -1,5 +1,5 @@
-import type { ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
-import { motionPropsFor, renderedMotionComponents } from '@coreslopper/core/browser';
+import type { LocalShotProps, ResolvedShot, StyleBible, Timing } from '@coreslopper/core';
+import { BUILTIN_MOTION, motionPropsFor, renderedMotionComponents } from '@coreslopper/core/browser';
 import type { ReactNode } from 'react';
 import { AbsoluteFill } from 'remotion';
 import { MediaLayer } from './MediaLayer';
@@ -9,7 +9,7 @@ import { Transition } from './Transition';
 import { useBeat, useEnergy } from '../hooks/useTiming';
 import { frameHoldOf } from '../lib/prodkit';
 import { BUILTIN_REGISTRY, ChatContext } from '../motion/builtins';
-import { manifestEntry, motionComponent, overlayComponent, type MotionComponentProps } from '../motion/registry';
+import { manifestEntry, motionComponent, overlayComponent, type MotionComponentProps, type MotionRegistry } from '../motion/registry';
 import type { VideoProps } from '../types';
 
 interface ShotRendererProps {
@@ -19,6 +19,11 @@ interface ShotRendererProps {
   width: number;
   height: number;
   chat?: VideoProps['chat'];
+  /** The registry the motion layers are drawn from: with the workspace's local components in a render (ADR 0065). */
+  registry?: MotionRegistry;
+  localData?: VideoProps['localData'];
+  /** The props of this shot's local components, by name. */
+  localProps?: LocalShotProps[string];
 }
 
 /** What the motion layers and the overlays of one shot share. */
@@ -36,13 +41,33 @@ function shotOverlays(shot: ResolvedShot): { component: string; props: Record<st
   });
 }
 
-/** One motion component of the registry; a name it does not have draws TitleCard. */
-function MotionLayer({ name, layer, frame }: { name: string; layer: boolean; frame: ShotFrame }) {
-  const Component = motionComponent(BUILTIN_REGISTRY, name) ?? BUILTIN_REGISTRY.components.TitleCard!;
-  return <Component {...frame} props={motionPropsFor(frame.shot, name)} layer={layer} />;
+interface MotionLayerProps {
+  name: string;
+  layer: boolean;
+  frame: ShotFrame;
+  registry: MotionRegistry;
+  localProps: ShotRendererProps['localProps'];
 }
 
-export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotRendererProps) {
+/** One motion component of the registry; a name it does not have draws TitleCard. */
+function MotionLayer({ name, layer, frame, registry, localProps }: MotionLayerProps) {
+  const Component = motionComponent(registry, name) ?? registry.components.TitleCard!;
+  // `motion.props` belongs to the built-ins: a local component gets the props the render made for it.
+  const local = !Object.hasOwn(BUILTIN_MOTION, name) && manifestEntry(registry, name);
+  return <Component {...frame} props={local ? (localProps?.[name] ?? {}) : motionPropsFor(frame.shot, name)} layer={layer} />;
+}
+
+export function ShotRenderer({
+  shot,
+  timing,
+  style,
+  width,
+  height,
+  chat,
+  registry = BUILTIN_REGISTRY,
+  localData = {},
+  localProps,
+}: ShotRendererProps) {
   const energy = useEnergy(timing, shot.startSeconds);
   const beat = useBeat(timing, shot.startSeconds);
   const isTitleSection = ['intro', 'outro'].some((name) => shot.section.includes(name));
@@ -55,7 +80,7 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
     shot,
     timing,
     style,
-    localData: {},
+    localData,
     energy,
     beatProgress: beat.progress,
     downbeat: beat.downbeat,
@@ -63,14 +88,17 @@ export function ShotRenderer({ shot, timing, style, width, height, chat }: ShotR
     height,
   };
 
+  const motion = { frame, registry, localProps };
+
   const layers: ReactNode[] = [];
   if (shot.source === 'motion') {
-    layers.push(<MotionLayer key="motion" name={shot.motion?.component ?? 'TitleCard'} layer={false} frame={frame} />);
+    const name = shot.motion?.component ?? 'TitleCard';
+    layers.push(<MotionLayer key="motion" name={name} layer={false} {...motion} />);
   } else if (shot.source === 'mixed' && shot.layers) {
     const ordered = [...shot.layers].sort((a, b) => a.zIndex - b.zIndex);
     for (const [index, layer] of ordered.entries()) {
       if (layer.type === 'motion') {
-        layers.push(<MotionLayer key={`layer-${index}`} name={layer.component ?? 'Grid'} layer frame={frame} />);
+        layers.push(<MotionLayer key={`layer-${index}`} name={layer.component ?? 'Grid'} layer {...motion} />);
       } else {
         layers.push(
           <MediaLayer

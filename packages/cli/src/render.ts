@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import {
+  BUILTIN_MOTION,
   LOTTIE_SRC,
   ValidationError,
   ensureDir,
@@ -17,6 +18,7 @@ import {
   saveState,
   loadBrand,
   loadDefaults,
+  localRenderValues,
   projectAudioPath,
   repoRoot,
   scriptLines,
@@ -24,6 +26,7 @@ import {
   subtitleLanguage,
   usesThreeD,
   type LoadedProject,
+  type MotionManifest,
   type ProjectConfig,
   type ProjectPaths,
   type ResolvedShot,
@@ -187,8 +190,8 @@ function postCreditsSound(project: LoadedProject, root: string, fps: number): Vi
 
 export async function buildVideoProps(
   options: RenderOptions,
-): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths }> {
-  const { project, resolved, inkLyrics } = await validateProject(options.projectDir);
+): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths; motion: MotionManifest }> {
+  const { project, resolved, inkLyrics, motion, localData } = await validateProject(options.projectDir);
   const root = repoRoot();
   const format = options.format ?? masterFormatId(project.config);
   const size = formatConfig(project.config, format);
@@ -226,6 +229,9 @@ export async function buildVideoProps(
     subtitles = subtitleCues(project.script, project.effectiveTiming, setting, project.config.release?.language).map(({ start, end, text }) => ({ start, end, text }));
   }
 
+  // The local motion kit's data, props and files (ADR 0065); a project with none of them gets no key for them.
+  const { shots, ...local } = localRenderValues(resolved.shots, motion.manifest, localData, (file) => publicAsset(file, paths.root, root)!);
+
   const props: VideoProps = {
     project: { slug: project.config.slug, title: project.config.title },
     format,
@@ -238,13 +244,14 @@ export async function buildVideoProps(
     style: project.style!,
     characters: project.characters!,
     timing: project.effectiveTiming!,
-    shots: withPublicAssets(resolved.shots, paths.root, root),
+    shots: withPublicAssets(shots, paths.root, root),
+    ...local,
     ...(isScriptedKind(project.config.kind) ? { chat: chatProps(project) } : {}),
     ...(subtitles ? { subtitles } : {}),
     ...(inkLyrics ? { inkLyrics } : {}),
   };
   props.fonts = await brandFonts(paths.root, project.config.brand, root);
-  return { props, resolved, paths };
+  return { props, resolved, paths, motion: motion.manifest };
 }
 
 export function outputPath(paths: Pick<ProjectPaths, 'renders'>, format: FormatId, preview: boolean, subtitles?: 'en'): string {
@@ -261,9 +268,12 @@ function envInt(name: string, fallback: number): number {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 }
-/** The browser's GL for a render: software GL (swangle) when any shot renders a 3D component, else angle. */
-export function renderGl(props: Pick<VideoProps, 'shots'>): 'swangle' | 'angle' {
-  return usesThreeD(props.shots) ? 'swangle' : 'angle';
+/**
+ * The browser's GL for a render: software GL (swangle) when any shot renders a 3D component of the registry, else
+ * angle.
+ */
+export function renderGl(props: Pick<VideoProps, 'shots'>, motion: MotionManifest = BUILTIN_MOTION): 'swangle' | 'angle' {
+  return usesThreeD(props.shots, motion) ? 'swangle' : 'angle';
 }
 
 export const renderLimits = () => ({
@@ -279,11 +289,12 @@ const STAGED_FILE = /\.(png|jpe?g|webp|avif|gif|svg|mp4|webm|mov|mkv|wav|mp3|m4a
 
 /**
  * Build a minimal public directory that exposes only the folders of the files
- * this render references, as symlinks. Remotion copies its public directory into every
+ * this render references, as symlinks: the files of a known type its props name, and every file of `localFiles`,
+ * which a local motion component may draw whatever its type. Remotion copies its public directory into every
  * bundle; using the repository root copied node_modules, .git, .cache and all
  * projects (several GB) on each render.
  */
-async function stagePublicDir(props: unknown, root: string, dir: string): Promise<number> {
+async function stagePublicDir(props: { localFiles?: readonly string[] }, root: string, dir: string): Promise<number> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
   const files = new Set<string>();
@@ -296,6 +307,7 @@ async function stagePublicDir(props: unknown, root: string, dir: string): Promis
     else if (value && typeof value === 'object') Object.values(value).forEach(walk);
   };
   walk(props);
+  for (const file of props.localFiles ?? []) files.add(file);
   // Remotion's file server refuses symlinked files but follows symlinked
   // directories, so link the folders that hold the referenced files (the
   // outermost one wins when folders are nested).
@@ -312,7 +324,11 @@ async function stagePublicDir(props: unknown, root: string, dir: string): Promis
 }
 
 /** Bundle the Remotion entry point with a public dir holding only the files `props` references. */
-export async function bundleFor(props: { project: { slug: string } }, root: string, workDir: string): Promise<string> {
+export async function bundleFor(
+  props: { project: { slug: string }; localFiles?: readonly string[] },
+  root: string,
+  workDir: string,
+): Promise<string> {
   const publicDir = join(workDir, 'public');
   const staged = await stagePublicDir(props, root, publicDir);
   console.log(`Bundling Remotion composition for ${props.project.slug} (${staged} public files)...`);
@@ -569,7 +585,7 @@ async function recordRender(projectDir: string, output: string, inputs: string):
 }
 
 export async function renderProject(options: RenderOptions): Promise<string> {
-  const { props, paths } = await buildVideoProps(options);
+  const { props, paths, motion } = await buildVideoProps(options);
   const root = repoRoot();
   const format = props.format;
   const preview = options.preview ?? false;
@@ -603,7 +619,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
         imageFormat: 'png',
         scale: options.stillScale ?? 1,
         // The same GL as the full render, so a still of a 3D shot shows the pixels of that frame.
-        chromiumOptions: { gl: renderGl(props) },
+        chromiumOptions: { gl: renderGl(props, motion) },
         overwrite: true,
         offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
         mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
@@ -612,7 +628,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
       return output;
     }
 
-    const uses3d = usesThreeD(props.shots);
+    const uses3d = usesThreeD(props.shots, motion);
     const [first, last] = options.frames ?? [0, props.durationInFrames - 1];
     const segmentFrames = limits.segmentSeconds * props.fps;
     const segments: Array<[number, number]> = [];
@@ -664,7 +680,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
           offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
           mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
           offthreadVideoThreads: limits.offthreadVideoThreads,
-          chromiumOptions: { gl: renderGl(props) },
+          chromiumOptions: { gl: renderGl(props, motion) },
           onProgress: ({ progress: share }) => {
             void progress.update(before + share * (end - start + 1));
             const percent = Math.round(share * 100);
