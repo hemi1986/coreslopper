@@ -14,7 +14,7 @@ depends_on: [ST-136, ST-138]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user who posts a Short on TikTok and Instagram too, I want to enter what those apps show and one note of my

@@ -14,7 +14,7 @@ depends_on: [ST-125, ST-132]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user releasing a music video, I want a Short to say whether it starts on one of the storyboard's Short openers,

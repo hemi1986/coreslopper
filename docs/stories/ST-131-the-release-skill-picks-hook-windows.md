@@ -10,7 +10,7 @@ depends_on: [ST-125, ST-126, ST-127, ST-128, ST-129, ST-130]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Task
 Rewrite the Shorts part of `workspace/.claude/skills/video-qa/release.md` (sections 2, 3 and 7, and Completion) and

@@ -10,7 +10,7 @@ depends_on: [ST-130, ST-131, ST-135, ST-140]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Task
 Close the loop: the two places that choose hook lines read `learnings/shorts.md` (ST-140) and say which past result

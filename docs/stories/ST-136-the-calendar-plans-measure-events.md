@@ -14,7 +14,7 @@ depends_on: []
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user who posts Shorts, I want my release calendar to remind me 2 and 7 days after each Short to enter its
