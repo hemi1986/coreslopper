@@ -47,7 +47,7 @@ This repository runs the Kataster workflow. Discovery lives in `.claude/skills/`
 
 - **Profile:** `.claude/project.json` – name, stack, languages, commands, backlog backend. Read it before assuming anything.
 - **Backlog:** `backlog.provider` is `local` (default), `github` or `jira`. With a tracker, `docs/stories/` is the
-  local mirror and the tracker is the source of truth – sync with `/backlog-sync`; `BACKLOG.md` stays generated.
+  local mirror and the tracker is the source of truth – sync with `/backlog`; `BACKLOG.md` stays generated.
 - **Map:** `docs/workflow.md` – sources of truth, commands, phases, rules. Read it when unsure where something
   belongs.
 - **Research:** cross-cutting questions go through the read-only `researcher` (`/research`,
@@ -73,6 +73,7 @@ This repository runs the Kataster workflow. Discovery lives in `.claude/skills/`
 - **ADRs:** new ones are `proposed`; only the user sets `accepted`. A `done` story is never reopened.
 - **Reviews:** `/implement` scales review to the diff. `code-reviewer` and `acceptance-tester` report findings and
   never create stories; fast-lane stories skip the formal review pass.
+  Review files in `docs/reviews/` are committed with the story.
 - **Worker:** `/implement --worker ST-NNN --base <branch>` (agent `story-worker`) builds one given story and
   returns a JSON report instead of asking; an open decision is `blocked`, never code. It starts no subagent.
 - **Marathon:** `/marathon` makes the main session the orchestrator of a run: story after story it claims the
@@ -93,7 +94,7 @@ Keep this block short: it is loaded into every session. Put rules into the skill
 - **Layout:** `packages/` (4), `scripts/` (2)
 - **Detail:** `docs/architecture/repo-map.md` – package list, dependency edges, consumers, adoption ranking.
 - **Concept slices:** `terminal` (cli, core, remotion, tests), `pose` (cli, core, scripts, tests), `openverse` (cli, core, providers, tests), `episode` (cli, core, tests), `gpu` (cli, core, tests) – candidates for `/adopt`, not confirmed domains.
-- **Adopted slices:** `packages/remotion`, concept `timing`, concept `release`, concept `review`, concept `thumbnail`, concept `bench`, concept `media`, concept `render`, concept `board`, concept `publish`, concept `character`, concept `pipeline`, concept `verdict`, concept `storyboard`, concept `generation`, concept `series`, concept `workspace`. Everything else is **not adopted**: run `/adopt` before inferring domain there.
+- **Adopted slices:** `packages/remotion`, concept `timing`, concept `release`, concept `review`, concept `thumbnail`, concept `bench`, concept `render`, concept `media`, concept `board`, concept `publish`, concept `character`, concept `pipeline`, concept `verdict`, concept `storyboard`, concept `generation`, concept `series`, concept `workspace`. Everything else is **not adopted**: run `/adopt` before inferring domain there.
 
 ## Commands
 

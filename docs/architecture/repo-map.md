@@ -48,10 +48,10 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | thumbnail | cli, remotion, tests | 7 | – | 3 layers: cli, remotion, tests; 3 packages; 7 files | yes |
 | bench | cli, core, tests | 5 | – | 3 layers: cli, core, tests; 3 packages; 5 files | yes |
 | generate | cli, scripts, tests | 7 | – | 3 layers: cli, scripts, tests; 2 packages; 7 files | – |
+| render | cli, remotion, tests | 5 | – | 3 layers: cli, remotion, tests; 3 packages; 5 files | yes |
 | lottie | cli, core, remotion | 4 | – | 3 layers: cli, core, remotion; 3 packages; 4 files | – |
 | media | cli, remotion, tests | 4 | – | 3 layers: cli, remotion, tests; 3 packages; 4 files | yes |
 | prodkit | core, remotion, tests | 4 | – | 3 layers: core, remotion, tests; 3 packages; 4 files | – |
-| render | cli, remotion, tests | 4 | – | 3 layers: cli, remotion, tests; 3 packages; 4 files | yes |
 | shot | cli, remotion, tests | 4 | – | 3 layers: cli, remotion, tests; 3 packages; 4 files | – |
 | state | cli, core, tests | 4 | – | 3 layers: cli, core, tests; 3 packages; 4 files | – |
 | short | cli, core, tests | 3 | – | 3 layers: cli, core, tests; 3 packages; 3 files | – |
@@ -83,12 +83,12 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 267 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 2 | `packages/remotion` (@coreslopper/remotion) | 0.22 | 80 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 263 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 2 | `packages/remotion` (@coreslopper/remotion) | 0.23 | 80 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 3 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 4 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
 | 5 | `packages/core` (@coreslopper/core) | 0.05 | 143 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
-| 6 | `packages/providers` (@coreslopper/providers) | 0.01 | 16 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 6 | `packages/providers` (@coreslopper/providers) | 0.01 | 15 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice
 
