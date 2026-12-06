@@ -731,28 +731,43 @@ function validateText(shot: Shot): void {
   }
 }
 
+function offsetSuffix(offset: number): string {
+  return offset ? ` ${offset > 0 ? '+' : '-'} ${Math.abs(offset)} s` : '';
+}
+
 function describeAnchor(anchor: Anchor): string {
   switch (anchor.type) {
     case 'section':
-      return `section ${anchor.id} ${anchor.edge}${anchor.offset ? ` ${anchor.offset > 0 ? '+' : '-'} ${Math.abs(anchor.offset)} s` : ''}`;
+      return `section ${anchor.id} ${anchor.edge}${offsetSuffix(anchor.offset)}`;
     case 'line':
-      return `line ${anchor.id} ${anchor.edge}${anchor.offset ? ` ${anchor.offset > 0 ? '+' : '-'} ${Math.abs(anchor.offset)} s` : ''}`;
+      return `line ${anchor.id} ${anchor.edge}${offsetSuffix(anchor.offset)}`;
     case 'word':
-      return `word ${anchor.line}[${anchor.index}] ${anchor.edge}${anchor.offset ? ` ${anchor.offset > 0 ? '+' : '-'} ${Math.abs(anchor.offset)} s` : ''}`;
+      return `word ${anchor.line}[${anchor.index}] ${anchor.edge}${offsetSuffix(anchor.offset)}`;
     case 'beat':
-      return `beat ${anchor.index}`;
+      return `beat ${anchor.index}${offsetSuffix(anchor.offset)}`;
     case 'downbeat':
-      return `downbeat ${anchor.index}`;
+      return `downbeat ${anchor.index}${offsetSuffix(anchor.offset)}`;
     case 'time':
       return `time ${anchor.seconds} s`;
   }
+}
+
+/** Whether `words` equal a run of consecutive words of `line`, as the renderer shows them, exactly (no substrings). */
+function isRunOfWords(words: string[], line: string[]): boolean {
+  const wanted = words.map(wordKey).filter(Boolean);
+  const have = line.map(wordKey).filter(Boolean);
+  if (wanted.length === 0) return false;
+  for (let start = 0; start + wanted.length <= have.length; start += 1) {
+    if (wanted.every((word, offset) => have[start + offset] === word)) return true;
+  }
+  return false;
 }
 
 /**
  * A Short opener (ST-132, ADR 0066) starts on a hook line, inside the song, with a hard cut, and shows that line
  * from its first frame. Only what is mechanical: the subject size is the art director's call on the keyframe.
  */
-function validateShortOpener(shot: Shot, timing: Timing, songSeconds: number | undefined): void {
+function validateShortOpener(shot: Shot, startSeconds: number, timing: Timing, songSeconds: number | undefined): void {
   if (!shot.shortOpener) return;
   const { start } = shot;
   const hookLineId = start.type === 'line' ? start.id : start.type === 'word' ? start.line : undefined;
@@ -763,7 +778,7 @@ function validateShortOpener(shot: Shot, timing: Timing, songSeconds: number | u
     );
   }
   const hook = findLine(timing, hookLineId);
-  if (songSeconds !== undefined && hook.start >= songSeconds - TIMING_TOLERANCE_SECONDS) {
+  if (songSeconds !== undefined && startSeconds >= songSeconds - TIMING_TOLERANCE_SECONDS) {
     throw new ValidationError(`Short opener "${shot.id}" lies in the post-credits scene; a Short is song only.`);
   }
   const { type, duration } = shot.transition;
@@ -772,10 +787,9 @@ function validateShortOpener(shot: Shot, timing: Timing, songSeconds: number | u
       `Short opener "${shot.id}" must start with a hard cut; its transition is ${type === 'cut' ? `a cut of ${duration} s` : type}.`,
     );
   }
-  const shown = shot.text ?? '';
-  if (!highlightedWords(displayWords(hook.text), [shown]).some(Boolean)) {
+  if (!isRunOfWords(displayWords(shot.text ?? ''), displayWords(hook.text))) {
     throw new ValidationError(
-      `Short opener "${shot.id}" must show its hook line "${hook.text}"; its text is ${shot.text ? shot.text : 'missing'}.`,
+      `Short opener "${shot.id}" must show its hook line "${hook.text}"; its text is ${shot.text?.trim() ? shot.text : 'missing'}.`,
     );
   }
 }
@@ -858,7 +872,7 @@ export function resolveStoryboard(
     validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds }, registry);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);
-    validateShortOpener(shot, timing, context.songSeconds);
+    validateShortOpener(shot, startSeconds, timing, context.songSeconds);
 
     resolved.push({
       ...shot,

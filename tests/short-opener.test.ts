@@ -181,6 +181,15 @@ describe("Short opener validation", () => {
     expect(message(storyboard({ text: undefined }))).toContain(
       "its text is missing.",
     );
+    expect(message(storyboard({ text: "   " }))).toContain(
+      "its text is missing.",
+    );
+    expect(message(storyboard({ text: "chin" }))).toContain(
+      "must show its hook line",
+    );
+    expect(message(storyboard({ text: "ork on" }))).toContain(
+      "must show its hook line",
+    );
     expect(
       message(
         storyboard({
@@ -197,6 +206,12 @@ describe("Short opener validation", () => {
     ).toContain(
       'Short opener "shot-012" must start with a hard cut; its transition is dissolve.',
     );
+  });
+
+  it("a cut with a duration is no hard cut", () => {
+    expect(
+      message(storyboard({ transition: { type: "cut", duration: 0.5 } })),
+    ).toContain("its transition is a cut of 0.5 s.");
   });
 
   it("a line of the post-credits scene is no opener", () => {
