@@ -99,6 +99,9 @@ series/*/review/
 # A workspace's own folder (ADR 0065): nothing below it is committed upstream. A workspace commits its own.
 /local/
 
+# The generated Short learnings (ST-140): a workspace commits its own, upstream never does.
+/learnings/
+
 # Kataster
 .claude/node_modules/
 .claude/state/

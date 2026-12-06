@@ -37,10 +37,12 @@ export const CONFLICT_SUFFIX = '.coreslopper-new';
 const USER_OWNED_FILES = new Set(['.mcp.json', WORKSPACE_MARKER, 'GETTING_STARTED.md']);
 
 /**
- * The workspace's own folder (ADR 0065): unlike below a user-owned prefix, update adds nothing there either. It never
- * reads, writes, removes or reports a workspace file below it, whatever a runtime or a recorded baseline holds there.
+ * The workspace's own folders: `local/` (ADR 0065) and `learnings/` (the generated Short learnings, ST-140). Unlike
+ * below a user-owned prefix, update adds nothing there either. It never reads, writes, removes or reports a workspace
+ * file below them, whatever a runtime or a recorded baseline holds there.
  */
-const WORKSPACE_ONLY_PREFIX = 'local/';
+const WORKSPACE_ONLY_PREFIXES = ['local/', 'learnings/'];
+const isWorkspaceOnly = (path: string) => WORKSPACE_ONLY_PREFIXES.some((prefix) => path.startsWith(prefix));
 
 /** Files that are regenerated locally and always follow upstream. */
 const ALWAYS_UPSTREAM_FILES = new Set(['package-lock.json']);
@@ -239,7 +241,7 @@ export async function updateWorkspace(options: UpdateOptions): Promise<UpdateRes
   // A series canon still in the old series/ folder must not get a second copy in projects/ before migrate-layout moves it.
   const legacy = new Set(legacySeries(target));
   for (const [path, upstreamHash] of Object.entries(upstream)) {
-    if (path.startsWith(WORKSPACE_ONLY_PREFIX)) continue;
+    if (isWorkspaceOnly(path)) continue;
     nextFiles[path] = upstreamHash;
     if (USER_OWNED_FILES.has(path)) continue;
     const projectSlug = /^projects\/([^/]+)\//.exec(path)?.[1];
@@ -287,7 +289,7 @@ export async function updateWorkspace(options: UpdateOptions): Promise<UpdateRes
   }
 
   for (const [path, baseHash] of Object.entries(base)) {
-    if (path in upstream || USER_OWNED_FILES.has(path) || path.startsWith(WORKSPACE_ONLY_PREFIX)) continue;
+    if (path in upstream || USER_OWNED_FILES.has(path) || isWorkspaceOnly(path)) continue;
     if (USER_OWNED_PREFIXES.some((prefix) => path.startsWith(prefix))) continue;
     const local = join(target, path);
     if (!existsSync(local)) continue;

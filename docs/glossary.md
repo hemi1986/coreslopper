@@ -331,7 +331,7 @@ When a posted Short is measured: `48h` or `7d` after its post. Each point of a S
 _Avoid_: checkpoint, snapshot
 
 **Short Learnings**:
-`learnings/shorts.md` at the workspace root: every measured Short of every project with its hook line, its frame-0 description, its length, whether it is a loop cut or a Short variant, and its measurements. Generated on every saved measurement, never edited by hand. The storyboard stage and the Short pick read it and name the past result they apply; a single result is a hint, not a rule.
+`learnings/shorts.md` at the workspace root: every measured Short of every project with its hook line, its frame-0 description, its length, whether it is a loop cut or a Short variant, and its measurements. Generated on every saved measurement and by `npm run cli -- short-learnings`, never edited by hand; `update` leaves the `learnings/` folder alone. The storyboard stage and the Short pick read it and name the past result they apply; a single result is a hint, not a rule.
 _Avoid_: analytics report, insights, lessons file
 
 **Upload Data**:
