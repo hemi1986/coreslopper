@@ -37,6 +37,7 @@ import {
 import { probeVideo } from './short.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
 import { releaseChecks } from './release-qa.js';
+import { checkShortRows, loadShortsNote, shortRowsNotApplicable } from './short-checks.js';
 
 export interface QaOptions {
   projectDir: string;
@@ -171,6 +172,7 @@ export async function checkReleaseAssets(
       checks: [
         { name: 'Thumbnails', result: 'N/A', evidence: none },
         { name: 'Shorts', result: 'N/A', evidence: none },
+        ...shortRowsNotApplicable(none),
         { name: 'Short thumbnails', result: 'N/A', evidence: none },
         cover.check,
       ],
@@ -186,15 +188,22 @@ export async function checkReleaseAssets(
     // No Shorts to cut: the vertical version is placed by release and checked in the release folder (ADR 0057).
     const none = 'the vertical version is this episode\'s one Short; release places it from renders/9x16.mp4 (ADR 0057)';
     return {
-      checks: [thumbnails.check, { name: 'Shorts', result: 'N/A', evidence: none }, { name: 'Short thumbnails', result: 'N/A', evidence: none }],
+      checks: [
+        thumbnails.check,
+        { name: 'Shorts', result: 'N/A', evidence: none },
+        ...shortRowsNotApplicable(none),
+        { name: 'Short thumbnails', result: 'N/A', evidence: none },
+      ],
       thumbnails: thumbnails.files,
       covers: [],
       shorts: [],
       shortNames: [],
     };
   }
-  const shorts = await checkShorts(paths.renders, paths.root, probe);
-  return { checks: [thumbnails.check, ...shorts.checks], thumbnails: thumbnails.files, covers: [], shorts: shorts.files, shortNames: shorts.names };
+  const shorts = await checkShorts(paths.renders, paths.root, probe, await loadShortsNote(paths.root));
+  const [shortsRow, ...rest] = shorts.checks;
+  const shortRows = await checkShortRows(paths, shorts.names, probe ?? probeVideo, (name) => shortPaths(paths.renders, name).video);
+  return { checks: [thumbnails.check, shortsRow!, ...shortRows, ...rest], thumbnails: thumbnails.files, covers: [], shorts: shorts.files, shortNames: shorts.names };
 }
 
 /**
@@ -205,6 +214,7 @@ export async function checkShorts(
   renders: string,
   root: string,
   probe: (path: string) => Omit<ShortProbe, 'name'> = probeVideo,
+  shortsNote?: string,
 ): Promise<{ checks: Check[]; files: string[]; names: string[] }> {
   const videos = await listShorts(renders);
   const names = videos.map((video) => shortName(video)!);
@@ -233,7 +243,7 @@ export async function checkShorts(
       ? {
           name: 'Shorts',
           result: 'WARN',
-          evidence: `${videos.length} of ${SHORTS_PER_VIDEO} in renders/shorts/${unprobed ? `; ${unprobed} not probed (ffprobe missing)` : '; run short'}`,
+          evidence: `${videos.length} of ${SHORTS_PER_VIDEO} in renders/shorts/${unprobed ? `; ${unprobed} not probed (ffprobe missing)` : shortsNote ? `: ${shortsNote}` : '; run short'}`,
         }
       : { name: 'Shorts', result: 'PASS', evidence: `${videos.length} videos, 9:16, at most 60 s` };
   const thumbs: Check = badThumbs.length
