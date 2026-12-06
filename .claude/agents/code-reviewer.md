@@ -3,7 +3,6 @@ name: code-reviewer
 description: Reviews the code of one story before merge – conformance to the ADRs and module boundaries, domain language, test quality and code smells. Writes findings, never fixes. Used by /implement.
 tools: Read, Glob, Grep, Bash, Write, Edit
 model: opus
-effort: high
 color: red
 skills:
   - codebase-design

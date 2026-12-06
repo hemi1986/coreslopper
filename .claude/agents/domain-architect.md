@@ -1,9 +1,8 @@
 ---
 name: domain-architect
-description: Domain architect – derives bounded contexts, context map, aggregates with invariants and the data model from the event storming, syncs the glossary, prepares ADRs incl. tech stack.
+description: Domain/solution architect. Derives bounded contexts, context map, aggregates with invariants and the logical data model from the event storming, keeps the glossary in CONTEXT.md in sync, and prepares architecture decisions (incl. tech stack) as ADRs.
 tools: Read, Glob, Grep, Write, Edit, WebSearch, WebFetch
 model: opus
-effort: high
 color: orange
 skills:
   - domain-model
