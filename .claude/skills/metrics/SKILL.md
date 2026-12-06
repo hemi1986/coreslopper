@@ -1,6 +1,6 @@
 ---
 name: metrics
-description: Story metrics - phase markers, tokens, cost and time per story, report, run export. Use when a skill says to mark a phase, or when asked what a story cost.
+description: Story metrics – phase markers (`story-metrics.ts mark`), where tokens, cost and time per story come from in Claude Code and OpenCode, how feature-level spec cost is split across stories, and the report (`story-metrics.ts report`). Use when a workflow skill tells you to mark a phase, or when the user asks what a story or feature cost. Also the run export: one session as a redacted JSON file (`export-run.ts`).
 ---
 
 # Story Metrics
@@ -33,7 +33,7 @@ with `git add -f`.
 | `/feature` | `feature:<slug>` | `grilling`, `event-storming`, `domain-architect`, `story-writing` |
 | `/review-stories` | `feature:<slug>` when the stories share a feature, otherwise each `ST-NNN` | `review-stories` |
 | `/implement` | `ST-NNN` | `kontext`, `testplan`, `characterization`, `implementierung`, `verify`, `review-<agent>` (one per reviewer, e.g. `review-code-reviewer`), `fixes`, `merge` |
-| `/marathon` (orchestrator) | `ST-NNN` | `review-<agent>`, `integration` (merge into the integration branch up to `done`), `verify` inside it; the worker marks the `/implement` phases. `orchestration` is not typed: `marathon-state.ts` opens it at `claim` and closes it at `result`, `escalate` and `release`, so the orchestrator's own work on a story counts for the story |
+| `/marathon` (orchestrator) | `ST-NNN` | `review-<agent>`, `integration` (merge into the integration branch up to `done`), `verify` inside it; the worker marks the `/implement` phases |
 
 Spec work happens before story ids exist, so it is marked on the feature. Every story the feature derives carries
 `feature: <slug>` in its frontmatter (and the `feature:<slug>` label) – that link is how the report shares the
@@ -63,13 +63,9 @@ Verdicts: `accepted`, `accepted-with-remarks`, `not-accepted` (acceptance tester
 - **Who**: one entry per pass, stream (main session or subagent / child session) and model, with `harness`
   (`claude-code` | `opencode`), `model` and `provider`. Subagents without markers of their own count towards the
   phase that was open in their parent – `review-<agent>` goes to the reviewer of that type.
-- **Unassigned**: tokens and time outside every phase. A worker (a subagent that marks one story) keeps what it does
-  between its phases: phase `unassigned` of its story. Everything else – the main session between its passes,
-  reviewers, a stream that marked nothing – is the session's own pot in `docs/stories/metrics/unassigned.json`, never
-  a story's. It is written when the session ends, and the report lists the pots per session – a large pot means a
-  step is missing its marker. (Until 2026-12-06 every stream's rest went to the story marked last; those entries stay
-  in the story files, and the report says so.) A worker's first action is `mark ST-NNN kontext start`, before it reads
-  the skill, so reading belongs to the story.
+- **Unassigned**: tokens and time outside every phase go to the phase `unassigned` of the target that was marked
+  last (or into `unassigned.json` when the session marked nothing). It is written when the session ends, and shows
+  in the report – a large pot means a step is missing its marker.
 - **Not stored**: the cost. Entries keep raw tokens and the harness's own figure (`harnessCostUsd`, OpenCode only);
   the report prices the tokens.
 
