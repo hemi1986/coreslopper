@@ -56,6 +56,31 @@ describe('the Numbers block’s texts (ST-138)', () => {
     expect(view.savedLines({ numbers: { views: 1, viewed: 100, average_viewed: 0 }, hours_after_post: 0 }).length).toBe(4);
   });
 
+  it('shows what TikTok and Instagram report, in the order of their fields', () => {
+    expect(view.savedLines({ numbers: { views: 2300, average_watch_time: 6.4, watched_full: 18, steepest_drop: 3 }, hours_after_post: 49 })).toEqual([
+      'Views: 2300',
+      'Average watch time (seconds): 6.4',
+      'Watched full video: 18.0 %',
+      'Second of the steepest drop: 3.0',
+      'entered after 49 h',
+    ]);
+    expect(view.savedLines({ numbers: { views: 640, skip_rate: 41.5 }, hours_after_post: 168 })).toEqual(['Views: 640', 'Skip rate: 41.5 %', 'entered after 168 h']);
+  });
+
+  it('names the new fields and the note in English and German', async () => {
+    const fields = [{ field: 'skip_rate', message: 'Skip rate: a percentage from 0 to 100.' }, { field: 'note', message: 'Note: at most 500 characters.' }];
+    expect(view.refusalLines({ reason: 'fields', message: '', length: 60, fields })).toEqual(['Skip rate: a percentage from 0 to 100.', 'Note: at most 500 characters.']);
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    const lib = (await import('../packages/cli/src/board/lib.js')) as { setLang(code: string | null): void };
+    lib.setLang('de');
+    try {
+      expect(view.refusalLines({ reason: 'fields', message: '', length: 60, fields })).toEqual(['Skip-Rate: ein Prozentwert von 0 bis 100.', 'Notiz: höchstens 500 Zeichen.']);
+      expect(view.savedLines({ numbers: { views: 640, skip_rate: 41.5 }, hours_after_post: 168 })).toEqual(['Aufrufe: 640', 'Skip-Rate: 41,5 %', 'eingetragen nach 168 h']);
+    } finally {
+      lib.setLang('en');
+    }
+  });
+
   it('writes the German texts with a decimal comma, also in the length of a Short', async () => {
     // @ts-expect-error the board's page modules are plain JS without type declarations
     const lib = (await import('../packages/cli/src/board/lib.js')) as { setLang(code: string | null): void };

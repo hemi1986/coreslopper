@@ -19,37 +19,94 @@
             "type": "object",
             "properties": {
               "numbers": {
-                "type": "object",
-                "properties": {
-                  "views": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 999999999999
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "views": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999999999999
+                      },
+                      "viewed": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "average_viewed": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "engaged_views": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "steepest_drop": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "views",
+                      "viewed",
+                      "average_viewed"
+                    ],
+                    "additionalProperties": false
                   },
-                  "viewed": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 100
+                  {
+                    "type": "object",
+                    "properties": {
+                      "views": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999999999999
+                      },
+                      "average_watch_time": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 600
+                      },
+                      "watched_full": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "steepest_drop": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "views"
+                    ],
+                    "additionalProperties": false
                   },
-                  "average_viewed": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1000
-                  },
-                  "engaged_views": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "steepest_drop": {
-                    "type": "number",
-                    "minimum": 0
+                  {
+                    "type": "object",
+                    "properties": {
+                      "views": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999999999999
+                      },
+                      "average_watch_time": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 600
+                      },
+                      "skip_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "views"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "views",
-                  "viewed",
-                  "average_viewed"
                 ]
               },
               "entered_at": {
@@ -80,37 +137,94 @@
             "type": "object",
             "properties": {
               "numbers": {
-                "type": "object",
-                "properties": {
-                  "views": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 999999999999
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "views": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999999999999
+                      },
+                      "viewed": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "average_viewed": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "engaged_views": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "steepest_drop": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "views",
+                      "viewed",
+                      "average_viewed"
+                    ],
+                    "additionalProperties": false
                   },
-                  "viewed": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 100
+                  {
+                    "type": "object",
+                    "properties": {
+                      "views": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999999999999
+                      },
+                      "average_watch_time": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 600
+                      },
+                      "watched_full": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "steepest_drop": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "views"
+                    ],
+                    "additionalProperties": false
                   },
-                  "average_viewed": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1000
-                  },
-                  "engaged_views": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "steepest_drop": {
-                    "type": "number",
-                    "minimum": 0
+                  {
+                    "type": "object",
+                    "properties": {
+                      "views": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999999999999
+                      },
+                      "average_watch_time": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 600
+                      },
+                      "skip_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "views"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "views",
-                  "viewed",
-                  "average_viewed"
                 ]
               },
               "entered_at": {
@@ -138,6 +252,17 @@
             ]
           }
         }
+      }
+    },
+    "notes": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
       }
     }
   },

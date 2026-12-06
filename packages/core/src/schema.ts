@@ -2337,6 +2337,8 @@ export const ShortRecordSchema = z.union([
 ]);
 export type ShortRecord = z.infer<typeof ShortRecordSchema>;
 
+const ShortViewsSchema = z.number().int().min(0).max(999_999_999_999);
+
 /**
  * A YouTube Short's numbers of one measurement point, as YouTube Studio shows them (ADR 0066): views, the viewed
  * percentage (the rest swiped away), the average percentage viewed (loops push it over 100), and optionally the
@@ -2344,17 +2346,60 @@ export type ShortRecord = z.infer<typeof ShortRecordSchema>;
  */
 export const YouTubeShortNumbersSchema = z
   .object({
-    views: z.number().int().min(0).max(999_999_999_999),
+    views: ShortViewsSchema,
     viewed: z.number().min(0).max(100),
     average_viewed: z.number().min(0).max(1000),
     engaged_views: z.number().int().min(0).optional(),
     steepest_drop: z.number().min(0).optional(),
   })
-  .refine((numbers) => numbers.engaged_views === undefined || numbers.engaged_views <= numbers.views, { message: 'engaged_views is at most the views', path: ['engaged_views'] });
+  .strict()
+  .refine((numbers) => numbers.engaged_views === undefined || numbers.engaged_views <= numbers.views, {
+    message: 'engaged_views is at most the views',
+    path: ['engaged_views'],
+  });
+
+/** A TikTok Short's numbers of one point: the views, and optionally what TikTok's analytics show besides (average watch time in seconds, the watched-full percentage, the second of the steepest drop). */
+export const TikTokShortNumbersSchema = z
+  .object({
+    views: ShortViewsSchema,
+    average_watch_time: z.number().min(0).max(600).optional(),
+    watched_full: z.number().min(0).max(100).optional(),
+    steepest_drop: z.number().min(0).optional(),
+  })
+  .strict();
+
+/** An Instagram Reel's numbers of one point: the views, and optionally the average watch time in seconds and the skip rate (a percentage). */
+export const InstagramShortNumbersSchema = z
+  .object({
+    views: ShortViewsSchema,
+    average_watch_time: z.number().min(0).max(600).optional(),
+    skip_rate: z.number().min(0).max(100).optional(),
+  })
+  .strict();
+
+export const ShortNumbersSchema = z.union([YouTubeShortNumbersSchema, TikTokShortNumbersSchema, InstagramShortNumbersSchema]);
+
+/** The platforms with measurements, each with its own numbers: no forced equality between them (ADR 0066). */
+export const MEASURED_PLATFORMS = ['youtube', 'tiktok', 'instagram'] as const;
+export type MeasuredPlatform = (typeof MEASURED_PLATFORMS)[number];
+const PLATFORM_NUMBERS = {
+  youtube: YouTubeShortNumbersSchema,
+  tiktok: TikTokShortNumbersSchema,
+  instagram: InstagramShortNumbersSchema,
+} as const;
+
+/** The longest note of a Short, in characters. */
+export const SHORT_NOTE_MAX_CHARACTERS = 500;
+const ShortNoteSchema = z
+  .string()
+  .min(1)
+  .refine((note) => Array.from(note).length <= SHORT_NOTE_MAX_CHARACTERS, {
+    message: `a note has at most ${SHORT_NOTE_MAX_CHARACTERS} characters`,
+  });
 
 /** One entry of a Short's numbers: what was typed, when, by whom, and the whole hours since the post's calendar time. */
 export const ShortMeasurementSchema = z.object({
-  numbers: YouTubeShortNumbersSchema,
+  numbers: ShortNumbersSchema,
   entered_at: z.string().min(1),
   by: z.enum(['user', 'api']),
   hours_after_post: z.number().int().min(0),
@@ -2362,12 +2407,49 @@ export const ShortMeasurementSchema = z.object({
 
 /**
  * `review/short-measurements.json`, written under the project's release lock: per calendar event id of a posted Short
- * (`short:<name>:youtube`) and measurement point the numbers the user entered. Saving a point again replaces it.
+ * (`short:<name>:<platform>`, YouTube, TikTok or Instagram) and measurement point the numbers the platform's analytics
+ * show; saving a point again replaces it. `notes` holds the Short's one note ("What I take from this"), shared by its
+ * platforms and keyed by the Short's name.
  */
-export const ShortMeasurementsSchema = z.object({
-  version: z.literal(1),
-  measurements: z.record(z.string(), z.object({ '48h': ShortMeasurementSchema.optional(), '7d': ShortMeasurementSchema.optional() })).default({}),
-});
+export const ShortMeasurementsSchema = z
+  .object({
+    version: z.literal(1),
+    measurements: z
+      .record(
+        z.string(),
+        z.object({
+          '48h': ShortMeasurementSchema.optional(),
+          '7d': ShortMeasurementSchema.optional(),
+        }),
+      )
+      .default({}),
+    notes: z.record(z.string(), ShortNoteSchema).default({}),
+  })
+  .superRefine((file, context) => {
+    for (const [id, points] of Object.entries(file.measurements)) {
+      const platform = /^short:.+:(youtube|tiktok|instagram)$/.exec(id)?.[1] as MeasuredPlatform | undefined;
+      if (!platform) {
+        context.addIssue({
+          code: 'custom',
+          message: `${id} is not the post of a Short on YouTube, TikTok or Instagram`,
+          path: ['measurements', id],
+        });
+        continue;
+      }
+      for (const [point, measurement] of Object.entries(points)) {
+        if (measurement && !PLATFORM_NUMBERS[platform].safeParse(measurement.numbers).success) {
+          context.addIssue({
+            code: 'custom',
+            message: `the numbers are not ${platform} numbers`,
+            path: ['measurements', id, point, 'numbers'],
+          });
+        }
+      }
+    }
+  });
 export type YouTubeShortNumbers = z.infer<typeof YouTubeShortNumbersSchema>;
+export type TikTokShortNumbers = z.infer<typeof TikTokShortNumbersSchema>;
+export type InstagramShortNumbers = z.infer<typeof InstagramShortNumbersSchema>;
+export type ShortNumbers = z.infer<typeof ShortNumbersSchema>;
 export type ShortMeasurement = z.infer<typeof ShortMeasurementSchema>;
 export type ShortMeasurements = z.infer<typeof ShortMeasurementsSchema>;
