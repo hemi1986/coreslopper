@@ -8,7 +8,7 @@ interface ReleaseView {
   tabOf(event: { platform: string }): string;
   refusalLines(refusal: { reason: string; message: string; length: number; fields: { field: string; message: string }[] }): string[];
   applySavedMeasurement(data: unknown, entry: unknown, point: string, result: unknown): void;
-  savedLines(measurement: { numbers: Record<string, number>; hours_after_post: number }): string[];
+  savedLines(measurement: { numbers: Record<string, number>; hours_after_post: number }, platform?: string): string[];
 }
 
 let view: ReleaseView;
@@ -55,6 +55,14 @@ describe('the Numbers block’s texts (ST-138)', () => {
     const lines = view.savedLines({ numbers: { views: 748, viewed: 38.9, average_viewed: 26.5, engaged_views: 512, steepest_drop: 4 }, hours_after_post: 49 });
     expect(lines).toEqual(['Views: 748', 'Viewed (not swiped away): 38.9 % · swiped away: 61.1 %', 'Average percentage viewed: 26.5 %', 'Engaged views: 512', 'Second of the steepest drop: 4.0', 'entered after 49 h']);
     expect(view.savedLines({ numbers: { views: 1, viewed: 100, average_viewed: 0 }, hours_after_post: 0 }).length).toBe(4);
+  });
+
+  it('asks for the viewed percentage of a YouTube point the API pulled, and only for that', () => {
+    const pulled = { numbers: { views: 1500, average_viewed: 31.4, engaged_views: 900 }, hours_after_post: 168 };
+    expect(view.savedLines(pulled, 'youtube')).toEqual(['Views: 1500', 'Average percentage viewed: 31.4 %', 'Engaged views: 900', 'Viewed: still to enter', 'entered after 168 h']);
+    // A point with its viewed percentage, and the other platforms, have no such line.
+    expect(view.savedLines({ numbers: { ...pulled.numbers, viewed: 41.2 }, hours_after_post: 168 }, 'youtube')).not.toContain('Viewed: still to enter');
+    expect(view.savedLines({ numbers: { views: 640 }, hours_after_post: 168 }, 'tiktok')).toEqual(['Views: 640', 'entered after 168 h']);
   });
 
   it('shows what TikTok and Instagram report, in the order of their fields', () => {
@@ -117,6 +125,7 @@ describe('the Numbers block’s texts (ST-138)', () => {
     try {
       expect(view.refusalLines({ reason: 'fields', message: '', length: 60, fields })).toEqual(['Skip-Rate: ein Prozentwert von 0 bis 100.', 'Notiz: höchstens 500 Zeichen.']);
       expect(view.savedLines({ numbers: { views: 640, skip_rate: 41.5 }, hours_after_post: 168 })).toEqual(['Aufrufe: 640', 'Skip-Rate: 41,5 %', 'eingetragen nach 168 h']);
+      expect(view.savedLines({ numbers: { views: 1500, average_viewed: 31.4 }, hours_after_post: 168 }, 'youtube')).toContain('Angesehen: noch einzutragen');
     } finally {
       lib.setLang('en');
     }
