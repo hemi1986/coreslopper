@@ -37,7 +37,7 @@ import {
 import { probeVideo } from './short.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
 import { releaseChecks } from './release-qa.js';
-import { checkShortRows, loadShortsNote, shortRowsNotApplicable } from './short-checks.js';
+import { checkShortRows, loadShortsUpload, shortCountText, shortRowsNotApplicable, type ShortsUpload } from './short-checks.js';
 
 export interface QaOptions {
   projectDir: string;
@@ -200,7 +200,7 @@ export async function checkReleaseAssets(
       shortNames: [],
     };
   }
-  const shorts = await checkShorts(paths.renders, paths.root, probe, await loadShortsNote(paths.root));
+  const shorts = await checkShorts(paths.renders, paths.root, probe, await loadShortsUpload(paths.root));
   const [shortsRow, ...rest] = shorts.checks;
   const shortRows = await checkShortRows(paths, shorts.names, probe ?? probeVideo, (name) => shortPaths(paths.renders, name).video);
   return { checks: [thumbnails.check, shortsRow!, ...shortRows, ...rest], thumbnails: thumbnails.files, covers: [], shorts: shorts.files, shortNames: shorts.names };
@@ -208,16 +208,18 @@ export async function checkReleaseAssets(
 
 /**
  * The Shorts of the release package: each 9:16 and at most 60 s (else FAIL)
- * with a 1080x1920 thumbnail beside it; fewer than three is a warning.
+ * with a 1080x1920 thumbnail beside it; fewer than three that are no variant
+ * (`upload.shortVariants`) is a warning.
  */
 export async function checkShorts(
   renders: string,
   root: string,
   probe: (path: string) => Omit<ShortProbe, 'name'> = probeVideo,
-  shortsNote?: string,
+  upload: Partial<ShortsUpload> = {},
 ): Promise<{ checks: Check[]; files: string[]; names: string[] }> {
   const videos = await listShorts(renders);
   const names = videos.map((video) => shortName(video)!);
+  const variants = names.filter((name) => upload.shortVariants?.has(name)).length;
   const bad: string[] = [];
   const badThumbs: string[] = [];
   const missingThumbs: string[] = [];
@@ -239,13 +241,13 @@ export async function checkShorts(
   }
   const shorts: Check = bad.length
     ? { name: 'Shorts', result: 'FAIL', evidence: bad.join('; ') }
-    : videos.length < SHORTS_PER_VIDEO || unprobed
+    : videos.length - variants < SHORTS_PER_VIDEO || unprobed
       ? {
           name: 'Shorts',
           result: 'WARN',
-          evidence: `${videos.length} of ${SHORTS_PER_VIDEO} in renders/shorts/${unprobed ? `; ${unprobed} not probed (ffprobe missing)` : shortsNote ? `: ${shortsNote}` : '; run short'}`,
+          evidence: `${videos.length - variants} of ${SHORTS_PER_VIDEO} in renders/shorts/${unprobed ? `; ${unprobed} not probed (ffprobe missing)` : upload.note ? `: ${upload.note}` : '; run short'}`,
         }
-      : { name: 'Shorts', result: 'PASS', evidence: `${videos.length} videos, 9:16, at most 60 s` };
+      : { name: 'Shorts', result: 'PASS', evidence: `${variants ? shortCountText(names, upload.shortVariants!) : `${videos.length} videos`}, 9:16, at most 60 s` };
   const thumbs: Check = badThumbs.length
     ? { name: 'Short thumbnails', result: 'FAIL', evidence: badThumbs.join('; ') }
     : missingThumbs.length || videos.length === 0

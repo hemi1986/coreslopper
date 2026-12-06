@@ -110,6 +110,13 @@ npm run cli -- short-opening projects/<slug> --name Z1-klick
 
 `STAY` (exit code 0) keeps the Short. `SWIPE` (exit code 2) means a stranger in a feed scrolls past: cut again on another start or on another hook line, at most twice per Short, and check each new cut. When no cut holds, delete that Short's files in `renders/shorts/` (video, `.short.json`, opening frames, thumbnails) and write `shorts_note` in `upload.yaml` (section 7): why it has no opener on the storyboard. A `SWIPE` Short is never kept. Fewer than three Shorts is a warning, not a stop: the release goes on.
 
+**A Short variant (optional).** After the three Shorts passed, cut one more on the hook line you trust most: the same hook line, another start, a line earlier or a word later. The two differ only in their opening, so their numbers compare openings, not songs (`learnings/shorts.md` lists the Short a variant varies). A release without a variant is complete.
+
+- Name it `<Letter>4-<word>-b`: the letter and word of its original, the number 4.
+- Cut it like the others (`short … --from line:<id>` or `word:<line>:<n>`), more than one frame away from the original's start, with a window that still holds the hook line. Run `short-opening` on it.
+- `SWIPE` drops the variant without a note: delete its files, give it no entry in `upload.yaml`, and leave `shorts_note` alone.
+- In `upload.yaml` (section 7) list it last with `variant_of: <the original's name>` and the original's `hook.line`; the calendar posts it on a later slot day than its original.
+
 ## 4. Short thumbnails
 
 One 1080x1920 thumbnail per Short, from a generated still of a shot inside that Short's window (pick it with the rules in [thumbnails.md](thumbnails.md)). The hook is the Short's own line, at most three lines of four words.
@@ -195,6 +202,7 @@ shorts:
       frame0: "<what the first frame shows, at most 300 characters>"
       why_stop: "<why a stranger stops on it, at most 300 characters>"
       applies: "<the past result this pick applies, at most 300 characters; only when learnings/shorts.md lists a measured Short>"
+    # variant_of: Z2-wolf          # only the variant: the original's name, listed before it; the same hook.line as the original
     # length_reason: "<only for a Short over shorts.target_seconds: why it needs the length>"
     title: "<the Short's line> <one emoji> #<topic> #shorts"
     description: |
@@ -249,6 +257,7 @@ microsite:
 - Write each platform's text for that platform: YouTube explains, Instagram hooks in the first line, TikTok talks. Identical Instagram and TikTok captions fail the check.
 - Quote every value that contains `#`: unquoted, YAML reads `#…` as a comment and drops it.
 - Leave out `main.chapters` and `release` derives the chapters from the sections. Explicit chapters (`chapters: [{ start: 0, title: "…" }, …]`, in seconds) are taken as written; those of a music video with a post-credits scene of 10 seconds or more end with the scene's chapter at the song's end, or `release` warns.
+- A variant's `hook` repeats its original's `line`; `hook.why_stop` says how its start differs (a line earlier, a word later). `qa` fails a variant on another hook line, without that line in its window, or starting within one frame of its original; three Shorts and a variant read `3 Shorts and 1 variant`.
 - Every Short in `renders/shorts/` gets an entry with its `hook` (`line`, `frame0`, `why_stop`, and `applies` once the learnings list a measured Short), and a Short over the target also its `length_reason`. A Short deleted after `SWIPE` has no entry; `shorts_note` (top level, at most 500 characters) says why there are fewer than three. `related: main` becomes a checklist item, since YouTube sets the related video only by hand. No Short is named `main`: that name is the main video.
 - Stories carry no text. Only a story that shows a video takes an optional caption of at most 120 characters: the first Short's `instagram.story` and `announcement.story`.
 - The X post carries the main video unless `x.media` names a Short; the board notes that X takes more than 140 seconds only with Premium.
