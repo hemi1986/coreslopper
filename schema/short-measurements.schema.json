@@ -51,7 +51,6 @@
                     },
                     "required": [
                       "views",
-                      "viewed",
                       "average_viewed"
                     ],
                     "additionalProperties": false
@@ -169,7 +168,6 @@
                     },
                     "required": [
                       "views",
-                      "viewed",
                       "average_viewed"
                     ],
                     "additionalProperties": false

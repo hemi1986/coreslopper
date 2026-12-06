@@ -73,7 +73,7 @@ export function youtubeAuthUrl(options: { clientId: string; redirectUri: string;
   return url.toString();
 }
 
-async function tokenRequest(
+export async function tokenRequest(
   params: Record<string, string>,
   fetchImpl: FetchLike,
   secrets: (string | undefined)[],

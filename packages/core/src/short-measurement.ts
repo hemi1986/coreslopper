@@ -1,4 +1,4 @@
-import { SHORT_NOTE_MAX_CHARACTERS, type MeasuredPlatform, type ShortNumbers } from './schema.js';
+import { SHORT_NOTE_MAX_CHARACTERS, YouTubeShortNumbersSchema, type MeasuredPlatform, type ShortMeasurement, type ShortNumbers, type YouTubeShortNumbers } from './schema.js';
 
 // The rules of a Short measurement the user types (CMD-RecordShortMeasurement, ADR 0066): what each field of each
 // platform accepts and the text that names a wrong one. Pure; the CLI reads the files and writes the record.
@@ -178,4 +178,52 @@ export function parseShortNote(input: unknown): ParsedShortNote {
 export function hoursAfterPost(postAt: string, now: Date): number {
   const hours = Math.floor((now.getTime() - Date.parse(postAt)) / 3_600_000);
   return Number.isFinite(hours) ? Math.max(0, hours) : 0;
+}
+
+/** The hours a pulled point has: the post's day 7, the end of the window the API is asked for (CMD-PullShortMeasurements). */
+export const PULLED_HOURS_AFTER_POST = 7 * 24;
+
+/** What the YouTube Analytics API reports for a Short over its first seven days. */
+export interface PulledYouTubeNumbers {
+  views: number;
+  engagedViews: number;
+  averageViewPercentage: number;
+}
+
+export type PulledMeasurement =
+  /** At least one empty field was filled: the point to write, and the fields filled. */
+  | { kind: 'filled'; measurement: ShortMeasurement; filled: ShortNumberField[] }
+  /** Every field the pull gives is already there. */
+  | { kind: 'unchanged' }
+  /** The API's numbers do not fit the ones the point holds (e.g. more engaged views than the user's views); nothing is written. */
+  | { kind: 'refused'; reason: string };
+
+/**
+ * A YouTube point after a pull: only the fields that are empty get the API's number (views, engaged views, average
+ * percentage viewed); a number the user entered stays, and the viewed percentage is never pulled. A point the pull
+ * creates is by the API with the hours of the post's day 7; a point that exists keeps its own stamp.
+ */
+export function pullYouTubeNumbers(earlier: ShortMeasurement | undefined, pulled: PulledYouTubeNumbers, now: Date): PulledMeasurement {
+  const held: Partial<YouTubeShortNumbers> = earlier ? (earlier.numbers as Partial<YouTubeShortNumbers>) : {};
+  const next: Partial<YouTubeShortNumbers> = { ...held };
+  const filled: ShortNumberField[] = [];
+  if (held.views === undefined) {
+    next.views = Math.round(pulled.views);
+    filled.push('views');
+  }
+  if (held.engaged_views === undefined) {
+    next.engaged_views = Math.round(pulled.engagedViews);
+    filled.push('engaged_views');
+  }
+  if (held.average_viewed === undefined) {
+    next.average_viewed = oneDecimal(pulled.averageViewPercentage);
+    filled.push('average_viewed');
+  }
+  if (filled.length === 0) return { kind: 'unchanged' };
+  const parsed = YouTubeShortNumbersSchema.safeParse(next);
+  if (!parsed.success) return { kind: 'refused', reason: parsed.error.issues.map((issue) => issue.message).join('; ') };
+  const measurement: ShortMeasurement = earlier
+    ? { ...earlier, numbers: parsed.data }
+    : { numbers: parsed.data, entered_at: now.toISOString(), by: 'api', hours_after_post: PULLED_HOURS_AFTER_POST };
+  return { kind: 'filled', measurement, filled };
 }
