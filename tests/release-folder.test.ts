@@ -879,6 +879,11 @@ describe('release board', () => {
     expect(events.find((event: { id: string }) => event.id === 'youtube')).toMatchObject({ project: 'neon', done: true, label: 'Hauptvideo als YouTube-Premiere (youtube.md)' });
     const ics = await request(handler, 'GET', '/calendar.ics');
     expect(ics.body).toContain('SUMMARY:Neon Rain: Hauptvideo als YouTube-Premiere (youtube.md)');
+    // ST-137: every measure event of the calendar is an entry of the .ics with its label.
+    const measures = events.filter((event: { step: string }) => event.step === 'measure') as { id: string; label: string }[];
+    expect(measures.length).toBeGreaterThan(0);
+    for (const event of measures) expect(ics.body).toContain(`SUMMARY:Neon Rain: ${event.label}`);
+    expect(ics.body.split('BEGIN:VEVENT').length - 1).toBe(events.length);
   });
 
   it('marks a published song done up to a day and keeps the rest open', async () => {

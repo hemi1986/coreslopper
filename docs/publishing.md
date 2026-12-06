@@ -134,8 +134,9 @@ npm run cli -- release-run --dry-run    # what is due now; posts nothing
 | The day after: links | The Spotify link appended to the YouTube description. | Enter the Spotify link on the board (Spotify tab, "Song"); add it to the pinned comment if you want it there. |
 | Microsite | `microsite/<slug>.json` and its images copied into `autopilot.microsite.dir`, then `autopilot.microsite.command` runs there (e.g. commit and push). | — |
 | Distributor, pitch, canvas, artist pick, community posts | — | All of it: no API. |
+| Measure events ("Enter numbers", 2 and 7 days after a Short's post) | — | Your reminder to enter the Short's numbers, not a post. The autopilot never posts or logs one, `release-run --plan` does not list it, and it blocks no approval. |
 
-Posts that link to the main video (the X release post, LinkedIn) wait until it is public. A platform without credentials stays manual; the board shows it as blocked. **Do it myself** on a post takes it away from the autopilot.
+A **measure event** is your reminder, not a post: the autopilot skips it, and the board shows it as a task card linked to the Short's post ([board.md](board.md)). Posts that link to the main video (the X release post, LinkedIn) wait until it is public. A platform without credentials stays manual; the board shows it as blocked. **Do it myself** on a post takes it away from the autopilot.
 
 ### When something goes wrong
 

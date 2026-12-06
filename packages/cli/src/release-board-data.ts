@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   approvalHolds,
+  isMeasureEvent,
+  measuredShortPostId,
   plainLyrics,
   planAutopilot,
   getsReleasePackage,
@@ -64,8 +66,10 @@ export interface BoardPost {
   pointer?: string;
   /** Ask for the live URL once posted. */
   url?: boolean;
-  /** A task to do (distributor, pitch, canvas, links), not a post to publish. */
+  /** A task to do (distributor, pitch, canvas, links, measure), not a post to publish. */
   task?: boolean;
+  /** The id of the post card this one leads to: a measure event's Short, on the same tab. */
+  linksTo?: string;
 }
 
 export interface BoardPlatform {
@@ -577,6 +581,11 @@ export async function boardProject(projectRoot: string, root: string, options: {
       checklist: checklist('instagram', [b.igCover(undefined), b.igAi, b.publish]),
       url: true,
     });
+  }
+  // A measure event is the user's reminder to enter a Short's numbers: a bare task card on its platform's tab, linked to the Short's post.
+  const measureTabs: Record<string, BoardPost[]> = { shorts: shortsPosts, tiktok: tiktokPosts, instagram: instagramPosts, x: xPosts };
+  for (const event of calendar?.events.filter(isMeasureEvent) ?? []) {
+    measureTabs[event.platform]?.push({ id: event.id, heading: heading(event.id, event.id), at: event.at, files: [], fields: [], checklist: [], task: true, linksTo: measuredShortPostId(event) });
   }
   const order = (posts: BoardPost[]) => posts.sort((a, c) => (a.at && c.at ? Date.parse(a.at) - Date.parse(c.at) : a.at ? -1 : c.at ? 1 : 0));
 

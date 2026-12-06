@@ -98,3 +98,21 @@ describe("a short episode's platforms on the release board", () => {
     expect(instagram.some((post) => post.id === 'story')).toBe(false);
   });
 });
+
+describe('measure events on the release board', () => {
+  it('ST-137: a measure event is a card with its label and time, linked to the Short\'s post, counted like a task', async () => {
+    const dir = await fixture();
+    const root = join(dir, '..', '..');
+    await buildRelease({ projectDir: dir, root, deps: fakeDeps() });
+    const board = await boardProject(dir, root);
+    const events = board.calendar.filter((event) => event.step === 'measure');
+    expect(events.length).toBeGreaterThan(0);
+    for (const event of events) {
+      const card = tab(board, event.platform)!.posts.find((post) => post.id === event.id)!;
+      expect(card).toMatchObject({ heading: event.label, at: event.at, files: [], fields: [], checklist: [], task: true });
+      expect(event.label).toMatch(/^Zahlen eintragen: /);
+      expect(tab(board, event.platform)!.posts.some((post) => post.id === card.linksTo)).toBe(true);
+      expect(card.linksTo).toBe(`short:${event.item}:${event.platform === 'shorts' ? 'youtube' : event.platform}`);
+    }
+  });
+});
