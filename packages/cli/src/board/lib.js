@@ -29,7 +29,7 @@ export function el(tag, attrs, children) {
 }
 
 export function api(path, options) {
-  return fetch(path, options).then(function (res) { return res.json().then(function (body) { if (!res.ok) throw new Error(body.error || res.statusText); return body; }); });
+  return fetch(path, options).then(function (res) { return res.json().then(function (body) { if (!res.ok) { const error = new Error(body.error || res.statusText); error.body = body; throw error; } return body; }); });
 }
 export function post(path, payload) {
   return api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload || {}) });

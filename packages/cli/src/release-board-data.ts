@@ -13,6 +13,8 @@ import {
   type AutopilotEventPlan,
   type AutopilotPlatform,
   type CalendarEvent,
+  type MeasurementPoint,
+  type ShortMeasurement,
   type ReleaseShape,
   type ShortsSource,
   type ReleaseStatus,
@@ -23,6 +25,7 @@ import { micrositeSong, type MicrositeSong } from './release-microsite.js';
 import { calendarEventLabel, distributorRows, mediaFile, type SeriesPlaylist } from './release-texts.js';
 import { autopilotReadiness, lastRun } from './autopilot-state.js';
 import { loadReleaseFacts, type ReleaseFacts } from './release-facts.js';
+import { loadShortMeasurements, shortLength } from './short-measurements.js';
 
 // The release board's view of one project: per platform the posts to make,
 // each with its files (paths inside renders/release/), the texts to paste
@@ -70,6 +73,14 @@ export interface BoardPost {
   task?: boolean;
   /** The id of the post card this one leads to: a measure event's Short, on the same tab. */
   linksTo?: string;
+  /** A YouTube Short's Numbers block: the saved points and the length the steepest drop is checked against; the page shows it once the post is done. */
+  numbers?: BoardNumbers;
+}
+
+export interface BoardNumbers {
+  /** The Short's length in seconds (its record's duration, else the 60 s limit). */
+  length: number;
+  points: Partial<Record<MeasurementPoint, ShortMeasurement>>;
 }
 
 export interface BoardPlatform {
@@ -503,10 +514,13 @@ export async function boardProject(projectRoot: string, root: string, options: {
       url: true,
     });
   }
+  // The saved numbers of the Shorts' YouTube posts; a file that does not read shows none (a save then names it).
+  const measured = await loadShortMeasurements(projectRoot).catch(() => undefined);
   for (const entry of files.shorts) {
     const short = data?.shorts.find((item) => item.name === entry.name);
     const id = (platform: string) => `short:${entry.name}:${platform}`;
     shortsPosts.push({
+      numbers: { length: await shortLength(projectRoot, entry.name), points: measured?.measurements[id('youtube')] ?? {} },
       id: id('youtube'),
       heading: `${entry.name}${planPost(id('youtube'))?.moment ? ` — ${planPost(id('youtube'))!.moment}` : ''}`,
       at: at(id('youtube')),

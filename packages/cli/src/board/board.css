@@ -74,6 +74,16 @@ p.shape { margin: 8px 0 0; color: var(--muted); font-size: var(--fs); }
 .tab .count { font-size: var(--fs-2xs); color: var(--muted); margin-left: 4px; }
 .card { background: var(--panel); border: var(--border); border-radius: var(--radius); padding: var(--space-4) 18px; margin-bottom: 14px; box-shadow: var(--shadow); }
 .card.done { opacity: 0.6; }
+/* A posted Short's Numbers block is where the user works next: it stays at full strength. */
+.card.done:has(.numbers) { opacity: 1; }
+.card.done:has(.numbers) > :not(.numbers) { opacity: 0.6; }
+.numbers { margin-top: 12px; border-top: var(--border); padding-top: 10px; }
+.numbers h4 { margin: 0 0 6px; font-size: var(--fs-sm); }
+.numbers h5 { margin: 8px 0 4px; font-size: var(--fs-xs); }
+.numbers ul { margin: 4px 0; padding-left: 18px; font-size: var(--fs-sm); }
+.number-point { display: inline-block; vertical-align: top; min-width: 320px; margin-right: 32px; }
+.number-field { display: block; margin: 4px 0; font-size: var(--fs-xs); }
+.number-field input { display: block; width: 100%; max-width: 320px; padding: 4px 8px; border: var(--border); border-radius: var(--radius); background: var(--bg); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
 .card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .card-head h3 { margin: 0; font-size: var(--fs-md); flex: 1; min-width: 200px; }
 .when { font-variant-numeric: tabular-nums; color: var(--muted); font-size: var(--fs-sm); }

@@ -2336,3 +2336,36 @@ export const ShortRecordSchema = z.union([
   z.object({ version: z.literal(1), name: z.string().min(1), opening: ShortOpeningSchema }).strict(),
 ]);
 export type ShortRecord = z.infer<typeof ShortRecordSchema>;
+
+/**
+ * A YouTube Short's numbers of one measurement point, as YouTube Studio shows them (ADR 0066): views, the viewed
+ * percentage (the rest swiped away), the average percentage viewed (loops push it over 100), and optionally the
+ * engaged views and the second of the steepest drop. Percentages and seconds keep one decimal.
+ */
+export const YouTubeShortNumbersSchema = z.object({
+  views: z.number().int().min(0).max(999_999_999_999),
+  viewed: z.number().min(0).max(100),
+  average_viewed: z.number().min(0).max(1000),
+  engaged_views: z.number().int().min(0).optional(),
+  steepest_drop: z.number().min(0).optional(),
+});
+
+/** One entry of a Short's numbers: what was typed, when, by whom, and the whole hours since the post's calendar time. */
+export const ShortMeasurementSchema = z.object({
+  numbers: YouTubeShortNumbersSchema,
+  entered_at: z.string().min(1),
+  by: z.enum(['user', 'api']),
+  hours_after_post: z.number().int().min(0),
+});
+
+/**
+ * `review/short-measurements.json`, written under the project's release lock: per calendar event id of a posted Short
+ * (`short:<name>:youtube`) and measurement point the numbers the user entered. Saving a point again replaces it.
+ */
+export const ShortMeasurementsSchema = z.object({
+  version: z.literal(1),
+  measurements: z.record(z.string(), z.object({ '48h': ShortMeasurementSchema.optional(), '7d': ShortMeasurementSchema.optional() })).default({}),
+});
+export type YouTubeShortNumbers = z.infer<typeof YouTubeShortNumbersSchema>;
+export type ShortMeasurement = z.infer<typeof ShortMeasurementSchema>;
+export type ShortMeasurements = z.infer<typeof ShortMeasurementsSchema>;

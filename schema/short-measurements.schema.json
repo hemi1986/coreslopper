@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "measurements": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "48h": {
+            "type": "object",
+            "properties": {
+              "numbers": {
+                "type": "object",
+                "properties": {
+                  "views": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999999999999
+                  },
+                  "viewed": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "average_viewed": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  "engaged_views": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "steepest_drop": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "views",
+                  "viewed",
+                  "average_viewed"
+                ]
+              },
+              "entered_at": {
+                "type": "string",
+                "minLength": 1
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "api"
+                ]
+              },
+              "hours_after_post": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "numbers",
+              "entered_at",
+              "by",
+              "hours_after_post"
+            ]
+          },
+          "7d": {
+            "type": "object",
+            "properties": {
+              "numbers": {
+                "type": "object",
+                "properties": {
+                  "views": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999999999999
+                  },
+                  "viewed": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "average_viewed": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  "engaged_views": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "steepest_drop": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "views",
+                  "viewed",
+                  "average_viewed"
+                ]
+              },
+              "entered_at": {
+                "type": "string",
+                "minLength": 1
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "api"
+                ]
+              },
+              "hours_after_post": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "numbers",
+              "entered_at",
+              "by",
+              "hours_after_post"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "version"
+  ]
+}
