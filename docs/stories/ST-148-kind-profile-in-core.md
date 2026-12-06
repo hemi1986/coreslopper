@@ -49,8 +49,8 @@ Left alone and listed as open points (no seventh property): the post-credits sce
 - A fourth kind
 
 ## Open Points
-- `packages/core/src/state.ts:247` (`stagesFor`): the post-credits stages are an optional feature of the music video, not one of the six properties.
-- `packages/core/src/state.ts:253` (`hasPostCreditsScene`): `(state.kind ?? 'music-video') === 'music-video'`, the same optional feature.
+- `packages/core/src/state.ts:71` (`stagesFor`, named check `isMusicVideoKind`): the post-credits stages are an optional feature of the music video, not one of the six properties.
+- `packages/core/src/state.ts:77` (`hasPostCreditsScene`): `isMusicVideoKind`, the same optional feature.
 - `packages/core/src/episode.ts:87` (`boundedScript`): the post-credits scene (30 s limit, no subtitles) is the music video's optional feature.
 - `packages/core/src/episode.ts:85` (`boundedScript`): the `what: 'a meme'` label in the message names the kind; a message word, not a property.
 - `packages/core/src/project.ts:137-138` (`projectTemplate`): the template folder is left alone by the story.
