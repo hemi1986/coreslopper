@@ -4,15 +4,20 @@
 
 **Progress: 58 of 64 domain stories done** · scenarios 204 of 227
 
-**145 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 127 · Superseded: 0
+**145 stories** · In Progress: 1 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 127 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-134](ST-134-a-short-names-the-opener-it-starts-on.md) | A Short names the Short opener it starts on | domain | Render | should | – | – | ST-125, ST-132 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-134](ST-134-a-short-names-the-opener-it-starts-on.md) | A Short names the Short opener it starts on | domain | Render | should | – | – | ST-125, ST-132 |
 | [ST-135](ST-135-the-storyboard-skill-builds-short-openers.md) | The storyboard skill builds Short openers and the art director judges their keyframes | task | – | should | – | – | ST-131, ST-132, ST-133, ST-134 |
 | [ST-136](ST-136-the-calendar-plans-measure-events.md) | The release calendar plans two measure events per Short | domain | Release | should | – | – | – |
 | [ST-137](ST-137-measure-events-are-the-users-tasks.md) | Measure events are the user's tasks on the board and nothing the autopilot posts | task | – | should | – | – | ST-136 |
