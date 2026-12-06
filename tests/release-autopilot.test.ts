@@ -682,7 +682,7 @@ void existsSync;
 describe('measure events are the user\'s tasks', () => {
   const measureIds = (calendar: { events: { id: string; step: string }[] }) => calendar.events.filter((event) => event.step === 'measure').map((event) => event.id);
 
-  it('ST-137: the plan, a round and the log leave a measure event alone', async () => {
+  it('the plan, a round and the log leave a measure event alone', async () => {
     const t = await setup();
     const measures = measureIds(t.calendar);
     expect(measures.length).toBeGreaterThan(0);
@@ -701,7 +701,7 @@ describe('measure events are the user\'s tasks', () => {
     expect((await loadAutopilotLog(t.dir)).entries.filter((entry) => entry.event.startsWith('measure:'))).toEqual([]);
   });
 
-  it('ST-137: open measure events are no blocker and no "needs you" of an approved release', async () => {
+  it('open measure events are no blocker and no "needs you" of an approved release', async () => {
     const t = await setup();
     await approveRelease(t.dir, { root: t.root, now: new Date(t.at('distributor')) });
     const view = await t.view(new Date(t.at('distributor')));

@@ -100,7 +100,7 @@ describe("a short episode's platforms on the release board", () => {
 });
 
 describe('measure events on the release board', () => {
-  it('ST-137: a measure event is a card with its label and time, linked to the Short\'s post, counted like a task', async () => {
+  it('a measure event is a card with its label and time, linked to the Short\'s post, counted like a task', async () => {
     const dir = await fixture();
     const root = join(dir, '..', '..');
     await buildRelease({ projectDir: dir, root, deps: fakeDeps() });
