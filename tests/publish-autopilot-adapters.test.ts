@@ -72,10 +72,11 @@ function youtubeFake(handle: (call: Call) => Response | undefined): { fetchImpl:
 const youtubeCredentials = { clientId: 'id', clientSecret: 'youtube-secret', refreshToken: '1//refresh' };
 
 describe('YouTube autopilot calls', () => {
-  it('asks for the upload and force-ssl scopes', () => {
+  it('asks for the upload, force-ssl and analytics scopes', () => {
     const url = new URL(youtubeAuthUrl({ clientId: 'id', redirectUri: 'http://127.0.0.1:1234/', state: 's', challenge: 'c' }));
     expect(url.searchParams.get('scope')!.split(' ')).toEqual([...YOUTUBE_SCOPES]);
     expect(YOUTUBE_SCOPES).toContain('https://www.googleapis.com/auth/youtube.force-ssl');
+    expect(YOUTUBE_SCOPES).toContain('https://www.googleapis.com/auth/yt-analytics.readonly');
     expect(YOUTUBE_QUOTA).toMatchObject({ list: 1, update: 50, comment: 50 });
   });
 
@@ -166,6 +167,18 @@ describe('YouTube autopilot calls', () => {
     expect(error).toBeInstanceOf(ConfigError);
     expect(error.message).toMatch(/publish-auth youtube" again to grant the new scope/);
     expect(failureClass(error)).toBe('fatal');
+  });
+});
+
+describe('a YouTube token from before the analytics scope', () => {
+  const env = { YOUTUBE_CLIENT_ID: 'id', YOUTUBE_CLIENT_SECRET: 'secret', YOUTUBE_REFRESH_TOKEN: '1//old' };
+
+  it('still passes the readiness check for publishing and the autopilot', async () => {
+    const { autopilotReadiness } = await import('../packages/cli/src/autopilot-state.ts');
+    const { publishChecks } = await import('../packages/cli/src/doctor.ts');
+    expect(autopilotReadiness({ microsite: false } as never, env).ready.youtube).toBe(true);
+    const check = publishChecks(env).find((entry) => entry.id === 'youtube-publish');
+    expect(check?.ok).toBe(true);
   });
 });
 

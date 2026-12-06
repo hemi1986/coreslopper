@@ -25,7 +25,7 @@ Everything else of the release, including the files and texts for Instagram, Spo
 
 ## What happens per platform
 
-**YouTube** (Data API v3, scopes `youtube.upload` and `youtube.force-ssl`; the second lets the autopilot read a video's status, edit its description, and post a comment): a resumable `videos.insert` with title, description plus hashtags, tags, category (10, Music), language, `privacyStatus: private` (or `publishAt` with `--schedule`), `selfDeclaredMadeForKids`, and `containsSyntheticMedia`; then `thumbnails.set`. Shorts are the vertical videos (at most 3 minutes) with the same metadata. Left for you, printed after the run:
+**YouTube** (Data API v3, scopes `youtube.upload`, `youtube.force-ssl`, and `yt-analytics.readonly`; the second lets the autopilot read a video's status, edit its description, and post a comment, the third lets `short-numbers pull` read the YouTube Analytics API): a resumable `videos.insert` with title, description plus hashtags, tags, category (10, Music), language, `privacyStatus: private` (or `publishAt` with `--schedule`), `selfDeclaredMadeForKids`, and `containsSyntheticMedia`; then `thumbnails.set`. Shorts are the vertical videos (at most 3 minutes) with the same metadata. Left for you, printed after the run:
 
 - Set **Related video** of each Short to the main video in YouTube Studio; the API cannot.
 - Set the visibility to public when you are ready.
@@ -52,7 +52,7 @@ Length and aspect ratio need `ffprobe`; without it the dry run warns that they a
 
 1. Open [console.cloud.google.com](https://console.cloud.google.com/) and create a project, e.g. `coreslopper-publish`.
 2. **APIs & Services → Library**: enable **YouTube Data API v3**.
-3. **APIs & Services → OAuth consent screen** (Google Auth Platform): user type **External**, app name, your e-mail as support and developer contact. Under **Data access**, add the scopes `https://www.googleapis.com/auth/youtube.upload` and `https://www.googleapis.com/auth/youtube.force-ssl` (the autopilot reads a video's status, appends the Spotify link to the description, and posts the pinned comment). Under **Audience**, add the Google account that owns the channel as a **test user**.
+3. **APIs & Services → OAuth consent screen** (Google Auth Platform): user type **External**, app name, your e-mail as support and developer contact. Under **Data access**, add the scopes `https://www.googleapis.com/auth/youtube.upload`, `https://www.googleapis.com/auth/youtube.force-ssl` (the autopilot reads a video's status, appends the Spotify link to the description, and posts the pinned comment), and `https://www.googleapis.com/auth/yt-analytics.readonly` (`short-numbers pull` reads your Shorts' numbers from the YouTube Analytics API). Also enable **YouTube Analytics API** under **APIs & Services → Library**. Under **Audience**, add the Google account that owns the channel as a **test user**.
 4. **Clients → Create client**: application type **Desktop app**. Copy the client ID and secret into `.env`:
 
    ```bash
@@ -73,6 +73,7 @@ Length and aspect ratio need `ffprobe`; without it the dry run warns that they a
 **Things to know:**
 
 - While the consent screen's publishing status is **Testing**, Google expires refresh tokens after **seven days**; run `publish-auth youtube` again then, or set the status to **In production** (for the `youtube.upload` scope Google may ask for verification; personal use works without it, with the unverified-app warning).
+- **A token from before the analytics scope keeps uploading and posting.** Only `short-numbers pull` needs `yt-analytics.readonly`; `doctor`, the board, and the autopilot still count YouTube as ready, and nothing asks you to authorize again until you run the pull. Then run `publish-auth youtube` once more.
 - **A token from before the autopilot has only `youtube.upload`.** Uploads keep working; the autopilot's status, description, and comment calls fail with a hint: run `publish-auth youtube` again.
 - **Quota** of the autopilot's calls: reading a status 1 unit, appending to a description 51, a comment 50.
 - **Videos uploaded through an API project that Google has not audited stay private**, whatever the request says, and that includes `--schedule`. That is fine for `publish`, which uploads privately anyway: you switch the visibility in YouTube Studio yourself. To schedule through the API, the project needs Google's [API audit](https://support.google.com/youtube/contact/yt_api_form).

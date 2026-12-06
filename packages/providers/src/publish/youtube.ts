@@ -9,7 +9,9 @@ import type { PublishAdapter, PublishLogger, PublishRequest, PublishResult } fro
 export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.upload';
 /** `youtube.force-ssl` lets the autopilot read a video's status, edit its description, and post a comment. */
 export const YOUTUBE_FORCE_SSL_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
-export const YOUTUBE_SCOPES = [YOUTUBE_SCOPE, YOUTUBE_FORCE_SSL_SCOPE] as const;
+/** `yt-analytics.readonly` lets `short-numbers pull` read the YouTube Analytics API; a token without it keeps uploading and posting. */
+export const YOUTUBE_ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly';
+export const YOUTUBE_SCOPES = [YOUTUBE_SCOPE, YOUTUBE_FORCE_SSL_SCOPE, YOUTUBE_ANALYTICS_SCOPE] as const;
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const UPLOAD_URL = 'https://www.googleapis.com/upload/youtube/v3/videos';
