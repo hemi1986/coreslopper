@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 64 of 66 domain stories done** · scenarios 227 of 235
+**Progress: 65 of 66 domain stories done** · scenarios 231 of 235
 
-**147 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 139 · Superseded: 0
+**147 stories** · In Progress: 0 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 140 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-146](ST-146-import-a-run-files-shell-calls-as-a-terminal-recording.md) | Import a run file's shell calls as a terminal recording | domain | Storyboard | should | – | – | ST-122 |
 
 ## Ready
 
@@ -165,6 +159,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-139](ST-139-tiktok-and-instagram-numbers-and-the-note.md) | The user records TikTok and Instagram numbers and a note per Short | domain | Release | should | – | – | ST-136, ST-138 |
 | [ST-140](ST-140-the-short-learnings-file.md) | The workspace keeps one generated Short learnings file | task | – | should | – | – | ST-129, ST-138, ST-139 |
 | [ST-141](ST-141-storyboard-and-short-pick-read-the-learnings.md) | The storyboard stage and the Short pick read the Short learnings | task | – | should | – | – | ST-130, ST-131, ST-135, ST-140 |
+| [ST-146](ST-146-import-a-run-files-shell-calls-as-a-terminal-recording.md) | Import a run file's shell calls as a terminal recording | domain | Storyboard | should | – | – | ST-122 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
