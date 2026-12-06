@@ -38,12 +38,12 @@ Two new rows after `Shorts`, for a project whose `Shorts` row is not N/A:
   `<n> of 3 in renders/shorts/: <note>` instead of `; run short`.
 
 ## Acceptance Criteria
-- [ ] Three Shorts with `STAY` and three different hooks: `Short openings` and `Short hooks` are PASS (test)
-- [ ] A Short with `SWIPE` and one without an opening check: `Short openings` is FAIL and names both with their texts (test)
-- [ ] A Short without `hook`, one whose `hook.line` is not its record's start line, one of 25 s without `length_reason` at the default target, and two Shorts on one hook line: `Short hooks` is FAIL and names each (test)
-- [ ] A project with a done mark in its release status: both rows are N/A with "the release has started; the Shorts stay as posted" (test)
-- [ ] Two Shorts and `shorts_note: "no third opener in the storyboard"`: `Shorts` is WARN with "2 of 3 in renders/shorts/: no third opener in the storyboard" (test)
-- [ ] A short episode and an episode that posts its vertical version keep N/A in every Short row (test)
+- [x] Three Shorts with `STAY` and three different hooks: `Short openings` and `Short hooks` are PASS (test)
+- [x] A Short with `SWIPE` and one without an opening check: `Short openings` is FAIL and names both with their texts (test)
+- [x] A Short without `hook`, one whose `hook.line` is not its record's start line, one of 25 s without `length_reason` at the default target, and two Shorts on one hook line: `Short hooks` is FAIL and names each (test)
+- [x] A project with a done mark in its release status: both rows are N/A with "the release has started; the Shorts stay as posted" (test)
+- [x] Two Shorts and `shorts_note: "no third opener in the storyboard"`: `Shorts` is WARN with "2 of 3 in renders/shorts/: no third opener in the storyboard" (test)
+- [x] A short episode and an episode that posts its vertical version keep N/A in every Short row (test)
 
 ## Out of Scope
 - Short variants in these checks (ST-143) and the `hook.applies` advice (ST-141)
