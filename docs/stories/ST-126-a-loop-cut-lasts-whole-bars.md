@@ -14,7 +14,7 @@ depends_on: [ST-125]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: in-progress
+status: done
 ---
 ## Story
 As a user releasing a music video, I want to cut a Short that a player can repeat without a hole in the beat, so that
