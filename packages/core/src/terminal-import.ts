@@ -41,6 +41,48 @@ const ShellCallSchema = z.looseObject({
   withheld: z.unknown().optional(),
 });
 
+/** What a `commit` event that becomes entries needs. */
+const CommitSchema = z.looseObject({
+  at: z.string(),
+  hash: z.string().optional(),
+  subject: z.string().optional(),
+  stats: z.looseObject({ files: z.number(), additions: z.number(), deletions: z.number() }).optional(),
+  files: z
+    .array(
+      z.looseObject({
+        path: z.string(),
+        previousPath: z.string().optional(),
+        status: z.enum(['added', 'modified', 'deleted', 'renamed']),
+        binary: z.boolean().optional(),
+        diff: z.string(),
+      }),
+    )
+    .optional(),
+});
+
+const STATUS_LETTER = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R' } as const;
+
+/**
+ * The output of `git show` for a commit: the subject, a blank line, the stats line and the file list, then every
+ * file's diff. Empty when the event holds nothing to show.
+ */
+function commitOutput(commit: z.infer<typeof CommitSchema>): string {
+  const { subject, stats, files = [] } = commit;
+  const details: string[] = [];
+  if (stats) details.push(`${stats.files} files changed, ${stats.additions} insertions(+), ${stats.deletions} deletions(-)`);
+  for (const file of files) {
+    const letter = STATUS_LETTER[file.status];
+    details.push(file.status === 'renamed' && file.previousPath ? `${letter} ${file.previousPath} -> ${file.path}` : `${letter} ${file.path}`);
+  }
+  for (const file of files) {
+    if (file.binary) details.push(`Binary file ${file.path}`);
+    else if (normalised(file.diff) !== '') details.push(normalised(file.diff));
+  }
+  const head = subject ? normalised(subject) : '';
+  if (!details.length) return head;
+  return head ? `${head}\n\n${details.join('\n')}` : details.join('\n');
+}
+
 const isPositiveInteger = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0;
 
 /** An output with `\r\n` as `\n` and no trailing newline. */
@@ -67,9 +109,12 @@ function after(at: string, ms: number): string | undefined {
   return Number.isNaN(sum.getTime()) ? undefined : `${sum.toISOString().slice(0, -1)}${zone}`;
 }
 
+const describeIssue = (what: string, seq: number, issue: z.core.$ZodIssue) =>
+  `${what} ${seq} ${issue.path.length ? issue.path.map(String).join('.') : 'a field'}: ${issue.message}`;
+
 /**
  * The recording of the run file `text` (`file` names it in a refusal): a command entry and an output entry per shell
- * call, in the file's order. Throws a `ValidationError` that names the file and writes nothing.
+ * call, and a `git show` pair per commit, in the file's order. Throws a `ValidationError` that names the file and writes nothing.
  */
 export function importRunRecording(text: string, file: string, options: ImportRunOptions): ImportedRecording {
   const { name, maxLines = DEFAULT_MAX_OUTPUT_LINES, from, to } = options;
@@ -97,13 +142,24 @@ export function importRunRecording(text: string, file: string, options: ImportRu
   for (const event of events.data) {
     if ((from !== undefined && event.seq < from) || (to !== undefined && event.seq > to)) continue;
     inRange += 1;
+    if (event.type === 'commit') {
+      const commit = CommitSchema.safeParse(event);
+      if (!commit.success) throw new ValidationError(`${file}: ${describeIssue('commit', event.seq, commit.error.issues[0]!)}.`);
+      const { at, hash } = commit.data;
+      const output = commitOutput(commit.data);
+      if (!hash && output === '') continue;
+      entries.push({ at, kind: 'command', text: hash ? `git show ${hash}` : 'git show' });
+      if (output === '') continue;
+      const shown = cutOutput(output, maxLines);
+      if (shown.cut) cut += 1;
+      entries.push({ at, kind: 'output', text: shown.text });
+      continue;
+    }
     if (event.type !== 'tool' || event.kind !== 'shell') continue;
     if (event.withheld) continue;
     const call = ShellCallSchema.safeParse(event);
     if (!call.success) {
-      const issue = call.error.issues[0]!;
-      const field = issue.path.length ? issue.path.map(String).join('.') : 'a field';
-      throw new ValidationError(`${file}: shell call ${event.seq} ${field}: ${issue.message}.`);
+      throw new ValidationError(`${file}: ${describeIssue('shell call', event.seq, call.error.issues[0]!)}.`);
     }
     const { command, commandTruncated, commandChars, status, output, at, durationMs } = call.data;
     const finished = after(at, durationMs);
