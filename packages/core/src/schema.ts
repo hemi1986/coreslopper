@@ -2388,6 +2388,12 @@ const PLATFORM_NUMBERS = {
   instagram: InstagramShortNumbersSchema,
 } as const;
 
+/** A Short's name: letters, digits and dashes, starting with a letter or digit (`short` refuses any other, so a name never collides with an object's own keys). */
+export const SHORT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+const ShortNameSchema = z.string().regex(SHORT_NAME_PATTERN);
+/** The key of a measurement: the calendar event id of a posted Short, `short:<name>:<platform>`. */
+const MeasurementKeySchema = z.string().regex(/^short:[A-Za-z0-9][A-Za-z0-9-]*:(youtube|tiktok|instagram)$/);
+
 /** The longest note of a Short, in characters. */
 export const SHORT_NOTE_MAX_CHARACTERS = 500;
 const ShortNoteSchema = z
@@ -2416,14 +2422,14 @@ export const ShortMeasurementsSchema = z
     version: z.literal(1),
     measurements: z
       .record(
-        z.string(),
+        MeasurementKeySchema,
         z.object({
           '48h': ShortMeasurementSchema.optional(),
           '7d': ShortMeasurementSchema.optional(),
         }),
       )
       .default({}),
-    notes: z.record(z.string(), ShortNoteSchema).default({}),
+    notes: z.record(ShortNameSchema, ShortNoteSchema).default({}),
   })
   .superRefine((file, context) => {
     for (const [id, points] of Object.entries(file.measurements)) {
@@ -2448,8 +2454,6 @@ export const ShortMeasurementsSchema = z
     }
   });
 export type YouTubeShortNumbers = z.infer<typeof YouTubeShortNumbersSchema>;
-export type TikTokShortNumbers = z.infer<typeof TikTokShortNumbersSchema>;
-export type InstagramShortNumbers = z.infer<typeof InstagramShortNumbersSchema>;
 export type ShortNumbers = z.infer<typeof ShortNumbersSchema>;
 export type ShortMeasurement = z.infer<typeof ShortMeasurementSchema>;
 export type ShortMeasurements = z.infer<typeof ShortMeasurementsSchema>;

@@ -7,6 +7,7 @@ interface ReleaseView {
   count(value: string, field: { unit?: 'chars' | 'bytes'; counting?: 'x' }): number;
   tabOf(event: { platform: string }): string;
   refusalLines(refusal: { reason: string; message: string; length: number; fields: { field: string; message: string }[] }): string[];
+  applySavedMeasurement(data: unknown, entry: unknown, point: string, result: unknown): void;
   savedLines(measurement: { numbers: Record<string, number>; hours_after_post: number }): string[];
 }
 
@@ -65,6 +66,46 @@ describe('the Numbers block’s texts (ST-138)', () => {
       'entered after 49 h',
     ]);
     expect(view.savedLines({ numbers: { views: 640, skip_rate: 41.5 }, hours_after_post: 168 })).toEqual(['Views: 640', 'Skip rate: 41.5 %', 'entered after 168 h']);
+  });
+
+  describe('what the page holds after a save', () => {
+    const card = (id: string, note?: string) => ({ id, heading: id, files: [], fields: [], checklist: [], numbers: { platform: id.split(':')[2], length: 60, points: {}, fields: [], ...(note ? { note } : {}) } });
+    const board = () => ({
+      platforms: [
+        { id: 'shorts', posts: [card('short:Z1-works:youtube'), card('short:Z2-deploy:youtube', 'another Short')] },
+        { id: 'tiktok', posts: [card('short:Z1-works:tiktok'), { id: 'measure:Z1-works:48h', heading: 'm', files: [], fields: [], checklist: [] }] },
+      ],
+      status: { items: {} as Record<string, unknown> },
+    });
+    const measurement = { numbers: { views: 2500 }, entered_at: '2027-01-10T18:10:00.000Z', by: 'user', hours_after_post: 49 };
+
+    it('puts the note on every card of the Short and on no other, the point and the length are on the saved card', () => {
+      const data = board();
+      const tiktok = data.platforms[1]!.posts[0]!;
+      view.applySavedMeasurement(data, tiktok, '7d', { saved: true, measurement, length: 16, note: 'The fire frame holds' });
+      expect((data.platforms[0]!.posts[0] as ReturnType<typeof card>).numbers.note).toBe('The fire frame holds');
+      expect((tiktok as ReturnType<typeof card>).numbers).toMatchObject({ note: 'The fire frame holds', length: 16, points: { '7d': measurement } });
+      expect((data.platforms[0]!.posts[1] as ReturnType<typeof card>).numbers.note).toBe('another Short');
+      expect((data.platforms[1]!.posts[1] as { numbers?: unknown }).numbers).toBeUndefined();
+    });
+
+    it('removes the note from every card of the Short when the save has none', () => {
+      const data = board();
+      const youtube = data.platforms[0]!.posts[0] as ReturnType<typeof card>;
+      youtube.numbers.note = 'old';
+      view.applySavedMeasurement(data, youtube, '48h', { saved: true, measurement, length: 60 });
+      expect(youtube.numbers).not.toHaveProperty('note');
+      expect((data.platforms[0]!.posts[1] as ReturnType<typeof card>).numbers.note).toBe('another Short');
+    });
+
+    it('gives the measure event its done mark when the save completed it, and touches no status otherwise', () => {
+      const data = board();
+      const youtube = data.platforms[0]!.posts[0]!;
+      view.applySavedMeasurement(data, youtube, '48h', { saved: true, measurement, length: 60 });
+      expect(data.status.items).toEqual({});
+      view.applySavedMeasurement(data, youtube, '48h', { saved: true, measurement, length: 60, measureDone: { id: 'measure:Z1-works:48h', at: '2027-01-10T18:10:00.000Z' } });
+      expect(data.status.items).toEqual({ 'measure:Z1-works:48h': { done: true, at: '2027-01-10T18:10:00.000Z', by: 'user' } });
+    });
   });
 
   it('names the new fields and the note in English and German', async () => {

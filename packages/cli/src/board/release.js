@@ -193,13 +193,6 @@ function renderFile(file) {
   return el('div', { class: 'file' }, [box, el('div', { class: 'name' }, [el('b', { text: file.label }), el('a', { href: src, target: '_blank', text: 'release/' + file.path })])]);
 }
 
-/** The fields of each platform's Numbers block, in the order the form shows them (the server's rules: `short-measurement.ts`). */
-const PLATFORM_FIELDS = {
-  youtube: ['views', 'viewed', 'average_viewed', 'engaged_views', 'steepest_drop'],
-  tiktok: ['views', 'average_watch_time', 'watched_full', 'steepest_drop'],
-  instagram: ['views', 'average_watch_time', 'skip_rate']
-};
-const NUMBER_OPTIONAL = { engaged_views: true, steepest_drop: true, average_watch_time: true, watched_full: true, skip_rate: true };
 /** The Short's name in the id of its post card: `short:<name>:<platform>`. */
 function shortName(id) { return /^short:(.+):[a-z]+$/.exec(id)[1]; }
 
@@ -237,14 +230,34 @@ export function savedLines(measurement) {
   return lines;
 }
 
+/**
+ * What the page holds after a save, as the answer to it (the page does not refresh by itself): the saved point and the
+ * Short's length on the card, the Short's note on every card of that Short (it belongs to the Short, not to a
+ * platform), and the done mark of the measure event the save completed. Changes `data` in place.
+ */
+export function applySavedMeasurement(data, entry, point, result) {
+  entry.numbers.points[point] = result.measurement;
+  entry.numbers.length = result.length;
+  const prefix = 'short:' + shortName(entry.id) + ':';
+  data.platforms.forEach(function (platform) {
+    platform.posts.forEach(function (card) {
+      if (!card.numbers || card.id.indexOf(prefix) !== 0) return;
+      if (result.note) card.numbers.note = result.note; else delete card.numbers.note;
+    });
+  });
+  if (result.measureDone) data.status.items[result.measureDone.id] = { done: true, at: result.measureDone.at, by: 'user' };
+}
+
 /** The form of one point; a saved point's numbers fill it. A refused save keeps what was typed and names each wrong field. */
 function renderNumbersForm(entry, point, saved, done) {
   const inputs = {};
   const errors = el('ul', { class: 'error' });
-  const fields = PLATFORM_FIELDS[entry.numbers.platform];
-  const rows = fields.map(function (field) {
+  // The platform's fields come with the card, from the one list in core: name and whether the field is required.
+  const fields = entry.numbers.fields.map(function (item) { return item.field; });
+  const rows = entry.numbers.fields.map(function (item) {
+    const field = item.field;
     inputs[field] = el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: saved && saved.numbers[field] !== undefined ? decimalText(saved.numbers[field]) : '' });
-    return el('label', { class: 'number-field' }, [t('numberFields')[field] + (NUMBER_OPTIONAL[field] ? ' (' + t('optional') + ')' : '') + ' ', inputs[field]]);
+    return el('label', { class: 'number-field' }, [t('numberFields')[field] + (item.required ? '' : ' (' + t('optional') + ')') + ' ', inputs[field]]);
   });
   // The Short's one note belongs to the Short, not to a platform or point: every form shows it and a save writes it.
   const note = el('textarea', { rows: '2', autocomplete: 'off' });
@@ -256,17 +269,7 @@ function renderNumbersForm(entry, point, saved, done) {
     fields.forEach(function (field) { typed[field] = inputs[field].value; });
     errors.innerHTML = '';
     return post('/api/projects/' + encodeURIComponent(view.slug) + '/measurements', { post: entry.id, point: point, numbers: typed, note: note.value }).then(function (result) {
-      entry.numbers.points[point] = result.measurement;
-      entry.numbers.length = result.length;
-      // The note is the Short's: every platform's card shows it. The measure event may now be done.
-      const prefix = 'short:' + shortName(entry.id) + ':';
-      view.data.platforms.forEach(function (platform) {
-        platform.posts.forEach(function (card) {
-          if (!card.numbers || card.id.indexOf(prefix) !== 0) return;
-          if (result.note) card.numbers.note = result.note; else delete card.numbers.note;
-        });
-      });
-      if (result.measureDone) view.data.status.items[result.measureDone.id] = { done: true, at: result.measureDone.at, by: 'user' };
+      applySavedMeasurement(view.data, entry, point, result);
       view.focus = entry.id;
       changed();
       renderProject();

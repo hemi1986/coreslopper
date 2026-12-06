@@ -10,7 +10,8 @@
       "default": {},
       "type": "object",
       "propertyNames": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^short:[A-Za-z0-9][A-Za-z0-9-]*:(youtube|tiktok|instagram)$"
       },
       "additionalProperties": {
         "type": "object",
@@ -258,7 +259,8 @@
       "default": {},
       "type": "object",
       "propertyNames": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
       },
       "additionalProperties": {
         "type": "string",

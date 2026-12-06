@@ -87,10 +87,15 @@ export async function updateStatus(projectRoot: string, id: string, change: Stat
   return writeStatus(projectRoot, applyStatusChange(id, change, now));
 }
 
-/** `updateStatus` inside a write that already holds the release lock (a command that writes two records as one). */
-export async function updateStatusHeld(projectRoot: string, id: string, change: StatusChange, now: Date): Promise<ReleaseStatus> {
-  return writeStatusHeld(projectRoot, applyStatusChange(id, change, now));
+/** The release records a command may write while it holds the release lock: only `withReleaseRecords` hands it out, so no caller can write without the lock. */
+export interface HeldReleaseRecords {
+  /** `updateStatus` for a command that writes two records as one. */
+  updateStatus(id: string, change: StatusChange, now: Date): Promise<ReleaseStatus>;
 }
+
+/** Run `fn` under the project's release lock with the release records it may write inside it (the lock is not reentrant). */
+export const withReleaseRecords = <T>(projectRoot: string, fn: (held: HeldReleaseRecords) => Promise<T>): Promise<T> =>
+  withReleaseLock(projectRoot, () => fn({ updateStatus: (id, change, now) => writeStatusHeld(projectRoot, applyStatusChange(id, change, now)) }));
 
 function applyStatusChange(id: string, change: StatusChange, now: Date): (status: ReleaseStatus) => void {
   return (status) => {

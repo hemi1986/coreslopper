@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { ShortMeasurementsSchema } from '../packages/core/src/schema.ts';
 import { loadStatus } from '../packages/cli/src/release-records.ts';
-import { loadShortMeasurements, recordShortMeasurement, shortMeasurementsPath } from '../packages/cli/src/short-measurements.ts';
+import { loadShortMeasurements, recordShortMeasurement, shortMeasurementsPath, shortNote } from '../packages/cli/src/short-measurements.ts';
 
 const temporary: string[] = [];
 afterEach(async () => {
@@ -154,6 +154,46 @@ describe('the Short’s note', () => {
   });
 });
 
+describe('a point saved again', () => {
+  const tiktok = 'short:Z1-works:tiktok';
+
+  it('keeps the point’s own stamp when only the note changes, and re-stamps when a number does', async () => {
+    const dir = await project([tiktok]);
+    await recordShortMeasurement(dir, { post: tiktok, point: '48h', numbers: { views: '2300', watched_full: '18' } }, NOW);
+    const first = (await loadShortMeasurements(dir)).measurements[tiktok]!['48h']!;
+    const later = new Date('2027-01-15T10:00:00+01:00');
+    const noteOnly = await recordShortMeasurement(dir, { post: tiktok, point: '48h', numbers: { watched_full: '18,0 %', views: ' 2300 ' }, note: 'only the note' }, later);
+    expect(noteOnly).toMatchObject({ saved: true, note: 'only the note', measurement: { entered_at: NOW.toISOString(), hours_after_post: 49 } });
+    const held = await loadShortMeasurements(dir);
+    expect(held.measurements[tiktok]!['48h']).toEqual(first);
+    expect(held.notes).toEqual({ 'Z1-works': 'only the note' });
+    await recordShortMeasurement(dir, { post: tiktok, point: '48h', numbers: { views: '2301', watched_full: '18' } }, later);
+    expect((await loadShortMeasurements(dir)).measurements[tiktok]!['48h']).toMatchObject({ entered_at: later.toISOString(), hours_after_post: 160 });
+  });
+});
+
+describe('a Short named like an object’s own key', () => {
+  it('keeps and shows its note: the name is only a key of the notes', async () => {
+    for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
+      const dir = await mkdtemp(join(tmpdir(), 'coreslopper-measure-names-'));
+      temporary.push(dir);
+      await mkdir(join(dir, 'review'), { recursive: true });
+      await writeFile(join(dir, 'review', 'calendar.yaml'), stringify({ version: 1, project: 'neon', title: 'Neon', release_date: '2027-01-08', proposed: false, timezone: 'Europe/Berlin', events: [post(name, 'tiktok')] }));
+      await writeFile(join(dir, 'review', 'release-status.json'), JSON.stringify({ version: 1, items: Object.fromEntries([posted(`short:${name}:tiktok`)]) }));
+      const before = await loadShortMeasurements(dir);
+      expect(shortNote(before, name)).toBeUndefined();
+      const result = await recordShortMeasurement(dir, { post: `short:${name}:tiktok`, point: '48h', numbers: { views: '1' }, note: `note of ${name}` }, NOW);
+      expect(result).toMatchObject({ saved: true, note: `note of ${name}` });
+      expect(shortNote(await loadShortMeasurements(dir), name)).toBe(`note of ${name}`);
+    }
+  });
+
+  it('is no Short name when it could not be one: the post is refused as no post of a Short', async () => {
+    const dir = await project([]);
+    await expect(recordShortMeasurement(dir, { post: 'short:__proto__:tiktok', point: '48h', numbers: { views: '1' } }, NOW)).rejects.toThrow(/not the post of a Short/);
+  });
+});
+
 describe('the measure event', () => {
   const youtube = 'short:Z1-works:youtube';
   const tiktok = 'short:Z1-works:tiktok';
@@ -215,6 +255,13 @@ describe('the saved file', () => {
     expect(ok('short:Z1-works:instagram', { views: 1, steepest_drop: 3 })).toBe(false);
     expect(ok('short:Z1-works:youtube', { views: 1, skip_rate: 5 })).toBe(false);
     expect(ok('short:Z1-works:x', { views: 1 })).toBe(false);
+  });
+
+  it('holds only keys of the post of a Short on YouTube, TikTok or Instagram, and only names a Short can have', () => {
+    const entryOf = (id: string) => ({ version: 1, measurements: { [id]: { '48h': entry({ views: 1 }) } } });
+    expect(ShortMeasurementsSchema.safeParse(entryOf('short:Z1-works:tiktok')).success).toBe(true);
+    for (const id of ['short:Z1-works:x', 'short::tiktok', 'short:a b:tiktok', 'measure:Z1-works:48h', 'Z1-works']) expect(ShortMeasurementsSchema.safeParse(entryOf(id)).success, id).toBe(false);
+    expect(ShortMeasurementsSchema.safeParse({ version: 1, measurements: {}, notes: { 'a b': 'x' } }).success).toBe(false);
   });
 
   it('holds no note over 500 characters or an empty one', () => {

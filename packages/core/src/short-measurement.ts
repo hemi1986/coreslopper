@@ -54,19 +54,24 @@ const PLATFORM_FIELDS: Record<MeasuredPlatform, readonly FieldSpec[]> = {
   ],
 };
 
-/** The field names of one platform's Numbers block, in order. */
-export const platformNumberFields = (platform: MeasuredPlatform): ShortNumberField[] => PLATFORM_FIELDS[platform].map((spec) => spec.field);
+/** The fields of one platform's Numbers block, in order, with whether each is required: the one list the page's form is built from. */
+export const platformNumberFields = (platform: MeasuredPlatform): { field: ShortNumberField; required: boolean }[] =>
+  PLATFORM_FIELDS[platform].map((spec) => ({ field: spec.field, required: spec.required }));
 
-export interface WrongNumber {
+/** One wrong field of a save, a number or the note, with the text that names it. */
+export interface WrongField {
   field: ShortWrongField;
   message: string;
 }
 
+/** The text that names a wrong note. */
+export const WRONG_NOTE_TEXT = `Note: at most ${SHORT_NOTE_MAX_CHARACTERS} characters.`;
+
 /** A length in seconds as the message names it: whole when whole, else one decimal. */
 const lengthText = (seconds: number) => String(Math.round(seconds * 10) / 10);
 
-/** The text that names one wrong field. */
-export function wrongNumberText(field: ShortWrongField, shortSeconds: number): string {
+/** The text that names one wrong number field. */
+export function wrongFieldText(field: ShortNumberField, shortSeconds: number): string {
   switch (field) {
     case 'views':
       return 'Views: a whole number from 0, e.g. 748.';
@@ -84,8 +89,6 @@ export function wrongNumberText(field: ShortWrongField, shortSeconds: number): s
       return 'Watched full video: a percentage from 0 to 100.';
     case 'skip_rate':
       return 'Skip rate: a percentage from 0 to 100.';
-    case 'note':
-      return `Note: at most ${SHORT_NOTE_MAX_CHARACTERS} characters.`;
   }
 }
 
@@ -121,7 +124,7 @@ function decimal(text: string | null | undefined, percent: boolean): number | un
   return Number.isFinite(value) ? value : undefined;
 }
 
-export type ParsedShortNumbers = { ok: true; numbers: ShortNumbers } | { ok: false; wrong: WrongNumber[] };
+export type ParsedShortNumbers = { ok: true; numbers: ShortNumbers } | { ok: false; wrong: WrongField[] };
 
 /**
  * The numbers of one platform's point from what the user typed, every wrong field named. A required field (the views,
@@ -146,13 +149,13 @@ export function parseShortNumbers(platform: MeasuredPlatform, input: Record<stri
       ok: false,
       wrong: wrong.map((field) => ({
         field,
-        message: wrongNumberText(field, shortSeconds),
+        message: wrongFieldText(field, shortSeconds),
       })),
     };
   return { ok: true, numbers: values as ShortNumbers };
 }
 
-export type ParsedShortNote = { ok: true; note: string | null | undefined } | { ok: false; wrong: WrongNumber };
+export type ParsedShortNote = { ok: true; note: string | null | undefined } | { ok: false; wrong: WrongField };
 
 /**
  * The Short's note from what the user typed: trimmed, at most 500 characters; undefined when the request carries none
@@ -162,7 +165,7 @@ export function parseShortNote(input: unknown): ParsedShortNote {
   if (input === undefined || input === null) return { ok: true, note: undefined };
   const wrong = {
     ok: false,
-    wrong: { field: 'note', message: wrongNumberText('note', 0) },
+    wrong: { field: 'note', message: WRONG_NOTE_TEXT },
   } as const;
   if (typeof input !== 'string') return wrong;
   const note = input.trim();
