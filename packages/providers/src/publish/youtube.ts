@@ -3,7 +3,7 @@ import { ConfigError } from '@coreslopper/core';
 import { delay, mimeForPath, type FetchLike } from '../http.js';
 import { fetchWithRetry, httpError, PublishError, readChunk, readJson, redactSecrets } from './http.js';
 import { markFailure } from './failure.js';
-import { RefreshingToken } from './oauth.js';
+import { INSUFFICIENT_SCOPE, YOUTUBE_TOKEN_URL, YouTubeAccessToken, tokenRequest, type YouTubeAccessTokenOptions } from './youtube-token.js';
 import type { PublishAdapter, PublishLogger, PublishRequest, PublishResult } from './types.js';
 
 export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.upload';
@@ -13,7 +13,6 @@ export const YOUTUBE_FORCE_SSL_SCOPE = 'https://www.googleapis.com/auth/youtube.
 export const YOUTUBE_ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly';
 export const YOUTUBE_SCOPES = [YOUTUBE_SCOPE, YOUTUBE_FORCE_SSL_SCOPE, YOUTUBE_ANALYTICS_SCOPE] as const;
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const UPLOAD_URL = 'https://www.googleapis.com/upload/youtube/v3/videos';
 const THUMBNAIL_URL = 'https://www.googleapis.com/upload/youtube/v3/thumbnails/set';
 const API_URL = 'https://www.googleapis.com/youtube/v3';
@@ -41,21 +40,6 @@ export function youtubeDailyQuota(env: NodeJS.ProcessEnv = process.env): number 
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : YOUTUBE_QUOTA.dailyUnits;
 }
 
-export interface YouTubeCredentials {
-  clientId?: string;
-  clientSecret?: string;
-  refreshToken?: string;
-}
-
-export function resolveYouTubeCredentials(env: NodeJS.ProcessEnv = process.env): YouTubeCredentials {
-  const read = (key: string) => env[key]?.trim() || undefined;
-  return {
-    clientId: read('YOUTUBE_CLIENT_ID'),
-    clientSecret: read('YOUTUBE_CLIENT_SECRET'),
-    refreshToken: read('YOUTUBE_REFRESH_TOKEN'),
-  };
-}
-
 /** The consent URL of the installed-app flow with PKCE; `prompt=consent` makes Google return a refresh token. */
 export function youtubeAuthUrl(options: { clientId: string; redirectUri: string; state: string; challenge: string }): string {
   const url = new URL(AUTH_URL);
@@ -71,32 +55,6 @@ export function youtubeAuthUrl(options: { clientId: string; redirectUri: string;
     code_challenge_method: 'S256',
   }).toString();
   return url.toString();
-}
-
-export async function tokenRequest(
-  params: Record<string, string>,
-  fetchImpl: FetchLike,
-  secrets: (string | undefined)[],
-  sleep?: (ms: number) => Promise<void>,
-): Promise<Record<string, unknown>> {
-  const response = await fetchWithRetry(
-    fetchImpl,
-    TOKEN_URL,
-    { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params).toString() },
-    { secrets, sleep, timeoutMs: 30_000 },
-  );
-  const body = await readJson(response);
-  if (response.ok) return body;
-  if (body.error === 'invalid_grant') {
-    throw new ConfigError(
-      'YouTube rejected the refresh token (revoked, or expired after 7 days while the OAuth app is in Testing). ' +
-        'Run "npm run cli -- publish-auth youtube" again.',
-    );
-  }
-  if (body.error === 'invalid_client') {
-    throw new ConfigError('YouTube rejected YOUTUBE_CLIENT_ID or YOUTUBE_CLIENT_SECRET. Check them in .env (see docs/publishing.md).');
-  }
-  throw httpError('YouTube token request', response.status, body, secrets);
 }
 
 /** Exchange the authorization code for tokens. */
@@ -137,7 +95,7 @@ export async function validateYouTubeClient(
   fetchImpl: FetchLike = fetch,
 ): Promise<{ status: 'valid' | 'invalid' | 'unknown'; message: string }> {
   try {
-    const response = await fetchImpl(TOKEN_URL, {
+    const response = await fetchImpl(YOUTUBE_TOKEN_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -159,9 +117,7 @@ export async function validateYouTubeClient(
   }
 }
 
-export interface YouTubePublisherOptions extends YouTubeCredentials {
-  fetchImpl?: FetchLike;
-  sleep?: (ms: number) => Promise<void>;
+export interface YouTubePublisherOptions extends YouTubeAccessTokenOptions {
   /** Upload chunk size; a multiple of 256 KiB. */
   chunkBytes?: number;
   log?: PublishLogger;
@@ -180,35 +136,17 @@ export class YouTubePublisher implements PublishAdapter {
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly chunkBytes: number;
-  private readonly token: RefreshingToken;
+  private readonly access: YouTubeAccessToken;
   private readonly secrets: (string | undefined)[];
   private readonly log: PublishLogger;
 
   constructor(options: YouTubePublisherOptions = {}) {
-    const credentials = { ...resolveYouTubeCredentials(), ...stripUndefined(options) };
-    const { clientId, clientSecret, refreshToken } = credentials;
-    if (!clientId || !clientSecret) {
-      throw new ConfigError('YouTube credentials are not set. Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET to .env (see docs/publishing.md).');
-    }
-    if (!refreshToken) {
-      throw new ConfigError('YOUTUBE_REFRESH_TOKEN is not set. Run "npm run cli -- publish-auth youtube" once.');
-    }
-    this.fetchImpl = options.fetchImpl ?? fetch;
-    this.sleep = options.sleep ?? delay;
+    this.access = new YouTubeAccessToken(options);
+    this.fetchImpl = this.access.fetchImpl;
+    this.sleep = this.access.sleep;
+    this.secrets = this.access.secrets;
     this.chunkBytes = Math.max(CHUNK_UNIT, Math.round((options.chunkBytes ?? 8 * 1024 * 1024) / CHUNK_UNIT) * CHUNK_UNIT);
     this.log = options.log ?? (() => undefined);
-    this.secrets = [clientSecret, refreshToken];
-    this.token = new RefreshingToken(async () => {
-      const body = await tokenRequest(
-        { client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' },
-        this.fetchImpl,
-        this.secrets,
-        this.sleep,
-      );
-      if (typeof body.access_token !== 'string') throw new PublishError('Google returned no access token.');
-      this.secrets.push(body.access_token);
-      return { accessToken: body.access_token, expiresInSeconds: Number(body.expires_in ?? 3600) };
-    });
   }
 
   async publish(request: PublishRequest): Promise<PublishResult> {
@@ -340,7 +278,7 @@ export class YouTubePublisher implements PublishAdapter {
     const json = await readJson(response);
     if (response.ok) return json;
     const text = JSON.stringify(json);
-    if (response.status === 403 && /insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(text)) {
+    if (response.status === 403 && INSUFFICIENT_SCOPE.test(text)) {
       throw new ConfigError(
         'The YouTube token lacks the youtube.force-ssl scope the autopilot needs (status, description, comments). ' +
           'Run "npm run cli -- publish-auth youtube" again to grant the new scope.',
@@ -352,13 +290,8 @@ export class YouTubePublisher implements PublishAdapter {
     throw httpError(label, response.status, json, this.secrets);
   }
 
-  private async authorized(send: (token: string) => Promise<Response>): Promise<Response> {
-    let response = await send(await this.token.get());
-    if (response.status === 401) {
-      this.token.invalidate();
-      response = await send(await this.token.get());
-    }
-    return response;
+  private authorized(send: (token: string) => Promise<Response>): Promise<Response> {
+    return this.access.authorized(send);
   }
 
   private async startSession(metadata: unknown, size: number, type: string): Promise<string> {
@@ -503,8 +436,4 @@ export class YouTubePublisher implements PublishAdapter {
 function nextOffset(range: string | null): number {
   const match = /bytes=\d+-(\d+)/.exec(range ?? '');
   return match ? Number(match[1]) + 1 : 0;
-}
-
-function stripUndefined<T extends object>(value: T): Partial<T> {
-  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as Partial<T>;
 }

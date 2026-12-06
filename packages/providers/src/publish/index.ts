@@ -3,6 +3,7 @@ export * from './failure.js';
 export * from './http.js';
 export * from './oauth.js';
 export * from './youtube.js';
+export { resolveYouTubeCredentials, type YouTubeCredentials } from './youtube-token.js';
 export * from './youtube-analytics.js';
 export * from './tiktok.js';
 export * from './mock.js';
