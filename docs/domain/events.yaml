@@ -36,6 +36,9 @@ actors:
   - id: ACT-ArtDirector
     name: Art director
     description: The automated critic, run headless by review-image (claude -p --agent art-director) for every queue attempt and single verdicts
+  - id: ACT-OpeningJudge
+    name: Opening judge
+    description: The automated stranger, run headless by short-opening (claude -p --agent opening-judge) on a Short's opening frames only; it reads no project file (user, 2026-12-06, feature short-hooks)
   - id: ACT-QueueRun
     name: Queue run
     description: The one queue run process per project (queue run) that generates ready items in order and hands every attempt to the art director
@@ -261,6 +264,9 @@ aggregates:
       - A chained shot chains from an existing shot that ends before it starts (the code does this, timing.ts:556-569)
       - A Terminal shot names a terminal recording of its own project and a range of its entries that lies inside the recording, start not after end; an inset layout is a layer of a mixed shot with a media layer below it (user, 2026-12-05, feature terminal-motion)
       - Only the agent writes storyboard.yaml, in the storyboard stage and when the user asks for a change (user, 2026-11-21, HS-77)
+      - A Short opener starts exactly on a hook line – its start is a line or word anchor with the edge start and no offset – with a cut of zero duration, and shows that line from its first frame – its text is the line or a run of consecutive words of it, also when its component is KineticLyrics (user, 2026-12-06, feature short-hooks)
+      - No Short opener lies in a music video's post-credits scene – a Short is song only (user, 2026-12-06, feature short-hooks)
+      - The storyboard of a project that cuts Shorts and is released publicly marks at least three Short openers on three different lines (user, 2026-12-06, feature short-hooks)
   - id: AGG-CachedGeneration
     name: Cached generation
     context: BC-Generation
@@ -463,11 +469,14 @@ aggregates:
       - renders/shorts/<name>-9x16.mp4, cut whole by short from renders/9x16.mp4 with one ffmpeg re-encode – crf 18, a 0.15 s fade-in and a 0.4 s fade-out (packages/cli/src/short.ts:22-24,132-175,200-233); its thumbnail and TikTok cover lie beside it as <name>-thumb.jpg and <name>-tiktok.jpg (packages/cli/src/release-files.ts:26-34)
     invariants:
       - A Short is cut from the project's 9:16 render – the source is renders/9x16.mp4, 9:16 within 0.01, and the window lies inside it (the code does this, short.ts:200-221)
-      - A Short is at most 60 s and should be 30–50 s – longer is refused, outside 30–50 s only warns (the code does this, short.ts:117-127; release-files.ts:60-65)
+      - A Short is at most 60 s – longer is refused (the code does this, short.ts:117-127); its target length is the workspace's Short target, 10–20 s unless config/defaults.yaml says otherwise, and a cut outside it only warns (user, 2026-12-06, feature short-hooks; replaces 30–50 s)
       - The name starts with a letter or digit and has only letters, digits and hyphens (the code does this, short.ts:203)
-      - A Short starts and ends on a section boundary, never mid-word (decided 2026-11-22, HS-149 – short warns; any anchor or second passes today – gap register)
+      - A Short starts on a hook line – a line or word start anchor – and ends on a downbeat, or on a line end when the timing has no downbeats; a cut that does not warns and is not refused (user, 2026-12-06, feature short-hooks, HS-272; replaces the section-boundary rule of HS-149)
+      - Every Short fades in for 0.02 s; a loop cut has no fade-out and lasts a whole number of bars from its start, any other Short fades out for 0.4 s (user, 2026-12-06, feature short-hooks, HS-276; the fade-in length by recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - A Short has its Short record beside it, written in the run that cuts it – the window as given and as resolved, the length, the line it starts on, the Short opener it starts on, whether it is a loop cut, and the hash of the 9:16 render it was cut from (user, 2026-12-06, feature short-hooks; the record HS-148 asked for)
+      - An opening verdict belongs to one cut – cutting a Short again removes its opening frames and its verdict (user, 2026-12-06, feature short-hooks)
       - A Short is cut from the current 9:16 render (decided 2026-11-22, HS-148; neither short nor release checks it or cuts again – gap register)
-      - Each video gets three Shorts, each with a 9:16 thumbnail (QA warns with fewer, packages/cli/src/qa.ts:126-174)
+      - Each video gets three Shorts on three different hook lines, each with a 9:16 thumbnail, and may get Short variants on top (QA warns with fewer, packages/cli/src/qa.ts:126-174; user, 2026-12-06, feature short-hooks)
   - id: AGG-ComposedImage
     name: Composed image
     context: BC-Render
@@ -516,6 +525,7 @@ aggregates:
       - A proposed release day stays the project's release day until the user moves it – the user fixes it on the board without approving the autopilot (decided 2026-11-22, HS-165; only the approval fixes it, and --replan or another project's date can move it – gap register)
       - A release day the user sets that collides with another release, lies on a skip day or is under the lead time is reported, not refused (decided 2026-11-22, HS-170; accepted silently – gap register)
       - One Short per slot day across all projects, at most per_song_per_week of one song in a week, never before today (the code does this, calendar.ts:186-219)
+      - A measure event is a task for the user – the autopilot never posts it, and release-run --plan never lists it (user, 2026-12-06, feature short-hooks)
       - Times the user moved by hand are kept while the release day stays; a new release day or --replan plans every event again (the code does this, calendar.ts:136,143-144; HS-171)
       - A step before or after the release day that lands on a skip day moves away from the release day (the code does this, calendar.ts:146-151)
       - Every event has a stable id, a time with its offset, a platform, a step and an item, sorted by time, then step order, then id (the code does this, calendar.ts:84,152-224)
@@ -535,6 +545,19 @@ aggregates:
       - An approval needs a release folder, upload data and a calendar, wherever it is given (decided 2026-11-22, HS-168; only the board's button checks – gap register)
       - Every write takes the project's release lock (the code does this, release-calendar.ts:30,118-142)
 
+  - id: AGG-ShortMeasurements
+    name: Short measurements
+    context: BC-Release
+    status: target
+    invariants:
+      - A measurement belongs to one posted Short on one platform – the calendar event short:<name>:<platform> with a done mark – and to one measurement point, 48 h or 7 d; saving the same point again replaces it (user, 2026-12-06, feature short-hooks)
+      - A measurement records when it was entered, by whom – the user or the API pull – and the whole hours since the post's calendar time (user, 2026-12-06, feature short-hooks)
+      - A YouTube measurement the user enters has views (a whole number from 0), the viewed percentage (0–100) and the average percentage viewed (from 0, may exceed 100); engaged views (a whole number, at most the views) and the second of the steepest drop (0 to the Short's length) are optional (user, 2026-12-06, feature short-hooks, Q13; F1, F7 in docs/research/shorts-retention-analytics.md)
+      - A TikTok measurement has views; the average watch time in seconds, the watched-full percentage (0–100) and the second of the steepest drop are optional (user, 2026-12-06, feature short-hooks, Q13; the fields by recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - An Instagram measurement has views; the average watch time in seconds and the skip rate (0–100) are optional (user, 2026-12-06, feature short-hooks, Q13; F12; the fields by recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - Percentages and seconds keep one decimal; no other platform has measurements (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - A Short has at most one note of up to 500 characters, shared by its platforms (user, 2026-12-06, feature short-hooks, Q12)
+      - Every write takes the project's release lock (recommendation, not reviewed by the user – delegated, 2026-12-06)
   - id: AGG-PublishLog
     name: Publish log
     context: BC-Publish
@@ -813,7 +836,7 @@ events:
     aggregate: AGG-Storyboard
     pivotal: true
     description: "storyboard.yaml and storyboard.md written by the agent in the storyboard stage (workspace/.claude/skills/storyboard/SKILL.md steps 3 and 6); no command or template writes either"
-    data: [Shots, Sections, Anchors, Shot sources, Continuity references, Prompts, Layers, Transitions, Texts, Highlights, Focus points, Lip-sync characters, Chaining]
+    data: [Shots, Sections, Anchors, Shot sources, Continuity references, Prompts, Layers, Transitions, Texts, Highlights, Focus points, Lip-sync characters, Chaining, Short openers]
   - id: EVT-MotionRegistryLoaded
     name: Motion registry loaded
     aggregate: AGG-MotionRegistry
@@ -1148,13 +1171,24 @@ events:
     name: Short cut
     aggregate: AGG-Short
     pivotal: true
-    data: [Short name, From, To, Duration, Source render]
-    description: "short --from --to --name cuts renders/shorts/<name>-9x16.mp4 from the 9:16 render (packages/cli/src/short.ts:200-233)"
+    data: [Short name, From, To, Start, End, Duration, Source render, Start line, Short opener, Loop cut, Bars]
+    description: "short --from --to --name [--loop] cuts renders/shorts/<name>-9x16.mp4 from the 9:16 render (packages/cli/src/short.ts:200-233) and writes its Short record <name>.short.json (user, 2026-12-06, feature short-hooks)"
   - id: EVT-ShortRefused
     name: Short refused
     context: BC-Render
     data: [Short name, Reason]
-    description: "No 9:16 render, a render that is not 9:16, an empty window or one over 60 s, or a bad name; nothing is written (short.ts:117-127,200-221)"
+    description: "No 9:16 render, a render that is not 9:16, an empty window or one over 60 s, a bad name, or --loop on a timing without downbeats; nothing is written (short.ts:117-127,200-221; user, 2026-12-06, feature short-hooks)"
+  - id: EVT-ShortOpeningJudged
+    name: Short opening judged
+    aggregate: AGG-Short
+    pivotal: true
+    data: [Short name, Opening verdict, What a stranger sees, Scroll stopper, Understood without sound, First line, Text readable, Subject height, Near-black share, Bottom 15 %, Reason, Frames, Judged at]
+    description: "short-opening wrote the four opening frames beside the Short and the opening judge's answer into the Short record (user, 2026-12-06, feature short-hooks)"
+  - id: EVT-ShortOpeningCheckRefused
+    name: Short opening check refused
+    context: BC-Render
+    data: [Short name, Reason]
+    description: "No Short of that name, or the opening judge gave no verdict of STAY or SWIPE; the Short record keeps what it had (user, 2026-12-06, feature short-hooks)"
   - id: EVT-ImageComposed
     name: Image composed
     aggregate: AGG-ComposedImage
@@ -1218,6 +1252,27 @@ events:
     aggregate: AGG-ReleaseStatus
     data: [Event, URL]
     description: "The board's live-URL field per post; an empty value removes it (release-board.ts:438-451)"
+  - id: EVT-ShortMeasured
+    name: Short measured
+    aggregate: AGG-ShortMeasurements
+    pivotal: true
+    data: [Project, Short name, Platform, Measurement point, Numbers, Hours after post, Entered at, Entered by, Note]
+    description: "The user saved a posted Short's numbers of one platform and one measurement point on its post card; review/short-measurements.json (user, 2026-12-06, feature short-hooks)"
+  - id: EVT-ShortMeasurementRefused
+    name: Short measurement refused
+    context: BC-Release
+    data: [Project, Short name, Platform, Measurement point, Fields]
+    description: "The post has no done mark, the platform has no measurements, or a number is missing or out of its range; nothing is written and each wrong field is named (user, 2026-12-06, feature short-hooks)"
+  - id: EVT-ShortMeasurementsPulled
+    name: Short measurements pulled
+    aggregate: AGG-ShortMeasurements
+    data: [Project, Short name, Platform, Measurement point, Numbers, Hours after post, Entered at, Entered by, Skipped]
+    description: "short-numbers pull filled the empty 7-day fields of posted YouTube Shorts from the YouTube Analytics API (user, 2026-12-06, feature short-hooks, Q14)"
+  - id: EVT-ShortMeasurementPullRefused
+    name: Short measurement pull refused
+    context: BC-Release
+    data: [Reason]
+    description: "YouTube is not authorized for analytics; nothing is written and the message names publish-auth youtube (user, 2026-12-06, feature short-hooks, Q14)"
   - id: EVT-ReleaseApproved
     name: Release approved
     aggregate: AGG-ReleaseStatus
@@ -1798,6 +1853,8 @@ commands:
       - A line anchor may name the cue of a sound line with a library sound (line:<id>:cue), resolved to the line's start plus the sound cue; a cue anchor on any other line is refused (user, 2026-11-22, feature meme)
       - A meme has exactly one format, 9:16, and its track lasts at most 30 seconds (user, 2026-11-22)
       - Every consumer that builds from shots – queue items, QA, render, review – reads the validated storyboard (HS-79; the queue and QA read it unvalidated – gap register)
+      - A project cuts Shorts when it is a music video, or an episode over 180 s, and has a 9:16 format; a meme, a short episode and an episode that posts its vertical version cut none (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - Fewer than three Short openers on three different lines fails while the storyboard stage is not done and warns once it is done, so a storyboard finished before the rule keeps validating; a project that cuts no Shorts or is not released publicly – internal or a demo – needs none, and an opener it marks is still checked (user, 2026-12-06, feature short-hooks, Q2; the exemptions by recommendation, not reviewed by the user – delegated, 2026-12-06)
       - A known motion component is one of the motion registry's; a shot's local components take their props from motion.local, checked only by their own schemas, and motion.props stays upstream's – its shot keys (overlay, world, onTwos, frameHold, lyrics, postfx, chimes) mean what the built-in kit says, and a local overlay in motion.props.overlay is checked by its own schema (user, 2026-11-30, feature local-motion-registry)
       - A project data file a component of the registry declares is read from the project folder and checked by its schema when the project has it; a project-relative file a local component's props or data file names must exist (user, 2026-11-30, feature local-motion-registry)
       - A Terminal shot's recording is read from terminal/ of the project and checked by the terminal recording schema – every entry has a recorded ISO time, a kind (command or output) and a text, optionally a tone (ok, error, muted); a missing or malformed recording, a range outside it, an unknown layout or an inset without a media layer refuses the storyboard naming the shot; a range that plays longer than its shot is a warning naming the overrun in seconds, and the shot cuts it off; no limit on the number of entries or the length of a text (user, 2026-12-05, feature terminal-motion)
@@ -2207,11 +2264,26 @@ commands:
     actor: ACT-StageRunner
     aggregate: AGG-Short
     produces: [EVT-ShortCut, EVT-ShortRefused]
-    description: "short <project> --from <time point> --to <time point> --name <name>, in qa-export; the agent picks the three windows (user, 2026-11-22)"
+    description: "short <project> --from <time point> --to <time point> --name <name> [--loop], in qa-export; the agent picks the windows on three hook lines, from the storyboard's Short openers when it marks them (user, 2026-11-22; user, 2026-12-06, feature short-hooks)"
     rules:
       - A time point is a number of seconds or an anchor – section, line, word, beat, downbeat – with an optional offset (the code does this, packages/cli/src/short.ts:39-99)
-      - The window starts and ends on a section boundary and makes sense without the section before it (video-qa; decided 2026-11-22, HS-149 – short warns otherwise; gap register)
+      - The Short target comes from shorts.target_seconds in config/defaults.yaml – min at least 1, max at most 60, min below max – and is 10–20 s when unset (user, 2026-12-06, feature short-hooks, Q3)
+      - --from on a line or word start anchor without an offset names the line the Short starts on – its hook line, unless it is a Short variant; any other time point cuts too, warns, and leaves the Short record without a start line (user, 2026-12-06, feature short-hooks)
+      - When the storyboard marks Short openers, a start that is no opener's start warns; the Short record names the opener when it is one (user, 2026-12-06, feature short-hooks)
+      - --loop moves the end to the point as far before a downbeat as the start lies before its next downbeat, at the downbeat nearest to --to, so the cut lasts whole bars; the moved end still obeys the 60 s and the song's end (user, 2026-12-06, feature short-hooks, Q9)
       - A window that reaches into a music video's post-credits scene is refused; a Short is song only (user, 2026-11-30, feature music-video-outro)
+  - id: CMD-CheckShortOpening
+    name: Check a Short's opening
+    actor: ACT-StageRunner
+    aggregate: AGG-Short
+    produces: [EVT-ShortOpeningJudged, EVT-ShortOpeningCheckRefused]
+    description: "short-opening <project> --name <short>, in qa-export after each cut: extracts the opening frames, measures them, runs the opening judge headless on those frames only and writes the opening check into the Short record (user, 2026-12-06, feature short-hooks)"
+    rules:
+      - The frames are those at 0, 0.5, 1 and 2 s of the Short, scaled to 360 px width; a time past the Short's end gives its last frame (user, 2026-12-06, feature short-hooks)
+      - The near-black share of each frame – its pixels under 10 % luma – is measured and handed to the judge; it is a number in the record and decides nothing by itself (user, 2026-12-06, feature short-hooks, Q7)
+      - The judge gets the frame files and the measured shares and nothing of the project – no brief, treatment, storyboard, lyrics or title (user, 2026-12-06, feature short-hooks, Q5, HS-273)
+      - A Short without a Short record gets one that holds only its opening check (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - The command ends with exit code 2 on SWIPE, like review-image on a failed verdict (recommendation, not reviewed by the user – delegated, 2026-12-06)
   - id: CMD-ComposeImage
     name: Compose an image
     actor: ACT-StageRunner
@@ -2250,6 +2322,10 @@ commands:
       - The channel's hashtag sets are applied by the agent; no code reads them (skill rule, video-qa release.md:5,83; HS-181)
       - The agent decides post or skip for LinkedIn with a reason from the song's theme (skill rule, ADR 0028)
       - A story carries no text of its own; a story that shows a video may carry a caption of at most 120 characters, optional and never a TODO (user, 2026-11-27, HS-267, feature platform-formats)
+      - Each Short names its hook – the hook line's id, one sentence on frame 0, and why a viewer who does not know the channel stops, each at most 300 characters – and, above the Short target, the reason for its length (user, 2026-12-06, feature short-hooks)
+      - A Short variant names the Short it varies (variant_of) – another Short of the file, listed before it, that is no variant itself (user, 2026-12-06, feature short-hooks, Q8)
+      - When fewer than three Shorts passed their opening check, shorts_note says why, e.g. that the storyboard has no opener (user, 2026-12-06, feature short-hooks, Q6)
+      - When learnings/shorts.md holds a measured Short, each hook names the past result it applies (hook.applies); one result is a hint, not a rule (user, 2026-12-06, feature short-hooks, Q12)
       - The X post carries the main video by default; a Short stays selectable, and the reply with the YouTube link is optional (user, 2026-11-27, feature platform-formats)
       - A short episode has one text per platform – the YouTube Shorts title, description and hashtags, a TikTok caption, a Reel caption, an X post, the microsite texts – and an optional announcement; no Shorts, no pinned or community post, no LinkedIn (user, 2026-11-27, HS-266)
   - id: CMD-BuildReleasePackage
@@ -2291,6 +2367,8 @@ commands:
       - The calendar of a project with distribution internal is no other release – it books no release day and no slot for any other project's plan (user, 2026-11-22, ST-040)
       - A replan never moves a proposed release day the distributor may already have – it stays until the user moves it (decided 2026-11-22, HS-165; --replan proposes again – gap register)
       - A short episode's calendar plans YouTube Shorts, TikTok, the Reel, X and the microsite on the release day, the announcement when there is one, and no story, community post or LinkedIn (user, 2026-11-27, HS-266)
+      - Each Short gets two measure events, 2 and 7 days after its slot day at the task time, on the first platform it goes to; one whose time has passed when the calendar is planned is left out, and a planned one is kept like any event (user, 2026-12-06, feature short-hooks, Q11)
+      - Shorts take their slots in the order of the upload data, so a Short variant is posted after the Short it varies (user, 2026-12-06, feature short-hooks, Q8)
       - The calendar of a demo production is planned for its own release package but, like an internal project's, books no release day and no slot for any other project's plan (user, 2026-11-28, feature demo-projects)
   - id: CMD-MarkCalendarEventDone
     name: Mark a calendar event done
@@ -2304,6 +2382,31 @@ commands:
     aggregate: AGG-ReleaseStatus
     produces: [EVT-LiveUrlRecorded]
     description: "The board's live-URL field per post (release-board.ts:438-451)"
+  - id: CMD-RecordShortMeasurement
+    name: Record a Short measurement
+    actor: ACT-User
+    aggregate: AGG-ShortMeasurements
+    produces: [EVT-ShortMeasured, EVT-ShortMeasurementRefused]
+    description: "The Numbers block on a Short's post card of the release board, per platform (YouTube Shorts, TikTok, Instagram) and measurement point (48 h, 7 d); review/short-measurements.json (user, 2026-12-06, feature short-hooks, Q10, Q13)"
+    rules:
+      - The block appears once the post has its done mark; a save for a post without one is refused (user, 2026-12-06, feature short-hooks, Q10)
+      - Numbers are typed as the platform's analytics show them – a comma or a point as decimal mark, an optional percent sign, surrounding spaces dropped – and stored as numbers with one decimal (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - A refused save names every wrong field, writes nothing, and the form keeps what was typed (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - A late entry is taken – the measurement keeps the real hours since the post (user, 2026-12-06, feature short-hooks, Q11)
+      - When every platform the Short was posted to has a point, the Short's measure event of that point gets its done mark (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - Every save writes learnings/shorts.md again (user, 2026-12-06, feature short-hooks, Q12)
+  - id: CMD-PullShortMeasurements
+    name: Pull Short measurements
+    actor: ACT-User
+    aggregate: AGG-ShortMeasurements
+    produces: [EVT-ShortMeasurementsPulled, EVT-ShortMeasurementPullRefused]
+    description: "short-numbers pull [--project <slug>]: a user command that reads the 7-day numbers of posted YouTube Shorts from the YouTube Analytics API (user, 2026-12-06, feature short-hooks, Q14; docs/research/shorts-retention-analytics.md)"
+    rules:
+      - It asks for views, engaged views and the average percentage viewed from the publish day to seven days after it, for each posted YouTube Short whose post is at least 10 days old – the API is day-granular and up to 72 h late (F6)
+      - It fills only fields that are empty; a number the user entered stays, and the viewed percentage and the 48 h point are never pulled (F2, F6)
+      - A pulled measurement without a viewed percentage is incomplete – its measure event stays open until the user adds it (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - The video is the one of the Short's live URL or of its publish or autopilot log entry; a Short without either is skipped and named (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - It needs the yt-analytics.readonly scope, which publish-auth youtube asks for from now on; without it the pull is refused (F5, HS-279)
   - id: CMD-ApproveRelease
     name: Approve a release
     actor: ACT-User
@@ -2327,6 +2430,9 @@ commands:
     produces: [EVT-ReleaseChecked]
     description: "qa <project> in qa-export, beside the render checks (qa.ts:379-381; release-qa.ts:56)"
     rules:
+      - Until the release has started, a Short fails QA when its opening verdict is SWIPE or missing, when its upload entry names no hook or – unless it is a Short variant – another hook line than the line its Short record starts on, when it is longer than the Short target without a reason, when two Shorts that are no variants of each other share a hook line, or when a Short variant does not share its original's hook line, does not contain that line's start, or starts where the original starts (user, 2026-12-06, feature short-hooks, Q6)
+      - Once the release has started – a done mark or a live URL – the Short opening and Short hook checks are N/A; the Shorts stay as posted (user, 2026-12-06, feature short-hooks, Q2)
+      - Fewer than three Shorts stays a warning; with shorts_note in the upload data the warning carries the note (user, 2026-12-06, feature short-hooks, Q6)
       - A used library sound with an unknown licence, or one that needs a credit without its credit text, is a TODO; it never fails the release (user, 2026-11-22, HS-261)
       - A file whose hash differs from the manifest, a format that is not the current render, a bad WAV, cover or canvas, section tags in lyrics.txt, a missing text file, a broken limit, or an unmarked <ID> fails (the code does this, release-qa.ts:80-221)
       - A gap only the user can close is a TODO, in the release checks and in the upload checks alike; WARN is only for advice (decided 2026-11-22, HS-172; Upload text and Upload data use WARN – gap register)
@@ -2340,6 +2446,7 @@ commands:
     description: "publish-auth youtube|tiktok|x|linkedin|instagram [--redirect-uri], once per platform; doctor and the board show which are ready (packages/cli/src/index.ts:481-491). The user will set it up later, in their own workspace (user, 2026-11-22)"
     rules:
       - YouTube asks for youtube.upload and youtube.force-ssl, so tokens from before the autopilot are authorized again (the code does this, packages/providers/src/publish/youtube.ts:8-16)
+      - YouTube also asks for yt-analytics.readonly once short-numbers pull exists; an older token keeps posting and only the pull asks for a new consent (user, 2026-12-06, feature short-hooks, Q14; F5 in docs/research/shorts-retention-analytics.md)
       - Instagram also needs FAL_KEY, because Instagram fetches its files from a public URL (the code does this, packages/cli/src/autopilot-state.ts:87-90)
   - id: CMD-PublishUploads
     name: Publish the uploads
@@ -2770,6 +2877,11 @@ policies:
     then: [CMD-GenerateTakes]
     description: "voice-track copies the trimmed library sound as a take instead of generating; a changed trim or file makes the take stale and it is copied again on the next voice-track; a removed sound only warns"
 
+  - id: POL-RecutSwipedShort
+    name: A Short judged SWIPE is cut again or dropped
+    when: [EVT-ShortOpeningJudged]
+    then: [CMD-CutShort]
+    description: "A skill rule of video-qa: on SWIPE the agent cuts the Short on another window or hook line, at most twice; when none holds it deletes the Short and writes shorts_note. A Short judged SWIPE is never released (user, 2026-12-06, feature short-hooks, Q6)"
 read_models:
   - id: RM-Status
     name: Status
@@ -2918,16 +3030,22 @@ read_models:
     description: "The video files at the top of renders/, listed by the board's production and review views (board-production.ts:147-158); Shorts in renders/shorts/ are not listed (HS-28)"
   - id: RM-RenderChecks
     name: Render checks
-    fed_by: [EVT-FormatRendered, EVT-ShortCut, EVT-ImageComposed, EVT-DeterminismChecked]
+    fed_by: [EVT-FormatRendered, EVT-ShortCut, EVT-ShortOpeningJudged, EVT-ImageComposed, EVT-DeterminismChecked]
     used_by: [ACT-StageRunner, ACT-User]
-    fields: [Master render, Formats, Thumbnails, Shorts, Short thumbnails, Determinism]
+    fields: [Master render, Formats, Thumbnails, Shorts, Short openings, Short hooks, Short thumbnails, Determinism]
     description: "qa's render checks in review/report.md: the master exists (FAIL), each derivative exists (WARN), three valid 1280x720 JPEGs in renders/thumbnails/, three Shorts of at most 60 s with a 9x16 thumbnail, and determinism (packages/cli/src/qa.ts:107-174,350-417); none checks that a render is current (HS-147)"
   - id: RM-ReleaseBoard
     name: Release board
-    fed_by: [EVT-ReleasePackageBuilt, EVT-ReleaseCalendarPlanned, EVT-UploadDataWritten, EVT-CalendarEventMarkedDone, EVT-LiveUrlRecorded, EVT-ReleaseApproved, EVT-ApprovalWithdrawn]
+    fed_by: [EVT-ReleasePackageBuilt, EVT-ReleaseCalendarPlanned, EVT-UploadDataWritten, EVT-CalendarEventMarkedDone, EVT-LiveUrlRecorded, EVT-ReleaseApproved, EVT-ApprovalWithdrawn, EVT-ShortMeasured, EVT-ShortMeasurementsPulled]
     used_by: [ACT-User]
-    fields: [Release shape, Platform, Post, Files, Texts, Limits, Settings, Target, Checklist, Done, Live URL, Approval, Approval stale, Blockers]
+    fields: [Release shape, Platform, Post, Files, Texts, Limits, Settings, Target, Checklist, Done, Live URL, Approval, Approval stale, Blockers, Short numbers, Short note]
     description: "boardProject per project with a release folder or a calendar: per platform the posts with their files, the texts to copy with live counters, the settings and checklists, the done marks and live URLs, the approval and its blockers (packages/cli/src/release-board-data.ts:432-703); the user's way to release (user, 2026-11-22). A broken upload.yaml shows as no texts (HS-173). It names the release shape and why (format, length), shows only that shape's platforms, lists YouTube hashtags comma-separated without '#', and a short episode's YouTube post asks for the series playlist (user, 2026-11-27, feature platform-formats)"
+  - id: RM-ShortLearnings
+    name: Short learnings
+    fed_by: [EVT-ShortMeasured, EVT-ShortMeasurementsPulled, EVT-ShortCut, EVT-ShortOpeningJudged, EVT-UploadDataWritten, EVT-CalendarEventMarkedDone]
+    used_by: [ACT-StageRunner, ACT-User]
+    fields: [Project, Short name, Posted, Hook line, Frame 0, Why a stranger stops, Length, Loop cut, Variant of, Short opener, Opening check, Platform, Measurement point, Numbers, Hours after post, Note]
+    description: "learnings/shorts.md at the workspace root: every measured Short of every project with its hook line, frame-0 description, length and numbers, newest post first; written whole on each recorded measurement and by short-learnings, never edited by hand. The storyboard stage and the Short pick read it and name the past result they apply; with engaged views recorded it compares those, because a loop cut inflates views (F7) (user, 2026-12-06, feature short-hooks, Q12, Q15)"
   - id: RM-WorkspaceReleaseCalendar
     name: Workspace release calendar
     fed_by: [EVT-ReleaseCalendarPlanned, EVT-CalendarEventMarkedDone]
@@ -4390,6 +4508,46 @@ hotspots:
     refs: [CMD-RentGpu, EXT-VastAi]
     status: resolved
     resolution: "template_hash_id 6c54167e40e8ceed220393d585126a1c, image vastai/comfy:v0.44.0-cuda-13.2-py312, disk >= 65 GB; three workflows (t2v, i2v with optional last frame, r2v); five model files downloaded at boot; ComfyUI ready after about 11.5 min (ST-070, research F10, F13-F14, 2026-11-28)"
+  - id: HS-272
+    question: "HS-149 decided that a Short starts and ends on a section boundary and aims at 30–50 s. A measured Short lost 61 % of its viewers in the first seconds because it opened on the setup. What does a Short open on, and how long is it?"
+    refs: [AGG-Short, CMD-CutShort, CMD-WriteUploadData]
+    status: resolved
+    resolution: "A Short opens on a hook line – the line with the title, the punchline or the strongest image – anchored by a line or a word, and ends on a bar boundary. Its target is 10–20 s, a default in config/defaults.yaml; 60 s stays the fixed limit and a Short over the target names its reason. Three Shorts open on three different hook lines; the intro is one only when it is the punchline. No backfill: a release that has started keeps its Shorts (user, 2026-12-06, Q1–Q3)"
+  - id: HS-273
+    question: "Who judges whether a Short's first two seconds hold a stranger – the art director, who reads brief and treatment, or someone who knows nothing?"
+    refs: [CMD-CheckShortOpening, ACT-OpeningJudge, ACT-ArtDirector]
+    status: resolved
+    resolution: "A separate opening judge that sees only the four opening frames and their measured near-black share. It answers STAY or SWIPE; doubt is SWIPE. The art director keeps judging images against the bibles and gains the composition of a Short opener's keyframe (user, 2026-12-06, Q5)"
+  - id: HS-274
+    question: "What happens when no window of a hook line passes the opening check?"
+    refs: [POL-RecutSwipedShort, CMD-CheckRelease]
+    status: resolved
+    resolution: "A Short judged SWIPE is never released. The agent cuts again at most twice, then drops the Short and notes that the storyboard has no opener; the release goes on with fewer Shorts as a warning instead of stopping the pipeline (user, 2026-12-06, Q6)"
+  - id: HS-275
+    question: "Are the 60 % subject height and the near-black share hard limits, configurable, or advice?"
+    refs: [AGG-Storyboard, CMD-CheckShortOpening]
+    status: resolved
+    resolution: "Advice until measurements exist. validate checks only what is mechanical – the anchor, the line on screen, the hard cut; the art director judges the subject size on the opener's keyframe; the near-black share is measured and reported, and never fails a Short by itself. No official safe zone exists for the Shorts player (F14), so the bottom 15 % stays our own margin (user, 2026-12-06, Q7)"
+  - id: HS-276
+    question: "Where does a loop cut end, and is it the normal cut?"
+    refs: [CMD-CutShort, AGG-Short]
+    status: resolved
+    resolution: "A loop cut lasts a whole number of bars from its start, so a hook line that begins as a pickup stays in step when the player repeats it; without --loop a Short ends on a downbeat and fades out. The loop cut is a choice per Short, not the default: no primary source says loops are rewarded or play seamlessly (F9, F10) (user, 2026-12-06, Q9, Q15)"
+  - id: HS-277
+    question: "Should a Short re-render its opener at a tighter crop, and how do two Shorts compare openings when one render gives one frame per moment?"
+    refs: [AGG-Short, AGG-Render, CMD-WriteUploadData]
+    status: resolved
+    resolution: "No re-render: a Short stays a cut of the 9:16 render, and an unreadable opener is fixed in the storyboard. A Short variant is a fourth Short on the same hook line with another start – a line earlier or a word later – posted in a later slot (user, 2026-12-06, Q4, Q8)"
+  - id: HS-278
+    question: "Which numbers of a posted Short come back, from which platforms, and by hand or by API?"
+    refs: [AGG-ShortMeasurements, CMD-RecordShortMeasurement, CMD-PullShortMeasurements, RM-ShortLearnings]
+    status: resolved
+    resolution: "The user enters them on the Short's post card for YouTube, TikTok and Instagram, 48 h and 7 days after the post; two measure events per Short remind them. YouTube's viewed-versus-swiped figure is in no API (F2), and the Analytics API is day-granular and up to 72 h late (F6), so it stays a hand entry; an API pull of the 7-day views, engaged views and average percentage viewed is its own story. learnings/shorts.md is generated from the measurements (user, 2026-12-06, Q10–Q14)"
+  - id: HS-279
+    question: "Google's reports.query page lists yt-analytics.readonly in its scope table and examples, and says in one sentence that the method needs youtube.readonly (F5 in docs/research/shorts-retention-analytics.md). Which scope does the pull ask for?"
+    refs: [CMD-PullShortMeasurements, CMD-AuthorizePlatform]
+    status: resolved
+    resolution: "yt-analytics.readonly, as the scope table and every example say; publish-auth youtube asks for it from then on. When Google refuses a call for its scope, the pull stops and prints Google's message, so the missing scope is named by Google and not guessed (recommendation, not reviewed by the user – delegated, 2026-12-06)"
 
 flows:
   - id: FLOW-AutonomousStage
@@ -4487,3 +4645,7 @@ flows:
     name: From a local motion component to a render that survives an update
     description: "The workspace adds components under local/motion/, a storyboard names them, validation and the render load the registry, and update leaves local/ alone (user, 2026-11-30, feature local-motion-registry)"
     sequence: [ACT-User, CMD-CreateWorkspace, EVT-WorkspaceCreated, ACT-StageRunner, CMD-LoadMotionRegistry, EVT-MotionRegistryLoaded, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-RenderFormat, EVT-FormatRendered, CMD-UpdateWorkspace, EVT-WorkspaceUpdated]
+  - id: FLOW-ShortHooks
+    name: From hook lines in the storyboard to measured Shorts
+    description: "The storyboard marks Short openers on hook lines, qa-export cuts the Shorts there, a blind opening judge lets only STAY through, and the numbers the user enters after posting feed the learnings the next storyboard reads (user, 2026-12-06, feature short-hooks)"
+    sequence: [ACT-StageRunner, RM-ShortLearnings, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-RenderFormat, EVT-FormatRendered, CMD-CutShort, EVT-ShortCut, CMD-CheckShortOpening, ACT-OpeningJudge, EVT-ShortOpeningJudged, POL-RecutSwipedShort, CMD-WriteUploadData, EVT-UploadDataWritten, CMD-CheckRelease, EVT-ReleaseChecked, CMD-BuildReleasePackage, EVT-ReleasePackageBuilt, CMD-PlanReleaseCalendar, EVT-ReleaseCalendarPlanned, ACT-User, CMD-MarkCalendarEventDone, EVT-CalendarEventMarkedDone, CMD-RecordShortMeasurement, EVT-ShortMeasured]

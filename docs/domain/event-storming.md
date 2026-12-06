@@ -115,6 +115,7 @@ flowchart LR
         CMD_RenderPassage["Render a passage"]:::cmd
         CMD_RenderFormat["Render a format"]:::cmd
         CMD_CutShort["Cut a Short"]:::cmd
+        CMD_CheckShortOpening["Check a Short's opening"]:::cmd
         CMD_ComposeImage["Compose an image"]:::cmd
         EVT_MotionRegistryLoaded["Motion registry loaded"]:::evt
         EVT_MotionRegistryRefused["Motion registry refused"]:::evt
@@ -125,6 +126,8 @@ flowchart LR
         EVT_RenderFailed["Render failed"]:::evt
         EVT_ShortCut["⭐ Short cut"]:::evt
         EVT_ShortRefused["Short refused"]:::evt
+        EVT_ShortOpeningJudged["⭐ Short opening judged"]:::evt
+        EVT_ShortOpeningCheckRefused["Short opening check refused"]:::evt
         EVT_ImageComposed["⭐ Image composed"]:::evt
         EVT_ImageCompositionRefused["Image composition refused"]:::evt
         EVT_ProjectMediaLinked["Project media linked"]:::evt
@@ -245,6 +248,8 @@ flowchart LR
         CMD_PlanReleaseCalendar["Plan the release calendar"]:::cmd
         CMD_MarkCalendarEventDone["Mark a calendar event done"]:::cmd
         CMD_RecordLiveUrl["Record a live URL"]:::cmd
+        CMD_RecordShortMeasurement["Record a Short measurement"]:::cmd
+        CMD_PullShortMeasurements["Pull Short measurements"]:::cmd
         CMD_ApproveRelease["Approve a release"]:::cmd
         CMD_WithdrawApproval["Withdraw the approval"]:::cmd
         CMD_TakeOverCalendarEvent["Take over a calendar event"]:::cmd
@@ -257,6 +262,10 @@ flowchart LR
         EVT_ReleaseDayFixed["Release day fixed"]:::evt
         EVT_CalendarEventMarkedDone["Calendar event marked done"]:::evt
         EVT_LiveUrlRecorded["Live URL recorded"]:::evt
+        EVT_ShortMeasured["⭐ Short measured"]:::evt
+        EVT_ShortMeasurementRefused["Short measurement refused"]:::evt
+        EVT_ShortMeasurementsPulled["Short measurements pulled"]:::evt
+        EVT_ShortMeasurementPullRefused["Short measurement pull refused"]:::evt
         EVT_ReleaseApproved["⭐ Release approved"]:::evt
         EVT_ApprovalWithdrawn["Approval withdrawn"]:::evt
         EVT_ApprovalRefused["Approval refused"]:::evt
@@ -349,6 +358,7 @@ flowchart LR
     ACT_StageRunner(["Stage runner"]):::act
     ACT_BoardWizard(["Board wizard"]):::act
     ACT_ArtDirector(["Art director"]):::act
+    ACT_OpeningJudge(["Opening judge"]):::act
     ACT_QueueRun(["Queue run"]):::act
     ACT_Watchdog(["Watchdog round"]):::act
     ACT_BenchSkill(["Model bench skill"]):::act
@@ -393,6 +403,7 @@ flowchart LR
     POL_ReportAfterBenchRun{{"A bench run ends with its report"}}:::pol
     POL_ValidateEverySoundEntryEdit{{"Every sound entry edit is validated"}}:::pol
     POL_TakeChosenLibrarySounds{{"A sound line with a library sound gets its take from the library"}}:::pol
+    POL_RecutSwipedShort{{"A Short judged SWIPE is cut again or dropped"}}:::pol
     RM_Status[("Status")]:::rm
     RM_NextAction[("Next action")]:::rm
     RM_ProductionView[("Production view")]:::rm
@@ -420,6 +431,7 @@ flowchart LR
     RM_Renders[("Renders")]:::rm
     RM_RenderChecks[("Render checks")]:::rm
     RM_ReleaseBoard[("Release board")]:::rm
+    RM_ShortLearnings[("Short learnings")]:::rm
     RM_WorkspaceReleaseCalendar[("Workspace release calendar")]:::rm
     RM_ReleaseChecks[("Release checks")]:::rm
     RM_UploadText[("Upload text")]:::rm
@@ -627,6 +639,9 @@ flowchart LR
     ACT_StageRunner --> CMD_CutShort
     CMD_CutShort --> EVT_ShortCut
     CMD_CutShort --> EVT_ShortRefused
+    ACT_StageRunner --> CMD_CheckShortOpening
+    CMD_CheckShortOpening --> EVT_ShortOpeningJudged
+    CMD_CheckShortOpening --> EVT_ShortOpeningCheckRefused
     ACT_StageRunner --> CMD_ComposeImage
     CMD_ComposeImage --> EVT_ImageComposed
     CMD_ComposeImage --> EVT_ImageCompositionRefused
@@ -648,6 +663,12 @@ flowchart LR
     CMD_MarkCalendarEventDone --> EVT_CalendarEventMarkedDone
     ACT_User --> CMD_RecordLiveUrl
     CMD_RecordLiveUrl --> EVT_LiveUrlRecorded
+    ACT_User --> CMD_RecordShortMeasurement
+    CMD_RecordShortMeasurement --> EVT_ShortMeasured
+    CMD_RecordShortMeasurement --> EVT_ShortMeasurementRefused
+    ACT_User --> CMD_PullShortMeasurements
+    CMD_PullShortMeasurements --> EVT_ShortMeasurementsPulled
+    CMD_PullShortMeasurements --> EVT_ShortMeasurementPullRefused
     ACT_User --> CMD_ApproveRelease
     CMD_ApproveRelease --> EVT_ReleaseDayFixed
     CMD_ApproveRelease --> EVT_ReleaseCalendarPlanned
@@ -816,6 +837,8 @@ flowchart LR
     EVT_LibrarySoundUpdated --> POL_TakeChosenLibrarySounds
     EVT_LibrarySoundRemeasured --> POL_TakeChosenLibrarySounds
     POL_TakeChosenLibrarySounds --> CMD_GenerateTakes
+    EVT_ShortOpeningJudged --> POL_RecutSwipedShort
+    POL_RecutSwipedShort --> CMD_CutShort
     EVT_StageStarted -.-> RM_Status
     EVT_StageCompleted -.-> RM_Status
     EVT_StageFailed -.-> RM_Status
@@ -960,6 +983,7 @@ flowchart LR
     RM_Renders -.-> ACT_User
     EVT_FormatRendered -.-> RM_RenderChecks
     EVT_ShortCut -.-> RM_RenderChecks
+    EVT_ShortOpeningJudged -.-> RM_RenderChecks
     EVT_ImageComposed -.-> RM_RenderChecks
     EVT_DeterminismChecked -.-> RM_RenderChecks
     RM_RenderChecks -.-> ACT_StageRunner
@@ -971,7 +995,17 @@ flowchart LR
     EVT_LiveUrlRecorded -.-> RM_ReleaseBoard
     EVT_ReleaseApproved -.-> RM_ReleaseBoard
     EVT_ApprovalWithdrawn -.-> RM_ReleaseBoard
+    EVT_ShortMeasured -.-> RM_ReleaseBoard
+    EVT_ShortMeasurementsPulled -.-> RM_ReleaseBoard
     RM_ReleaseBoard -.-> ACT_User
+    EVT_ShortMeasured -.-> RM_ShortLearnings
+    EVT_ShortMeasurementsPulled -.-> RM_ShortLearnings
+    EVT_ShortCut -.-> RM_ShortLearnings
+    EVT_ShortOpeningJudged -.-> RM_ShortLearnings
+    EVT_UploadDataWritten -.-> RM_ShortLearnings
+    EVT_CalendarEventMarkedDone -.-> RM_ShortLearnings
+    RM_ShortLearnings -.-> ACT_StageRunner
+    RM_ShortLearnings -.-> ACT_User
     EVT_ReleaseCalendarPlanned -.-> RM_WorkspaceReleaseCalendar
     EVT_CalendarEventMarkedDone -.-> RM_WorkspaceReleaseCalendar
     RM_WorkspaceReleaseCalendar -.-> ACT_User
@@ -2176,6 +2210,75 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From hook lines in the storyboard to measured Shorts
+
+The storyboard marks Short openers on hook lines, qa-export cuts the Shorts there, a blind opening judge lets only STAY through, and the numbers the user enters after posting feed the learnings the next storyboard reads (user, 2026-12-06, feature short-hooks)
+
+```mermaid
+flowchart LR
+    ACT_StageRunner(["Stage runner"]):::act
+    RM_ShortLearnings[("Short learnings")]:::rm
+    CMD_WriteStoryboard["Write storyboard"]:::cmd
+    EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
+    CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+    EVT_StoryboardValidated["Storyboard validated"]:::evt
+    CMD_RenderFormat["Render a format"]:::cmd
+    EVT_FormatRendered["⭐ Format rendered"]:::evt
+    CMD_CutShort["Cut a Short"]:::cmd
+    EVT_ShortCut["⭐ Short cut"]:::evt
+    CMD_CheckShortOpening["Check a Short's opening"]:::cmd
+    ACT_OpeningJudge(["Opening judge"]):::act
+    EVT_ShortOpeningJudged["⭐ Short opening judged"]:::evt
+    POL_RecutSwipedShort{{"A Short judged SWIPE is cut again or dropped"}}:::pol
+    CMD_WriteUploadData["Write the upload data"]:::cmd
+    EVT_UploadDataWritten["Upload data written"]:::evt
+    CMD_CheckRelease["Check the release package"]:::cmd
+    EVT_ReleaseChecked["Release checked"]:::evt
+    CMD_BuildReleasePackage["Build the release package"]:::cmd
+    EVT_ReleasePackageBuilt["⭐ Release package built"]:::evt
+    CMD_PlanReleaseCalendar["Plan the release calendar"]:::cmd
+    EVT_ReleaseCalendarPlanned["⭐ Release calendar planned"]:::evt
+    ACT_User(["User"]):::act
+    CMD_MarkCalendarEventDone["Mark a calendar event done"]:::cmd
+    EVT_CalendarEventMarkedDone["Calendar event marked done"]:::evt
+    CMD_RecordShortMeasurement["Record a Short measurement"]:::cmd
+    EVT_ShortMeasured["⭐ Short measured"]:::evt
+    ACT_StageRunner --> RM_ShortLearnings
+    RM_ShortLearnings --> CMD_WriteStoryboard
+    CMD_WriteStoryboard --> EVT_StoryboardWritten
+    EVT_StoryboardWritten --> CMD_ValidateStoryboard
+    CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    EVT_StoryboardValidated --> CMD_RenderFormat
+    CMD_RenderFormat --> EVT_FormatRendered
+    EVT_FormatRendered --> CMD_CutShort
+    CMD_CutShort --> EVT_ShortCut
+    EVT_ShortCut --> CMD_CheckShortOpening
+    CMD_CheckShortOpening --> ACT_OpeningJudge
+    ACT_OpeningJudge --> EVT_ShortOpeningJudged
+    EVT_ShortOpeningJudged --> POL_RecutSwipedShort
+    POL_RecutSwipedShort --> CMD_WriteUploadData
+    CMD_WriteUploadData --> EVT_UploadDataWritten
+    EVT_UploadDataWritten --> CMD_CheckRelease
+    CMD_CheckRelease --> EVT_ReleaseChecked
+    EVT_ReleaseChecked --> CMD_BuildReleasePackage
+    CMD_BuildReleasePackage --> EVT_ReleasePackageBuilt
+    EVT_ReleasePackageBuilt --> CMD_PlanReleaseCalendar
+    CMD_PlanReleaseCalendar --> EVT_ReleaseCalendarPlanned
+    EVT_ReleaseCalendarPlanned --> ACT_User
+    ACT_User --> CMD_MarkCalendarEventDone
+    CMD_MarkCalendarEventDone --> EVT_CalendarEventMarkedDone
+    EVT_CalendarEventMarkedDone --> CMD_RecordShortMeasurement
+    CMD_RecordShortMeasurement --> EVT_ShortMeasured
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ## Bounded Contexts & Aggregates
 
 | Context | Purpose | Aggregates | Events |
@@ -2190,8 +2293,8 @@ flowchart LR
 | Scripted audio (`BC-ScriptedAudio`) | Turns the script of an episode or a meme into takes – generated, imported, taken from clips or copied from the sound library – and the takes into an episode track with speaker stems, subtitles and lip-sync audio, the scripted project's replacement for the song (HS-258; documentation only, the code stays where it is) | Script, Take registry, Episode track, Post-credits track | Script written, Script revised, Script validated, Take generated, Ambience generated, Take imported, Voice track stopped, Episode track built, Post-credits scene written, Post-credits scene removed, Post-credits scene refused, Post-credits track built, Subtitles written, Lip-sync audio cut, Library sound taken |
 | Bibles (`BC-Bibles`) | Holds what a production must look and sound like before any shot is generated – the style bible, the character bible with its character states, the set bible with plates and prop references, and the user references – per music video, or once per series canon that every episode reads and may only add to | Style bible, Character bible, Set bible, User references | Style bible written, Character bible written, Character state added, Set bible written, Plate added, Prop reference added, User reference added, User reference updated, User reference removed, Library character used, Library set used |
 | Library (`BC-Library`) | Keeps the workspace's reusable characters and sets across productions – takes the characters and sets of finished bibles in and copies a character's identity with the states the user chooses, or a set with its plates, into a new music video or series canon | Library character, Library set | Library character created, Library character extended, Library character updated, Library file added, Library file removed, Library character deleted, Library character use refused, Library set created, Library set extended, Library set updated, Library set file added, Library set file removed, Library set deleted, Library set use refused |
-| Render (`BC-Render`) | Turns a validated project into its videos and images – a render per format from one composition, previews for checks, Shorts cut from the 9:16 render, and composed images (thumbnails, covers, feed images) from a generated image and the style bible – and keeps a project's media in the media directory | Render, Short, Composed image, Motion registry | Motion registry loaded, Motion registry refused, Preview rendered, Passage rendered, Format rendered, Still rendered, Render failed, Short cut, Short refused, Image composed, Image composition refused, Project media linked, Determinism checked |
-| Release (`BC-Release`) | Turns a finished project into everything its release needs – the release folder with its manifest, the platform texts laid out and checked against the limits, the release calendar planned across the workspace, and the release board where the user ticks off what went live and gives the one release approval | Release package, Release calendar, Release status | Upload data written, Release package built, Release rules broken, Upload text rendered, Release calendar planned, Release day fixed, Calendar event marked done, Live URL recorded, Release approved, Approval withdrawn, Approval refused, Release checked, Calendar event taken over, Calendar event given back |
+| Render (`BC-Render`) | Turns a validated project into its videos and images – a render per format from one composition, previews for checks, Shorts cut from the 9:16 render, and composed images (thumbnails, covers, feed images) from a generated image and the style bible – and keeps a project's media in the media directory | Render, Short, Composed image, Motion registry | Motion registry loaded, Motion registry refused, Preview rendered, Passage rendered, Format rendered, Still rendered, Render failed, Short cut, Short refused, Short opening judged, Short opening check refused, Image composed, Image composition refused, Project media linked, Determinism checked |
+| Release (`BC-Release`) | Turns a finished project into everything its release needs – the release folder with its manifest, the platform texts laid out and checked against the limits, the release calendar planned across the workspace, and the release board where the user ticks off what went live and gives the one release approval | Release package, Release calendar, Release status, Short measurements | Upload data written, Release package built, Release rules broken, Upload text rendered, Release calendar planned, Release day fixed, Calendar event marked done, Live URL recorded, Short measured, Short measurement refused, Short measurements pulled, Short measurement pull refused, Release approved, Approval withdrawn, Approval refused, Release checked, Calendar event taken over, Calendar event given back |
 | Publishing (`BC-Publish`) | Gets an approved release onto the platforms – the publish command uploads by hand, privately or as drafts; the release autopilot posts every calendar event a platform API can post at its time once the user approved the release, without ever posting twice; the platform credentials and the watchdog round that runs it every few minutes | Publish log, Autopilot log, Autopilot round, Platform credentials | Platform authorized, Token rotated, Publish planned, Video uploaded, Upload failed, Autopilot round run, Post claimed, Calendar event posted, Calendar event uploaded, Video went public, Post attempt failed, Pinned comment posted, Spotify link appended, Microsite page deployed, Retry requested, Post forced, Timer installed |
 | Workspace (`BC-Workspace`) | Gives the user a private, self-contained workspace and keeps it current – init and its onboarding copy the runtime snapshot, store the provider keys and record the baseline; update merges a newer runtime against the baseline without losing the user's own edits; doctor checks the workspace, tools and keys; migrate-layout moves an old layout; the board container runs the board and its watchdog. Upstream, the runtime build decides what ships | Workspace marker, Runtime snapshot | Workspace created, Provider key stored, Tool installed, Dependencies installed, Workspace updated, Conflict copy written, Layout migrated, Runtime built, Board container started |
 | Model bench (`BC-Bench`) | Replays fixed scenes from past projects – the bench cases – on several bench targets before a model, workflow, server or provider switch, measures every result mechanically, has the art director score it against the case's rubric and the user rate it, and ends with a recommendation per operation; it has its own budget and never produces project assets | Bench case, Bench run, Bench budget | Bench case added, Bench target added, Bench fixtures imported, Bench run planned, Bench run refused over budget, Bench result recorded, Bench result refused, Bench result failed, Bench result skipped, Bench spend recorded, Bench case scored, Bench report built, Bench result rated, Ratings exported |
@@ -2229,6 +2332,7 @@ flowchart LR
 | Release package (`AGG-ReleasePackage`) | Release | as-is | renders/release/ with manifest.json, written last by buildRelease – every file placed (hardlink or copy), generated or composed by a ReleaseWriter that records size, SHA-256, specification and source (packages/cli/src/release.ts:132-175,207-447; packages/core/src/schema.ts:1268-1311)<br>review/upload.yaml, the upload data the agent writes and every layout, check and publish reads (schema.ts:796-926; workspace/.claude/skills/video-qa/release.md §7) |
 | Release calendar (`AGG-ReleaseCalendar`) | Release | as-is | review/calendar.yaml, one per project, written whole by planCalendar from buildCalendar, which reads the workspace's release schedule and the calendars of every other publicly released project (packages/cli/src/release-calendar.ts:49-65,94-110; packages/core/src/calendar.ts:133-225; schema.ts:1033-1055) |
 | Release status (`AGG-ReleaseStatus`) | Release | as-is | review/release-status.json, written by updateStatus and writeStatus under the project's release lock review/.release.lock (packages/cli/src/release-calendar.ts:28-31,118-142; packages/cli/src/release-autopilot.ts:52-58,70-99; schema.ts:1058-1085) |
+| Short measurements (`AGG-ShortMeasurements`) | Release | target | – |
 | Publish log (`AGG-PublishLog`) | Publishing | as-is | review/publish.json, read validated and written after every item by publishProject – the publish command's and the autopilot's YouTube and TikTok uploads alike (packages/cli/src/publish.ts:113-116,217-227,413-476; packages/core/src/schema.ts:1136-1164) |
 | Autopilot log (`AGG-AutopilotLog`) | Publishing | as-is | review/autopilot.json, appended only under the project's release lock review/.release.lock; the claim plans again from the fresh release status and log and appends the running entry in the same lock (packages/cli/src/autopilot-state.ts:46-65; packages/cli/src/release-autopilot.ts:258-273; packages/core/src/schema.ts:1087-1132)<br>the autopilot state of every calendar event, a pure function of the release status, the log, the settings, the readiness and the clock (packages/core/src/autopilot.ts:147-211) |
 | Autopilot round (`AGG-AutopilotRound`) | Publishing | as-is | .cache/release-run.lock, a holder lock with pid, host and time, stale after two hours, and .cache/release-run.last with the time and interval of the last round (packages/cli/src/release-autopilot.ts:173-212; packages/cli/src/file-lock.ts:45-81; packages/cli/src/autopilot-state.ts:28-42) |

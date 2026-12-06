@@ -291,8 +291,44 @@ An image the `thumbnail` command makes from a generated image, the hook, and the
 _Avoid_: graphic, artwork
 
 **Short**:
-A vertical excerpt of the finished video for YouTube Shorts and similar feeds: 9:16, 30–50 s (never over 60 s), cut from the current 9:16 render on section boundaries with a short fade in and out, inside the song (never in a **Post-Credits Scene**), stored as `renders/shorts/<name>-9x16.mp4`. The agent picks the excerpts. A video over 3 minutes gets three; a horizontal episode of at most 3 minutes posts its **Vertical Version** instead, and a **Short Episode** gets none.
+A vertical excerpt of the finished video for YouTube Shorts and similar feeds: 9:16, cut from the current 9:16 render, inside the song (never in a **Post-Credits Scene**), stored as `renders/shorts/<name>-9x16.mp4` with its **Short Record** beside it. It starts on a **Hook Line**, never on a section boundary for its own sake, and lasts 10–20 s by default (the target in `config/defaults.yaml`); a longer one, never over 60 s, names its reason in the upload data. It ends on a bar boundary with a short fade-out, or is a **Loop Cut**. The agent picks the excerpts, from the storyboard's **Short Openers** when it has them. A video over 3 minutes gets three on three different hook lines and may get a **Short Variant** on top; a horizontal episode of at most 3 minutes posts its **Vertical Version** instead, and a **Short Episode** gets none. Only a Short whose **Opening Check** says `STAY` is released.
 _Avoid_: clip (an AI clip is a generated shot), teaser, reel
+
+**Hook Line**:
+The lyric or script line a Short opens on: the line that carries the title, the punchline, or the strongest image. A Short's window starts on it, anchored by `line:<id>` or `word:<line>:<n>`. The intro is a hook line only when it is itself the punchline.
+_Avoid_: hook (alone: on a thumbnail the hook is its text), moment, section start
+
+**Short Opener**:
+A shot the storyboard marks as the first shot of a Short (`shortOpener: true`), chosen before anything is generated. It starts exactly on a **Hook Line** with a hard cut, shows that line on screen from its first frame, and is composed for the 9:16 frame: the subject large (about 60 % of the frame height), motion from the first frame, no fade-in, no title card, no establishing shot. The storyboard of a project that cuts Shorts marks at least three, on different lines.
+_Avoid_: hook shot, intro shot
+
+**Short Record**:
+`renders/shorts/<name>.short.json`, written by `short` beside the video: the window as given and as resolved, the length, the line it starts on (its hook line, unless it is a **Short Variant**), the Short opener it starts on (if any), whether it is a loop cut, the 9:16 render it was cut from, and the result of its **Opening Check**. `qa` and `release` read it instead of guessing from the file.
+_Avoid_: short metadata, short recipe
+
+**Loop Cut**:
+A Short cut with `short --loop`: no fade-out, and a whole number of bars long from its start, so the beat stays in step when a player repeats it. Its fade-in is only as long as a click needs.
+_Avoid_: seamless short, loop (alone)
+
+**Short Variant**:
+A further Short of a release on the same **Hook Line** as another one, starting at a different point (a line earlier, or a word later), posted in a later Short slot. The two differ only in their opening, so their numbers compare openings, not songs.
+_Avoid_: variant (alone: a derivative format is never a variant), A/B short, alternate
+
+**Opening Check**:
+The judgement of a Short's first two seconds before it is released. `short-opening` extracts the frames at 0, 0.5, 1 and 2 s, scaled to 360 px width, measures their near-black share, and hands only those frames to the opening judge: an agent that knows neither the project nor the rest of the video and answers as a stranger scrolling a feed. Its opening verdict is `STAY` or `SWIPE`; reassurance, calm, "it gets good later", or any doubt is `SWIPE`. The verdict is kept in the **Short Record** and holds for that cut only.
+_Avoid_: verdict (alone: that is the art director's pass or fail), hook check, thumbnail review
+
+**Short Measurement**:
+The numbers of one posted Short on one platform (YouTube Shorts, TikTok, Instagram) at one **Measurement Point**, as the platform's analytics show them: on YouTube the views, the viewed percentage (the rest swiped away), the average percentage viewed, and optionally the engaged views and the second of the steepest drop; on TikTok and Instagram the views and what those apps show (average watch time, watched-full percentage, skip rate). The user enters it on the Short's post card of the release board; it is kept in `review/short-measurements.json` with the hours since the post.
+_Avoid_: stats, analytics (the platform's page), KPI, performance record
+
+**Measurement Point**:
+When a posted Short is measured: `48h` or `7d` after its post. Each point of a Short has a measure event in the release calendar; a late entry is taken and keeps its real hours.
+_Avoid_: checkpoint, snapshot
+
+**Short Learnings**:
+`learnings/shorts.md` at the workspace root: every measured Short of every project with its hook line, its frame-0 description, its length, whether it is a loop cut or a Short variant, and its measurements. Generated on every saved measurement, never edited by hand. The storyboard stage and the Short pick read it and name the past result they apply; a single result is a hint, not a rule.
+_Avoid_: analytics report, insights, lessons file
 
 **Upload Data**:
 `review/upload.yaml`: the structured upload texts of the main video and of every Short, per platform (YouTube, Instagram, TikTok, Spotify for Artists, X, LinkedIn, the microsite) and the announcement, with file, thumbnail, language, and the made-for-kids and synthetic-content declarations. The source of the upload text, the release texts, and every publish.
@@ -359,7 +395,7 @@ _Avoid_: posting plan, cadence
 _Avoid_: release plan (the plan is the calendar's table in the release folder), timeline
 
 **Calendar Event**:
-One entry of a release calendar: a stable id, a time with its offset, a platform, a step (such as `distributor`, `announce`, `post`, `short`), and the item it concerns (the main video, a Short, or the announcement). The board shows each event as a card; a done mark or a live URL belongs to it.
+One entry of a release calendar: a stable id, a time with its offset, a platform, a step (such as `distributor`, `announce`, `post`, `short`, `measure`), and the item it concerns (the main video, a Short, or the announcement). The board shows each event as a card; a done mark or a live URL belongs to it. A `measure` event is the user's reminder to enter a **Short Measurement**; nothing is posted for it.
 _Avoid_: post, task (both are only labels on the board), slot
 
 **Proposed Release Day**:

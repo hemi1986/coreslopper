@@ -2,11 +2,37 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 52 of 52 domain stories done** · scenarios 180 of 180
+**Progress: 52 of 64 domain stories done** · scenarios 180 of 227
 
-**124 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 118 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 21 · In Review: 0 · Draft: 6 · Done: 118 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## Ready for Human Review
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-125](ST-125-a-short-is-cut-on-a-hook-line.md) | A Short is cut on a hook line and keeps a record of its cut | domain | Render | must | – | – | – |
+| [ST-126](ST-126-a-loop-cut-lasts-whole-bars.md) | A loop cut lasts whole bars and has no fade-out | domain | Render | must | – | – | ST-125 |
+| [ST-127](ST-127-the-opening-check-judges-the-first-two-seconds.md) | The opening check judges a Short's first two seconds | domain | Render | must | – | – | ST-125 |
+| [ST-128](ST-128-the-opening-judge-agent.md) | The opening judge agent sees only a Short's opening frames | task | – | must | – | – | ST-127 |
+| [ST-129](ST-129-the-upload-data-names-each-shorts-hook.md) | The upload data names each Short's hook | domain | Release | must | – | – | – |
+| [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
+| [ST-131](ST-131-the-release-skill-picks-hook-windows.md) | The release skill picks hook windows and checks every opening | task | – | must | – | – | ST-125, ST-126, ST-127, ST-128, ST-129, ST-130 |
+| [ST-132](ST-132-a-short-opener-is-checked-by-validation.md) | A Short opener is checked by validation | domain | Storyboard | should | – | – | – |
+| [ST-133](ST-133-a-storyboard-marks-three-short-openers.md) | A storyboard of a project that cuts Shorts marks three Short openers | domain | Storyboard | should | – | – | ST-132 |
+| [ST-134](ST-134-a-short-names-the-opener-it-starts-on.md) | A Short names the Short opener it starts on | domain | Render | should | – | – | ST-125, ST-132 |
+| [ST-135](ST-135-the-storyboard-skill-builds-short-openers.md) | The storyboard skill builds Short openers and the art director judges their keyframes | task | – | should | – | – | ST-131, ST-132, ST-133, ST-134 |
+| [ST-136](ST-136-the-calendar-plans-measure-events.md) | The release calendar plans two measure events per Short | domain | Release | should | – | – | – |
+| [ST-137](ST-137-measure-events-are-the-users-tasks.md) | Measure events are the user's tasks on the board and nothing the autopilot posts | task | – | should | – | – | ST-136 |
+| [ST-138](ST-138-the-user-records-a-youtube-shorts-numbers.md) | The user records a YouTube Short's numbers on its post card | domain | Release | should | – | – | ST-125 |
+| [ST-139](ST-139-tiktok-and-instagram-numbers-and-the-note.md) | The user records TikTok and Instagram numbers and a note per Short | domain | Release | should | – | – | ST-136, ST-138 |
+| [ST-140](ST-140-the-short-learnings-file.md) | The workspace keeps one generated Short learnings file | task | – | should | – | – | ST-129, ST-138, ST-139 |
+| [ST-141](ST-141-storyboard-and-short-pick-read-the-learnings.md) | The storyboard stage and the Short pick read the Short learnings | task | – | should | – | – | ST-130, ST-131, ST-135, ST-140 |
+| [ST-142](ST-142-the-upload-data-names-a-short-variant.md) | The upload data names a Short variant | domain | Release | could | – | – | ST-129 |
+| [ST-143](ST-143-variants-in-qa-and-the-release-skill.md) | QA and the release skill handle Short variants | task | – | could | – | – | ST-130, ST-131, ST-140, ST-142 |
+| [ST-144](ST-144-publish-auth-youtube-asks-for-analytics.md) | publish-auth youtube asks for the analytics scope | task | – | could | – | – | – |
+| [ST-145](ST-145-pull-a-youtube-shorts-7-day-numbers.md) | The user pulls the 7-day numbers of YouTube Shorts by API | domain | Release | could | – | – | ST-138, ST-139, ST-144 |
 
 ## Draft
 
