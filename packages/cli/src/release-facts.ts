@@ -24,6 +24,7 @@ import {
   type ReleasePlan,
   type ReleaseStatus,
   type UploadData,
+  kindProfile,
 } from '@coreslopper/core';
 import { loadCalendar } from './release-calendar.js';
 import { loadStatus } from './release-records.js';
@@ -118,7 +119,7 @@ export function releasePlan(facts: Pick<ReleaseFacts, 'planBase'>, status: Pick<
 export async function loadReleaseFacts(projectRoot: string, root: string): Promise<ReleaseFacts> {
   const project = await loadProject(projectRoot);
   const kind = project.config.kind;
-  const music = kind === 'music-video';
+  const music = kindProfile(kind).toneSource === 'song';
   const channel = await loadChannel(root);
   const limits = platformLimits(channel);
   const song = await songJson(project);
@@ -137,7 +138,7 @@ export async function loadReleaseFacts(projectRoot: string, root: string): Promi
   // The video's timing measures the video; the chapters take a music video's post-credits scene as release does (ADR 0063).
   const timings = releaseTimings(project);
   const timing = timings.video;
-  const meme = kind === 'meme';
+  const meme = kindProfile(kind).releaseForm === 'meme';
   // The shape the release folder was built with; before the first release, the project's (ADR 0057).
   const projectForm = { kind, master: project.config.formats.master, durationSeconds: timing?.audio.duration };
   const shape = manifest ? manifestShape(manifest, kind) : releaseShape(projectForm);

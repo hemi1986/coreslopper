@@ -2,7 +2,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  MEME_MAX_SECONDS,
   ValidationError,
   ambienceSource,
   isAudibleLine,
@@ -20,6 +19,7 @@ import {
   type LoadedProject,
   type Script,
   type Timing,
+  kindProfile,
 } from '@coreslopper/core';
 import { probeDuration, resolveBinary } from './media.js';
 import {
@@ -350,9 +350,10 @@ export async function episodeTrack(projectDir: string): Promise<Timing> {
   };
   const effective = mergeTiming(base, project.overrides);
   // A meme lasts at most 30 seconds: a hard stop before anything is mixed (HS-264).
-  if (project.config.kind === 'meme' && effective.audio.duration > MEME_MAX_SECONDS + 1e-9) {
+  const { maxSeconds } = kindProfile(project.config.kind);
+  if (maxSeconds !== undefined && effective.audio.duration > maxSeconds + 1e-9) {
     throw new ValidationError(
-      `The meme's track lasts ${effective.audio.duration.toFixed(3)} s; a meme lasts at most ${MEME_MAX_SECONDS} s. Shorten the script, then run voice-track and episode-track again.`,
+      `The meme's track lasts ${effective.audio.duration.toFixed(3)} s; a meme lasts at most ${maxSeconds} s. Shorten the script, then run voice-track and episode-track again.`,
     );
   }
 

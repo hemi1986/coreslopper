@@ -59,6 +59,7 @@ import {
   type ReleaseShape,
   type UploadData,
   type UsedSound,
+  kindProfile,
 } from '@coreslopper/core';
 import { listShorts, shortName, shortPaths } from './release-files.js';
 import {
@@ -417,8 +418,8 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   const root = options.root ?? repoRoot();
   const kind = project.config.kind;
   // A music video releases a song; an episode and a meme release a video only.
-  const music = kind === 'music-video';
-  const meme = kind === 'meme';
+  const music = kindProfile(kind).toneSource === 'song';
+  const meme = kindProfile(kind).releaseForm === 'meme';
   // The video's timing measures every video rule; a music video's post-credits scene is in it, never in the song's (ADR 0063).
   const timings = releaseTimings(project);
   const timing = timings.video;
@@ -521,7 +522,7 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   }
 
   // Subtitles: the episode's English subtitles, or a music video's lyrics as SRT. A meme has its subtitles burned in.
-  if (kind === 'episode' && project.script && timing) {
+  if (kindProfile(kind).subtitleDefault === 'en' && project.script && timing) {
     files.subtitles = `video/${slug}.en.srt`;
     await writer.text(files.subtitles, buildSrt(project.script, timing, project.config.release?.language), 'subtitles', { language: 'en' });
   } else if (music && songTimed?.lines.some((line) => line.text.trim())) {
@@ -776,7 +777,7 @@ async function deriveReleaseMedia(context: {
     releaseAt,
     announcement: Boolean(data?.announcement),
     story: Boolean(data) && !shortEpisode,
-    episode: project.config.kind === 'episode',
+    episode: kindProfile(project.config.kind).releaseForm === 'episode',
     vertical: shortEpisode,
   });
   if (images.length) {

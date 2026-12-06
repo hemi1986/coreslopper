@@ -8,6 +8,7 @@ import {
   type ReleasePlan,
   type ReleaseShape,
   type ReleasePlanInput,
+  kindProfile,
 } from '@coreslopper/core';
 
 // The copy-and-paste texts of the release folder, laid out from the release
@@ -524,7 +525,7 @@ export function footerLines(
   const channel = input.channel;
   if (!channel) return [];
   const lines: string[] = [];
-  if (channel.footer.song_credit && input.kind !== 'episode') {
+  if (channel.footer.song_credit && kindProfile(input.kind).releaseForm !== 'episode') {
     lines.push(
       channel.footer.song_credit
         .replaceAll('{artist}', input.artist ?? l.todo('artist'))
@@ -896,13 +897,13 @@ function memeInstagramText(plan: ReleasePlan, input: ReleaseTextInput, l: Labels
 /** The README of the release folder: what lies where, the order, and the open TODOs. */
 export function readmeText(input: ReleaseTextInput, todos: string[]): string {
   const l = releaseLabels(input.language);
-  const oneVideo = input.kind === 'meme' || input.shape === 'short-episode';
+  const oneVideo = kindProfile(input.kind).releaseForm === 'meme' || input.shape === 'short-episode';
   const folders = (
     oneVideo
       ? (['video', 'cover', 'texts'] as const)
-      : (['video', 'thumbnails', 'shorts', ...(input.kind === 'music-video' ? (['audio', 'streaming'] as const) : []), 'texts'] as const)
+      : (['video', 'thumbnails', 'shorts', ...(kindProfile(input.kind).toneSource === 'song' ? (['audio', 'streaming'] as const) : []), 'texts'] as const)
   ).map((folder) => `- \`${folder}/\` — ${l.readme.folders[folder]}`);
-  const steps = input.kind === 'meme' ? l.readme.memeSteps : input.shape === 'short-episode' ? l.readme.shortEpisodeSteps : input.kind === 'music-video' ? l.readme.steps : l.readme.steps.slice(1);
+  const steps = kindProfile(input.kind).releaseForm === 'meme' ? l.readme.memeSteps : input.shape === 'short-episode' ? l.readme.shortEpisodeSteps : kindProfile(input.kind).toneSource === 'song' ? l.readme.steps : l.readme.steps.slice(1);
   const lines = [
     `# ${l.readme.heading} — ${input.artist ? `${input.artist} – ` : ''}${input.title}`,
     '',
@@ -924,7 +925,7 @@ export function readmeText(input: ReleaseTextInput, todos: string[]): string {
 /** Every text file of `texts/`, keyed by file name. Episodes have no streaming release; a meme has three posts. */
 export function releaseTexts(plan: ReleasePlan, input: ReleaseTextInput): Record<string, string> {
   const l = releaseLabels(input.language);
-  if (input.kind === 'meme') {
+  if (kindProfile(input.kind).releaseForm === 'meme') {
     return {
       'youtube.md': memeYoutubeText(plan, input, l),
       'tiktok.md': memeTiktokText(plan, input, l),
@@ -947,7 +948,7 @@ export function releaseTexts(plan: ReleasePlan, input: ReleaseTextInput): Record
     'shorts.md': shortsText(plan, input, l),
     'instagram.md': instagramText(plan, input, l),
     'tiktok.md': tiktokText(plan, input, l),
-    ...(input.kind === 'music-video' ? { 'spotify.md': spotifyText(plan, input, l) } : {}),
+    ...(kindProfile(input.kind).toneSource === 'song' ? { 'spotify.md': spotifyText(plan, input, l) } : {}),
     'x.md': xText(plan, input, l),
     ...(postOf(plan, 'linkedin') ? { 'linkedin.md': linkedinText(plan, input, l) } : {}),
     'release-plan.md': planText(input, l),

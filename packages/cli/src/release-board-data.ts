@@ -21,6 +21,7 @@ import {
   type ShortsSource,
   type ReleaseStatus,
   X_FREE_VIDEO_SECONDS,
+  kindProfile,
 } from '@coreslopper/core';
 import { checklistKey, loadAutopilotLog } from './release-records.js';
 import { micrositeSong, type MicrositeSong } from './release-microsite.js';
@@ -420,7 +421,7 @@ export async function boardProject(projectRoot: string, root: string, options: {
   };
   const videoUrl = status.items.youtube?.url ?? `[${l.videoLink}]`;
   const profile = (platform: string) => channel?.links[platform]?.url ?? channel?.links[platform]?.handle;
-  const meme = input.kind === 'meme';
+  const meme = kindProfile(input.kind).releaseForm === 'meme';
   // A short episode is one video, as a meme is (ADR 0057).
   const shortEpisode = input.shape === 'short-episode';
   const oneVideo = meme || shortEpisode;

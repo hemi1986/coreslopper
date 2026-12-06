@@ -23,6 +23,7 @@ import {
   type ReleaseManifest,
   type ReleasePlan,
   withReleaseDefaults,
+  kindProfile,
 } from '@coreslopper/core';
 import { shortProblems, verticalVersionProblems } from './release-files.js';
 import { canvasProblems, probeMedia, videoFacts, videoProblems, wavProblems, type Prober } from './release-media.js';
@@ -46,10 +47,10 @@ export interface ReleaseCheck {
  */
 export function expectedTexts(plan: Pick<ReleasePlan, 'kind' | 'posts' | 'shape'> | 'music-video' | 'episode' | 'meme'): string[] {
   const kind = typeof plan === 'string' ? plan : plan.kind;
-  if (kind === 'meme') return ['youtube.md', 'tiktok.md', 'instagram.md', 'release-plan.md'];
+  if (kindProfile(kind).releaseForm === 'meme') return ['youtube.md', 'tiktok.md', 'instagram.md', 'release-plan.md'];
   if (typeof plan !== 'string' && plan.shape === 'short-episode') return ['youtube.md', 'tiktok.md', 'instagram.md', 'x.md', 'release-plan.md'];
   const linkedin = typeof plan !== 'string' && plan.posts.some((post) => post.id === 'linkedin');
-  return ['youtube.md', 'shorts.md', 'instagram.md', 'tiktok.md', ...(kind === 'music-video' ? ['spotify.md'] : []), 'x.md', ...(linkedin ? ['linkedin.md'] : []), 'release-plan.md'];
+  return ['youtube.md', 'shorts.md', 'instagram.md', 'tiktok.md', ...(kindProfile(kind).toneSource === 'song' ? ['spotify.md'] : []), 'x.md', ...(linkedin ? ['linkedin.md'] : []), 'release-plan.md'];
 }
 
 const check = (name: string, result: CheckResult, evidence: string): ReleaseCheck => ({ name, result, evidence });
@@ -72,8 +73,8 @@ export async function releaseChecks(projectDir: string, probe: Prober = probeMed
   const project = await loadProject(projectDir);
   const root = options.root ?? repoRoot();
   const kind = project.config.kind;
-  const music = kind === 'music-video';
-  const meme = kind === 'meme';
+  const music = kindProfile(kind).toneSource === 'song';
+  const meme = kindProfile(kind).releaseForm === 'meme';
   const media = await releaseMediaCredits(project, root);
   const { sounds, images, animations, credits } = media;
   const dir = releaseDir(project.paths.root);

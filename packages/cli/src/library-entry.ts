@@ -5,7 +5,7 @@ import { basename, extname, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { isMap, isSeq, parse as parseYaml, parseDocument, stringify, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
 import type { ZodType } from 'zod';
-import { ProjectConfigSchema, ValidationError, isScriptId, readYamlFile, writeTextAtomic } from '@coreslopper/core';
+import { ProjectConfigSchema, ValidationError, isScriptId, readYamlFile, writeTextAtomic, kindProfile } from '@coreslopper/core';
 import { SLUG, projectDirs, seriesDirs } from './workspace-dirs.js';
 
 // What the character library and the set library share (ADR 0052, one
@@ -63,7 +63,7 @@ export async function libraryTargetKind(dir: string): Promise<LibraryTargetKind 
   const projectFile = join(dir, 'project.yaml');
   if (existsSync(projectFile)) {
     const config = await readYamlFile(projectFile, ProjectConfigSchema);
-    return config.kind === 'episode' ? 'episode' : 'project';
+    return kindProfile(config.kind).canon === 'series' ? 'episode' : 'project';
   }
   return existsSync(join(dir, 'series.yaml')) ? 'series' : undefined;
 }
