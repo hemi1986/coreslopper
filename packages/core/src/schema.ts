@@ -397,6 +397,11 @@ export const ShotSchema = z.object({
   text: z.string().optional(),
   highlights: z.array(z.string()).default([]),
   transition: TransitionSchema.default({ type: 'cut', duration: 0 }),
+  /**
+   * The shot is built to open a Short (ADR 0066): validation requires that it starts on a hook line, inside the song,
+   * with a hard cut, and shows that line from its first frame.
+   */
+  shortOpener: z.boolean().optional(),
   refs: z
     .object({
       style: z.array(z.string()).default([]),
@@ -1348,7 +1353,7 @@ export const CalendarEventSchema = z.object({
   /** Local date-time with offset, e.g. `2026-12-11T18:00:00+01:00`. */
   at: z.string().min(1),
   platform: CalendarPlatformSchema,
-  /** What happens: distributor, pitch, announce, canvas, song, artist-pick, youtube, community, story, post, page, links, short. */
+  /** What happens: distributor, pitch, announce, canvas, song, artist-pick, youtube, community, story, post, page, links, short, measure. */
   step: z.string().min(1),
   /** `main`, a Short name, or the announcement. */
   item: z.string().min(1).default('main'),
@@ -2314,6 +2319,8 @@ const ShortRecordBase = z.object({
   duration: z.number().positive(),
   fps: z.number().positive(),
   start_line: z.string().min(1).optional(),
+  /** The Short opener (a shot id of the storyboard) the Short starts on, within one frame (ST-134). */
+  opener: z.string().min(1).optional(),
   source: z.object({ file: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
   cut_at: z.string().min(1),
   opening: ShortOpeningSchema.optional(),

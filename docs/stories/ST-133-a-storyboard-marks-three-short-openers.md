@@ -14,7 +14,7 @@ depends_on: [ST-132]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Story
 As a user making a music video, I want validation to insist on three Short openers while the storyboard is being

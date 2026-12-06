@@ -10,7 +10,7 @@ depends_on: [ST-131, ST-132, ST-133, ST-134]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Task
 Teach the storyboard stage to choose the hook lines and build their shots as openers, and the release skill to cut
@@ -35,12 +35,12 @@ there. Load `writing-for-agents` first (user, 2026-12-06, HS-272, HS-273, HS-275
   that the storyboard has no opener.
 
 ## Acceptance Criteria
-- [ ] The storyboard skill has the "Short openers" section with the pick, the mark, the checked rules and the composition rule, and names them in its completion criteria
-- [ ] The art director's instructions name the opener rule, and the glossary's blocking defects include it in the same words
-- [ ] The contact sheet marks a shot with `shortOpener: true` (test), and a shot without the mark is unchanged
-- [ ] `release.md` section 2 picks its windows from the marked shots
-- [ ] `docs/pipeline.md` (storyboard stage) mentions the Short openers
-- [ ] `npm test` is green
+- [x] The storyboard skill has the "Short openers" section with the pick, the mark, the checked rules and the composition rule, and names them in its completion criteria
+- [x] The art director's instructions name the opener rule, and the glossary's blocking defects include it in the same words
+- [x] The contact sheet marks a shot with `shortOpener: true` (test), and a shot without the mark is unchanged
+- [x] `release.md` section 2 picks its windows from the marked shots
+- [x] `docs/pipeline.md` (storyboard stage) mentions the Short openers
+- [x] `npm test` is green
 
 ## Out of Scope
 - A measured subject height (HS-275)

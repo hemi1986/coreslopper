@@ -98,7 +98,9 @@ npm run cli -- validate projects/my-video
 npm run cli -- contact-sheet projects/my-video
 ```
 
-Completion: schema, anchors, coverage, references (including plates, props, and states), source rules, highlights, and chaining all pass; contact sheet exists.
+A project that cuts Shorts marks at least three **Short openers** (`shortOpener: true`) on three different hook lines; the art director judges their keyframes in the 9:16 crop, the contact sheet marks them, and `qa-export` cuts the Shorts there ([ADR 0066](adr/0066-shorts-open-on-hook-lines.md)).
+
+Completion: schema, anchors, coverage, references (including plates, props, and states), source rules, highlights, and chaining all pass; the Short openers are marked; contact sheet exists.
 
 ## 7. Asset production
 
@@ -154,7 +156,7 @@ A project with `distribution: internal` in `project.yaml` is never released publ
 
 Once the master passes, the skill makes three YouTube thumbnails: the main character, the cameo or key scene, and the ensemble. The agent picks the stills and writes the hook; the `thumbnail` command composes each image deterministically with the brand fonts and the style bible's palette, as a 1280x720 sRGB JPEG under 2 MB. The art director reviews all three ([ADR 0018](adr/0018-thumbnails.md)).
 
-Then it builds the rest of the release package ([ADR 0019](adr/0019-release-package.md), [ADR 0024](adr/0024-release-folder-manual-distribution.md)). The agent picks three Short moments on section boundaries (typically hook or intro, chorus, climax or drop; 30–50 s each); the `short` command cuts them from `renders/9x16.mp4`, frame-accurately with audio fades, and refuses more than 60 s and a window that ends after the song. Each Short gets a 1080x1920 thumbnail (`thumbnail --format 9x16`), the song a 3000x3000 cover (`thumbnail --format 1x1`, artist and title only). The agent writes every platform's texts into `review/upload.yaml` in the project's language: YouTube title, description, tags, pinned comment, and community post; per Short the YouTube, Instagram, and TikTok texts; the Spotify Artist Pick and pitch; the announcement a week before; the X post; the LinkedIn decision (post or skip, from the song's theme) and post; and the microsite page texts ([ADR 0028](adr/0028-release-board-and-calendar.md), platform rules in [release-platforms.md](release-platforms.md)). Then `release` plans the release calendar and assembles the folder:
+Then it builds the rest of the release package ([ADR 0019](adr/0019-release-package.md), [ADR 0024](adr/0024-release-folder-manual-distribution.md)). The agent picks three Short hook lines (the lines with the title, the punchline or the strongest image; the intro only when it is the hook), each Short starting on its line and ending on a downbeat, 10–20 s by default; the `short` command cuts them from `renders/9x16.mp4`, frame-accurately, with a fade-out or, with `--loop`, as a loop cut of whole bars, and refuses more than 60 s and a window that ends after the song. `short-opening` judges each cut's first two seconds: on `SWIPE` the agent cuts again at most twice, then drops the Short and writes `shorts_note` ([ADR 0066](adr/0066-shorts-open-on-hook-lines.md)); `qa` fails a Short without a `STAY` verdict or a hook. Each Short gets a 1080x1920 thumbnail (`thumbnail --format 9x16`), the song a 3000x3000 cover (`thumbnail --format 1x1`, artist and title only). The agent writes every platform's texts into `review/upload.yaml` in the project's language: YouTube title, description, tags, pinned comment, and community post; per Short the YouTube, Instagram, and TikTok texts; the Spotify Artist Pick and pitch; the announcement a week before; the X post; the LinkedIn decision (post or skip, from the song's theme) and post; and the microsite page texts ([ADR 0028](adr/0028-release-board-and-calendar.md), platform rules in [release-platforms.md](release-platforms.md)). Then `release` plans the release calendar and assembles the folder:
 
 ```text
 renders/release/
@@ -182,9 +184,9 @@ The release calendar `review/calendar.yaml` takes the next free release day and 
 npm run cli -- thumbnail projects/my-video --still assets/image/keyframe/<hash>-0.png \
   --text "THE HOOK|OF THE SONG" --tag LIVE --layout left --focus 0.6,0.35 \
   --out projects/my-video/renders/thumbnails/thumb-1-hero.jpg
-npm run cli -- short projects/my-video --from section:chorus_1 --to section:chorus_1:end --name M2-chorus
+npm run cli -- short projects/my-video --from line:l12 --to downbeat:20 --name M2-klick
 npm run cli -- thumbnail projects/my-video --format 9x16 --still assets/image/keyframe/<hash>-0.png \
-  --text "THE HOOK" --out projects/my-video/renders/shorts/M2-chorus-thumb.jpg
+  --text "THE HOOK" --out projects/my-video/renders/shorts/M2-klick-thumb.jpg
 npm run cli -- thumbnail projects/my-video --format 1x1 --still assets/image/keyframe/<hash>-0.png \
   --text "ARTIST|TITLE" --out projects/my-video/renders/cover-3000x3000.jpg
 npm run cli -- release projects/my-video              # renders/release/; --canvas-from <anchor>, --no-render

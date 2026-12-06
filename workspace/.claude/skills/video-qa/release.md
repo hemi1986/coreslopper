@@ -66,35 +66,48 @@ Done when the folder holds the video, both covers, and the five platform texts, 
 
 Make the three 16:9 thumbnails with [thumbnails.md](thumbnails.md). A vertical episode over 3 minutes gets one: `thumb-1-<subject>.jpg`.
 
-## 2. Pick three Shorts
+## 2. Pick three hook lines
 
 A 16:9 episode up to 3 minutes cuts no Shorts: its one Short is its **vertical version**, the 9:16 render of the whole episode, which `release` places as `shorts/<slug>-9x16.mp4`. It needs `9:16` in `formats.derivatives` of `project.yaml`. Skip sections 2 and 3, compose its thumbnail and TikTok cover as the vertical covers in section 4, and write its texts as the one `shorts` entry with `name: <slug>` and `file: renders/9x16.mp4` (section 7); `release` ignores every other entry.
 
-Read the sections and lines of `timing.effective.json` and the storyboard. Pick three moments that each work alone in the first second, with no intro needed:
+Read the lines and words of `timing.effective.json` and the storyboard (its Short openers, when it marks them). Pick three **hook lines**: the lines that carry the title, the punchline, or the strongest image. A Short opens on its hook line, so the first second already holds what makes a viewer stay. The intro is a Short only when it is itself the hook; a chorus or a climax is not a hook line by its place in the song.
 
-| # | Typical moment | Example name |
+| # | Pick | Example name |
 |---|---|---|
-| 1 | The hook line (the intro only when it is the punchline) | `Z1-intro` |
-| 2 | The chorus | `Z2-chorus` |
-| 3 | The climax, drop, twist, or ending | `Z3-klick` |
+| 1 | The line with the title or the punchline | `Z1-klick` |
+| 2 | The line with the strongest image | `Z2-wolf` |
+| 3 | A third line that stops a viewer on its own | `Z3-ende` |
 
-- 10–20 s each by default (`shorts.target_seconds` in `config/defaults.yaml`); the command refuses more than 60 s.
-- Start on a hook line: `--from line:<id>` or `--from word:<line>:<n>`, no offset. End on a downbeat (a line end when the timing has no downbeats), never mid-word.
-- Three different moments, with as little overlap as the song allows.
+- When the storyboard marks Short openers (`shortOpener: true`), the three windows start on them. A start elsewhere needs a reason (name it in the Short's `hook.why_stop` in `upload.yaml`) and still has to pass the opening check. When no opener passes, `shorts_note` says that the storyboard has no opener.
+- Three different hook lines, each with as little overlap with the others as the song allows.
+- Window: start `--from line:<id>` or `--from word:<line>:<n>`, never `section:`, no offset. End `--to downbeat:<n>` so the cut ends on a bar boundary (a line end when the timing has no downbeats), never mid-word.
+- Length: 10–20 s (`shorts.target_seconds` in `config/defaults.yaml`). A Short over the target is allowed up to 60 s (the command refuses more) and carries `length_reason` in `upload.yaml` (section 7). Never stretch or move a window to reach a length.
 - Inside the song only: a music video's post-credits scene is never part of a Short, and `short` refuses a window that ends after the song.
-- Name them `<Letter><n>-<moment>`: the first letter of the title in capitals, 1–3, and one lowercase word for the moment.
+- Name them `<Letter><n>-<word>`: the first letter of the title in capitals, 1–3, and one lowercase word for the line.
 
 ## 3. Cut the Shorts
 
 The Shorts come from `renders/9x16.mp4`; render it first if it is missing (`npm run cli -- render projects/<slug> --format 9x16`).
 
 ```bash
-npm run cli -- short projects/<slug> --from line:l1 --to downbeat:8 --name Z1-intro
-npm run cli -- short projects/<slug> --from line:l24 --to downbeat:40 --name Z2-chorus
-npm run cli -- short projects/<slug> --from word:l31:3 --to downbeat:72 --name Z3-klick
+npm run cli -- short projects/<slug> --from line:l12 --to downbeat:20 --name Z1-klick
+npm run cli -- short projects/<slug> --from word:l24:3 --to downbeat:40 --name Z2-wolf --loop
+npm run cli -- short projects/<slug> --from line:l31 --to downbeat:56 --name Z3-ende
 ```
 
-`--from` and `--to` take seconds or anchors: `section:<id>[:start|end]`, `line:<id>[:start|end]`, `word:<line>:<n>[:start|end]`, `beat:<n>`, `downbeat:<n>`, each with an optional offset such as `:end-0.5`. The command snaps to frames, re-encodes, and fades the audio in and out. The ids above are examples: take line and downbeat numbers from `timing.effective.json`. Run the three cuts one after another. `short` writes `renders/shorts/<name>.short.json` beside the video, with the hash of the 9:16 render. A warning outside the target, off a hook line or off a bar boundary means: move that boundary and cut again.
+`--from` and `--to` take seconds or anchors: `line:<id>[:start|end]`, `word:<line>:<n>[:start|end]`, `beat:<n>`, `downbeat:<n>`, each with an optional offset such as `:end-0.5`; `--from` takes a line or word anchor. The command snaps to frames, re-encodes, and fades the audio. The ids above are examples: take line, word, and downbeat numbers from `timing.effective.json`. Run the cuts one after another. `short` writes `renders/shorts/<name>.short.json` beside the video, with the hash of the 9:16 render.
+
+**Loop cut, per Short.** Add `--loop` when the end leads back into the hook line, so the phrase comes round again when the player repeats the Short: it lasts whole bars from its start and has no fade-out. Otherwise cut without it: the Short ends on a downbeat and fades out. Decide for each Short; no Short needs `--loop`.
+
+A warning for a start off a hook line or an end off a bar boundary means the anchor is wrong: pick the right line or downbeat and cut again; do not move a boundary to silence the warning, and do not stretch a window for the length warning.
+
+**Opening check after every cut.**
+
+```bash
+npm run cli -- short-opening projects/<slug> --name Z1-klick
+```
+
+`STAY` (exit code 0) keeps the Short. `SWIPE` (exit code 2) means a stranger in a feed scrolls past: cut again on another start or on another hook line, at most twice per Short, and check each new cut. When no cut holds, delete that Short's files in `renders/shorts/` (video, `.short.json`, opening frames, thumbnails) and write `shorts_note` in `upload.yaml` (section 7): why it has no opener on the storyboard. A `SWIPE` Short is never kept. Fewer than three Shorts is a warning, not a stop: the release goes on.
 
 ## 4. Short thumbnails
 
@@ -172,10 +185,15 @@ main:
   synthetic_media: true            # "altered or synthetic content"
   platforms: [youtube]
 shorts:
-  - name: Z1-intro                 # as in renders/shorts/Z1-intro-9x16.mp4
-    moment: Intro
-    file: renders/shorts/Z1-intro-9x16.mp4
-    thumbnail: renders/shorts/Z1-intro-thumb.jpg
+  - name: Z1-klick                 # as in renders/shorts/Z1-klick-9x16.mp4
+    moment: Hook line
+    file: renders/shorts/Z1-klick-9x16.mp4
+    thumbnail: renders/shorts/Z1-klick-thumb.jpg
+    hook:
+      line: l12                    # the id of the hook line the Short starts on
+      frame0: "<what the first frame shows, at most 300 characters>"
+      why_stop: "<why a stranger stops on it, at most 300 characters>"
+    # length_reason: "<only for a Short over shorts.target_seconds: why it needs the length>"
     title: "<the Short's line> <one emoji> #<topic> #shorts"
     description: |
       <one or two lines on the moment, with the emoji>
@@ -229,7 +247,7 @@ microsite:
 - Write each platform's text for that platform: YouTube explains, Instagram hooks in the first line, TikTok talks. Identical Instagram and TikTok captions fail the check.
 - Quote every value that contains `#`: unquoted, YAML reads `#…` as a comment and drops it.
 - Leave out `main.chapters` and `release` derives the chapters from the sections. Explicit chapters (`chapters: [{ start: 0, title: "…" }, …]`, in seconds) are taken as written; those of a music video with a post-credits scene of 10 seconds or more end with the scene's chapter at the song's end, or `release` warns.
-- Every Short in `renders/shorts/` gets an entry; `related: main` becomes a checklist item, since YouTube sets the related video only by hand. No Short is named `main`: that name is the main video.
+- Every Short in `renders/shorts/` gets an entry with its `hook` (`line`, `frame0`, `why_stop`), and a Short over the target also its `length_reason`. A Short deleted after `SWIPE` has no entry; `shorts_note` (top level, at most 500 characters) says why there are fewer than three. `related: main` becomes a checklist item, since YouTube sets the related video only by hand. No Short is named `main`: that name is the main video.
 - Stories carry no text. Only a story that shows a video takes an optional caption of at most 120 characters: the first Short's `instagram.story` and `announcement.story`.
 - The X post carries the main video unless `x.media` names a Short; the board notes that X takes more than 140 seconds only with Premium.
 - `made_for_kids` and `synthetic_media` follow the brief; `config/channel.yaml` sets the disclosure defaults of the other platforms.
@@ -252,4 +270,4 @@ npm run cli -- upload-text projects/<slug>
 
 ## Completion
 
-`npm run cli -- qa projects/<slug>` reports no FAIL in `Thumbnails`, `Shorts`, `Short thumbnails`, `Upload text`, `Upload data`, and every `Release …` check, and `Release texts` is PASS: every text written, every limit kept. A `Release unused texts` WARN names a text the release does not use: remove it from `upload.yaml`. TODO remains only where the user still has to supply a fact (`Release metadata`, a `<ID>` link, a sound's licence or credit in `Release sounds`) or choose a canvas window; `renders/release/README.md` lists them. The art director passed the thumbnails, the Short thumbnails and TikTok covers, the cover, and the announcement and story images in `renders/release/announce/` and `renders/release/instagram/`.
+`npm run cli -- qa projects/<slug>` reports no FAIL in `Thumbnails`, `Shorts`, `Short openings`, `Short hooks`, `Short thumbnails`, `Upload text`, `Upload data`, and every `Release …` check, and `Release texts` is PASS: every text written, every limit kept. A `Release unused texts` WARN names a text the release does not use: remove it from `upload.yaml`. TODO remains only where the user still has to supply a fact (`Release metadata`, a `<ID>` link, a sound's licence or credit in `Release sounds`) or choose a canvas window; `renders/release/README.md` lists them. The art director passed the thumbnails, the Short thumbnails and TikTok covers, the cover, and the announcement and story images in `renders/release/announce/` and `renders/release/instagram/`.

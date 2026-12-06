@@ -397,6 +397,13 @@ describe('the contact sheet tab', () => {
     expect(plain.some((node) => node.className.includes('sheet-scene'))).toBe(false);
   });
 
+  it('marks a Short opener\'s tile with "Short opener" and leaves the others alone', () => {
+    const opener = { ...card('shot-001'), shortOpener: true };
+    const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [opener, card('shot-002')] });
+    const marks = nodes(body).filter((node) => node.className.includes('short-opener'));
+    expect(marks.map((node) => node.text())).toEqual(['Short opener']);
+  });
+
   it('names the scene in German, on the sheet and on the project card', async () => {
     // @ts-expect-error the board's page modules are plain JS without type declarations
     const lib = (await import('../packages/cli/src/board/lib.js')) as { setLang(lang: string | null): void };

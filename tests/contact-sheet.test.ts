@@ -36,4 +36,21 @@ describe('contact sheet', () => {
     expect(svg).not.toContain('undefined');
     expect(svg.startsWith('<?xml')).toBe(true);
   });
+
+  it('marks a shot with shortOpener and leaves another unchanged', async () => {
+    const project = await loadProject(join(process.cwd(), 'projects/demo'));
+    const shot = (index: number, opener: boolean) => ({
+      ...project.storyboard!.shots[index]!,
+      ...(opener ? { shortOpener: true } : {}),
+      startSeconds: 0,
+      endSeconds: 2,
+      startFrame: 0,
+      endFrame: 60,
+      durationInFrames: 60,
+    });
+    const render = (opener: boolean) =>
+      renderContactSheetSvg('T', 12, undefined, [shot(0, opener)], project.style!);
+    expect(render(true)).toContain('SHORT OPENER');
+    expect(render(false)).not.toContain('SHORT OPENER');
+  });
 });

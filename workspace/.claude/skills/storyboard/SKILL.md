@@ -40,10 +40,11 @@ license: MIT
    - A motion shot of a production whose `style.yaml` sets `motion.craft` names a component already built in that craft, or notes `craft: <source>/<style>` in its description so `remotion-motion` builds one.
    - `model_choice` on a shot only when the user asks for another model for that shot in a shot round (a contact-sheet note's `change`, or the user's words): the same shape as in `project.yaml`, e.g. `model_choice: { video: { provider: fal, model: kling-4 } }`: a group (`image`, `video`, `lipsync`) or a single operation (`first_last_frame`, `image_edit`, …) with a catalog model id of `config/models.yaml` at that provider. The shot's operations then run on it; `npm run cli -- models projects/<slug> --shot <id>` shows the result.
    - `focus: { x, y }` (0–1) when the essential subject sits off-centre, such as a mirror reflection or a face at the edge, so that 9:16 and 1:1 crops keep it in view. It applies only to formats narrower than 16:9.
+   - A project that cuts Shorts marks its Short openers (**Short openers**, below).
    - AI shots follow the composition rules below and name their continuity references (next section).
 4. Run `npm run cli -- validate projects/<slug>`. Fix schema errors, unresolved anchors, gaps, overlaps, missing references, and source-rule violations.
 5. Run `npm run cli -- contact-sheet projects/<slug>`.
-6. Write `storyboard.md` with a human-readable table and the coverage notes. Keep it derived from the YAML; do not invent shots there.
+6. Write `storyboard.md` with a human-readable table, the "Short openers" table and the coverage notes. Keep it derived from the YAML; do not invent shots there.
 7. Ask the art-director or a storyboard critic to review the visual flow. Make at most three automatic revisions, then stop and record the remaining concerns in the review report.
 8. Update the state with `npm run cli -- stage-done <project> storyboard --outputs storyboard.yaml,storyboard.md,review/contact-sheet.svg`.
 
@@ -107,6 +108,25 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 - **Location:** every `prompts.keyframe` names the scene's location explicitly (for example "on the gravel path between headstones in the cemetery"). Close-ups otherwise drift into a generic default background such as a city street.
 - **Lip-sync keyframes:** frontal face, modest clothing (high neckline, covered shoulders), neutral wording. Lip-sync models reject revealing outfits and words such as "sexy", "intimate", or "seductive".
 
+## Short openers
+
+A project that cuts Shorts (ADR 0066) opens each Short on a hook line chosen here, before any shot is written.
+
+1. **Pick.** At least three hook lines on three different lines: the line with the title, the one with the punchline, the one with the strongest image. The intro is one only when it is the punchline.
+2. **Mark.** The shot that starts on each hook line gets `shortOpener: true`; it starts exactly on that line (a `line` or `word` anchor) and shows the line from its first frame. `validate` checks what is mechanical: three openers on three lines, the anchor, the line on screen, the hard cut (ST-132, ST-133). Fix what it reports.
+3. **Compose** (nothing checks this; the art director judges the keyframe):
+   - The subject fills about 60 % of the 9:16 frame height.
+   - There is motion from the first frame.
+   - No fade-in, no title card, no establishing shot.
+   - An AI shot's `prompts.keyframe` frames the subject large and says so ("the face fills most of the frame").
+   - `focus` keeps the subject inside the 9:16 crop of a 16:9 master.
+4. **Table.** `storyboard.md` gets a "Short openers" table:
+
+| Shot | Hook line | Why a stranger stops |
+|---|---|---|
+
+The contact sheet marks each opener with "Short opener". `video-qa` cuts its three Shorts on these shots (`release.md`, section 2).
+
 ## Completion criteria
 
 - `storyboard.yaml` passes schema validation.
@@ -116,6 +136,7 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 - Every AI shot after a story change names the character's state.
 - Every source-specific rule is satisfied.
 - Every Terminal overrun warning of `validate` is fixed, or its cut-off is meant.
+- A project that cuts Shorts has at least three Short openers on three different lines, each composed as above, and its "Short openers" table in `storyboard.md`.
 - `storyboard.md` and the contact sheet reflect the YAML.
 - No shot uses an unlicensed asset or an unresolved character.
 
@@ -125,5 +146,6 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 - A gap hidden by a long crossfade.
 - A mixed shot with only one layer.
 - Text highlights that are not in the on-screen text.
+- A Short opener on a wide establishing shot, a title card or a fade-in; a hook line picked because it is the chorus.
 - A storyboard that ignores a whole section of the song.
 - Continuity kept only in prose: a state change described in one shot's description and forgotten in the next shots' refs.
