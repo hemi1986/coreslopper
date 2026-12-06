@@ -7,7 +7,6 @@ import {
   type Section,
   type ProjectConfig,
   type ProjectKind,
-  type StageStatus,
   type Shot,
   type Storyboard,
   type StyleBible,
@@ -15,7 +14,6 @@ import {
   type TimingOverrides,
 } from './schema.js';
 import { ValidationError } from './errors.js';
-import { cutsShorts } from './release.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
 import {
@@ -800,19 +798,6 @@ function validateShortOpener(shot: Shot, startSeconds: number, timing: Timing, s
       `Short opener "${shot.id}" must show its hook line "${hook.text}"; its text is ${shot.text?.trim() ? shot.text : 'missing'}.`,
     );
   }
-}
-
-/**
- * What the storyboard's count of Short openers does (ST-133): `fail` while the storyboard stage is not done, `warn`
- * once it is, so a storyboard finished before the rule keeps validating; undefined for a project that needs none.
- */
-export function shortOpenerPolicy(
-  config: Pick<ProjectConfig, 'kind' | 'distribution' | 'demo' | 'formats'>,
-  durationSeconds: number | undefined,
-  storyboardStatus: StageStatus | undefined,
-): 'fail' | 'warn' | undefined {
-  if (!cutsShorts(config, durationSeconds)) return undefined;
-  return storyboardStatus === 'done' ? 'warn' : 'fail';
 }
 
 /** What kind-specific checks read: an episode's script and canon, a music video's sets, a meme's sound cues. */
