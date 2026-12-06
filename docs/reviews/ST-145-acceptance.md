@@ -40,3 +40,37 @@ Date: 2026-12-06 · Tests run: `npx vitest run tests/short-measurement-pull.test
 2. Major: no test covers "the measure event stays open" after a later save while the YouTube point has no `viewed`.
 
 Findings: blocker 1, major 1, minor 1 (unmasked Google message, no fix), question 1 (scenario 4 wording "no request is sent"). Merge blockers: 0.
+
+---
+
+# Round 2
+Date: 2026-12-06 · Tests run: `npx vitest run tests/short-measurement-pull.test.ts tests/board-release.test.ts tests/short-measurements.test.ts` → 3 files, 40 passed, 0 failed; `check-scenarios.ts ST-145` → 4/4 covered · Preview: none
+
+## Round-1 findings
+| Finding | Fix | Verified | Result |
+|---|---|---|---|
+| Blocker: the card does not ask for "Viewed" on a pulled point | `savedLines(measurement, platform)` in `board/release.js` adds the line "Viewed: still to enter" (de: "Angesehen: noch einzutragen") for a YouTube point without `viewed`. `renderNumbersPoint` passes `entry.numbers.platform` (the only caller). The Change button opens the form prefilled with the pulled values, so the user types the viewed percentage and saves. | `tests/board-release.test.ts` has a test with literals: a pulled YouTube point gives `['Views: 1500', 'Average percentage viewed: 31.4 %', 'Engaged views: 900', 'Viewed: still to enter', 'entered after 168 h']`; a YouTube point with `viewed` and a TikTok point have no such line; the German text is checked too. | fixed |
+| Major: "the measure event stays open" after a pull was untested | New describe "a pulled point and the measure event" in `tests/short-measurement-pull.test.ts` | Not vacuous: after the pull the event is not done; after the TikTok 7d is saved it is still not done (this fails if `isComplete` ignored `viewed`); after the YouTube point gets `viewed: 41.2` the result names `measure:Z1-works:7d` and the status file says done. | fixed |
+
+Further changes since round 1 (reviewed): one YouTube token module (`youtube-token.ts`), Google's message masked, `--mock` writes nothing, and completing a pulled point keeps the pull's 168 h with `by: 'user'` (own test); changing a pulled number gives the real hours (289 h, own test). The 4 scenario tests are unchanged in title, and all pass.
+
+## Scenarios
+| Scenario | Test | Result |
+|---|---|---|
+| The pull fills an open 7-day point | `ST-145: The pull fills an open 7-day point` | pass |
+| A number the user entered stays | `ST-145: A number the user entered stays` | pass |
+| A post younger than ten days is skipped | `ST-145: A post younger than ten days is skipped` | pass |
+| Without the analytics scope the pull is refused | `ST-145: Without the analytics scope the pull is refused` (wording stays as decided) | pass |
+
+## Findings of this round
+| Finding | Severity | Recommendation |
+|---|---|---|
+| The board test covers `savedLines`, not the DOM wiring (`renderNumbersPoint` passing the platform). The call is one line and the only caller. | minor | no fix – the board's pure helpers are tested this way in this file (ST-138), and the call is trivial |
+| The Context says the card "still asks for Viewed"; it does so with a status line plus the Change button, not by opening the form on its own. | minor | no fix – the line says what is missing and the form is one click away, as round 1 allowed |
+
+Merge blockers tried again (malformed or odd API answers, `--mock` writes, `--project` unknown, Google message masked): none found.
+
+## Verdict
+**accepted with remarks.** Blocker and major of round 1 are fixed and tested, all 4 scenarios keep an exact `ST-145: <title>` test, and all pass.
+
+Findings of this round: blocker 0, major 0, minor 2 (both `no fix`), question 0. Merge blockers: 0.
