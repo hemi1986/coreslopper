@@ -161,7 +161,7 @@ export async function checkCover(projectDir: string): Promise<{ check: Check; fi
  * episode's main video needs one thumbnail; every other video three.
  */
 export async function checkReleaseAssets(
-  paths: { root: string; renders: string },
+  paths: { root: string; renders: string; workspace?: string },
   release: { shape: ReleaseShape; master: { width: number; height: number }; shorts?: ShortsSource },
   probe?: (path: string) => Omit<ShortProbe, 'name'>,
 ): Promise<{ checks: Check[]; thumbnails: string[]; covers: string[]; shorts: string[]; shortNames: string[] }> {
@@ -427,7 +427,7 @@ async function releasePackageChecks(
   paths: { root: string; renders: string; review: string },
   release: { shape: ReleaseShape; master: { width: number; height: number }; shorts: ShortsSource },
 ): Promise<{ checks: Check[]; thumbnails: string[]; covers: string[]; shorts: string[] }> {
-  const assets = await checkReleaseAssets(paths, release);
+  const assets = await checkReleaseAssets({ ...paths, workspace: repoRoot() }, release);
   return {
     checks: [
       ...assets.checks,
