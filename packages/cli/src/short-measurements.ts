@@ -122,10 +122,12 @@ export async function recordShortMeasurement(projectRoot: string, input: RecordS
     const measurements = await loadShortMeasurements(projectRoot);
     const earlier = measurements.measurements[input.post]?.[input.point];
     // The same numbers again (the note changed through Change) keep the point's own stamp: when the numbers were read does not move.
+    // Completing a pulled point (only the viewed percentage is new) keeps the pull's hours: the numbers are still those of day 7, only the entry is the user's now.
+    const completesPull = earlier?.by === 'api' && isDeepStrictEqual({ ...parsed.numbers, viewed: undefined }, { ...earlier.numbers, viewed: undefined });
     const measurement: ShortMeasurement =
       earlier && isDeepStrictEqual(earlier.numbers, parsed.numbers)
         ? earlier
-        : { numbers: parsed.numbers, entered_at: now.toISOString(), by: 'user', hours_after_post: hoursAfterPost(event.at, now) };
+        : { numbers: parsed.numbers, entered_at: now.toISOString(), by: 'user', hours_after_post: completesPull ? earlier!.hours_after_post : hoursAfterPost(event.at, now) };
     measurements.measurements[input.post] = {
       ...measurements.measurements[input.post],
       [input.point]: measurement,

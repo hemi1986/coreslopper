@@ -4,15 +4,15 @@ import {
   ShortMeasurementsSchema,
   ValidationError,
   pullYouTubeNumbers,
+  youtubePointFull,
   readYamlFile,
   releasedPublicly,
   writeJsonAtomic,
   youtubeVideoIdOf,
   type ReleaseStatus,
   type ShortNumberField,
-  type YouTubeShortNumbers,
 } from '@coreslopper/core';
-import { MockYouTubeAnalytics, YouTubeAnalytics, type FetchLike, type ShortAnalytics } from '@coreslopper/providers';
+import { MockYouTubeAnalytics, YouTubeAnalytics, type FetchLike, type ShortNumbersReader } from '@coreslopper/providers';
 import { loadCalendar } from './release-calendar.js';
 import { releaseProjectDirs } from './release-facts.js';
 import { loadAutopilotLog, loadStatus, readPublishLog, withReleaseLock } from './release-records.js';
@@ -32,13 +32,12 @@ export interface PullShortMeasurementsOptions {
   root: string;
   /** Only this project (slug); else every publicly released project with a calendar. */
   project?: string;
-  /** The mock reader: no token, no network. */
+  /** The mock reader: no token, no network, and nothing is written - the lines show what a real pull would fill from made-up numbers. */
   mock?: boolean;
   now?: Date;
   log?: (line: string) => void;
   deps?: {
-    /** The analytics reader; tests inject one, the command builds the real one. */
-    analytics?: () => ShortAnalytics;
+    /** The HTTP seam of the real reader (tests inject a fake Google). */
     fetchImpl?: FetchLike;
   };
 }
@@ -72,7 +71,7 @@ interface Candidate {
 const dayText = (date: Date) => date.toISOString().slice(0, 10);
 
 /** The publish day as the calendar writes it (its own zone) and the day seven days after it. */
-function window(at: string): { startDate: string; endDate: string } | undefined {
+function sevenDayWindow(at: string): { startDate: string; endDate: string } | undefined {
   const written = /^(\d{4}-\d{2}-\d{2})/.exec(at)?.[1];
   const start = written ?? (Number.isNaN(Date.parse(at)) ? undefined : dayText(new Date(at)));
   if (!start) return undefined;
@@ -97,7 +96,11 @@ async function candidatesOf(dir: string, now: Date, skipped: string[]): Promise<
   if (!config || !releasedPublicly(config)) return [];
   const calendar = await loadCalendar(dir).catch(() => undefined);
   if (!calendar) return [];
-  const status = await loadStatus(dir);
+  const status = await loadStatus(dir).catch(() => undefined);
+  if (!status) {
+    skipped.push(`${slug}: review/release-status.json does not read; left out`);
+    return [];
+  }
   const found: Candidate[] = [];
   for (const event of calendar.events) {
     const match = /^short:(.+):youtube$/.exec(event.id);
@@ -109,7 +112,7 @@ async function candidatesOf(dir: string, now: Date, skipped: string[]): Promise<
       continue;
     }
     const videoId = await videoOf(dir, event.id, name, status);
-    const days = window(event.at);
+    const days = sevenDayWindow(event.at);
     if (!videoId || !days) {
       skipped.push(`${slug}/${name}: no video id; enter the live URL on the board`);
       continue;
@@ -123,6 +126,7 @@ async function candidatesOf(dir: string, now: Date, skipped: string[]): Promise<
  * Fill the empty 7-day fields of every posted YouTube Short that is at least 10 days old. A younger Short and one
  * without a video are skipped and named. Refused with a `ConfigError` before any report is asked for when the token
  * has no analytics scope. Google's refusal stops the run (what was written stays, as does the learnings file).
+ * With `mock` the whole selection runs on made-up numbers and nothing is written: they would look like real ones.
  */
 export async function pullShortMeasurements(options: PullShortMeasurementsOptions): Promise<PullShortMeasurementsResult> {
   const now = options.now ?? new Date();
@@ -137,42 +141,51 @@ export async function pullShortMeasurements(options: PullShortMeasurementsOption
     if (options.project && basename(dir) !== options.project) continue;
     candidates.push(...(await candidatesOf(dir, now, result.skipped)));
   }
+  const unreadable = new Set<string>();
   let wrote = false;
   try {
     // Nothing to ask about needs no token; with something to ask, the scope is checked before the first report.
-    const analytics = candidates.length === 0 ? undefined : options.mock ? new MockYouTubeAnalytics() : (options.deps?.analytics?.() ?? new YouTubeAnalytics({ fetchImpl: options.deps?.fetchImpl }));
-    await analytics?.authorize();
+    const reader: ShortNumbersReader | undefined =
+      candidates.length === 0 ? undefined : options.mock ? new MockYouTubeAnalytics() : new YouTubeAnalytics({ fetchImpl: options.deps?.fetchImpl });
+    await reader?.authorize();
     for (const candidate of candidates) {
-      const earlier = (await loadShortMeasurements(candidate.dir)).measurements[candidate.id]?.['7d'];
-      const held = earlier?.numbers as Partial<YouTubeShortNumbers> | undefined;
-      // Nothing empty, nothing to ask: the report costs a call.
-      if (held && held.views !== undefined && held.engaged_views !== undefined && held.average_viewed !== undefined) {
-        result.skipped.push(`${candidate.slug}/${candidate.name}: the 7-day numbers are already there`);
+      const name = `${candidate.slug}/${candidate.name}`;
+      if (unreadable.has(candidate.slug)) continue;
+      const held = await loadShortMeasurements(candidate.dir).catch(() => undefined);
+      if (!held) {
+        unreadable.add(candidate.slug);
+        result.skipped.push(`${candidate.slug}: review/short-measurements.json does not read; left out`);
         continue;
       }
-      const report = await analytics!.shortReport(candidate.videoId, candidate.startDate, candidate.endDate);
+      // Nothing empty, nothing to ask: the report costs a call.
+      if (youtubePointFull(held.measurements[candidate.id]?.['7d'])) {
+        result.skipped.push(`${name}: the 7-day numbers are already there`);
+        continue;
+      }
+      const report = await reader!.readShort(candidate.videoId, candidate.startDate, candidate.endDate);
       if (!report) {
-        result.skipped.push(`${candidate.slug}/${candidate.name}: the API has no numbers for ${candidate.startDate} to ${candidate.endDate} yet`);
+        result.skipped.push(`${name}: the API has no numbers for ${candidate.startDate} to ${candidate.endDate} yet`);
         continue;
       }
       const outcome = await withReleaseLock(candidate.dir, async () => {
         // Read again under the lock: a number the user typed meanwhile stays.
         const measurements = await loadShortMeasurements(candidate.dir);
         const pulled = pullYouTubeNumbers(measurements.measurements[candidate.id]?.['7d'], report, now);
-        if (pulled.kind !== 'filled') return pulled;
+        if (pulled.kind !== 'filled' || options.mock) return pulled;
         measurements.measurements[candidate.id] = { ...measurements.measurements[candidate.id], '7d': pulled.measurement };
         await writeJsonAtomic(shortMeasurementsPath(candidate.dir), ShortMeasurementsSchema.parse(measurements));
         return pulled;
       });
       if (outcome.kind === 'filled') {
-        wrote = true;
+        wrote = !options.mock;
         result.pulled.push({ project: candidate.slug, name: candidate.name, id: candidate.id, point: '7d', fields: outcome.filled });
-        log(`${candidate.slug}/${candidate.name}: 7d pulled (${outcome.filled.join(', ')})`);
-      } else if (outcome.kind === 'unchanged') result.skipped.push(`${candidate.slug}/${candidate.name}: the 7-day numbers are already there`);
-      else result.skipped.push(`${candidate.slug}/${candidate.name}: ${outcome.reason}; left as it is`);
+        log(options.mock ? `${name}: 7d would be pulled (${outcome.filled.join(', ')}) - mock, nothing written` : `${name}: 7d pulled (${outcome.filled.join(', ')})`);
+      } else if (outcome.kind === 'unchanged') result.skipped.push(`${name}: the 7-day numbers are already there`);
+      else result.skipped.push(`${name}: ${outcome.reason}; left as it is`);
     }
   } finally {
-    if (wrote) await writeShortLearnings(options.root);
+    // A failing learnings write must not replace the error that stopped the run (Google's message).
+    if (wrote) await writeShortLearnings(options.root).catch((error: unknown) => log(`Warning: learnings/shorts.md was not written again: ${(error as Error).message}`));
   }
   return result;
 }

@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { ProjectConfigSchema } from '../packages/core/src/schema.ts';
 import { YOUTUBE_ANALYTICS_SCOPE, YOUTUBE_SCOPE, YOUTUBE_FORCE_SSL_SCOPE } from '../packages/providers/src/index.ts';
 import { pullShortMeasurements } from '../packages/cli/src/short-measurement-pull.ts';
-import { loadShortMeasurements, shortMeasurementsPath } from '../packages/cli/src/short-measurements.ts';
+import { loadShortMeasurements, recordShortMeasurement, shortMeasurementsPath } from '../packages/cli/src/short-measurements.ts';
 
 const temporary: string[] = [];
 afterEach(async () => {
@@ -116,17 +116,14 @@ describe('short-numbers pull', () => {
     expect(point.numbers).toEqual({ views: 1500, engaged_views: 900, average_viewed: 31.4 });
     expect(point.numbers).not.toHaveProperty('viewed');
     expect(point).toMatchObject({ by: 'api', hours_after_post: 168, entered_at: NOW.toISOString() });
-    // The measure event stays open: the pull never gives it a done mark.
-    const status = JSON.parse(await readFile(join(dir, 'review', 'release-status.json'), 'utf8')) as { items: Record<string, unknown> };
-    expect(status.items['measure:Z1-works:7d']).toBeUndefined();
     expect(result.pulled).toEqual([{ project: 'neon', name: 'Z1-works', id: 'short:Z1-works:youtube', point: '7d', fields: ['views', 'engaged_views', 'average_viewed'] }]);
     // The report asks for the publish day to seven days after it, for the video of the live URL.
     const report = new URL(fake.reports()[0]!.url);
     expect(report.searchParams.get('metrics')).toBe('views,engagedViews,averageViewPercentage');
     expect(report.searchParams.get('filters')).toBe('video==abc123XYZ_0');
-    const start = new Date(postedAgo(12)).toISOString().slice(0, 10);
-    expect(report.searchParams.get('startDate')).toBe(start);
-    expect(report.searchParams.get('endDate')).toBe(new Date(Date.parse(`${start}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10));
+    // 2027-01-20T12:00+01:00 minus 12 days and an hour: posted on 2027-01-08; the window ends seven days later.
+    expect(report.searchParams.get('startDate')).toBe('2027-01-08');
+    expect(report.searchParams.get('endDate')).toBe('2027-01-15');
     // learnings/shorts.md is written again.
     expect(await readFile(join(root, 'learnings', 'shorts.md'), 'utf8')).toContain('Z1-works');
   });
@@ -218,19 +215,111 @@ describe('short-numbers pull: the video, Google and the mock', () => {
     expect(result.pulled).toEqual([]);
   });
 
-  it('--mock uses no token and no network, and a project that is not released publicly is left out', async () => {
-    const { root, dir } = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 } } });
+  it('--mock uses no token and no network, writes nothing, and a project that is not released publicly is left out', async () => {
+    const user = { numbers: { views: 1400, viewed: 41.2, average_viewed: 30 }, entered_at: '2027-01-16T10:00:00.000Z', by: 'user', hours_after_post: 160 };
+    const measurements = { version: 1, measurements: { 'short:Z1-works:youtube': { '7d': user } } };
+    const { root, dir } = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 }, 'Z4-new': { days: 12, url: 'https://youtu.be/ghi789RST_2' } }, measurements });
+    const before = await readFile(shortMeasurementsPath(dir), 'utf8');
+    const lines: string[] = [];
+    const result = await pullShortMeasurements({ root, now: NOW, mock: true, log: (line) => lines.push(line) });
+    // The whole selection runs and says what it would fill ...
+    expect(result.pulled.map((item) => item.name)).toEqual(['Z1-works', 'Z4-new']);
+    expect(lines.every((line) => line.includes('nothing written'))).toBe(true);
+    // ... but the made-up numbers never reach the file or the learnings.
+    expect(await readFile(shortMeasurementsPath(dir), 'utf8')).toBe(before);
+    expect(await readFile(join(root, 'learnings', 'shorts.md'), 'utf8').catch(() => undefined)).toBeUndefined();
     const internal = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 } }, distribution: 'internal' });
+    expect((await pullShortMeasurements({ root: internal.root, now: NOW, mock: true })).pulled).toEqual([]);
+  });
+
+  it('--mock writes no measurements file when there is none', async () => {
+    const { root, dir } = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 } } });
+    expect((await pullShortMeasurements({ root, now: NOW, mock: true })).pulled).toHaveLength(1);
+    expect(await readFile(shortMeasurementsPath(dir), 'utf8').catch(() => undefined)).toBeUndefined();
+  });
+
+  it('leaves a project whose release status does not read out, names it, and goes on', async () => {
+    const { root, dir } = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 } } });
+    await writeFile(join(dir, 'review', 'release-status.json'), '{ broken');
     const result = await pullShortMeasurements({ root, now: NOW, mock: true });
-    expect(result.pulled).toHaveLength(1);
-    expect((await loadShortMeasurements(dir)).measurements['short:Z1-works:youtube']!['7d']).toMatchObject({ by: 'api', numbers: { views: expect.any(Number) } });
-    const left = await pullShortMeasurements({ root: internal.root, now: NOW, mock: true });
-    expect(left.pulled).toEqual([]);
+    expect(result.skipped).toEqual(['neon: review/release-status.json does not read; left out']);
+    const other = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 } } });
+    await writeFile(shortMeasurementsPath(other.dir), '{ broken');
+    expect((await pullShortMeasurements({ root: other.root, now: NOW, mock: true })).skipped).toEqual(['neon: review/short-measurements.json does not read; left out']);
+  });
+
+  it("still prints Google's message when the learnings cannot be written after an earlier Short was pulled", async () => {
+    const { root, dir } = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 }, 'Z5-second': { days: 12, url: 'https://youtu.be/jkl012MNO_3' } } });
+    // learnings/ is a file, so the learnings write fails.
+    await writeFile(join(root, 'learnings'), 'not a folder');
+    let reports = 0;
+    const fake = google({
+      scope: ALL,
+      report: () => (++reports === 1 ? Response.json({ columnHeaders: [{ name: 'views' }, { name: 'engagedViews' }, { name: 'averageViewPercentage' }], rows: [[1500, 900, 31.4]] }) : Response.json({ error: { message: 'Quota exceeded for today.' } }, { status: 403 })),
+    });
+    const lines: string[] = [];
+    await expect(withEnv(() => pullShortMeasurements({ root, now: NOW, log: (line) => lines.push(line), deps: { fetchImpl: fake.fetchImpl } }))).rejects.toThrow('Quota exceeded for today.');
+    expect((await loadShortMeasurements(dir)).measurements['short:Z1-works:youtube']!['7d']).toBeDefined();
+    expect(lines.some((line) => line.startsWith('Warning: learnings/shorts.md was not written again'))).toBe(true);
   });
 
   it('--project names one project, and an unknown one is an error', async () => {
     const { root } = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 } } });
     await expect(pullShortMeasurements({ root, now: NOW, mock: true, project: 'nope' })).rejects.toThrow('nope');
     expect((await pullShortMeasurements({ root, now: NOW, mock: true, project: 'neon' })).pulled).toHaveLength(1);
+  });
+});
+
+describe('a pulled point and the measure event', () => {
+  const YOUTUBE = 'short:Z1-works:youtube';
+  const TIKTOK = 'short:Z1-works:tiktok';
+  const MEASURE = 'measure:Z1-works:7d';
+
+  /** The workspace with a TikTok post of the same Short (posted) and the Short's 7-day measure event, after the pull. */
+  async function pulled() {
+    const made = await workspace({ shorts: { 'Z1-works': { days: 12, url: URL_OF_Z1 } } });
+    const calendarFile = join(made.dir, 'review', 'calendar.yaml');
+    const calendar = parse(await readFile(calendarFile, 'utf8')) as { events: Record<string, unknown>[] };
+    const at = calendar.events[0]!.at;
+    calendar.events.push({ id: TIKTOK, at, platform: 'tiktok', step: 'short', item: 'Z1-works' }, { id: MEASURE, at, platform: 'shorts', step: 'measure', item: 'Z1-works' });
+    await writeFile(calendarFile, stringify(calendar));
+    const statusFile = join(made.dir, 'review', 'release-status.json');
+    const status = JSON.parse(await readFile(statusFile, 'utf8')) as { items: Record<string, unknown> };
+    status.items[TIKTOK] = { done: true, at: '2027-01-08T17:00:00.000Z', by: 'user' };
+    await writeFile(statusFile, JSON.stringify(status));
+    await withEnv(() => pullShortMeasurements({ root: made.root, now: NOW, deps: { fetchImpl: google({ scope: ALL }).fetchImpl } }));
+    const done = async () => ((JSON.parse(await readFile(statusFile, 'utf8')) as { items: Record<string, { done?: boolean }> }).items[MEASURE]?.done ?? false);
+    return { ...made, done };
+  }
+
+  it('stays open after the TikTok point is saved, and closes with the YouTube point once its viewed percentage is entered', async () => {
+    const { dir, done } = await pulled();
+    expect(await done()).toBe(false);
+    const tiktok = await recordShortMeasurement(dir, { post: TIKTOK, point: '7d', numbers: { views: '900' } }, NOW);
+    expect(tiktok).toMatchObject({ saved: true });
+    expect(tiktok.saved && tiktok.measureDone).toBeFalsy();
+    expect(await done()).toBe(false);
+    // The pulled YouTube point gets its viewed percentage: the event is done, by the user.
+    const youtube = await recordShortMeasurement(dir, { post: YOUTUBE, point: '7d', numbers: { views: '1500', viewed: '41.2', average_viewed: '31.4', engaged_views: '900' } }, NOW);
+    expect(youtube.saved && youtube.measureDone?.id).toBe(MEASURE);
+    expect(await done()).toBe(true);
+  });
+
+  it('completing a pulled point with the viewed percentage keeps the hours of the pull and makes the entry the user\'s', async () => {
+    const { dir } = await pulled();
+    await recordShortMeasurement(dir, { post: YOUTUBE, point: '7d', numbers: { views: '1500', viewed: '41.2', average_viewed: '31.4', engaged_views: '900' } }, new Date('2027-01-22T09:00:00Z'));
+    expect((await loadShortMeasurements(dir)).measurements[YOUTUBE]!['7d']).toMatchObject({
+      numbers: { views: 1500, viewed: 41.2, average_viewed: 31.4, engaged_views: 900 },
+      by: 'user',
+      hours_after_post: 168,
+      entered_at: '2027-01-22T09:00:00.000Z',
+    });
+  });
+
+  it('changing a pulled number on the way gives the point the usual stamp and the real hours', async () => {
+    const { dir } = await pulled();
+    await recordShortMeasurement(dir, { post: YOUTUBE, point: '7d', numbers: { views: '1600', viewed: '41.2', average_viewed: '31.4', engaged_views: '900' } }, NOW);
+    // Posted 2027-01-08T10:00Z, entered 2027-01-20T11:00Z: 289 whole hours.
+    expect((await loadShortMeasurements(dir)).measurements[YOUTUBE]!['7d']).toMatchObject({ by: 'user', hours_after_post: 289 });
   });
 });

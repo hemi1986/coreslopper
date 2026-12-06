@@ -190,6 +190,12 @@ export interface PulledYouTubeNumbers {
   averageViewPercentage: number;
 }
 
+/** Whether a YouTube point already holds every number the pull gives (views, engaged views, average percentage viewed): nothing to ask the API for. */
+export function youtubePointFull(earlier: ShortMeasurement | undefined): boolean {
+  const held = earlier?.numbers as Partial<YouTubeShortNumbers> | undefined;
+  return held !== undefined && held.views !== undefined && held.engaged_views !== undefined && held.average_viewed !== undefined;
+}
+
 export type PulledMeasurement =
   /** At least one empty field was filled: the point to write, and the fields filled. */
   | { kind: 'filled'; measurement: ShortMeasurement; filled: ShortNumberField[] }
