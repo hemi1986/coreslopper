@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConfigError } from '../packages/core/src/index.ts';
+import { ConfigError, ReleaseScheduleSchema } from '../packages/core/src/index.ts';
+import { autopilotReadiness } from '../packages/cli/src/autopilot-state.ts';
+import { publishChecks } from '../packages/cli/src/doctor.ts';
 import {
   MockPublisher,
   TikTokPublisher,
@@ -173,10 +175,8 @@ describe('YouTube autopilot calls', () => {
 describe('a YouTube token from before the analytics scope', () => {
   const env = { YOUTUBE_CLIENT_ID: 'id', YOUTUBE_CLIENT_SECRET: 'secret', YOUTUBE_REFRESH_TOKEN: '1//old' };
 
-  it('still passes the readiness check for publishing and the autopilot', async () => {
-    const { autopilotReadiness } = await import('../packages/cli/src/autopilot-state.ts');
-    const { publishChecks } = await import('../packages/cli/src/doctor.ts');
-    expect(autopilotReadiness({ microsite: false } as never, env).ready.youtube).toBe(true);
+  it('still passes the readiness check for publishing and the autopilot', () => {
+    expect(autopilotReadiness(ReleaseScheduleSchema.parse({}).autopilot, env).ready.youtube).toBe(true);
     const check = publishChecks(env).find((entry) => entry.id === 'youtube-publish');
     expect(check?.ok).toBe(true);
   });
