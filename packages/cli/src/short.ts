@@ -1,14 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { readdir, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import {
   ValidationError,
   ensureDir,
   hasPostCreditsScene,
+  hashFileStream,
   loadDefaults,
   loadProject,
   repoRoot,
   resolveAnchor,
+  writeJsonAtomic,
   type Anchor,
   type Timing,
 } from '@coreslopper/core';
@@ -18,12 +21,16 @@ import {
   SHORT_TARGET_SECONDS,
   shortPaths,
   shortProblems,
+  shortRecordPath,
   shortsDir,
   type ShortProbe,
 } from './release-files.js';
 
-/** Audio fades of a Short, in seconds: a soft start and a longer tail so the cut never clicks. */
-export const SHORT_FADE_IN = 0.15;
+/**
+ * Audio fades of a Short, in seconds: a start just long enough not to click (a
+ * longer one eats the first syllable of the hook line) and a longer tail.
+ */
+export const SHORT_FADE_IN = 0.02;
 export const SHORT_FADE_OUT = 0.4;
 
 const EDGE_OFFSET = /^(start|end|\d+)([+-]\d+(?:\.\d+)?)?$/;
@@ -86,16 +93,51 @@ export interface ShortWindow {
   start: number;
   end: number;
   duration: number;
+  /** The line the Short starts on, when `--from` is a line or word start without an offset. */
+  startLine?: string;
   warnings: string[];
+}
+
+/** The line a start point names: a line or word start anchor without an offset. */
+function hookLineOf(anchor: Anchor): string | undefined {
+  if (anchor.type === 'line' && anchor.edge === 'start' && anchor.offset === 0) return anchor.id;
+  if (anchor.type === 'word' && anchor.edge === 'start' && anchor.offset === 0) return anchor.line;
+  return undefined;
+}
+
+/** The warning for an end that is off a bar boundary (a line end without downbeats); undefined when clean or unknown. */
+function endWarning(end: number, timing: Timing | undefined, fps: number): string | undefined {
+  if (!timing) return undefined;
+  const tolerance = 1 / fps + 1e-9;
+  if (timing.downbeats.length === 0) {
+    if (timing.lines.some((line) => Math.abs(line.end - end) <= tolerance)) return undefined;
+    return `The Short does not end on a line end (${end.toFixed(2)} s).`;
+  }
+  if (timing.downbeats.some((downbeat) => Math.abs(downbeat - end) <= tolerance)) return undefined;
+  const after = timing.downbeats.findIndex((downbeat) => downbeat > end);
+  const before = after < 0 ? timing.downbeats.length - 1 : after - 1;
+  const near = [before, after]
+    .filter((index) => index >= 0)
+    .map((index) => `downbeat:${index} (${timing.downbeats[index]!.toFixed(2)} s)`);
+  return `The Short does not end on a bar boundary (${end.toFixed(2)} s); the nearest downbeat${near.length > 1 ? 's are' : ' is'} ${near.join(' and ')}.`;
 }
 
 /**
  * Resolve `--from` and `--to` against the timing and snap both to whole video
  * frames. Fails when the window is empty or longer than 60 s, and, given the
  * song's end, when it ends after the song: a Short never reaches into a music
- * video's post-credits scene (ADR 0063). Warns outside the 30–50 s target.
+ * video's post-credits scene (ADR 0063). Warns, and still cuts, outside the Short
+ * target, when the start names no hook line and when the end is off a bar
+ * boundary (ADR 0066).
  */
-export function shortWindow(from: string, to: string, timing: Timing | undefined, fps: number, songEnd?: number): ShortWindow {
+export function shortWindow(
+  from: string,
+  to: string,
+  timing: Timing | undefined,
+  fps: number,
+  songEnd?: number,
+  target: { min: number; max: number } = SHORT_TARGET_SECONDS,
+): ShortWindow {
   const resolvePoint = (value: string) => {
     const anchor = parseTimePoint(value);
     if (anchor.type === 'time') return anchor.seconds;
@@ -118,11 +160,13 @@ export function shortWindow(from: string, to: string, timing: Timing | undefined
       `The Short ends at ${end.toFixed(2)} s, after the song ends at ${songEnd.toFixed(2)} s; a Short stays inside the song and never reaches into the post-credits scene. Pick an earlier --to.`,
     );
   }
-  const warnings =
-    duration < SHORT_TARGET_SECONDS.min || duration > SHORT_TARGET_SECONDS.max
-      ? [`${duration.toFixed(1)} s is outside the ${SHORT_TARGET_SECONDS.min}–${SHORT_TARGET_SECONDS.max} s target.`]
-      : [];
-  return { start, end, duration, warnings };
+  const warnings: string[] = [];
+  if (duration < target.min || duration > target.max) warnings.push(`${duration.toFixed(1)} s is outside the ${target.min}–${target.max} s target.`);
+  const startLine = hookLineOf(parseTimePoint(from));
+  if (!startLine) warnings.push(`The Short does not start on a line or word: "${from}" names no hook line.`);
+  const end_ = endWarning(end, timing, fps);
+  if (end_) warnings.push(end_);
+  return { start, end, duration, ...(startLine ? { startLine } : {}), warnings };
 }
 
 /**
@@ -206,6 +250,24 @@ export interface ShortOptions {
   from: string;
   to: string;
   name: string;
+  /** The workspace root whose config/defaults.yaml holds the Short target. Defaults to the repository root. */
+  root?: string;
+}
+
+/** The record of one cut, `renders/shorts/<name>.short.json`; written whole in the run that writes the video. */
+export interface ShortRecord {
+  version: 1;
+  name: string;
+  from: string;
+  to: string;
+  start: number;
+  end: number;
+  duration: number;
+  fps: number;
+  loop: false;
+  start_line?: string;
+  source: { file: string; sha256: string };
+  cut_at: string;
 }
 
 /** Cut one Short from `renders/9x16.mp4` into `renders/shorts/<name>-9x16.mp4`. */
@@ -224,7 +286,8 @@ export async function cutShort(options: ShortOptions): Promise<string> {
   const vertical = [project.config.formats.master, ...project.config.formats.derivatives].find((format) => format.aspect === '9:16');
   const fps = vertical?.fps ?? project.config.formats.master.fps;
   const songEnd = hasPostCreditsScene(project.state) ? project.timing?.audio.duration : undefined;
-  const window = shortWindow(options.from, options.to, project.effectiveTiming, fps, songEnd);
+  const defaults = await loadDefaults(options.root ?? repoRoot());
+  const window = shortWindow(options.from, options.to, project.effectiveTiming, fps, songEnd, defaults.shorts.target_seconds);
   const probe = probeVideo(source);
   const sourceProblems = shortProblems({ name: '9x16', ...probe, duration: 0 });
   if (sourceProblems.length) throw new ValidationError(`${relative(project.paths.root, source)} is not a 9:16 render`, sourceProblems);
@@ -234,10 +297,30 @@ export async function cutShort(options: ShortOptions): Promise<string> {
 
   const output = shortPaths(project.paths.renders, name).video;
   await ensureDir(shortsDir(project.paths.renders));
-  execFileSync(resolveBinary('ffmpeg'), shortFfmpegArgs(source, output, window, fps, (await loadDefaults(repoRoot())).render.true_peak_dbtp), { stdio: 'inherit' });
+  execFileSync(resolveBinary('ffmpeg'), shortFfmpegArgs(source, output, window, fps, defaults.render.true_peak_dbtp), { stdio: 'inherit' });
   const result = probeVideo(output);
   const problems = shortProblems({ name, ...result });
   if (problems.length) throw new ValidationError(`Short ${output} failed its checks`, problems);
+  // An opening verdict belongs to one cut: the new record starts without one and the old opening frames go.
+  const shorts = shortsDir(project.paths.renders);
+  for (const file of await readdir(shorts)) {
+    if (file.startsWith(`${name}-opening-`) && file.endsWith('.jpg')) await rm(join(shorts, file), { force: true });
+  }
+  const record: ShortRecord = {
+    version: 1,
+    name,
+    from: options.from,
+    to: options.to,
+    start: window.start,
+    end: window.end,
+    duration: window.duration,
+    fps,
+    loop: false,
+    ...(window.startLine ? { start_line: window.startLine } : {}),
+    source: { file: relative(project.paths.root, source).split('\\').join('/'), sha256: await hashFileStream(source) },
+    cut_at: new Date().toISOString(),
+  };
+  await writeJsonAtomic(shortRecordPath(project.paths.renders, name), record);
   for (const warning of window.warnings) console.warn(`Warning: ${warning}`);
   console.log(
     `Short ${window.start.toFixed(2)}–${window.end.toFixed(2)} s (${result.duration.toFixed(1)} s) written to ${relative(process.cwd(), output) || output}`,

@@ -78,8 +78,8 @@ Read the sections and lines of `timing.effective.json` and the storyboard. Pick 
 | 2 | The chorus | `Z2-chorus` |
 | 3 | The climax, drop, twist, or ending | `Z3-klick` |
 
-- 30–50 s each; the command refuses more than 60 s.
-- Cut on section boundaries: start at a section start (or the first line of a section), end at a section end or a line end, never mid-word. Shift by a beat with an offset when a boundary lands on silence.
+- 10–20 s each by default (`shorts.target_seconds` in `config/defaults.yaml`); the command refuses more than 60 s.
+- Start on a hook line: `--from line:<id>` or `--from word:<line>:<n>`, no offset. End on a downbeat (a line end when the timing has no downbeats), never mid-word.
 - Three different moments, with as little overlap as the song allows.
 - Inside the song only: a music video's post-credits scene is never part of a Short, and `short` refuses a window that ends after the song.
 - Name them `<Letter><n>-<moment>`: the first letter of the title in capitals, 1–3, and one lowercase word for the moment.
@@ -94,7 +94,7 @@ npm run cli -- short projects/<slug> --from section:chorus_1 --to line:l24:end+0
 npm run cli -- short projects/<slug> --from section:breakdown --to section:breakdown:end --name Z3-klick
 ```
 
-`--from` and `--to` take seconds or anchors: `section:<id>[:start|end]`, `line:<id>[:start|end]`, `word:<line>:<n>[:start|end]`, `beat:<n>`, `downbeat:<n>`, each with an optional offset such as `:end-0.5`. The command snaps to frames, re-encodes, and fades the audio in and out. Run the three cuts one after another. A warning outside 30–50 s means: move a boundary to the next section or line edge and cut again.
+`--from` and `--to` take seconds or anchors: `section:<id>[:start|end]`, `line:<id>[:start|end]`, `word:<line>:<n>[:start|end]`, `beat:<n>`, `downbeat:<n>`, each with an optional offset such as `:end-0.5`. The command snaps to frames, re-encodes, and fades the audio in and out. Run the three cuts one after another. `short` writes `renders/shorts/<name>.short.json` beside the video, with the hash of the 9:16 render. A warning outside the target, off a hook line or off a bar boundary means: move that boundary and cut again.
 
 ## 4. Short thumbnails
 

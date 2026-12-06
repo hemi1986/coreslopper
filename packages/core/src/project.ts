@@ -471,6 +471,18 @@ export const DefaultsSchema = z.object({
     true_peak_dbtp: z.number().default(-1),
     video_bitrate: z.string().default('12M'),
   }),
+  /** The Short target: the length `short` aims at; a cut outside it warns, 60 s stays the limit. */
+  shorts: z
+    .object({
+      target_seconds: z
+        .object({
+          min: z.number().min(1).default(10),
+          max: z.number().max(60).default(20),
+        })
+        .refine((target) => target.min < target.max, { message: 'min must be below max' })
+        .default({ min: 10, max: 20 }),
+    })
+    .default({ target_seconds: { min: 10, max: 20 } }),
   asset_batch_size: z.number().int().positive().default(5),
   retries: z.object({
     max_attempts: z.number().int().positive().default(4),
