@@ -1,4 +1,5 @@
 import { BudgetError, ValidationError } from './errors.js';
+import { kindProfile } from './kind-profile.js';
 import type { ProjectConfig, ProjectKind, State, StageState, StageStatus } from './schema.js';
 
 export interface StageDefinition {
@@ -241,9 +242,10 @@ export function stageOutputs(
  * music video with a post-credits scene has the scene's two stages as well.
  */
 export function stagesFor(kind: ProjectKind | undefined, options: { postCredits?: boolean } = {}): StageDefinition[] {
-  if (kind === 'episode') return EPISODE_STAGES;
-  if (kind === 'meme') return MEME_STAGES;
-  return options.postCredits ? MUSIC_VIDEO_POST_CREDITS_STAGES : MUSIC_VIDEO_STAGES;
+  const profile = kindProfile(kind);
+  // Open point: the post-credits scene is an optional feature of the music video, not a profile property.
+  if (options.postCredits && profile.stages === MUSIC_VIDEO_STAGES) return MUSIC_VIDEO_POST_CREDITS_STAGES;
+  return profile.stages;
 }
 
 /** Whether a project's state records an accepted post-credits scene; only a music video has one. */

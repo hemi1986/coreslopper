@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { ValidationError, formatZodError } from './errors.js';
+import { kindProfile } from './kind-profile.js';
 import { mergeSplitOverrides, mergeTiming, postCreditsIdClashes, splitOverrides, withPostCredits } from './timing.js';
 import {
   BrandKitSchema,
@@ -128,7 +129,7 @@ export function projectAudioPath(config: Pick<ProjectConfig, 'kind'>): string {
 
 /** Kinds whose audio is built from a script, takes, and an episode track instead of a song. */
 export function isScriptedKind(kind: ProjectKind | undefined): boolean {
-  return kind === 'episode' || kind === 'meme';
+  return kindProfile(kind).toneSource === 'script';
 }
 
 /** The folder under `templates/` a project of this kind is created from. */
