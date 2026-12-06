@@ -49,8 +49,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "37 concept stems in this package",
-        "26 shared with other packages"
+        "38 concept stems in this package",
+        "27 shared with other packages"
       ]
     },
     {
@@ -138,16 +138,16 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "196 changed files in recent history",
+        "187 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.23,
+      "score": 0.22,
       "reasons": [
-        "59 changed files in recent history",
+        "56 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -190,6 +190,7 @@
       "name": "terminal",
       "terms": [
         "doc",
+        "import",
         "playback",
         "recording",
         "render",
@@ -198,6 +199,7 @@
       "tables": [],
       "files": [
         "packages/cli/src/terminal-recordings.ts",
+        "packages/core/src/terminal-import.ts",
         "packages/core/src/terminal.ts",
         "packages/remotion/src/components/Terminal.tsx",
         "packages/remotion/src/lib/terminal.ts",
@@ -223,7 +225,7 @@
       "reasons": [
         "4 layers: cli, core, remotion, tests",
         "4 packages",
-        "9 files"
+        "10 files"
       ]
     },
     {

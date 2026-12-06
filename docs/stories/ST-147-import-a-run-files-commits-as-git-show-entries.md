@@ -13,7 +13,7 @@ events: [EVT-TerminalRecordingImported]
 depends_on: [ST-146]
 labels: [feature:kataster-run-import]
 feature: kataster-run-import
-status: ready
+status: done
 ---
 
 ## Story
