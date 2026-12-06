@@ -84,6 +84,11 @@ export function renderContactSheetSvg(
   <text x="18" y="34" fill="${palette.text}" font-family="JetBrains Mono, monospace" font-size="15" font-weight="700">${escapeXml(shot.id)}</text>
   <text x="${cardWidth - 18}" y="34" text-anchor="end" fill="${accent}" font-family="JetBrains Mono, monospace" font-size="12">${escapeXml(shot.source.toUpperCase())}</text>
   <text x="18" y="58" fill="${palette.muted}" font-family="JetBrains Mono, monospace" font-size="12">${escapeXml(shot.section)} · ${formatSeconds(shot.startSeconds)}–${formatSeconds(shot.endSeconds)}</text>
+  ${
+    shot.shortOpener
+      ? `<text x="${cardWidth - 18}" y="58" text-anchor="end" fill="${palette.primary}" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">SHORT OPENER</text>`
+      : ''
+  }
   ${description
     .map(
       (line, lineIndex) =>

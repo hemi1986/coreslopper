@@ -98,7 +98,9 @@ npm run cli -- validate projects/my-video
 npm run cli -- contact-sheet projects/my-video
 ```
 
-Completion: schema, anchors, coverage, references (including plates, props, and states), source rules, highlights, and chaining all pass; contact sheet exists.
+A project that cuts Shorts marks at least three **Short openers** (`shortOpener: true`) on three different hook lines; the art director judges their keyframes in the 9:16 crop, the contact sheet marks them, and `qa-export` cuts the Shorts there ([ADR 0066](adr/0066-shorts-open-on-hook-lines.md)).
+
+Completion: schema, anchors, coverage, references (including plates, props, and states), source rules, highlights, and chaining all pass; the Short openers are marked; contact sheet exists.
 
 ## 7. Asset production
 

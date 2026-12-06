@@ -14,7 +14,7 @@ addStrings({
     sheetShots: function (n) { return n + ' Shots'; }, sheetNoKeyframe: 'noch kein Keyframe',
     sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override', sheetPlanned: 'geplant',
-    sheetStill: 'Still', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
+    sheetStill: 'Still', sheetShortOpener: 'Short-Opener', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
     stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
     shotUnknown: 'Dieser Shot ist nicht im Storyboard', shotClose: 'Schließen', shotClip: 'Clip', shotNoClip: 'noch kein Clip abgelegt',
@@ -42,7 +42,7 @@ addStrings({
     sheetShots: function (n) { return n + ' shots'; }, sheetNoKeyframe: 'no keyframe yet',
     sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override', sheetPlanned: 'planned',
-    sheetStill: 'Still', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
+    sheetStill: 'Still', sheetShortOpener: 'Short opener', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
     stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
     shotUnknown: 'This shot is not in the storyboard', shotClose: 'Close', shotClip: 'Clip', shotNoClip: 'no clip filed yet',
@@ -124,6 +124,7 @@ export function shotCard(slug, card) {
     el('figcaption', {}, [
       el('div', { class: 'sheet-head' }, [
         el('a', { href: href }, [el('b', { text: card.id })]), el('span', { class: 'chip', text: sourceLabel(card.source) }),
+        card.shortOpener ? el('span', { class: 'chip short-opener', text: t('sheetShortOpener') }) : null,
         card.drafts ? el('span', { class: 'chip notes', text: t('sheetDrafts')(card.drafts) }) : null
       ]),
       el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
