@@ -70,7 +70,7 @@ Make the three 16:9 thumbnails with [thumbnails.md](thumbnails.md). A vertical e
 
 A 16:9 episode up to 3 minutes cuts no Shorts: its one Short is its **vertical version**, the 9:16 render of the whole episode, which `release` places as `shorts/<slug>-9x16.mp4`. It needs `9:16` in `formats.derivatives` of `project.yaml`. Skip sections 2 and 3, compose its thumbnail and TikTok cover as the vertical covers in section 4, and write its texts as the one `shorts` entry with `name: <slug>` and `file: renders/9x16.mp4` (section 7); `release` ignores every other entry.
 
-Read the lines and words of `timing.effective.json` and the storyboard (its Short openers, when it marks them). Pick three **hook lines**: the lines that carry the title, the punchline, or the strongest image. A Short opens on its hook line, so the first second already holds what makes a viewer stay. The intro is a Short only when it is itself the hook; a chorus or a climax is not a hook line by its place in the song.
+Read `learnings/shorts.md` when it exists (every measured Short with its hook line, frame 0 and numbers), the lines and words of `timing.effective.json` and the storyboard (its Short openers and their "Applies" column, when it marks them). Pick three **hook lines**: the lines that carry the title, the punchline, or the strongest image. A Short opens on its hook line, so the first second already holds what makes a viewer stay. The intro is a Short only when it is itself the hook; a chorus or a climax is not a hook line by its place in the song.
 
 | # | Pick | Example name |
 |---|---|---|
@@ -79,6 +79,7 @@ Read the lines and words of `timing.effective.json` and the storyboard (its Shor
 | 3 | A third line that stops a viewer on its own | `Z3-ende` |
 
 - When the storyboard marks Short openers (`shortOpener: true`), the three windows start on them. A start elsewhere needs a reason (name it in the Short's `hook.why_stop` in `upload.yaml`) and still has to pass the opening check. When no opener passes, `shorts_note` says that the storyboard has no opener.
+- Each Short's `hook.applies` in `upload.yaml` (section 7) names the past result the pick applies (`<project>/<Short>: viewed 38.9 % at 7 d`); `qa` warns for a hook without it once the learnings list a measured Short. A single result is a hint, not a rule; compare loop cuts by engaged views, because a loop cut inflates views; never copy a hook line's wording from another song.
 - Three different hook lines, each with as little overlap with the others as the song allows.
 - Window: start `--from line:<id>` or `--from word:<line>:<n>`, never `section:`, no offset. End `--to downbeat:<n>` so the cut ends on a bar boundary (a line end when the timing has no downbeats), never mid-word.
 - Length: 10–20 s (`shorts.target_seconds` in `config/defaults.yaml`). A Short over the target is allowed up to 60 s (the command refuses more) and carries `length_reason` in `upload.yaml` (section 7). Never stretch or move a window to reach a length.
@@ -193,6 +194,7 @@ shorts:
       line: l12                    # the id of the hook line the Short starts on
       frame0: "<what the first frame shows, at most 300 characters>"
       why_stop: "<why a stranger stops on it, at most 300 characters>"
+      applies: "<the past result this pick applies, at most 300 characters; only when learnings/shorts.md lists a measured Short>"
     # length_reason: "<only for a Short over shorts.target_seconds: why it needs the length>"
     title: "<the Short's line> <one emoji> #<topic> #shorts"
     description: |
@@ -247,7 +249,7 @@ microsite:
 - Write each platform's text for that platform: YouTube explains, Instagram hooks in the first line, TikTok talks. Identical Instagram and TikTok captions fail the check.
 - Quote every value that contains `#`: unquoted, YAML reads `#…` as a comment and drops it.
 - Leave out `main.chapters` and `release` derives the chapters from the sections. Explicit chapters (`chapters: [{ start: 0, title: "…" }, …]`, in seconds) are taken as written; those of a music video with a post-credits scene of 10 seconds or more end with the scene's chapter at the song's end, or `release` warns.
-- Every Short in `renders/shorts/` gets an entry with its `hook` (`line`, `frame0`, `why_stop`), and a Short over the target also its `length_reason`. A Short deleted after `SWIPE` has no entry; `shorts_note` (top level, at most 500 characters) says why there are fewer than three. `related: main` becomes a checklist item, since YouTube sets the related video only by hand. No Short is named `main`: that name is the main video.
+- Every Short in `renders/shorts/` gets an entry with its `hook` (`line`, `frame0`, `why_stop`, and `applies` once the learnings list a measured Short), and a Short over the target also its `length_reason`. A Short deleted after `SWIPE` has no entry; `shorts_note` (top level, at most 500 characters) says why there are fewer than three. `related: main` becomes a checklist item, since YouTube sets the related video only by hand. No Short is named `main`: that name is the main video.
 - Stories carry no text. Only a story that shows a video takes an optional caption of at most 120 characters: the first Short's `instagram.story` and `announcement.story`.
 - The X post carries the main video unless `x.media` names a Short; the board notes that X takes more than 140 seconds only with Premium.
 - `made_for_kids` and `synthetic_media` follow the brief; `config/channel.yaml` sets the disclosure defaults of the other platforms.

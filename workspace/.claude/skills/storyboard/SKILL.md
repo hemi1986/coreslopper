@@ -112,7 +112,7 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 
 A project that cuts Shorts (ADR 0066) opens each Short on a hook line chosen here, before any shot is written.
 
-1. **Pick.** At least three hook lines on three different lines: the line with the title, the one with the punchline, the one with the strongest image. The intro is one only when it is the punchline.
+1. **Pick.** At least three hook lines on three different lines: the line with the title, the one with the punchline, the one with the strongest image. The intro is one only when it is the punchline. Read `learnings/shorts.md` first when it exists: it lists every measured Short with its hook line, frame 0 and numbers, and each pick names the past result it applies. A single result is a hint, not a rule; compare loop cuts by engaged views, because a loop cut inflates views; never copy a hook line's wording from another song.
 2. **Mark.** The shot that starts on each hook line gets `shortOpener: true`; it starts exactly on that line (a `line` or `word` anchor) and shows the line from its first frame. `validate` checks what is mechanical: three openers on three lines, the anchor, the line on screen, the hard cut (ST-132, ST-133). Fix what it reports.
 3. **Compose** (nothing checks this; the art director judges the keyframe):
    - The subject fills about 60 % of the 9:16 frame height.
@@ -122,8 +122,10 @@ A project that cuts Shorts (ADR 0066) opens each Short on a hook line chosen her
    - `focus` keeps the subject inside the 9:16 crop of a 16:9 master.
 4. **Table.** `storyboard.md` gets a "Short openers" table:
 
-| Shot | Hook line | Why a stranger stops |
-|---|---|---|
+| Shot | Hook line | Why a stranger stops | Applies |
+|---|---|---|---|
+
+"Applies" names the past Short and the number the pick rests on (`<project>/<Short>: viewed 38.9 % at 7 d`), or reads "no measured Short yet".
 
 The contact sheet marks each opener with "Short opener". `video-qa` cuts its three Shorts on these shots (`release.md`, section 2).
 
@@ -136,7 +138,7 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - Every AI shot after a story change names the character's state.
 - Every source-specific rule is satisfied.
 - Every Terminal overrun warning of `validate` is fixed, or its cut-off is meant.
-- A project that cuts Shorts has at least three Short openers on three different lines, each composed as above, and its "Short openers" table in `storyboard.md`.
+- A project that cuts Shorts has at least three Short openers on three different lines, each composed as above, and its "Short openers" table in `storyboard.md`, each row with its "Applies" cell.
 - `storyboard.md` and the contact sheet reflect the YAML.
 - No shot uses an unlicensed asset or an unresolved character.
 
