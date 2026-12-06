@@ -97,6 +97,8 @@ export interface ShortWindow {
   duration: number;
   /** The line the Short starts on, when `--from` is a line or word start without an offset. */
   startLine?: string;
+  /** A loop cut: its whole bars, and the end `--to` resolved to before it moved. */
+  loop?: { bars: number; requestedEnd: number };
   warnings: string[];
 }
 
@@ -124,6 +126,14 @@ function endWarning(end: number, timing: Timing | undefined, fps: number): strin
   return `The Short does not end on a bar boundary (${end.toFixed(2)} s); the nearest downbeat${near.length > 1 ? 's are' : ' is'} ${near.join(' and ')}.`;
 }
 
+export interface ShortWindowOptions {
+  /** The song's end, when a post-credits scene follows it. */
+  songEnd?: number;
+  target?: { min: number; max: number };
+  /** A loop cut: whole bars, no fade-out. */
+  loop?: boolean;
+}
+
 /**
  * Resolve `--from` and `--to` against the timing and snap both to whole video
  * frames. Fails when the window is empty or longer than 60 s, and, given the
@@ -137,8 +147,7 @@ export function shortWindow(
   to: string,
   timing: Timing | undefined,
   fps: number,
-  songEnd?: number,
-  target: { min: number; max: number } = SHORT_TARGET_SECONDS,
+  { songEnd, target = SHORT_TARGET_SECONDS, loop = false }: ShortWindowOptions = {},
 ): ShortWindow {
   const fromAnchor = parseTimePoint(from);
   const resolvePoint = (value: string, parsed = value === from ? fromAnchor : parseTimePoint(value)) => {
@@ -149,7 +158,25 @@ export function shortWindow(
   };
   const snap = (seconds: number) => Math.round(seconds * fps) / fps;
   const start = snap(resolvePoint(from));
-  const end = snap(resolvePoint(to));
+  let end = snap(resolvePoint(to));
+  let loopCut: ShortWindow['loop'];
+  if (loop) {
+    const downbeats = timing?.downbeats ?? [];
+    if (downbeats.length === 0) throw new ValidationError('--loop needs bars, and this timing has no downbeats.');
+    const tolerance = 1e-6;
+    const first = downbeats.findIndex((downbeat) => downbeat >= start - tolerance);
+    if (first < 0 || first === downbeats.length - 1) {
+      throw new ValidationError(`--loop needs a downbeat after ${start.toFixed(2)} s and one bar after it; the timing has none.`);
+    }
+    const pickup = downbeats[first]! - start;
+    // The downbeat after the first one that lies nearest to --to (the earlier on a tie), at least one bar on.
+    let last = first + 1;
+    for (let index = first + 2; index < downbeats.length; index += 1) {
+      if (Math.abs(downbeats[index]! - end) < Math.abs(downbeats[last]! - end) - 1e-9) last = index;
+    }
+    loopCut = { bars: last - first, requestedEnd: end };
+    end = snap(downbeats[last]! - pickup);
+  }
   const duration = Number((end - start).toFixed(6));
   if (duration <= 0) {
     throw new ValidationError(`The Short ends before it starts: ${start.toFixed(3)} s to ${end.toFixed(3)} s.`);
@@ -167,18 +194,21 @@ export function shortWindow(
   if (duration < target.min || duration > target.max) warnings.push(`${duration.toFixed(1)} s is outside the ${target.min}–${target.max} s target.`);
   const startLine = hookLineOf(fromAnchor);
   if (!startLine) warnings.push(`The Short does not start on a line or word: "${from}" names no hook line.`);
-  const endProblem = endWarning(end, timing, fps);
+  // A loop cut lasts whole bars from its start, so the bar-boundary warning does not apply to it.
+  const endProblem = loopCut ? undefined : endWarning(end, timing, fps);
   if (endProblem) warnings.push(endProblem);
-  return { start, end, duration, ...(startLine ? { startLine } : {}), warnings };
+  return { start, end, duration, ...(startLine ? { startLine } : {}), ...(loopCut ? { loop: loopCut } : {}), warnings };
 }
 
 /**
  * The audio fade as a frame-evaluated `volume` expression. The `afade` filter
  * is missing from some bundled ffmpeg builds; `volume` is in all of them.
  */
-export function shortFadeFilter(duration: number, fadeIn = SHORT_FADE_IN, fadeOut = SHORT_FADE_OUT): string {
+export function shortFadeFilter(duration: number, fadeIn = SHORT_FADE_IN, fadeOut: number | null = SHORT_FADE_OUT): string {
   const d = duration.toFixed(3);
-  return `asetpts=PTS-STARTPTS,volume=volume='min(1,t/${fadeIn})*min(1,max(0,(${d}-t)/${fadeOut}))':eval=frame`;
+  // No fade-out (a loop cut): the last sample plays at full volume, so the first one follows it in step.
+  const tail = fadeOut === null ? '' : `*min(1,max(0,(${d}-t)/${fadeOut}))`;
+  return `asetpts=PTS-STARTPTS,volume=volume='min(1,t/${fadeIn})${tail}':eval=frame`;
 }
 
 /**
@@ -190,7 +220,7 @@ export function shortFadeFilter(duration: number, fadeIn = SHORT_FADE_IN, fadeOu
 export function shortFfmpegArgs(
   input: string,
   output: string,
-  window: Pick<ShortWindow, 'start' | 'duration'>,
+  window: Pick<ShortWindow, 'start' | 'duration' | 'loop'>,
   fps: number,
   truePeakDbtp = -1,
 ): string[] {
@@ -211,7 +241,7 @@ export function shortFfmpegArgs(
     '-frames:v',
     String(Math.round(window.duration * fps)),
     '-af',
-    `${shortFadeFilter(window.duration)},${truePeakLimiter(truePeakDbtp)}`,
+    `${shortFadeFilter(window.duration, SHORT_FADE_IN, window.loop ? null : SHORT_FADE_OUT)},${truePeakLimiter(truePeakDbtp)}`,
     '-c:v',
     'libx264',
     '-preset',
@@ -253,6 +283,8 @@ export interface ShortOptions {
   from: string;
   to: string;
   name: string;
+  /** A loop cut: whole bars, no fade-out. */
+  loop?: boolean;
   /** The workspace root whose config/defaults.yaml holds the Short target. Defaults to the repository root. */
   root?: string;
   /** Media tools and the clock; the defaults run ffprobe, ffmpeg and the system clock. */
@@ -294,7 +326,11 @@ export async function cutShort(options: ShortOptions): Promise<string> {
   const fps = vertical?.fps ?? project.config.formats.master.fps;
   const songEnd = hasPostCreditsScene(project.state) ? project.timing?.audio.duration : undefined;
   const defaults = await loadDefaults(options.root ?? repoRoot());
-  const window = shortWindow(options.from, options.to, project.effectiveTiming, fps, songEnd, defaults.shorts.target_seconds);
+  const window = shortWindow(options.from, options.to, project.effectiveTiming, fps, {
+    ...(songEnd !== undefined ? { songEnd } : {}),
+    target: defaults.shorts.target_seconds,
+    loop: options.loop === true,
+  });
   const probe = deps.probe(source);
   const sourceProblems = shortProblems({ name: '9x16', ...probe, duration: 0 });
   if (sourceProblems.length) throw new ValidationError(`${relative(project.paths.root, source)} is not a 9:16 render`, sourceProblems);
@@ -323,12 +359,20 @@ export async function cutShort(options: ShortOptions): Promise<string> {
     end: window.end,
     duration: window.duration,
     fps,
-    loop: false,
+    ...(window.loop ? { loop: true as const, bars: window.loop.bars } : { loop: false as const }),
     ...(window.startLine ? { start_line: window.startLine } : {}),
     source: { file: relative(project.paths.root, source).split('\\').join('/'), sha256: await hashFileStream(source) },
     cut_at: deps.now().toISOString(),
   };
   await writeJsonAtomic(shortRecordPath(project.paths.renders, name), ShortRecordSchema.parse(record));
+  if (window.loop) {
+    const { bars, requestedEnd } = window.loop;
+    console.log(
+      window.end === requestedEnd
+        ? `Loop: ${bars} bars.`
+        : `Loop: end moved from ${requestedEnd.toFixed(2)} s to ${window.end.toFixed(2)} s (${bars} bars).`,
+    );
+  }
   for (const warning of window.warnings) console.warn(`Warning: ${warning}`);
   console.log(
     `Short ${window.start.toFixed(2)}–${window.end.toFixed(2)} s (${result.duration.toFixed(1)} s) written to ${relative(process.cwd(), output) || output}`,

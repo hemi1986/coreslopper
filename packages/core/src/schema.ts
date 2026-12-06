@@ -2258,7 +2258,7 @@ export type GpuRentals = z.infer<typeof GpuRentalsSchema>;
  * given and as resolved, the line it starts on, and the 9:16 render it was cut
  * from. Written whole in the run that writes the video (ADR 0066).
  */
-export const ShortRecordSchema = z.object({
+const ShortRecordBase = z.object({
   version: z.literal(1),
   name: z.string().min(1),
   from: z.string().min(1),
@@ -2267,9 +2267,13 @@ export const ShortRecordSchema = z.object({
   end: z.number().positive(),
   duration: z.number().positive(),
   fps: z.number().positive(),
-  loop: z.literal(false),
   start_line: z.string().min(1).optional(),
   source: z.object({ file: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
   cut_at: z.string().min(1),
 });
+/** A loop cut records its whole bars, any other Short none; a union on `loop`, so the JSON Schema carries the rule. */
+export const ShortRecordSchema = z.discriminatedUnion('loop', [
+  ShortRecordBase.extend({ loop: z.literal(true), bars: z.number().int().positive() }),
+  ShortRecordBase.extend({ loop: z.literal(false) }),
+]);
 export type ShortRecord = z.infer<typeof ShortRecordSchema>;
