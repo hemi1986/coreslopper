@@ -332,16 +332,18 @@ export function shortOpenerOf(
   const openers = storyboard.shots.flatMap((shot) => {
     if (!shot.shortOpener) return [];
     try {
-      return [{ id: shot.id, start: resolveAnchor(shot.start, timing) }];
+      return [{ id: shot.id, start: resolveAnchor(shot.start, timing) as number | undefined }];
     } catch {
-      return [];
+      // An anchor that no longer resolves cannot match, but the shot is still marked: the warning names it.
+      return [{ id: shot.id, start: undefined }];
     }
   });
   if (openers.length === 0) return {};
   const tolerance = 1 / fps + 1e-9;
-  const match = openers.find((opener) => Math.abs(opener.start - start) <= tolerance);
+  const match = openers.find((opener) => opener.start !== undefined && Math.abs(opener.start - start) <= tolerance);
   if (match) return { opener: match.id };
-  return { warning: `The Short does not start on a Short opener; the storyboard marks ${openers.map((o) => o.id).join(', ')}.` };
+  const names = openers.map((opener) => (opener.start === undefined ? `${opener.id} (start not resolvable)` : opener.id));
+  return { warning: `The Short does not start on a Short opener; the storyboard marks ${names.join(', ')}.` };
 }
 
 /** Cut one Short from `renders/9x16.mp4` into `renders/shorts/<name>-9x16.mp4`. */
