@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { srtTime } from './episode.js';
+import { kindProfile } from './kind-profile.js';
 import { readYamlFile } from './project.js';
 import { buildReleasePlan } from './release-plan.js';
 export { releaseStart } from './release-start.js';
@@ -45,7 +46,8 @@ export function releaseShape(input: {
   master: { width: number; height: number };
   durationSeconds: number | undefined;
 }): ReleaseShape {
-  if (input.kind !== 'episode') return input.kind;
+  const form = kindProfile(input.kind).releaseForm;
+  if (form !== 'episode') return form;
   const upright = input.master.height >= input.master.width;
   const short = input.durationSeconds !== undefined && upToThreeMinutes(input.durationSeconds);
   return upright && short ? 'short-episode' : 'episode';
@@ -57,7 +59,7 @@ export function releaseShape(input: {
  * episode until `episode-track` ran (ADR 0057). Undefined for every other project.
  */
 export function provisionalShapeTodo(input: { kind: ProjectKind; durationSeconds: number | undefined }): string | undefined {
-  if (input.kind !== 'episode' || input.durationSeconds !== undefined) return undefined;
+  if (kindProfile(input.kind).releaseForm !== 'episode' || input.durationSeconds !== undefined) return undefined;
   return 'timing.json is missing: the release shape (episode) is provisional until episode-track builds the episode track; run release again after it';
 }
 
@@ -72,7 +74,7 @@ export function postsVerticalVersion(input: {
   master: { width: number; height: number };
   durationSeconds: number | undefined;
 }): boolean {
-  if (input.kind !== 'episode') return false;
+  if (kindProfile(input.kind).releaseForm !== 'episode') return false;
   return input.master.width > input.master.height && input.durationSeconds !== undefined && upToThreeMinutes(input.durationSeconds);
 }
 

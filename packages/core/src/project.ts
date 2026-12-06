@@ -93,7 +93,7 @@ export function seriesDir(projectDir: string, series: string): string {
  */
 export function projectPaths(projectDir: string, config?: Pick<ProjectConfig, 'kind' | 'series'>): ProjectPaths {
   const root = resolve(projectDir);
-  const canon = config?.kind === 'episode' && config.series ? seriesDir(root, config.series) : undefined;
+  const canon = kindProfile(config?.kind).canon === 'series' && config?.series ? seriesDir(root, config.series) : undefined;
   return {
     root,
     config: join(root, 'project.yaml'),

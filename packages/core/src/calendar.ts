@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { kindProfile } from './kind-profile.js';
 import { readYamlFile } from './project.js';
 import {
   ReleaseScheduleSchema,
@@ -7,6 +8,7 @@ import {
   type CalendarPlatform,
   type ReleaseCalendar,
   type ReleaseSchedule,
+  type ProjectKind,
   type ReleaseShape,
 } from './schema.js';
 
@@ -126,7 +128,7 @@ const shortsPlatform = (platform: 'youtube' | 'tiktok' | 'instagram' | 'x'): Cal
 export interface CalendarInput {
   slug: string;
   title: string;
-  kind: 'music-video' | 'episode' | 'meme';
+  kind: ProjectKind;
   /** The release shape (`releaseShape`). A short episode is one video, posted like a meme (ADR 0057). */
   shape: ReleaseShape;
   /** `release.release_date` from project.yaml: the user's date always wins. */
@@ -195,7 +197,7 @@ export function buildCalendar(input: CalendarInput, context: CalendarContext): R
     const kept = keep.get(id);
     events.push({ id, platform, step, item, at: kept?.at ?? when });
   };
-  const music = input.kind === 'music-video';
+  const music = kindProfile(input.kind).toneSource === 'song';
   const { steps, release, posts } = schedule;
 
   if (music) {
@@ -213,7 +215,7 @@ export function buildCalendar(input: CalendarInput, context: CalendarContext): R
     push('artist-pick', 'spotify', 'artist-pick', at(0, steps.task_time));
   }
   push('youtube', 'youtube', 'youtube', at(0, release.video_time));
-  if (input.kind === 'meme' || input.shape === 'short-episode') {
+  if (kindProfile(input.kind).releaseForm === 'meme' || input.shape === 'short-episode') {
     // A meme is one video posted the same day on all three vertical platforms: no story, no announcement, no extras.
     // A short episode posts its one video there too, plus X and the microsite, and keeps its optional announcement.
     push('tiktok', 'tiktok', 'post', at(0, release.video_time));
