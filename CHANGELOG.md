@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.21.0](https://github.com/hemi1986/coreslopper/compare/v0.20.0...v0.21.0) (2026-12-06)
+
+
+### Features
+
+* **terminal:** import a run file's commits as git show entries (ST-147) ([a0bf91a](https://github.com/hemi1986/coreslopper/commit/a0bf91a6d8741bdb579fcf7387c726e73bce106b))
+* **terminal:** import a run file's shell calls as a terminal recording (ST-146) ([52f6f3e](https://github.com/hemi1986/coreslopper/commit/52f6f3e02957bcd9c7337c4260806ec7a070e54c))
+
+
+### Bug Fixes
+
+* **terminal:** harden import-run after review (ST-146) ([482db24](https://github.com/hemi1986/coreslopper/commit/482db240a2efbb27116bc84fc2fcfbf321bc4786))
+* **terminal:** harden the commit import after review (ST-147) ([894484b](https://github.com/hemi1986/coreslopper/commit/894484bd781f14ce21f467b6064a5e3dfc29bcb5))
+* **terminal:** name the field of an unreadable shell call (ST-146) ([3243357](https://github.com/hemi1986/coreslopper/commit/32433573bfa46100b922f275e295f54744c74779))
+
+
+### Documentation
+
+* **stories:** import a kataster.run file as a terminal recording (ST-146, ST-147) ([fff58fc](https://github.com/hemi1986/coreslopper/commit/fff58fc3a714c697910fae40e685f1a5e1230736))
+* **stories:** import a kataster.run file as a terminal recording (ST-146, ST-147) ([4ac187c](https://github.com/hemi1986/coreslopper/commit/4ac187c43db9793e285f2f2d02b5778a7484b35c))
+* **terminal:** name commits in the import-run description (ST-147) ([bceed1b](https://github.com/hemi1986/coreslopper/commit/bceed1bbdcd002b73c23173f4182c7f285a037cf))
+
 ## [0.20.0](https://github.com/hemi1986/coreslopper/compare/v0.19.0...v0.20.0) (2026-12-06)
 
 
