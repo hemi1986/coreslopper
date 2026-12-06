@@ -290,7 +290,7 @@ describe('the Short target in config/defaults.yaml', () => {
     const { dir, root } = await project();
     await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
     const renders = join(dir, 'renders');
-    expect((await readShortRecord(renders, 'Z1-works'))?.start_line).toBe('l24');
+    expect(((await readShortRecord(renders, 'Z1-works')) as { start_line?: string })?.start_line).toBe('l24');
     const path = shortRecordPath(renders, 'Z1-works');
     await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, 'utf8')), source: { file: 'renders/9x16.mp4', sha256: 'nope' } }));
     await expect(readShortRecord(renders, 'Z1-works')).rejects.toThrow();

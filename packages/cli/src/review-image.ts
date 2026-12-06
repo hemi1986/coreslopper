@@ -174,7 +174,20 @@ function normalise(value: Record<string, unknown>): Pick<ImageVerdict, 'verdict'
   };
 }
 
-function claudeRunner(cwd: string, extraDirs: string[]): (prompt: string) => Promise<string> {
+export interface ClaudeRunnerOptions {
+  /** The agent to run headless; default the art director. */
+  agent?: string;
+  /** What failed messages call the review, e.g. "Art-director review". */
+  label?: string;
+  /** The JSON schema of the structured answer; default the art director's verdict. Null asks for plain text. */
+  schema?: object | null;
+  /** The tools the agent may use; default reading plus Bash. */
+  tools?: string;
+}
+
+/** `claude -p --agent <agent>` in its own context: one prompt in, the raw output of the run back. */
+export function claudeRunner(cwd: string, extraDirs: string[], options: ClaudeRunnerOptions = {}): (prompt: string) => Promise<string> {
+  const { agent = 'art-director', label = 'Art-director review', schema = VERDICT_JSON_SCHEMA, tools = 'Read,Glob,Grep,Bash' } = options;
   return (prompt) =>
     new Promise((resolvePromise, reject) => {
       const bin = process.env.CORESLOPPER_CLAUDE_BIN ?? 'claude';
@@ -184,13 +197,12 @@ function claudeRunner(cwd: string, extraDirs: string[]): (prompt: string) => Pro
           '-p',
           prompt,
           '--agent',
-          'art-director',
+          agent,
           '--output-format',
           'json',
-          '--json-schema',
-          JSON.stringify(VERDICT_JSON_SCHEMA),
+          ...(schema ? ['--json-schema', JSON.stringify(schema)] : []),
           '--allowedTools',
-          'Read,Glob,Grep,Bash',
+          tools,
           ...extraDirs.flatMap((dir) => ['--add-dir', dir]),
         ],
         { cwd, stdio: ['ignore', 'pipe', 'pipe'] },
@@ -200,17 +212,17 @@ function claudeRunner(cwd: string, extraDirs: string[]): (prompt: string) => Pro
       const timeoutMs = Number(process.env.CORESLOPPER_REVIEW_TIMEOUT_MS ?? 10 * 60_000);
       const timer = setTimeout(() => {
         child.kill('SIGTERM');
-        reject(new ValidationError(`Art-director review timed out after ${Math.round(timeoutMs / 1000)} s.`));
+        reject(new ValidationError(`${label} timed out after ${Math.round(timeoutMs / 1000)} s.`));
       }, timeoutMs);
       child.stdout.on('data', (chunk) => (out += chunk));
       child.stderr.on('data', (chunk) => (err += chunk));
       child.on('error', (error) => {
         clearTimeout(timer);
-        reject(new ValidationError(`Could not start "${bin}" for the art-director review: ${error.message}`));
+        reject(new ValidationError(`Could not start "${bin}" for the ${label.toLowerCase()}: ${error.message}`));
       });
       child.on('close', (code) => {
         clearTimeout(timer);
-        if (code !== 0 && !out.trim()) reject(new ValidationError(`Art-director review exited ${code}: ${err.slice(0, 300)}`));
+        if (code !== 0 && !out.trim()) reject(new ValidationError(`${label} exited ${code}: ${err.slice(0, 300)}`));
         else resolvePromise(out);
       });
     });

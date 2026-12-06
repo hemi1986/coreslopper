@@ -2254,9 +2254,34 @@ export type GpuRentalRecord = z.infer<typeof GpuRentalRecordSchema>;
 export type GpuRentals = z.infer<typeof GpuRentalsSchema>;
 
 /**
+ * The opening check of one Short: the opening judge's answer to the frames at 0,
+ * 0.5, 1 and 2 s, and the near-black share measured on them. It belongs to one
+ * cut (ADR 0066). Subject height and empty-or-dark are percent; the near-black
+ * shares are 0 to 1 with two decimals. None of the numbers is a verdict by itself.
+ */
+export const ShortOpeningSchema = z.object({
+  verdict: z.enum(['STAY', 'SWIPE']),
+  sees: z.string().min(1),
+  stopper: z.string().min(1),
+  without_sound: z.boolean(),
+  first_line: z.enum(['hook', 'setup', 'none']),
+  text_readable: z.enum(['yes', 'no', 'no text']),
+  subject_height: z.number().min(0).max(100),
+  empty_or_dark: z.number().min(0).max(100),
+  bottom_15: z.string().min(1),
+  reason: z.string().min(1),
+  near_black: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1)]),
+  frames: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1), z.string().min(1)]),
+  judged_at: z.string().min(1),
+});
+export type ShortOpening = z.infer<typeof ShortOpeningSchema>;
+
+/**
  * The record of one Short cut, `renders/shorts/<name>.short.json`: the window as
  * given and as resolved, the line it starts on, and the 9:16 render it was cut
- * from. Written whole in the run that writes the video (ADR 0066).
+ * from, written whole in the run that writes the video, and the opening check
+ * once `short-opening` ran (ADR 0066). A Short cut before records existed has a
+ * record that holds only `version`, `name` and `opening`.
  */
 const ShortRecordBase = z.object({
   version: z.literal(1),
@@ -2270,10 +2295,16 @@ const ShortRecordBase = z.object({
   start_line: z.string().min(1).optional(),
   source: z.object({ file: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
   cut_at: z.string().min(1),
+  opening: ShortOpeningSchema.optional(),
 });
-/** A loop cut records its whole bars, any other Short none; a union on `loop`, so the JSON Schema carries the rule. */
-export const ShortRecordSchema = z.discriminatedUnion('loop', [
+/**
+ * A loop cut records its whole bars, any other Short none; a record without a cut
+ * holds only its opening check. The cut variants carry `loop`, so a record that
+ * lacks a cut field never passes as the opening-only one (it is strict).
+ */
+export const ShortRecordSchema = z.union([
   ShortRecordBase.extend({ loop: z.literal(true), bars: z.number().int().positive() }),
   ShortRecordBase.extend({ loop: z.literal(false) }),
+  z.object({ version: z.literal(1), name: z.string().min(1), opening: ShortOpeningSchema }).strict(),
 ]);
 export type ShortRecord = z.infer<typeof ShortRecordSchema>;
