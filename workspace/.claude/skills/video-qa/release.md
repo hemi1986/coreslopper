@@ -78,6 +78,7 @@ Read the lines and words of `timing.effective.json` and the storyboard (its Shor
 | 2 | The line with the strongest image | `Z2-wolf` |
 | 3 | A third line that stops a viewer on its own | `Z3-ende` |
 
+- When the storyboard marks Short openers (`shortOpener: true`), the three windows start on them. A start elsewhere needs a reason (name it in the Short's `hook.why_stop` in `upload.yaml`) and still has to pass the opening check. When no opener passes, `shorts_note` says that the storyboard has no opener.
 - Three different hook lines, each with as little overlap with the others as the song allows.
 - Window: start `--from line:<id>` or `--from word:<line>:<n>`, never `section:`, no offset. End `--to downbeat:<n>` so the cut ends on a bar boundary (a line end when the timing has no downbeats), never mid-word.
 - Length: 10–20 s (`shorts.target_seconds` in `config/defaults.yaml`). A Short over the target is allowed up to 60 s (the command refuses more) and carries `length_reason` in `upload.yaml` (section 7). Never stretch or move a window to reach a length.

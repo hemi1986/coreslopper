@@ -71,6 +71,8 @@ export interface ContactSheetCard {
   drafts?: number;
   /** The shot plays in a section of the music video's post-credits scene (ADR 0063): the sheet groups it under its heading. */
   postCredits?: true;
+  /** The shot is a Short opener (`shortOpener: true`, ADR 0066): its tile carries the mark "Short opener". */
+  shortOpener?: true;
 }
 
 /** The groups a card names a model for: the keyframe's, the clip's, the lip-sync's. */
@@ -262,6 +264,7 @@ export async function contactSheet(projectDir: string): Promise<ContactSheet> {
       return {
         ...card,
         ...(drafts[shot.id] ? { drafts: drafts[shot.id] } : {}),
+        ...(shot.shortOpener ? { shortOpener: true as const } : {}),
         ...(source.sceneSections.has(shot.section) ? { postCredits: true as const } : {}),
       };
     }),
