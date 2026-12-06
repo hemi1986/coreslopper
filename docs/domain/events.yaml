@@ -76,7 +76,7 @@ external_systems:
 
   - id: EXT-YouTube
     name: YouTube Data API
-    description: Resumable private or scheduled uploads, thumbnails, the video's status, the description and comments; OAuth with PKCE, scopes youtube.upload and youtube.force-ssl, 10,000 quota units a Pacific day; an unaudited project uploads private only (packages/providers/src/publish/youtube.ts)
+    description: Resumable private or scheduled uploads, thumbnails, the video's status, the description and comments; OAuth with PKCE, scopes youtube.upload, youtube.force-ssl and yt-analytics.readonly, 10,000 quota units a Pacific day; an unaudited project uploads private only (packages/providers/src/publish/youtube.ts)
   - id: EXT-TikTok
     name: TikTok Content Posting API
     description: Inbox drafts (video.upload), or direct public posts for an audited app (video.publish); the refresh token rotates (packages/providers/src/publish/tiktok.ts)
