@@ -138,14 +138,14 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "250 changed files in recent history",
+        "254 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.24,
+      "score": 0.23,
       "reasons": [
         "80 changed files in recent history",
         "shared library",
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "139 changed files in recent history",
+        "138 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -179,7 +179,7 @@
       "path": "packages/providers",
       "score": 0.01,
       "reasons": [
-        "9 changed files in recent history",
+        "4 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -620,6 +620,39 @@
       "adoptedAt": "2026-11-22"
     },
     {
+      "name": "short",
+      "terms": [
+        "form",
+        "opening",
+        "short"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/short-opening.ts",
+        "packages/cli/src/short.ts",
+        "packages/core/src/short-form.ts",
+        "tests/short-form.test.ts",
+        "tests/short-hooks.test.ts",
+        "tests/short-opening.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "6 files"
+      ]
+    },
+    {
       "name": "thumbnail",
       "terms": [
         "file",
@@ -855,36 +888,6 @@
       "score": 16,
       "reasons": [
         "3 layers: core, remotion, tests",
-        "3 packages",
-        "4 files"
-      ]
-    },
-    {
-      "name": "short",
-      "terms": [
-        "form",
-        "short"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/short.ts",
-        "packages/core/src/short-form.ts",
-        "tests/short-form.test.ts",
-        "tests/short-hooks.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/core"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "tests"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: cli, core, tests",
         "3 packages",
         "4 files"
       ]
