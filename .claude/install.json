@@ -1,7 +1,7 @@
 {
   "tool": "kataster",
   "version": "0.11.0",
-  "installedAt": "2026-12-06T18:28:00.540Z",
+  "installedAt": "2026-12-06T18:31:13.128Z",
   "files": {
     ".claude/agents/acceptance-tester.md": "8d263c8ad08bf4b56c8e015f232ff2dbc0823b8335c2f89b2ced7862a86dcd53",
     ".claude/agents/code-reviewer.md": "8bcf2bc34e76102420f480bd78c42637e13f6bd8f28da77581fb472efdeabd34",
@@ -36,7 +36,7 @@
     ".claude/lib/glob.ts": "eca83ee80ad01f593a37aa63871f88d8e9fee73bb5a498d7d63343e63d212846",
     ".claude/lib/json-schema.ts": "32c2157ce124772fa781f04cb5c96ec46addb3144c57bab3d04bb3b657dad59c",
     ".claude/lib/lease.ts": "2aa59bb4b4a6a5c8aadddc6e63c15a1d5bbcfcc9bfbcbf3b8ef8994999452c0e",
-    ".claude/lib/marathon.ts": "73a15aa28fffc384d77b5e6ee7db8d9dec54f83cd4e361461dd54acef91c608f",
+    ".claude/lib/marathon.ts": "e24f52adfe6b1a36cf19a5665132ef8de7393a06b654c76ce067401610beca64",
     ".claude/lib/merge-blockers.ts": "4f60f9c8f222e3ad7a4904215eb6a292efc9d4e8f48dc880ccf67cbf9093adf7",
     ".claude/lib/metrics-adapters.ts": "3c3429ef662287bafd4ddc2331d3b72654e36b31c8912c1ecee2f7f17cfcb33e",
     ".claude/lib/metrics-claude.ts": "13785ae2d4d22fa73e8fd240917b6b3d37da06ac69e59d4f84cab8a857b8e827",
@@ -112,7 +112,7 @@
     ".claude/skills/implement/scripts/story-status.ts": "dec70429e29f9067896caeaebc9b13312f9cbb5231b76643f78aa54df60beadf",
     ".claude/skills/implement/scripts/verify.ts": "4ba95a8fa85ceca234a9887a9f914a813079406aa40a19a35b6f85362dc3711b",
     ".claude/skills/implement/scripts/worker.ts": "7a5dd510d92c1bfa6e93c2f7256b7a46bbe3ef5d91ff7c1a42fcfbdb5e8191dd",
-    ".claude/skills/implement/SKILL.md": "bd0d96a1b9dffc5265c7433fd715c51586dfde584d94ccc002217053900d3b09",
+    ".claude/skills/implement/SKILL.md": "25a63a3018173dfddcb2a2ee7f2dd1cf26111b63e3731625d3152eea3b84bf7b",
     ".claude/skills/implement/SPIKE.md": "6f0c5de9a6932b2276e49c122b918adb26af6fb582ff19ed360826d1b03d5b81",
     ".claude/skills/implement/WORKER.md": "14d9867ebd759fa6febc0b11b21122195f58d1b997dfcf662b35064c3242c910",
     ".claude/skills/improve-codebase-architecture/HTML-REPORT.md": "8b90681c856e1a5313dd42fc060b051b3fe3e6b494d3a442aceb579defe9a931",
@@ -121,8 +121,8 @@
     ".claude/skills/marathon/HARNESS.md": "486652e24b7f6aae32341eec2ccc452778072806f80ff6d3f5c0087a802e5c2d",
     ".claude/skills/marathon/RESUME.md": "d53934b099105dadae2cd2b6ff12ca88cd8661a70907cd3d045f1b88eedce271",
     ".claude/skills/marathon/scripts/marathon-plan.ts": "eb58f70c8b41363b6f21809a99d00d351439b2c714e76f087631ee203056f235",
-    ".claude/skills/marathon/scripts/marathon-state.ts": "d9574b4107981caa685de3dc4ea3758d733c58cc9aca2d5bf50d46a3202e09df",
-    ".claude/skills/marathon/SKILL.md": "e3e0e8e71437b3542780c5cbe613ece4f352ca436c87cffeaba1ebabddf4e0ce",
+    ".claude/skills/marathon/scripts/marathon-state.ts": "a75949a3cd1daf6a051981f4191d877928581a9fe99ee4f311b99b60940ba646",
+    ".claude/skills/marathon/SKILL.md": "79831453797eb1bc473ffca91c1f3a6f544c711785c6195091c17e3328def6f4",
     ".claude/skills/metrics/export/export-run.ts": "951a41fc92fdcaef8f374c5b3ceba5d457d68d814eded54706adf2a306466c94",
     ".claude/skills/metrics/schema/run-export.schema.json": "229bf93647bfee88c8e9ac53ab5083c785c07cea670059da20992a210d80baaa",
     ".claude/skills/metrics/scripts/story-metrics.ts": "e7000e0863a7ea0cdc9dbc8dfcd1e2d75a0b6154cafefbf103d59632e5afedf8",
@@ -179,14 +179,7 @@
   "blocks": {
     "AGENTS.md": "361d31c4d2ecba033f87bfcf4b246efa80f1827c0bd8dcba8cafc068977231fa"
   },
-  "offered": {
-    ".claude/lib/marathon.ts": "e24f52adfe6b1a36cf19a5665132ef8de7393a06b654c76ce067401610beca64",
-    ".claude/lib/worker.ts": "0904e402d20a594b62ab3f1136eae1103fc4b2a7dfeba043cb3111c9c32a80e0",
-    ".claude/skills/implement/scripts/worker.ts": "7a5dd510d92c1bfa6e93c2f7256b7a46bbe3ef5d91ff7c1a42fcfbdb5e8191dd",
-    ".claude/skills/implement/SKILL.md": "25a63a3018173dfddcb2a2ee7f2dd1cf26111b63e3731625d3152eea3b84bf7b",
-    ".claude/skills/marathon/scripts/marathon-state.ts": "a75949a3cd1daf6a051981f4191d877928581a9fe99ee4f311b99b60940ba646",
-    ".claude/skills/marathon/SKILL.md": "79831453797eb1bc473ffca91c1f3a6f544c711785c6195091c17e3328def6f4"
-  },
+  "offered": {},
   "seeded": [
     "docs/adr/README.md",
     "docs/architecture/data-model.md",

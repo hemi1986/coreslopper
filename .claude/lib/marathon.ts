@@ -478,7 +478,7 @@ export function mergeErrors(state: e.MarathonState, id: string, claim: e.Maratho
   errs.push(...openFindingErrors(id, claim, details));
   errs.push(...mergeBlockerErrors(id, claim, details));
   if (f.repoMapStale) errs.push("the repository map is stale after the merge – run `node .claude/skills/adopt/scripts/repo-map.ts` and commit it with the bookkeeping");
-  if (f.dirty.length) errs.push(`uncommitted changes: ${f.dirty.slice(0, 5).join(", ")}${f.dirty.length > 5 ? ", …" : ""} – commit them as 'chore(${id}): done'`);
+  if (f.dirty.length) errs.push(`uncommitted changes: ${f.dirty.slice(0, 5).join(", ")}${f.dirty.length > 5 ? ", …" : ""} – commit them as '${id}: done'`);
   return errs;
 }
 
@@ -971,10 +971,7 @@ export function unmergedMetrics(state: e.MarathonState): { entries: Entry[]; rev
   return { entries, reviews };
 }
 
-/**
- * Tokens and cost of the run's stories since the run started – their phases (the orchestrator's own `orchestration`
- * included) and, in files of the old rule, their unassigned entries; no spec share, and not the sessions' pots.
- */
+/** Tokens and cost of the run's stories since the run started – own phases and their unassigned pot, no spec share. */
 export async function runUsage(state: e.MarathonState): Promise<RunUsage & { report: import("./metrics-report.ts").ReportData }> {
   const { buildReport } = await import("./metrics-report.ts");
   const report = buildReport({ stories: startedStories(state), since: state.startedAt, extra: unmergedMetrics(state) });
