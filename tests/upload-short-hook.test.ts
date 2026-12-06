@@ -11,35 +11,33 @@ afterEach(cleanupFixtures);
 
 // ST-129: the upload data names each Short's hook (ADR 0066).
 
-const hook = {
+const hook: Record<string, string> = {
   line: 'l1',
   frame0: 'A laptop burns on a desk, the title line in white capitals',
   why_stop: 'Fire and a sentence every developer has said',
 };
 
-async function write(dir: string, mutate: (upload: ReturnType<typeof uploadYaml>) => unknown): Promise<string> {
+/** Writes the fixture's upload data with `hook` on its first Short. */
+async function writeWithHook(dir: string, hook: Record<string, string>): Promise<string> {
   const upload = uploadYaml();
+  const [first, ...rest] = upload.shorts;
   const file = join(dir, 'review', 'upload.yaml');
-  await writeFile(file, stringify(mutate(upload) ?? upload));
+  await writeFile(file, stringify({ ...upload, shorts: [{ ...first, hook }, ...rest] }));
   return file;
 }
 
 describe('the hook of a Short in the upload data', () => {
   it('ST-129: A Short entry with its hook validates', async () => {
     const dir = await fixture();
-    const file = await write(dir, (upload) => {
-      upload.shorts[0] = { ...upload.shorts[0]!, hook } as never;
-    });
+    const file = await writeWithHook(dir, hook);
 
-    await expect(validateChangedFile(file)).resolves.toBeDefined();
+    await expect(validateChangedFile(file)).resolves.toBe('upload data');
     expect((await loadUploadData(dir)).shorts[0]!.hook).toEqual(hook);
   });
 
   it('ST-129: A hook line that is not in the timing is refused', async () => {
     const dir = await fixture();
-    const file = await write(dir, (upload) => {
-      upload.shorts[0] = { ...upload.shorts[0]!, hook: { ...hook, line: 'l99' } } as never;
-    });
+    const file = await writeWithHook(dir, { ...hook, line: 'l99' });
 
     const error = (await validateChangedFile(file).catch((caught: unknown) => caught)) as ValidationError;
     expect(error.details).toEqual(['shorts.0.hook.line: "l99" is no line of the timing']);
@@ -47,9 +45,7 @@ describe('the hook of a Short in the upload data', () => {
 
   it('ST-129: A hook without its frame-0 sentence is refused', async () => {
     const dir = await fixture();
-    const file = await write(dir, (upload) => {
-      upload.shorts[0] = { ...upload.shorts[0]!, hook: { ...hook, frame0: '   ' } } as never;
-    });
+    const file = await writeWithHook(dir, { ...hook, frame0: '   ' });
 
     const error = (await validateChangedFile(file).catch((caught: unknown) => caught)) as ValidationError;
     expect(error.details.join('\n')).toMatch(/shorts\.0\.hook\.frame0/);
@@ -60,7 +56,7 @@ describe('the hook of a Short in the upload data', () => {
     const file = join(dir, 'review', 'upload.yaml');
     expect(await readFile(file, 'utf8')).not.toContain('hook');
 
-    await expect(validateChangedFile(file)).resolves.toBeDefined();
+    await expect(validateChangedFile(file)).resolves.toBe('upload data');
     const data = await loadUploadData(dir);
     expect(data.shorts).toHaveLength(3);
     expect(data.shorts_note).toBeUndefined();

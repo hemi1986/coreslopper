@@ -20,6 +20,7 @@ import {
   ReviewRepliesSchema,
   ReviewRoundSchema,
   ValidationError,
+  hookLineProblems,
   loadProject,
   loadDefaults,
   loadModelsConfig,
@@ -32,6 +33,7 @@ import {
   MODEL_GROUPS,
   groupProvider,
   type ModelChoice,
+  type UploadData,
   type ProjectConfig,
 } from '@coreslopper/core';
 
@@ -291,14 +293,10 @@ export async function validateChangedFile(file: string): Promise<string | undefi
   return undefined;
 }
 
-/** A Short's hook line is a line of the project's effective timing (ST-129); no timing, no line to point at. */
-async function checkHookLines(projectDir: string, upload: Awaited<ReturnType<typeof loadUploadData>>): Promise<void> {
+/** A Short's hook line is a line of the project's effective timing (ST-129). */
+async function checkHookLines(projectDir: string, upload: UploadData): Promise<void> {
   if (!upload.shorts.some((short) => short.hook)) return;
-  const loaded = await loadProject(projectDir);
-  const ids = new Set((loaded.effectiveTiming ?? loaded.timing)?.lines.map((line) => line.id));
-  const problems = upload.shorts.flatMap((short, index) =>
-    short.hook && !ids.has(short.hook.line) ? [`shorts.${index}.hook.line: "${short.hook.line}" is no line of the timing`] : [],
-  );
+  const problems = hookLineProblems(upload, (await loadProject(projectDir)).effectiveTiming);
   if (problems.length > 0) throw new ValidationError(`Invalid ${join(projectDir, 'review', 'upload.yaml')}`, problems);
 }
 
