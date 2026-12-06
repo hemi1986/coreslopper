@@ -15,7 +15,7 @@ addStrings({
     attention: 'Braucht dich:', staleApproval: function (was, now) { return 'Freigegeben war der ' + was + ', das Release liegt jetzt am ' + now + ': bis zur neuen Freigabe geht nichts raus.'; }, confirmApprove: 'Release freigeben? Ab jetzt postet der Autopilot zu den Kalenderzeiten auf den Plattformen mit Zugang.',
     states: { manual: 'von Hand', done: 'erledigt', unapproved: 'nach Freigabe automatisch', waiting: 'automatisch', due: 'ist dran', blocked: 'wartet', running: 'läuft …', pending: 'hochgeladen', failed: 'fehlgeschlagen', stuck: 'unklar, ob online', missed: 'verpasst' },
     blocks: { credentials: 'Zugang fehlt: npm run cli -- publish-auth ', youtube: 'wartet, bis das Hauptvideo öffentlich ist', spotify: 'wartet auf den Spotify-Link (Spotify-Tab, „Song“)' },
-    byPilot: 'vom Autopiloten', takeOver: 'Selbst machen', giveBack: 'Dem Autopiloten geben', retry: 'Erneut versuchen', force: 'Jetzt posten', isLive: 'Ist online', at: 'um', upload: 'Upload', retryAt: 'nächster Versuch'
+    byPilot: 'vom Autopiloten', takeOver: 'Selbst machen', giveBack: 'Dem Autopiloten geben', retry: 'Erneut versuchen', force: 'Jetzt posten', isLive: 'Ist online', at: 'um', upload: 'Upload', retryAt: 'nächster Versuch', toShort: 'Zum Post des Shorts'
   },
   en: {
     calendar: 'Release calendar', open: 'open only', ics: 'Calendar as .ics', release: 'Release', proposed: 'proposed',
@@ -29,7 +29,7 @@ addStrings({
     attention: 'Needs you:', staleApproval: function (was, now) { return 'You approved ' + was + '; the release is now on ' + now + ': nothing goes out until you approve the new day.'; }, confirmApprove: 'Approve the release? From now on the autopilot posts at the calendar times on every platform it has access to.',
     states: { manual: 'manual', done: 'done', unapproved: 'automatic after approval', waiting: 'automatic', due: 'due', blocked: 'waiting', running: 'running …', pending: 'uploaded', failed: 'failed', stuck: 'not sure it is live', missed: 'missed' },
     blocks: { credentials: 'no access: npm run cli -- publish-auth ', youtube: 'waits until the main video is public', spotify: 'waits for the Spotify link (Spotify tab, "Song")' },
-    byPilot: 'by the autopilot', takeOver: 'Do it myself', giveBack: 'Give it to the autopilot', retry: 'Try again', force: 'Post now', isLive: 'It is live', at: 'at', upload: 'Upload', retryAt: 'next attempt'
+    byPilot: 'by the autopilot', takeOver: 'Do it myself', giveBack: 'Give it to the autopilot', retry: 'Try again', force: 'Post now', isLive: 'It is live', at: 'at', upload: 'Upload', retryAt: 'next attempt', toShort: 'To the Short\'s post'
   }
 });
 
@@ -177,8 +177,11 @@ function renderPost(entry) {
     return el('li', {}, [el('label', {}, [box, ' ', item.label]), link ? ' — ' : null, link]);
   })) : null;
   const pointer = entry.pointer ? el('div', { class: 'pointer' }, [t('points') + ': ', /^https?:/.test(entry.pointer) ? el('a', { href: entry.pointer, target: '_blank', text: entry.pointer }) : entry.pointer]) : null;
+  // A measure event leads to the Short's post card on the same tab.
+  const linksTo = entry.linksTo ? el('div', { class: 'pointer' }, [el('a', { href: '#', text: t('toShort'), onclick: function (ev) { ev.preventDefault(); showRelease(view.slug, view.tab, entry.linksTo); } })]) : null;
   return el('section', { class: 'card' + (status.done ? ' done' : ''), id: 'post-' + entry.id }, [
     el('div', { class: 'card-head' }, [el('h3', { text: entry.heading }), entry.at ? el('span', { class: 'when', text: when(entry.at) }) : null, posted]),
+    linksTo,
     renderAuto(entry),
     entry.files.length ? el('div', { class: 'files' }, entry.files.map(renderFile)) : null,
   ].concat(entry.fields.map(renderField)).concat([checklist, pointer]));

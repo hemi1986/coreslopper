@@ -1,3 +1,4 @@
+import { isMeasureEvent } from './calendar.js';
 import type {
   AutopilotEntry,
   AutopilotLog,
@@ -160,9 +161,9 @@ export function approvalHolds(status: Pick<ReleaseStatus, 'approval'>, calendar:
   return Boolean(status.approval && status.approval.release_date === calendar.release_date);
 }
 
-/** Plan every event of a calendar. */
+/** Plan every event of a calendar the autopilot may touch: a measure event is the user's task and has no plan at all. */
 export function planAutopilot(context: AutopilotContext): AutopilotEventPlan[] {
-  return context.calendar.events.map((event) => planEvent(event, context));
+  return context.calendar.events.filter((event) => !isMeasureEvent(event)).map((event) => planEvent(event, context));
 }
 
 function planEvent(event: CalendarEvent, context: AutopilotContext): AutopilotEventPlan {
