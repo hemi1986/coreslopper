@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.08,
       "reasons": [
-        "142 changed files in recent history",
+        "151 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
