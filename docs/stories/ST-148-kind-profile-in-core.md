@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:project-type-profile]
 feature: project-type-profile
-status: ready
+status: in-progress
 ---
 
 ## Context
@@ -37,19 +37,23 @@ Left alone and listed as open points (no seventh property): the post-credits sce
 `assertMusicVideo`), `projectTemplate`, the next-production command in `production.ts`, the `--kind` choices.
 
 ## Acceptance Criteria
-- [ ] `kindProfile` returns all six properties for each of the three kinds, with a test per kind that its values equal what the old helpers returned (stage ids, audio path, subtitle default, limit)
-- [ ] A test fails when a member of `ProjectKindSchema.options` has no profile
-- [ ] `stagesFor`, `isScriptedKind`, `projectAudioPath`, `subtitleLanguage` and `boundedScript` read the profile; none of them names a kind any more, except the post-credits branch of `stagesFor`/`boundedScript`, which stays and is listed
-- [ ] A state without `kind` still resolves to the music-video profile (test); no change to `schema/` (`npm run schema` produces no diff)
-- [ ] `## Open Points` below lists every remaining kind query in the helpers touched, with `file:line` and why it fits no property
-- [ ] `npm test` and `npm run typecheck` are green with no existing test edited, except a test that pinned a helper's file location
+- [x] `kindProfile` returns all six properties for each of the three kinds, with a test per kind that its values equal what the old helpers returned (stage ids, audio path, subtitle default, limit)
+- [x] A test fails when a member of `ProjectKindSchema.options` has no profile
+- [x] `stagesFor`, `isScriptedKind`, `projectAudioPath`, `subtitleLanguage` and `boundedScript` read the profile; none of them names a kind any more, except the post-credits branch of `stagesFor`/`boundedScript`, which stays and is listed
+- [x] A state without `kind` still resolves to the music-video profile (test); no change to `schema/` (`npm run schema` produces no diff)
+- [x] `## Open Points` below lists every remaining kind query in the helpers touched, with `file:line` and why it fits no property
+- [x] `npm test` and `npm run typecheck` are green with no existing test edited, except a test that pinned a helper's file location
 
 ## Out of Scope
 - Other readers of `config.kind` (ST-149, ST-150)
 - A fourth kind
 
 ## Open Points
-- none yet
+- `packages/core/src/state.ts:71` (`stagesFor`, named check `isMusicVideoKind`): the post-credits stages are an optional feature of the music video, not one of the six properties.
+- `packages/core/src/state.ts:77` (`hasPostCreditsScene`): `isMusicVideoKind`, the same optional feature.
+- `packages/core/src/episode.ts:87` (`boundedScript`): the post-credits scene (30 s limit, no subtitles) is the music video's optional feature.
+- `packages/core/src/episode.ts:85` (`boundedScript`): the `what: 'a meme'` label in the message names the kind; a message word, not a property.
+- `packages/core/src/project.ts:137-138` (`projectTemplate`): the template folder is left alone by the story.
 
 ## Open Questions
 - none
