@@ -2,10 +2,12 @@ import { existsSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, sep } from 'node:path';
 import {
+  MEASUREMENT_POINTS,
   ValidationError,
   calendarIcs,
   loadProject,
   getsReleasePackage,
+  type MeasurementPoint,
   type ReleaseCalendar,
 } from '@coreslopper/core';
 import { body, json, send, serveMedia } from './board-http.js';
@@ -14,6 +16,7 @@ import { loadCalendar } from './release-calendar.js';
 import { releaseProjectDirs } from './release-facts.js';
 import { updateStatus } from './release-records.js';
 import { releaseDir } from './release.js';
+import { recordShortMeasurement } from './short-measurements.js';
 
 // The release view's routes: the project list and one project's board body,
 // the calendar and its .ics, and the writes to the release records (status,
@@ -125,6 +128,24 @@ export function releaseRoutes(options: ReleaseRoutesOptions): ReleaseRoutes {
         // A live URL changes the X and LinkedIn texts and the microsite data: lay them out again in the background.
         if (change.url !== undefined) void scheduleRefresh(dir);
         return answer(res, status);
+      }
+      const measurementMatch = /^\/api\/projects\/([^/]+)\/measurements$/.exec(path);
+      if (req.method === 'POST' && measurementMatch) {
+        const dir = projectDir(measurementMatch[1]!);
+        // The shared body reader leaves a malformed body a server error (tests/board-shell-characterization.test.ts); this write answers 400.
+        const sent = await body(req).catch((error: Error) => {
+          throw error instanceof SyntaxError ? new ValidationError('request body is not valid JSON') : error;
+        });
+        if (!sent || typeof sent !== 'object' || Array.isArray(sent)) throw new ValidationError('measurements need an object');
+        const change = sent as { post?: unknown; point?: unknown; numbers?: unknown };
+        if (typeof change.post !== 'string' || !change.post || change.post.length > 200) throw new ValidationError('measurements need the post');
+        if (!MEASUREMENT_POINTS.includes(change.point as MeasurementPoint)) throw new ValidationError('point must be 48h or 7d');
+        if (!change.numbers || typeof change.numbers !== 'object' || Array.isArray(change.numbers)) throw new ValidationError('numbers must be an object of fields');
+        const result = await recordShortMeasurement(dir, { post: change.post, point: change.point as MeasurementPoint, numbers: change.numbers as Record<string, unknown> }, now());
+        // A refusal is an answer, not a failure: the form keeps what was typed and names each wrong field.
+        if (result.saved) return answer(res, result);
+        json(res, { error: result.refusal.message, refusal: result.refusal }, 400);
+        return true;
       }
       const approveMatch = /^\/api\/projects\/([^/]+)\/(approve|revoke)$/.exec(path);
       if (req.method === 'POST' && approveMatch) {

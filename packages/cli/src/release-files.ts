@@ -1,15 +1,15 @@
 import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { SHORT_FORM_MAX_SECONDS, ShortRecordSchema, upToThreeMinutes, type ShortRecord } from '@coreslopper/core';
+import { SHORT_FORM_MAX_SECONDS, SHORT_MAX_SECONDS, ShortRecordSchema, upToThreeMinutes, type ShortRecord } from '@coreslopper/core';
 
 // Release-package file checks without the renderer or ffmpeg, so status (also
 // in the npx bundle) can list them and tests can run them on plain data.
 
 /** Shorts per video in a release package. */
 export const SHORTS_PER_VIDEO = 3;
-/** Longest Short the `short` command cuts; YouTube treats up to 60 s as a Short everywhere. */
-export const SHORT_MAX_SECONDS = 60;
+/** Longest Short the `short` command cuts; YouTube treats up to 60 s as a Short everywhere. One limit, owned by core. */
+export { SHORT_MAX_SECONDS };
 /** The length range `short` aims at when `shorts.target_seconds` in config/defaults.yaml is unset. */
 export const SHORT_TARGET_SECONDS = { min: 10, max: 20 } as const;
 /** Suffixes of a Short's video and thumbnail in `renders/shorts/`. */

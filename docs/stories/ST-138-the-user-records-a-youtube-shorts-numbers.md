@@ -14,7 +14,7 @@ depends_on: [ST-125]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user who posted a Short on YouTube, I want to enter its numbers on its post card 48 hours and 7 days after the
