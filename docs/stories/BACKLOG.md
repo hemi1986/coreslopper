@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 62 of 64 domain stories done** · scenarios 219 of 227
+**Progress: 63 of 64 domain stories done** · scenarios 223 of 227
 
-**145 stories** · In Progress: 1 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 135 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 136 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-142](ST-142-the-upload-data-names-a-short-variant.md) | The upload data names a Short variant | domain | Release | could | – | – | ST-129 |
 
 ## Ready
 
@@ -172,3 +166,4 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
 | [ST-103](ST-103-clear-message-for-a-mistyped-override.md) | A mistyped timing override is named, not reported as a gap | task | – | could | – | – | ST-098 |
 | [ST-106](ST-106-explicit-chapters-warn-without-the-scene.md) | Explicit chapters without the post-credits scene get a warning | task | – | could | – | – | ST-100 |
+| [ST-142](ST-142-the-upload-data-names-a-short-variant.md) | The upload data names a Short variant | domain | Release | could | – | – | ST-129 |
