@@ -59,7 +59,11 @@ async function workspace(setup: Setup): Promise<{ root: string; dir: string }> {
       release_date: '2027-01-01',
       proposed: false,
       timezone: 'UTC',
-      events: names.map((name) => event(name, postedAgo(setup.shorts[name]!.days))),
+      events: names.flatMap((name) => [
+        event(name, postedAgo(setup.shorts[name]!.days)),
+        // The Short's 7-day measure event, so "stays open" is something a pull could break.
+        { id: `measure:${name}:7d`, at: postedAgo(setup.shorts[name]!.days), platform: 'shorts', step: 'measure', item: name },
+      ]),
     }),
   );
   await writeFile(
@@ -116,6 +120,9 @@ describe('short-numbers pull', () => {
     expect(point.numbers).toEqual({ views: 1500, engaged_views: 900, average_viewed: 31.4 });
     expect(point.numbers).not.toHaveProperty('viewed');
     expect(point).toMatchObject({ by: 'api', hours_after_post: 168, entered_at: NOW.toISOString() });
+    // The measure event of the point stays open: the pull never gives it a done mark.
+    const status = JSON.parse(await readFile(join(dir, 'review', 'release-status.json'), 'utf8')) as { items: Record<string, { done?: boolean }> };
+    expect(status.items['measure:Z1-works:7d']?.done ?? false).toBe(false);
     expect(result.pulled).toEqual([{ project: 'neon', name: 'Z1-works', id: 'short:Z1-works:youtube', point: '7d', fields: ['views', 'engaged_views', 'average_viewed'] }]);
     // The report asks for the publish day to seven days after it, for the video of the live URL.
     const report = new URL(fake.reports()[0]!.url);
@@ -281,7 +288,7 @@ describe('a pulled point and the measure event', () => {
     const calendarFile = join(made.dir, 'review', 'calendar.yaml');
     const calendar = parse(await readFile(calendarFile, 'utf8')) as { events: Record<string, unknown>[] };
     const at = calendar.events[0]!.at;
-    calendar.events.push({ id: TIKTOK, at, platform: 'tiktok', step: 'short', item: 'Z1-works' }, { id: MEASURE, at, platform: 'shorts', step: 'measure', item: 'Z1-works' });
+    calendar.events.push({ id: TIKTOK, at, platform: 'tiktok', step: 'short', item: 'Z1-works' });
     await writeFile(calendarFile, stringify(calendar));
     const statusFile = join(made.dir, 'review', 'release-status.json');
     const status = JSON.parse(await readFile(statusFile, 'utf8')) as { items: Record<string, unknown> };
@@ -305,18 +312,19 @@ describe('a pulled point and the measure event', () => {
     expect(await done()).toBe(true);
   });
 
-  it('completing a pulled point with the viewed percentage keeps the hours of the pull and makes the entry the user\'s', async () => {
+  it('completing a pulled point with the viewed percentage is the user\'s entry with the real hours since the post', async () => {
     const { dir } = await pulled();
     await recordShortMeasurement(dir, { post: YOUTUBE, point: '7d', numbers: { views: '1500', viewed: '41.2', average_viewed: '31.4', engaged_views: '900' } }, new Date('2027-01-22T09:00:00Z'));
+    // Posted 2027-01-08T10:00Z, entered 2027-01-22T09:00Z: a late entry keeps its real 335 hours.
     expect((await loadShortMeasurements(dir)).measurements[YOUTUBE]!['7d']).toMatchObject({
       numbers: { views: 1500, viewed: 41.2, average_viewed: 31.4, engaged_views: 900 },
       by: 'user',
-      hours_after_post: 168,
+      hours_after_post: 335,
       entered_at: '2027-01-22T09:00:00.000Z',
     });
   });
 
-  it('changing a pulled number on the way gives the point the usual stamp and the real hours', async () => {
+  it('changing a pulled number on the way gives the same stamp', async () => {
     const { dir } = await pulled();
     await recordShortMeasurement(dir, { post: YOUTUBE, point: '7d', numbers: { views: '1600', viewed: '41.2', average_viewed: '31.4', engaged_views: '900' } }, NOW);
     // Posted 2027-01-08T10:00Z, entered 2027-01-20T11:00Z: 289 whole hours.
