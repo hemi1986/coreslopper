@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadDefaults, repoRoot, releaseStart, type UploadData } from '@coreslopper/core';
+import { listsMeasuredShort, loadDefaults, repoRoot, releaseStart, type UploadData } from '@coreslopper/core';
 import { SHORT_TARGET_SECONDS, readShortRecord, type ShortProbe } from './release-files.js';
 import { loadStatus } from './release-records.js';
+import { shortLearningsPath } from './short-learnings.js';
 import { loadUploadData } from './upload-text.js';
 
 // The Short rows of `qa` (CMD-CheckRelease, ADR 0066): the opening verdict and the hook of every Short.
@@ -38,6 +40,16 @@ async function targetMax(): Promise<number> {
   }
 }
 
+/** Whether the workspace's `learnings/shorts.md` lists a measured Short; a missing or unreadable file lists none. */
+async function learningsListMeasured(workspace: string | undefined): Promise<boolean> {
+  if (!workspace) return false;
+  try {
+    return listsMeasuredShort(await readFile(shortLearningsPath(workspace), 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
 async function openingRow(renders: string, names: string[]): Promise<ShortCheck> {
   const problems: string[] = [];
   for (const name of names) {
@@ -62,6 +74,7 @@ async function hooksRow(
   names: string[],
   probe: (path: string) => Omit<ShortProbe, 'name'>,
   videoOf: (name: string) => string,
+  workspace: string | undefined,
 ): Promise<ShortCheck> {
   let upload: UploadData;
   try {
@@ -72,7 +85,9 @@ async function hooksRow(
   }
   const max = await targetMax();
   const problems: string[] = [];
+  const unapplied: string[] = [];
   const lines = new Map<string, string[]>();
+  const measured = await learningsListMeasured(workspace);
   for (const name of names) {
     const entry = upload.shorts.find((short) => short.name === name);
     if (!entry?.hook) {
@@ -95,27 +110,29 @@ async function hooksRow(
     if (duration !== undefined && duration > max && !entry.length_reason) {
       problems.push(`${name}: ${Number(duration.toFixed(1))} s is over the ${max} s target; give length_reason`);
     }
+    if (measured && !entry.hook.applies) unapplied.push(`${name}: name the past result it applies (hook.applies)`);
     lines.set(entry.hook.line, [...(lines.get(entry.hook.line) ?? []), name]);
   }
   for (const [line, shorts] of lines) {
     for (const other of shorts.slice(1)) problems.push(`${shorts[0]} and ${other} open on the same hook line ${line}`);
   }
-  return problems.length
-    ? { name: HOOKS, result: 'FAIL', evidence: problems.join('; ') }
-    : { name: HOOKS, result: 'PASS', evidence: `${names.length} Shorts on ${lines.size} hook lines` };
+  if (problems.length) return { name: HOOKS, result: 'FAIL', evidence: problems.join('; ') };
+  if (unapplied.length) return { name: HOOKS, result: 'WARN', evidence: unapplied.join('; ') };
+  return { name: HOOKS, result: 'PASS', evidence: `${names.length} Shorts on ${lines.size} hook lines` };
 }
 
 /**
  * The Short openings and Short hooks rows: N/A without Shorts and once the
  * release has started (a done mark or a live URL; the Shorts stay as posted).
+ * With `paths.workspace`, a hook without `applies` warns once `learnings/shorts.md` lists a measured Short.
  */
 export async function checkShortRows(
-  paths: { root: string; renders: string },
+  paths: { root: string; renders: string; workspace?: string },
   names: string[],
   probe: (path: string) => Omit<ShortProbe, 'name'>,
   videoOf: (name: string) => string,
 ): Promise<ShortCheck[]> {
   if (!names.length) return shortRowsNotApplicable('no Shorts yet');
   if (releaseStart(await loadStatus(paths.root))) return shortRowsNotApplicable('the release has started; the Shorts stay as posted');
-  return [await openingRow(paths.renders, names), await hooksRow(paths.root, paths.renders, names, probe, videoOf)];
+  return [await openingRow(paths.renders, names), await hooksRow(paths.root, paths.renders, names, probe, videoOf, paths.workspace)];
 }

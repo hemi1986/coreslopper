@@ -131,3 +131,8 @@ export function renderShortLearnings(shorts: LearnedShort[]): string {
   const body = measured.length === 0 ? NO_MEASURED_SHORT : measured.map(section).join('\n\n');
   return `# Short learnings\n\n${SHORT_LEARNINGS_INTRO}\n\n${body}\n`;
 }
+
+/** Whether the text of `learnings/shorts.md` lists at least one measured Short: a section per Short starts with `## `. */
+export function listsMeasuredShort(text: string): boolean {
+  return /^## /m.test(text);
+}
