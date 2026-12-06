@@ -51,8 +51,8 @@ Length and aspect ratio need `ffprobe`; without it the dry run warns that they a
 ## Set up YouTube (once)
 
 1. Open [console.cloud.google.com](https://console.cloud.google.com/) and create a project, e.g. `coreslopper-publish`.
-2. **APIs & Services → Library**: enable **YouTube Data API v3**.
-3. **APIs & Services → OAuth consent screen** (Google Auth Platform): user type **External**, app name, your e-mail as support and developer contact. Under **Data access**, add the scopes `https://www.googleapis.com/auth/youtube.upload`, `https://www.googleapis.com/auth/youtube.force-ssl` (the autopilot reads a video's status, appends the Spotify link to the description, and posts the pinned comment), and `https://www.googleapis.com/auth/yt-analytics.readonly` (`short-numbers pull` reads your Shorts' numbers from the YouTube Analytics API). Also enable **YouTube Analytics API** under **APIs & Services → Library**. Under **Audience**, add the Google account that owns the channel as a **test user**.
+2. **APIs & Services → Library**: enable **YouTube Data API v3** and **YouTube Analytics API** (the second is for `short-numbers pull`).
+3. **APIs & Services → OAuth consent screen** (Google Auth Platform): user type **External**, app name, your e-mail as support and developer contact. Under **Data access**, add the scopes `https://www.googleapis.com/auth/youtube.upload`, `https://www.googleapis.com/auth/youtube.force-ssl` (the autopilot reads a video's status, appends the Spotify link to the description, and posts the pinned comment), and `https://www.googleapis.com/auth/yt-analytics.readonly` (`short-numbers pull` reads your Shorts' numbers from the YouTube Analytics API). Under **Audience**, add the Google account that owns the channel as a **test user**.
 4. **Clients → Create client**: application type **Desktop app**. Copy the client ID and secret into `.env`:
 
    ```bash
