@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ValidationError, asErrorMessage, importRunRecording, writeTextAtomic } from '@coreslopper/core';
+import { ValidationError, asErrorMessage, importRunRecording, loadProject, writeTextAtomic } from '@coreslopper/core';
 import { stringify } from 'yaml';
 
 // CMD-ImportTerminalRecording → EVT-TerminalRecordingImported. `import-run`: a `kataster.run` file's shell calls as the project's terminal recording (feature kataster-run-import).
@@ -32,6 +32,7 @@ export async function importRun(projectRoot: string, file: string, options: Impo
   if (!NAME.test(name)) {
     throw new ValidationError(`${options.name === undefined ? `The file name ${JSON.stringify(name)} is no recording name; pass` : `${JSON.stringify(name)} is no recording name;`} --name with letters, digits, - and _.`);
   }
+  const { paths } = await loadProject(projectRoot);
   let text: string;
   try {
     text = await readFile(file, 'utf8');
@@ -40,9 +41,9 @@ export async function importRun(projectRoot: string, file: string, options: Impo
   }
   const { recording, cut } = importRunRecording(text, file, { name, maxLines: options.maxLines, from: options.from, to: options.to });
   const path = `terminal/${name}.yaml`;
-  if (existsSync(join(projectRoot, path)) && !options.force) {
+  if (existsSync(join(paths.root, path)) && !options.force) {
     throw new ValidationError(`${path} exists; --force replaces it.`);
   }
-  await writeTextAtomic(join(projectRoot, path), stringify(recording));
+  await writeTextAtomic(join(paths.root, path), stringify(recording));
   return { file: path, entries: recording.entries.length, cut };
 }

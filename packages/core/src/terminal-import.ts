@@ -27,19 +27,15 @@ export interface ImportedRecording {
   cut: number;
 }
 
-/** What the import reads of an event; every other field of the file is ignored. */
-const RunEventSchema = z.looseObject({
-  seq: z.number().int().nonnegative(),
+/** What the import needs of every event: its place and its kind. */
+const RunEventSchema = z.looseObject({ seq: z.number().int().nonnegative(), type: z.string() });
+/** What a shell call that becomes entries needs besides. */
+const ShellCallSchema = z.looseObject({
   at: z.string(),
   durationMs: z.number().nonnegative(),
-  type: z.string(),
-});
-const ShellCallSchema = z.looseObject({
-  type: z.literal('tool'),
-  kind: z.literal('shell'),
   command: z.string(),
   commandTruncated: z.boolean().optional(),
-  commandChars: z.number().optional(),
+  commandChars: z.number().int().nonnegative().optional(),
   status: z.enum(['ok', 'error', 'unfinished']),
   output: z.looseObject({ text: z.string() }).optional(),
   withheld: z.unknown().optional(),
@@ -47,18 +43,28 @@ const ShellCallSchema = z.looseObject({
 
 const isPositiveInteger = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0;
 
+/** An output with `\r\n` as `\n` and no trailing newline. */
+const normalised = (text: string) => text.replace(/\r\n/g, '\n').replace(/\n+$/, '');
+
 /** An output within `max` lines: its first and its last lines, half and half (the first half rounds up), around `…`. */
 function cutOutput(text: string, max: number): { text: string; cut: boolean } {
-  const lines = text.replace(/\n$/, '').split('\n');
+  const lines = text.split('\n');
   if (lines.length <= max) return { text, cut: false };
   const head = Math.ceil(max / 2);
   return { text: [...lines.slice(0, head), '…', ...lines.slice(lines.length - (max - head))].join('\n'), cut: true };
 }
 
-/** The time `ms` after `at`, in the form of the file's own times. */
-function after(at: string, ms: number): string {
-  const time = Date.parse(at);
-  return Number.isNaN(time) ? at : new Date(time + ms).toISOString();
+/**
+ * The time `ms` after `at`, in the form of `at`: with `Z` or its own offset, or without one. The sum is made on the
+ * wall-clock fields, so it never depends on the machine's time zone. A time that does not parse stays as it is: the
+ * recording's validation refuses it. Undefined when the sum is no date.
+ */
+function after(at: string, ms: number): string | undefined {
+  const [, wall = at, zone = ''] = /^(.*?)(Z|[+-]\d\d:\d\d)?$/.exec(at) ?? [];
+  const base = Date.parse(`${wall}Z`);
+  if (Number.isNaN(base)) return at;
+  const sum = new Date(base + ms);
+  return Number.isNaN(sum.getTime()) ? undefined : `${sum.toISOString().slice(0, -1)}${zone}`;
 }
 
 /**
@@ -82,30 +88,35 @@ export function importRunRecording(text: string, file: string, options: ImportRu
     throw new ValidationError(`${file} has version ${JSON.stringify(head.version ?? null)}; import-run reads version ${RUN_VERSION}.`);
   }
   const events = z.array(RunEventSchema).safeParse(head.events);
-  if (!events.success) throw new ValidationError(`${file}: events must be a list of events with seq, at, durationMs and type.`);
+  if (!events.success) throw new ValidationError(`${file}: events must be a list of events with seq and type.`);
 
+  const ranged = from !== undefined || to !== undefined;
   const entries: TerminalEntry[] = [];
   let cut = 0;
   let inRange = 0;
   for (const event of events.data) {
     if ((from !== undefined && event.seq < from) || (to !== undefined && event.seq > to)) continue;
     inRange += 1;
+    if (event.type !== 'tool' || event.kind !== 'shell') continue;
+    if (event.withheld) continue;
     const call = ShellCallSchema.safeParse(event);
-    if (!call.success || call.data.withheld !== undefined) continue;
-    const { command, commandTruncated, commandChars, status, output } = call.data;
-    entries.push({ at: event.at, kind: 'command', text: command });
-    const finished = after(event.at, event.durationMs);
+    if (!call.success) throw new ValidationError(`${file}: shell call ${event.seq} is not a command with at, durationMs and status.`);
+    const { command, commandTruncated, commandChars, status, output, at, durationMs } = call.data;
+    const finished = after(at, durationMs);
+    if (finished === undefined) throw new ValidationError(`${file}: shell call ${event.seq} ends at a time that is no date (durationMs ${durationMs}).`);
+    entries.push({ at, kind: 'command', text: command });
     if (commandTruncated) {
-      entries.push({ at: event.at, kind: 'output', text: `# command cut, ${commandChars ?? command.length} characters`, tone: 'muted' });
+      entries.push({ at, kind: 'output', text: `# command cut, ${commandChars ?? command.length} characters`, tone: 'muted' });
     }
-    if (status === 'unfinished' || !output || output.text === '') continue;
-    const shown = cutOutput(output.text, maxLines);
+    const text = output ? normalised(output.text) : '';
+    if (status === 'unfinished' || text === '') continue;
+    const shown = cutOutput(text, maxLines);
     if (shown.cut) cut += 1;
     entries.push({ at: finished, kind: 'output', text: shown.text, ...(status === 'error' ? { tone: 'error' as const } : {}) });
   }
   if (!entries.length) {
-    const range = from !== undefined || to !== undefined ? ` in the range ${from ?? 0} to ${to ?? 'the end'}` : '';
-    throw new ValidationError(`${file} has no shell call to import${range}${inRange ? '' : ' (no event lies in it)'}.`);
+    const range = ranged ? ` in the range ${from ?? 0} to ${to ?? 'the end'}${inRange ? '' : ' (no event lies in it)'}` : '';
+    throw new ValidationError(`${file} has no shell call to import${range}.`);
   }
   return { recording: parseTerminalRecording({ title: name, entries }, file), cut };
 }

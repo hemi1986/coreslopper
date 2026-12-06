@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { Command, Option } from 'commander';
 import {
+  DEFAULT_MAX_OUTPUT_LINES,
   ValidationError,
   effectiveBatchCap,
   formatUsd,
@@ -1452,7 +1453,7 @@ program
   .command('import-run <file> [project]')
   .description('Write terminal/<name>.yaml of the project from the shell calls of a kataster.run file (version 2): a terminal recording for a Terminal shot.')
   .option('--name <name>', "Recording name: letters, digits, - and _ (default: the file's base name)")
-  .option('--max-lines <n>', 'Lines an output keeps before its middle is cut', '20')
+  .option('--max-lines <n>', 'Lines an output keeps before its middle is cut', String(DEFAULT_MAX_OUTPUT_LINES))
   .option('--from <n>', 'First event number (seq) to keep')
   .option('--to <n>', 'Last event number (seq) to keep')
   .option('--force', 'Replace an existing recording')
