@@ -72,4 +72,11 @@ describe('the variant of a Short in the upload data', () => {
       'shorts.1.variant_of: "main" is no other Short of this file',
     ]);
   });
+
+  it('refuses a variant name that breaks the Short name rule', async () => {
+    const dir = await fixture();
+    const file = await writeShorts(dir, [short('Z1-works'), short('Z2-works-b', ' Z1 works')]);
+
+    expect(await refusal(file)).toEqual(['shorts.1.variant_of: name must be letters, digits, dashes, and underscores']);
+  });
 });

@@ -183,7 +183,8 @@
           },
           "variant_of": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
           },
           "length_reason": {
             "type": "string",
