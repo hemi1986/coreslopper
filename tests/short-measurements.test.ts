@@ -30,7 +30,7 @@ async function project(options: { measurements?: unknown } = {}): Promise<string
 
 const file = (dir: string) => readFile(shortMeasurementsPath(dir), 'utf8').catch(() => undefined);
 
-describe('ST-138: the numbers of a posted YouTube Short', () => {
+describe('the numbers of a posted YouTube Short', () => {
   it("ST-138: The user saves a YouTube Short's 48-hour numbers", async () => {
     const dir = await project();
     const result = await recordShortMeasurement(
