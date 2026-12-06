@@ -44,3 +44,7 @@ What it is, in one or two sentences.
 _Avoid_: Synonym, other word
 _UI (en)_: the one UI word
 -->
+
+**Kind Profile**:
+The one table entry that describes a project kind (`music-video`, `episode`, `meme`) in `packages/core`: its stage list, tone source (song or script), canon (own, the series', or none), subtitle default, length limit and release form. Code asks the profile for a property and never asks which kind a project is. A query that fits no property stays a named check and is listed as an open point.
+_Avoid_: project type, kind switch
