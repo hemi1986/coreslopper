@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { ValidationError, buildSrt, writeTextAtomic } from '@coreslopper/core';
+import { ValidationError, buildSrt, writeTextAtomic, kindProfile } from '@coreslopper/core';
 import { validateProject } from './validate.js';
 
 /** The path of an episode's English subtitles: `renders/<slug>.en.srt`. */
@@ -10,7 +10,7 @@ export function subtitlesPath(renders: string, slug: string): string {
 /** Write the English subtitles of an episode from its script and effective timing. */
 export async function writeSubtitles(projectDir: string): Promise<string> {
   const { project } = await validateProject(projectDir);
-  if (project.config.kind !== 'episode' || !project.script || !project.effectiveTiming) {
+  if (kindProfile(project.config.kind).subtitleDefault !== 'en' || !project.script || !project.effectiveTiming) {
     throw new ValidationError('Subtitles come from an episode script; this project has none.');
   }
   const path = subtitlesPath(project.paths.renders, project.config.slug);

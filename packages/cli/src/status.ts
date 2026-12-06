@@ -9,6 +9,7 @@ import {
   remainingBudget,
   setupSkill,
   stageTable,
+  kindProfile,
 } from '@coreslopper/core';
 import { join, relative } from 'node:path';
 import { openRoundSummaries } from './board-review.js';
@@ -21,8 +22,8 @@ export async function printStatus(projectDir: string): Promise<void> {
   console.log(`${config.title} (${config.slug})`);
   // The kind decides the stage list; /video-next reads it from this line.
   console.log(
-    config.kind === 'episode'
-      ? `Kind: episode · series ${config.series} · episode ${config.episode}`
+    kindProfile(config.kind).canon === 'series'
+      ? `Kind: ${config.kind} · series ${config.series} · episode ${config.episode}`
       : `Kind: ${config.kind}`,
   );
   console.log(`Stage: ${state.stage} · Overall: ${state.status}`);

@@ -35,6 +35,7 @@ import {
   type UploadMain,
   type UploadShort,
   type UsedSound,
+  kindProfile,
 } from '@coreslopper/core';
 import {
   MockPublisher,
@@ -492,7 +493,7 @@ async function uploadMedia(projectDir: string, root: string): Promise<{ config: 
   const paths = projectPaths(projectDir, config);
   const takes = paths.takes && existsSync(paths.takes) ? await readJsonFile(paths.takes, TakesSchema) : undefined;
   const storyboard = existsSync(paths.storyboard) ? await readYamlFile(paths.storyboard, StoryboardSchema).catch(() => undefined) : undefined;
-  return { config, meme: config.kind === 'meme', media: await releaseMediaCredits({ takes, paths, storyboard }, root) };
+  return { config, meme: kindProfile(config.kind).releaseForm === 'meme', media: await releaseMediaCredits({ takes, paths, storyboard }, root) };
 }
 
 /**
@@ -501,7 +502,7 @@ async function uploadMedia(projectDir: string, root: string): Promise<{ config: 
  * episode stays an episode.
  */
 async function fallbackForm(projectDir: string, config: ProjectConfig): Promise<{ shape: ReleaseShape; shorts: ShortsSource }> {
-  const loaded = config.kind === 'episode' ? await loadProject(projectDir).catch(() => undefined) : undefined;
+  const loaded = kindProfile(config.kind).releaseForm === 'episode' ? await loadProject(projectDir).catch(() => undefined) : undefined;
   const timing = loaded?.effectiveTiming ?? loaded?.timing;
   return releaseForm({ kind: config.kind, master: config.formats.master, durationSeconds: timing?.audio.duration });
 }

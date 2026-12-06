@@ -17,6 +17,8 @@ import {
   type ProjectConfig,
   type InkLyricsConfig,
   type TerminalRecording,
+  kindProfile,
+  isScriptedKind,
 } from '@coreslopper/core';
 import { basename } from 'node:path';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
@@ -87,7 +89,7 @@ export async function validateProject(
   const project = options.storyboard ? { ...loaded, storyboard: options.storyboard } : loaded;
   const { config, effectiveTiming, storyboard, style, characters, paths } = project;
   const episode = config.kind === 'episode';
-  const canon = episode ? `the series canon ${paths.series}` : paths.root;
+  const canon = kindProfile(config.kind).canon === 'series' ? `the series canon ${paths.series}` : paths.root;
 
   assertKindMatches(project.state, config);
   const episodeContext = episode ? validateEpisode(project, await lipsyncMaxDuration(config)) : undefined;
@@ -105,7 +107,7 @@ export async function validateProject(
 
   if (!effectiveTiming) {
     throw new ValidationError(
-      `timing.json is missing in ${paths.root}. Run the ${episode || config.kind === 'meme' ? 'episode-track' : 'audio-analysis'} stage before validating the storyboard.`,
+      `timing.json is missing in ${paths.root}. Run the ${isScriptedKind(config.kind) ? 'episode-track' : 'audio-analysis'} stage before validating the storyboard.`,
     );
   }
   if (!storyboard) throw new ValidationError(`storyboard.yaml is missing in ${paths.root}.`);

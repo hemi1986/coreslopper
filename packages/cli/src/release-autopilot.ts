@@ -19,6 +19,7 @@ import {
   type AutopilotEventPlan,
   type AutopilotLog,
   type ReleaseStatus,
+  kindProfile,
 } from '@coreslopper/core';
 import {
   FalProvider,
@@ -323,7 +324,7 @@ export const COMMENT_EVENT = 'youtube:comment';
 async function ensurePinnedComment(dir: string, facts: ReleaseFacts, deps: AutopilotDeps, ready: Record<string, boolean>) {
   // A meme and a short episode are posted as a Short: their one text is the caption, not a pinned comment under a main video.
   const status = await loadStatus(dir);
-  const oneVideo = facts.input.kind === 'meme' || facts.input.shape === 'short-episode';
+  const oneVideo = kindProfile(facts.input.kind).releaseForm === 'meme' || facts.input.shape === 'short-episode';
   const pinned = oneVideo ? undefined : releasePlan(facts, status).posts.find((post) => post.id === 'youtube')?.texts.pinned?.value ?? facts.data?.main.pinned_comment;
   const settings = facts.schedule.autopilot;
   const item = status.items.youtube;

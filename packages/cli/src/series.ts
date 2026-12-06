@@ -15,6 +15,7 @@ import {
   uncommittedBudget,
   type ProjectConfig,
   type Series,
+  kindProfile,
 } from '@coreslopper/core';
 import { formatSeconds } from './utils.js';
 
@@ -50,7 +51,7 @@ async function episodeConfigs(seriesDir: string, slug: string) {
     if (!existsSync(join(dir, 'project.yaml'))) continue;
     try {
       const config = await readYamlFile(join(dir, 'project.yaml'), ProjectConfigSchema);
-      if (config.kind === 'episode' && config.series === slug && config.episode !== undefined) configs.push({ dir, config });
+      if (kindProfile(config.kind).canon === 'series' && config.series === slug && config.episode !== undefined) configs.push({ dir, config });
     } catch {
       // A broken project.yaml belongs to that project's validation.
     }
