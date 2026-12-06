@@ -98,5 +98,9 @@
   "workflow": {
     "version": "0.11.0",
     "installedAt": "2026-11-21T15:32:30.245Z"
-  }
+  },
+  "glossary": [
+    "CONTEXT.md",
+    "docs/glossary.md"
+  ]
 }
