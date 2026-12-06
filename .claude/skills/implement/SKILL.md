@@ -56,13 +56,14 @@ each marker as its own command (the `metrics` skill explains it; the hooks add w
 (1.3–1.4), `testplan` (2),
 `characterization` (2a), `implementierung` (3), `verify` (4), `review-<agent>` per reviewer (5), `fixes` (6),
 `merge` (7, from the pull request to the user's merge). A marathon orchestrator marks `integration` instead of `merge`. A skipped step gets no marker; both lanes mark the steps they
-run. Commit `docs/stories/metrics/` with the step's commit – never edit those files.
+run. Commit `docs/stories/metrics/` with the step's commit, unless the project keeps it local (`metrics` skill,
+*Local artifacts*) – never edit those files.
 
 ## 1. Prepare
 1. Working tree clean, on the default branch (`repo.defaultBranch`), up to date (`git pull`). Otherwise stop and tell
    the user. Changes only under `docs/stories/metrics/` (metrics an earlier session collected) do not count: commit
    them on the story branch as `chore(metrics): collect` before `chore(ST-NNN): start`.
-2. With a tracker (`backlog.provider` ≠ `local`), pull first (`/backlog-sync pull`) and check that the story has its
+2. With a tracker (`backlog.provider` ≠ `local`), pull first (`/backlog pull`) and check that the story has its
    `external` key – an unlinked story never reaches `ready`, so stop and report instead of implementing a stale mirror.
 3. Mark `kontext start`, then `node .claude/skills/implement/scripts/story-context.ts ST-NNN` – the context pack:
    story, exact test titles, dependencies, events/commands/rules/invariants, glossary, data model, ADRs, research
@@ -71,7 +72,8 @@ run. Commit `docs/stories/metrics/` with the step's commit – never edit those 
    `## Research sources` – findings are evidence, not a specification. If an aggregate in the pack has
    `status: unresolved`, stop: the consistency boundary is not settled, so the story goes back to `review` instead
    of being decided in code.
-4. `git switch -c st-NNN-<slug>` (slug from the file name), then
+4. `git switch -c <branch>` – the name under `## Branch` in the context pack (the story's file name, in the pattern
+   `repo.storyBranch` of the profile) – then
    `node .claude/skills/implement/scripts/story-status.ts ST-NNN in-progress`, mark `kontext end` and commit
    `chore(ST-NNN): start`.
 5. **Pick the lane** and say it in one line: fast lane for `chore`/`task`, domain lane otherwise. The fast lane is
@@ -193,7 +195,7 @@ browser test on the pull request anyway (check `e2e`).
 the user's merge. If the diff touches authorization, input handling, a migration or security headers, say so and offer
 the normal review anyway – the lane follows the risk, not the label.
 
-**Domain lane.** Push the branch (`git push -u origin st-NNN-<slug>`) so a preview deployment exists, when the project
+**Domain lane.** Push the branch (`git push -u origin <branch>`) so a preview deployment exists, when the project
 has one (`review.preview` in `.claude/project.json`: `vercel`, `netlify`, … – use the provider's MCP or CLI, or the
 pull request's preview comment). Otherwise there is no preview and the reviewers work from the code.
 
@@ -219,17 +221,24 @@ Mark `review-<agent> start` right before you start each reviewer (`review-code-r
 there. A second round is a second pass. Then record each review – verdict and findings per severity – with
 `node .claude/skills/metrics/scripts/story-metrics.ts review ST-NNN <agent> --verdict <verdict> --blocker <n> --major <n> --minor <n> --question <n>`.
 
-Both reviewers report findings and never create stories. A finding is **fixed in this story** or becomes an open
-question to the developer (step 6) – there is no follow-up ticket.
+Both reviewers report findings and never create stories. A finding is **fixed in this story** or, when it is a
+real product or domain decision, an open question to the developer (step 6) – there is no follow-up ticket.
 
 Say which lane you picked and why in one line.
 
 ## 6. Refactor
 Mark `fixes start` before the first fix and `fixes end` after the last green run of this step.
-- Fix all blockers and majors **inside this story**, and the minors you agree with; say which minors you skip and why.
-  A finding tagged `merge-blocker: <kind>` (security, privacy, authorization, injection, server-error, rule-bypass)
-  is never skipped and never handed back as a question, whatever severity it carries.
+- **Every finding is fixed inside this story**, in one fix pass – blockers, majors and minors. The rule is the same
+  in a marathon run (`marathon/SKILL.md`, step 4):
+  - Skip only a minor the reviewer itself marks as not worth fixing (cosmetic, known debt), and say why.
+  - A question with a sensible conservative default – the reviewer's recommendation, the existing `invalid` path – is
+    decided with that default and fixed like a finding; name the decision in the wrap-up.
+  - Only a question that is a real product or domain decision, with no defensible default, goes to the developer.
+  - A finding tagged `merge-blocker: <kind>` (security, privacy, authorization, injection, server-error,
+    rule-bypass) is never skipped and never handed back as a question, whatever severity it carries.
   Where a finding offers options, apply the recommended one without asking; ask only when no option is recommended.
+  A fix pass for minors and decided questions alone is not reviewed again; a `not accepted` verdict (step 7) or a
+  merge blocker goes back to the reviewer who gave it.
 - **No follow-up stories from reviews.** A finding that is too large for this story is either:
   1. a **question to the developer** in the review file and in the wrap-up (with evidence and options), or
   2. a line in `## Out of Scope` / a row in `OPEN_QUESTIONS.md` when it is a real decision for the user.
@@ -257,12 +266,14 @@ the user only merges.
    - GitHub: the status change closes the linked issue.
    - Jira: `story-status.ts` prints the transition it could not make (MCP is agent-only). Run
      `jira_get_transitions` + `jira_transition_issue` on the printed key, then push the story body once
-     (`/backlog-sync push`).
+     (`/backlog push`).
 
 **Both lanes – the pull request:**
 3. Title `<type>(<area>): <story title> (ST-NNN)`, body = the scenarios as a checklist (domain) or the task checklist (fast lane),
-   links to the story and the review files (if any), the acceptance verdict (domain), the preview URL, remaining
-   minors/questions, and anything the user must approve (a conventions change). (No `gh` CLI, or it isn't
+   links to the story and the review files (if any; when reviews stay local – `metrics` skill, *Local artifacts* –
+   the verdict and the findings as text instead of a link), the acceptance verdict (domain), the preview URL, the skipped
+   minors with their reason, the questions decided with a default (one line each), the open product or domain
+   questions, and anything the user must approve (a conventions change). (No `gh` CLI, or it isn't
    authenticated: push and give the user the compare URL `git push` prints.)
 4. Mark `merge start` once the pull request is open. **The user merges** – on the preview if they want to look
    first. When they say it is merged: back to the default branch, `git pull`, mark `merge end` (the waiting time is
@@ -346,7 +357,7 @@ node .claude/skills/implement/scripts/worker.ts start ST-NNN --base <branch>
 This is the worker's whole preparation in place of steps 1.1, 1.2 and the `git switch` of 1.4: it checks that the
 base exists, the tree is clean and the story is `ready` on the base and linked to the tracker, then puts the checkout
 on the story branch. The story is the given one and the base is taken as it is – `next-story.ts`, `git pull`,
-`git fetch` and `/backlog-sync pull` are the orchestrator's.
+`git fetch` and `/backlog pull` are the orchestrator's.
 
 - `STOP` → nothing was switched: report `blocked` with those lines as the reason (W3).
 - `PASS first` → the branch is new, cut from the base. Go on with step 1.3, then 1.4 without its `git switch`
@@ -354,12 +365,18 @@ on the story branch. The story is the given one and the base is taken as it is �
 - `PASS continuation` → the branch exists: review findings came back, a decision you were blocked on was made, or an
   earlier pass was cut off. **The branch is the memory**, not this session: run step 1.3 again (`kontext start`,
   the context pack, `kontext end`), read `git log <base>..HEAD`, the files listed under `REVIEWS` and whatever the
-  task adds (findings, the decision).
+  task adds (findings with the decided defaults, the decision).
   Then, in the same branch:
-  - **Findings** → step 6 with its markers (`fixes start` … `fixes end`): fix blockers and majors and the minors you
-    agree with, each in its own commit. Every finding goes into the report's `findings` as `fixed`, `skipped` (say
-    why in the text) or `open`. A finding without a recommended option, or too large for this story, is `open` and
-    gets an `openQuestions` entry – the pass ends `blocked`.
+  - **Findings** → step 6 with its markers (`fixes start` … `fixes end`): fix every finding the task hands you –
+    blockers, majors, minors and **decided defaults** – each in its own commit. The orchestrator has triaged them
+    already: the ones it names as skipped you leave alone (`skipped`, with its reason).
+  - **Decided defaults** – a reviewer question the orchestrator decided (*decided: warn in QA, naming the field*) is
+    a finding with its fix named: build it like one and list it as `fixed`. It is never a reason for `blocked` and
+    never one of your `decisions` – the orchestrator records it. You still decide no question on your own: a raw
+    question with no default named is `open`.
+  - Every finding goes into the report's `findings` as `fixed`, `skipped` (say why in the text) or `open`. A finding
+    without a recommended option or a decided default, or too large for this story, is `open` and gets an
+    `openQuestions` entry – the pass ends `blocked`.
   - **Unfinished work** (a `wip` commit, a scenario without its commit, a story still `ready`) → continue at the
     first step that is not done.
   - Then step 4 again, with its own `verify` markers.
@@ -423,7 +440,7 @@ it is an `openQuestions` entry as well, and the pass is `blocked`.
 
 **Every pass ends committed, on the story branch.** Close the phase you are in (`… end`), then commit: green work
 under its normal message, anything unfinished as `chore(ST-NNN): wip <what is missing>`, `docs/stories/metrics/` after the
-last marker as `chore(ST-NNN): metrics`. The story stays `in-progress` (or `review` when it went back); `done`, the push and
+last marker as `chore(ST-NNN): metrics` (nothing to commit when metrics are local). The story stays `in-progress` (or `review` when it went back); `done`, the push and
 the pull request are the orchestrator's.
 
 ### W3. Report

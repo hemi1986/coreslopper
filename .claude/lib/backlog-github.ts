@@ -268,6 +268,7 @@ export function pullGithub(cfg: BacklogConfig): SyncReport {
   const contexts = knownContexts();
   const lines: string[] = [];
   let changed = false;
+  let unchanged = 0;
   let next = nextStoryId();
 
   for (const issue of issues) {
@@ -306,6 +307,12 @@ export function pullGithub(cfg: BacklogConfig): SyncReport {
         remoteHash,
       };
       lines.push(`synced    ${id} ← #${issue.key} (state rebuilt)`);
+      continue;
+    }
+
+    // Nothing changed on either side: the mirror stays as it is, byte for byte.
+    if (existing && remoteUnchanged && !localChanged) {
+      unchanged += 1;
       continue;
     }
 
@@ -348,6 +355,7 @@ export function pullGithub(cfg: BacklogConfig): SyncReport {
   state.provider = "github";
   if (changed) writeSyncState(state);
   if (changed) d.writeBacklogMd();
+  if (unchanged) lines.push(`unchanged ${unchanged} ${unchanged === 1 ? "story" : "stories"}`);
   if (!lines.length) lines.push("nothing to pull – no Kataster issues found");
   return { lines, changed };
 }
@@ -415,7 +423,7 @@ export function statusGithub(cfg: BacklogConfig): { lines: string[]; drift: bool
 /** Sets the status of a linked GitHub issue (title/body/labels + open/closed) after a local status change. */
 export function githubSetStatus(story: d.Story, status: string, cfg: BacklogConfig): string {
   const ext = externalOf(story);
-  if (!ext) return "GitHub: story is not linked yet – run /backlog-sync push.";
+  if (!ext) return "GitHub: story is not linked yet – run /backlog push.";
   if (ext.provider !== "github") return `GitHub: story is linked to ${ext.provider} (${ext.key}), not to GitHub – nothing changed.`;
   const remote = remoteIssue(cfg, ext.key);
   if (!remote) return `GitHub: #${ext.key} does not exist any more – nothing changed.`;

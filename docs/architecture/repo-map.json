@@ -138,14 +138,14 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "267 changed files in recent history",
+        "263 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.22,
+      "score": 0.23,
       "reasons": [
         "80 changed files in recent history",
         "shared library",
@@ -179,7 +179,7 @@
       "path": "packages/providers",
       "score": 0.01,
       "reasons": [
-        "16 changed files in recent history",
+        "15 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -729,6 +729,43 @@
       ]
     },
     {
+      "name": "render",
+      "terms": [
+        "characterization",
+        "file",
+        "progress",
+        "public",
+        "registry",
+        "render"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/render-progress.ts",
+        "packages/cli/src/render.ts",
+        "packages/remotion/src/motion/render-registry.ts",
+        "tests/render-characterization.test.ts",
+        "tests/render-public-files.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "remotion",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, remotion, tests",
+        "3 packages",
+        "5 files"
+      ],
+      "adopted": true,
+      "adoptedAt": "2026-11-22"
+    },
+    {
       "name": "lottie",
       "terms": [
         "file",
@@ -821,40 +858,6 @@
         "3 packages",
         "4 files"
       ]
-    },
-    {
-      "name": "render",
-      "terms": [
-        "characterization",
-        "progress",
-        "registry",
-        "render"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/render-progress.ts",
-        "packages/cli/src/render.ts",
-        "packages/remotion/src/motion/render-registry.ts",
-        "tests/render-characterization.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/remotion"
-      ],
-      "layers": [
-        "cli",
-        "remotion",
-        "tests"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: cli, remotion, tests",
-        "3 packages",
-        "4 files"
-      ],
-      "adopted": true,
-      "adoptedAt": "2026-11-22"
     },
     {
       "name": "shot",
