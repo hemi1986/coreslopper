@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-149]
 labels: [feature:project-type-profile]
 feature: project-type-profile
-status: ready
+status: in-progress
 ---
 
 ## Context
