@@ -41,7 +41,7 @@ describe('the hook of a Short in the upload data', () => {
       upload.shorts[0] = { ...upload.shorts[0]!, hook: { ...hook, line: 'l99' } } as never;
     });
 
-    const error = await validateChangedFile(file).catch((caught: unknown) => caught as ValidationError);
+    const error = (await validateChangedFile(file).catch((caught: unknown) => caught)) as ValidationError;
     expect(error.details).toEqual(['shorts.0.hook.line: "l99" is no line of the timing']);
   });
 
@@ -51,7 +51,7 @@ describe('the hook of a Short in the upload data', () => {
       upload.shorts[0] = { ...upload.shorts[0]!, hook: { ...hook, frame0: '   ' } } as never;
     });
 
-    const error = await validateChangedFile(file).catch((caught: unknown) => caught as ValidationError);
+    const error = (await validateChangedFile(file).catch((caught: unknown) => caught)) as ValidationError;
     expect(error.details.join('\n')).toMatch(/shorts\.0\.hook\.frame0/);
   });
 

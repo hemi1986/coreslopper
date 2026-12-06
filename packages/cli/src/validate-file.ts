@@ -59,7 +59,7 @@ async function checkModelChoice(choice: ModelChoice | undefined, providers: Prov
       problems.push(`model_choice.${group}: provider "${pick.provider}" differs from providers.${group} "${provider}"`);
     }
   }
-  if (problems.length) throw new ValidationError(`Invalid ${join(projectDir, 'review', 'upload.yaml')}`, problems);
+  if (problems.length) throw new ValidationError(problems.join('\n'));
 }
 
 /** A `models.<role>` override of before ADR 0062 has no effect any more: say so until it is removed. */
