@@ -14,7 +14,7 @@ depends_on: []
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: in-progress
+status: done
 ---
 ## Story
 As a user releasing a music video, I want the upload data to say for every Short which line it opens on, what frame 0
