@@ -1,0 +1,3 @@
+{"version":1,"target":"ST-126","entries":[
+{"key":"unknown|manual|main|ST-126|kontext|2026-12-06T09:45:04.387Z|unknown|manual|main|/","target":"ST-126","phase":"kontext","harness":"unknown","run":"manual","session":"manual","agent":"main","agentType":"main","model":null,"provider":null,"start":"2026-12-06T09:45:04.387Z","end":"2026-12-06T09:45:09.178Z","messages":0,"tokens":{"input":0,"output":0,"reasoning":0,"cacheRead":0,"cacheWrite":0,"cacheWrite1h":0},"harnessCostUsd":null,"agentMs":4791,"userWaitMs":0,"recorded":"2026-12-06T09:45:09.203Z"}
+]}
