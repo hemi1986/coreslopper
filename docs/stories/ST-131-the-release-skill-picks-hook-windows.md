@@ -36,12 +36,12 @@ What the skill says afterwards:
 - No example cuts from `section:intro`; the example names stay `<Letter><n>-<word>`.
 
 ## Acceptance Criteria
-- [ ] `release.md` sections 2, 3, 7 and Completion say the above; no "30–50 s", no "Cut on section boundaries", no `--from section:` example remains
-- [ ] `workspace/.claude/skills/video-qa/SKILL.md` names a Short that opens on a setup as a failure and points to the opening check
-- [ ] `workspace/AGENTS.md`: the `short` row names `--loop` and the hook-line start, and a `short-opening` row exists; `docs/pipeline.md` says the same for `qa-export`
-- [ ] `workspace/.claude/skills/release-backfill/SKILL.md` no longer states the old Shorts rules where it repeats them
-- [ ] `docs/glossary.md` (Short, Hook Line, Loop Cut, Opening Check) and the skill use the same words
-- [ ] `npm test` is green (the skill and docs tests that quote these files)
+- [x] `release.md` sections 2, 3, 7 and Completion say the above; no "30–50 s", no "Cut on section boundaries", no `--from section:` example remains
+- [x] `workspace/.claude/skills/video-qa/SKILL.md` names a Short that opens on a setup as a failure and points to the opening check
+- [x] `workspace/AGENTS.md`: the `short` row names `--loop` and the hook-line start, and a `short-opening` row exists; `docs/pipeline.md` says the same for `qa-export`
+- [x] `workspace/.claude/skills/release-backfill/SKILL.md` no longer states the old Shorts rules where it repeats them
+- [x] `docs/glossary.md` (Short, Hook Line, Loop Cut, Opening Check) and the skill use the same words
+- [x] `npm test` is green (the skill and docs tests that quote these files)
 
 ## Out of Scope
 - Picking windows from the storyboard's Short openers (ST-135) and reading the Short learnings (ST-141)
