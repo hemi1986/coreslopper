@@ -5,6 +5,10 @@
 > **Target** additions from feature `meme` (user, 2026-11-22; ADR 0051, proposed): the project kind `meme` and its
 > pitch, the script's sound line, the library take, and `AGG-LibrarySound`. No code exists for them yet.
 > Script, take registry and episode track belong to BC-ScriptedAudio since HS-258; their sections stay where they are.
+>
+> **Target** additions from feature `short-hooks` (user, 2026-12-06; ADR 0066, proposed): the shot's Short opener
+> mark, the Short record with its opening check, the hook of a Short in the upload data, the calendar step
+> `measure`, `AGG-ShortMeasurements` and the read model Short learnings. No code exists for them yet.
 
 ## Aggregates
 
@@ -250,6 +254,7 @@ and in an episode the script (`packages/core/src/timing.ts:455-577`). One model 
 | Layers | at least two Layers | for mixed |
 | Focus point | x and y in 0–1, default centre | no |
 | Chaining | enabled, from (ShotId of an earlier shot) | no |
+| Short opener (target) | `shortOpener: true` marks the first shot of a Short: its start is a line or word anchor with the edge start and no offset, its transition a cut of zero duration, its text the line or a run of consecutive words of it (also with KineticLyrics); never in a post-credits scene | no, default false |
 
 **Layer** – Layer type (motion, ai-clip, footage), Asset, Component, Blend (read by nothing, HS-75), Order
 (z-index, default 0). Motion layers share the shot's motion props (HS-82).
@@ -261,6 +266,12 @@ demand), the storyboard table `storyboard.md` (RM-StoryboardTable), the contact 
 Decided 2026-11-21, ahead of the code: lip-sync checks for both project kinds (user and recommendation, HS-72); a
 lip-sync shot needs no video prompt and a chained shot no keyframe prompt (HS-73); every layer renderable
 (HS-82); a highlight is one word (HS-81); the agent is the only writer (user, HS-77).
+
+Target from feature `short-hooks` (user, 2026-12-06): the storyboard of a project that cuts Shorts – a music video,
+or an episode over 180 s, with a 9:16 format – and is released publicly marks at least three Short openers on three
+different lines. Fewer fail validation while the storyboard stage is not done and only warn once it is done; an
+internal project or a demo needs none, and an opener it marks is still checked. The subject size of an opener's
+keyframe is the art director's judgement, not an attribute (HS-275).
 
 ### AGG-CachedGeneration – Cached generation (as-is)
 
@@ -560,9 +571,40 @@ runs (frames done and total, started, updated, error), removed on success.
 | Attribute | Type | Required | Source |
 |---|---|---|---|
 | Name | starts with a letter or digit; letters, digits, hyphens | yes | EVT-ShortCut |
-| Window | from and to as seconds or anchors with an offset; at most 60 s, 30–50 s expected; on section boundaries (HS-149) | yes | EVT-ShortCut |
-| Encoding | crf 18, fade-in 0.15 s, fade-out 0.4 s, the format's own fps | yes | EVT-ShortCut |
-| Source render | the 9:16 render it was cut from – not recorded today (HS-148) | decided | EVT-ShortCut |
+| Window | from and to as seconds or anchors with an offset; at most 60 s. Target (ADR 0066): starts on a hook line (a line or word start anchor), ends on a downbeat or, without downbeats, on a line end; the Short target from `shorts.target_seconds` in `config/defaults.yaml`, 10–20 s when unset; outside either only warns. Replaces the section-boundary rule and the 30–50 s of HS-149 | yes | EVT-ShortCut |
+| Encoding | crf 18, the format's own fps; fade-in 0.02 s (target; 0.15 s today), fade-out 0.4 s, none for a loop cut | yes | EVT-ShortCut |
+| Short record | the record below | target | EVT-ShortCut, EVT-ShortOpeningJudged |
+
+**Short record** (target, `renders/shorts/<name>.short.json`, written in the run that cuts the Short; `qa` reads it).
+A Short without a record that gets an opening check gets a record holding only that check.
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Short name | as above | yes | EVT-ShortCut |
+| Window as given, as resolved | from and to as given (time points); start and end in seconds after resolution | yes | EVT-ShortCut (From, To, Start, End) |
+| Length | Duration in seconds | yes | EVT-ShortCut (Duration) |
+| Start line | LineId, the line the Short starts on – its hook line, unless it is a Short variant; only when `--from` is a line or word start anchor without an offset | no | EVT-ShortCut |
+| Short opener | ShotId of the Short opener whose start the Short's start matches | no | EVT-ShortCut |
+| Loop cut, bars | whether `--loop`; the whole number of bars from the start | loop cut yes; bars for a loop cut | EVT-ShortCut (Loop cut, Bars) |
+| Source render | SHA-256 of the 9:16 render it was cut from (HS-148) | yes | EVT-ShortCut |
+| Opening check | value object below; removed when the Short is cut again | no | EVT-ShortOpeningJudged |
+
+**Opening check** (value object; it belongs to one cut)
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Opening verdict | `STAY` \| `SWIPE`; doubt is SWIPE | yes | EVT-ShortOpeningJudged |
+| What a stranger sees | Text, one sentence | yes | EVT-ShortOpeningJudged |
+| Scroll stopper | Text, the element that stops the scroll, or none | yes | EVT-ShortOpeningJudged |
+| Understood without sound | yes \| no | yes | EVT-ShortOpeningJudged |
+| First line | `hook` \| `setup` \| `none` | yes | EVT-ShortOpeningJudged |
+| Text readable | yes \| no \| no text | yes | EVT-ShortOpeningJudged |
+| Subject height | share of the frame height; about 60 % is advice, never a gate (HS-275) | yes | EVT-ShortOpeningJudged |
+| Near-black share | per frame, the share of pixels under 10 % luma; measured, decides nothing by itself | yes | EVT-ShortOpeningJudged |
+| Bottom 15 % | what lies in the bottom 15 %, our own margin (no official safe zone, F14) | yes | EVT-ShortOpeningJudged |
+| Reason | Text, one sentence | yes | EVT-ShortOpeningJudged |
+| Frames | four files at 0, 0.5, 1 and 2 s, 360 px wide, beside the Short; past the end the last frame | yes | EVT-ShortOpeningJudged |
+| Judged at | Timestamp | yes | EVT-ShortOpeningJudged |
 
 ### AGG-ComposedImage – Composed image (as-is)
 
@@ -613,6 +655,21 @@ song, the effective timing, the `release:` block of `project.yaml`, `config/chan
 | Upload data | per platform the texts of the main video and every Short, the Instagram post (the main video's Reel), Spotify, the announcement, X (media `main` by default, the link reply optional), LinkedIn (post or skip with a reason), the microsite; a story's caption of at most 120 characters, only for a story with a video (HS-267) | for the texts | EVT-UploadDataWritten |
 | Release metadata | artist, title, genres, language, explicit, release day, songwriters, producer, label, ISRC, AI credits (lyrics, music, vocals, instrumental: none \| partial \| full), AI tool, licence note; the channel's release defaults fill gaps | no (each missing one a TODO) | the user |
 
+**Short entry of the upload data** (target, one per Short under `shorts` in `review/upload.yaml`; source
+EVT-UploadDataWritten, Shorts, and the rules of CMD-WriteUploadData)
+
+| Attribute | Type | Required |
+|---|---|---|
+| Hook: line | LineId of the hook line; the Short record's start line, unless the Short is a variant | before the release starts (QA) |
+| Hook: frame 0 | one sentence on frame 0, at most 300 characters | with a hook |
+| Hook: why stop | why a viewer who does not know the channel stops, at most 300 characters | with a hook |
+| Hook: applies | the past result of the Short learnings it applies, at most 300 characters; a hint, not a rule | when `learnings/shorts.md` holds a measured Short (QA warns) |
+| Length reason | Text, at most 300 characters | when longer than the Short target |
+| Variant of | name of another Short of the file, listed before it, that is no variant itself; the same hook line, another start | for a Short variant |
+
+File level: **Shorts note** (`shorts_note`, Text, at most 500 characters) – why fewer than three Shorts passed their
+opening check. QA carries it in the "fewer than three Shorts" warning.
+
 **Not part of it**: errors and warnings of a run (printed, not stored). **Derived**: `review/upload.md`
 (EVT-UploadTextRendered), the release checks in `review/report.md` (EVT-ReleaseChecked), the microsite data
 (RM-MicrositeSong, `MicrositeSongSchema` version 1 in core, `schema/microsite-song.schema.json`; an optional
@@ -632,6 +689,12 @@ song, the effective timing, the `release:` block of `project.yaml`, `config/chan
 | Time zone | the schedule's `timezone`, else the computer's | yes | EVT-ReleaseCalendarPlanned |
 | Event | id (`distributor`, `pitch`, `canvas`, `announce:<platform>`, `song`, `artist-pick`, `youtube`, `community`, `story`, `instagram-post`, `x`, `microsite`, `links`, `linkedin`, `short:<name>:<platform>`), time with offset, platform, step, item | yes | EVT-ReleaseCalendarPlanned |
 
+Step `measure` (target, ADR 0066): two events per Short, `measure:<name>:48h` and `measure:<name>:7d`, 2 and 7 days
+after its slot day at the task time, on the first platform it goes to; one whose time has passed when the calendar is
+planned is left out. A task for the user – the autopilot never posts it and `release-run --plan` never lists it. It
+gets its done mark when every platform the Short was posted to has that measurement point. Shorts take their slots in
+the order of the upload data, so a Short variant follows its original. Source: EVT-ReleaseCalendarPlanned (Events).
+
 ### AGG-ReleaseStatus – Release status (as-is)
 
 `review/release-status.json` (`ReleaseStatusSchema`, `schema.ts:1058-1085`), written under `review/.release.lock`
@@ -644,6 +707,43 @@ song, the effective timing, the `release:` block of `project.yaml`, `config/chan
 | Live URL | http or https | no | EVT-LiveUrlRecorded |
 | Manual | the user's take-over of the event from the autopilot | no | EVT-CalendarEventTakenOver, EVT-CalendarEventGivenBack |
 | Approval | at (Timestamp), release day (Date); holds while it equals the calendar's day | no | EVT-ReleaseApproved, EVT-ApprovalWithdrawn |
+
+### AGG-ShortMeasurements – Short measurements (target)
+
+`review/short-measurements.json`, one per project, written under the project's release lock by the release board's
+Numbers block (CMD-RecordShortMeasurement) and by `short-numbers pull` (CMD-PullShortMeasurements). ADR 0066
+(proposed).
+
+**Short measurement** (entity, one per posted Short, platform and measurement point; saving the same point again
+replaces it)
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Short name | the Short of a posted calendar event `short:<name>:<platform>` with a done mark | yes | EVT-ShortMeasured, EVT-ShortMeasurementsPulled |
+| Platform | YouTube Shorts \| TikTok \| Instagram; no other | yes | EVT-ShortMeasured, EVT-ShortMeasurementsPulled |
+| Measurement point | `48h` \| `7d`; the pull fills only `7d` | yes | EVT-ShortMeasured, EVT-ShortMeasurementsPulled |
+| Numbers | per platform, below; percentages and seconds with one decimal | yes | EVT-ShortMeasured, EVT-ShortMeasurementsPulled |
+| Entered at | Timestamp | yes | EVT-ShortMeasured, EVT-ShortMeasurementsPulled |
+| Entered by | `user` \| `api` | yes | EVT-ShortMeasured, EVT-ShortMeasurementsPulled |
+| Hours after post | whole hours since the post's calendar time; a late entry keeps its real hours | yes | EVT-ShortMeasured, EVT-ShortMeasurementsPulled |
+
+**Numbers** (value object per platform)
+
+- YouTube: views (whole number from 0), viewed percentage (0–100), average percentage viewed (from 0, may exceed
+  100) – required when the user enters them; engaged views (whole number, at most the views) and the second of the
+  steepest drop (0 to the Short's length) optional. A pulled measurement without a viewed percentage is incomplete.
+- TikTok: views; optional average watch time (s), watched-full percentage (0–100), second of the steepest drop.
+- Instagram: views; optional average watch time (s), skip rate (0–100).
+
+**Short note** – at most one per Short, up to 500 characters, shared by its platforms (EVT-ShortMeasured, Note).
+
+### RM-ShortLearnings – Short learnings (read model, target)
+
+`learnings/shorts.md` at the workspace root, written whole on every saved measurement and never edited by hand; every
+measured Short of every project, newest post first. Fields: project, Short name, posted (the post's calendar time and
+done mark), hook line, frame 0, why a stranger stops, variant of (upload data), length, loop cut, Short opener, opening
+check (Short record), and per platform and measurement point the numbers, the hours after the post and the note (Short
+measurements). With engaged views recorded it compares those, because a loop cut inflates views (F7).
 
 ### AGG-PublishLog – Publish log (as-is)
 
@@ -903,6 +1003,25 @@ stateDiagram-v2
   manual --> waiting: Calendar event given back
 ```
 
+### A Short (target, feature short-hooks)
+
+```mermaid
+stateDiagram-v2
+  [*] --> cut: Short cut (Short record written)
+  cut --> cut: Short opening check refused (record unchanged)
+  cut --> stay: Short opening judged STAY
+  cut --> swipe: Short opening judged SWIPE
+  swipe --> cut: Short cut again (POL-RecutSwipedShort, at most twice)
+  swipe --> [*]: dropped – deleted, shorts_note written
+  stay --> cut: Short cut again (verdict and frames removed)
+  stay --> posted: Calendar event marked done (short:name:platform)
+  posted --> measured: Short measured, Short measurements pulled
+  measured --> measured: another platform or point; the same point replaces
+```
+
+A Short judged SWIPE is never released. Once the release has started, the Short stays as posted and its opening and
+hook checks are N/A.
+
 ### A workflow file at update (workspace)
 
 ```mermaid
@@ -1040,6 +1159,13 @@ erDiagram
   RENDER }o--|| SHOT : "renders every resolved"
   RENDER ||--o{ SHORT : "the 9:16 render is cut into"
   SHORT ||--o| COMPOSED_IMAGE : "thumbnail, TikTok cover"
+  SHORT ||--o| SHORT_RECORD : "name.short.json"
+  SHORT_RECORD ||--o| OPENING_CHECK : "for this cut"
+  SHORT_RECORD }o--o| LINE : "starts on"
+  SHORT_RECORD }o--o| SHOT : "starts on Short opener"
+  UPLOAD_DATA ||--o{ UPLOAD_SHORT_ENTRY : "shorts"
+  UPLOAD_SHORT_ENTRY }o--|| SHORT : "texts and hook of"
+  UPLOAD_SHORT_ENTRY }o--o| UPLOAD_SHORT_ENTRY : "variant of"
   PROJECT ||--o{ COMPOSED_IMAGE : "thumbnails, cover, feed images"
   COMPOSED_IMAGE ||--|| THUMBNAIL_RECIPE : "beside it"
   COMPOSED_IMAGE }o--|| STYLE_BIBLE : "colours and fonts from"
@@ -1065,6 +1191,12 @@ erDiagram
   AUTOPILOT_ENTRY }o--o| CALENDAR_EVENT : "of"
   AUTOPILOT_ENTRY }o--o| PUBLISH_ENTRY : "YouTube and TikTok through"
   RELEASE_STATUS ||--o{ TAKE_OVER : "per event"
+  PROJECT ||--o| SHORT_MEASUREMENTS : "review/short-measurements.json"
+  SHORT_MEASUREMENTS ||--o{ SHORT_MEASUREMENT : "per Short, platform, point"
+  SHORT_MEASUREMENT }o--|| CALENDAR_EVENT : "of the posted short event"
+  SHORT_MEASUREMENTS ||--o{ SHORT_NOTE : "one per Short"
+  WORKSPACE ||--o| SHORT_LEARNINGS : "learnings/shorts.md"
+  SHORT_LEARNINGS }o--o{ SHORT_MEASUREMENT : "generated from"
   RELEASE_SCHEDULE ||--|| AUTOPILOT_SETTINGS : "autopilot:"
   PROJECT ||--o| PITCH : "pitch.md (meme)"
   PROJECT ||--o| SCRIPT : "script.yaml (episode, meme)"

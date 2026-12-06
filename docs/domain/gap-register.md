@@ -389,6 +389,9 @@ Decisions (by recommendation, not reviewed by the user):
   ADR 0044 (proposed) records them.
 - 1:1 serves the Instagram feed by default (`config/defaults.yaml`); 4:5 stays optional per project. The feed
   post's choice of format is the release slice's.
+- Feature `short-hooks` (user, 2026-12-06; ADR 0066, proposed): G-142 is replaced by the hook-line rule – a Short
+  starts on a hook line, not on a section boundary (HS-272). G-139 is half answered: the Short record names the
+  9:16 render a Short was cut from, while `release` still does not cut again.
 
 ## Gaps found by the adoption of the release slice (2026-11-22)
 

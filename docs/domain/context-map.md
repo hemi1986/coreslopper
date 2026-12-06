@@ -42,10 +42,12 @@ flowchart LR
   Storyboard -->|Customer/Supplier: shots to queue| Queue
   Queue -->|Customer/Supplier: attempts| Generation
   Generation -->|Customer/Supplier: planned spend| Pipeline
-  Storyboard -->|Published Language: resolved storyboard| Render
+  Storyboard -->|Published Language: resolved storyboard, Short openers| Render
   Scripted -->|Customer/Supplier: episode track, subtitles| Render
   Render -->|Customer/Supplier: renders| Review
-  Render -->|Customer/Supplier: renders, composed images| Release
+  Render -->|Customer/Supplier: renders, composed images, Short records| Release
+  Release -->|Published Language: Short learnings| Storyboard
+  Release -->|Published Language: Short learnings| Render
   Scripted -->|Customer/Supplier: takes and subtitles| Release
   Sounds -->|Customer/Supplier: licence of every used sound| Release
   Release -->|Customer/Supplier: approved release| Publish
@@ -129,8 +131,10 @@ copied into a bible.
 
 ### BC-Storyboard – Storyboard
 Purpose: turns treatment or script, effective timing and bibles into an ordered, checked list of shots.
-Core terms: Storyboard, Shot, Shot Source, Anchor. Owner role: the agent, only in its stage or at the
+Core terms: Storyboard, Shot, Shot Source, Anchor, Short Opener, Hook Line. Owner role: the agent, only in its stage or at the
 user's request.
+It marks the Short openers – the hook lines where Shorts start – before anything is generated (ADR 0066, proposed), and
+reads the Short learnings of BC-Release when it chooses them.
 
 ### BC-GenerationQueue – Generation queue
 Purpose: gets every generated image and clip approved before anything derives from it.
@@ -145,7 +149,11 @@ shuts it down.
 
 ### BC-Render – Render
 Purpose: renders every format from one composition, cuts Shorts, composes images, keeps media in the media
-directory. Core terms: Render, Preview, Short, Composed Image, Motion Registry. Owner role: the stage runner.
+directory. Core terms: Render, Preview, Short, Short Record, Loop Cut, Short Variant, Opening Check, Composed Image,
+Motion Registry. Owner role: the stage runner.
+A Short starts on a Short opener of the storyboard; its Short record and opening verdict (from the opening judge,
+which sees only four frames) are read by BC-Release's QA, and the Short pick reads the Short learnings (ADR 0066,
+proposed).
 The motion registry (ADR 0065) is read by BC-Storyboard as a published language: validation checks shot sources
 and props against it, the renderer draws from it, and a workspace extends it from `local/motion/` only.
 
@@ -156,7 +164,11 @@ Core terms: Review Note, Review Round, Fix Pass. Owner role: the user writes not
 ### BC-Release – Release
 Purpose: the release folder, platform texts, release calendar and release board with the one approval. For a
 meme: one 9:16 video, a 1080x1920 cover and the TikTok, Shorts and Reels texts.
-Core terms: Release Package, Release Calendar, Release Status, Release Approval. Owner role: the user approves.
+Core terms: Release Package, Release Calendar, Release Status, Release Approval, Short Measurement, Measurement
+Point, Short Learnings. Owner role: the user approves.
+Aggregate `AGG-ShortMeasurements` (target): the user's numbers of posted Shorts, entered on the release board. Their
+Short learnings (`learnings/shorts.md`) are a published language read by the storyboard stage and the Short pick; a
+Short judged SWIPE is never released (ADR 0066, proposed).
 
 ### BC-Publish – Publishing
 Purpose: gets an approved release onto the platforms, by hand or by the autopilot, never twice.
