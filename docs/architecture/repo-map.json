@@ -71,7 +71,7 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/providers)",
-        "16 concept stems in this package",
+        "18 concept stems in this package",
         "3 shared with other packages"
       ]
     },
@@ -138,16 +138,16 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "201 changed files in recent history",
+        "196 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.26,
+      "score": 0.23,
       "reasons": [
-        "73 changed files in recent history",
+        "59 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.07,
       "reasons": [
-        "155 changed files in recent history",
+        "138 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -179,7 +179,7 @@
       "path": "packages/providers",
       "score": 0.01,
       "reasons": [
-        "3 changed files in recent history",
+        "8 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -630,13 +630,16 @@
         "opener",
         "opening",
         "platform",
+        "pull",
         "row",
-        "short"
+        "short",
+        "variant"
       ],
       "tables": [],
       "files": [
         "packages/cli/src/short-checks.ts",
         "packages/cli/src/short-learnings.ts",
+        "packages/cli/src/short-measurement-pull.ts",
         "packages/cli/src/short-measurements.ts",
         "packages/cli/src/short-opening.ts",
         "packages/cli/src/short.ts",
@@ -644,9 +647,11 @@
         "packages/core/src/short-learnings.ts",
         "packages/core/src/short-measurement.ts",
         "tests/qa-short-rows.test.ts",
+        "tests/qa-short-variants.test.ts",
         "tests/short-form.test.ts",
         "tests/short-hooks.test.ts",
         "tests/short-learnings.test.ts",
+        "tests/short-measurement-pull.test.ts",
         "tests/short-measurements-platforms.test.ts",
         "tests/short-measurements.test.ts",
         "tests/short-opener-count.test.ts",
@@ -667,7 +672,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "17 files"
+        "20 files"
       ]
     },
     {

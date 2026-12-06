@@ -346,6 +346,27 @@ program
     }),
   );
 
+const shortNumbers = program
+  .command('short-numbers')
+  .description("The numbers of posted Shorts (entered on the release board's post cards).");
+
+shortNumbers
+  .command('pull')
+  .description(
+    "Fill the empty 7-day fields (views, engaged views, average percentage viewed) of every posted YouTube Short that is at least 10 days old from the YouTube Analytics API. A number you entered stays; the viewed percentage is never pulled. Needs the analytics scope: publish-auth youtube. A user command, never a stage.",
+  )
+  .option('--project <slug>', 'Only this project')
+  .option('--mock', 'Use the mock reader: made-up numbers, no token, no network, nothing written')
+  .action((options: { project?: string; mock?: boolean }) =>
+    run(async () => {
+      const { pullShortMeasurements } = await import('./short-measurement-pull.js');
+      const result = await pullShortMeasurements({ root: repoRoot(), project: options.project, mock: options.mock, log: (line) => console.log(line) });
+      for (const line of result.skipped) console.log(`Skipped ${line}`);
+      const count = `${result.pulled.length} Short${result.pulled.length === 1 ? '' : 's'}`;
+      console.log(options.mock ? `Mock: the 7-day numbers of ${count} would be pulled; nothing was written.` : `Pulled the 7-day numbers of ${count}.`);
+    }),
+  );
+
 program
   .command('upload-text [project]')
   .description('Render review/upload.md from review/upload.yaml.')

@@ -10,7 +10,7 @@ depends_on: [ST-130, ST-131, ST-140, ST-142]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Task
 Make the Short variant (ST-142) part of the Short pick, the QA rows and the learnings (user, 2026-12-06, HS-277,
@@ -30,11 +30,11 @@ Q8). Load `writing-for-agents` first for the skill text.
 - **Calendar:** a variant listed after its original gets a later slot day.
 
 ## Acceptance Criteria
-- [ ] `release.md` describes the variant as the fourth Short with the rules above
-- [ ] `Short hooks` is PASS for three Shorts and a variant that starts a line before its original's hook line, and FAIL with the texts above for a variant on another hook line, without the hook line in its window, or with the original's start (test)
-- [ ] Two Shorts and one variant: `Shorts` is WARN "2 of 3" (test)
-- [ ] The planned calendar puts a variant's `short` events on a later day than its original's (test)
-- [ ] The learnings section of a variant names the Short it varies (ST-140 lists the field; test)
+- [x] `release.md` describes the variant as the fourth Short with the rules above
+- [x] `Short hooks` is PASS for three Shorts and a variant that starts a line before its original's hook line, and FAIL with the texts above for a variant on another hook line, without the hook line in its window, or with the original's start (test)
+- [x] Two Shorts and one variant: `Shorts` is WARN "2 of 3" (test)
+- [x] The planned calendar puts a variant's `short` events on a later day than its original's (test)
+- [x] The learnings section of a variant names the Short it varies (ST-140 lists the field; test)
 
 ## Out of Scope
 - More than a comparison by eye in the learnings; no statistics

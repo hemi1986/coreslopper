@@ -10,7 +10,7 @@ depends_on: []
 labels: [feature:short-hooks, auth]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Task
 The pull of ST-145 reads the YouTube Analytics API, which the publish consent does not cover: `publish-auth youtube`
@@ -26,9 +26,9 @@ A token from before this change keeps uploading and posting; nothing asks the us
 run the pull.
 
 ## Acceptance Criteria
-- [ ] The consent URL of `publish-auth youtube` contains the three scopes (test)
-- [ ] A stored token without the analytics scope still passes the readiness check for publishing and the autopilot (test)
-- [ ] `docs/publishing.md` names the scope, what it is for, and that an older token needs a new consent only for `short-numbers pull`
+- [x] The consent URL of `publish-auth youtube` contains the three scopes (test)
+- [x] A stored token without the analytics scope still passes the readiness check for publishing and the autopilot (test)
+- [x] `docs/publishing.md` names the scope, what it is for, and that an older token needs a new consent only for `short-numbers pull`
 
 ## Out of Scope
 - TikTok `video.list` and Instagram insights permissions

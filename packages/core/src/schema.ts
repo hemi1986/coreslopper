@@ -2369,7 +2369,8 @@ const ShortViewsSchema = z.number().int().min(0).max(999_999_999_999);
 export const YouTubeShortNumbersSchema = z
   .object({
     views: ShortViewsSchema,
-    viewed: z.number().min(0).max(100),
+    /** Required when the user enters the numbers; an API pull has none (no API reports it), and its point stays incomplete. */
+    viewed: z.number().min(0).max(100).optional(),
     average_viewed: z.number().min(0).max(1000),
     engaged_views: z.number().int().min(0).optional(),
     steepest_drop: z.number().min(0).optional(),

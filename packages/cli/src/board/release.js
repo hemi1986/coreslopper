@@ -32,7 +32,7 @@ addStrings({
     },
     numbersUnreadable: 'Die gespeicherten Zahlen lassen sich nicht lesen: ',
     notPosted: 'Markiere den Post zuerst als gepostet.', saveNumbers: 'Zahlen speichern', changeNumbers: 'Ändern', cancel: 'Abbrechen',
-    swipedAway: 'weggewischt', enteredAfter: function (h) { return 'eingetragen nach ' + h + ' h'; }
+    swipedAway: 'weggewischt', viewedToEnter: 'Angesehen: noch einzutragen', enteredAfter: function (h) { return 'eingetragen nach ' + h + ' h'; }
   },
   en: {
     calendar: 'Release calendar', open: 'open only', ics: 'Calendar as .ics', release: 'Release', proposed: 'proposed',
@@ -63,7 +63,7 @@ addStrings({
     },
     numbersUnreadable: 'The saved numbers cannot be read: ',
     notPosted: 'Mark the post as posted first.', saveNumbers: 'Save numbers', changeNumbers: 'Change', cancel: 'Cancel',
-    swipedAway: 'swiped away', enteredAfter: function (h) { return 'entered after ' + h + ' h'; }
+    swipedAway: 'swiped away', viewedToEnter: 'Viewed: still to enter', enteredAfter: function (h) { return 'entered after ' + h + ' h'; }
   }
 });
 
@@ -211,8 +211,12 @@ export function refusalLines(refusal) {
   return [refusal.reason === 'not-posted' ? t('notPosted') : refusal.message];
 }
 
-/** One saved point as lines: the numbers it holds in the order of the platform's fields, the swiped-away share on YouTube, and how long after the post it was entered. */
-export function savedLines(measurement) {
+/**
+ * One saved point as lines: the numbers it holds in the order of the platform's fields, the swiped-away share on YouTube,
+ * and how long after the post it was entered. A YouTube point without its viewed percentage (one pulled by the API, which
+ * has no such number) says that it is still to enter: the card asks for it, and the measure event stays open until then.
+ */
+export function savedLines(measurement, platform) {
   const n = measurement.numbers, label = t('numberFields');
   const one = function (value) { return decimalText(value.toFixed(1)); };
   const lines = [label.views + ': ' + n.views];
@@ -226,6 +230,7 @@ export function savedLines(measurement) {
   if (n.watched_full !== undefined) lines.push(label.watched_full + ': ' + one(n.watched_full) + ' %');
   if (n.skip_rate !== undefined) lines.push(label.skip_rate + ': ' + one(n.skip_rate) + ' %');
   if (n.steepest_drop !== undefined) lines.push(label.steepest_drop + ': ' + one(n.steepest_drop));
+  if (platform === 'youtube' && n.viewed === undefined) lines.push(t('viewedToEnter'));
   lines.push(t('enteredAfter')(measurement.hours_after_post));
   return lines;
 }
@@ -291,7 +296,7 @@ function renderNumbersPoint(entry, point) {
   const show = function () {
     while (box.childNodes.length > 1) box.removeChild(box.lastChild);
     if (!saved) { box.appendChild(el('p', { class: 'empty', text: t('noNumbers')[entry.numbers.platform] })); box.appendChild(renderNumbersForm(entry, point, undefined)); return; }
-    box.appendChild(el('ul', {}, savedLines(saved).map(function (line) { return el('li', { text: line }); })));
+    box.appendChild(el('ul', {}, savedLines(saved, entry.numbers.platform).map(function (line) { return el('li', { text: line }); })));
     box.appendChild(el('p', {}, [el('button', { class: 'small', text: t('changeNumbers'), onclick: function () {
       while (box.childNodes.length > 1) box.removeChild(box.lastChild);
       box.appendChild(renderNumbersForm(entry, point, saved, show));
