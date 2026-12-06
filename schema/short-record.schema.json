@@ -1,84 +1,169 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "type": "object",
-  "properties": {
-    "version": {
-      "type": "number",
-      "const": 1
-    },
-    "name": {
-      "type": "string",
-      "minLength": 1
-    },
-    "from": {
-      "type": "string",
-      "minLength": 1
-    },
-    "to": {
-      "type": "string",
-      "minLength": 1
-    },
-    "start": {
-      "type": "number",
-      "minimum": 0
-    },
-    "end": {
-      "type": "number",
-      "exclusiveMinimum": 0
-    },
-    "duration": {
-      "type": "number",
-      "exclusiveMinimum": 0
-    },
-    "fps": {
-      "type": "number",
-      "exclusiveMinimum": 0
-    },
-    "loop": {
-      "type": "boolean"
-    },
-    "bars": {
-      "type": "integer",
-      "exclusiveMinimum": 0,
-      "maximum": 9007199254740991
-    },
-    "start_line": {
-      "type": "string",
-      "minLength": 1
-    },
-    "source": {
+  "oneOf": [
+    {
       "type": "object",
       "properties": {
-        "file": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "name": {
           "type": "string",
           "minLength": 1
         },
-        "sha256": {
+        "from": {
           "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
+          "minLength": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duration": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "start_line": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "file",
+            "sha256"
+          ]
+        },
+        "cut_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "loop": {
+          "type": "boolean",
+          "const": true
+        },
+        "bars": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "required": [
-        "file",
-        "sha256"
+        "version",
+        "name",
+        "from",
+        "to",
+        "start",
+        "end",
+        "duration",
+        "fps",
+        "source",
+        "cut_at",
+        "loop",
+        "bars"
       ]
     },
-    "cut_at": {
-      "type": "string",
-      "minLength": 1
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duration": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "start_line": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "file",
+            "sha256"
+          ]
+        },
+        "cut_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "loop": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "required": [
+        "version",
+        "name",
+        "from",
+        "to",
+        "start",
+        "end",
+        "duration",
+        "fps",
+        "source",
+        "cut_at",
+        "loop"
+      ]
     }
-  },
-  "required": [
-    "version",
-    "name",
-    "from",
-    "to",
-    "start",
-    "end",
-    "duration",
-    "fps",
-    "loop",
-    "source",
-    "cut_at"
   ]
 }

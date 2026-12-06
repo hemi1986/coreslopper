@@ -81,10 +81,10 @@ describe('Short window', () => {
   });
 
   it('refuses a window that ends after the song, naming the song\'s end, and keeps one that ends with it', () => {
-    expect(() => shortWindow('150', '181', undefined, 30, 180)).toThrow(/ends at 181\.00 s, after the song ends at 180\.00 s/);
+    expect(() => shortWindow('150', '181', undefined, 30, { songEnd: 180 })).toThrow(/ends at 181\.00 s, after the song ends at 180\.00 s/);
     // The song's end snapped like the window: a cut to its last edge is inside the song.
-    expect(shortWindow('140', '180.01', undefined, 30, 180.01).end).toBeCloseTo(180);
-    expect(shortWindow('140', '180', undefined, 30, 180).end).toBe(180);
+    expect(shortWindow('140', '180.01', undefined, 30, { songEnd: 180.01 }).end).toBeCloseTo(180);
+    expect(shortWindow('140', '180', undefined, 30, { songEnd: 180 }).end).toBe(180);
   });
 
   it('builds a frame-accurate re-encode with volume fades and six threads', () => {

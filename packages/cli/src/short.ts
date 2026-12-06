@@ -126,6 +126,14 @@ function endWarning(end: number, timing: Timing | undefined, fps: number): strin
   return `The Short does not end on a bar boundary (${end.toFixed(2)} s); the nearest downbeat${near.length > 1 ? 's are' : ' is'} ${near.join(' and ')}.`;
 }
 
+export interface ShortWindowOptions {
+  /** The song's end, when a post-credits scene follows it. */
+  songEnd?: number;
+  target?: { min: number; max: number };
+  /** A loop cut: whole bars, no fade-out. */
+  loop?: boolean;
+}
+
 /**
  * Resolve `--from` and `--to` against the timing and snap both to whole video
  * frames. Fails when the window is empty or longer than 60 s, and, given the
@@ -139,9 +147,7 @@ export function shortWindow(
   to: string,
   timing: Timing | undefined,
   fps: number,
-  songEnd?: number,
-  target: { min: number; max: number } = SHORT_TARGET_SECONDS,
-  loop = false,
+  { songEnd, target = SHORT_TARGET_SECONDS, loop = false }: ShortWindowOptions = {},
 ): ShortWindow {
   const fromAnchor = parseTimePoint(from);
   const resolvePoint = (value: string, parsed = value === from ? fromAnchor : parseTimePoint(value)) => {
@@ -214,7 +220,7 @@ export function shortFadeFilter(duration: number, fadeIn = SHORT_FADE_IN, fadeOu
 export function shortFfmpegArgs(
   input: string,
   output: string,
-  window: Pick<ShortWindow, 'start' | 'duration'> & { loop?: unknown },
+  window: Pick<ShortWindow, 'start' | 'duration' | 'loop'>,
   fps: number,
   truePeakDbtp = -1,
 ): string[] {
@@ -320,7 +326,11 @@ export async function cutShort(options: ShortOptions): Promise<string> {
   const fps = vertical?.fps ?? project.config.formats.master.fps;
   const songEnd = hasPostCreditsScene(project.state) ? project.timing?.audio.duration : undefined;
   const defaults = await loadDefaults(options.root ?? repoRoot());
-  const window = shortWindow(options.from, options.to, project.effectiveTiming, fps, songEnd, defaults.shorts.target_seconds, options.loop === true);
+  const window = shortWindow(options.from, options.to, project.effectiveTiming, fps, {
+    ...(songEnd !== undefined ? { songEnd } : {}),
+    target: defaults.shorts.target_seconds,
+    loop: options.loop === true,
+  });
   const probe = deps.probe(source);
   const sourceProblems = shortProblems({ name: '9x16', ...probe, duration: 0 });
   if (sourceProblems.length) throw new ValidationError(`${relative(project.paths.root, source)} is not a 9:16 render`, sourceProblems);
@@ -349,8 +359,7 @@ export async function cutShort(options: ShortOptions): Promise<string> {
     end: window.end,
     duration: window.duration,
     fps,
-    loop: window.loop !== undefined,
-    ...(window.loop ? { bars: window.loop.bars } : {}),
+    ...(window.loop ? { loop: true as const, bars: window.loop.bars } : { loop: false as const }),
     ...(window.startLine ? { start_line: window.startLine } : {}),
     source: { file: relative(project.paths.root, source).split('\\').join('/'), sha256: await hashFileStream(source) },
     cut_at: deps.now().toISOString(),
