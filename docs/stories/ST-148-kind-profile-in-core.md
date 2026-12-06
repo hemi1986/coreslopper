@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:project-type-profile]
 feature: project-type-profile
-status: in-progress
+status: done
 ---
 
 ## Context
