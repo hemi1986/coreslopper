@@ -14,7 +14,7 @@ depends_on: [ST-125]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Story
 As a user releasing a music video, I want every Short's first two seconds judged by someone who knows nothing about

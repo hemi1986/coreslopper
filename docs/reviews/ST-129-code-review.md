@@ -1,0 +1,15 @@
+# Code review – ST-129: The upload data names each Short's hook
+Base: marathon/2026-12-06 · Commits: 4 · Date: 2026-12-06
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| 1 | minor | Architecture | packages/cli/src/validate-file.ts:295-303 | The hook-line rule ("the hook line is a line of the project's effective timing") lives as a private function inside the CLI validator, mixed with the file work. ST-130 (QA requires the hook) and the "one set of checks" rule will need the same rule and would have to copy it or reach into `validate-file`. | conventions.md "Release: the rules … are pure functions in core; the CLI does all file work"; HS-172 (one set of checks) | Move the rule into a pure core function (e.g. `hookLineProblems(upload, timing): string[]` next to the release rules) and let `validate-file` only load and throw. |
+| 2 | minor | Code smell | packages/cli/src/validate-file.ts:295 | The parameter type `Awaited<ReturnType<typeof loadUploadData>>` restates a type core already exports as `UploadData`. | Mysterious Name / needless indirection | Import and use `type UploadData` from `@coreslopper/core`. |
+| 3 | minor | Code smell | packages/core/src/schema.ts:1088-1089 | `hookText` is also used for `length_reason` and `shorts_note`, which are not hook texts; the name misleads a reader of those fields. | Mysterious Name | Rename to a neutral name such as `trimmedText(max)`. |
+| 4 | minor | Code smell | packages/cli/src/validate-file.ts:298 | `(loaded.effectiveTiming ?? loaded.timing)` – `effectiveTiming` is undefined only when `timing` is undefined (project.ts:312/331), so the fallback is dead and suggests a case that does not exist. | Speculative Generality | Use `loaded.effectiveTiming?.lines`. |
+| 5 | minor | Test quality | tests/upload-short-hook.test.ts:35,63 | "Then the file validates" is checked with `resolves.toBeDefined()`; any non-undefined return (another branch's label) would pass. | tdd: assertion weaker than the scenario's Then | Assert `resolves.toBe('upload data')`. |
+| 6 | minor | Test quality | tests/upload-short-hook.test.ts:32,41,50 | `as never` casts silence the type of the mutated fixture, so a typo in a hook field name would not be caught by the type checker. | tdd: test hides the interface it exercises | Type the fixture's Short as the schema input (`z.input<typeof UploadShortSchema>`) or build the entry without the cast. |
+| 7 | minor | Design | packages/cli/src/validate-file.ts:297 | With a hook present, writing `upload.yaml` now loads the whole project (storyboard, bibles, script, takes); an unrelated broken file refuses the upload data with that file's error. | Feature Envy / coupling of the validator to unrelated artifacts | no fix – same pattern as the other `validate-file` branches (timing, script), and the hook validates the broken file on its own write; revisit if it bites. |
+
+Verdict: ready to merge
+Most important: the hook-line rule sits in the CLI validator instead of a pure core function, which ST-130 will need to reuse (#1).

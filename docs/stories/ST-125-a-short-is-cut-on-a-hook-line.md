@@ -14,7 +14,7 @@ depends_on: []
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Story
 As a user releasing a music video, I want a Short to start on its hook line, aim at 10–20 seconds and remember how it

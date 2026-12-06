@@ -69,11 +69,11 @@ describe('Short window', () => {
     expect(window.start).toBeCloseTo(verse.start);
     expect(window.end).toBeCloseTo(Math.round((chorus.end + 0.51) * 30) / 30);
     expect(Math.round(window.duration * 30)).toBeCloseTo(window.duration * 30, 6);
-    expect(window.warnings[0]).toMatch(/outside the 30–50 s target/);
+    expect(window.warnings[0]).toMatch(/outside the 10–20 s target/);
   });
 
-  it('accepts a 30–50 s window without warnings and guards 60 s', () => {
-    expect(shortWindow('10', '50', undefined, 30)).toMatchObject({ start: 10, end: 50, duration: 40, warnings: [] });
+  it('guards 60 s and warns outside the target', () => {
+    expect(shortWindow('10', '25', undefined, 30)).toMatchObject({ start: 10, end: 25, duration: 15, warnings: [expect.stringContaining('names no hook line')] });
     expect(shortWindow('0', '60', undefined, 30).duration).toBe(60);
     expect(() => shortWindow('0', '60.1', undefined, 30)).toThrow(/limit is 60 s/);
     expect(() => shortWindow('20', '20', undefined, 30)).toThrow(/ends before it starts/);
@@ -81,10 +81,10 @@ describe('Short window', () => {
   });
 
   it('refuses a window that ends after the song, naming the song\'s end, and keeps one that ends with it', () => {
-    expect(() => shortWindow('150', '181', undefined, 30, 180)).toThrow(/ends at 181\.00 s, after the song ends at 180\.00 s/);
+    expect(() => shortWindow('150', '181', undefined, 30, { songEnd: 180 })).toThrow(/ends at 181\.00 s, after the song ends at 180\.00 s/);
     // The song's end snapped like the window: a cut to its last edge is inside the song.
-    expect(shortWindow('140', '180.01', undefined, 30, 180.01).end).toBeCloseTo(180);
-    expect(shortWindow('140', '180', undefined, 30, 180).end).toBe(180);
+    expect(shortWindow('140', '180.01', undefined, 30, { songEnd: 180.01 }).end).toBeCloseTo(180);
+    expect(shortWindow('140', '180', undefined, 30, { songEnd: 180 }).end).toBe(180);
   });
 
   it('builds a frame-accurate re-encode with volume fades and six threads', () => {
@@ -96,7 +96,7 @@ describe('Short window', () => {
     expect(args[args.indexOf('-b:a') + 1]).toBe('192k');
     expect(args.at(-1)).toBe('out.mp4');
     const filter = shortFadeFilter(36);
-    expect(filter).toContain("volume='min(1,t/0.15)*min(1,max(0,(36.000-t)/0.4))':eval=frame");
+    expect(filter).toContain("volume='min(1,t/0.02)*min(1,max(0,(36.000-t)/0.4))':eval=frame");
     expect(filter).not.toContain('afade');
     // The re-encode ends in a true-peak limiter: -1 dBTP target, 1 dB AAC headroom.
     const af = args[args.indexOf('-af') + 1] ?? '';

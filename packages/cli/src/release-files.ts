@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { SHORT_FORM_MAX_SECONDS, upToThreeMinutes } from '@coreslopper/core';
+import { SHORT_FORM_MAX_SECONDS, ShortRecordSchema, upToThreeMinutes, type ShortRecord } from '@coreslopper/core';
 
 // Release-package file checks without the renderer or ffmpeg, so status (also
 // in the npx bundle) can list them and tests can run them on plain data.
@@ -10,8 +10,8 @@ import { SHORT_FORM_MAX_SECONDS, upToThreeMinutes } from '@coreslopper/core';
 export const SHORTS_PER_VIDEO = 3;
 /** Longest Short the `short` command cuts; YouTube treats up to 60 s as a Short everywhere. */
 export const SHORT_MAX_SECONDS = 60;
-/** The length range the skill aims for. */
-export const SHORT_TARGET_SECONDS = { min: 30, max: 50 } as const;
+/** The length range `short` aims at when `shorts.target_seconds` in config/defaults.yaml is unset. */
+export const SHORT_TARGET_SECONDS = { min: 10, max: 20 } as const;
 /** Suffixes of a Short's video and thumbnail in `renders/shorts/`. */
 export const SHORT_VIDEO_SUFFIX = '-9x16.mp4';
 export const SHORT_THUMB_SUFFIX = '-thumb.jpg';
@@ -21,6 +21,18 @@ export const SHORT_TIKTOK_SUFFIX = '-tiktok.jpg';
 /** The Shorts folder of a project. */
 export function shortsDir(renders: string): string {
   return join(renders, 'shorts');
+}
+
+/** `renders/shorts/<name>.short.json`: the record of how a Short was cut. */
+export function shortRecordPath(renders: string, name: string): string {
+  return join(shortsDir(renders), `${name}.short.json`);
+}
+
+/** The Short record beside a Short, validated; undefined when there is none. A record that does not parse throws. */
+export async function readShortRecord(renders: string, name: string): Promise<ShortRecord | undefined> {
+  const path = shortRecordPath(renders, name);
+  if (!existsSync(path)) return undefined;
+  return ShortRecordSchema.parse(JSON.parse(await readFile(path, 'utf8')));
 }
 
 /** `renders/shorts/<name>-9x16.mp4`, `<name>-thumb.jpg`, and `<name>-tiktok.jpg` for a Short name. */

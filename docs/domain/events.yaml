@@ -1188,7 +1188,7 @@ events:
     name: Short opening check refused
     context: BC-Render
     data: [Short name, Reason]
-    description: "No Short of that name, or the opening judge gave no verdict of STAY or SWIPE; the Short record keeps what it had (user, 2026-12-06, feature short-hooks)"
+    description: "No Short of that name, the opening judge gave no verdict of STAY or SWIPE, or its answer lacks a field the record needs (a line missing, a number that is none; nothing is guessed); the Short record keeps what it had (user, 2026-12-06, feature short-hooks)"
   - id: EVT-ImageComposed
     name: Image composed
     aggregate: AGG-ComposedImage

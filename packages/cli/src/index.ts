@@ -33,6 +33,7 @@ import { generateBatch, quoteRole } from './generate.js';
 import { printProjectModels } from './models-command.js';
 import { runQa } from './qa.js';
 import { reviewImage } from './review-image.js';
+import { checkShortOpening, openingExitCode } from './short-opening.js';
 import { patchImage } from './patch.js';
 import { applyShotRound } from './review-apply.js';
 import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
@@ -311,9 +312,23 @@ program
   .requiredOption('--from <time>', 'Start: seconds or an anchor, e.g. section:chorus_1, line:l12:end-0.5, beat:64')
   .requiredOption('--to <time>', 'End: seconds or an anchor, e.g. section:chorus_1:end')
   .requiredOption('--name <stem>', 'File stem, e.g. Z1-intro (writes Z1-intro-9x16.mp4)')
-  .action((project: string | undefined, options: { from: string; to: string; name: string }) =>
+  .option('--loop', 'A loop cut: the end moves so the Short lasts whole bars from its start, and it has no fade-out')
+  .action((project: string | undefined, options: { from: string; to: string; name: string; loop?: boolean }) =>
     run(async () => {
       await cutShort({ projectDir: projectDirFromArg(project), ...options });
+    }),
+  );
+
+program
+  .command('short-opening [project]')
+  .description(
+    "Judge a Short's first two seconds: extract its frames at 0, 0.5, 1 and 2 s, measure their near-black share, let the blind opening judge answer STAY or SWIPE (headless claude) and write the check into the Short record. Prints it as JSON; exit code 2 on SWIPE.",
+  )
+  .requiredOption('--name <stem>', 'The Short, e.g. Z1-intro (renders/shorts/Z1-intro-9x16.mp4)')
+  .action((project: string | undefined, options: { name: string }) =>
+    run(async () => {
+      const opening = await checkShortOpening({ projectDir: projectDirFromArg(project), name: options.name });
+      process.exitCode = openingExitCode(opening);
     }),
   );
 

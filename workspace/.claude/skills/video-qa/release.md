@@ -74,12 +74,12 @@ Read the sections and lines of `timing.effective.json` and the storyboard. Pick 
 
 | # | Typical moment | Example name |
 |---|---|---|
-| 1 | The hook or the intro | `Z1-intro` |
+| 1 | The hook line (the intro only when it is the punchline) | `Z1-intro` |
 | 2 | The chorus | `Z2-chorus` |
 | 3 | The climax, drop, twist, or ending | `Z3-klick` |
 
-- 30–50 s each; the command refuses more than 60 s.
-- Cut on section boundaries: start at a section start (or the first line of a section), end at a section end or a line end, never mid-word. Shift by a beat with an offset when a boundary lands on silence.
+- 10–20 s each by default (`shorts.target_seconds` in `config/defaults.yaml`); the command refuses more than 60 s.
+- Start on a hook line: `--from line:<id>` or `--from word:<line>:<n>`, no offset. End on a downbeat (a line end when the timing has no downbeats), never mid-word.
 - Three different moments, with as little overlap as the song allows.
 - Inside the song only: a music video's post-credits scene is never part of a Short, and `short` refuses a window that ends after the song.
 - Name them `<Letter><n>-<moment>`: the first letter of the title in capitals, 1–3, and one lowercase word for the moment.
@@ -89,12 +89,12 @@ Read the sections and lines of `timing.effective.json` and the storyboard. Pick 
 The Shorts come from `renders/9x16.mp4`; render it first if it is missing (`npm run cli -- render projects/<slug> --format 9x16`).
 
 ```bash
-npm run cli -- short projects/<slug> --from section:intro --to section:intro:end --name Z1-intro
-npm run cli -- short projects/<slug> --from section:chorus_1 --to line:l24:end+0.3 --name Z2-chorus
-npm run cli -- short projects/<slug> --from section:breakdown --to section:breakdown:end --name Z3-klick
+npm run cli -- short projects/<slug> --from line:l1 --to downbeat:8 --name Z1-intro
+npm run cli -- short projects/<slug> --from line:l24 --to downbeat:40 --name Z2-chorus
+npm run cli -- short projects/<slug> --from word:l31:3 --to downbeat:72 --name Z3-klick
 ```
 
-`--from` and `--to` take seconds or anchors: `section:<id>[:start|end]`, `line:<id>[:start|end]`, `word:<line>:<n>[:start|end]`, `beat:<n>`, `downbeat:<n>`, each with an optional offset such as `:end-0.5`. The command snaps to frames, re-encodes, and fades the audio in and out. Run the three cuts one after another. A warning outside 30–50 s means: move a boundary to the next section or line edge and cut again.
+`--from` and `--to` take seconds or anchors: `section:<id>[:start|end]`, `line:<id>[:start|end]`, `word:<line>:<n>[:start|end]`, `beat:<n>`, `downbeat:<n>`, each with an optional offset such as `:end-0.5`. The command snaps to frames, re-encodes, and fades the audio in and out. The ids above are examples: take line and downbeat numbers from `timing.effective.json`. Run the three cuts one after another. `short` writes `renders/shorts/<name>.short.json` beside the video, with the hash of the 9:16 render. A warning outside the target, off a hook line or off a bar boundary means: move that boundary and cut again.
 
 ## 4. Short thumbnails
 

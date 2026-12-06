@@ -52,7 +52,7 @@ Or open Claude Code and run `/new-video`, which asks for the project data itself
 .claude/
   skills/          Own stage skills + vendored Matt Pocock skills
   commands/        /video-next, /video-status, /series-status
-  agents/          art-director, qa-checker, stage-runner
+  agents/          art-director, opening-judge, qa-checker, stage-runner
   hooks/           PostToolUse validation for project artifacts
   settings.json    Hook registration
 AGENTS.md          This file: the project description agents read
@@ -168,7 +168,8 @@ npm run schema
 | `npm run cli -- contact-sheet <project> [--stills]` | Write `review/contact-sheet.svg`; `--stills` also renders the missing and outdated stills of motion, mixed and footage shots into `review/stills/` (the board's **Render stills**). |
 | `npm run cli -- render <project> [--format <id>]` | Render with Remotion in segments; the default is the master format. `--frames <a>-<b>` renders a test range. A meme burns in its subtitles from `subtitles` in `project.yaml`; `--subtitles en` burns in an episode's English subtitles. |
 | `npm run cli -- thumbnail <project> --still <file> --text "<a\|b>" --out <file>` | Compose a 1280x720 JPEG thumbnail with the brand fonts and palette; `--format 9x16` for a 1080x1920 Short thumbnail, `--format 1x1` for the 3000x3000 streaming cover (artist and title only); `--tag`, `--layout left\|right\|bottom`, `--accent <role>`, `--focus x,y`. |
-| `npm run cli -- short <project> --from <anchor\|s> --to <anchor\|s> --name <stem>` | Cut a Short (at most 60 s) from `renders/9x16.mp4` into `renders/shorts/<stem>-9x16.mp4`; anchors like `section:chorus_1:end-0.5`. A window that ends after the song (in a music video's post-credits scene) is refused. |
+| `npm run cli -- short <project> --from <anchor\|s> --to <anchor\|s> --name <stem> [--loop]` | Cut a Short (at most 60 s) from `renders/9x16.mp4` into `renders/shorts/<stem>-9x16.mp4`; anchors like `section:chorus_1:end-0.5`. A window that ends after the song (in a music video's post-credits scene) is refused. `--loop` moves the end so the Short lasts whole bars from its start and has no fade-out; a timing without downbeats refuses it. |
+| `npm run cli -- short-opening <project> --name <stem>` | Judge a Short's first two seconds: extracts the frames at 0, 0.5, 1 and 2 s (360 px wide) as `renders/shorts/<stem>-opening-0000.jpg` … `-2000.jpg`, measures each frame's near-black share, lets the blind opening judge (`claude -p --agent opening-judge`, frames and shares only) answer STAY or SWIPE, and writes the opening check into the Short record. Prints it as JSON; exit code 2 on SWIPE. A missing Short, an answer without a verdict, or one that lacks a field of the record is refused and records nothing. |
 | `npm run cli -- media-link <project> [--move]` | Move `assets/` and `renders/` to `CORESLOPPER_MEDIA_DIR` and symlink them. |
 | `npm run cli -- new <slug> --budget <usd> [--distribution internal]` | Create a project from the template; `internal`: never released publicly. |
 | `npm run cli -- new <slug> --kind episode --series <s> --episode <n> --budget <usd>` | Create an episode of a series. |

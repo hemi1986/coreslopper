@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 52 of 64 domain stories done** · scenarios 180 of 227
+**Progress: 56 of 64 domain stories done** · scenarios 196 of 227
 
-**145 stories** · In Progress: 0 · Ready: 21 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 118 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 15 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 124 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -12,12 +12,6 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-125](ST-125-a-short-is-cut-on-a-hook-line.md) | A Short is cut on a hook line and keeps a record of its cut | domain | Render | must | – | – | – |
-| [ST-126](ST-126-a-loop-cut-lasts-whole-bars.md) | A loop cut lasts whole bars and has no fade-out | domain | Render | must | – | – | ST-125 |
-| [ST-127](ST-127-the-opening-check-judges-the-first-two-seconds.md) | The opening check judges a Short's first two seconds | domain | Render | must | – | – | ST-125 |
-| [ST-128](ST-128-the-opening-judge-agent.md) | The opening judge agent sees only a Short's opening frames | task | – | must | – | – | ST-127 |
-| [ST-129](ST-129-the-upload-data-names-each-shorts-hook.md) | The upload data names each Short's hook | domain | Release | must | – | – | – |
-| [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
 | [ST-131](ST-131-the-release-skill-picks-hook-windows.md) | The release skill picks hook windows and checks every opening | task | – | must | – | – | ST-125, ST-126, ST-127, ST-128, ST-129, ST-130 |
 | [ST-132](ST-132-a-short-opener-is-checked-by-validation.md) | A Short opener is checked by validation | domain | Storyboard | should | – | – | – |
 | [ST-133](ST-133-a-storyboard-marks-three-short-openers.md) | A storyboard of a project that cuts Shorts marks three Short openers | domain | Storyboard | should | – | – | ST-132 |
@@ -102,6 +96,12 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-110](ST-110-local-data-files-and-project-files-are-checked.md) | A local component's project data files and project files are checked | domain | Storyboard | must | – | – | ST-109 |
 | [ST-111](ST-111-the-render-draws-local-components.md) | The render draws local components with their data, their files and in 3D | domain | Render | must | – | – | ST-110 |
 | [ST-113](ST-113-update-leaves-local-alone.md) | Update leaves the workspace's local/ folder alone | domain | Workspace | must | – | – | ST-108 |
+| [ST-125](ST-125-a-short-is-cut-on-a-hook-line.md) | A Short is cut on a hook line and keeps a record of its cut | domain | Render | must | – | – | – |
+| [ST-126](ST-126-a-loop-cut-lasts-whole-bars.md) | A loop cut lasts whole bars and has no fade-out | domain | Render | must | – | – | ST-125 |
+| [ST-127](ST-127-the-opening-check-judges-the-first-two-seconds.md) | The opening check judges a Short's first two seconds | domain | Render | must | – | – | ST-125 |
+| [ST-128](ST-128-the-opening-judge-agent.md) | The opening judge agent sees only a Short's opening frames | task | – | must | – | – | ST-127 |
+| [ST-129](ST-129-the-upload-data-names-each-shorts-hook.md) | The upload data names each Short's hook | domain | Release | must | – | – | – |
+| [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |
