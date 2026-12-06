@@ -10,7 +10,7 @@ depends_on: [ST-130, ST-131, ST-140, ST-142]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: in-progress
+status: done
 ---
 ## Task
 Make the Short variant (ST-142) part of the Short pick, the QA rows and the learnings (user, 2026-12-06, HS-277,
