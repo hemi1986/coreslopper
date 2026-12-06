@@ -10,7 +10,7 @@ depends_on: [ST-127]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: in-progress
 ---
 ## Task
 Write the agent `workspace/.claude/agents/opening-judge.md` that `short-opening` (ST-127) runs headless. Load
@@ -34,11 +34,11 @@ subject height, the dark share, the bottom 15 %) are advice for the reason, not 
 for the Shorts player (F14), and the thresholds are unmeasured (HS-275).
 
 ## Acceptance Criteria
-- [ ] `workspace/.claude/agents/opening-judge.md` exists with the frontmatter the other agents use, `tools: Read`, the answer lines of ST-127 in their order, and the rules above
-- [ ] The agent text names no project file to read and says to judge only the frames it is given
-- [ ] `workspace/CLAUDE.md` (Agents) and the workspace map in `workspace/AGENTS.md` name the opening judge
-- [ ] The glossary entry **Opening Check** matches the agent's verdict rules
-- [ ] `npm test` is green (`tests/runtime-files.test.ts` covers the new file)
+- [x] `workspace/.claude/agents/opening-judge.md` exists with the frontmatter the other agents use, `tools: Read`, the answer lines of ST-127 in their order, and the rules above
+- [x] The agent text names no project file to read and says to judge only the frames it is given
+- [x] `workspace/CLAUDE.md` (Agents) and the workspace map in `workspace/AGENTS.md` name the opening judge
+- [x] The glossary entry **Opening Check** matches the agent's verdict rules
+- [x] `npm test` is green (`tests/runtime-files.test.ts` covers the new file)
 
 ## After the merge (user)
 In a workspace with the released Short "It works on my machine", `npm run cli -- short-opening <project> --name <its name>`

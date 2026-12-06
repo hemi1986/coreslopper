@@ -28,6 +28,7 @@ Create a workspace with `npx coreslopper init <dir>` (or `npx coreslopper@latest
 
 - `stage-runner` — executes exactly one stage in a fresh context and returns a compact summary.
 - `art-director` — reviews stills, keyframes, character sheets, and clip frames against the style bible.
+- `opening-judge` — a blind judge of a Short's first two seconds: reads only four frames, answers STAY or SWIPE; run by `short-opening`.
 - `qa-checker` — runs schema, asset, sync, readability, determinism, and budget checks; writes `review/report.md`.
 
 ## Hooks

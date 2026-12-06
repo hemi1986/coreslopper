@@ -52,7 +52,7 @@ Or open Claude Code and run `/new-video`, which asks for the project data itself
 .claude/
   skills/          Own stage skills + vendored Matt Pocock skills
   commands/        /video-next, /video-status, /series-status
-  agents/          art-director, qa-checker, stage-runner
+  agents/          art-director, opening-judge, qa-checker, stage-runner
   hooks/           PostToolUse validation for project artifacts
   settings.json    Hook registration
 AGENTS.md          This file: the project description agents read
