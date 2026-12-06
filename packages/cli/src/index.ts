@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { Command, Option } from 'commander';
 import {
+  DEFAULT_MAX_OUTPUT_LINES,
   ValidationError,
   effectiveBatchCap,
   formatUsd,
@@ -59,6 +60,7 @@ import {
 } from './queue.js';
 import { importFootage, importSong, importTakes, normalizeAudio, extractFrame, extractAudioSegment } from './media.js';
 import { parseMuteSpans } from './lipsync-audio.js';
+import { importRun } from './import-run.js';
 import { POSE_MODES, poseExtract } from './pose-extract.js';
 import { voiceTrack } from './voice-track.js';
 import { episodeTrack } from './episode-track.js';
@@ -1445,6 +1447,33 @@ program
         options.out,
       );
     }),
+  );
+
+program
+  .command('import-run <file> [project]')
+  .description('Write terminal/<name>.yaml of the project from the shell calls of a kataster.run file (version 2): a terminal recording for a Terminal shot.')
+  .option('--name <name>', "Recording name: letters, digits, - and _ (default: the file's base name)")
+  .option('--max-lines <n>', 'Lines an output keeps before its middle is cut', String(DEFAULT_MAX_OUTPUT_LINES))
+  .option('--from <n>', 'First event number (seq) to keep')
+  .option('--to <n>', 'Last event number (seq) to keep')
+  .option('--force', 'Replace an existing recording')
+  .action(
+    (file: string, project: string | undefined, options: { name?: string; maxLines: string; from?: string; to?: string; force?: boolean }) =>
+      run(async () => {
+        const integer = (value: string | undefined, flag: string, least: number) => {
+          if (value === undefined) return undefined;
+          if (!/^\d+$/.test(value) || Number(value) < least) throw new ValidationError(`${flag} takes ${least === 0 ? 'a non-negative' : 'a positive'} integer; got ${JSON.stringify(value)}.`);
+          return Number(value);
+        };
+        const result = await importRun(projectDirFromArg(project), file, {
+          name: options.name,
+          maxLines: integer(options.maxLines, '--max-lines', 1),
+          from: integer(options.from, '--from', 0),
+          to: integer(options.to, '--to', 0),
+          force: options.force,
+        });
+        console.log(`✔ ${result.file}: ${result.entries} entries, ${result.cut} ${result.cut === 1 ? 'output' : 'outputs'} cut`);
+      }),
   );
 
 program

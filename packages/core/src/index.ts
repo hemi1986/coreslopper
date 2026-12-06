@@ -16,6 +16,7 @@ export * from './motion-fx.js';
 export * from './motion-2d.js';
 export * from './prodkit.js';
 export * from './terminal.js';
+export * from './terminal-import.js';
 export * from './lottie-file.js';
 export * from './bench.js';
 export * from './release.js';

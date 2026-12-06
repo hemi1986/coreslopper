@@ -4,15 +4,20 @@
 
 **Progress: 64 of 66 domain stories done** · scenarios 227 of 235
 
-**147 stories** · In Progress: 0 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 139 · Superseded: 0
+**147 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 139 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-146](ST-146-import-a-run-files-shell-calls-as-a-terminal-recording.md) | Import a run file's shell calls as a terminal recording | domain | Storyboard | should | – | – | ST-122 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-146](ST-146-import-a-run-files-shell-calls-as-a-terminal-recording.md) | Import a run file's shell calls as a terminal recording | domain | Storyboard | should | – | – | ST-122 |
 | [ST-147](ST-147-import-a-run-files-commits-as-git-show-entries.md) | Import a run file's commits as git show entries | domain | Storyboard | should | – | – | ST-146 |
 
 ## Draft
