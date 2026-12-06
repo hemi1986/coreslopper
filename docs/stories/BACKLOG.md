@@ -4,11 +4,11 @@
 
 **Progress: 65 of 66 domain stories done** · scenarios 231 of 235
 
-**147 stories** · In Progress: 0 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 140 · Superseded: 0
+**147 stories** · In Progress: 1 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 140 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|

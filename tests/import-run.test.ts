@@ -295,4 +295,163 @@ describe('import-run input details', () => {
     expect(message).toContain('no shell call');
     expect(message).not.toContain('no event lies');
   });
+
+  const commit = (seq: number, at: string, extra: Event = {}): Event => ({ seq, stream: 'main', at, durationMs: 0, type: 'commit', match: 'hash', ...extra });
+  const fileOf = (path: string, status: string, diff: string, extra: Event = {}): Event => ({ path, status, additions: 1, deletions: 0, diff, truncated: false, ...extra });
+
+  it('ST-147: A commit shows subject, file list and diff', async () => {
+    const { project, file } = await setup(
+      run([
+        shell(0, '2026-12-06T10:00:00.000Z', 'git commit -m "feat: add notes"', '[main 1a2b3c4] feat: add notes', { durationMs: 1000 }),
+        commit(1, '2026-12-06T10:00:01.000Z', {
+          hash: '1a2b3c4',
+          subject: 'feat: add notes',
+          stats: { files: 2, additions: 2, deletions: 1 },
+          files: [
+            fileOf('src/a.ts', 'added', '--- /dev/null\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+a\n'),
+            fileOf('src/b.ts', 'modified', '--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-x\n+y\n', { deletions: 1 }),
+          ],
+        }),
+      ]),
+    );
+
+    await importRun(project, file, { name: 'c' });
+
+    const { entries } = await recordingOf(project, 'c');
+    expect(entries.slice(2)).toEqual([
+      { at: '2026-12-06T10:00:01.000Z', kind: 'command', text: 'git show 1a2b3c4' },
+      {
+        at: '2026-12-06T10:00:01.000Z',
+        kind: 'output',
+        text: [
+          'feat: add notes',
+          '',
+          '2 files changed, 2 insertions(+), 1 deletions(-)',
+          'A src/a.ts',
+          'M src/b.ts',
+          '--- /dev/null',
+          '+++ b/src/a.ts',
+          '@@ -0,0 +1 @@',
+          '+a',
+          '--- a/src/b.ts',
+          '+++ b/src/b.ts',
+          '@@ -1 +1 @@',
+          '-x',
+          '+y',
+        ].join('\n'),
+      },
+    ]);
+  });
+
+  it('ST-147: A commit without diff shows only subject and stats', async () => {
+    const { project, file } = await setup(
+      run([commit(0, '2026-12-06T10:00:00.000Z', { match: 'no-repo', subject: 'fix: typo', hash: '9f8e7d6' })]),
+    );
+
+    await importRun(project, file, { name: 'c' });
+
+    const { entries } = await recordingOf(project, 'c');
+    expect(entries).toEqual([
+      { at: '2026-12-06T10:00:00.000Z', kind: 'command', text: 'git show 9f8e7d6' },
+      { at: '2026-12-06T10:00:00.000Z', kind: 'output', text: 'fix: typo' },
+    ]);
+  });
+
+  it('ST-147: A long diff is cut like any output', async () => {
+    const diff = ['--- a/x', '+++ b/x', '@@ -1 +1 @@', ...Array.from({ length: 294 }, (_, i) => `+line ${i}`)].join('\n');
+    const { project, file } = await setup(
+      run([commit(0, '2026-12-06T10:00:00.000Z', { hash: 'abc1234', subject: 'big', files: [fileOf('x', 'modified', diff)] })]),
+    );
+
+    const result = await importRun(project, file, { name: 'c', maxLines: 20 });
+
+    expect(result.cut).toBe(1);
+    const lines = (await recordingOf(project, 'c')).entries[1]!.text.split('\n');
+    expect(lines).toEqual([
+      'big',
+      '',
+      'M x',
+      '--- a/x',
+      '+++ b/x',
+      '@@ -1 +1 @@',
+      '+line 0',
+      '+line 1',
+      '+line 2',
+      '+line 3',
+      '…',
+      ...Array.from({ length: 10 }, (_, i) => `+line ${284 + i}`),
+    ]);
+  });
+
+  it('ST-147: A commit without a hash', async () => {
+    const { project, file } = await setup(
+      run([
+        commit(0, '2026-12-06T10:00:00.000Z', { match: 'no-repo', subject: 'wip' }),
+        commit(1, '2026-12-06T10:00:01.000Z', { match: 'no-repo' }),
+        shell(2, '2026-12-06T10:00:02.000Z', 'ls', 'a'),
+      ]),
+    );
+
+    await importRun(project, file, { name: 'c' });
+
+    const { entries } = await recordingOf(project, 'c');
+    expect(entries.slice(0, 2)).toEqual([
+      { at: '2026-12-06T10:00:00.000Z', kind: 'command', text: 'git show' },
+      { at: '2026-12-06T10:00:00.000Z', kind: 'output', text: 'wip' },
+    ]);
+    expect(entries).toHaveLength(4);
+  });
+
+  it('keeps a renamed and a binary file, and takes a commit by its seq in the range', async () => {
+    const { project, file } = await setup(
+      run([
+        commit(0, '2026-12-06T10:00:00.000Z', { hash: 'aaaaaaa', subject: 'skipped' }),
+        commit(1, '2026-12-06T10:00:01.000Z', {
+          hash: 'bbbbbbb',
+          subject: 'move',
+          files: [fileOf('new.ts', 'renamed', '', { previousPath: 'old.ts' }), fileOf('img.png', 'added', '', { binary: true })],
+        }),
+      ]),
+    );
+
+    await importRun(project, file, { name: 'c', from: 1 });
+
+    const { entries } = await recordingOf(project, 'c');
+    expect(entries.map((entry) => entry.text)).toEqual(['git show bbbbbbb', 'move\n\nR old.ts -> new.ts\nA img.png\nBinary file img.png']);
+  });
+
+  it('shows the stats line of a commit without files', async () => {
+    const { project, file } = await setup(
+      run([commit(0, '2026-12-06T10:00:00.000Z', { match: 'no-repo', hash: '9f8e7d6', subject: 'fix: typo', stats: { files: 1, additions: 1, deletions: 0 } })]),
+    );
+
+    await importRun(project, file, { name: 'c' });
+
+    expect((await recordingOf(project, 'c')).entries[1]!.text).toBe('fix: typo\n\n1 files changed, 1 insertions(+), 0 deletions(-)');
+  });
+
+  it('treats a blank subject as none, and refuses stats, hashes and paths that break the layout', async () => {
+    const at = '2026-12-06T10:00:00.000Z';
+    const { project, file } = await setup(run([commit(0, at, { match: 'no-repo', subject: '   ' }), shell(1, at, 'ls', 'a')]));
+    await importRun(project, file, { name: 'c' });
+    expect((await recordingOf(project, 'c')).entries.map((entry) => entry.text)).toEqual(['ls', 'a']);
+
+    const bad: [Event, string][] = [
+      [{ stats: { files: -3, additions: 1, deletions: 0 } }, 'commit 0 stats.files'],
+      [{ stats: { files: 1, additions: 0.5, deletions: 0 } }, 'commit 0 stats.additions'],
+      [{ hash: 'abc\nrm' }, 'commit 0 hash'],
+      [{ hash: 'abc1234', files: [fileOf('x\r\ny', 'added', '')] }, 'commit 0 files.0.path'],
+      [{ hash: 'abc1234', files: [fileOf('b', 'renamed', '', { previousPath: 'a\nb' })] }, 'commit 0 files.0.previousPath'],
+    ];
+    for (const [extra, field] of bad) {
+      const { message } = await refusal(run([commit(0, at, extra)]));
+      expect(message).toContain(field);
+    }
+    expect((await refusal(run([commit(0, at, { match: 'no-repo' })]))).message).toContain('no shell call or commit');
+  });
+
+  it('refuses a commit whose files are not a list, naming the field', async () => {
+    const { message } = await refusal(run([commit(4, '2026-12-06T10:00:00.000Z', { hash: 'aaaaaaa', files: 'x' })]));
+    expect(message).toContain('commit 4 files');
+  });
 });
