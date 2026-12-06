@@ -322,6 +322,10 @@ _Avoid_: verdict (alone: that is the art director's pass or fail), hook check, t
 The numbers of one posted Short on one platform (YouTube Shorts, TikTok, Instagram) at one **Measurement Point**, as the platform's analytics show them: on YouTube the views, the viewed percentage (the rest swiped away), the average percentage viewed, and optionally the engaged views and the second of the steepest drop; on TikTok and Instagram the views and what those apps show (average watch time, watched-full percentage, skip rate). The user enters it on the Short's post card of the release board; it is kept in `review/short-measurements.json` with the hours since the post.
 _Avoid_: stats, analytics (the platform's page), KPI, performance record
 
+**Short note**:
+The Short's one note "What I take from this", at most 500 characters, entered with a **Short Measurement** and shared by all platforms the Short is posted on.
+_Avoid_: comment, remark
+
 **Measurement Point**:
 When a posted Short is measured: `48h` or `7d` after its post. Each point of a Short has a measure event in the release calendar; a late entry is taken and keeps its real hours.
 _Avoid_: checkpoint, snapshot
