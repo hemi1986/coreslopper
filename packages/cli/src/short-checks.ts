@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { listsMeasuredShort, loadDefaults, repoRoot, releaseStart, type UploadData } from '@coreslopper/core';
+import { listsMeasuredShort, loadDefaults, loadProject, repoRoot, releaseStart, type UploadData } from '@coreslopper/core';
 import { SHORT_TARGET_SECONDS, readShortRecord, type ShortProbe } from './release-files.js';
 import { loadStatus } from './release-records.js';
 import { shortLearningsPath } from './short-learnings.js';
@@ -23,13 +23,30 @@ export function shortRowsNotApplicable(evidence: string): ShortCheck[] {
   return [OPENINGS, HOOKS].map((name) => ({ name, result: 'N/A', evidence }));
 }
 
-/** The `shorts_note` of the upload data: why fewer than three Shorts exist. Undefined without upload data. */
-export async function loadShortsNote(root: string): Promise<string | undefined> {
+/** What the Shorts row reads of the upload data: the `shorts_note` (why fewer than three Shorts exist) and the names of the Short variants. */
+export interface ShortsUpload {
+  note?: string;
+  variants: ReadonlySet<string>;
+}
+
+/** The Short variants of the upload data: every Short with `variant_of`. */
+const variantNames = (upload: UploadData | undefined): Set<string> =>
+  new Set((upload?.shorts ?? []).filter((short) => short.variant_of !== undefined).map((short) => short.name));
+
+/** The note and the variants of `review/upload.yaml`; none without readable upload data. */
+export async function loadShortsUpload(root: string): Promise<ShortsUpload> {
   try {
-    return (await loadUploadData(root)).shorts_note;
+    const upload = await loadUploadData(root);
+    return { ...(upload.shorts_note ? { note: upload.shorts_note } : {}), variants: variantNames(upload) };
   } catch {
-    return undefined;
+    return { variants: new Set() };
   }
+}
+
+/** `3 Shorts`, or `3 Shorts and 1 variant`: the variants are named apart, never counted among the three (ST-143). */
+export function shortsText(total: number, variants: number): string {
+  const originals = total - variants;
+  return variants ? `${originals} Shorts and ${variants} ${variants === 1 ? 'variant' : 'variants'}` : `${originals} Shorts`;
 }
 
 async function targetMax(): Promise<number> {
@@ -50,7 +67,7 @@ async function learningsListMeasured(workspace: string | undefined): Promise<boo
   }
 }
 
-async function openingRow(renders: string, names: string[]): Promise<ShortCheck> {
+async function openingRow(renders: string, names: string[], variants: ReadonlySet<string>): Promise<ShortCheck> {
   const problems: string[] = [];
   for (const name of names) {
     let record;
@@ -65,8 +82,23 @@ async function openingRow(renders: string, names: string[]): Promise<ShortCheck>
   }
   return problems.length
     ? { name: OPENINGS, result: 'FAIL', evidence: problems.join('; ') }
-    : { name: OPENINGS, result: 'PASS', evidence: `${names.length} Shorts, all STAY` };
+    : { name: OPENINGS, result: 'PASS', evidence: `${shortsText(names.length, names.filter((name) => variants.has(name)).length)}, all STAY` };
 }
+
+/** The span of one lyric line in the project's effective timing; undefined when the project or the line cannot be read. */
+async function lineSpan(root: string, id: string): Promise<{ start: number; end: number } | undefined> {
+  try {
+    const project = await loadProject(root);
+    const line = (project.effectiveTiming ?? project.timing)?.lines.find((item) => item.id === id);
+    return line ? { start: line.start, end: line.end } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where a cut Short starts and ends, and its frame rate; undefined for a record without a cut. */
+const cutOf = (record: Awaited<ReturnType<typeof readShortRecord>>) =>
+  record && 'start' in record ? { start: record.start, end: record.end, fps: record.fps } : undefined;
 
 async function hooksRow(
   root: string,
@@ -75,11 +107,9 @@ async function hooksRow(
   probe: (path: string) => Omit<ShortProbe, 'name'>,
   videoOf: (name: string) => string,
   workspace: string | undefined,
+  upload: UploadData | undefined,
 ): Promise<ShortCheck> {
-  let upload: UploadData;
-  try {
-    upload = await loadUploadData(root);
-  } catch {
+  if (!upload) {
     const missing = !existsSync(join(root, 'review', 'upload.yaml'));
     return { name: HOOKS, result: 'WARN', evidence: missing ? 'write review/upload.yaml' : 'review/upload.yaml does not validate; see Upload data' };
   }
@@ -87,7 +117,9 @@ async function hooksRow(
   const problems: string[] = [];
   const unapplied: string[] = [];
   const lines = new Map<string, string[]>();
+  const records = new Map<string, Awaited<ReturnType<typeof readShortRecord>>>();
   const measured = await learningsListMeasured(workspace);
+  const variantOf = (name: string) => upload.shorts.find((short) => short.name === name)?.variant_of;
   for (const name of names) {
     const entry = upload.shorts.find((short) => short.name === name);
     if (!entry?.hook) {
@@ -95,8 +127,10 @@ async function hooksRow(
       continue;
     }
     const record = await readShortRecord(renders, name).catch(() => undefined);
+    records.set(name, record);
     const startLine = record && 'start_line' in record ? record.start_line : undefined;
-    if (entry.hook.line !== startLine) {
+    // A variant starts a line earlier or a word later: its hook line is the original's, checked below.
+    if (!entry.variant_of && entry.hook.line !== startLine) {
       problems.push(`${name}: hook line ${entry.hook.line}, but the Short starts on ${startLine ?? 'none'}`);
     }
     let duration = record && 'duration' in record ? record.duration : undefined;
@@ -113,12 +147,30 @@ async function hooksRow(
     if (measured && !entry.hook.applies) unapplied.push(`${name}: name the past result it applies (hook.applies)`);
     lines.set(entry.hook.line, [...(lines.get(entry.hook.line) ?? []), name]);
   }
+  for (const name of names) {
+    const original = variantOf(name);
+    const hook = upload.shorts.find((short) => short.name === name)?.hook;
+    if (!original || !hook) continue;
+    const originalLine = upload.shorts.find((short) => short.name === original)?.hook?.line;
+    if (hook.line !== originalLine) problems.push(`${name}: a variant of ${original} must share its hook line`);
+    // The window holds the hook line when it overlaps it: a variant that starts a word later begins inside the line.
+    const cut = cutOf(records.get(name));
+    const span = cut ? await lineSpan(root, hook.line) : undefined;
+    if (cut && span && !(cut.start < span.end && cut.end > span.start)) problems.push(`${name}: the hook line ${hook.line} is not in its window`);
+    const first = cutOf(records.get(original) ?? (await readShortRecord(renders, original).catch(() => undefined)));
+    if (cut && first && Math.abs(cut.start - first.start) <= 1 / cut.fps + 1e-6) problems.push(`${name} starts where ${original} starts`);
+  }
+  const related = (a: string, b: string) => variantOf(a) === b || variantOf(b) === a;
   for (const [line, shorts] of lines) {
-    for (const other of shorts.slice(1)) problems.push(`${shorts[0]} and ${other} open on the same hook line ${line}`);
+    shorts.forEach((first, index) => {
+      for (const other of shorts.slice(index + 1)) {
+        if (!related(first, other)) problems.push(`${first} and ${other} open on the same hook line ${line}`);
+      }
+    });
   }
   if (problems.length) return { name: HOOKS, result: 'FAIL', evidence: problems.join('; ') };
   if (unapplied.length) return { name: HOOKS, result: 'WARN', evidence: unapplied.join('; ') };
-  return { name: HOOKS, result: 'PASS', evidence: `${names.length} Shorts on ${lines.size} hook lines` };
+  return { name: HOOKS, result: 'PASS', evidence: `${shortsText(names.length, names.filter((name) => variantOf(name)).length)} on ${lines.size} hook lines` };
 }
 
 /**
@@ -134,5 +186,9 @@ export async function checkShortRows(
 ): Promise<ShortCheck[]> {
   if (!names.length) return shortRowsNotApplicable('no Shorts yet');
   if (releaseStart(await loadStatus(paths.root))) return shortRowsNotApplicable('the release has started; the Shorts stay as posted');
-  return [await openingRow(paths.renders, names), await hooksRow(paths.root, paths.renders, names, probe, videoOf, paths.workspace)];
+  const upload = await loadUploadData(paths.root).catch(() => undefined);
+  return [
+    await openingRow(paths.renders, names, variantNames(upload)),
+    await hooksRow(paths.root, paths.renders, names, probe, videoOf, paths.workspace, upload),
+  ];
 }

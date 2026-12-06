@@ -79,7 +79,10 @@ export function calendarInput(options: {
   // A meme is posted, not announced, and has no main-video Reel, X, LinkedIn, or microsite: it has three platform texts.
   const meme = options.kind === 'meme';
   const shortEpisode = options.shape === 'short-episode';
-  const shorts = (shortEpisode ? [] : options.shorts).map((name) => {
+  // A variant is posted after its original, whatever the file names sort like: the slot days follow this order (ST-143).
+  const isVariant = (name: string) => data?.shorts.find((entry) => entry.name === name)?.variant_of !== undefined;
+  const ordered = [...options.shorts.filter((name) => !isVariant(name)), ...options.shorts.filter(isVariant)];
+  const shorts = (shortEpisode ? [] : ordered).map((name) => {
     const short = data?.shorts.find((entry) => entry.name === name);
     if (!short) return { name, platforms: ['youtube', 'tiktok', 'instagram'] as CalendarInput['shorts'][number]['platforms'] };
     const platforms: CalendarInput['shorts'][number]['platforms'] = ['youtube'];
