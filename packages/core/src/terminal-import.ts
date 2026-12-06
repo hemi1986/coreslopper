@@ -3,7 +3,7 @@ import { ValidationError } from './errors.js';
 import { parseTerminalRecording, type TerminalEntry, type TerminalRecording } from './terminal.js';
 
 /**
- * A terminal recording made from the shell calls of a `kataster.run` file (feature kataster-run-import). The product
+ * A terminal recording made from the shell calls and commits of a `kataster.run` file (feature kataster-run-import). The product
  * knows this file format only, not the tool that wrote it. Browser-safe: the caller reads and writes the files.
  */
 
@@ -41,17 +41,20 @@ const ShellCallSchema = z.looseObject({
   withheld: z.unknown().optional(),
 });
 
+const count = z.number().int().nonnegative();
+const singleLine = z.string().regex(/^[^\r\n]*$/, 'must not hold a line break');
+
 /** What a `commit` event that becomes entries needs. */
 const CommitSchema = z.looseObject({
   at: z.string(),
-  hash: z.string().optional(),
+  hash: z.string().regex(/^[0-9a-f]+$/, 'must be a hexadecimal hash').optional(),
   subject: z.string().optional(),
-  stats: z.looseObject({ files: z.number(), additions: z.number(), deletions: z.number() }).optional(),
+  stats: z.looseObject({ files: count, additions: count, deletions: count }).optional(),
   files: z
     .array(
       z.looseObject({
-        path: z.string(),
-        previousPath: z.string().optional(),
+        path: singleLine,
+        previousPath: singleLine.optional(),
         status: z.enum(['added', 'modified', 'deleted', 'renamed']),
         binary: z.boolean().optional(),
         diff: z.string(),
@@ -78,7 +81,7 @@ function commitOutput(commit: z.infer<typeof CommitSchema>): string {
     if (file.binary) details.push(`Binary file ${file.path}`);
     else if (normalised(file.diff) !== '') details.push(normalised(file.diff));
   }
-  const head = subject ? normalised(subject) : '';
+  const head = subject ? normalised(subject).trim() : '';
   if (!details.length) return head;
   return head ? `${head}\n\n${details.join('\n')}` : details.join('\n');
 }
@@ -139,6 +142,11 @@ export function importRunRecording(text: string, file: string, options: ImportRu
   const entries: TerminalEntry[] = [];
   let cut = 0;
   let inRange = 0;
+  const pushOutput = (at: string, text: string, tone?: 'error') => {
+    const shown = cutOutput(text, maxLines);
+    if (shown.cut) cut += 1;
+    entries.push({ at, kind: 'output', text: shown.text, ...(tone ? { tone } : {}) });
+  };
   for (const event of events.data) {
     if ((from !== undefined && event.seq < from) || (to !== undefined && event.seq > to)) continue;
     inRange += 1;
@@ -149,10 +157,7 @@ export function importRunRecording(text: string, file: string, options: ImportRu
       const output = commitOutput(commit.data);
       if (!hash && output === '') continue;
       entries.push({ at, kind: 'command', text: hash ? `git show ${hash}` : 'git show' });
-      if (output === '') continue;
-      const shown = cutOutput(output, maxLines);
-      if (shown.cut) cut += 1;
-      entries.push({ at, kind: 'output', text: shown.text });
+      if (output !== '') pushOutput(at, output);
       continue;
     }
     if (event.type !== 'tool' || event.kind !== 'shell') continue;
@@ -170,13 +175,11 @@ export function importRunRecording(text: string, file: string, options: ImportRu
     }
     const text = output ? normalised(output.text) : '';
     if (status === 'unfinished' || text === '') continue;
-    const shown = cutOutput(text, maxLines);
-    if (shown.cut) cut += 1;
-    entries.push({ at: finished, kind: 'output', text: shown.text, ...(status === 'error' ? { tone: 'error' as const } : {}) });
+    pushOutput(finished, text, status === 'error' ? 'error' : undefined);
   }
   if (!entries.length) {
     const range = ranged ? ` in the range ${from ?? 0} to ${to ?? 'the end'}${inRange ? '' : ' (no event lies in it)'}` : '';
-    throw new ValidationError(`${file} has no shell call to import${range}.`);
+    throw new ValidationError(`${file} has no shell call or commit to import${range}.`);
   }
   return { recording: parseTerminalRecording({ title: name, entries }, file), cut };
 }

@@ -358,7 +358,7 @@ describe('import-run input details', () => {
   });
 
   it('ST-147: A long diff is cut like any output', async () => {
-    const diff = ['--- a/x', '+++ b/x', '@@ -1 +1 @@', ...Array.from({ length: 295 }, (_, i) => `+line ${i}`)].join('\n');
+    const diff = ['--- a/x', '+++ b/x', '@@ -1 +1 @@', ...Array.from({ length: 294 }, (_, i) => `+line ${i}`)].join('\n');
     const { project, file } = await setup(
       run([commit(0, '2026-12-06T10:00:00.000Z', { hash: 'abc1234', subject: 'big', files: [fileOf('x', 'modified', diff)] })]),
     );
@@ -367,10 +367,20 @@ describe('import-run input details', () => {
 
     expect(result.cut).toBe(1);
     const lines = (await recordingOf(project, 'c')).entries[1]!.text.split('\n');
-    expect(lines).toHaveLength(21);
-    expect(lines[10]).toBe('…');
-    expect(lines[0]).toBe('big');
-    expect(lines[20]).toBe('+line 294');
+    expect(lines).toEqual([
+      'big',
+      '',
+      'M x',
+      '--- a/x',
+      '+++ b/x',
+      '@@ -1 +1 @@',
+      '+line 0',
+      '+line 1',
+      '+line 2',
+      '+line 3',
+      '…',
+      ...Array.from({ length: 10 }, (_, i) => `+line ${284 + i}`),
+    ]);
   });
 
   it('ST-147: A commit without a hash', async () => {
@@ -408,6 +418,36 @@ describe('import-run input details', () => {
 
     const { entries } = await recordingOf(project, 'c');
     expect(entries.map((entry) => entry.text)).toEqual(['git show bbbbbbb', 'move\n\nR old.ts -> new.ts\nA img.png\nBinary file img.png']);
+  });
+
+  it('shows the stats line of a commit without files', async () => {
+    const { project, file } = await setup(
+      run([commit(0, '2026-12-06T10:00:00.000Z', { match: 'no-repo', hash: '9f8e7d6', subject: 'fix: typo', stats: { files: 1, additions: 1, deletions: 0 } })]),
+    );
+
+    await importRun(project, file, { name: 'c' });
+
+    expect((await recordingOf(project, 'c')).entries[1]!.text).toBe('fix: typo\n\n1 files changed, 1 insertions(+), 0 deletions(-)');
+  });
+
+  it('treats a blank subject as none, and refuses stats, hashes and paths that break the layout', async () => {
+    const at = '2026-12-06T10:00:00.000Z';
+    const { project, file } = await setup(run([commit(0, at, { match: 'no-repo', subject: '   ' }), shell(1, at, 'ls', 'a')]));
+    await importRun(project, file, { name: 'c' });
+    expect((await recordingOf(project, 'c')).entries.map((entry) => entry.text)).toEqual(['ls', 'a']);
+
+    const bad: [Event, string][] = [
+      [{ stats: { files: -3, additions: 1, deletions: 0 } }, 'commit 0 stats.files'],
+      [{ stats: { files: 1, additions: 0.5, deletions: 0 } }, 'commit 0 stats.additions'],
+      [{ hash: 'abc\nrm' }, 'commit 0 hash'],
+      [{ hash: 'abc1234', files: [fileOf('x\r\ny', 'added', '')] }, 'commit 0 files.0.path'],
+      [{ hash: 'abc1234', files: [fileOf('b', 'renamed', '', { previousPath: 'a\nb' })] }, 'commit 0 files.0.previousPath'],
+    ];
+    for (const [extra, field] of bad) {
+      const { message } = await refusal(run([commit(0, at, extra)]));
+      expect(message).toContain(field);
+    }
+    expect((await refusal(run([commit(0, at, { match: 'no-repo' })]))).message).toContain('no shell call or commit');
   });
 
   it('refuses a commit whose files are not a list, naming the field', async () => {
