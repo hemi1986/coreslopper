@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 52 of 64 domain stories done** · scenarios 180 of 227
+**Progress: 53 of 64 domain stories done** · scenarios 184 of 227
 
-**145 stories** · In Progress: 1 · Ready: 20 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 118 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 20 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 119 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-125](ST-125-a-short-is-cut-on-a-hook-line.md) | A Short is cut on a hook line and keeps a record of its cut | domain | Render | must | – | – | – |
 
 ## Ready
 
@@ -107,6 +101,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-110](ST-110-local-data-files-and-project-files-are-checked.md) | A local component's project data files and project files are checked | domain | Storyboard | must | – | – | ST-109 |
 | [ST-111](ST-111-the-render-draws-local-components.md) | The render draws local components with their data, their files and in 3D | domain | Render | must | – | – | ST-110 |
 | [ST-113](ST-113-update-leaves-local-alone.md) | Update leaves the workspace's local/ folder alone | domain | Workspace | must | – | – | ST-108 |
+| [ST-125](ST-125-a-short-is-cut-on-a-hook-line.md) | A Short is cut on a hook line and keeps a record of its cut | domain | Render | must | – | – | – |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |
