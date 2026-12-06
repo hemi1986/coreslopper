@@ -4,15 +4,20 @@
 
 **Progress: 66 of 66 domain stories done** · scenarios 235 of 235
 
-**150 stories** · In Progress: 0 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 142 · Superseded: 0
+**150 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 142 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-149](ST-149-core-reads-the-kind-profile.md) | Core reads the kind profile instead of naming kinds | tech-task | – | should | – | – | ST-148 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-149](ST-149-core-reads-the-kind-profile.md) | Core reads the kind profile instead of naming kinds | tech-task | – | should | – | – | ST-148 |
 | [ST-150](ST-150-cli-reads-the-kind-profile.md) | The CLI reads the kind profile instead of naming kinds | tech-task | – | should | – | – | ST-149 |
 
 ## Draft
