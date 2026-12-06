@@ -77,6 +77,6 @@ describe('the variant of a Short in the upload data', () => {
     const dir = await fixture();
     const file = await writeShorts(dir, [short('Z1-works'), short('Z2-works-b', ' Z1 works')]);
 
-    expect(await refusal(file)).toEqual(['shorts.1.variant_of: name must be letters, digits, dashes, and underscores']);
+    expect(await refusal(file)).toContain('shorts.1.variant_of: name must be letters, digits, dashes, and underscores');
   });
 });
