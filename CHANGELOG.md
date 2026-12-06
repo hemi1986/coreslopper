@@ -1,5 +1,68 @@
 # Changelog
 
+## [0.20.0](https://github.com/hemi1986/coreslopper/compare/v0.19.0...v0.20.0) (2026-12-06)
+
+
+### Features
+
+* **short-hooks:** a loop cut lasts whole bars and has no fade-out (ST-126) ([078b794](https://github.com/hemi1986/coreslopper/commit/078b7944e30cf59f53d68ce9abd3333824930d93))
+* **short-hooks:** a Short is cut on a hook line and keeps a record of its cut (ST-125) ([aaab133](https://github.com/hemi1986/coreslopper/commit/aaab1335e54e724f38560ade35986a131d9502a5))
+* **short-hooks:** a Short names the Short opener it starts on (ST-134) ([24510a5](https://github.com/hemi1986/coreslopper/commit/24510a51e17ad972195648dc7f3e82ce51452f32))
+* **short-hooks:** a Short opener is checked by validation (ST-132) ([ea9e00f](https://github.com/hemi1986/coreslopper/commit/ea9e00f27d30f532ca1519ec49108920d7cbd2a9))
+* **short-hooks:** a storyboard marks three Short openers (ST-133) ([9f8a2f4](https://github.com/hemi1986/coreslopper/commit/9f8a2f4d2bb12f432e086d54584139f2fba6ecde))
+* **short-hooks:** measure events are the user's tasks on the board and nothing the autopilot posts (ST-137) ([ec353a3](https://github.com/hemi1986/coreslopper/commit/ec353a32929e0543164fd9e7e4ce7e5dcac19e15))
+* **short-hooks:** publish-auth youtube asks for the analytics scope (ST-144) ([f7ef6ca](https://github.com/hemi1986/coreslopper/commit/f7ef6ca3f5aeb291c05bd6daf7ff0ef642cc4ee3))
+* **short-hooks:** QA and the release skill handle Short variants (ST-143) ([68db559](https://github.com/hemi1986/coreslopper/commit/68db5593a7aef343da7e424b7cfb11e68a01db5f))
+* **short-hooks:** QA fails a Short whose opening is SWIPE or whose hook is missing (ST-130) ([8981187](https://github.com/hemi1986/coreslopper/commit/89811879d7d01ee1f1292ee5db897dd1fc2cdd22))
+* **short-hooks:** QA warns for a Short hook without the past result it applies (ST-141) ([3e65bd5](https://github.com/hemi1986/coreslopper/commit/3e65bd52c99e5c94e3723fe26426f9e7851d74a3))
+* **short-hooks:** short-numbers pull fills the 7-day numbers of YouTube Shorts (ST-145) ([30d83f4](https://github.com/hemi1986/coreslopper/commit/30d83f46cb3c3bf2be003a5c65993c38cbd6ec52))
+* **short-hooks:** the opening check judges a Short's first two seconds (ST-127) ([8e50530](https://github.com/hemi1986/coreslopper/commit/8e505306a80fb28cf060f298655563b4211f44d5))
+* **short-hooks:** the opening judge agent sees only a Short's opening frames (ST-128) ([5c74127](https://github.com/hemi1986/coreslopper/commit/5c741279f322968e0b0d7948cb00486ecf88abcc))
+* **short-hooks:** the release calendar plans two measure events per Short (ST-136) ([d538865](https://github.com/hemi1986/coreslopper/commit/d538865a4fb69c5f53dd3ef9eed8adb88993de5b))
+* **short-hooks:** the storyboard skill builds Short openers and the art director judges their keyframes (ST-135) ([b7d1cec](https://github.com/hemi1986/coreslopper/commit/b7d1cecb2abdeac5339950930e3823591fc176d1))
+* **short-hooks:** the upload data names a Short variant (ST-142) ([22852ec](https://github.com/hemi1986/coreslopper/commit/22852ec2853604d8e9b9bf954a0441eb99c60263))
+* **short-hooks:** the upload data names each Short's hook (ST-129) ([9d66d71](https://github.com/hemi1986/coreslopper/commit/9d66d716b13ae2ee46faf23b2b9a5568ae4f8598))
+* **short-hooks:** the user records a YouTube Short's numbers on its post card (ST-138) ([010dd80](https://github.com/hemi1986/coreslopper/commit/010dd80542b0155e8364d55f489eb20701a9250e))
+* **short-hooks:** the user records TikTok and Instagram numbers and a note per Short (ST-139) ([665d804](https://github.com/hemi1986/coreslopper/commit/665d804352f41e1704deb774a679516808fef58b))
+* **short-hooks:** the workspace keeps one generated Short learnings file (ST-140) ([bab8b85](https://github.com/hemi1986/coreslopper/commit/bab8b85badb00cb2baa686e9c4667cf33581f29d))
+
+
+### Bug Fixes
+
+* **short-hooks:** --mock writes nothing, unreadable files named, completing a pulled point keeps its hours (ST-145) ([51f3442](https://github.com/hemi1986/coreslopper/commit/51f3442ab86aeecee9478708e75b62e1fc11d5e6))
+* **short-hooks:** a Short opener shows its hook line exactly (ST-132) ([21c46bf](https://github.com/hemi1986/coreslopper/commit/21c46bfee3b215e52fa649a34f625ea3e9214bb9))
+* **short-hooks:** an opener whose start does not resolve stays in the warning (ST-134) ([4f800d9](https://github.com/hemi1986/coreslopper/commit/4f800d9ba7188899c45842c232236b0858569d39))
+* **short-hooks:** answer a malformed measurement body with 400 and keep the shared body reader (ST-138) ([da510ff](https://github.com/hemi1986/coreslopper/commit/da510fff7c4e48da5015aca63d4b4f32dfb90ea7))
+* **short-hooks:** bound a typed number's length, name an unreadable numbers file, own both languages in the page (ST-138) ([91789b5](https://github.com/hemi1986/coreslopper/commit/91789b57296c0bde33f63bcfde85ce5748a50b70))
+* **short-hooks:** completing a pulled point keeps the real hours, the scenario test checks its Then (ST-145) ([cff3c19](https://github.com/hemi1986/coreslopper/commit/cff3c19dd4c04a150b89453c6a464f1126b5726b))
+* **short-hooks:** keep the model-choice error as it was, type the hook test (ST-129) ([18f8e43](https://github.com/hemi1986/coreslopper/commit/18f8e43da82e5655bb65dc1912fbe04d294ef79f))
+* **short-hooks:** keep timing.ts free of release.ts so the Remotion bundle builds (ST-133) ([266680f](https://github.com/hemi1986/coreslopper/commit/266680fa3d7dc662c2542a960ed0d15d80701cb8))
+* **short-hooks:** move the page's post-save update into a tested function, hold the lock by type, one field list, keep a point's stamp for a note-only change (ST-139) ([875806c](https://github.com/hemi1986/coreslopper/commit/875806ca410fe06d106b8871304ea046a69e09ca))
+* **short-hooks:** one YouTube access-token module, masked Google message, reader renamed (ST-145) ([4f71221](https://github.com/hemi1986/coreslopper/commit/4f71221a86cb04ebb721cdcdc2a11bceab72dbc5))
+* **short-hooks:** read the measurement point from one helper and test the measure label in .ics and plan (ST-136) ([973eb40](https://github.com/hemi1986/coreslopper/commit/973eb40b48fda1eaa7c23fb2543647799254670e))
+* **short-hooks:** Short variant review findings (ST-143) ([2fa8fd0](https://github.com/hemi1986/coreslopper/commit/2fa8fd0aa7f70c9d2c128858493ad776e214c173))
+* **short-hooks:** task tests carry no story scenario titles (ST-130) ([a47598c](https://github.com/hemi1986/coreslopper/commit/a47598c15ef7a4b7538f7a8c9b79a1ea2b216705))
+* **short-hooks:** test the loop refusals through cutShort, options object for shortWindow, schema union on loop (ST-126) ([b45deff](https://github.com/hemi1986/coreslopper/commit/b45deffcff4aad6617267f4589e66e02b2de3549))
+* **short-hooks:** the card asks for Viewed on a pulled point (ST-145) ([0c284ec](https://github.com/hemi1986/coreslopper/commit/0c284ec60096e9c72cb67c5091e797c02d62a116))
+* **short-hooks:** the hook-line rule is a pure core function (ST-129) ([1d20c5d](https://github.com/hemi1986/coreslopper/commit/1d20c5d5465627af26c03766bcb118dffbe78751))
+* **short-hooks:** the judge reads neutral frame copies, own agent runner module, real ffmpeg test, doubt is SWIPE (ST-127) ([6a02d58](https://github.com/hemi1986/coreslopper/commit/6a02d58a916cb9520f4ba9fe8e9691e22be98242))
+* **short-hooks:** the Short opener scenarios run through validateProject (ST-133) ([a805b0e](https://github.com/hemi1986/coreslopper/commit/a805b0e3d4229a3f680c45f830ea194cdcb15e57))
+* **short-hooks:** validate the Short record, clear stale records before a cut, inject media tools and the clock (ST-125) ([856ede2](https://github.com/hemi1986/coreslopper/commit/856ede23003f7599c1b8706e6de971d533b931b5))
+
+
+### Documentation
+
+* **adr:** accept ADR 0066 ([d4321da](https://github.com/hemi1986/coreslopper/commit/d4321daa9f3413737e16815de56439a17fab550c))
+* **adr:** accept ADR 0066 (Shorts open on hook lines) ([8e2ab01](https://github.com/hemi1986/coreslopper/commit/8e2ab013860682a4cede60db4714d44f3dbe7c56))
+* **short-hooks:** enable the Analytics API in the Library step (ST-144) ([06beb85](https://github.com/hemi1986/coreslopper/commit/06beb85f2766a2e0762c355fcf242bfa400ed7de))
+* **short-hooks:** EXT-YouTube names the analytics scope (ST-144) ([f9497bd](https://github.com/hemi1986/coreslopper/commit/f9497bd3d9f520131435d395eeaa65b203cd6709))
+* **short-hooks:** Shorts open on hook lines, opening check, Short measurements ([73e08a3](https://github.com/hemi1986/coreslopper/commit/73e08a33cdd644f7eb55d43b5e14b282445d0e45))
+* **short-hooks:** specify Shorts that open on hook lines, the opening check and Short measurements ([d1f2ce2](https://github.com/hemi1986/coreslopper/commit/d1f2ce26d06883b52c7db3cf525c0fc0cfeb1b95))
+* **short-hooks:** the release skill picks hook windows and checks every opening (ST-131) ([871f626](https://github.com/hemi1986/coreslopper/commit/871f6269f8f2b28b4977b1df6ccf868a9c573cc3))
+* **short-hooks:** the storyboard stage and the Short pick read the Short learnings (ST-141) ([0df5bcd](https://github.com/hemi1986/coreslopper/commit/0df5bcd97f9edba9dc1a0de797c265257d92996b))
+* **short-hooks:** the user approved ST-125 to ST-145 as ready ([346aa71](https://github.com/hemi1986/coreslopper/commit/346aa712615523d0f874597d0003f04b20e0355d))
+* **vision:** state the problem, user groups, goals, non-goals and success criteria ([89bc51b](https://github.com/hemi1986/coreslopper/commit/89bc51b8d77b37b9f556c8f2cbf4f9b4bb8e57f5))
+
 ## [0.19.0](https://github.com/hemi1986/coreslopper/compare/v0.18.1...v0.19.0) (2026-12-05)
 
 
