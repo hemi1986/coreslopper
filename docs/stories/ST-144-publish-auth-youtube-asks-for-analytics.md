@@ -10,7 +10,7 @@ depends_on: []
 labels: [feature:short-hooks, auth]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: in-progress
+status: done
 ---
 ## Task
 The pull of ST-145 reads the YouTube Analytics API, which the publish consent does not cover: `publish-auth youtube`
