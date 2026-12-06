@@ -1105,16 +1105,24 @@ export const UploadShortHookSchema = z.object({
   applies: trimmedText(300).optional(),
 });
 
+/** A Short's name (`Z1-intro`), as in `renders/shorts/<name>-9x16.mp4`; `variant_of` names another Short the same way. */
+const UploadShortNameSchema = z
+  .string()
+  .min(1)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'name must be letters, digits, dashes, and underscores');
+
 export const UploadShortSchema = z.object({
   /** The Short name (`Z1-intro`), as in `renders/shorts/<name>-9x16.mp4`. */
-  name: z
-    .string()
-    .min(1)
-    .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'name must be letters, digits, dashes, and underscores'),
+  name: UploadShortNameSchema,
   /** The moment in a few words, for the heading of the upload text. */
   moment: z.string().min(1).optional(),
   /** The Short's hook; optional so that the upload data of released projects validates, QA requires it (ADR 0066). */
   hook: UploadShortHookSchema.optional(),
+  /**
+   * The name of the Short this one varies: the same hook line, another start (a line earlier, or a word later). It names
+   * another Short of the file that is no variant itself and is listed before this one (ST-142, ADR 0066).
+   */
+  variant_of: UploadShortNameSchema.optional(),
   /** Why this Short is longer than the Short target. */
   length_reason: trimmedText(300).optional(),
   ...UploadItemFields,
@@ -1186,6 +1194,19 @@ export const UploadMicrositeSchema = z.object({
   quote: z.string().min(1).optional(),
 });
 
+/** A Short variant names another Short of the file, no variant itself, listed before it (ST-142). */
+function addShortVariantIssues(shorts: z.infer<typeof UploadShortSchema>[], ctx: z.RefinementCtx): void {
+  shorts.forEach((short, index) => {
+    const original = short.variant_of;
+    if (original === undefined) return;
+    const at = shorts.findIndex((other) => other.name === original);
+    const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['shorts', index, 'variant_of'], message });
+    if (at < 0 || original === short.name) issue(`"${original}" is no other Short of this file`);
+    else if (shorts[at]!.variant_of !== undefined) issue(`"${original}" is itself a variant`);
+    else if (at > index) issue(`list "${short.name}" after "${original}"`);
+  });
+}
+
 /**
  * `review/upload.yaml`: the upload data of the release package. `qa-export`
  * writes it; `upload-text` renders `review/upload.md` from it, and `publish`
@@ -1234,6 +1255,7 @@ export const UploadDataSchema = z
       }
       seen.add(short.name);
     });
+    addShortVariantIssues(data.shorts, ctx);
   });
 
 const WeekdaySchema = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
