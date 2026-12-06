@@ -857,6 +857,11 @@ events:
     aggregate: AGG-Storyboard
     description: "validateProject resolved every shot to seconds and frames and found no violation; a failure throws and records nothing. Unless --no-write it also writes the timing snapshot timing.effective.json (packages/cli/src/validate.ts:117-119)"
     data: [Shot count, Duration, Duration in frames, Frame rate, Warnings]
+  - id: EVT-TerminalRecordingImported
+    name: Terminal recording imported
+    aggregate: AGG-Storyboard
+    description: "terminal/<name>.yaml of the project holds the entries made from the shell calls and commits of a kataster.run file; a refusal throws and writes nothing (user, 2026-12-06, feature kataster-run-import)"
+    data: [Recording name, Entry count, Cut entries]
   - id: EVT-ContactSheetWritten
     name: Contact sheet written
     aggregate: AGG-Storyboard
@@ -1858,6 +1863,19 @@ commands:
       - A known motion component is one of the motion registry's; a shot's local components take their props from motion.local, checked only by their own schemas, and motion.props stays upstream's – its shot keys (overlay, world, onTwos, frameHold, lyrics, postfx, chimes) mean what the built-in kit says, and a local overlay in motion.props.overlay is checked by its own schema (user, 2026-11-30, feature local-motion-registry)
       - A project data file a component of the registry declares is read from the project folder and checked by its schema when the project has it; a project-relative file a local component's props or data file names must exist (user, 2026-11-30, feature local-motion-registry)
       - A Terminal shot's recording is read from terminal/ of the project and checked by the terminal recording schema – every entry has a recorded ISO time, a kind (command or output) and a text, optionally a tone (ok, error, muted); a missing or malformed recording, a range outside it, an unknown layout or an inset without a media layer refuses the storyboard naming the shot; a range that plays longer than its shot is a warning naming the overrun in seconds, and the shot cuts it off; no limit on the number of entries or the length of a text (user, 2026-12-05, feature terminal-motion)
+  - id: CMD-ImportTerminalRecording
+    name: Import terminal recording
+    actor: ACT-User
+    aggregate: AGG-Storyboard
+    produces: [EVT-TerminalRecordingImported]
+    description: "A CLI command reads a JSON file in the format kataster.run, version 2, and writes terminal/<name>.yaml of the project in the terminal recording format validation checks; the product knows the file format only, not the tool that wrote it (user, 2026-12-06, feature kataster-run-import)"
+    rules:
+      - Another format or version is refused, naming the version found and the one read; nothing is written (user, 2026-12-06, feature kataster-run-import)
+      - A shell call becomes a command entry at its recorded time and an output entry at that time plus the call's duration; an output with status error gets the tone error; reading, searching, editing, web and subagent calls, thinking, text, waits, prompts, file changes and events without content (withheld) are left out (user, 2026-12-06, feature kataster-run-import)
+      - An output keeps its first and last lines up to a limit (default 20, set with --max-lines) with a line … for the cut middle; a command the file marks as cut (commandTruncated) is followed by a muted output line saying so (user, 2026-12-06, feature kataster-run-import; the limit and the marker by recommendation)
+      - Each commit event is its own pair of entries, the command git show <short hash>, and the output of the subject line, the list of files and their diffs, cut like any output; a commit without diffs shows subject and file list only, a commit without a hash the command git show with the subject only (user, 2026-12-06, feature kataster-run-import)
+      - Optionally only the events of a range of their numbers (seq) in the file; the entries keep the file's order (user, 2026-12-06, feature kataster-run-import)
+      - An existing terminal/<name>.yaml is not overwritten unless --force is given (user, 2026-12-06, feature kataster-run-import)
   - id: CMD-LoadMotionRegistry
     name: Load the motion registry
     actor: ACT-StageRunner
@@ -4641,6 +4659,10 @@ flows:
     name: From a terminal recording to an explainer shot in every format
     description: "The user puts a terminal recording into terminal/ of a project, the storyboard agent names ranges of it in Terminal shots – a full window by default, now and then a camera in landscape, an inset only for short passages – validation checks recording and ranges, and every format renders it in its own layout (user, 2026-12-05, feature terminal-motion)"
     sequence: [ACT-User, ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-RenderFormat, EVT-FormatRendered]
+  - id: FLOW-ImportTerminalRecording
+    name: From a recorded agent session to a terminal recording
+    description: "The user imports a kataster.run file into a project; the result is an ordinary terminal recording that validation and the Terminal component already know (user, 2026-12-06, feature kataster-run-import)"
+    sequence: [ACT-User, CMD-ImportTerminalRecording, EVT-TerminalRecordingImported, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated]
   - id: FLOW-LocalMotionKit
     name: From a local motion component to a render that survives an update
     description: "The workspace adds components under local/motion/, a storyboard names them, validation and the render load the registry, and update leaves local/ alone (user, 2026-11-30, feature local-motion-registry)"
