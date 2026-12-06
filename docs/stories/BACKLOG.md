@@ -4,15 +4,9 @@
 
 **Progress: 60 of 64 domain stories done** · scenarios 211 of 227
 
-**145 stories** · In Progress: 1 · Ready: 8 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 130 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 8 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 131 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-137](ST-137-measure-events-are-the-users-tasks.md) | Measure events are the user's tasks on the board and nothing the autopilot posts | task | – | should | – | – | ST-136 |
 
 ## Ready
 
@@ -167,6 +161,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-134](ST-134-a-short-names-the-opener-it-starts-on.md) | A Short names the Short opener it starts on | domain | Render | should | – | – | ST-125, ST-132 |
 | [ST-135](ST-135-the-storyboard-skill-builds-short-openers.md) | The storyboard skill builds Short openers and the art director judges their keyframes | task | – | should | – | – | ST-131, ST-132, ST-133, ST-134 |
 | [ST-136](ST-136-the-calendar-plans-measure-events.md) | The release calendar plans two measure events per Short | domain | Release | should | – | – | – |
+| [ST-137](ST-137-measure-events-are-the-users-tasks.md) | Measure events are the user's tasks on the board and nothing the autopilot posts | task | – | should | – | – | ST-136 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

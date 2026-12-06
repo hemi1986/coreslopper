@@ -10,7 +10,7 @@ depends_on: [ST-136]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: in-progress
+status: done
 ---
 ## Task
 A calendar event of the step `measure` (ST-136) is a reminder, not a post. Make the readers of the calendar treat
