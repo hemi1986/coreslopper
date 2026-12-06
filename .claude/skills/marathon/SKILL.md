@@ -41,8 +41,10 @@ unchanged.
 
 ## Setup
 
-1. The working tree is clean, the default branch (`repo.defaultBranch` in `.claude/project.json`) is checked out and
-   up to date (`git pull`). With a tracker (`backlog.provider` ≠ `local`) pull the mirror first (the `pull` of the
+1. Put the checkout on the default branch (`repo.defaultBranch` in `.claude/project.json`) and `git pull`: the
+   previous run's integration branch is merged by then, so leaving it is safe. Uncommitted files under
+   `docs/stories/metrics/` do not count as dirty – the hooks write them when a session starts or ends; step 3
+   commits them. Any other uncommitted file: tell the user and stop. With a tracker (`backlog.provider` ≠ `local`) pull the mirror first (the `pull` of the
    `backlog` skill). Anything else: tell the user and stop – a run starts from a state they know.
 2. Start the run:
 
@@ -230,12 +232,17 @@ foundation gate, a red verify on the integration branch – or when the user end
    Then `node .claude/skills/marathon/scripts/marathon-state.ts summary --out .claude/state/marathon-pr.md` – the
    summary, the escalations with their reasons, the open questions that need the user, the possible merge blockers,
    the decisions taken with a default (by a worker or by you) and the metrics of every story of the run.
-3. `git push -u origin <integration branch>` and open the pull request to the default branch: title
-   `Marathon <run>: <n> stories`, body = that file (`gh pr create --base <default branch> --body-file …`; as
-   `--draft` when the run ended on a red verify). Without `gh`: the compare URL `git push` prints.
+3. Commit what `git status` lists – the summary's bookkeeping, `.claude/state` aside – so the pull request holds
+   everything the run produced, then `git push -u origin <integration branch>` and open the pull request to the
+   default branch: title `Marathon <run>: <n> stories`, body = that file (`gh pr create --base <default branch>
+   --body-file …`; as `--draft` when the run ended on a red verify). Without `gh`: the compare URL `git push` prints.
 4. `node .claude/skills/marathon/scripts/marathon-state.ts finish --pr <url>`. With a tracker, push the mirror once
    (the `push` of the `backlog` skill) – the tracker is synced from here only, never by a worker.
-5. Tell the user: the pull request, what was merged, what was escalated, the decisions taken with a default, what
+5. Leave the checkout ready: `git switch <default branch>` and `git pull`. The user continues from there; the
+   metrics the hooks write once this session ends are the next run's step 3, never a question to the user.
+6. Wait for the pull request's checks (`gh pr checks <url> --watch`) so the user merges a pull request that is
+   green – red checks go into the message, unfixed.
+7. Tell the user: the pull request, what was merged, what was escalated, the decisions taken with a default, what
    they have to decide, and – when `finish` printed `CHECK` – a section *Possible merge blockers – please check* with
    every entry of that summary section, and the run's tokens and cost (the `**Run:**` line of the summary). **The user merges.**
 
