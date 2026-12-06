@@ -15,7 +15,24 @@ addStrings({
     attention: 'Braucht dich:', staleApproval: function (was, now) { return 'Freigegeben war der ' + was + ', das Release liegt jetzt am ' + now + ': bis zur neuen Freigabe geht nichts raus.'; }, confirmApprove: 'Release freigeben? Ab jetzt postet der Autopilot zu den Kalenderzeiten auf den Plattformen mit Zugang.',
     states: { manual: 'von Hand', done: 'erledigt', unapproved: 'nach Freigabe automatisch', waiting: 'automatisch', due: 'ist dran', blocked: 'wartet', running: 'läuft …', pending: 'hochgeladen', failed: 'fehlgeschlagen', stuck: 'unklar, ob online', missed: 'verpasst' },
     blocks: { credentials: 'Zugang fehlt: npm run cli -- publish-auth ', youtube: 'wartet, bis das Hauptvideo öffentlich ist', spotify: 'wartet auf den Spotify-Link (Spotify-Tab, „Song“)' },
-    byPilot: 'vom Autopiloten', takeOver: 'Selbst machen', giveBack: 'Dem Autopiloten geben', retry: 'Erneut versuchen', force: 'Jetzt posten', isLive: 'Ist online', at: 'um', upload: 'Upload', retryAt: 'nächster Versuch'
+    byPilot: 'vom Autopiloten', takeOver: 'Selbst machen', giveBack: 'Dem Autopiloten geben', retry: 'Erneut versuchen', force: 'Jetzt posten', isLive: 'Ist online', at: 'um', upload: 'Upload', retryAt: 'nächster Versuch', toShort: 'Zum Post des Shorts',
+    numbers: 'Zahlen', point: { '48h': '48 h', '7d': '7 Tage' }, noNumbers: { youtube: 'Noch keine Zahlen. Du findest sie in YouTube Studio → Analytics → Interaktion.', tiktok: 'Noch keine Zahlen. Du findest sie in TikTok unter Analytics des Videos.', instagram: 'Noch keine Zahlen. Du findest sie in Instagram unter Insights des Reels.' },
+    numberFields: { views: 'Aufrufe', viewed: 'Angesehen (nicht weggewischt)', average_viewed: 'Durchschnittlich angesehen', engaged_views: 'Engaged Views', steepest_drop: 'Sekunde des steilsten Abfalls', average_watch_time: 'Durchschnittliche Wiedergabezeit (Sekunden)', watched_full: 'Ganzes Video angesehen', skip_rate: 'Skip-Rate' }, optional: 'optional',
+    note: 'Was ich daraus mitnehme', seconds: 's',
+    numberErrors: {
+      views: function () { return 'Aufrufe: eine ganze Zahl ab 0, z. B. 748.'; },
+      viewed: function () { return 'Angesehen: ein Prozentwert von 0 bis 100, z. B. 38,9.'; },
+      average_viewed: function () { return 'Durchschnittlich angesehen: ein Prozentwert ab 0, z. B. 26,5.'; },
+      engaged_views: function () { return 'Engaged Views: eine ganze Zahl, höchstens die Aufrufe.'; },
+      steepest_drop: function (length) { return 'Steilster Abfall: eine Sekunde zwischen 0 und ' + length + '.'; },
+      average_watch_time: function () { return 'Durchschnittliche Wiedergabezeit: Sekunden von 0 bis 600.'; },
+      watched_full: function () { return 'Ganzes Video angesehen: ein Prozentwert von 0 bis 100.'; },
+      skip_rate: function () { return 'Skip-Rate: ein Prozentwert von 0 bis 100.'; },
+      note: function () { return 'Notiz: höchstens 500 Zeichen.'; }
+    },
+    numbersUnreadable: 'Die gespeicherten Zahlen lassen sich nicht lesen: ',
+    notPosted: 'Markiere den Post zuerst als gepostet.', saveNumbers: 'Zahlen speichern', changeNumbers: 'Ändern', cancel: 'Abbrechen',
+    swipedAway: 'weggewischt', enteredAfter: function (h) { return 'eingetragen nach ' + h + ' h'; }
   },
   en: {
     calendar: 'Release calendar', open: 'open only', ics: 'Calendar as .ics', release: 'Release', proposed: 'proposed',
@@ -29,7 +46,24 @@ addStrings({
     attention: 'Needs you:', staleApproval: function (was, now) { return 'You approved ' + was + '; the release is now on ' + now + ': nothing goes out until you approve the new day.'; }, confirmApprove: 'Approve the release? From now on the autopilot posts at the calendar times on every platform it has access to.',
     states: { manual: 'manual', done: 'done', unapproved: 'automatic after approval', waiting: 'automatic', due: 'due', blocked: 'waiting', running: 'running …', pending: 'uploaded', failed: 'failed', stuck: 'not sure it is live', missed: 'missed' },
     blocks: { credentials: 'no access: npm run cli -- publish-auth ', youtube: 'waits until the main video is public', spotify: 'waits for the Spotify link (Spotify tab, "Song")' },
-    byPilot: 'by the autopilot', takeOver: 'Do it myself', giveBack: 'Give it to the autopilot', retry: 'Try again', force: 'Post now', isLive: 'It is live', at: 'at', upload: 'Upload', retryAt: 'next attempt'
+    byPilot: 'by the autopilot', takeOver: 'Do it myself', giveBack: 'Give it to the autopilot', retry: 'Try again', force: 'Post now', isLive: 'It is live', at: 'at', upload: 'Upload', retryAt: 'next attempt', toShort: 'To the Short\'s post',
+    numbers: 'Numbers', point: { '48h': '48 h', '7d': '7 d' }, noNumbers: { youtube: 'No numbers yet. Read them in YouTube Studio → Analytics → Engagement.', tiktok: 'No numbers yet. Read them in TikTok, in the video\'s analytics.', instagram: 'No numbers yet. Read them in Instagram, in the Reel\'s insights.' },
+    numberFields: { views: 'Views', viewed: 'Viewed (not swiped away)', average_viewed: 'Average percentage viewed', engaged_views: 'Engaged views', steepest_drop: 'Second of the steepest drop', average_watch_time: 'Average watch time (seconds)', watched_full: 'Watched full video', skip_rate: 'Skip rate' }, optional: 'optional',
+    note: 'What I take from this', seconds: 's',
+    numberErrors: {
+      views: function () { return 'Views: a whole number from 0, e.g. 748.'; },
+      viewed: function () { return 'Viewed: a percentage from 0 to 100, e.g. 38.9.'; },
+      average_viewed: function () { return 'Average percentage viewed: a percentage from 0, e.g. 26.5.'; },
+      engaged_views: function () { return 'Engaged views: a whole number, at most the views.'; },
+      steepest_drop: function (length) { return 'Steepest drop: a second between 0 and ' + length + '.'; },
+      average_watch_time: function () { return 'Average watch time: seconds from 0 to 600.'; },
+      watched_full: function () { return 'Watched full video: a percentage from 0 to 100.'; },
+      skip_rate: function () { return 'Skip rate: a percentage from 0 to 100.'; },
+      note: function () { return 'Note: at most 500 characters.'; }
+    },
+    numbersUnreadable: 'The saved numbers cannot be read: ',
+    notPosted: 'Mark the post as posted first.', saveNumbers: 'Save numbers', changeNumbers: 'Change', cancel: 'Cancel',
+    swipedAway: 'swiped away', enteredAfter: function (h) { return 'entered after ' + h + ' h'; }
   }
 });
 
@@ -159,6 +193,122 @@ function renderFile(file) {
   return el('div', { class: 'file' }, [box, el('div', { class: 'name' }, [el('b', { text: file.label }), el('a', { href: src, target: '_blank', text: 'release/' + file.path })])]);
 }
 
+/** The Short's name in the id of its post card: `short:<name>:<platform>`. */
+function shortName(id) { return /^short:(.+):[a-z]+$/.exec(id)[1]; }
+
+/** A number as the language writes it: German with a comma. */
+function decimalText(text) { return getLang() === 'de' ? String(text).replace('.', ',') : String(text); }
+
+/** The text that names one wrong field, from the page's own string table in both languages; the server's text is the fallback. */
+function fieldError(item, length) {
+  const german = t('numberErrors')[item.field];
+  return german ? german(decimalText(Math.round(length * 10) / 10)) : item.message;
+}
+
+/** What a refused save says: each wrong field, or the one reason. */
+export function refusalLines(refusal) {
+  if (refusal.reason === 'fields') return refusal.fields.map(function (item) { return fieldError(item, refusal.length); });
+  return [refusal.reason === 'not-posted' ? t('notPosted') : refusal.message];
+}
+
+/** One saved point as lines: the numbers it holds in the order of the platform's fields, the swiped-away share on YouTube, and how long after the post it was entered. */
+export function savedLines(measurement) {
+  const n = measurement.numbers, label = t('numberFields');
+  const one = function (value) { return decimalText(value.toFixed(1)); };
+  const lines = [label.views + ': ' + n.views];
+  if (n.viewed !== undefined) {
+    const swiped = Math.round((100 - n.viewed) * 10) / 10;
+    lines.push(label.viewed + ': ' + one(n.viewed) + ' % · ' + t('swipedAway') + ': ' + one(swiped) + ' %');
+  }
+  if (n.average_viewed !== undefined) lines.push(label.average_viewed + ': ' + one(n.average_viewed) + ' %');
+  if (n.engaged_views !== undefined) lines.push(label.engaged_views + ': ' + n.engaged_views);
+  if (n.average_watch_time !== undefined) lines.push(label.average_watch_time + ': ' + one(n.average_watch_time));
+  if (n.watched_full !== undefined) lines.push(label.watched_full + ': ' + one(n.watched_full) + ' %');
+  if (n.skip_rate !== undefined) lines.push(label.skip_rate + ': ' + one(n.skip_rate) + ' %');
+  if (n.steepest_drop !== undefined) lines.push(label.steepest_drop + ': ' + one(n.steepest_drop));
+  lines.push(t('enteredAfter')(measurement.hours_after_post));
+  return lines;
+}
+
+/**
+ * What the page holds after a save, as the answer to it (the page does not refresh by itself): the saved point and the
+ * Short's length on the card, the Short's note on every card of that Short (it belongs to the Short, not to a
+ * platform), and the done mark of the measure event the save completed. Changes `data` in place.
+ */
+export function applySavedMeasurement(data, entry, point, result) {
+  entry.numbers.points[point] = result.measurement;
+  entry.numbers.length = result.length;
+  const prefix = 'short:' + shortName(entry.id) + ':';
+  data.platforms.forEach(function (platform) {
+    platform.posts.forEach(function (card) {
+      if (!card.numbers || card.id.indexOf(prefix) !== 0) return;
+      if (result.note) card.numbers.note = result.note; else delete card.numbers.note;
+    });
+  });
+  if (result.measureDone) data.status.items[result.measureDone.id] = { done: true, at: result.measureDone.at, by: 'user' };
+}
+
+/** The form of one point; a saved point's numbers fill it. A refused save keeps what was typed and names each wrong field. */
+function renderNumbersForm(entry, point, saved, done) {
+  const inputs = {};
+  const errors = el('ul', { class: 'error' });
+  // The platform's fields come with the card, from the one list in core: name and whether the field is required.
+  const fields = entry.numbers.fields.map(function (item) { return item.field; });
+  const rows = entry.numbers.fields.map(function (item) {
+    const field = item.field;
+    inputs[field] = el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: saved && saved.numbers[field] !== undefined ? decimalText(saved.numbers[field]) : '' });
+    return el('label', { class: 'number-field' }, [t('numberFields')[field] + (item.required ? '' : ' (' + t('optional') + ')') + ' ', inputs[field]]);
+  });
+  // The Short's one note belongs to the Short, not to a platform or point: every form shows it and a save writes it.
+  const note = el('textarea', { rows: '2', autocomplete: 'off' });
+  note.value = entry.numbers.note || '';
+  rows.push(el('label', { class: 'number-field' }, [t('note') + ' (' + t('optional') + ') ', note]));
+  const save = el('button', { class: 'small primary', text: t('saveNumbers') });
+  save.onclick = pending(function () {
+    const typed = {};
+    fields.forEach(function (field) { typed[field] = inputs[field].value; });
+    errors.innerHTML = '';
+    return post('/api/projects/' + encodeURIComponent(view.slug) + '/measurements', { post: entry.id, point: point, numbers: typed, note: note.value }).then(function (result) {
+      applySavedMeasurement(view.data, entry, point, result);
+      view.focus = entry.id;
+      changed();
+      renderProject();
+    }).catch(function (error) {
+      const refusal = error.body && error.body.refusal;
+      if (!refusal) return showError(error);
+      refusalLines(refusal).forEach(function (line) { errors.appendChild(el('li', { text: line })); });
+    });
+  });
+  const buttons = [save];
+  if (saved) buttons.push(el('button', { class: 'small', text: t('cancel'), onclick: done }));
+  return el('div', { class: 'number-form' }, rows.concat([errors, el('p', {}, buttons)]));
+}
+
+/** One measurement point: its saved numbers with a way to change them, or its empty line and its form. */
+function renderNumbersPoint(entry, point) {
+  const saved = entry.numbers.points[point];
+  const box = el('div', { class: 'number-point' }, [el('h5', { text: t('point')[point] })]);
+  const show = function () {
+    while (box.childNodes.length > 1) box.removeChild(box.lastChild);
+    if (!saved) { box.appendChild(el('p', { class: 'empty', text: t('noNumbers')[entry.numbers.platform] })); box.appendChild(renderNumbersForm(entry, point, undefined)); return; }
+    box.appendChild(el('ul', {}, savedLines(saved).map(function (line) { return el('li', { text: line }); })));
+    box.appendChild(el('p', {}, [el('button', { class: 'small', text: t('changeNumbers'), onclick: function () {
+      while (box.childNodes.length > 1) box.removeChild(box.lastChild);
+      box.appendChild(renderNumbersForm(entry, point, saved, show));
+    } })]));
+  };
+  show();
+  return box;
+}
+
+/** The Numbers block of a posted Short's card on YouTube, TikTok or Instagram: its two measurement points and the Short's note. */
+function renderNumbers(entry) {
+  // A numbers file that does not read is named here; a save would be refused with the same error.
+  if (entry.numbers.error) return el('div', { class: 'numbers' }, [el('h4', { text: t('numbers') }), el('p', { class: 'error', text: t('numbersUnreadable') + entry.numbers.error })]);
+  const note = entry.numbers.note ? el('p', { class: 'short-note' }, [el('b', { text: t('note') + ': ' }), entry.numbers.note]) : null;
+  return el('div', { class: 'numbers' }, [el('h4', { text: t('numbers') }), note, renderNumbersPoint(entry, '48h'), renderNumbersPoint(entry, '7d')]);
+}
+
 function renderPost(entry) {
   const status = view.data.status.items[entry.id] || {};
   const done = el('input', { type: 'checkbox', checked: status.done ? true : undefined });
@@ -177,9 +327,14 @@ function renderPost(entry) {
     return el('li', {}, [el('label', {}, [box, ' ', item.label]), link ? ' — ' : null, link]);
   })) : null;
   const pointer = entry.pointer ? el('div', { class: 'pointer' }, [t('points') + ': ', /^https?:/.test(entry.pointer) ? el('a', { href: entry.pointer, target: '_blank', text: entry.pointer }) : entry.pointer]) : null;
+  // A measure event leads to the Short's post card on the same tab.
+  const linksTo = entry.linksTo ? el('div', { class: 'pointer' }, [el('a', { href: '#', text: t('toShort'), onclick: function (ev) { ev.preventDefault(); showRelease(view.slug, view.tab, entry.linksTo); } })]) : null;
   return el('section', { class: 'card' + (status.done ? ' done' : ''), id: 'post-' + entry.id }, [
     el('div', { class: 'card-head' }, [el('h3', { text: entry.heading }), entry.at ? el('span', { class: 'when', text: when(entry.at) }) : null, posted]),
+    linksTo,
     renderAuto(entry),
+    // Once the post has its done mark: the Numbers block of a Short (ST-138, ST-139).
+    entry.numbers && status.done ? renderNumbers(entry) : null,
     entry.files.length ? el('div', { class: 'files' }, entry.files.map(renderFile)) : null,
   ].concat(entry.fields.map(renderField)).concat([checklist, pointer]));
 }

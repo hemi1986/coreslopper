@@ -63,24 +63,42 @@ async function saveRemovedScene(projectRoot: string, status: ReleaseStatus): Pro
 
 /** The one write path of the release status: read under the lock, mutate, parse, write atomically. */
 async function writeStatus(projectRoot: string, change: (status: ReleaseStatus) => void): Promise<ReleaseStatus> {
-  return withReleaseLock(projectRoot, async () => {
-    const status = await loadStatus(projectRoot);
-    await saveRemovedScene(projectRoot, status);
-    change(status);
-    const parsed = ReleaseStatusSchema.parse(status);
-    await writeJsonAtomic(statusPath(projectRoot), parsed);
-    return parsed;
-  });
+  return withReleaseLock(projectRoot, () => writeStatusHeld(projectRoot, change));
 }
 
+/** `writeStatus` for a caller that already holds the release lock: the lock is not reentrant. */
+async function writeStatusHeld(projectRoot: string, change: (status: ReleaseStatus) => void): Promise<ReleaseStatus> {
+  const status = await loadStatus(projectRoot);
+  await saveRemovedScene(projectRoot, status);
+  change(status);
+  const parsed = ReleaseStatusSchema.parse(status);
+  await writeJsonAtomic(statusPath(projectRoot), parsed);
+  return parsed;
+}
+
+type StatusChange = {
+  done?: boolean;
+  url?: string | null;
+  by?: 'user' | 'autopilot';
+};
+
 /** Mark one calendar event (or any board item) done or open, by the user or the autopilot, and record its live URL. */
-export async function updateStatus(
-  projectRoot: string,
-  id: string,
-  change: { done?: boolean; url?: string | null; by?: 'user' | 'autopilot' },
-  now: Date,
-): Promise<ReleaseStatus> {
-  return writeStatus(projectRoot, (status) => {
+export async function updateStatus(projectRoot: string, id: string, change: StatusChange, now: Date): Promise<ReleaseStatus> {
+  return writeStatus(projectRoot, applyStatusChange(id, change, now));
+}
+
+/** The release records a command may write while it holds the release lock: only `withReleaseRecords` hands it out, so no caller can write without the lock. */
+export interface HeldReleaseRecords {
+  /** `updateStatus` for a command that writes two records as one. */
+  updateStatus(id: string, change: StatusChange, now: Date): Promise<ReleaseStatus>;
+}
+
+/** Run `fn` under the project's release lock with the release records it may write inside it (the lock is not reentrant). */
+export const withReleaseRecords = <T>(projectRoot: string, fn: (held: HeldReleaseRecords) => Promise<T>): Promise<T> =>
+  withReleaseLock(projectRoot, () => fn({ updateStatus: (id, change, now) => writeStatusHeld(projectRoot, applyStatusChange(id, change, now)) }));
+
+function applyStatusChange(id: string, change: StatusChange, now: Date): (status: ReleaseStatus) => void {
+  return (status) => {
     const item = { ...(status.items[id] ?? { done: false }) };
     if (change.done !== undefined) {
       item.done = change.done;
@@ -92,7 +110,7 @@ export async function updateStatus(
     if (change.url === null || change.url === '') delete item.url;
     else if (change.url !== undefined) item.url = change.url;
     status.items[id] = item;
-  });
+  };
 }
 
 /** The user's approval of one release day; a moved day no longer holds (`approvalHolds`). */

@@ -14,7 +14,7 @@ depends_on: [ST-129]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Story
 As a user who wants to learn which opening works, I want to mark a fourth Short as a variant of another one, so that

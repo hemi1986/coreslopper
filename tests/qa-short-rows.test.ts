@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { checkReleaseAssets } from '../packages/cli/src/qa.ts';
 import { shortPaths, shortRecordPath } from '../packages/cli/src/release-files.ts';
+import { renderShortLearnings } from '../packages/core/src/short-learnings.ts';
+import { shortLearningsPath } from '../packages/cli/src/short-learnings.ts';
 import { cleanupFixtures, jpeg, uploadYaml } from './helpers/release-fixture.ts';
 
 // ST-130: QA fails a Short whose opening is SWIPE or whose hook is missing (CMD-CheckRelease, ADR 0066).
@@ -88,7 +90,7 @@ async function project(shorts: ShortSpec[], extra: { note?: string; status?: obj
 }
 
 const good = (name: string, line: string): ShortSpec => ({ name, opening: opening('STAY'), startLine: line, hook: hook(line) });
-const rows = async (paths: { root: string; renders: string }) => {
+const rows = async (paths: { root: string; renders: string; workspace?: string }) => {
   const { checks } = await checkReleaseAssets(paths, { shape: 'music-video', master: MASTER }, probe);
   const row = (name: string) => checks.find((check) => check.name === name);
   return { checks, openings: row('Short openings'), hooks: row('Short hooks'), shorts: row('Shorts') };
@@ -175,5 +177,52 @@ describe('QA of the Short openings and hooks', () => {
       const { checks } = await checkReleaseAssets(paths, release, probe);
       expect(names.map((name) => checks.find((check) => check.name === name)?.result)).toEqual(['N/A', 'N/A', 'N/A', 'N/A']);
     }
+  });
+
+  describe('with the Short learnings', () => {
+    const measured = {
+      projectSlug: 'older',
+      projectTitle: 'Older',
+      name: 'Z1-old',
+      measurements: [{ platform: 'youtube' as const, point: '7d' as const, hours: 168, numbers: { views: 400, viewed: 38.9 } }],
+    };
+    /** A workspace folder whose `learnings/shorts.md` lists the given Shorts. */
+    async function workspace(shorts: (typeof measured)[]) {
+      const dir = await mkdtemp(join(tmpdir(), 'coreslopper-qa-learnings-'));
+      temporary.push(dir);
+      await mkdir(join(dir, 'learnings'), { recursive: true });
+      await writeFile(shortLearningsPath(dir), renderShortLearnings(shorts));
+      return dir;
+    }
+    const withApplies = (line: string) => ({ ...hook(line), applies: 'older/Z1-old: viewed 38.9 % at 7 d' });
+
+    it('A hook without applies warns when the learnings list a measured Short', async () => {
+      const paths = await project([good('Z1-intro', 'l1'), { ...good('Z2-chorus', 'l2'), hook: withApplies('l2') }, good('Z3-outro', 'l3')]);
+      const { hooks } = await rows({ ...paths, workspace: await workspace([measured]) });
+      expect(hooks).toEqual({
+        name: 'Short hooks',
+        result: 'WARN',
+        evidence: 'Z1-intro: name the past result it applies (hook.applies); Z3-outro: name the past result it applies (hook.applies)',
+      });
+    });
+
+    it('Every hook with applies passes, and a FAIL for another reason stays a FAIL', async () => {
+      const applied = await project([1, 2, 3].map((n) => ({ ...good(NAMES[n - 1]!, `l${n}`), hook: withApplies(`l${n}`) })));
+      const learnings = await workspace([measured]);
+      expect((await rows({ ...applied, workspace: learnings })).hooks).toMatchObject({ result: 'PASS' });
+      const failing = await project([{ ...good('Z1-intro', 'l1'), hook: undefined }, good('Z2-chorus', 'l2')]);
+      const { hooks } = await rows({ ...failing, workspace: learnings });
+      expect(hooks).toEqual({ name: 'Short hooks', result: 'FAIL', evidence: 'Z1-intro: no hook in upload.yaml' });
+    });
+
+    it('Without a measured Short, an empty file or no file nothing is asked', async () => {
+      const paths = await project([good('Z1-intro', 'l1'), good('Z2-chorus', 'l2'), good('Z3-outro', 'l3')]);
+      const empty = await workspace([]);
+      const missing = await mkdtemp(join(tmpdir(), 'coreslopper-qa-nolearnings-'));
+      temporary.push(missing);
+      for (const dir of [empty, missing, undefined]) {
+        expect((await rows({ ...paths, workspace: dir })).hooks).toMatchObject({ result: 'PASS', evidence: '3 Shorts on 3 hook lines' });
+      }
+    });
   });
 });

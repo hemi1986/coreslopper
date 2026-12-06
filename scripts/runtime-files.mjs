@@ -109,6 +109,9 @@ const SKIPPED_DIRECTORIES = new Set(['.git', '.cache', '.tools', '.vitest', 'nod
 /** A workspace's own folder (ADR 0065): `init` writes it from `templates/local-motion/`, and a runtime ships nothing below it. */
 const WORKSPACE_OWNED = 'local/';
 
+/** The folder the workspace generates (`learnings/shorts.md`, ST-140): no runtime ships a file below it, and `update` leaves it alone. */
+const WORKSPACE_GENERATED = 'learnings/';
+
 /** Agent instructions outside `workspace/` belong to the engineering layer, at any depth. */
 const AGENT_DOCS = new Set(['AGENTS.md', 'CLAUDE.md']);
 
@@ -138,6 +141,7 @@ export function runtimePath(path) {
 export function planRuntime(trackedFiles) {
   const plan = new Map();
   const owned = [];
+  const generated = [];
   const unclassified = [];
   const collisions = [];
   for (const source of trackedFiles) {
@@ -145,6 +149,10 @@ export function planRuntime(trackedFiles) {
     // The source itself, or one of `workspace/` that would ship there.
     if (source.startsWith(WORKSPACE_OWNED) || target?.startsWith(WORKSPACE_OWNED)) {
       owned.push(source);
+      continue;
+    }
+    if (source.startsWith(WORKSPACE_GENERATED) || target?.startsWith(WORKSPACE_GENERATED)) {
+      generated.push(source);
       continue;
     }
     if (target === undefined) unclassified.push(source);
@@ -157,6 +165,9 @@ export function planRuntime(trackedFiles) {
     problems.push(
       `Tracked files below local/, which belongs to a workspace (ADR 0065); remove them from git:\n  ${owned.join('\n  ')}`,
     );
+  }
+  if (generated.length) {
+    problems.push(`Tracked files below learnings/, which a workspace generates (ST-140); remove them from git:\n  ${generated.join('\n  ')}`);
   }
   if (unclassified.length) {
     problems.push(

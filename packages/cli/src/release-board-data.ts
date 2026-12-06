@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   approvalHolds,
+  isMeasureEvent,
+  measuredShortPostId,
   plainLyrics,
   planAutopilot,
   getsReleasePackage,
@@ -11,6 +13,10 @@ import {
   type AutopilotEventPlan,
   type AutopilotPlatform,
   type CalendarEvent,
+  platformNumberFields,
+  type MeasuredPlatform,
+  type MeasurementPoint,
+  type ShortMeasurement,
   type ReleaseShape,
   type ShortsSource,
   type ReleaseStatus,
@@ -21,6 +27,7 @@ import { micrositeSong, type MicrositeSong } from './release-microsite.js';
 import { calendarEventLabel, distributorRows, mediaFile, type SeriesPlaylist } from './release-texts.js';
 import { autopilotReadiness, lastRun } from './autopilot-state.js';
 import { loadReleaseFacts, type ReleaseFacts } from './release-facts.js';
+import { loadShortMeasurements, shortLength, shortNote } from './short-measurements.js';
 
 // The release board's view of one project: per platform the posts to make,
 // each with its files (paths inside renders/release/), the texts to paste
@@ -64,8 +71,26 @@ export interface BoardPost {
   pointer?: string;
   /** Ask for the live URL once posted. */
   url?: boolean;
-  /** A task to do (distributor, pitch, canvas, links), not a post to publish. */
+  /** A task to do (distributor, pitch, canvas, links, measure), not a post to publish. */
   task?: boolean;
+  /** The id of the post card this one leads to: a measure event's Short, on the same tab. */
+  linksTo?: string;
+  /** A Short's Numbers block on YouTube, TikTok or Instagram: the saved points and the length the steepest drop is checked against; the page shows it once the post is done. */
+  numbers?: BoardNumbers;
+}
+
+export interface BoardNumbers {
+  /** Whose analytics the block holds: each platform has its own fields. */
+  platform: MeasuredPlatform;
+  /** The fields of this platform's block in the order of its form, each with whether it is required (the one list of core). */
+  fields: { field: string; required: boolean }[];
+  /** The Short's one note ("What I take from this"), shared by its platforms; absent when it has none. */
+  note?: string;
+  /** The Short's length in seconds (its record's duration, else the 60 s limit). */
+  length: number;
+  points: Partial<Record<MeasurementPoint, ShortMeasurement>>;
+  /** Why the saved numbers cannot be shown: `review/short-measurements.json` does not read. A save is then refused with the same error. */
+  error?: string;
 }
 
 export interface BoardPlatform {
@@ -499,10 +524,26 @@ export async function boardProject(projectRoot: string, root: string, options: {
       url: true,
     });
   }
+  // The saved numbers of the Shorts' YouTube posts; a file that does not read is named on each card, not shown as empty.
+  let measureError: string | undefined;
+  const measured = await loadShortMeasurements(projectRoot).catch((error: Error) => {
+    measureError = error.message;
+    return undefined;
+  });
   for (const entry of files.shorts) {
     const short = data?.shorts.find((item) => item.name === entry.name);
     const id = (platform: string) => `short:${entry.name}:${platform}`;
+    const length = await shortLength(projectRoot, entry.name);
+    const numbers = (platform: MeasuredPlatform): BoardNumbers => ({
+      platform,
+      length,
+      points: measured?.measurements[id(platform)] ?? {},
+      ...(measured && shortNote(measured, entry.name) ? { note: shortNote(measured, entry.name) } : {}),
+      fields: platformNumberFields(platform),
+      ...(measureError ? { error: measureError } : {}),
+    });
     shortsPosts.push({
+      numbers: numbers('youtube'),
       id: id('youtube'),
       heading: `${entry.name}${planPost(id('youtube'))?.moment ? ` — ${planPost(id('youtube'))!.moment}` : ''}`,
       at: at(id('youtube')),
@@ -519,6 +560,7 @@ export async function boardProject(projectRoot: string, root: string, options: {
     if (short?.tiktok || !short) {
       const caption = planText(id('tiktok'), 'caption');
       tiktokPosts.push({
+        numbers: numbers('tiktok'),
         id: id('tiktok'),
         heading: entry.name,
         at: at(id('tiktok')),
@@ -534,6 +576,7 @@ export async function boardProject(projectRoot: string, root: string, options: {
     if (short?.instagram || !short) {
       const caption = planText(id('instagram'), 'caption');
       instagramPosts.push({
+        numbers: numbers('instagram'),
         id: id('instagram'),
         heading: `${l.ig.reel}: ${entry.name}`,
         at: at(id('instagram')),
@@ -577,6 +620,11 @@ export async function boardProject(projectRoot: string, root: string, options: {
       checklist: checklist('instagram', [b.igCover(undefined), b.igAi, b.publish]),
       url: true,
     });
+  }
+  // A measure event is the user's reminder to enter a Short's numbers: a bare task card on its platform's tab, linked to the Short's post.
+  const measureTabs: Record<string, BoardPost[]> = { shorts: shortsPosts, tiktok: tiktokPosts, instagram: instagramPosts, x: xPosts };
+  for (const event of calendar?.events.filter(isMeasureEvent) ?? []) {
+    measureTabs[event.platform]?.push({ id: event.id, heading: heading(event.id, event.id), at: event.at, files: [], fields: [], checklist: [], task: true, linksTo: measuredShortPostId(event) });
   }
   const order = (posts: BoardPost[]) => posts.sort((a, c) => (a.at && c.at ? Date.parse(a.at) - Date.parse(c.at) : a.at ? -1 : c.at ? 1 : 0));
 

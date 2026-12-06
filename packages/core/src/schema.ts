@@ -1105,16 +1105,24 @@ export const UploadShortHookSchema = z.object({
   applies: trimmedText(300).optional(),
 });
 
+/** A Short's name (`Z1-intro`), as in `renders/shorts/<name>-9x16.mp4`; `variant_of` names another Short the same way. */
+const UploadShortNameSchema = z
+  .string()
+  .min(1)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'name must be letters, digits, dashes, and underscores');
+
 export const UploadShortSchema = z.object({
   /** The Short name (`Z1-intro`), as in `renders/shorts/<name>-9x16.mp4`. */
-  name: z
-    .string()
-    .min(1)
-    .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'name must be letters, digits, dashes, and underscores'),
+  name: UploadShortNameSchema,
   /** The moment in a few words, for the heading of the upload text. */
   moment: z.string().min(1).optional(),
   /** The Short's hook; optional so that the upload data of released projects validates, QA requires it (ADR 0066). */
   hook: UploadShortHookSchema.optional(),
+  /**
+   * The name of the Short this one varies: the same hook line, another start (a line earlier, or a word later). It names
+   * another Short of the file that is no variant itself and is listed before this one (ST-142, ADR 0066).
+   */
+  variant_of: UploadShortNameSchema.optional(),
   /** Why this Short is longer than the Short target. */
   length_reason: trimmedText(300).optional(),
   ...UploadItemFields,
@@ -1186,6 +1194,19 @@ export const UploadMicrositeSchema = z.object({
   quote: z.string().min(1).optional(),
 });
 
+/** A Short variant names another Short of the file, no variant itself, listed before it (ST-142). */
+function addShortVariantIssues(shorts: z.infer<typeof UploadShortSchema>[], ctx: z.RefinementCtx): void {
+  shorts.forEach((short, index) => {
+    const original = short.variant_of;
+    if (original === undefined) return;
+    const at = shorts.findIndex((other) => other.name === original);
+    const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['shorts', index, 'variant_of'], message });
+    if (at < 0 || original === short.name) issue(`"${original}" is no other Short of this file`);
+    else if (shorts[at]!.variant_of !== undefined) issue(`"${original}" is itself a variant`);
+    else if (at > index) issue(`list "${short.name}" after "${original}"`);
+  });
+}
+
 /**
  * `review/upload.yaml`: the upload data of the release package. `qa-export`
  * writes it; `upload-text` renders `review/upload.md` from it, and `publish`
@@ -1234,6 +1255,7 @@ export const UploadDataSchema = z
       }
       seen.add(short.name);
     });
+    addShortVariantIssues(data.shorts, ctx);
   });
 
 const WeekdaySchema = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
@@ -2336,3 +2358,124 @@ export const ShortRecordSchema = z.union([
   z.object({ version: z.literal(1), name: z.string().min(1), opening: ShortOpeningSchema }).strict(),
 ]);
 export type ShortRecord = z.infer<typeof ShortRecordSchema>;
+
+const ShortViewsSchema = z.number().int().min(0).max(999_999_999_999);
+
+/**
+ * A YouTube Short's numbers of one measurement point, as YouTube Studio shows them (ADR 0066): views, the viewed
+ * percentage (the rest swiped away), the average percentage viewed (loops push it over 100), and optionally the
+ * engaged views and the second of the steepest drop. Percentages and seconds keep one decimal.
+ */
+export const YouTubeShortNumbersSchema = z
+  .object({
+    views: ShortViewsSchema,
+    viewed: z.number().min(0).max(100),
+    average_viewed: z.number().min(0).max(1000),
+    engaged_views: z.number().int().min(0).optional(),
+    steepest_drop: z.number().min(0).optional(),
+  })
+  .strict()
+  .refine((numbers) => numbers.engaged_views === undefined || numbers.engaged_views <= numbers.views, {
+    message: 'engaged_views is at most the views',
+    path: ['engaged_views'],
+  });
+
+/** A TikTok Short's numbers of one point: the views, and optionally what TikTok's analytics show besides (average watch time in seconds, the watched-full percentage, the second of the steepest drop). */
+export const TikTokShortNumbersSchema = z
+  .object({
+    views: ShortViewsSchema,
+    average_watch_time: z.number().min(0).max(600).optional(),
+    watched_full: z.number().min(0).max(100).optional(),
+    steepest_drop: z.number().min(0).optional(),
+  })
+  .strict();
+
+/** An Instagram Reel's numbers of one point: the views, and optionally the average watch time in seconds and the skip rate (a percentage). */
+export const InstagramShortNumbersSchema = z
+  .object({
+    views: ShortViewsSchema,
+    average_watch_time: z.number().min(0).max(600).optional(),
+    skip_rate: z.number().min(0).max(100).optional(),
+  })
+  .strict();
+
+export const ShortNumbersSchema = z.union([YouTubeShortNumbersSchema, TikTokShortNumbersSchema, InstagramShortNumbersSchema]);
+
+/** The platforms with measurements, each with its own numbers: no forced equality between them (ADR 0066). */
+export const MEASURED_PLATFORMS = ['youtube', 'tiktok', 'instagram'] as const;
+export type MeasuredPlatform = (typeof MEASURED_PLATFORMS)[number];
+const PLATFORM_NUMBERS = {
+  youtube: YouTubeShortNumbersSchema,
+  tiktok: TikTokShortNumbersSchema,
+  instagram: InstagramShortNumbersSchema,
+} as const;
+
+/** A Short's name: letters, digits and dashes, starting with a letter or digit (`short` refuses any other, so a name never collides with an object's own keys). */
+export const SHORT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+const ShortNameSchema = z.string().regex(SHORT_NAME_PATTERN);
+/** The key of a measurement: the calendar event id of a posted Short, `short:<name>:<platform>`. */
+const MeasurementKeySchema = z.string().regex(/^short:[A-Za-z0-9][A-Za-z0-9-]*:(youtube|tiktok|instagram)$/);
+
+/** The longest note of a Short, in characters. */
+export const SHORT_NOTE_MAX_CHARACTERS = 500;
+const ShortNoteSchema = z
+  .string()
+  .min(1)
+  .refine((note) => Array.from(note).length <= SHORT_NOTE_MAX_CHARACTERS, {
+    message: `a note has at most ${SHORT_NOTE_MAX_CHARACTERS} characters`,
+  });
+
+/** One entry of a Short's numbers: what was typed, when, by whom, and the whole hours since the post's calendar time. */
+export const ShortMeasurementSchema = z.object({
+  numbers: ShortNumbersSchema,
+  entered_at: z.string().min(1),
+  by: z.enum(['user', 'api']),
+  hours_after_post: z.number().int().min(0),
+});
+
+/**
+ * `review/short-measurements.json`, written under the project's release lock: per calendar event id of a posted Short
+ * (`short:<name>:<platform>`, YouTube, TikTok or Instagram) and measurement point the numbers the platform's analytics
+ * show; saving a point again replaces it. `notes` holds the Short's one note ("What I take from this"), shared by its
+ * platforms and keyed by the Short's name.
+ */
+export const ShortMeasurementsSchema = z
+  .object({
+    version: z.literal(1),
+    measurements: z
+      .record(
+        MeasurementKeySchema,
+        z.object({
+          '48h': ShortMeasurementSchema.optional(),
+          '7d': ShortMeasurementSchema.optional(),
+        }),
+      )
+      .default({}),
+    notes: z.record(ShortNameSchema, ShortNoteSchema).default({}),
+  })
+  .superRefine((file, context) => {
+    for (const [id, points] of Object.entries(file.measurements)) {
+      const platform = /^short:.+:(youtube|tiktok|instagram)$/.exec(id)?.[1] as MeasuredPlatform | undefined;
+      if (!platform) {
+        context.addIssue({
+          code: 'custom',
+          message: `${id} is not the post of a Short on YouTube, TikTok or Instagram`,
+          path: ['measurements', id],
+        });
+        continue;
+      }
+      for (const [point, measurement] of Object.entries(points)) {
+        if (measurement && !PLATFORM_NUMBERS[platform].safeParse(measurement.numbers).success) {
+          context.addIssue({
+            code: 'custom',
+            message: `the numbers are not ${platform} numbers`,
+            path: ['measurements', id, point, 'numbers'],
+          });
+        }
+      }
+    }
+  });
+export type YouTubeShortNumbers = z.infer<typeof YouTubeShortNumbersSchema>;
+export type ShortNumbers = z.infer<typeof ShortNumbersSchema>;
+export type ShortMeasurement = z.infer<typeof ShortMeasurementSchema>;
+export type ShortMeasurements = z.infer<typeof ShortMeasurementsSchema>;

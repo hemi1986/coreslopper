@@ -111,6 +111,14 @@ export function measurePoint(event: Pick<CalendarEvent, 'id'>): MeasurementPoint
   return point;
 }
 
+/** A measure event is the user's reminder to enter a Short's numbers; nothing is posted for it (AGG-ReleaseCalendar). */
+export const isMeasureEvent = (event: Pick<CalendarEvent, 'step'>): boolean => event.step === 'measure';
+
+/** The id of the post card of the Short a measure event belongs to: its post on the event's platform. */
+export function measuredShortPostId(event: Pick<CalendarEvent, 'id' | 'platform' | 'item'>): string {
+  return `short:${event.item}:${event.platform === 'shorts' ? 'youtube' : event.platform}`;
+}
+
 /** The calendar platform of a Short posted to a platform: YouTube's is Shorts. */
 const shortsPlatform = (platform: 'youtube' | 'tiktok' | 'instagram' | 'x'): CalendarPlatform => (platform === 'youtube' ? 'shorts' : platform);
 

@@ -34,6 +34,7 @@ import { printProjectModels } from './models-command.js';
 import { runQa } from './qa.js';
 import { reviewImage } from './review-image.js';
 import { checkShortOpening, openingExitCode } from './short-opening.js';
+import { writeShortLearnings } from './short-learnings.js';
 import { patchImage } from './patch.js';
 import { applyShotRound } from './review-apply.js';
 import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
@@ -329,6 +330,19 @@ program
     run(async () => {
       const opening = await checkShortOpening({ projectDir: projectDirFromArg(project), name: options.name });
       process.exitCode = openingExitCode(opening);
+    }),
+  );
+
+program
+  .command('short-learnings')
+  .description(
+    'Write learnings/shorts.md again: every measured Short of every project with its hook line, frame-0 sentence, length and numbers, newest post first. The board writes it on every saved measurement; the same records give the same bytes.',
+  )
+  .action(() =>
+    run(async () => {
+      const result = await writeShortLearnings(repoRoot());
+      for (const line of result.skipped) console.error(`Skipped ${line}`);
+      console.log(`Wrote ${relative(process.cwd(), result.path) || result.path} (${result.shorts} measured Short${result.shorts === 1 ? '' : 's'}).`);
     }),
   );
 

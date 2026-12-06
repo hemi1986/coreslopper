@@ -10,7 +10,7 @@ depends_on: [ST-130, ST-131, ST-135, ST-140]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Task
 Close the loop: the two places that choose hook lines read `learnings/shorts.md` (ST-140) and say which past result
@@ -28,9 +28,9 @@ they apply. Load `writing-for-agents` first (user, 2026-12-06, Q12).
   reason. Without measured Shorts nothing is asked.
 
 ## Acceptance Criteria
-- [ ] The storyboard skill and `release.md` name `learnings/shorts.md`, the "Applies" column and `hook.applies`, and the three cautions
-- [ ] `Short hooks` is WARN for a hook without `applies` when the learnings list a measured Short, and PASS without measured Shorts (test)
-- [ ] `docs/pipeline.md` says where the learnings are read
+- [x] The storyboard skill and `release.md` name `learnings/shorts.md`, the "Applies" column and `hook.applies`, and the three cautions
+- [x] `Short hooks` is WARN for a hook without `applies` when the learnings list a measured Short, and PASS without measured Shorts (test)
+- [x] `docs/pipeline.md` says where the learnings are read
 
 ## Out of Scope
 - Weighing or ranking past results by code

@@ -678,3 +678,36 @@ async function call(handler: ReturnType<typeof boardHandler>, method: string, ur
 }
 
 void existsSync;
+
+describe('measure events are the user\'s tasks', () => {
+  const measureIds = (calendar: { events: { id: string; step: string }[] }) => calendar.events.filter((event) => event.step === 'measure').map((event) => event.id);
+
+  it('the plan, a round and the log leave a measure event alone', async () => {
+    const t = await setup();
+    const measures = measureIds(t.calendar);
+    expect(measures.length).toBeGreaterThan(0);
+    await approveRelease(t.dir, { root: t.root, now: new Date(t.at('distributor')) });
+    // Long after every measure event: whatever else is overdue, these are never posted, logged or flagged.
+    t.clock.now = new Date(Math.max(...measures.map((id) => t.at(id))) + 60_000);
+
+    const lines: string[] = [];
+    await autopilotOverview(t.root, { now: t.clock.now, env: ENV, log: (line) => void lines.push(line) });
+    expect(lines.join('\n')).not.toContain('measure');
+
+    const round = (await t.run()).projects[0]!;
+    expect(round.acted.map((item) => item.id).filter((id) => id.startsWith('measure:'))).toEqual([]);
+    expect(round.attention.map((item) => item.id).filter((id) => id.startsWith('measure:'))).toEqual([]);
+    expect(t.lines.join('\n')).not.toContain('measure');
+    expect((await loadAutopilotLog(t.dir)).entries.filter((entry) => entry.event.startsWith('measure:'))).toEqual([]);
+  });
+
+  it('open measure events are no blocker and no "needs you" of an approved release', async () => {
+    const t = await setup();
+    await approveRelease(t.dir, { root: t.root, now: new Date(t.at('distributor')) });
+    const view = await t.view(new Date(t.at('distributor')));
+    expect(view.blockers).toEqual([]);
+    expect(Object.keys(view.events).filter((id) => id.startsWith('measure:'))).toEqual([]);
+    // "<a> posts go out by API, <m> stay with you" counts the other events only.
+    expect(view.automatic + view.manual).toBe(t.calendar.events.filter((event) => event.step !== 'measure').length);
+  });
+});

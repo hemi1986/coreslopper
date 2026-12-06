@@ -10,7 +10,7 @@ depends_on: [ST-129, ST-138, ST-139]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: done
 ---
 ## Task
 Write `learnings/shorts.md` at the workspace root: the read model `RM-ShortLearnings` in
@@ -36,11 +36,11 @@ hand, and the only thing the agents read about past Shorts.
 - `update` leaves `learnings/` alone: it is the workspace's own, like `gpu/rentals.json`.
 
 ## Acceptance Criteria
-- [ ] Saving a measurement on the board writes `learnings/shorts.md` with that Short's section, hook line text, frame-0 sentence, length and numbers (test)
-- [ ] Two projects with measured Shorts are listed newest post first; a Short without a measurement is left out (test)
-- [ ] `short-learnings` on unchanged records writes the same bytes (test)
-- [ ] A Short without upload data or without a Short record is listed with "–" in the missing places, not skipped (test)
-- [ ] `workspace/AGENTS.md` (workspace map, commands) and `docs/glossary.md` (**Short Learnings**) name the file and the command; `scripts/runtime-files.mjs` and the `update` tests show that `learnings/` is not part of the runtime
+- [x] Saving a measurement on the board writes `learnings/shorts.md` with that Short's section, hook line text, frame-0 sentence, length and numbers (test)
+- [x] Two projects with measured Shorts are listed newest post first; a Short without a measurement is left out (test)
+- [x] `short-learnings` on unchanged records writes the same bytes (test)
+- [x] A Short without upload data or without a Short record is listed with "–" in the missing places, not skipped (test)
+- [x] `workspace/AGENTS.md` (workspace map, commands) and `docs/glossary.md` (**Short Learnings**) name the file and the command; `scripts/runtime-files.mjs` and the `update` tests show that `learnings/` is not part of the runtime
 
 ## Out of Scope
 - Charts, a board view of the learnings, or an export
