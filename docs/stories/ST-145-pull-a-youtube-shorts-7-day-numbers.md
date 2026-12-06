@@ -14,7 +14,7 @@ depends_on: [ST-138, ST-139, ST-144]
 labels: [feature:short-hooks, auth]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: in-progress
+status: done
 ---
 ## Story
 As a user with many posted Shorts, I want one command to fetch the 7-day numbers YouTube offers by API, so that I

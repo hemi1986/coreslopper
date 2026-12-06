@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 63 of 64 domain stories done** · scenarios 223 of 227
+**Progress: 64 of 64 domain stories done** · scenarios 227 of 227
 
-**145 stories** · In Progress: 1 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 138 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 139 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-145](ST-145-pull-a-youtube-shorts-7-day-numbers.md) | The user pulls the 7-day numbers of YouTube Shorts by API | domain | Release | could | – | – | ST-138, ST-139, ST-144 |
 
 ## Draft
 
@@ -167,3 +161,4 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-142](ST-142-the-upload-data-names-a-short-variant.md) | The upload data names a Short variant | domain | Release | could | – | – | ST-129 |
 | [ST-143](ST-143-variants-in-qa-and-the-release-skill.md) | QA and the release skill handle Short variants | task | – | could | – | – | ST-130, ST-131, ST-140, ST-142 |
 | [ST-144](ST-144-publish-auth-youtube-asks-for-analytics.md) | publish-auth youtube asks for the analytics scope | task | – | could | – | – | – |
+| [ST-145](ST-145-pull-a-youtube-shorts-7-day-numbers.md) | The user pulls the 7-day numbers of YouTube Shorts by API | domain | Release | could | – | – | ST-138, ST-139, ST-144 |
