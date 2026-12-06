@@ -4,15 +4,20 @@
 
 **Progress: 52 of 64 domain stories done** · scenarios 180 of 227
 
-**145 stories** · In Progress: 0 · Ready: 21 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 118 · Superseded: 0
+**145 stories** · In Progress: 1 · Ready: 20 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 118 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-125](ST-125-a-short-is-cut-on-a-hook-line.md) | A Short is cut on a hook line and keeps a record of its cut | domain | Render | must | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-125](ST-125-a-short-is-cut-on-a-hook-line.md) | A Short is cut on a hook line and keeps a record of its cut | domain | Render | must | – | – | – |
 | [ST-126](ST-126-a-loop-cut-lasts-whole-bars.md) | A loop cut lasts whole bars and has no fade-out | domain | Render | must | – | – | ST-125 |
 | [ST-127](ST-127-the-opening-check-judges-the-first-two-seconds.md) | The opening check judges a Short's first two seconds | domain | Render | must | – | – | ST-125 |
 | [ST-128](ST-128-the-opening-judge-agent.md) | The opening judge agent sees only a Short's opening frames | task | – | must | – | – | ST-127 |
