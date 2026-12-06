@@ -144,8 +144,12 @@ function needsYouTube(action: AutopilotAction, event: CalendarEvent, plan: Autop
 export function mainVideoId(status: ReleaseStatus, log: AutopilotLog): string | undefined {
   const fromLog = [...log.entries].reverse().find((entry) => entry.event === 'youtube' && entry.remote_id && !entry.mock)?.remote_id;
   if (fromLog) return fromLog;
-  const url = status.items.youtube?.url;
-  const match = url ? /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(url) : undefined;
+  return youtubeVideoIdOf(status.items.youtube?.url);
+}
+
+/** The YouTube video ID of a live URL (`youtu.be/<id>`, `watch?v=<id>`, `/shorts/<id>`, `/live/<id>`). */
+export function youtubeVideoIdOf(url: string | undefined): string | undefined {
+  const match = url ? /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/.exec(url) : undefined;
   return match?.[1];
 }
 
