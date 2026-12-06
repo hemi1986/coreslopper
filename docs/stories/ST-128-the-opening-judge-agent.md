@@ -10,7 +10,7 @@ depends_on: [ST-127]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: in-progress
+status: done
 ---
 ## Task
 Write the agent `workspace/.claude/agents/opening-judge.md` that `short-opening` (ST-127) runs headless. Load
