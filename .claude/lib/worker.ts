@@ -297,7 +297,7 @@ export function reportErrors(f: WorkerFacts, result: WorkerResult, details: Work
   }
   if (!f.branch || f.current !== f.branch) errs.push(`the checkout is on '${f.current ?? "?"}', not on the story branch${f.branch ? ` '${f.branch}'` : ""}`);
   if (f.uncommitted.length) {
-    errs.push(`uncommitted changes: ${f.uncommitted.slice(0, 5).join(", ")}${f.uncommitted.length > 5 ? ", …" : ""} – commit them (metrics as '${f.story}: metrics')`);
+    errs.push(`uncommitted changes: ${f.uncommitted.slice(0, 5).join(", ")}${f.uncommitted.length > 5 ? ", …" : ""} – commit them (metrics as 'chore(${f.story}): metrics')`);
   }
   if (result === "returned-to-review") {
     if (f.storyStatus !== "review") errs.push(`the story is '${f.storyStatus ?? "?"}' – send it back first: story-status.ts ${f.story} review`);
