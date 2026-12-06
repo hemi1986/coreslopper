@@ -338,7 +338,7 @@ describe('a Short and the Short openers', () => {
     expect(warnings()).toContain('The Short does not start on a Short opener; the storyboard marks shot-004, shot-012, shot-020.');
   });
 
-  it('ST-134: A Short beside an opener whose start does not resolve warns and names it', async () => {
+  it('A Short beside an opener whose start does not resolve warns and names it', async () => {
     const { dir, root } = await project();
     await withStoryboard(dir, [shot('shot-004', 10, true, 'l99')]);
 
