@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import {
   ShortOpeningSchema,
@@ -11,7 +12,7 @@ import {
   type ShortRecord,
 } from '@coreslopper/core';
 import { resolveBinary } from './media.js';
-import { claudeRunner } from './review-image.js';
+import { claudeOutput, claudeRunner } from './claude-agent.js';
 import { readShortRecord, shortPaths, shortRecordPath, shortsDir } from './release-files.js';
 import { probeVideo, shortNameArg } from './short.js';
 
@@ -29,8 +30,8 @@ export interface ShortOpeningDeps {
   extractFrame: (video: string, seconds: number, output: string) => void;
   /** The share of pixels under 10 % luma in an image, 0 to 1. */
   nearBlack: (image: string) => number;
-  /** Run the opening judge on a prompt; its raw answer. */
-  judge: (prompt: string) => Promise<string>;
+  /** Run the opening judge on a prompt whose files lie in `frameDir`; its raw answer. */
+  judge: (prompt: string, frameDir: string) => Promise<string>;
   now: () => Date;
 }
 
@@ -69,7 +70,8 @@ const defaultDeps: ShortOpeningDeps = {
   probe: probeVideo,
   extractFrame,
   nearBlack,
-  judge: (prompt) => claudeRunner(process.cwd(), [], { agent: 'opening-judge', label: 'Opening judge', schema: null, tools: 'Read' })(prompt),
+  // The cwd stays the workspace so `--agent opening-judge` resolves; the frames lie in a temp dir the run may read.
+  judge: (prompt, frameDir) => claudeRunner(process.cwd(), [frameDir], { agent: 'opening-judge', label: 'Opening judge', tools: 'Read' })(prompt),
   now: () => new Date(),
 };
 
@@ -80,21 +82,6 @@ export function buildOpeningPrompt(frames: string[], shares: number[]): string {
     `Their measured near-black share (pixels under 10 % luma, 0 to 1): ${shares.map((share) => share.toFixed(2)).join(', ')}.`,
     'Answer in the lines VERDICT: STAY|SWIPE, SEES:, STOPPER:, WITHOUT_SOUND: yes|no, FIRST_LINE: hook|setup|none, TEXT_READABLE: yes|no|no text, SUBJECT_HEIGHT: (percent of the frame height), EMPTY_OR_DARK: (percent), BOTTOM_15: and REASON:.',
   ].join('\n');
-}
-
-/** The text of a `claude -p --output-format json` run, or the raw text when the output is not that JSON. */
-function answerText(raw: string): string {
-  try {
-    const payload: unknown = JSON.parse(raw);
-    if (payload && typeof payload === 'object') {
-      const record = payload as Record<string, unknown>;
-      if (record.is_error === true) throw new ValidationError(`Opening judge failed: ${String(record.result ?? 'unknown error')}`);
-      if (typeof record.result === 'string') return record.result;
-    }
-  } catch (error) {
-    if (error instanceof ValidationError) throw error;
-  }
-  return raw;
 }
 
 /** The value of a `KEY: value` line of the judge's answer; markdown emphasis around the key is ignored. */
@@ -109,8 +96,12 @@ type Answer = Omit<ShortOpening, 'near_black' | 'frames' | 'judged_at'>;
  * reading, nothing is guessed – one whose other lines are missing or not what they promise.
  */
 export function parseOpeningAnswer(raw: string): Answer {
-  const text = answerText(raw);
-  const verdict = /^[\s>*_#-]*VERDICT[\s*_]*:[\s*_]*(STAY|SWIPE)\b/im.exec(text)?.[1]?.toUpperCase();
+  const { text } = claudeOutput(raw, 'Opening judge');
+  // Doubt is SWIPE: an answer that names both verdicts, or echoes the template `STAY|SWIPE`, is a SWIPE.
+  const given = [...text.matchAll(/^[\s>*_#-]*VERDICT[\s*_]*:(.*)$/gim)].flatMap((match) =>
+    [...(match[1] ?? '').matchAll(/\b(STAY|SWIPE)\b/gi)].map((word) => word[1]!.toUpperCase()),
+  );
+  const verdict = given.length === 0 ? undefined : given.includes('SWIPE') ? 'SWIPE' : 'STAY';
   if (!verdict) throw new ValidationError(`No opening verdict in the judge's answer: ${text.slice(0, 200)}`);
   const need = (key: string): string => {
     const value = line(text, key);
@@ -173,7 +164,20 @@ export async function checkShortOpening(options: ShortOpeningOptions): Promise<S
   });
   const shares = frames.map((frame) => Number(deps.nearBlack(frame).toFixed(2)));
 
-  const answer = parseOpeningAnswer(await deps.judge(buildOpeningPrompt(frames, shares)));
+  // The judge reads copies under neutral names in a temp dir: the path of a frame holds the project's name, and
+  // frames in the media directory lie outside the workspace the run may read.
+  const frameDir = mkdtempSync(join(tmpdir(), 'opening-'));
+  let answer: Answer;
+  try {
+    const neutral = frames.map((frame, index) => {
+      const copy = join(frameDir, `frame-${index + 1}.jpg`);
+      copyFileSync(frame, copy);
+      return copy;
+    });
+    answer = parseOpeningAnswer(await deps.judge(buildOpeningPrompt(neutral, shares), frameDir));
+  } finally {
+    rmSync(frameDir, { recursive: true, force: true });
+  }
   const opening = ShortOpeningSchema.parse({
     ...answer,
     near_black: shares,

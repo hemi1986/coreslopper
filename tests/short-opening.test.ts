@@ -1,7 +1,9 @@
-import { writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveBinary } from '../packages/cli/src/media.ts';
 import { imageSize } from '../packages/cli/src/clip-options.ts';
 import { checkShortOpening, openingExitCode, parseOpeningAnswer, type ShortOpeningDeps } from '../packages/cli/src/short-opening.ts';
 import { cleanupFixtures, fixture, jpeg } from './helpers/release-fixture.ts';
@@ -29,15 +31,18 @@ interface Rig {
   deps: ShortOpeningDeps;
   extracted: { seconds: number; output: string }[];
   prompts: string[];
+  dirs: { dir: string; files: string[] }[];
 }
 
 function rig(answer: string, duration = 14.5): Rig {
   const extracted: Rig['extracted'] = [];
   const prompts: string[] = [];
+  const dirs: Rig['dirs'] = [];
   const shares = [...SHARES];
   return {
     extracted,
     prompts,
+    dirs,
     deps: {
       now: () => NOW,
       probe: () => ({ width: 1080, height: 1920, duration }),
@@ -46,8 +51,9 @@ function rig(answer: string, duration = 14.5): Rig {
         writeFileSync(output, jpeg(360, 640));
       },
       nearBlack: () => shares.shift() ?? 0,
-      judge: async (prompt) => {
+      judge: async (prompt, dir) => {
         prompts.push(prompt);
+        dirs.push({ dir, files: readdirSync(dir).sort() });
         return answer;
       },
     },
@@ -86,7 +92,7 @@ afterEach(cleanupFixtures);
 describe('the opening check', () => {
   it('ST-127: A Short judged STAY keeps its opening check', async () => {
     const dir = await withShort('Z1-works', CUT);
-    const { deps, extracted, prompts } = rig(STAY);
+    const { deps, extracted, prompts, dirs } = rig(STAY);
 
     const opening = await checkShortOpening({ projectDir: dir, name: 'Z1-works', deps });
 
@@ -94,14 +100,20 @@ describe('the opening check', () => {
     const names = ['0000', '0500', '1000', '2000'].map((time) => `Z1-works-opening-${time}.jpg`);
     expect((await readdir(shorts)).filter((file) => file.includes('-opening-')).sort()).toEqual(names);
     expect(extracted.map((frame) => frame.seconds)).toEqual([0, 0.5, 1, 2]);
-    for (const name of names) expect(imageSize(join(shorts, name))).toEqual({ width: 360, height: 640 });
-    // The judge got the four files and their shares and no other path.
+    // The judge got the four frames as copies under neutral names in a temp dir, and no other path.
     expect(prompts).toHaveLength(1);
     const prompt = prompts[0]!;
-    for (const name of names) expect(prompt).toContain(join(shorts, name));
-    const rest = names.reduce((text, name) => text.replaceAll(join(shorts, name), ''), prompt);
-    expect(rest).not.toContain(dir);
+    const { dir: frameDir, files } = dirs[0]!;
+    expect(files).toEqual(['frame-1.jpg', 'frame-2.jpg', 'frame-3.jpg', 'frame-4.jpg']);
+    const rest = files.reduce((text, file) => text.replaceAll(join(frameDir, file), ''), prompt);
+    for (const file of files) expect(prompt).toContain(join(frameDir, file));
+    for (const secret of [dir, basename(dir), 'Z1-works', 'renders', 'projects']) {
+      expect(prompt).not.toContain(secret);
+      expect(frameDir).not.toContain(secret);
+    }
+    expect(rest).not.toContain('/');
     expect(rest).not.toMatch(/storyboard|treatment|brief|lyrics|\.yaml/i);
+    expect(existsSync(frameDir)).toBe(false);
     for (const share of ['0.97', '0.40', '0.05', '0.00']) expect(prompt).toContain(share);
     // The record keeps the cut and gains the opening check.
     const record = JSON.parse(await readFile(join(shorts, 'Z1-works.short.json'), 'utf8'));
@@ -168,16 +180,44 @@ describe('the judge answer and the frames', () => {
     expect(JSON.parse(await readFile(join(dir, 'renders', 'shorts', 'Z1-works.short.json'), 'utf8'))).toEqual(CUT);
   });
 
-  it('reads the judge in the text of a claude -p JSON run, and takes doubt wherever the verdict stands', () => {
+  it('reads the judge in the text of a claude -p JSON run and through markdown emphasis', () => {
     const wrapped = JSON.stringify({ type: 'result', is_error: false, result: STAY });
     expect(parseOpeningAnswer(wrapped).verdict).toBe('STAY');
     expect(() => parseOpeningAnswer(JSON.stringify({ is_error: true, result: 'boom' }))).toThrow(/boom/);
     expect(parseOpeningAnswer(`**VERDICT:** SWIPE\n${STAY.split('\n').slice(1).join('\n')}`).verdict).toBe('SWIPE');
   });
 
+  it('doubt is SWIPE: an answer naming both verdicts or echoing the template is a SWIPE', () => {
+    expect(parseOpeningAnswer(STAY.replace('VERDICT: STAY', 'VERDICT: STAY|SWIPE')).verdict).toBe('SWIPE');
+    expect(parseOpeningAnswer(`${STAY}\nVERDICT: SWIPE`).verdict).toBe('SWIPE');
+    expect(parseOpeningAnswer(STAY).verdict).toBe('STAY');
+  });
+
   it('a Short name with the render suffix names the same Short, and a bad name is refused', async () => {
     const dir = await withShort('Z1-works');
     await checkShortOpening({ projectDir: dir, name: 'Z1-works-9x16.mp4', deps: rig(STAY).deps });
     await expect(checkShortOpening({ projectDir: dir, name: '../x', deps: rig(STAY).deps })).rejects.toThrow(/letters, digits, and dashes/);
+  });
+});
+
+const ffmpeg = resolveBinary('ffmpeg');
+const hasFfmpeg = spawnSync(ffmpeg, ['-version']).status === 0;
+
+describe('the real media tools', () => {
+  it.skipIf(!hasFfmpeg)('extracts 360x640 frames and measures their near-black share with ffmpeg', async () => {
+    const dir = await withShort('Z1-real');
+    const video = join(dir, 'renders', 'shorts', 'Z1-real-9x16.mp4');
+    // One black second, then a white one, 1080x1920 at 10 fps.
+    execFileSync(
+      ffmpeg,
+      ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=1080x1920:r=10:d=1', '-f', 'lavfi', '-i', 'color=white:s=1080x1920:r=10:d=1.5', '-filter_complex', 'concat=n=2:v=1:a=0', '-pix_fmt', 'yuv420p', video],
+    );
+    const { deps } = rig(STAY);
+    await checkShortOpening({ projectDir: dir, name: 'Z1-real', deps: { judge: deps.judge, now: deps.now } });
+
+    const record = JSON.parse(await readFile(join(dir, 'renders', 'shorts', 'Z1-real.short.json'), 'utf8'));
+    for (const frame of record.opening.frames as string[]) expect(imageSize(join(dir, frame))).toEqual({ width: 360, height: 640 });
+    // 0 s and 0.5 s lie in the black second, 1 s and 2 s (past the end, so the last frame) in the white one.
+    expect(record.opening.near_black).toEqual([1, 1, 0, 0]);
   });
 });

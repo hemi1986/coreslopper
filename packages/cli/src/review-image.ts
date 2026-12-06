@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { ValidationError, ensureDir, loadProject } from '@coreslopper/core';
+import { claudeOutput, claudeRunner } from './claude-agent.js';
 import { clipFrames, imagePsnr } from './image-ops.js';
 
 /**
@@ -121,24 +121,13 @@ export function buildReviewPrompt(input: {
 
 /** Extract the verdict from `claude -p --output-format json` output (structured or text fallback). */
 export function parseVerdict(raw: string): Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt'> {
-  let payload: unknown = raw;
-  try {
-    payload = JSON.parse(raw);
-  } catch {
-    // plain text output
-  }
-  if (payload && typeof payload === 'object') {
-    const record = payload as Record<string, unknown>;
-    if (record.is_error === true) {
-      throw new ValidationError(`Art-director review failed: ${String(record.result ?? 'unknown error')}`);
-    }
+  const { record, text } = claudeOutput(raw, 'Art-director review');
+  if (record) {
     const structured = record.structured_output ?? ('verdict' in record ? record : undefined);
     if (structured && typeof structured === 'object' && 'verdict' in structured) {
       return normalise(structured as Record<string, unknown>);
     }
-    if (typeof record.result === 'string') payload = record.result;
   }
-  const text = String(payload);
   const embedded = text.match(/\{[\s\S]*"verdict"[\s\S]*\}/);
   if (embedded) {
     try {
@@ -172,60 +161,6 @@ function normalise(value: Record<string, unknown>): Pick<ImageVerdict, 'verdict'
     issues: Array.isArray(value.issues) ? value.issues.map(String) : [],
     fix_prompt: String(value.fix_prompt ?? 'none'),
   };
-}
-
-export interface ClaudeRunnerOptions {
-  /** The agent to run headless; default the art director. */
-  agent?: string;
-  /** What failed messages call the review, e.g. "Art-director review". */
-  label?: string;
-  /** The JSON schema of the structured answer; default the art director's verdict. Null asks for plain text. */
-  schema?: object | null;
-  /** The tools the agent may use; default reading plus Bash. */
-  tools?: string;
-}
-
-/** `claude -p --agent <agent>` in its own context: one prompt in, the raw output of the run back. */
-export function claudeRunner(cwd: string, extraDirs: string[], options: ClaudeRunnerOptions = {}): (prompt: string) => Promise<string> {
-  const { agent = 'art-director', label = 'Art-director review', schema = VERDICT_JSON_SCHEMA, tools = 'Read,Glob,Grep,Bash' } = options;
-  return (prompt) =>
-    new Promise((resolvePromise, reject) => {
-      const bin = process.env.CORESLOPPER_CLAUDE_BIN ?? 'claude';
-      const child = spawn(
-        bin,
-        [
-          '-p',
-          prompt,
-          '--agent',
-          agent,
-          '--output-format',
-          'json',
-          ...(schema ? ['--json-schema', JSON.stringify(schema)] : []),
-          '--allowedTools',
-          tools,
-          ...extraDirs.flatMap((dir) => ['--add-dir', dir]),
-        ],
-        { cwd, stdio: ['ignore', 'pipe', 'pipe'] },
-      );
-      let out = '';
-      let err = '';
-      const timeoutMs = Number(process.env.CORESLOPPER_REVIEW_TIMEOUT_MS ?? 10 * 60_000);
-      const timer = setTimeout(() => {
-        child.kill('SIGTERM');
-        reject(new ValidationError(`${label} timed out after ${Math.round(timeoutMs / 1000)} s.`));
-      }, timeoutMs);
-      child.stdout.on('data', (chunk) => (out += chunk));
-      child.stderr.on('data', (chunk) => (err += chunk));
-      child.on('error', (error) => {
-        clearTimeout(timer);
-        reject(new ValidationError(`Could not start "${bin}" for the ${label.toLowerCase()}: ${error.message}`));
-      });
-      child.on('close', (code) => {
-        clearTimeout(timer);
-        if (code !== 0 && !out.trim()) reject(new ValidationError(`${label} exited ${code}: ${err.slice(0, 300)}`));
-        else resolvePromise(out);
-      });
-    });
 }
 
 /** Neighbouring keyframes of a shot that exist on disk (previous and next shot). */
@@ -291,7 +226,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   const extraDirs = [...new Set([...images, ...(startFrame ? [startFrame] : [])].map((image) => dirname(realpathSync(image))))].filter(
     (dir) => relative(root, dir).startsWith('..'),
   );
-  const run = options.runner ?? claudeRunner(root, extraDirs);
+  const run = options.runner ?? claudeRunner(root, extraDirs, { agent: 'art-director', label: 'Art-director review', schema: VERDICT_JSON_SCHEMA });
   let parsed: ReturnType<typeof parseVerdict>;
   try {
     parsed = parseVerdict(await run(prompt));
