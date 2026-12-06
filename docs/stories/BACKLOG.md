@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 59 of 64 domain stories done** · scenarios 207 of 227
+**Progress: 60 of 64 domain stories done** · scenarios 211 of 227
 
-**145 stories** · In Progress: 1 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 129 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 130 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-136](ST-136-the-calendar-plans-measure-events.md) | The release calendar plans two measure events per Short | domain | Release | should | – | – | – |
 
 ## Ready
 
@@ -167,6 +161,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-133](ST-133-a-storyboard-marks-three-short-openers.md) | A storyboard of a project that cuts Shorts marks three Short openers | domain | Storyboard | should | – | – | ST-132 |
 | [ST-134](ST-134-a-short-names-the-opener-it-starts-on.md) | A Short names the Short opener it starts on | domain | Render | should | – | – | ST-125, ST-132 |
 | [ST-135](ST-135-the-storyboard-skill-builds-short-openers.md) | The storyboard skill builds Short openers and the art director judges their keyframes | task | – | should | – | – | ST-131, ST-132, ST-133, ST-134 |
+| [ST-136](ST-136-the-calendar-plans-measure-events.md) | The release calendar plans two measure events per Short | domain | Release | should | – | – | – |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
