@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
+import { RELEASE, uploadYaml } from './helpers/release-fixture.ts';
 import { readYamlFile } from '../packages/core/src/index.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import {
   ReleaseScheduleSchema,
+  UploadDataSchema,
+  ChannelConfigSchema,
+  platformLimits,
+  ReleaseMetadataSchema,
+  measurePoint,
   buildCalendar,
   calendarIcs,
   scheduleZone,
@@ -170,6 +176,72 @@ describe('release calendar', () => {
     expect(ics).toContain('UID:alpha-short-A1-hook-tiktok@coreslopper');
     expect(ics).toContain('SUMMARY:alpha: youtube\\, ok\\; done');
     expect(calendarIcs([calendar], () => 'x')).toBe(calendarIcs([calendar], () => 'x'));
+  });
+});
+
+describe('measure events of a Short', () => {
+  const rel = '2027-01-08';
+  const berlin = ReleaseScheduleSchema.parse({ version: 1, timezone: 'Europe/Berlin' });
+  const music = (extra: Partial<CalendarInput> = {}) => input('zed', ['Z1-works'], { releaseDate: rel, ...extra });
+  const measures = (calendar: ReleaseCalendar) => calendar.events.filter((event) => event.step === 'measure');
+
+  it('ST-136: A Short gets its two measure events', () => {
+    const calendar = buildCalendar(music(), { schedule: berlin, now: new Date('2027-01-04T09:00:00Z'), others: [] });
+    expect(eventDay(calendar.events.find((event) => event.id === 'short:Z1-works:youtube')!)).toBe(rel);
+    expect(calendar.events.find((event) => event.id === 'measure:Z1-works:48h')).toEqual({
+      id: 'measure:Z1-works:48h', at: '2027-01-10T10:00:00+01:00', platform: 'shorts', step: 'measure', item: 'Z1-works',
+    });
+    expect(calendar.events.find((event) => event.id === 'measure:Z1-works:7d')).toEqual({
+      id: 'measure:Z1-works:7d', at: '2027-01-15T10:00:00+01:00', platform: 'shorts', step: 'measure', item: 'Z1-works',
+    });
+  });
+
+  it('ST-136: A measure time that has passed is left out', () => {
+    // The Short's slot is kept from the calendar (a Short is never planned before today), the calendar has no measure events yet.
+    const first = buildCalendar(music(), { schedule: berlin, now: new Date('2027-01-04T09:00:00Z'), others: [] });
+    const existing = { ...first, events: first.events.filter((event) => event.step !== 'measure') };
+    const calendar = buildCalendar(music(), { schedule: berlin, now: new Date('2027-01-12T09:00:00Z'), existing, others: [] });
+    expect(measures(calendar).map((event) => event.id)).toEqual(['measure:Z1-works:7d']);
+    expect(eventDay(calendar.events.find((event) => event.id === 'short:Z1-works:youtube')!)).toBe(rel);
+  });
+
+  it('ST-136: A planned measure event is kept', () => {
+    const first = buildCalendar(music(), { schedule: berlin, now: new Date('2027-01-04T09:00:00Z'), others: [] });
+    const existing = { ...first, events: first.events.map((event) => (event.id === 'measure:Z1-works:48h' ? { ...event, at: '2027-01-10T09:00:00+01:00' } : event)) };
+    const calendar = buildCalendar(music(), { schedule: berlin, now: new Date('2027-01-12T09:00:00Z'), existing, others: [] });
+    expect(calendar.events.find((event) => event.id === 'measure:Z1-works:48h')?.at).toBe('2027-01-10T09:00:00+01:00');
+  });
+
+  it('labels a measure event in both languages, in the .ics and in the release plan', async () => {
+    const { calendarEventLabel, releaseLabels, releaseTexts } = await import('../packages/cli/src/release-texts.ts');
+    const { buildReleasePlan } = await import('../packages/core/src/index.ts');
+    const calendar = buildCalendar(music(), { schedule: berlin, now: new Date('2027-01-04T09:00:00Z'), others: [] });
+    const event = (point: string) => calendar.events.find((candidate) => candidate.id === `measure:Z1-works:${point}`)!;
+    expect(calendarEventLabel(event('48h'), releaseLabels('en'))).toBe('Enter numbers: Z1-works (48 h)');
+    expect(calendarEventLabel(event('7d'), releaseLabels('de'))).toBe('Zahlen eintragen: Z1-works (7 Tage)');
+    expect(() => measurePoint({ id: 'measure:Z1-works:3d' })).toThrow();
+
+    const ics = (language: string) => calendarIcs([calendar], (cal, e) => `${cal.title}: ${calendarEventLabel(e, releaseLabels(language))}`);
+    expect(ics('en')).toContain('SUMMARY:zed: Enter numbers: Z1-works (48 h)');
+    expect(ics('de')).toContain('SUMMARY:zed: Zahlen eintragen: Z1-works (7 Tage)');
+    expect(ics('en')).toContain('DTSTART:20270110T090000Z');
+
+    const textInput = (language: string) => ({
+      kind: 'music-video' as const, shape: 'music-video' as const, language, slug: 'zed', artist: 'Zed', title: 'Zed', calendar,
+      data: UploadDataSchema.parse(uploadYaml()),
+      release: ReleaseMetadataSchema.parse(RELEASE),
+      files: { master: 'video/zed-16x9.mp4', thumbnails: [], shorts: [{ name: 'Z1-works', video: 'shorts/Z1-works-9x16.mp4' }] },
+    });
+    for (const [language, text] of [['en', 'Enter numbers: Z1-works (48 h)'], ['de', 'Zahlen eintragen: Z1-works (7 Tage)']] as const) {
+      const channel = ChannelConfigSchema.parse({ version: 1, name: 'Zed', language });
+      const input = { ...textInput(language), channel, limits: platformLimits(channel), chapters: [] } as never;
+      expect(releaseTexts(buildReleasePlan(input), input)['release-plan.md']).toContain(text);
+    }
+  });
+
+  it('ST-136: A meme gets no measure event', () => {
+    const calendar = buildCalendar(input('meme', [], { kind: 'meme', announcement: false, communityPost: false, instagramPost: false, x: false, microsite: false }), { schedule: berlin, now, others: [] });
+    expect(measures(calendar)).toEqual([]);
   });
 });
 

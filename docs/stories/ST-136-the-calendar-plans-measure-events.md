@@ -14,7 +14,7 @@ depends_on: []
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user who posts Shorts, I want my release calendar to remind me 2 and 7 days after each Short to enter its
@@ -46,7 +46,7 @@ Scenario: A Short gets its two measure events
   And both have the step "measure" and the item "Z1-works"
 
 Scenario: A measure time that has passed is left out
-  Given the same music video without a calendar, and today is 2027-01-12
+  Given the same music video whose calendar already holds the Short's events but no measure events, and today is 2027-01-12
   When the user plans the release calendar
   Then the calendar has "measure:Z1-works:7d" and no "measure:Z1-works:48h"
 

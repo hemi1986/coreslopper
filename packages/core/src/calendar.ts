@@ -94,7 +94,25 @@ export function zonedToday(now: Date, timeZone: string): string {
 /** The local date of an event's `at`. */
 export const eventDay = (event: Pick<CalendarEvent, 'at'>) => event.at.slice(0, 10);
 
-const STEP_ORDER = ['distributor', 'pitch', 'canvas', 'announce', 'song', 'artist-pick', 'youtube', 'community', 'story', 'reel', 'post', 'page', 'short', 'links'];
+const STEP_ORDER = ['distributor', 'pitch', 'canvas', 'announce', 'song', 'artist-pick', 'youtube', 'community', 'story', 'reel', 'post', 'page', 'short', 'measure', 'links'];
+
+/** When a posted Short is measured, after its post (glossary: Measurement Point). */
+export type MeasurementPoint = '48h' | '7d';
+export const MEASUREMENT_POINTS: readonly MeasurementPoint[] = ['48h', '7d'];
+const MEASUREMENT_DAYS: Record<MeasurementPoint, number> = { '48h': 2, '7d': 7 };
+
+/** The id of a Short's measure event at a Measurement Point. */
+export const measureId = (short: string, point: MeasurementPoint) => `measure:${short}:${point}`;
+
+/** The Measurement Point of a measure event, read from the one place that builds its id; throws for an id that is none. */
+export function measurePoint(event: Pick<CalendarEvent, 'id'>): MeasurementPoint {
+  const point = MEASUREMENT_POINTS.find((candidate) => event.id.endsWith(`:${candidate}`));
+  if (!point) throw new Error(`Not a measure event id: ${event.id}`);
+  return point;
+}
+
+/** The calendar platform of a Short posted to a platform: YouTube's is Shorts. */
+const shortsPlatform = (platform: 'youtube' | 'tiktok' | 'instagram' | 'x'): CalendarPlatform => (platform === 'youtube' ? 'shorts' : platform);
 
 /** What the calendar needs to know about the project. */
 export interface CalendarInput {
@@ -237,7 +255,22 @@ export function buildCalendar(input: CalendarInput, context: CalendarContext): R
     for (const platform of short.platforms) {
       const id = `short:${short.name}:${platform}`;
       const kept = keep.get(id);
-      events.push({ id, platform: platform === 'youtube' ? 'shorts' : platform, step: 'short', item: short.name, at: kept?.at ?? zonedIso(day, shortTimes[platform], tz) });
+      events.push({ id, platform: shortsPlatform(platform), step: 'short', item: short.name, at: kept?.at ?? zonedIso(day, shortTimes[platform], tz) });
+    }
+  }
+
+  // Two tasks per Short to enter its numbers, 2 and 7 days after its slot day: the platforms show the 48 h state only then.
+  // One whose time has passed is left out, unless the calendar holds it; skip days do not move it.
+  for (const short of input.shorts) {
+    const first = short.platforms[0];
+    if (!first) continue;
+    for (const mark of MEASUREMENT_POINTS) {
+      const days = MEASUREMENT_DAYS[mark];
+      const id = measureId(short.name, mark);
+      const kept = keep.get(id);
+      const when = kept?.at ?? zonedIso(addDays(placed.get(short.name)!, days), steps.task_time, tz);
+      if (!kept && Date.parse(when) < context.now.getTime()) continue;
+      events.push({ id, platform: shortsPlatform(first), step: 'measure', item: short.name, at: when });
     }
   }
 
