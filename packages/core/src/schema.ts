@@ -397,6 +397,11 @@ export const ShotSchema = z.object({
   text: z.string().optional(),
   highlights: z.array(z.string()).default([]),
   transition: TransitionSchema.default({ type: 'cut', duration: 0 }),
+  /**
+   * The shot is built to open a Short (ADR 0066): validation requires that it starts on a hook line, inside the song,
+   * with a hard cut, and shows that line from its first frame.
+   */
+  shortOpener: z.boolean().optional(),
   refs: z
     .object({
       style: z.array(z.string()).default([]),

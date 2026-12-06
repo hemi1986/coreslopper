@@ -402,6 +402,9 @@
               }
             }
           },
+          "shortOpener": {
+            "type": "boolean"
+          },
           "refs": {
             "default": {
               "style": [],
