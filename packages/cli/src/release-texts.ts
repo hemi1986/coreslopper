@@ -1,6 +1,8 @@
 import {
   TODO,
   type CalendarEvent,
+  type MeasurementPoint,
+  measurePoint,
   type ChannelConfig,
   type PlanText,
   type ReleasePlan,
@@ -112,7 +114,7 @@ interface Labels {
     announce: Record<'instagram' | 'youtube' | 'x', string>;
     post: Record<'instagram' | 'tiktok' | 'x' | 'linkedin', string>;
     short: (name: string, platform: string) => string;
-    measure: (name: string, window: '48h' | '7d') => string;
+    measure: (name: string, point: MeasurementPoint) => string;
     platforms: Record<'distributor' | 'spotify' | 'youtube' | 'shorts' | 'tiktok' | 'instagram' | 'x' | 'linkedin' | 'microsite', string>;
   };
   announce: { heading: string; image: string; files: (story?: string, post?: string, teaser?: string) => string };
@@ -253,7 +255,7 @@ const EN: Labels = {
     announce: { instagram: 'Announcement: Instagram story', youtube: 'Announcement: YouTube post', x: 'Announcement on X' },
     post: { instagram: 'Reel: main video', tiktok: 'Post the video on TikTok (texts/tiktok.md)', x: 'Post on X with the video (texts/x.md)', linkedin: 'LinkedIn post' },
     short: (name, platform) => `${name} on ${platform}`,
-    measure: (name, window) => `Enter numbers: ${name} (${window === '48h' ? '48 h' : '7 d'})`,
+    measure: (name, point) => `Enter numbers: ${name} (${point === '48h' ? '48 h' : '7 d'})`,
     platforms: { distributor: 'Distributor', spotify: 'Spotify', youtube: 'YouTube', shorts: 'YouTube Shorts', tiktok: 'TikTok', instagram: 'Instagram', x: 'X', linkedin: 'LinkedIn', microsite: 'Microsite' },
   },
   announce: {
@@ -440,7 +442,7 @@ const DE: Labels = {
     announce: { instagram: 'Ankündigung: Instagram-Story', youtube: 'Ankündigung: YouTube-Post', x: 'Ankündigung auf X' },
     post: { instagram: 'Reel: Hauptvideo', tiktok: 'Das Video auf TikTok posten (texts/tiktok.md)', x: 'Post auf X mit Video (texts/x.md)', linkedin: 'LinkedIn-Beitrag' },
     short: (name, platform) => `${name} auf ${platform}`,
-    measure: (name, window) => `Zahlen eintragen: ${name} (${window === '48h' ? '48 h' : '7 Tage'})`,
+    measure: (name, point) => `Zahlen eintragen: ${name} (${point === '48h' ? '48 h' : '7 Tage'})`,
     platforms: { distributor: 'Distributor', spotify: 'Spotify', youtube: 'YouTube', shorts: 'YouTube Shorts', tiktok: 'TikTok', instagram: 'Instagram', x: 'X', linkedin: 'LinkedIn', microsite: 'Microsite' },
   },
   announce: {
@@ -742,7 +744,7 @@ export function calendarEventLabel(
   shape: ReleaseShape = 'music-video',
 ): string {
   if (event.step === 'short') return l.cal.short(event.item, l.cal.platforms[event.platform]);
-  if (event.step === 'measure') return l.cal.measure(event.item, event.id.endsWith(':7d') ? '7d' : '48h');
+  if (event.step === 'measure') return l.cal.measure(event.item, measurePoint(event));
   if (event.step === 'announce') return l.cal.announce[event.platform as 'instagram' | 'youtube' | 'x'] ?? `${l.announce.heading}: ${l.cal.platforms[event.platform]}`;
   if (event.step === 'post') return l.cal.post[event.platform as 'instagram' | 'tiktok' | 'x' | 'linkedin'] ?? l.cal.platforms[event.platform];
   // A meme's and a short episode's one video is its Short and its Reel; everywhere else the Reel step is the main video's (ADR 0057).
