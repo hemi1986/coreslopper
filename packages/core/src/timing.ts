@@ -811,6 +811,8 @@ export interface StoryboardContext {
   songSeconds?: number;
   /** The motion registry with the workspace's local motion kit (ADR 0065); without it, the built-in components. */
   motion?: MotionManifest;
+  /** A project that cuts Shorts and is released publicly needs three Short openers: refuse fewer or only warn (ST-133). */
+  shortOpeners?: 'fail' | 'warn';
 }
 
 export function resolveStoryboard(
@@ -888,6 +890,16 @@ export function resolveStoryboard(
   const ordered = [...resolved].sort((a, b) => a.startFrame - b.startFrame);
   if (ordered.some((shot, index) => shot.id !== resolved[index]?.id)) {
     throw new ValidationError('Storyboard shots must be ordered by start time.');
+  }
+
+  if (context.shortOpeners) {
+    const openers = resolved.filter((shot) => shot.shortOpener);
+    const lines = new Set(openers.map((shot) => (shot.start.type === 'line' ? shot.start.id : shot.start.type === 'word' ? shot.start.line : '')));
+    if (openers.length < 3 || lines.size < 3) {
+      const text = `The storyboard marks ${openers.length} Short openers on ${lines.size} lines; a project that cuts Shorts needs 3 on 3 different lines (shortOpener: true).`;
+      if (context.shortOpeners === 'fail') throw new ValidationError(text);
+      warnings.push(text);
+    }
   }
 
   const first = ordered[0];

@@ -138,6 +138,32 @@ export function getsReleasePackage(config: Pick<ProjectConfig, 'distribution'>):
   return config.distribution !== 'internal';
 }
 
+/**
+ * Whether a project cuts Shorts and so needs Short openers (ST-133, ADR 0066): released publicly, its Shorts are
+ * cut from the video (not a meme, a short episode or a posted vertical version) and it has a 9:16 format.
+ */
+export function cutsShorts(
+  config: Pick<ProjectConfig, 'kind' | 'distribution' | 'demo' | 'formats'>,
+  durationSeconds: number | undefined,
+): boolean {
+  if (!releasedPublicly(config)) return false;
+  if (releaseForm({ kind: config.kind, master: config.formats.master, durationSeconds }).shorts !== 'cut') return false;
+  return [config.formats.master, ...config.formats.derivatives].some((format) => format.aspect === '9:16');
+}
+
+/**
+ * What the storyboard's count of Short openers does: `fail` while the storyboard stage is not done, `warn` once it
+ * is, so a storyboard finished before the rule keeps validating; undefined for a project that needs none.
+ */
+export function shortOpenerPolicy(
+  config: Pick<ProjectConfig, 'kind' | 'distribution' | 'demo' | 'formats'>,
+  durationSeconds: number | undefined,
+  storyboardStatus: string | undefined,
+): 'fail' | 'warn' | undefined {
+  if (!cutsShorts(config, durationSeconds)) return undefined;
+  return storyboardStatus === 'done' ? 'warn' : 'fail';
+}
+
 /** The one wording for a project that is not released publicly, for every command that leaves it alone. */
 export function notReleasedPublicly(config: Pick<ProjectConfig, 'slug' | 'distribution' | 'demo'>): string {
   if (getsReleasePackage(config) && config.demo === true) return `${config.slug} is not released (demo production)`;

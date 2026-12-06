@@ -6,6 +6,7 @@ import {
   resolveModel,
   loadProject,
   resolveStoryboard,
+  shortOpenerPolicy,
   validateScript,
   writeEffectiveTiming,
   type EpisodeContext,
@@ -134,6 +135,9 @@ export async function validateProject(
     throw error;
   }
 
+  // A project that cuts Shorts and is released publicly marks three Short openers (ST-133).
+  const shortOpeners = shortOpenerPolicy(config, effectiveTiming.audio.duration, project.state.stages.storyboard?.status);
+
   let resolved: ResolvedStoryboard;
   try {
     resolved = resolveStoryboard(
@@ -149,6 +153,7 @@ export async function validateProject(
         cues,
         catalog: modelCatalog(models),
         motion: motion.manifest,
+        ...(shortOpeners ? { shortOpeners } : {}),
         // A music video's storyboard covers its post-credits scene too (ADR 0063).
         ...(project.postCreditsTiming && project.timing ? { songSeconds: project.timing.audio.duration } : {}),
       },

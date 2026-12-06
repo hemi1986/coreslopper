@@ -159,6 +159,10 @@ async function neonRain(shots: unknown[], { withScene = true }: { withScene?: bo
     await buildTrack(projectDir);
   }
   await writeStoryboard(projectDir, shots);
+  // A finished storyboard (ST-133): without Short openers it only warns.
+  const loaded = await loadProject(projectDir);
+  loaded.state.stages.storyboard = { status: 'done', outputs: [], attempts: 1 };
+  await saveState(loaded.paths.state, loaded.state);
   process.chdir(workspace);
   return projectDir;
 }
@@ -270,6 +274,10 @@ describe.skipIf(!hasFfmpeg())('a post-credits scene without its track', () => {
     const projectDir = await neonRain(SONG_ONLY);
     // The hook records a changed scene; its track is not built again yet.
     await scene(projectDir, [KNOCK_WAIT_SLAM[0]!, KNOCK_WAIT_SLAM[2]!]);
+    // Recording the scene resets the stages after it; the storyboard is still the finished one (ST-133).
+    const loaded = await loadProject(projectDir);
+    loaded.state.stages.storyboard = { status: 'done', outputs: [], attempts: 1 };
+    await saveState(loaded.paths.state, loaded.state);
 
     await expect(buildVideoProps({ projectDir })).rejects.toThrow(/has a post-credits scene, but its track is not built from it/);
   });
