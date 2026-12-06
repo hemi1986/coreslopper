@@ -4,15 +4,9 @@
 
 **Progress: 56 of 64 domain stories done** · scenarios 196 of 227
 
-**145 stories** · In Progress: 1 · Ready: 15 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 123 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 15 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 124 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
 
 ## Ready
 
@@ -107,6 +101,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-127](ST-127-the-opening-check-judges-the-first-two-seconds.md) | The opening check judges a Short's first two seconds | domain | Render | must | – | – | ST-125 |
 | [ST-128](ST-128-the-opening-judge-agent.md) | The opening judge agent sees only a Short's opening frames | task | – | must | – | – | ST-127 |
 | [ST-129](ST-129-the-upload-data-names-each-shorts-hook.md) | The upload data names each Short's hook | domain | Release | must | – | – | – |
+| [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |

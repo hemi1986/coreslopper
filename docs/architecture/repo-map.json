@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "239 changed files in recent history",
+        "238 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -622,15 +622,19 @@
     {
       "name": "short",
       "terms": [
+        "check",
         "form",
         "opening",
+        "row",
         "short"
       ],
       "tables": [],
       "files": [
+        "packages/cli/src/short-checks.ts",
         "packages/cli/src/short-opening.ts",
         "packages/cli/src/short.ts",
         "packages/core/src/short-form.ts",
+        "tests/qa-short-rows.test.ts",
         "tests/short-form.test.ts",
         "tests/short-hooks.test.ts",
         "tests/short-opening.test.ts"
@@ -649,7 +653,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "6 files"
+        "8 files"
       ]
     },
     {
