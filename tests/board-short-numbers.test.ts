@@ -11,7 +11,7 @@ import { boardHandler } from '../packages/cli/src/release-board.ts';
 import { boardProject } from '../packages/cli/src/release-board-data.ts';
 import { updateStatus } from '../packages/cli/src/release-records.ts';
 import { buildRelease } from '../packages/cli/src/release.ts';
-import { shortMeasurementsPath } from '../packages/cli/src/short-measurements.ts';
+import { loadShortMeasurements, shortMeasurementsPath } from '../packages/cli/src/short-measurements.ts';
 import { cleanupFixtures, fakeDeps, fixture } from './helpers/release-fixture.ts';
 
 afterEach(cleanupFixtures);
@@ -54,13 +54,23 @@ async function released() {
 const numbers = { views: '748', viewed: '38,9', average_viewed: '26,5 %' };
 
 describe('the Numbers block of a Short on the release board', () => {
-  it('belongs to every YouTube Short card, with its length and no points before the first save', async () => {
+  it('belongs to every Short card on YouTube, TikTok and Instagram, with its length and no points before the first save', async () => {
     const { dir, root } = await released();
     const board = await boardProject(dir, root);
-    const cards = board.platforms.find((platform) => platform.id === 'shorts')!.posts.filter((post) => post.id.startsWith('short:'));
-    expect(cards.length).toBe(3);
-    for (const card of cards) expect(card.numbers).toEqual({ length: 60, points: {} });
-    expect(board.platforms.find((platform) => platform.id === 'tiktok')!.posts.every((post) => post.numbers === undefined)).toBe(true);
+    const cards = (platform: string) => board.platforms.find((entry) => entry.id === platform)!.posts.filter((post) => post.id.startsWith('short:'));
+    expect(cards('shorts').length).toBe(3);
+    for (const card of cards('shorts')) expect(card.numbers).toMatchObject({ platform: 'youtube', length: 60, points: {} });
+    expect(cards('tiktok').length).toBeGreaterThan(0);
+    for (const card of cards('tiktok')) expect(card.numbers).toMatchObject({ platform: 'tiktok', length: 60, points: {} });
+    for (const card of cards('instagram')) expect(card.numbers).toMatchObject({ platform: 'instagram', length: 60, points: {} });
+    // each platform's form is built from core's one list of its fields
+    const names = (platform: string) => cards(platform)[0]!.numbers!.fields.map((item) => item.field);
+    expect(names('shorts')).toEqual(['views', 'viewed', 'average_viewed', 'engaged_views', 'steepest_drop']);
+    expect(names('tiktok')).toEqual(['views', 'average_watch_time', 'watched_full', 'steepest_drop']);
+    expect(cards('shorts')[0]!.numbers!.fields.filter((item) => item.required).map((item) => item.field)).toEqual(['views', 'viewed', 'average_viewed']);
+    // a measure event is a bare task card, with no block of its own
+    expect(board.platforms.flatMap((platform) => platform.posts).filter((post) => post.id.startsWith('measure:')).every((post) => post.numbers === undefined)).toBe(true);
+    expect(board.platforms.find((platform) => platform.id === 'tiktok')!.posts.filter((post) => !post.id.startsWith('short:') && !post.id.startsWith('measure:')).every((post) => post.numbers === undefined)).toBe(true);
   });
 
   it('names an unreadable numbers file on the card instead of an empty one, and a save is refused with the same error', async () => {
@@ -105,5 +115,30 @@ describe('the Numbers block of a Short on the release board', () => {
       expect((await post(body)).status, body).toBe(400);
     }
     expect((await request(handler, 'POST', '/api/projects/nope/measurements', { post: POST, point: '48h', numbers })).status).toBe(400);
+  });
+
+  it('ST-139: A note belongs to the Short on every platform', async () => {
+    const { dir, root, now } = await released();
+    const tiktok = 'short:Z1-intro:tiktok';
+    await updateStatus(dir, POST, { done: true, by: 'user' }, now);
+    await updateStatus(dir, tiktok, { done: true, by: 'user' }, now);
+    const text = 'The fire frame holds, the calm frame does not';
+    const answer = await request(boardHandler({ root, now: () => now, refresh: async () => undefined }), 'POST', '/api/projects/neon/measurements', { post: tiktok, point: '7d', numbers: { views: '2500' }, note: text });
+    expect(answer).toMatchObject({ status: 200, body: { saved: true, id: tiktok, note: text } });
+    expect((await loadShortMeasurements(dir)).notes).toEqual({ 'Z1-intro': text });
+    const board = await boardProject(dir, root);
+    const card = (platform: string, id: string) => board.platforms.find((entry) => entry.id === platform)!.posts.find((entry) => entry.id === id)!;
+    expect(card('shorts', POST).numbers!.note).toBe(text);
+    expect(card('tiktok', tiktok).numbers!.note).toBe(text);
+    // another Short has no note
+    expect(card('shorts', 'short:Z2-chorus:youtube').numbers!.note).toBeUndefined();
+  });
+
+  it('answers an over-long note with the refusal and the form keeps what was typed', async () => {
+    const { dir, now, handler } = await released();
+    await updateStatus(dir, POST, { done: true, by: 'user' }, now);
+    const answer = await request(handler, 'POST', '/api/projects/neon/measurements', { post: POST, point: '48h', numbers, note: 'x'.repeat(501) });
+    expect(answer).toMatchObject({ status: 400, body: { error: 'Note: at most 500 characters.', refusal: { fields: [{ field: 'note' }] } } });
+    expect(await readFile(shortMeasurementsPath(dir), 'utf8').catch(() => undefined)).toBeUndefined();
   });
 });

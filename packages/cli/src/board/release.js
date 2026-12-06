@@ -16,14 +16,19 @@ addStrings({
     states: { manual: 'von Hand', done: 'erledigt', unapproved: 'nach Freigabe automatisch', waiting: 'automatisch', due: 'ist dran', blocked: 'wartet', running: 'läuft …', pending: 'hochgeladen', failed: 'fehlgeschlagen', stuck: 'unklar, ob online', missed: 'verpasst' },
     blocks: { credentials: 'Zugang fehlt: npm run cli -- publish-auth ', youtube: 'wartet, bis das Hauptvideo öffentlich ist', spotify: 'wartet auf den Spotify-Link (Spotify-Tab, „Song“)' },
     byPilot: 'vom Autopiloten', takeOver: 'Selbst machen', giveBack: 'Dem Autopiloten geben', retry: 'Erneut versuchen', force: 'Jetzt posten', isLive: 'Ist online', at: 'um', upload: 'Upload', retryAt: 'nächster Versuch', toShort: 'Zum Post des Shorts',
-    numbers: 'Zahlen', point: { '48h': '48 h', '7d': '7 Tage' }, noNumbers: 'Noch keine Zahlen. Du findest sie in YouTube Studio → Analytics → Interaktion.',
-    numberFields: { views: 'Aufrufe', viewed: 'Angesehen (nicht weggewischt)', average_viewed: 'Durchschnittlich angesehen', engaged_views: 'Engaged Views', steepest_drop: 'Sekunde des steilsten Abfalls' }, optional: 'optional',
+    numbers: 'Zahlen', point: { '48h': '48 h', '7d': '7 Tage' }, noNumbers: { youtube: 'Noch keine Zahlen. Du findest sie in YouTube Studio → Analytics → Interaktion.', tiktok: 'Noch keine Zahlen. Du findest sie in TikTok unter Analytics des Videos.', instagram: 'Noch keine Zahlen. Du findest sie in Instagram unter Insights des Reels.' },
+    numberFields: { views: 'Aufrufe', viewed: 'Angesehen (nicht weggewischt)', average_viewed: 'Durchschnittlich angesehen', engaged_views: 'Engaged Views', steepest_drop: 'Sekunde des steilsten Abfalls', average_watch_time: 'Durchschnittliche Wiedergabezeit (Sekunden)', watched_full: 'Ganzes Video angesehen', skip_rate: 'Skip-Rate' }, optional: 'optional',
+    note: 'Was ich daraus mitnehme', seconds: 's',
     numberErrors: {
       views: function () { return 'Aufrufe: eine ganze Zahl ab 0, z. B. 748.'; },
       viewed: function () { return 'Angesehen: ein Prozentwert von 0 bis 100, z. B. 38,9.'; },
       average_viewed: function () { return 'Durchschnittlich angesehen: ein Prozentwert ab 0, z. B. 26,5.'; },
       engaged_views: function () { return 'Engaged Views: eine ganze Zahl, höchstens die Aufrufe.'; },
-      steepest_drop: function (length) { return 'Steilster Abfall: eine Sekunde zwischen 0 und ' + length + '.'; }
+      steepest_drop: function (length) { return 'Steilster Abfall: eine Sekunde zwischen 0 und ' + length + '.'; },
+      average_watch_time: function () { return 'Durchschnittliche Wiedergabezeit: Sekunden von 0 bis 600.'; },
+      watched_full: function () { return 'Ganzes Video angesehen: ein Prozentwert von 0 bis 100.'; },
+      skip_rate: function () { return 'Skip-Rate: ein Prozentwert von 0 bis 100.'; },
+      note: function () { return 'Notiz: höchstens 500 Zeichen.'; }
     },
     numbersUnreadable: 'Die gespeicherten Zahlen lassen sich nicht lesen: ',
     notPosted: 'Markiere den Post zuerst als gepostet.', saveNumbers: 'Zahlen speichern', changeNumbers: 'Ändern', cancel: 'Abbrechen',
@@ -42,14 +47,19 @@ addStrings({
     states: { manual: 'manual', done: 'done', unapproved: 'automatic after approval', waiting: 'automatic', due: 'due', blocked: 'waiting', running: 'running …', pending: 'uploaded', failed: 'failed', stuck: 'not sure it is live', missed: 'missed' },
     blocks: { credentials: 'no access: npm run cli -- publish-auth ', youtube: 'waits until the main video is public', spotify: 'waits for the Spotify link (Spotify tab, "Song")' },
     byPilot: 'by the autopilot', takeOver: 'Do it myself', giveBack: 'Give it to the autopilot', retry: 'Try again', force: 'Post now', isLive: 'It is live', at: 'at', upload: 'Upload', retryAt: 'next attempt', toShort: 'To the Short\'s post',
-    numbers: 'Numbers', point: { '48h': '48 h', '7d': '7 d' }, noNumbers: 'No numbers yet. Read them in YouTube Studio → Analytics → Engagement.',
-    numberFields: { views: 'Views', viewed: 'Viewed (not swiped away)', average_viewed: 'Average percentage viewed', engaged_views: 'Engaged views', steepest_drop: 'Second of the steepest drop' }, optional: 'optional',
+    numbers: 'Numbers', point: { '48h': '48 h', '7d': '7 d' }, noNumbers: { youtube: 'No numbers yet. Read them in YouTube Studio → Analytics → Engagement.', tiktok: 'No numbers yet. Read them in TikTok, in the video\'s analytics.', instagram: 'No numbers yet. Read them in Instagram, in the Reel\'s insights.' },
+    numberFields: { views: 'Views', viewed: 'Viewed (not swiped away)', average_viewed: 'Average percentage viewed', engaged_views: 'Engaged views', steepest_drop: 'Second of the steepest drop', average_watch_time: 'Average watch time (seconds)', watched_full: 'Watched full video', skip_rate: 'Skip rate' }, optional: 'optional',
+    note: 'What I take from this', seconds: 's',
     numberErrors: {
       views: function () { return 'Views: a whole number from 0, e.g. 748.'; },
       viewed: function () { return 'Viewed: a percentage from 0 to 100, e.g. 38.9.'; },
       average_viewed: function () { return 'Average percentage viewed: a percentage from 0, e.g. 26.5.'; },
       engaged_views: function () { return 'Engaged views: a whole number, at most the views.'; },
-      steepest_drop: function (length) { return 'Steepest drop: a second between 0 and ' + length + '.'; }
+      steepest_drop: function (length) { return 'Steepest drop: a second between 0 and ' + length + '.'; },
+      average_watch_time: function () { return 'Average watch time: seconds from 0 to 600.'; },
+      watched_full: function () { return 'Watched full video: a percentage from 0 to 100.'; },
+      skip_rate: function () { return 'Skip rate: a percentage from 0 to 100.'; },
+      note: function () { return 'Note: at most 500 characters.'; }
     },
     numbersUnreadable: 'The saved numbers cannot be read: ',
     notPosted: 'Mark the post as posted first.', saveNumbers: 'Save numbers', changeNumbers: 'Change', cancel: 'Cancel',
@@ -183,8 +193,8 @@ function renderFile(file) {
   return el('div', { class: 'file' }, [box, el('div', { class: 'name' }, [el('b', { text: file.label }), el('a', { href: src, target: '_blank', text: 'release/' + file.path })])]);
 }
 
-const NUMBER_FIELDS = ['views', 'viewed', 'average_viewed', 'engaged_views', 'steepest_drop'];
-const NUMBER_OPTIONAL = { engaged_views: true, steepest_drop: true };
+/** The Short's name in the id of its post card: `short:<name>:<platform>`. */
+function shortName(id) { return /^short:(.+):[a-z]+$/.exec(id)[1]; }
 
 /** A number as the language writes it: German with a comma. */
 function decimalText(text) { return getLang() === 'de' ? String(text).replace('.', ',') : String(text); }
@@ -201,37 +211,65 @@ export function refusalLines(refusal) {
   return [refusal.reason === 'not-posted' ? t('notPosted') : refusal.message];
 }
 
-/** One saved point as lines: the numbers, the swiped-away share, and how long after the post it was entered. */
+/** One saved point as lines: the numbers it holds in the order of the platform's fields, the swiped-away share on YouTube, and how long after the post it was entered. */
 export function savedLines(measurement) {
   const n = measurement.numbers, label = t('numberFields');
-  const swiped = Math.round((100 - n.viewed) * 10) / 10;
-  const lines = [
-    label.views + ': ' + n.views,
-    label.viewed + ': ' + decimalText(n.viewed.toFixed(1)) + ' % · ' + t('swipedAway') + ': ' + decimalText(swiped.toFixed(1)) + ' %',
-    label.average_viewed + ': ' + decimalText(n.average_viewed.toFixed(1)) + ' %'
-  ];
+  const one = function (value) { return decimalText(value.toFixed(1)); };
+  const lines = [label.views + ': ' + n.views];
+  if (n.viewed !== undefined) {
+    const swiped = Math.round((100 - n.viewed) * 10) / 10;
+    lines.push(label.viewed + ': ' + one(n.viewed) + ' % · ' + t('swipedAway') + ': ' + one(swiped) + ' %');
+  }
+  if (n.average_viewed !== undefined) lines.push(label.average_viewed + ': ' + one(n.average_viewed) + ' %');
   if (n.engaged_views !== undefined) lines.push(label.engaged_views + ': ' + n.engaged_views);
-  if (n.steepest_drop !== undefined) lines.push(label.steepest_drop + ': ' + decimalText(n.steepest_drop.toFixed(1)));
+  if (n.average_watch_time !== undefined) lines.push(label.average_watch_time + ': ' + one(n.average_watch_time));
+  if (n.watched_full !== undefined) lines.push(label.watched_full + ': ' + one(n.watched_full) + ' %');
+  if (n.skip_rate !== undefined) lines.push(label.skip_rate + ': ' + one(n.skip_rate) + ' %');
+  if (n.steepest_drop !== undefined) lines.push(label.steepest_drop + ': ' + one(n.steepest_drop));
   lines.push(t('enteredAfter')(measurement.hours_after_post));
   return lines;
+}
+
+/**
+ * What the page holds after a save, as the answer to it (the page does not refresh by itself): the saved point and the
+ * Short's length on the card, the Short's note on every card of that Short (it belongs to the Short, not to a
+ * platform), and the done mark of the measure event the save completed. Changes `data` in place.
+ */
+export function applySavedMeasurement(data, entry, point, result) {
+  entry.numbers.points[point] = result.measurement;
+  entry.numbers.length = result.length;
+  const prefix = 'short:' + shortName(entry.id) + ':';
+  data.platforms.forEach(function (platform) {
+    platform.posts.forEach(function (card) {
+      if (!card.numbers || card.id.indexOf(prefix) !== 0) return;
+      if (result.note) card.numbers.note = result.note; else delete card.numbers.note;
+    });
+  });
+  if (result.measureDone) data.status.items[result.measureDone.id] = { done: true, at: result.measureDone.at, by: 'user' };
 }
 
 /** The form of one point; a saved point's numbers fill it. A refused save keeps what was typed and names each wrong field. */
 function renderNumbersForm(entry, point, saved, done) {
   const inputs = {};
   const errors = el('ul', { class: 'error' });
-  const rows = NUMBER_FIELDS.map(function (field) {
+  // The platform's fields come with the card, from the one list in core: name and whether the field is required.
+  const fields = entry.numbers.fields.map(function (item) { return item.field; });
+  const rows = entry.numbers.fields.map(function (item) {
+    const field = item.field;
     inputs[field] = el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: saved && saved.numbers[field] !== undefined ? decimalText(saved.numbers[field]) : '' });
-    return el('label', { class: 'number-field' }, [t('numberFields')[field] + (NUMBER_OPTIONAL[field] ? ' (' + t('optional') + ')' : '') + ' ', inputs[field]]);
+    return el('label', { class: 'number-field' }, [t('numberFields')[field] + (item.required ? '' : ' (' + t('optional') + ')') + ' ', inputs[field]]);
   });
+  // The Short's one note belongs to the Short, not to a platform or point: every form shows it and a save writes it.
+  const note = el('textarea', { rows: '2', autocomplete: 'off' });
+  note.value = entry.numbers.note || '';
+  rows.push(el('label', { class: 'number-field' }, [t('note') + ' (' + t('optional') + ') ', note]));
   const save = el('button', { class: 'small primary', text: t('saveNumbers') });
   save.onclick = pending(function () {
     const typed = {};
-    NUMBER_FIELDS.forEach(function (field) { typed[field] = inputs[field].value; });
+    fields.forEach(function (field) { typed[field] = inputs[field].value; });
     errors.innerHTML = '';
-    return post('/api/projects/' + encodeURIComponent(view.slug) + '/measurements', { post: entry.id, point: point, numbers: typed }).then(function (result) {
-      entry.numbers.points[point] = result.measurement;
-      entry.numbers.length = result.length;
+    return post('/api/projects/' + encodeURIComponent(view.slug) + '/measurements', { post: entry.id, point: point, numbers: typed, note: note.value }).then(function (result) {
+      applySavedMeasurement(view.data, entry, point, result);
       view.focus = entry.id;
       changed();
       renderProject();
@@ -252,7 +290,7 @@ function renderNumbersPoint(entry, point) {
   const box = el('div', { class: 'number-point' }, [el('h5', { text: t('point')[point] })]);
   const show = function () {
     while (box.childNodes.length > 1) box.removeChild(box.lastChild);
-    if (!saved) { box.appendChild(el('p', { class: 'empty', text: t('noNumbers') })); box.appendChild(renderNumbersForm(entry, point, undefined)); return; }
+    if (!saved) { box.appendChild(el('p', { class: 'empty', text: t('noNumbers')[entry.numbers.platform] })); box.appendChild(renderNumbersForm(entry, point, undefined)); return; }
     box.appendChild(el('ul', {}, savedLines(saved).map(function (line) { return el('li', { text: line }); })));
     box.appendChild(el('p', {}, [el('button', { class: 'small', text: t('changeNumbers'), onclick: function () {
       while (box.childNodes.length > 1) box.removeChild(box.lastChild);
@@ -263,11 +301,12 @@ function renderNumbersPoint(entry, point) {
   return box;
 }
 
-/** The Numbers block of a posted YouTube Short's card: its two measurement points. */
+/** The Numbers block of a posted Short's card on YouTube, TikTok or Instagram: its two measurement points and the Short's note. */
 function renderNumbers(entry) {
   // A numbers file that does not read is named here; a save would be refused with the same error.
   if (entry.numbers.error) return el('div', { class: 'numbers' }, [el('h4', { text: t('numbers') }), el('p', { class: 'error', text: t('numbersUnreadable') + entry.numbers.error })]);
-  return el('div', { class: 'numbers' }, [el('h4', { text: t('numbers') }), renderNumbersPoint(entry, '48h'), renderNumbersPoint(entry, '7d')]);
+  const note = entry.numbers.note ? el('p', { class: 'short-note' }, [el('b', { text: t('note') + ': ' }), entry.numbers.note]) : null;
+  return el('div', { class: 'numbers' }, [el('h4', { text: t('numbers') }), note, renderNumbersPoint(entry, '48h'), renderNumbersPoint(entry, '7d')]);
 }
 
 function renderPost(entry) {
@@ -294,7 +333,7 @@ function renderPost(entry) {
     el('div', { class: 'card-head' }, [el('h3', { text: entry.heading }), entry.at ? el('span', { class: 'when', text: when(entry.at) }) : null, posted]),
     linksTo,
     renderAuto(entry),
-    // Once the post has its done mark: the Numbers block of a YouTube Short (ST-138).
+    // Once the post has its done mark: the Numbers block of a Short (ST-138, ST-139).
     entry.numbers && status.done ? renderNumbers(entry) : null,
     entry.files.length ? el('div', { class: 'files' }, entry.files.map(renderFile)) : null,
   ].concat(entry.fields.map(renderField)).concat([checklist, pointer]));

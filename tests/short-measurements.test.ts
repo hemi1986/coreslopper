@@ -72,7 +72,7 @@ describe('the numbers of a posted YouTube Short', () => {
     expect(result.saved).toBe(true);
     const held = (await loadShortMeasurements(dir)).measurements[POSTED]!['7d']!;
     expect(held.numbers).toEqual({ views: 1204, viewed: 41.2, average_viewed: 30 });
-    expect(held.numbers.engaged_views).toBeUndefined();
+    expect(held.numbers).not.toHaveProperty('engaged_views');
     expect(held.hours_after_post).toBe(200);
   });
 });
@@ -129,10 +129,10 @@ describe('the fields of a YouTube point', () => {
     expect(wrong((await save({ views: { a: 1 }, viewed: ['5'], average_viewed: null, engaged_views: true })).result)).toEqual(['views', 'viewed', 'average_viewed', 'engaged_views']);
   });
 
-  it('refuses a platform without measurements and a post that is not in the calendar', async () => {
+  it('refuses a TikTok post that is not marked posted and a post that is not in the calendar', async () => {
     const dir = await project();
     const other = await recordShortMeasurement(dir, { post: 'short:Z1-works:tiktok', point: '48h', numbers: base }, new Date());
-    expect(other).toMatchObject({ saved: false, refusal: { reason: 'no-measurements' } });
+    expect(other).toMatchObject({ saved: false, refusal: { reason: 'not-posted' } });
     expect(await file(dir)).toBeUndefined();
     await expect(recordShortMeasurement(dir, { post: 'short:Z9-none:youtube', point: '48h', numbers: base }, new Date())).rejects.toThrow(/not in the release calendar/);
     await expect(recordShortMeasurement(dir, { post: 'youtube', point: '48h', numbers: base }, new Date())).rejects.toThrow(/not the post of a Short/);

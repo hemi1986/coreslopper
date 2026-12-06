@@ -137,11 +137,11 @@ export function releaseRoutes(options: ReleaseRoutesOptions): ReleaseRoutes {
           throw error instanceof SyntaxError ? new ValidationError('request body is not valid JSON') : error;
         });
         if (!sent || typeof sent !== 'object' || Array.isArray(sent)) throw new ValidationError('measurements need an object');
-        const change = sent as { post?: unknown; point?: unknown; numbers?: unknown };
+        const change = sent as { post?: unknown; point?: unknown; numbers?: unknown; note?: unknown };
         if (typeof change.post !== 'string' || !change.post || change.post.length > 200) throw new ValidationError('measurements need the post');
         if (!MEASUREMENT_POINTS.includes(change.point as MeasurementPoint)) throw new ValidationError('point must be 48h or 7d');
         if (!change.numbers || typeof change.numbers !== 'object' || Array.isArray(change.numbers)) throw new ValidationError('numbers must be an object of fields');
-        const result = await recordShortMeasurement(dir, { post: change.post, point: change.point as MeasurementPoint, numbers: change.numbers as Record<string, unknown> }, now());
+        const result = await recordShortMeasurement(dir, { post: change.post, point: change.point as MeasurementPoint, numbers: change.numbers as Record<string, unknown>, note: change.note }, now());
         // A refusal is an answer, not a failure: the form keeps what was typed and names each wrong field.
         if (result.saved) return answer(res, result);
         json(res, { error: result.refusal.message, refusal: result.refusal }, 400);
