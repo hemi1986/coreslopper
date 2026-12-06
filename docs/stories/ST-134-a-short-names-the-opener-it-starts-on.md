@@ -21,7 +21,7 @@ As a user releasing a music video, I want a Short to say whether it starts on on
 so that a Short cut somewhere else is noticed and the learnings can tell built openers from accidental ones.
 
 ## Context
-Decided by the user on 2026-12-06 (HS-272); ADR 0066 (proposed). `short` reads the validated storyboard.
+Decided by the user on 2026-12-06 (HS-272); ADR 0066 (accepted). `short` reads the validated storyboard.
 
 - When the resolved start of the Short lies within one frame of the start of a shot with `shortOpener: true`, the
   Short record gets `opener: <shot id>`.

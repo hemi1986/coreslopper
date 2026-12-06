@@ -16,7 +16,7 @@ status: ready
 Rewrite the Shorts part of `workspace/.claude/skills/video-qa/release.md` (sections 2, 3 and 7, and Completion) and
 the texts that repeat its rules. Load `writing-for-agents` first. Today the skill asks for 30–50 s, names the intro
 as moment 1, cuts on section boundaries and tells the agent to move a boundary until the length warning is gone
-(user, 2026-12-06, HS-272, HS-274, HS-276; ADR 0066, proposed).
+(user, 2026-12-06, HS-272, HS-274, HS-276; ADR 0066, accepted).
 
 What the skill says afterwards:
 

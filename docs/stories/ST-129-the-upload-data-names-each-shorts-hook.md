@@ -22,7 +22,7 @@ shows and why a stranger would stop, so that the pick is a decision I can read a
 
 ## Context
 The agent writes `review/upload.yaml` in `qa-export`; the hook validates it on every write (`validate-file`). Decided
-by the user on 2026-12-06 (HS-272, HS-274, Q3, Q6, Q12); ADR 0066 (proposed).
+by the user on 2026-12-06 (HS-272, HS-274, Q3, Q6, Q12); ADR 0066 (accepted).
 
 New fields of a Short entry (`UploadShortSchema`), all optional in the schema so that the upload data of released
 projects still validates; QA requires the hook before a release starts (ST-130):

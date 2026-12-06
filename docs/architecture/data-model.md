@@ -6,7 +6,7 @@
 > pitch, the script's sound line, the library take, and `AGG-LibrarySound`. No code exists for them yet.
 > Script, take registry and episode track belong to BC-ScriptedAudio since HS-258; their sections stay where they are.
 >
-> **Target** additions from feature `short-hooks` (user, 2026-12-06; ADR 0066, proposed): the shot's Short opener
+> **Target** additions from feature `short-hooks` (user, 2026-12-06; ADR 0066, accepted): the shot's Short opener
 > mark, the Short record with its opening check, the hook of a Short in the upload data, the calendar step
 > `measure`, `AGG-ShortMeasurements` and the read model Short learnings. No code exists for them yet.
 
@@ -711,8 +711,7 @@ the order of the upload data, so a Short variant follows its original. Source: E
 ### AGG-ShortMeasurements – Short measurements (target)
 
 `review/short-measurements.json`, one per project, written under the project's release lock by the release board's
-Numbers block (CMD-RecordShortMeasurement) and by `short-numbers pull` (CMD-PullShortMeasurements). ADR 0066
-(proposed).
+Numbers block (CMD-RecordShortMeasurement) and by `short-numbers pull` (CMD-PullShortMeasurements). ADR 0066 (accepted).
 
 **Short measurement** (entity, one per posted Short, platform and measurement point; saving the same point again
 replaces it)

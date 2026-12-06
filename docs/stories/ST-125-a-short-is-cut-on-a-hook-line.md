@@ -23,7 +23,7 @@ was cut, so that it opens on the punchline instead of the setup and later checks
 ## Context
 Measured on a released Short (0:32): 61.1 % swiped away, the title line came at second 16. `short` aimed at 30–50 s
 and at section boundaries (`SHORT_TARGET_SECONDS`, HS-149). Decided by the user on 2026-12-06 (HS-272, Q1–Q3);
-ADR 0066 (proposed).
+ADR 0066 (accepted).
 
 - **Short target.** `shorts.target_seconds: { min, max }` in `config/defaults.yaml`; 10 and 20 when unset. The
   defaults schema refuses `min` under 1, `max` over 60 and `min` not below `max`. A cut outside the target is written

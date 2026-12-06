@@ -14,7 +14,7 @@ status: ready
 ---
 ## Task
 Write the agent `workspace/.claude/agents/opening-judge.md` that `short-opening` (ST-127) runs headless. Load
-`writing-for-agents` first. Decided by the user on 2026-12-06 (HS-273, Q5, Q7); ADR 0066 (proposed).
+`writing-for-agents` first. Decided by the user on 2026-12-06 (HS-273, Q5, Q7); ADR 0066 (accepted).
 
 The judge is a stranger scrolling a feed: it does not know the channel, the song, the brief, the treatment or the
 rest of the video, and it reads no file but the four frames it is given (tools: `Read` only). It answers:

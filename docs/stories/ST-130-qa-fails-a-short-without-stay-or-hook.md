@@ -14,7 +14,7 @@ status: ready
 ---
 ## Task
 `qa` checks a Short's size and length only (`checkShorts` in `packages/cli/src/qa.ts`). Add the Short checks of
-`CMD-CheckRelease` in `docs/domain/events.yaml` (user, 2026-12-06, HS-272, HS-274, Q2, Q6; ADR 0066, proposed). A
+`CMD-CheckRelease` in `docs/domain/events.yaml` (user, 2026-12-06, HS-272, HS-274, Q2, Q6; ADR 0066, accepted). A
 Short judged `SWIPE` is never released, and a release goes on with fewer Shorts instead of stopping.
 
 Two new rows after `Shorts`, for a project whose `Shorts` row is not N/A:

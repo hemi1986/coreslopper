@@ -14,7 +14,7 @@ status: ready
 ---
 ## Task
 Write `learnings/shorts.md` at the workspace root: the read model `RM-ShortLearnings` in
-`docs/domain/events.yaml` (user, 2026-12-06, HS-278, Q12, Q15; ADR 0066, proposed). It is generated, never edited by
+`docs/domain/events.yaml` (user, 2026-12-06, HS-278, Q12, Q15; ADR 0066, accepted). It is generated, never edited by
 hand, and the only thing the agents read about past Shorts.
 
 - **When.** Every saved Short measurement (ST-138, ST-139) writes the file whole; `npm run cli -- short-learnings`

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-06
 ---
 
@@ -7,7 +7,7 @@ date: 2026-12-06
 
 ## Status
 
-Proposed — 2026-12-06 (feature `short-hooks`, grilled with the user). Amends [ADR 0019](0019-release-package.md) (Shorts on section boundaries, 30–50 s, a 0.15 s fade-in) and [ADR 0044](0044-render-records-and-composed-images.md) (a window on a section boundary; a Short records its render). ADR 0018 states no rule for Shorts and stays as it is.
+Accepted — 2026-12-06 (the user accepted it; feature `short-hooks`, grilled with the user). Amends [ADR 0019](0019-release-package.md) (Shorts on section boundaries, 30–50 s, a 0.15 s fade-in) and [ADR 0044](0044-render-records-and-composed-images.md) (a window on a section boundary; a Short records its render). ADR 0018 states no rule for Shorts and stays as it is.
 
 ## Context
 
