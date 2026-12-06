@@ -95,14 +95,14 @@ const rows = async (paths: { root: string; renders: string }) => {
 };
 
 describe('QA of the Short openings and hooks', () => {
-  it('ST-130: Three Shorts with STAY and three different hooks pass', async () => {
+  it('Three Shorts with STAY and three different hooks pass', async () => {
     const { openings, hooks, checks } = await rows(await project([good(NAMES[0]!, 'l1'), good(NAMES[1]!, 'l2'), good(NAMES[2]!, 'l3')]));
     expect(openings).toEqual({ name: 'Short openings', result: 'PASS', evidence: '3 Shorts, all STAY' });
     expect(hooks).toEqual({ name: 'Short hooks', result: 'PASS', evidence: '3 Shorts on 3 hook lines' });
     expect(checks.map((check) => check.name).slice(0, 4)).toEqual(['Thumbnails', 'Shorts', 'Short openings', 'Short hooks']);
   });
 
-  it('ST-130: A SWIPE and a Short without an opening check fail with their texts', async () => {
+  it('A SWIPE and a Short without an opening check fail with their texts', async () => {
     const { openings } = await rows(
       await project([
         { ...good('Z1-intro', 'l1'), opening: opening('SWIPE', 'a calm room') },
@@ -114,7 +114,7 @@ describe('QA of the Short openings and hooks', () => {
     expect(openings!.evidence).toBe('Z1-intro: SWIPE – a calm room; Z2-chorus: no opening check; run short-opening');
   });
 
-  it('ST-130: A missing hook, a foreign line, a long Short and a shared line fail, each named', async () => {
+  it('A missing hook, a foreign line, a long Short and a shared line fail, each named', async () => {
     const { hooks } = await rows(
       await project([
         { ...good('A-nohook', 'l1'), hook: undefined },
@@ -135,14 +135,14 @@ describe('QA of the Short openings and hooks', () => {
     );
   });
 
-  it('ST-130: A length_reason lets a long Short pass; no upload data warns', async () => {
+  it('A length_reason lets a long Short pass; no upload data warns', async () => {
     const long = { ...good('C-long', 'l3'), duration: 25, lengthReason: 'the verse needs it' };
     expect((await rows(await project([long]))).hooks).toMatchObject({ result: 'PASS' });
     const none = await rows(await project([good('Z1-intro', 'l1')], { upload: false }));
     expect(none.hooks).toEqual({ name: 'Short hooks', result: 'WARN', evidence: 'write review/upload.yaml' });
   });
 
-  it('ST-130: A release that has started makes both rows N/A', async () => {
+  it('A release that has started makes both rows N/A', async () => {
     const status = { version: 1, items: { 'youtube-premiere': { done: true, at: '2026-12-01T18:00:00.000Z' } } };
     const { openings, hooks } = await rows(await project([{ name: 'Z1-intro' }], { status }));
     const text = 'the release has started; the Shorts stay as posted';
@@ -150,13 +150,13 @@ describe('QA of the Short openings and hooks', () => {
     expect(hooks).toEqual({ name: 'Short hooks', result: 'N/A', evidence: text });
   });
 
-  it('ST-130: Without Shorts both rows are N/A', async () => {
+  it('Without Shorts both rows are N/A', async () => {
     const { openings, hooks } = await rows(await project([]));
     expect(openings).toMatchObject({ result: 'N/A', evidence: 'no Shorts yet' });
     expect(hooks).toMatchObject({ result: 'N/A', evidence: 'no Shorts yet' });
   });
 
-  it('ST-130: A shorts_note joins the warning for fewer than three Shorts', async () => {
+  it('A shorts_note joins the warning for fewer than three Shorts', async () => {
     const note = 'no third opener in the storyboard';
     const { shorts } = await rows(await project([good('Z1-intro', 'l1'), good('Z2-chorus', 'l2')], { note }));
     expect(shorts).toEqual({ name: 'Shorts', result: 'WARN', evidence: `2 of 3 in renders/shorts/: ${note}` });
@@ -164,7 +164,7 @@ describe('QA of the Short openings and hooks', () => {
     expect(plain.shorts!.evidence).toBe('2 of 3 in renders/shorts/; run short');
   });
 
-  it('ST-130: A short episode and a vertical version keep N/A in every Short row', async () => {
+  it('A short episode and a vertical version keep N/A in every Short row', async () => {
     const paths = await project([]);
     await writeFile(join(paths.root, 'renders', 'cover-1080x1920.jpg'), jpeg(1080, 1920));
     const names = ['Shorts', 'Short openings', 'Short hooks', 'Short thumbnails'];
