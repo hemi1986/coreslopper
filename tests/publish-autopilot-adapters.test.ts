@@ -176,7 +176,7 @@ describe('a YouTube token from before the analytics scope', () => {
   const env = { YOUTUBE_CLIENT_ID: 'id', YOUTUBE_CLIENT_SECRET: 'secret', YOUTUBE_REFRESH_TOKEN: '1//old' };
 
   it('still passes the readiness check for publishing and the autopilot', () => {
-    expect(autopilotReadiness(ReleaseScheduleSchema.parse({}).autopilot, env).ready.youtube).toBe(true);
+    expect(autopilotReadiness(ReleaseScheduleSchema.parse({ version: 1 }).autopilot, env).ready.youtube).toBe(true);
     const check = publishChecks(env).find((entry) => entry.id === 'youtube-publish');
     expect(check?.ok).toBe(true);
   });
