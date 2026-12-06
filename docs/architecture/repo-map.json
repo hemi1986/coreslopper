@@ -138,14 +138,14 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "238 changed files in recent history",
+        "233 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.24,
+      "score": 0.25,
       "reasons": [
         "80 changed files in recent history",
         "shared library",
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.06,
       "reasons": [
-        "141 changed files in recent history",
+        "142 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -624,6 +624,7 @@
       "terms": [
         "check",
         "form",
+        "opener",
         "opening",
         "row",
         "short"
@@ -637,6 +638,7 @@
         "tests/qa-short-rows.test.ts",
         "tests/short-form.test.ts",
         "tests/short-hooks.test.ts",
+        "tests/short-opener.test.ts",
         "tests/short-opening.test.ts"
       ],
       "packages": [
@@ -653,7 +655,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "8 files"
+        "9 files"
       ]
     },
     {

@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 56 of 64 domain stories done** · scenarios 196 of 227
+**Progress: 57 of 64 domain stories done** · scenarios 200 of 227
 
-**145 stories** · In Progress: 1 · Ready: 13 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 125 · Superseded: 0
+**145 stories** · In Progress: 0 · Ready: 13 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 126 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-132](ST-132-a-short-opener-is-checked-by-validation.md) | A Short opener is checked by validation | domain | Storyboard | should | – | – | – |
 
 ## Ready
 
@@ -167,6 +161,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-122](ST-122-terminal-shots-and-their-recording-are-checked.md) | A Terminal shot and its terminal recording are checked by validation | domain | Storyboard | should | – | – | ST-107 |
 | [ST-123](ST-123-the-render-plays-a-terminal-recording.md) | The render plays a terminal recording in each format's own layout | domain | Render | should | – | – | ST-122 |
 | [ST-124](ST-124-terminal-recordings-in-docs-and-storyboard-craft.md) | Terminal recordings in the docs and the storyboard agent's craft | task | – | should | – | – | ST-123 |
+| [ST-132](ST-132-a-short-opener-is-checked-by-validation.md) | A Short opener is checked by validation | domain | Storyboard | should | – | – | – |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
