@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { DefaultsSchema } from '../packages/core/src/index.ts';
-import { cutShort, type ShortDeps } from '../packages/cli/src/short.ts';
+import type { Timing } from '../packages/core/src/index.ts';
+import { cutShort, shortWindow, type ShortDeps } from '../packages/cli/src/short.ts';
 import { readShortRecord, shortRecordPath } from '../packages/cli/src/release-files.ts';
 import { cleanupFixtures, fixture } from './helpers/release-fixture.ts';
 
@@ -117,6 +118,60 @@ describe('a Short on a hook line', () => {
       'The Short does not end on a bar boundary (75.30 s); the nearest downbeats are downbeat:39 (74.00 s) and downbeat:40 (76.00 s).',
     ]);
     expect((await readdir(join(dir, 'renders', 'shorts'))).includes('Z1-works-9x16.mp4')).toBe(true);
+  });
+});
+
+describe('a loop cut', () => {
+  /** The project with a downbeat every 2.00 s from 0 s. */
+  async function loopProject(options: { downbeats?: boolean } = {}) {
+    const made = await project();
+    const timing = JSON.parse(await readFile(join(made.dir, 'timing.json'), 'utf8'));
+    timing.downbeats = options.downbeats === false ? [] : Array.from({ length: 51 }, (_, i) => i * 2);
+    timing.beats = timing.downbeats;
+    await writeFile(join(made.dir, 'timing.json'), JSON.stringify(timing));
+    return made;
+  }
+  const logs = () => vi.mocked(console.log).mock.calls.map((call) => String(call[0]));
+
+  it('ST-126: A loop cut lasts whole bars from its start', async () => {
+    const { dir, root } = await loopProject();
+
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: '77.80', name: 'Z1-works', loop: true, deps: deps() });
+
+    expect(await recordOf(dir)).toMatchObject({ start: 61.5, end: 77.5, duration: 16, loop: true, bars: 8 });
+    expect(logs()).toContain('Loop: end moved from 77.80 s to 77.50 s (8 bars).');
+    expect(warnings()).toEqual([]);
+  });
+
+  it('ST-126: A loop cut has no fade-out', async () => {
+    const { dir, root } = await loopProject();
+
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: '77.80', name: 'Z1-works', loop: true, deps: deps() });
+
+    const call = ffmpegCalls[0]!;
+    const audio = call[call.indexOf('-af') + 1]!;
+    expect(audio).toContain('min(1,t/0.02)');
+    expect(audio).not.toContain('max(0,');
+  });
+
+  it('ST-126: A timing without downbeats refuses a loop cut', async () => {
+    const { dir, root } = await loopProject({ downbeats: false });
+
+    await expect(
+      cutShort({ projectDir: dir, root, from: 'line:l24', to: '77.80', name: 'Z1-works', loop: true, deps: deps() }),
+    ).rejects.toThrow('--loop needs bars, and this timing has no downbeats.');
+
+    expect(ffmpegCalls).toEqual([]);
+    expect((await readdir(join(dir, 'renders', 'shorts')).catch(() => [])).filter((file) => file.startsWith('Z1-works'))).toEqual([]);
+  });
+
+  it('ST-126: A moved end after the song is refused', async () => {
+    // cutShort hands the song's end to shortWindow when the project has a post-credits scene.
+    const timing = { audio: { duration: 100 }, downbeats: Array.from({ length: 51 }, (_, i) => i * 2), lines: [{ id: 'l24', start: 61.5, end: 64 }] } as unknown as Timing;
+
+    expect(() => shortWindow('line:l24', '79.90', timing, 30, 78.2, { min: 10, max: 20 }, true)).toThrow(
+      /ends at 79\.50 s, after the song ends at 78\.20 s/,
+    );
   });
 });
 

@@ -2267,9 +2267,11 @@ export const ShortRecordSchema = z.object({
   end: z.number().positive(),
   duration: z.number().positive(),
   fps: z.number().positive(),
-  loop: z.literal(false),
+  loop: z.boolean(),
+  /** The whole bars of a loop cut. */
+  bars: z.number().int().positive().optional(),
   start_line: z.string().min(1).optional(),
   source: z.object({ file: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
   cut_at: z.string().min(1),
-});
+}).refine((record) => record.loop === (record.bars !== undefined), { message: 'A loop cut records its bars, any other Short none.', path: ['bars'] });
 export type ShortRecord = z.infer<typeof ShortRecordSchema>;

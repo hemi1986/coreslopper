@@ -35,8 +35,12 @@
       "exclusiveMinimum": 0
     },
     "loop": {
-      "type": "boolean",
-      "const": false
+      "type": "boolean"
+    },
+    "bars": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
     },
     "start_line": {
       "type": "string",

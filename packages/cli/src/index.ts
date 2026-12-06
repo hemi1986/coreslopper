@@ -311,7 +311,8 @@ program
   .requiredOption('--from <time>', 'Start: seconds or an anchor, e.g. section:chorus_1, line:l12:end-0.5, beat:64')
   .requiredOption('--to <time>', 'End: seconds or an anchor, e.g. section:chorus_1:end')
   .requiredOption('--name <stem>', 'File stem, e.g. Z1-intro (writes Z1-intro-9x16.mp4)')
-  .action((project: string | undefined, options: { from: string; to: string; name: string }) =>
+  .option('--loop', 'A loop cut: the end moves so the Short lasts whole bars from its start, and it has no fade-out')
+  .action((project: string | undefined, options: { from: string; to: string; name: string; loop?: boolean }) =>
     run(async () => {
       await cutShort({ projectDir: projectDirFromArg(project), ...options });
     }),
