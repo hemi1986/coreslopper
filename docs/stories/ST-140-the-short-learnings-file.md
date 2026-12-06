@@ -10,7 +10,7 @@ depends_on: [ST-129, ST-138, ST-139]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: in-progress
 ---
 ## Task
 Write `learnings/shorts.md` at the workspace root: the read model `RM-ShortLearnings` in
