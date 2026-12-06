@@ -133,7 +133,7 @@ copied into a bible.
 Purpose: turns treatment or script, effective timing and bibles into an ordered, checked list of shots.
 Core terms: Storyboard, Shot, Shot Source, Anchor, Short Opener, Hook Line. Owner role: the agent, only in its stage or at the
 user's request.
-It marks the Short openers – the hook lines where Shorts start – before anything is generated (ADR 0066, proposed), and
+It marks the Short openers – the hook lines where Shorts start – before anything is generated (ADR 0066, accepted), and
 reads the Short learnings of BC-Release when it chooses them.
 
 ### BC-GenerationQueue – Generation queue
@@ -152,8 +152,7 @@ Purpose: renders every format from one composition, cuts Shorts, composes images
 directory. Core terms: Render, Preview, Short, Short Record, Loop Cut, Short Variant, Opening Check, Composed Image,
 Motion Registry. Owner role: the stage runner.
 A Short starts on a Short opener of the storyboard; its Short record and opening verdict (from the opening judge,
-which sees only four frames) are read by BC-Release's QA, and the Short pick reads the Short learnings (ADR 0066,
-proposed).
+which sees only four frames) are read by BC-Release's QA, and the Short pick reads the Short learnings (ADR 0066, accepted).
 The motion registry (ADR 0065) is read by BC-Storyboard as a published language: validation checks shot sources
 and props against it, the renderer draws from it, and a workspace extends it from `local/motion/` only.
 
@@ -168,7 +167,7 @@ Core terms: Release Package, Release Calendar, Release Status, Release Approval,
 Point, Short Learnings. Owner role: the user approves.
 Aggregate `AGG-ShortMeasurements` (target): the user's numbers of posted Shorts, entered on the release board. Their
 Short learnings (`learnings/shorts.md`) are a published language read by the storyboard stage and the Short pick; a
-Short judged SWIPE is never released (ADR 0066, proposed).
+Short judged SWIPE is never released (ADR 0066, accepted).
 
 ### BC-Publish – Publishing
 Purpose: gets an approved release onto the platforms, by hand or by the autopilot, never twice.

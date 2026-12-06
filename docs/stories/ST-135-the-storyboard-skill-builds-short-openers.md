@@ -14,7 +14,7 @@ status: ready
 ---
 ## Task
 Teach the storyboard stage to choose the hook lines and build their shots as openers, and the release skill to cut
-there. Load `writing-for-agents` first (user, 2026-12-06, HS-272, HS-273, HS-275, Q7; ADR 0066, proposed).
+there. Load `writing-for-agents` first (user, 2026-12-06, HS-272, HS-273, HS-275, Q7; ADR 0066, accepted).
 
 - **`workspace/.claude/skills/storyboard/SKILL.md`:** a section "Short openers". Before writing shots, pick at least
   three hook lines (title, punchline, strongest image) on three different lines; the shot that starts on each gets

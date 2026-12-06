@@ -23,7 +23,7 @@ the video, so that a Short a stranger would swipe away is caught before it is po
 ## Context
 "Works alone in the first second" is a sentence in the release skill today; nothing checks it. The art director
 reads brief and treatment and cannot judge as a stranger. Decided by the user on 2026-12-06 (HS-273, HS-275, Q5,
-Q7); ADR 0066 (proposed).
+Q7); ADR 0066 (accepted).
 
 `short-opening <project> --name <short>`:
 

@@ -23,7 +23,7 @@ happens to hit.
 
 ## Context
 Shorts are picked after the render, so no shot is built to open one. Decided by the user on 2026-12-06 (HS-272,
-HS-275, Q7); ADR 0066 (proposed). `validate` checks only what is mechanical; the subject size is the art director's
+HS-275, Q7); ADR 0066 (accepted). `validate` checks only what is mechanical; the subject size is the art director's
 call on the keyframe (ST-135).
 
 A shot may carry `shortOpener: true` (`ShotSchema`; `npm run schema`). For such a shot `validate` requires:

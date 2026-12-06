@@ -22,7 +22,7 @@ post, so that what the platform says about a hook comes back into the workspace.
 
 ## Context
 Nothing comes back from the platforms today. YouTube's "viewed vs. swiped away" figure is in no API (F2), so the
-entry is by hand (user, 2026-12-06, HS-278, Q10, Q11, Q13); ADR 0066 (proposed). `ui: true`; G1 (desktop), G9 (no
+entry is by hand (user, 2026-12-06, HS-278, Q10, Q11, Q13); ADR 0066 (accepted). `ui: true`; G1 (desktop), G9 (no
 refresh by itself: the card shows the saved numbers as the answer to the save).
 
 - **Entry point and job.** The post card of a Short on the YouTube Shorts tab of a project's release view, where
