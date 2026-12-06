@@ -22,6 +22,11 @@ export async function loadUploadData(projectDir: string): Promise<UploadData> {
   return readYamlFile(uploadPaths(projectDir).data, UploadDataSchema);
 }
 
+/** The Short variants of the upload data, each by name with the name of the Short it varies (`variant_of`); empty without upload data. */
+export function shortVariantsOf(upload: UploadData | undefined): Map<string, string> {
+  return new Map((upload?.shorts ?? []).flatMap((short): [string, string][] => (short.variant_of === undefined ? [] : [[short.name, short.variant_of]])));
+}
+
 interface Labels {
   heading: string;
   main: string;

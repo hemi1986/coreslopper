@@ -45,12 +45,14 @@ const ORIGINALS: Record<string, Cut & { hook: string }> = {
 };
 
 /** A project with three Shorts and the variant `Z4-chorus-b` of Z2; `variant` says how it is cut and which hook line it names. */
-async function release(variant: (Cut & { hook: string }) | undefined, options: { without?: string } = {}) {
+async function release(variant: (Cut & { hook: string }) | undefined, options: { without?: string; noCut?: boolean; chorusLine?: string } = {}) {
   const dir = await fixture();
   const renders = join(dir, 'renders');
   const base = uploadYaml();
-  const shorts = base.shorts.map((short) => ({ ...short, hook: { line: ORIGINALS[short.name]!.hook, frame0: 'A laptop burns', why_stop: 'Fire and a known sentence' } }));
+  const shorts = base.shorts.map((short) => ({ ...short, hook: { line: short.name === 'Z2-chorus' && options.chorusLine ? options.chorusLine : ORIGINALS[short.name]!.hook, frame0: 'A laptop burns', why_stop: 'Fire and a known sentence' } }));
   const cuts: Record<string, Cut> = { ...ORIGINALS };
+  // `chorusLine` puts the original and its variant on a line the timing does not hold.
+  if (options.chorusLine) cuts['Z2-chorus'] = { ...ORIGINALS['Z2-chorus']!, startLine: options.chorusLine };
   if (variant) {
     const name = 'Z4-chorus-b';
     shorts.push({ ...base.shorts[1]!, name, file: `renders/shorts/${name}-9x16.mp4`, thumbnail: `renders/shorts/${name}-thumb.jpg`, hook: { line: variant.hook, frame0: 'A laptop burns', why_stop: 'Fire, a word later' }, variant_of: 'Z2-chorus' } as (typeof shorts)[number]);
@@ -63,6 +65,10 @@ async function release(variant: (Cut & { hook: string }) | undefined, options: {
     delete cuts[options.without];
   }
   for (const [name, cut] of Object.entries(cuts)) {
+    if (options.noCut && name === 'Z4-chorus-b') {
+      await writeFile(shortRecordPath(renders, name), JSON.stringify({ version: 1, name, opening }));
+      continue;
+    }
     await writeFile(
       shortRecordPath(renders, name),
       JSON.stringify({
@@ -115,6 +121,13 @@ describe('QA of a Short variant (ST-143)', () => {
       const { hooks } = await release({ start, end: 9, startLine: 'l2', hook: 'l2' });
       expect(hooks).toMatchObject({ result: 'FAIL', evidence: 'Z4-chorus-b starts where Z2-chorus starts' });
     }
+  });
+
+  it('a variant whose hook line the timing lacks, or whose record has no cut, warns instead of passing unseen', async () => {
+    const lacking = await release({ start: 0.5, end: 6, startLine: 'l1', hook: 'l9' }, { chorusLine: 'l9' });
+    expect(lacking.hooks).toEqual({ name: 'Short hooks', result: 'WARN', evidence: 'Z4-chorus-b: hook line l9 not in the timing; window not checked' });
+    const cutless = await release({ start: 0.5, end: 6, startLine: 'l1', hook: 'l2' }, { noCut: true });
+    expect(cutless.hooks).toEqual({ name: 'Short hooks', result: 'WARN', evidence: 'Z4-chorus-b: no cut in its Short record; window and start not checked' });
   });
 
   it('two Shorts on one hook line still fail when neither is a variant of the other', async () => {

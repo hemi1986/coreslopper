@@ -37,7 +37,7 @@ import {
 import { probeVideo } from './short.js';
 import { loadUploadData, uploadPaths } from './upload-text.js';
 import { releaseChecks } from './release-qa.js';
-import { checkShortRows, loadShortsUpload, shortRowsNotApplicable, shortsText, type ShortsUpload } from './short-checks.js';
+import { checkShortRows, loadShortsUpload, shortCountText, shortRowsNotApplicable, type ShortsUpload } from './short-checks.js';
 
 export interface QaOptions {
   projectDir: string;
@@ -209,7 +209,7 @@ export async function checkReleaseAssets(
 /**
  * The Shorts of the release package: each 9:16 and at most 60 s (else FAIL)
  * with a 1080x1920 thumbnail beside it; fewer than three that are no variant
- * (`upload.variants`) is a warning.
+ * (`upload.shortVariants`) is a warning.
  */
 export async function checkShorts(
   renders: string,
@@ -219,7 +219,7 @@ export async function checkShorts(
 ): Promise<{ checks: Check[]; files: string[]; names: string[] }> {
   const videos = await listShorts(renders);
   const names = videos.map((video) => shortName(video)!);
-  const variants = names.filter((name) => upload.variants?.has(name)).length;
+  const variants = names.filter((name) => upload.shortVariants?.has(name)).length;
   const bad: string[] = [];
   const badThumbs: string[] = [];
   const missingThumbs: string[] = [];
@@ -247,7 +247,7 @@ export async function checkShorts(
           result: 'WARN',
           evidence: `${videos.length - variants} of ${SHORTS_PER_VIDEO} in renders/shorts/${unprobed ? `; ${unprobed} not probed (ffprobe missing)` : upload.note ? `: ${upload.note}` : '; run short'}`,
         }
-      : { name: 'Shorts', result: 'PASS', evidence: `${variants ? shortsText(videos.length, variants) : `${videos.length} videos`}, 9:16, at most 60 s` };
+      : { name: 'Shorts', result: 'PASS', evidence: `${variants ? shortCountText(names, upload.shortVariants!) : `${videos.length} videos`}, 9:16, at most 60 s` };
   const thumbs: Check = badThumbs.length
     ? { name: 'Short thumbnails', result: 'FAIL', evidence: badThumbs.join('; ') }
     : missingThumbs.length || videos.length === 0

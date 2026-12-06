@@ -5,7 +5,7 @@ import { listsMeasuredShort, loadDefaults, loadProject, repoRoot, releaseStart, 
 import { SHORT_TARGET_SECONDS, readShortRecord, type ShortProbe } from './release-files.js';
 import { loadStatus } from './release-records.js';
 import { shortLearningsPath } from './short-learnings.js';
-import { loadUploadData } from './upload-text.js';
+import { loadUploadData, shortVariantsOf } from './upload-text.js';
 
 // The Short rows of `qa` (CMD-CheckRelease, ADR 0066): the opening verdict and the hook of every Short.
 
@@ -23,29 +23,26 @@ export function shortRowsNotApplicable(evidence: string): ShortCheck[] {
   return [OPENINGS, HOOKS].map((name) => ({ name, result: 'N/A', evidence }));
 }
 
-/** What the Shorts row reads of the upload data: the `shorts_note` (why fewer than three Shorts exist) and the names of the Short variants. */
+/** What the Shorts row reads of the upload data: the `shorts_note` (why fewer than three Shorts exist) and the Short variants, each with the Short it varies. */
 export interface ShortsUpload {
   note?: string;
-  variants: ReadonlySet<string>;
+  shortVariants: ReadonlyMap<string, string>;
 }
 
-/** The Short variants of the upload data: every Short with `variant_of`. */
-const variantNames = (upload: UploadData | undefined): Set<string> =>
-  new Set((upload?.shorts ?? []).filter((short) => short.variant_of !== undefined).map((short) => short.name));
-
-/** The note and the variants of `review/upload.yaml`; none without readable upload data. */
+/** The note and the Short variants of `review/upload.yaml`; none without readable upload data. */
 export async function loadShortsUpload(root: string): Promise<ShortsUpload> {
   try {
     const upload = await loadUploadData(root);
-    return { ...(upload.shorts_note ? { note: upload.shorts_note } : {}), variants: variantNames(upload) };
+    return { ...(upload.shorts_note ? { note: upload.shorts_note } : {}), shortVariants: shortVariantsOf(upload) };
   } catch {
-    return { variants: new Set() };
+    return { shortVariants: new Map() };
   }
 }
 
-/** `3 Shorts`, or `3 Shorts and 1 variant`: the variants are named apart, never counted among the three (ST-143). */
-export function shortsText(total: number, variants: number): string {
-  const originals = total - variants;
+/** `3 Shorts`, or `3 Shorts and 1 variant`: the Short variants are named apart, never counted among the three (ST-143). */
+export function shortCountText(names: readonly string[], shortVariants: ReadonlyMap<string, string>): string {
+  const variants = names.filter((name) => shortVariants.has(name)).length;
+  const originals = names.length - variants;
   return variants ? `${originals} Shorts and ${variants} ${variants === 1 ? 'variant' : 'variants'}` : `${originals} Shorts`;
 }
 
@@ -67,7 +64,7 @@ async function learningsListMeasured(workspace: string | undefined): Promise<boo
   }
 }
 
-async function openingRow(renders: string, names: string[], variants: ReadonlySet<string>): Promise<ShortCheck> {
+async function openingRow(renders: string, names: string[], shortVariants: ReadonlyMap<string, string>): Promise<ShortCheck> {
   const problems: string[] = [];
   for (const name of names) {
     let record;
@@ -82,7 +79,7 @@ async function openingRow(renders: string, names: string[], variants: ReadonlySe
   }
   return problems.length
     ? { name: OPENINGS, result: 'FAIL', evidence: problems.join('; ') }
-    : { name: OPENINGS, result: 'PASS', evidence: `${shortsText(names.length, names.filter((name) => variants.has(name)).length)}, all STAY` };
+    : { name: OPENINGS, result: 'PASS', evidence: `${shortCountText(names, shortVariants)}, all STAY` };
 }
 
 /** The span of one lyric line in the project's effective timing; undefined when the project or the line cannot be read. */
@@ -96,8 +93,10 @@ async function lineSpan(root: string, id: string): Promise<{ start: number; end:
   }
 }
 
+type ShortRecordRead = Awaited<ReturnType<typeof readShortRecord>>;
+
 /** Where a cut Short starts and ends, and its frame rate; undefined for a record without a cut. */
-const cutOf = (record: Awaited<ReturnType<typeof readShortRecord>>) =>
+const cutOf = (record: ShortRecordRead) =>
   record && 'start' in record ? { start: record.start, end: record.end, fps: record.fps } : undefined;
 
 async function hooksRow(
@@ -116,12 +115,15 @@ async function hooksRow(
   const max = await targetMax();
   const problems: string[] = [];
   const unapplied: string[] = [];
+  // A check that cannot be made (no cut, no timing line) warns instead of passing unseen.
+  const unchecked: string[] = [];
   const lines = new Map<string, string[]>();
-  const records = new Map<string, Awaited<ReturnType<typeof readShortRecord>>>();
+  const records = new Map<string, ShortRecordRead>();
   const measured = await learningsListMeasured(workspace);
-  const variantOf = (name: string) => upload.shorts.find((short) => short.name === name)?.variant_of;
+  const entryOf = new Map(upload.shorts.map((short) => [short.name, short]));
+  const shortVariants = shortVariantsOf(upload);
   for (const name of names) {
-    const entry = upload.shorts.find((short) => short.name === name);
+    const entry = entryOf.get(name);
     if (!entry?.hook) {
       problems.push(`${name}: no hook in upload.yaml`);
       continue;
@@ -129,8 +131,8 @@ async function hooksRow(
     const record = await readShortRecord(renders, name).catch(() => undefined);
     records.set(name, record);
     const startLine = record && 'start_line' in record ? record.start_line : undefined;
-    // A variant starts a line earlier or a word later: its hook line is the original's, checked below.
-    if (!entry.variant_of && entry.hook.line !== startLine) {
+    // A Short variant starts a line earlier or a word later: its hook line is its original's, checked below.
+    if (!shortVariants.has(name) && entry.hook.line !== startLine) {
       problems.push(`${name}: hook line ${entry.hook.line}, but the Short starts on ${startLine ?? 'none'}`);
     }
     let duration = record && 'duration' in record ? record.duration : undefined;
@@ -147,20 +149,21 @@ async function hooksRow(
     if (measured && !entry.hook.applies) unapplied.push(`${name}: name the past result it applies (hook.applies)`);
     lines.set(entry.hook.line, [...(lines.get(entry.hook.line) ?? []), name]);
   }
-  for (const name of names) {
-    const original = variantOf(name);
-    const hook = upload.shorts.find((short) => short.name === name)?.hook;
-    if (!original || !hook) continue;
-    const originalLine = upload.shorts.find((short) => short.name === original)?.hook?.line;
-    if (hook.line !== originalLine) problems.push(`${name}: a variant of ${original} must share its hook line`);
-    // The window holds the hook line when it overlaps it: a variant that starts a word later begins inside the line.
+  for (const [name, original] of shortVariants) {
+    const hook = entryOf.get(name)?.hook;
+    if (!names.includes(name) || !hook) continue;
+    if (hook.line !== entryOf.get(original)?.hook?.line) problems.push(`${name}: a variant of ${original} must share its hook line`);
+    // The window holds the hook line when it overlaps it: a Short variant that starts a word later begins inside the line.
     const cut = cutOf(records.get(name));
     const span = cut ? await lineSpan(root, hook.line) : undefined;
-    if (cut && span && !(cut.start < span.end && cut.end > span.start)) problems.push(`${name}: the hook line ${hook.line} is not in its window`);
+    if (!cut) unchecked.push(`${name}: no cut in its Short record; window and start not checked`);
+    else if (!span) unchecked.push(`${name}: hook line ${hook.line} not in the timing; window not checked`);
+    else if (!(cut.start < span.end && cut.end > span.start)) problems.push(`${name}: the hook line ${hook.line} is not in its window`);
     const first = cutOf(records.get(original) ?? (await readShortRecord(renders, original).catch(() => undefined)));
-    if (cut && first && Math.abs(cut.start - first.start) <= 1 / cut.fps + 1e-6) problems.push(`${name} starts where ${original} starts`);
+    if (cut && !first) unchecked.push(`${name}: no cut of ${original}; start not checked`);
+    else if (cut && first && Math.abs(cut.start - first.start) <= 1 / cut.fps + 1e-6) problems.push(`${name} starts where ${original} starts`);
   }
-  const related = (a: string, b: string) => variantOf(a) === b || variantOf(b) === a;
+  const related = (a: string, b: string) => shortVariants.get(a) === b || shortVariants.get(b) === a;
   for (const [line, shorts] of lines) {
     shorts.forEach((first, index) => {
       for (const other of shorts.slice(index + 1)) {
@@ -169,8 +172,8 @@ async function hooksRow(
     });
   }
   if (problems.length) return { name: HOOKS, result: 'FAIL', evidence: problems.join('; ') };
-  if (unapplied.length) return { name: HOOKS, result: 'WARN', evidence: unapplied.join('; ') };
-  return { name: HOOKS, result: 'PASS', evidence: `${shortsText(names.length, names.filter((name) => variantOf(name)).length)} on ${lines.size} hook lines` };
+  if (unchecked.length || unapplied.length) return { name: HOOKS, result: 'WARN', evidence: [...unchecked, ...unapplied].join('; ') };
+  return { name: HOOKS, result: 'PASS', evidence: `${shortCountText(names, shortVariants)} on ${lines.size} hook lines` };
 }
 
 /**
@@ -188,7 +191,7 @@ export async function checkShortRows(
   if (releaseStart(await loadStatus(paths.root))) return shortRowsNotApplicable('the release has started; the Shorts stay as posted');
   const upload = await loadUploadData(paths.root).catch(() => undefined);
   return [
-    await openingRow(paths.renders, names, variantNames(upload)),
+    await openingRow(paths.renders, names, shortVariantsOf(upload)),
     await hooksRow(paths.root, paths.renders, names, probe, videoOf, paths.workspace, upload),
   ];
 }

@@ -22,6 +22,7 @@ import {
   type UploadData,
 } from '@coreslopper/core';
 import { loadStatus, updateStatus } from './release-records.js';
+import { shortVariantsOf } from './upload-text.js';
 
 // The project side of the release calendar: where it lives and the other
 // projects it must not collide with. Its done marks are release records.
@@ -80,10 +81,11 @@ export function calendarInput(options: {
   const meme = options.kind === 'meme';
   const shortEpisode = options.shape === 'short-episode';
   // A variant is posted after its original, whatever the file names sort like: the slot days follow this order (ST-143).
-  const isVariant = (name: string) => data?.shorts.find((entry) => entry.name === name)?.variant_of !== undefined;
-  const ordered = [...options.shorts.filter((name) => !isVariant(name)), ...options.shorts.filter(isVariant)];
+  const shortVariants = shortVariantsOf(data);
+  const ordered = [...options.shorts.filter((name) => !shortVariants.has(name)), ...options.shorts.filter((name) => shortVariants.has(name))];
+  const entryOf = new Map((data?.shorts ?? []).map((entry) => [entry.name, entry]));
   const shorts = (shortEpisode ? [] : ordered).map((name) => {
-    const short = data?.shorts.find((entry) => entry.name === name);
+    const short = entryOf.get(name);
     if (!short) return { name, platforms: ['youtube', 'tiktok', 'instagram'] as CalendarInput['shorts'][number]['platforms'] };
     const platforms: CalendarInput['shorts'][number]['platforms'] = ['youtube'];
     if (short.tiktok || short.platforms.includes('tiktok')) platforms.push('tiktok');

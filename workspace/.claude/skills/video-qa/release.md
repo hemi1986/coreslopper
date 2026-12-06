@@ -113,7 +113,7 @@ npm run cli -- short-opening projects/<slug> --name Z1-klick
 **A Short variant (optional).** After the three Shorts passed, cut one more on the hook line you trust most: the same hook line, another start, a line earlier or a word later. The two differ only in their opening, so their numbers compare openings, not songs (`learnings/shorts.md` lists the Short a variant varies). A release without a variant is complete.
 
 - Name it `<Letter>4-<word>-b`: the letter and word of its original, the number 4.
-- Cut it like the others (`short … --from line:<id>` or `word:<line>:<n>`), at least one frame away from the original's start, with a window that still holds the hook line. Run `short-opening` on it.
+- Cut it like the others (`short … --from line:<id>` or `word:<line>:<n>`), more than one frame away from the original's start, with a window that still holds the hook line. Run `short-opening` on it.
 - `SWIPE` drops the variant without a note: delete its files, give it no entry in `upload.yaml`, and leave `shorts_note` alone.
 - In `upload.yaml` (section 7) list it last with `variant_of: <the original's name>` and the original's `hook.line`; the calendar posts it on a later slot day than its original.
 
