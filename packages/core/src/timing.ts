@@ -1,4 +1,3 @@
-import { kindProfile } from './kind-profile.js';
 import {
   type Anchor,
   type CharacterBible,
@@ -15,6 +14,7 @@ import {
   type TimingOverrides,
 } from './schema.js';
 import { ValidationError } from './errors.js';
+import { kindProfile } from './kind-profile.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
 import {
