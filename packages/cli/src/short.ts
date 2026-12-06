@@ -308,14 +308,20 @@ const defaultDeps: ShortDeps = {
 /** The opening frames of one Short, `<name>-opening-<n>.jpg` – never those of a Short whose name only starts like it. */
 export const openingFramePattern = (name: string): RegExp => new RegExp(`^${name}-opening-\\d+\\.jpg$`);
 
+/** The name of a Short as typed: `Z1-intro` or `Z1-intro-9x16(.mp4)`; letters, digits and dashes only. */
+export function shortNameArg(value: string): string {
+  const name = value.replace(/-9x16(\.mp4)?$/, '');
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)) {
+    throw new ValidationError('A Short name is letters, digits, and dashes, e.g. Z1-intro.');
+  }
+  return name;
+}
+
 /** Cut one Short from `renders/9x16.mp4` into `renders/shorts/<name>-9x16.mp4`. */
 export async function cutShort(options: ShortOptions): Promise<string> {
   const deps: ShortDeps = { ...defaultDeps, ...options.deps };
   const project = await loadProject(options.projectDir);
-  const name = options.name.replace(/-9x16(\.mp4)?$/, '');
-  if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)) {
-    throw new ValidationError('A Short name is letters, digits, and dashes, e.g. Z1-intro.');
-  }
+  const name = shortNameArg(options.name);
   const source = join(project.paths.renders, '9x16.mp4');
   if (!existsSync(source)) {
     throw new ValidationError(
