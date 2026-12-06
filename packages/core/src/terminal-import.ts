@@ -100,7 +100,11 @@ export function importRunRecording(text: string, file: string, options: ImportRu
     if (event.type !== 'tool' || event.kind !== 'shell') continue;
     if (event.withheld) continue;
     const call = ShellCallSchema.safeParse(event);
-    if (!call.success) throw new ValidationError(`${file}: shell call ${event.seq} is not a command with at, durationMs and status.`);
+    if (!call.success) {
+      const issue = call.error.issues[0]!;
+      const field = issue.path.length ? issue.path.map(String).join('.') : 'a field';
+      throw new ValidationError(`${file}: shell call ${event.seq} ${field}: ${issue.message}.`);
+    }
     const { command, commandTruncated, commandChars, status, output, at, durationMs } = call.data;
     const finished = after(at, durationMs);
     if (finished === undefined) throw new ValidationError(`${file}: shell call ${event.seq} ends at a time that is no date (durationMs ${durationMs}).`);
