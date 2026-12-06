@@ -4,15 +4,20 @@
 
 **Progress: 56 of 64 domain stories done** · scenarios 196 of 227
 
-**145 stories** · In Progress: 0 · Ready: 16 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 123 · Superseded: 0
+**145 stories** · In Progress: 1 · Ready: 15 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 123 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
 | [ST-131](ST-131-the-release-skill-picks-hook-windows.md) | The release skill picks hook windows and checks every opening | task | – | must | – | – | ST-125, ST-126, ST-127, ST-128, ST-129, ST-130 |
 | [ST-132](ST-132-a-short-opener-is-checked-by-validation.md) | A Short opener is checked by validation | domain | Storyboard | should | – | – | – |
 | [ST-133](ST-133-a-storyboard-marks-three-short-openers.md) | A storyboard of a project that cuts Shorts marks three Short openers | domain | Storyboard | should | – | – | ST-132 |

@@ -10,7 +10,7 @@ depends_on: [ST-125, ST-127, ST-129]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: in-progress
 ---
 ## Task
 `qa` checks a Short's size and length only (`checkShorts` in `packages/cli/src/qa.ts`). Add the Short checks of
