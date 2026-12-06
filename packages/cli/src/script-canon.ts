@@ -123,10 +123,11 @@ export async function scriptCanon(project: LoadedProject, script: Script, librar
   const { config, characters, sets, paths, state } = project;
   // The project's language decides whether a line needs its English translation (ADR 0064).
   const language = config.release?.language ? { language: config.release.language } : {};
-  if (kindProfile(config.kind).canon !== 'own') return { kind: config.kind, characters, sets, ...language };
+  const profile = kindProfile(config.kind);
+  if (profile.canon !== 'own') return { kind: config.kind, characters, sets, ...language };
   const held = library ?? (await scriptLibrarySounds(paths.root, script));
   const sounds = Object.fromEntries(Object.entries(held).map(([id, sound]) => [id, librarySoundSeconds(sound)]));
   const bibles = (state.stages['style-character']?.status ?? 'pending') === 'pending' ? {} : { characters, sets };
-  const song = kindProfile(config.kind).toneSource === 'song' ? { songSections: await songSections(project), songLines: await songLines(project) } : {};
+  const song = profile.toneSource === 'song' ? { songSections: await songSections(project), songLines: await songLines(project) } : {};
   return { kind: config.kind, ...bibles, ...song, ...language, sounds: { ...(await keptSounds(project, script, held)), ...sounds } };
 }

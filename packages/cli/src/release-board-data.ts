@@ -22,6 +22,7 @@ import {
   type ReleaseStatus,
   X_FREE_VIDEO_SECONDS,
   kindProfile,
+  type ProjectKind,
 } from '@coreslopper/core';
 import { checklistKey, loadAutopilotLog } from './release-records.js';
 import { micrositeSong, type MicrositeSong } from './release-microsite.js';
@@ -146,7 +147,7 @@ export interface BoardProject {
   title: string;
   artist?: string;
   language: string;
-  kind: 'music-video' | 'episode' | 'meme';
+  kind: ProjectKind;
   /** The release shape (ADR 0057). */
   shape: ReleaseShape;
   /** An episode's shape and why, shown above the platform tabs: "Short episode · 9:16 · 2:41". Absent for a music video and a meme. */

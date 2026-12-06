@@ -897,13 +897,14 @@ function memeInstagramText(plan: ReleasePlan, input: ReleaseTextInput, l: Labels
 /** The README of the release folder: what lies where, the order, and the open TODOs. */
 export function readmeText(input: ReleaseTextInput, todos: string[]): string {
   const l = releaseLabels(input.language);
-  const oneVideo = kindProfile(input.kind).releaseForm === 'meme' || input.shape === 'short-episode';
+  const profile = kindProfile(input.kind);
+  const oneVideo = profile.releaseForm === 'meme' || input.shape === 'short-episode';
   const folders = (
     oneVideo
       ? (['video', 'cover', 'texts'] as const)
-      : (['video', 'thumbnails', 'shorts', ...(kindProfile(input.kind).toneSource === 'song' ? (['audio', 'streaming'] as const) : []), 'texts'] as const)
+      : (['video', 'thumbnails', 'shorts', ...(profile.toneSource === 'song' ? (['audio', 'streaming'] as const) : []), 'texts'] as const)
   ).map((folder) => `- \`${folder}/\` — ${l.readme.folders[folder]}`);
-  const steps = kindProfile(input.kind).releaseForm === 'meme' ? l.readme.memeSteps : input.shape === 'short-episode' ? l.readme.shortEpisodeSteps : kindProfile(input.kind).toneSource === 'song' ? l.readme.steps : l.readme.steps.slice(1);
+  const steps = profile.releaseForm === 'meme' ? l.readme.memeSteps : input.shape === 'short-episode' ? l.readme.shortEpisodeSteps : profile.toneSource === 'song' ? l.readme.steps : l.readme.steps.slice(1);
   const lines = [
     `# ${l.readme.heading} — ${input.artist ? `${input.artist} – ` : ''}${input.title}`,
     '',
@@ -925,7 +926,8 @@ export function readmeText(input: ReleaseTextInput, todos: string[]): string {
 /** Every text file of `texts/`, keyed by file name. Episodes have no streaming release; a meme has three posts. */
 export function releaseTexts(plan: ReleasePlan, input: ReleaseTextInput): Record<string, string> {
   const l = releaseLabels(input.language);
-  if (kindProfile(input.kind).releaseForm === 'meme') {
+  const profile = kindProfile(input.kind);
+  if (profile.releaseForm === 'meme') {
     return {
       'youtube.md': memeYoutubeText(plan, input, l),
       'tiktok.md': memeTiktokText(plan, input, l),
@@ -948,7 +950,7 @@ export function releaseTexts(plan: ReleasePlan, input: ReleaseTextInput): Record
     'shorts.md': shortsText(plan, input, l),
     'instagram.md': instagramText(plan, input, l),
     'tiktok.md': tiktokText(plan, input, l),
-    ...(kindProfile(input.kind).toneSource === 'song' ? { 'spotify.md': spotifyText(plan, input, l) } : {}),
+    ...(profile.toneSource === 'song' ? { 'spotify.md': spotifyText(plan, input, l) } : {}),
     'x.md': xText(plan, input, l),
     ...(postOf(plan, 'linkedin') ? { 'linkedin.md': linkedinText(plan, input, l) } : {}),
     'release-plan.md': planText(input, l),

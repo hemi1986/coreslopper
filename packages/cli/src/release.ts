@@ -418,8 +418,9 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   const root = options.root ?? repoRoot();
   const kind = project.config.kind;
   // A music video releases a song; an episode and a meme release a video only.
-  const music = kindProfile(kind).toneSource === 'song';
-  const meme = kindProfile(kind).releaseForm === 'meme';
+  const profile = kindProfile(kind);
+  const music = profile.toneSource === 'song';
+  const meme = profile.releaseForm === 'meme';
   // The video's timing measures every video rule; a music video's post-credits scene is in it, never in the song's (ADR 0063).
   const timings = releaseTimings(project);
   const timing = timings.video;
@@ -522,7 +523,7 @@ export async function buildRelease(options: ReleaseOptions): Promise<ReleaseResu
   }
 
   // Subtitles: the episode's English subtitles, or a music video's lyrics as SRT. A meme has its subtitles burned in.
-  if (kindProfile(kind).subtitleDefault === 'en' && project.script && timing) {
+  if (profile.subtitleDefault === 'en' && project.script && timing) {
     files.subtitles = `video/${slug}.en.srt`;
     await writer.text(files.subtitles, buildSrt(project.script, timing, project.config.release?.language), 'subtitles', { language: 'en' });
   } else if (music && songTimed?.lines.some((line) => line.text.trim())) {

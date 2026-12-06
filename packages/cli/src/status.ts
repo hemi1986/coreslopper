@@ -23,7 +23,7 @@ export async function printStatus(projectDir: string): Promise<void> {
   // The kind decides the stage list; /video-next reads it from this line.
   console.log(
     kindProfile(config.kind).canon === 'series'
-      ? `Kind: episode · series ${config.series} · episode ${config.episode}`
+      ? `Kind: ${config.kind} · series ${config.series} · episode ${config.episode}`
       : `Kind: ${config.kind}`,
   );
   console.log(`Stage: ${state.stage} · Overall: ${state.status}`);

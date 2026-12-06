@@ -60,8 +60,9 @@ Read a property (`kindProfile(kind)`): tone source in `validate.ts` (`isScripted
 - `packages/cli/src/validate.ts:34` – state.json and project.yaml must name the same kind (a comparison, not a branch)
 - `packages/cli/src/qa.ts:185` and `:464` – episode-only QA checks (`episodeChecks`, the vertical rule on the release shape)
 - `packages/cli/src/media.ts:100` – wording of the error per kind
-- `packages/cli/src/status.ts:24` – reads the canon `series` to print series and episode number (episode and series are the one kind that has them)
-- `packages/cli/src/release-texts.ts:745` and `:752`, `release-board-data.ts:149` and `:386`, `library-entry.ts:53` and `:658` – compare the release shape (incl. `short-episode`) or the library target, not a kind
+- `packages/cli/src/episode-track.ts:353-356` – the check reads the profile's length limit, but its error text still says "meme" (output stays identical)
+- Scripted run of acceptance criterion 3 covers the music-video and episode demos only; the repository has no meme demo, the code review's per-site table is the evidence for meme (accepted by the orchestrator)
+- `packages/cli/src/release-texts.ts:745` and `:752`, `release-board-data.ts:386`, `library-entry.ts:53` and `:658` – compare the release shape (incl. `short-episode`) or the library target, not a kind
 - `packages/cli/src/board/production.js:102`, `:150`, `:151`, `board/wizard.js:169`, `:467`-`:470`, `board/projects.js:42`, `:117`-`:118`, `board/*.js` – browser code that cannot import `packages/core`; it names the board's list kinds (`video`, `episode`, `meme`, `series`)
 
 ## Open Questions
