@@ -96,7 +96,7 @@ describe('the Numbers block of a Short on the release board', () => {
     expect(card.numbers!.points['48h']).toEqual(answer.body.measurement);
   });
 
-  it('ST-140: Saving a measurement writes learnings/shorts.md with that Short, its hook line, frame-0 sentence, length and numbers', async () => {
+  it('Saving a measurement writes learnings/shorts.md with that Short, its hook line, frame-0 sentence, length and numbers', async () => {
     const { dir, root, post, now } = await released();
     await updateStatus(dir, POST, { done: true, by: 'user' }, now);
     const upload = parse(await readFile(join(dir, 'review', 'upload.yaml'), 'utf8')) as { shorts: Record<string, unknown>[] };

@@ -141,7 +141,7 @@ const OLDER = {
 };
 
 describe('the Short learnings file', () => {
-  it('ST-140: A Short is listed with its hook line, frame-0 sentence, length and numbers', async () => {
+  it('A Short is listed with its hook line, frame-0 sentence, length and numbers', async () => {
     const root = await workspace([NEON]);
     const { text } = await buildShortLearnings(root);
     const section = text.slice(text.indexOf('## Neon Rain – Z1-works'));
@@ -169,7 +169,7 @@ describe('the Short learnings file', () => {
     expect(text).toContain('compare by engaged views');
   });
 
-  it('ST-140: Two projects are listed newest post first and a Short without a measurement is left out', async () => {
+  it('Two projects are listed newest post first and a Short without a measurement is left out', async () => {
     const root = await workspace([OLDER, NEON]);
     const { text, shorts } = await buildShortLearnings(root);
     expect(shorts).toBe(2);
@@ -178,7 +178,7 @@ describe('the Short learnings file', () => {
     expect(text).not.toContain('Z2-unmeasured');
   });
 
-  it('ST-140: short-learnings on unchanged records writes the same bytes', async () => {
+  it('short-learnings on unchanged records writes the same bytes', async () => {
     const root = await workspace([OLDER, NEON]);
     const first = await writeShortLearnings(root);
     const bytes = await readFile(first.path, 'utf8');
@@ -188,7 +188,7 @@ describe('the Short learnings file', () => {
     expect(bytes).toBe((await buildShortLearnings(root)).text);
   });
 
-  it('ST-140: A Short without upload data or without a Short record is listed with – in the missing places', async () => {
+  it('A Short without upload data or without a Short record is listed with – in the missing places', async () => {
     const root = await workspace([OLDER]);
     const { text } = await buildShortLearnings(root);
     const section = text.slice(text.indexOf('## City Lights – Z1-intro'));
@@ -199,7 +199,7 @@ describe('the Short learnings file', () => {
     expect(section).toContain('| YouTube | 48h | 49 | 90 views, swiped away 80 %, viewed 20 %, average viewed 15 % |');
   });
 
-  it('ST-140: A Short that starts on no Short opener says none, and a hook line the timing lacks reads –', async () => {
+  it('A Short that starts on no Short opener says none, and a hook line the timing lacks reads –', async () => {
     const root = await workspace([
       { slug: 'plain', title: 'Plain', shorts: [{ name: 'Z1-x', at: '2027-02-01T18:00:00+01:00', measurements: { 'short:Z1-x:youtube': { '7d': entry({ views: 5, viewed: 50, average_viewed: 40 }, 170) } }, upload: { hook: { ...hook, line: 'l99' } }, record: { duration: 10, loop: false } }] },
     ]);
@@ -211,7 +211,7 @@ describe('the Short learnings file', () => {
     expect(text).toContain('- Frame 0: A laptop burns');
   });
 
-  it('ST-140: With no measured Short the file says so', async () => {
+  it('With no measured Short the file says so', async () => {
     const root = await workspace([{ slug: 'quiet', title: 'Quiet', shorts: [{ name: 'Z1-a', at: '2027-02-01T18:00:00+01:00' }] }]);
     const result = await writeShortLearnings(root);
     expect(result.shorts).toBe(0);
@@ -222,7 +222,7 @@ describe('the Short learnings file', () => {
     expect(await readFile((await writeShortLearnings(empty)).path, 'utf8')).toContain('No measured Short yet.');
   });
 
-  it('ST-140: A project whose numbers file does not read is named and left out, the others are written', async () => {
+  it('A project whose numbers file does not read is named and left out, the others are written', async () => {
     const root = await workspace([OLDER, NEON]);
     await writeFile(join(root, 'projects', 'city-lights', 'review', 'short-measurements.json'), '{ not json');
     const { text, shorts, skipped } = await buildShortLearnings(root);
@@ -232,7 +232,7 @@ describe('the Short learnings file', () => {
     expect(text).toContain('## Neon Rain – Z1-works');
   });
 
-  it('ST-140: The order does not depend on the order the Shorts come in', () => {
+  it('The order does not depend on the order the Shorts come in', () => {
     const short = (name: string, at: string | undefined) => ({ projectSlug: 'p', projectTitle: 'P', name, ...(at ? { postedAt: at } : {}), measurements: [{ platform: 'tiktok' as const, point: '48h' as const, hours: 48, numbers: { views: 1 } }] });
     const shorts = [short('c-no-post', undefined), short('a', '2027-01-01T10:00:00+01:00'), short('b', '2027-03-01T10:00:00+01:00')];
     const names = (text: string) => text.split('\n').filter((line) => line.startsWith('## '));

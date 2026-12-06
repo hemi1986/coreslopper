@@ -334,8 +334,8 @@ describe('update and the workspace’s local/ folder (ADR 0065)', () => {
   });
 });
 
-describe('update and the workspace’s learnings/ folder (ST-140)', () => {
-  it('ST-140: update leaves learnings/shorts.md alone, also when a runtime carried one', async () => {
+describe('update and the workspace’s learnings/ folder', () => {
+  it('update leaves learnings/shorts.md alone, also when a runtime carried one', async () => {
     const target = await workspaceFrom(await runtimeFixture('9.9.0', { 'skills/a.md': 'v1\n', 'learnings/shorts.md': 'old\n' }));
     await put(target, 'learnings/shorts.md', '# Short learnings\n\nGenerated here.\n');
     const v2 = await runtimeFixture('9.10.0', { 'skills/a.md': 'v2\n', 'learnings/shorts.md': 'upstream\n', 'learnings/new.md': 'upstream\n' });
@@ -351,7 +351,7 @@ describe('update and the workspace’s learnings/ folder (ST-140)', () => {
     expect(Object.keys(files).filter((path) => path.startsWith('learnings/'))).toEqual([]);
   });
 
-  it('ST-140: a workspace without a learnings/ folder gets none from update', async () => {
+  it('a workspace without a learnings/ folder gets none from update', async () => {
     const target = await workspaceFrom(await runtimeFixture('9.9.0', { 'skills/a.md': 'v1\n' }));
     const v2 = await runtimeFixture('9.10.0', { 'skills/a.md': 'v2\n', 'learnings/shorts.md': 'upstream\n' });
     await updateWorkspace({ targetDir: target, runtimeDir: v2, install: false });

@@ -78,7 +78,7 @@ describe('planRuntime', () => {
   });
 
   // learnings/ is generated in a workspace (ST-140): no runtime ships a file there.
-  it('ST-140: refuses a tracked file below learnings/ and names it', () => {
+  it('refuses a tracked file below learnings/ and names it', () => {
     for (const path of ['learnings/shorts.md', 'workspace/learnings/shorts.md']) {
       expect(() => planRuntime(['README.md', path]), path).toThrow('Tracked files below learnings/');
       expect(() => planRuntime(['README.md', path]), path).toThrow(path);
