@@ -10,7 +10,7 @@ depends_on: [ST-131, ST-132, ST-133, ST-134]
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: in-progress
+status: done
 ---
 ## Task
 Teach the storyboard stage to choose the hook lines and build their shots as openers, and the release skill to cut
