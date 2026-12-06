@@ -4,15 +4,20 @@
 
 **Progress: 60 of 64 domain stories done** · scenarios 211 of 227
 
-**145 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 130 · Superseded: 0
+**145 stories** · In Progress: 1 · Ready: 8 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 130 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-137](ST-137-measure-events-are-the-users-tasks.md) | Measure events are the user's tasks on the board and nothing the autopilot posts | task | – | should | – | – | ST-136 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-137](ST-137-measure-events-are-the-users-tasks.md) | Measure events are the user's tasks on the board and nothing the autopilot posts | task | – | should | – | – | ST-136 |
 | [ST-138](ST-138-the-user-records-a-youtube-shorts-numbers.md) | The user records a YouTube Short's numbers on its post card | domain | Release | should | – | – | ST-125 |
 | [ST-139](ST-139-tiktok-and-instagram-numbers-and-the-note.md) | The user records TikTok and Instagram numbers and a note per Short | domain | Release | should | – | – | ST-136, ST-138 |
 | [ST-140](ST-140-the-short-learnings-file.md) | The workspace keeps one generated Short learnings file | task | – | should | – | – | ST-129, ST-138, ST-139 |
