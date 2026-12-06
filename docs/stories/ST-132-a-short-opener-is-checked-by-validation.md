@@ -14,7 +14,7 @@ depends_on: []
 labels: [feature:short-hooks]
 feature: short-hooks
 sources: [docs/research/shorts-retention-analytics.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user making a music video, I want the storyboard to mark the shots a Short will open on and have them checked

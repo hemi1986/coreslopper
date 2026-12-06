@@ -4,15 +4,20 @@
 
 **Progress: 56 of 64 domain stories done** · scenarios 196 of 227
 
-**145 stories** · In Progress: 0 · Ready: 14 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 125 · Superseded: 0
+**145 stories** · In Progress: 1 · Ready: 13 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 125 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-132](ST-132-a-short-opener-is-checked-by-validation.md) | A Short opener is checked by validation | domain | Storyboard | should | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-132](ST-132-a-short-opener-is-checked-by-validation.md) | A Short opener is checked by validation | domain | Storyboard | should | – | – | – |
 | [ST-133](ST-133-a-storyboard-marks-three-short-openers.md) | A storyboard of a project that cuts Shorts marks three Short openers | domain | Storyboard | should | – | – | ST-132 |
 | [ST-134](ST-134-a-short-names-the-opener-it-starts-on.md) | A Short names the Short opener it starts on | domain | Render | should | – | – | ST-125, ST-132 |
 | [ST-135](ST-135-the-storyboard-skill-builds-short-openers.md) | The storyboard skill builds Short openers and the art director judges their keyframes | task | – | should | – | – | ST-131, ST-132, ST-133, ST-134 |
