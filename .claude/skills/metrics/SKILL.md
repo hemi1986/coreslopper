@@ -1,6 +1,6 @@
 ---
 name: metrics
-description: Story metrics – phase markers (`story-metrics.ts mark`), where tokens, cost and time per story come from in Claude Code and OpenCode, how feature-level spec cost is split across stories, and the report (`story-metrics.ts report`). Use when a workflow skill tells you to mark a phase, or when the user asks what a story or feature cost. Also the run export: one session as a redacted JSON file (`export-run.ts`).
+description: Story metrics - phase markers, tokens, cost and time per story, report, run export. Use when a skill says to mark a phase, or when asked what a story cost.
 ---
 
 # Story Metrics
@@ -33,7 +33,7 @@ with `git add -f`.
 | `/feature` | `feature:<slug>` | `grilling`, `event-storming`, `domain-architect`, `story-writing` |
 | `/review-stories` | `feature:<slug>` when the stories share a feature, otherwise each `ST-NNN` | `review-stories` |
 | `/implement` | `ST-NNN` | `kontext`, `testplan`, `characterization`, `implementierung`, `verify`, `review-<agent>` (one per reviewer, e.g. `review-code-reviewer`), `fixes`, `merge` |
-| `/marathon` (orchestrator) | `ST-NNN` | `review-<agent>`, `integration` (merge into the integration branch up to `done`), `verify` inside it; the worker marks the `/implement` phases |
+| `/marathon` (orchestrator) | `ST-NNN` | `review-<agent>`, `integration` (merge into the integration branch up to `done`), `verify` inside it; the worker marks the `/implement` phases. `orchestration` is not typed: `marathon-state.ts` opens it at `claim` and closes it at `result`, `escalate` and `release`, so the orchestrator's own work on a story counts for the story |
 
 Spec work happens before story ids exist, so it is marked on the feature. Every story the feature derives carries
 `feature: <slug>` in its frontmatter (and the `feature:<slug>` label) – that link is how the report shares the
@@ -63,9 +63,13 @@ Verdicts: `accepted`, `accepted-with-remarks`, `not-accepted` (acceptance tester
 - **Who**: one entry per pass, stream (main session or subagent / child session) and model, with `harness`
   (`claude-code` | `opencode`), `model` and `provider`. Subagents without markers of their own count towards the
   phase that was open in their parent – `review-<agent>` goes to the reviewer of that type.
-- **Unassigned**: tokens and time outside every phase go to the phase `unassigned` of the target that was marked
-  last (or into `unassigned.json` when the session marked nothing). It is written when the session ends, and shows
-  in the report – a large pot means a step is missing its marker.
+- **Unassigned**: tokens and time outside every phase. A worker (a subagent that marks one story) keeps what it does
+  between its phases: phase `unassigned` of its story. Everything else – the main session between its passes,
+  reviewers, a stream that marked nothing – is the session's own pot in `docs/stories/metrics/unassigned.json`, never
+  a story's. It is written when the session ends, and the report lists the pots per session – a large pot means a
+  step is missing its marker. (Until 2026-12-06 every stream's rest went to the story marked last; those entries stay
+  in the story files, and the report says so.) A worker's first action is `mark ST-NNN kontext start`, before it reads
+  the skill, so reading belongs to the story.
 - **Not stored**: the cost. Entries keep raw tokens and the harness's own figure (`harnessCostUsd`, OpenCode only);
   the report prices the tokens.
 
@@ -124,17 +128,20 @@ script is not pre-approved like the ones in `scripts/`: it reads any session of 
 told, so the harness asks the user first. That is intended – do not look for a way around the prompt.
 
 ```bash
-node .claude/skills/metrics/export/export-run.ts --session <id|transcript.jsonl> --out <file> [--harness claude-code|opencode] [--db <opencode.db>] [--redact <text>]… [--max-output <chars>] [--max-diff <lines>]
+node .claude/skills/metrics/export/export-run.ts --session <id|transcript.jsonl> --out <file> [--harness claude-code|opencode] [--db <opencode.db>] [--redact <text>]… [--max-output <chars>] [--max-diff <lines>] [--max-command <chars>] [--repo <dir>] [--include-harness-files]
 ```
 
 It writes one session – with or without a story – as `kataster.run` JSON: the ordered events (prompt, text,
-thinking without its text, tool call with command and cut output, file change as a unified diff, subagent start and
-end, waits) with start and duration, tokens per step and in total, working time apart from the time waiting for the
+thinking without its text, tool call with command and cut output, file change as a unified diff, commit, subagent
+start and end, waits) with start and duration, tokens per step and in total, working time apart from the time waiting for the
 user, the models and the harness version. The same adapters as above read the session (`Adapter.record`).
 
-- The format is `schema/run-export.schema.json` (version 1); it holds nothing about how a run is shown. The README
+- The format is `schema/run-export.schema.json` (version 2); it holds nothing about how a run is shown. The README
   section *Run export* explains every field.
-- Secrets, environment values, absolute paths, user names, e-mail addresses and the session's ids are redacted
+- Diffs of a session that committed come from git: pass `--repo <dir>` (the repository it committed to), else a
+  `commit` event has no files. Calls on the harness's private files (`~/.claude`, OpenCode's directories) stay in
+  the run without content; `--include-harness-files` exports them, only when the user asks.
+- Secrets, environment values, absolute paths, user names, e-mail addresses and session ids are redacted
   before the file is written (`lib/redact.ts`). When a known secret pattern is still in the finished document, the
   script exits 1, names pattern and place and writes nothing. Do not work around that – pass what the redaction
   missed with `--redact <text>` and tell the user what it was.
