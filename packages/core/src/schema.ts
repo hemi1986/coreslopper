@@ -1085,6 +1085,21 @@ export const UploadMainSchema = z.object({
   platforms: z.array(PublishPlatformSchema).min(1).default(['youtube']),
 });
 
+/** A text of the hook: trimmed, so that only spaces count as empty (ST-129). */
+const hookText = (max: number) => z.string().trim().min(1).max(max);
+
+/** Why this Short opens where it does (ADR 0066): the hook line, what frame 0 shows, and why a stranger stops. */
+export const UploadShortHookSchema = z.object({
+  /** The id of the hook line; `validate-file` checks it against the project's effective timing. */
+  line: z.string().trim().min(1),
+  /** One sentence on what frame 0 shows. */
+  frame0: hookText(300),
+  /** Why a viewer who does not know the channel stops. */
+  why_stop: hookText(300),
+  /** The past result of the Short learnings this pick applies. */
+  applies: hookText(300).optional(),
+});
+
 export const UploadShortSchema = z.object({
   /** The Short name (`Z1-intro`), as in `renders/shorts/<name>-9x16.mp4`. */
   name: z
@@ -1093,6 +1108,10 @@ export const UploadShortSchema = z.object({
     .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'name must be letters, digits, dashes, and underscores'),
   /** The moment in a few words, for the heading of the upload text. */
   moment: z.string().min(1).optional(),
+  /** The Short's hook; optional so that the upload data of released projects validates, QA requires it (ADR 0066). */
+  hook: UploadShortHookSchema.optional(),
+  /** Why this Short is longer than the Short target. */
+  length_reason: hookText(300).optional(),
   ...UploadItemFields,
   /** The video this Short points to; YouTube's "related video" is set by hand. */
   related: z.literal('main').default('main'),
@@ -1174,6 +1193,8 @@ export const UploadDataSchema = z
     language: z.string().min(2),
     main: UploadMainSchema,
     shorts: z.array(UploadShortSchema).default([]),
+    /** Why the release has fewer than three Shorts, e.g. that the storyboard has no opener (ADR 0066). */
+    shorts_note: hookText(500).optional(),
     /** The main video's Instagram Reel (`instagram-post`): its best vertical render; only for a main video of at most 180 s (ADR 0057). */
     instagram_post: z.object({ caption: z.string().min(1), hashtags: z.array(HashtagSchema).default([]) }).optional(),
     /** A short episode's TikTok post of its one video; `main` is its YouTube Short (ADR 0057). Other shapes ignore it. */

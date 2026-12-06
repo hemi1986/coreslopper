@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { UploadDataSchema } from '../packages/core/src/index.ts';
+import { UploadDataSchema, type ValidationError } from '../packages/core/src/index.ts';
 import { loadUploadData } from '../packages/cli/src/upload-text.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { cleanupFixtures, fixture, uploadYaml } from './helpers/release-fixture.ts';
@@ -41,7 +41,8 @@ describe('the hook of a Short in the upload data', () => {
       upload.shorts[0] = { ...upload.shorts[0]!, hook: { ...hook, line: 'l99' } } as never;
     });
 
-    await expect(validateChangedFile(file)).rejects.toThrow('shorts.0.hook.line: "l99" is no line of the timing');
+    const error = await validateChangedFile(file).catch((caught: unknown) => caught as ValidationError);
+    expect(error.details).toEqual(['shorts.0.hook.line: "l99" is no line of the timing']);
   });
 
   it('ST-129: A hook without its frame-0 sentence is refused', async () => {
@@ -50,7 +51,8 @@ describe('the hook of a Short in the upload data', () => {
       upload.shorts[0] = { ...upload.shorts[0]!, hook: { ...hook, frame0: '   ' } } as never;
     });
 
-    await expect(validateChangedFile(file)).rejects.toThrow(/shorts\.0\.hook\.frame0/);
+    const error = await validateChangedFile(file).catch((caught: unknown) => caught as ValidationError);
+    expect(error.details.join('\n')).toMatch(/shorts\.0\.hook\.frame0/);
   });
 
   it('ST-129: Upload data without hooks still validates', async () => {

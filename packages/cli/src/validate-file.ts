@@ -59,7 +59,7 @@ async function checkModelChoice(choice: ModelChoice | undefined, providers: Prov
       problems.push(`model_choice.${group}: provider "${pick.provider}" differs from providers.${group} "${provider}"`);
     }
   }
-  if (problems.length) throw new ValidationError(problems.join('\n'));
+  if (problems.length) throw new ValidationError(`Invalid ${join(projectDir, 'review', 'upload.yaml')}`, problems);
 }
 
 /** A `models.<role>` override of before ADR 0062 has no effect any more: say so until it is removed. */
@@ -259,7 +259,8 @@ export async function validateChangedFile(file: string): Promise<string | undefi
     return 'style';
   }
   if (name === 'upload.yaml' && basename(dirname(resolve(file))) === 'review') {
-    await loadUploadData(projectDir);
+    const upload = await loadUploadData(projectDir);
+    await checkHookLines(projectDir, upload);
     return 'upload data';
   }
   if (name === 'calendar.yaml' && basename(dirname(resolve(file))) === 'review') {
@@ -288,6 +289,17 @@ export async function validateChangedFile(file: string): Promise<string | undefi
     return 'sets';
   }
   return undefined;
+}
+
+/** A Short's hook line is a line of the project's effective timing (ST-129); no timing, no line to point at. */
+async function checkHookLines(projectDir: string, upload: Awaited<ReturnType<typeof loadUploadData>>): Promise<void> {
+  if (!upload.shorts.some((short) => short.hook)) return;
+  const loaded = await loadProject(projectDir);
+  const ids = new Set((loaded.effectiveTiming ?? loaded.timing)?.lines.map((line) => line.id));
+  const problems = upload.shorts.flatMap((short, index) =>
+    short.hook && !ids.has(short.hook.line) ? [`shorts.${index}.hook.line: "${short.hook.line}" is no line of the timing`] : [],
+  );
+  if (problems.length > 0) throw new ValidationError(`Invalid ${join(projectDir, 'review', 'upload.yaml')}`, problems);
 }
 
 /** The agent's replies answer every note of their round, and only those. */
