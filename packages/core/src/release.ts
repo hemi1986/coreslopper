@@ -1,3 +1,4 @@
+import { kindProfile } from './kind-profile.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { srtTime } from './episode.js';
@@ -45,7 +46,8 @@ export function releaseShape(input: {
   master: { width: number; height: number };
   durationSeconds: number | undefined;
 }): ReleaseShape {
-  if (input.kind !== 'episode') return input.kind;
+  const form = kindProfile(input.kind).releaseForm;
+  if (form !== 'episode') return form;
   const upright = input.master.height >= input.master.width;
   const short = input.durationSeconds !== undefined && upToThreeMinutes(input.durationSeconds);
   return upright && short ? 'short-episode' : 'episode';

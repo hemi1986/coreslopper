@@ -1,3 +1,4 @@
+import { kindProfile } from './kind-profile.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readYamlFile } from './project.js';
@@ -195,7 +196,7 @@ export function buildCalendar(input: CalendarInput, context: CalendarContext): R
     const kept = keep.get(id);
     events.push({ id, platform, step, item, at: kept?.at ?? when });
   };
-  const music = input.kind === 'music-video';
+  const music = kindProfile(input.kind).toneSource === 'song';
   const { steps, release, posts } = schedule;
 
   if (music) {

@@ -1,3 +1,4 @@
+import { kindProfile } from './kind-profile.js';
 import {
   ReleasePlanSchema,
   type ChannelConfig,
@@ -317,7 +318,7 @@ export function buildReleasePlan(input: ReleasePlanInput): ReleasePlan {
   const limits = input.limits;
   const files = input.files;
   const meme = input.kind === 'meme';
-  const music = input.kind === 'music-video';
+  const music = kindProfile(input.kind).toneSource === 'song';
   // A short episode is one video: no main video, Shorts, story, community post or LinkedIn; the upload data's Shorts are ignored.
   const shortEpisode = input.shape === 'short-episode';
   const posts: DraftPost[] = [];
