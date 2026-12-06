@@ -334,6 +334,31 @@ describe('update and the workspace’s local/ folder (ADR 0065)', () => {
   });
 });
 
+describe('update and the workspace’s learnings/ folder', () => {
+  it('update leaves learnings/shorts.md alone, also when a runtime carried one', async () => {
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', { 'skills/a.md': 'v1\n', 'learnings/shorts.md': 'old\n' }));
+    await put(target, 'learnings/shorts.md', '# Short learnings\n\nGenerated here.\n');
+    const v2 = await runtimeFixture('9.10.0', { 'skills/a.md': 'v2\n', 'learnings/shorts.md': 'upstream\n', 'learnings/new.md': 'upstream\n' });
+
+    for (const dryRun of [true, false]) {
+      const result = await updateWorkspace({ targetDir: target, runtimeDir: v2, install: false, dryRun, force: true });
+      expect(actions(result.changes)).toEqual({ 'skills/a.md': 'updated' });
+      expect(result.keptLocal).toEqual([]);
+    }
+    expect(await read(target, 'learnings/shorts.md')).toBe('# Short learnings\n\nGenerated here.\n');
+    expect(existsSync(join(target, 'learnings', 'new.md'))).toBe(false);
+    const files = (JSON.parse(await read(target, 'coreslopper.workspace.json')) as { files: Record<string, string> }).files;
+    expect(Object.keys(files).filter((path) => path.startsWith('learnings/'))).toEqual([]);
+  });
+
+  it('a workspace without a learnings/ folder gets none from update', async () => {
+    const target = await workspaceFrom(await runtimeFixture('9.9.0', { 'skills/a.md': 'v1\n' }));
+    const v2 = await runtimeFixture('9.10.0', { 'skills/a.md': 'v2\n', 'learnings/shorts.md': 'upstream\n' });
+    await updateWorkspace({ targetDir: target, runtimeDir: v2, install: false });
+    expect(existsSync(join(target, 'learnings'))).toBe(false);
+  });
+});
+
 describe('update with the old series layout', () => {
   it('adds no projects/<slug>/ copy of a canon that still lives in series/<slug>/, and says to migrate', async () => {
     const v1 = await runtimeFixture('9.9.0', { 'series/night/series.yaml': 'slug: night\n' });

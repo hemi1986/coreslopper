@@ -17,6 +17,7 @@ import { releaseProjectDirs } from './release-facts.js';
 import { updateStatus } from './release-records.js';
 import { releaseDir } from './release.js';
 import { recordShortMeasurement } from './short-measurements.js';
+import { writeShortLearnings } from './short-learnings.js';
 
 // The release view's routes: the project list and one project's board body,
 // the calendar and its .ics, and the writes to the release records (status,
@@ -143,7 +144,14 @@ export function releaseRoutes(options: ReleaseRoutesOptions): ReleaseRoutes {
         if (!change.numbers || typeof change.numbers !== 'object' || Array.isArray(change.numbers)) throw new ValidationError('numbers must be an object of fields');
         const result = await recordShortMeasurement(dir, { post: change.post, point: change.point as MeasurementPoint, numbers: change.numbers as Record<string, unknown>, note: change.note }, now());
         // A refusal is an answer, not a failure: the form keeps what was typed and names each wrong field.
-        if (result.saved) return answer(res, result);
+        if (result.saved) {
+          // The saved point feeds learnings/shorts.md (ADR 0066); the save stands when that write fails, and the answer says so.
+          const learnings = await writeShortLearnings(root).then(
+            () => ({}),
+            (error: Error) => ({ learnings_error: error.message }),
+          );
+          return answer(res, { ...result, ...learnings });
+        }
         json(res, { error: result.refusal.message, refusal: result.refusal }, 400);
         return true;
       }

@@ -5,7 +5,9 @@ vi.mock('@coreslopper/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@coreslopper/core')>()),
   loadChannel: async () => undefined,
 }));
-import { readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { parse, stringify } from 'yaml';
 import { join } from 'node:path';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
 import { boardProject } from '../packages/cli/src/release-board-data.ts';
@@ -92,6 +94,32 @@ describe('the Numbers block of a Short on the release board', () => {
     expect(answer.body).toMatchObject({ saved: true, id: POST, point: '48h', measurement: { by: 'user', hours_after_post: 49, numbers: { views: 748, viewed: 38.9, average_viewed: 26.5, steepest_drop: 4 } } });
     const card = (await boardProject(dir, root)).platforms.find((platform) => platform.id === 'shorts')!.posts.find((entry) => entry.id === POST)!;
     expect(card.numbers!.points['48h']).toEqual(answer.body.measurement);
+  });
+
+  it('Saving a measurement writes learnings/shorts.md with that Short, its hook line, frame-0 sentence, length and numbers', async () => {
+    const { dir, root, post, now } = await released();
+    await updateStatus(dir, POST, { done: true, by: 'user' }, now);
+    const upload = parse(await readFile(join(dir, 'review', 'upload.yaml'), 'utf8')) as { shorts: Record<string, unknown>[] };
+    upload.shorts[0]!.hook = { line: 'l2', frame0: 'A neon sign flickers on', why_stop: 'Rain and a sentence everyone knows' };
+    await writeFile(join(dir, 'review', 'upload.yaml'), stringify(upload));
+    await writeFile(
+      join(dir, 'renders', 'shorts', 'Z1-intro.short.json'),
+      JSON.stringify({ version: 1, name: 'Z1-intro', from: 'line:l2', to: 'line:l3', start: 1, end: 15.2, duration: 14.2, fps: 30, source: { file: 'renders/9x16.mp4', sha256: 'b'.repeat(64) }, cut_at: '2026-12-01T10:00:00.000Z', loop: false }),
+    );
+    expect(existsSync(join(root, 'learnings', 'shorts.md'))).toBe(false);
+    const answer = await post({ post: POST, point: '48h', numbers: { ...numbers, engaged_views: '512' } });
+    expect(answer.status).toBe(200);
+    expect(answer.body.learnings_error).toBeUndefined();
+    const text = await readFile(join(root, 'learnings', 'shorts.md'), 'utf8');
+    expect(text).toContain('## Neon Rain – Z1-intro');
+    expect(text).toContain('- Hook line: City lights are calling');
+    expect(text).toContain('- Frame 0: A neon sign flickers on');
+    expect(text).toContain('- Length: 14.2 s');
+    expect(text).toContain('| YouTube | 48h | 49 | 748 views (512 engaged), swiped away 61.1 %, viewed 38.9 %, average viewed 26.5 % |');
+    // a refused save writes nothing new
+    await rm(join(root, 'learnings'), { recursive: true });
+    expect((await post({ post: POST, point: '48h', numbers: { views: 'x', viewed: '1', average_viewed: '1' } })).status).toBe(400);
+    expect(existsSync(join(root, 'learnings', 'shorts.md'))).toBe(false);
   });
 
   it('answers a refused save with every wrong field and writes nothing', async () => {
