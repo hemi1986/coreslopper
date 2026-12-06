@@ -5,7 +5,9 @@ import {
   type Script,
   type SetBible,
   type Section,
+  type ProjectConfig,
   type ProjectKind,
+  type StageStatus,
   type Shot,
   type Storyboard,
   type StyleBible,
@@ -13,6 +15,7 @@ import {
   type TimingOverrides,
 } from './schema.js';
 import { ValidationError } from './errors.js';
+import { cutsShorts } from './release.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
 import {
@@ -767,10 +770,15 @@ function isRunOfWords(words: string[], line: string[]): boolean {
  * A Short opener (ST-132, ADR 0066) starts on a hook line, inside the song, with a hard cut, and shows that line
  * from its first frame. Only what is mechanical: the subject size is the art director's call on the keyframe.
  */
+/** The hook line an opener starts on: the line of a line or word anchor. */
+function hookLineOf(start: Shot['start']): string | undefined {
+  return start.type === 'line' ? start.id : start.type === 'word' ? start.line : undefined;
+}
+
 function validateShortOpener(shot: Shot, startSeconds: number, timing: Timing, songSeconds: number | undefined): void {
   if (!shot.shortOpener) return;
   const { start } = shot;
-  const hookLineId = start.type === 'line' ? start.id : start.type === 'word' ? start.line : undefined;
+  const hookLineId = hookLineOf(start);
   const onStart = (start.type === 'line' || start.type === 'word') && start.edge === 'start' && start.offset === 0;
   if (hookLineId === undefined || !onStart) {
     throw new ValidationError(
@@ -792,6 +800,19 @@ function validateShortOpener(shot: Shot, startSeconds: number, timing: Timing, s
       `Short opener "${shot.id}" must show its hook line "${hook.text}"; its text is ${shot.text?.trim() ? shot.text : 'missing'}.`,
     );
   }
+}
+
+/**
+ * What the storyboard's count of Short openers does (ST-133): `fail` while the storyboard stage is not done, `warn`
+ * once it is, so a storyboard finished before the rule keeps validating; undefined for a project that needs none.
+ */
+export function shortOpenerPolicy(
+  config: Pick<ProjectConfig, 'kind' | 'distribution' | 'demo' | 'formats'>,
+  durationSeconds: number | undefined,
+  storyboardStatus: StageStatus | undefined,
+): 'fail' | 'warn' | undefined {
+  if (!cutsShorts(config, durationSeconds)) return undefined;
+  return storyboardStatus === 'done' ? 'warn' : 'fail';
 }
 
 /** What kind-specific checks read: an episode's script and canon, a music video's sets, a meme's sound cues. */
@@ -894,7 +915,8 @@ export function resolveStoryboard(
 
   if (context.shortOpeners) {
     const openers = resolved.filter((shot) => shot.shortOpener);
-    const lines = new Set(openers.map((shot) => (shot.start.type === 'line' ? shot.start.id : shot.start.type === 'word' ? shot.start.line : '')));
+    // validateShortOpener refused an opener without a hook line, so every opener names one.
+    const lines = new Set(openers.map((shot) => hookLineOf(shot.start)));
     if (openers.length < 3 || lines.size < 3) {
       const text = `The storyboard marks ${openers.length} Short openers on ${lines.size} lines; a project that cuts Shorts needs 3 on 3 different lines (shortOpener: true).`;
       if (context.shortOpeners === 'fail') throw new ValidationError(text);
