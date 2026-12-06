@@ -12,6 +12,8 @@ import {
   repoRoot,
   resolveAnchor,
   writeJsonAtomic,
+  ShortRecordSchema,
+  type ShortRecord,
   type Anchor,
   type Timing,
 } from '@coreslopper/core';
@@ -138,8 +140,9 @@ export function shortWindow(
   songEnd?: number,
   target: { min: number; max: number } = SHORT_TARGET_SECONDS,
 ): ShortWindow {
-  const resolvePoint = (value: string) => {
-    const anchor = parseTimePoint(value);
+  const fromAnchor = parseTimePoint(from);
+  const resolvePoint = (value: string, parsed = value === from ? fromAnchor : parseTimePoint(value)) => {
+    const anchor = parsed;
     if (anchor.type === 'time') return anchor.seconds;
     if (!timing) throw new ValidationError(`"${value}" is an anchor, but the project has no timing.json; use seconds.`);
     return resolveAnchor(anchor, timing);
@@ -162,10 +165,10 @@ export function shortWindow(
   }
   const warnings: string[] = [];
   if (duration < target.min || duration > target.max) warnings.push(`${duration.toFixed(1)} s is outside the ${target.min}–${target.max} s target.`);
-  const startLine = hookLineOf(parseTimePoint(from));
+  const startLine = hookLineOf(fromAnchor);
   if (!startLine) warnings.push(`The Short does not start on a line or word: "${from}" names no hook line.`);
-  const end_ = endWarning(end, timing, fps);
-  if (end_) warnings.push(end_);
+  const endProblem = endWarning(end, timing, fps);
+  if (endProblem) warnings.push(endProblem);
   return { start, end, duration, ...(startLine ? { startLine } : {}), warnings };
 }
 
@@ -252,26 +255,30 @@ export interface ShortOptions {
   name: string;
   /** The workspace root whose config/defaults.yaml holds the Short target. Defaults to the repository root. */
   root?: string;
+  /** Media tools and the clock; the defaults run ffprobe, ffmpeg and the system clock. */
+  deps?: Partial<ShortDeps>;
 }
 
-/** The record of one cut, `renders/shorts/<name>.short.json`; written whole in the run that writes the video. */
-export interface ShortRecord {
-  version: 1;
-  name: string;
-  from: string;
-  to: string;
-  start: number;
-  end: number;
-  duration: number;
-  fps: number;
-  loop: false;
-  start_line?: string;
-  source: { file: string; sha256: string };
-  cut_at: string;
+export interface ShortDeps {
+  probe: (path: string) => Omit<ShortProbe, 'name'>;
+  ffmpeg: (args: string[]) => void;
+  now: () => Date;
 }
+
+const defaultDeps: ShortDeps = {
+  probe: probeVideo,
+  ffmpeg: (args) => {
+    execFileSync(resolveBinary('ffmpeg'), args, { stdio: 'inherit' });
+  },
+  now: () => new Date(),
+};
+
+/** The opening frames of one Short, `<name>-opening-<n>.jpg` – never those of a Short whose name only starts like it. */
+export const openingFramePattern = (name: string): RegExp => new RegExp(`^${name}-opening-\\d+\\.jpg$`);
 
 /** Cut one Short from `renders/9x16.mp4` into `renders/shorts/<name>-9x16.mp4`. */
 export async function cutShort(options: ShortOptions): Promise<string> {
+  const deps: ShortDeps = { ...defaultDeps, ...options.deps };
   const project = await loadProject(options.projectDir);
   const name = options.name.replace(/-9x16(\.mp4)?$/, '');
   if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)) {
@@ -288,7 +295,7 @@ export async function cutShort(options: ShortOptions): Promise<string> {
   const songEnd = hasPostCreditsScene(project.state) ? project.timing?.audio.duration : undefined;
   const defaults = await loadDefaults(options.root ?? repoRoot());
   const window = shortWindow(options.from, options.to, project.effectiveTiming, fps, songEnd, defaults.shorts.target_seconds);
-  const probe = probeVideo(source);
+  const probe = deps.probe(source);
   const sourceProblems = shortProblems({ name: '9x16', ...probe, duration: 0 });
   if (sourceProblems.length) throw new ValidationError(`${relative(project.paths.root, source)} is not a 9:16 render`, sourceProblems);
   if (window.end > probe.duration + 1 / fps) {
@@ -296,16 +303,17 @@ export async function cutShort(options: ShortOptions): Promise<string> {
   }
 
   const output = shortPaths(project.paths.renders, name).video;
-  await ensureDir(shortsDir(project.paths.renders));
-  execFileSync(resolveBinary('ffmpeg'), shortFfmpegArgs(source, output, window, fps, defaults.render.true_peak_dbtp), { stdio: 'inherit' });
-  const result = probeVideo(output);
+  const shorts = shortsDir(project.paths.renders);
+  await ensureDir(shorts);
+  // An opening verdict belongs to one cut: once the window and the source passed, the earlier record and
+  // opening frames go, so a run that fails later leaves nothing that describes another cut.
+  await rm(shortRecordPath(project.paths.renders, name), { force: true });
+  const frames = openingFramePattern(name);
+  for (const file of await readdir(shorts)) if (frames.test(file)) await rm(join(shorts, file), { force: true });
+  deps.ffmpeg(shortFfmpegArgs(source, output, window, fps, defaults.render.true_peak_dbtp));
+  const result = deps.probe(output);
   const problems = shortProblems({ name, ...result });
   if (problems.length) throw new ValidationError(`Short ${output} failed its checks`, problems);
-  // An opening verdict belongs to one cut: the new record starts without one and the old opening frames go.
-  const shorts = shortsDir(project.paths.renders);
-  for (const file of await readdir(shorts)) {
-    if (file.startsWith(`${name}-opening-`) && file.endsWith('.jpg')) await rm(join(shorts, file), { force: true });
-  }
   const record: ShortRecord = {
     version: 1,
     name,
@@ -318,9 +326,9 @@ export async function cutShort(options: ShortOptions): Promise<string> {
     loop: false,
     ...(window.startLine ? { start_line: window.startLine } : {}),
     source: { file: relative(project.paths.root, source).split('\\').join('/'), sha256: await hashFileStream(source) },
-    cut_at: new Date().toISOString(),
+    cut_at: deps.now().toISOString(),
   };
-  await writeJsonAtomic(shortRecordPath(project.paths.renders, name), record);
+  await writeJsonAtomic(shortRecordPath(project.paths.renders, name), ShortRecordSchema.parse(record));
   for (const warning of window.warnings) console.warn(`Warning: ${warning}`);
   console.log(
     `Short ${window.start.toFixed(2)}–${window.end.toFixed(2)} s (${result.duration.toFixed(1)} s) written to ${relative(process.cwd(), output) || output}`,

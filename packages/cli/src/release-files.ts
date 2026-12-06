@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { SHORT_FORM_MAX_SECONDS, upToThreeMinutes } from '@coreslopper/core';
+import { SHORT_FORM_MAX_SECONDS, ShortRecordSchema, upToThreeMinutes, type ShortRecord } from '@coreslopper/core';
 
 // Release-package file checks without the renderer or ffmpeg, so status (also
 // in the npx bundle) can list them and tests can run them on plain data.
@@ -26,6 +26,13 @@ export function shortsDir(renders: string): string {
 /** `renders/shorts/<name>.short.json`: the record of how a Short was cut. */
 export function shortRecordPath(renders: string, name: string): string {
   return join(shortsDir(renders), `${name}.short.json`);
+}
+
+/** The Short record beside a Short, validated; undefined when there is none. A record that does not parse throws. */
+export async function readShortRecord(renders: string, name: string): Promise<ShortRecord | undefined> {
+  const path = shortRecordPath(renders, name);
+  if (!existsSync(path)) return undefined;
+  return ShortRecordSchema.parse(JSON.parse(await readFile(path, 'utf8')));
 }
 
 /** `renders/shorts/<name>-9x16.mp4`, `<name>-thumb.jpg`, and `<name>-tiktok.jpg` for a Short name. */

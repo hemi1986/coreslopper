@@ -5,29 +5,26 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { DefaultsSchema } from '../packages/core/src/index.ts';
-import { cutShort } from '../packages/cli/src/short.ts';
+import { cutShort, type ShortDeps } from '../packages/cli/src/short.ts';
+import { readShortRecord, shortRecordPath } from '../packages/cli/src/release-files.ts';
 import { cleanupFixtures, fixture } from './helpers/release-fixture.ts';
 
-// The cut runs against a fake ffmpeg: it records its arguments and writes the output file, and ffprobe
-// answers for the 9:16 render and for the Short that was cut (the length ffmpeg was asked for).
+// The cut runs against fake media tools: ffmpeg records its arguments and writes the output file, and the
+// probe answers for the 9:16 render and for the Short that was cut (the length ffmpeg was asked for).
 const ffmpegCalls: string[][] = [];
-vi.mock('node:child_process', async (importOriginal) => {
-  const real = await importOriginal<typeof import('node:child_process')>();
-  return {
-    ...real,
-    execFileSync: (command: string, args: string[] = []) => {
-      if (command === 'which') return '';
-      if (command.endsWith('ffprobe')) {
-        const file = args.at(-1) ?? '';
-        const asked = ffmpegCalls.at(-1);
-        const duration = file.endsWith('-9x16.mp4') && asked ? Number(asked[asked.indexOf('-t') + 1]) : 100;
-        return JSON.stringify({ streams: [{ width: 1080, height: 1920 }], format: { duration: String(duration) } });
-      }
-      ffmpegCalls.push(args);
-      writeFileSync(args.at(-1)!, 'short');
-      return '';
-    },
-  };
+const NOW = new Date('2026-12-06T10:00:00.000Z');
+const deps = (shortProbe?: { width: number; height: number }): ShortDeps => ({
+  now: () => NOW,
+  ffmpeg: (args) => {
+    ffmpegCalls.push(args);
+    writeFileSync(args.at(-1)!, 'short');
+  },
+  probe: (path) => {
+    const asked = ffmpegCalls.at(-1);
+    const isShort = path.endsWith('-9x16.mp4') && asked !== undefined && !path.endsWith('/renders/9x16.mp4');
+    if (!isShort) return { width: 1080, height: 1920, duration: 100 };
+    return { ...(shortProbe ?? { width: 1080, height: 1920 }), duration: Number(asked[asked.indexOf('-t') + 1]) };
+  },
 });
 
 afterEach(cleanupFixtures);
@@ -68,7 +65,7 @@ describe('a Short on a hook line', () => {
   it('ST-125: A Short cut on a hook line records its cut', async () => {
     const { dir, root } = await project();
 
-    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works' });
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
 
     const call = ffmpegCalls[0]!;
     expect(call[call.indexOf('-t') + 1]).toBe('14.500');
@@ -86,6 +83,7 @@ describe('a Short on a hook line', () => {
       loop: false,
       start_line: 'l24',
       source: { file: 'renders/9x16.mp4', sha256 },
+      cut_at: '2026-12-06T10:00:00.000Z',
     });
     const audio = call[call.indexOf('-af') + 1]!;
     expect(audio).toContain('min(1,t/0.02)');
@@ -95,7 +93,7 @@ describe('a Short on a hook line', () => {
   it('ST-125: A cut outside the Short target warns with the configured range', async () => {
     const { dir, root } = await project({ min: 12, max: 18 });
 
-    await cutShort({ projectDir: dir, root, from: 'line:l24', to: '86.5', name: 'Z1-works' });
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: '86.5', name: 'Z1-works', deps: deps() });
 
     expect((await recordOf(dir)).duration).toBe(25);
     expect(warnings()).toContain('25.0 s is outside the 12–18 s target.');
@@ -104,7 +102,7 @@ describe('a Short on a hook line', () => {
   it('ST-125: A start that is no line or word names no hook line', async () => {
     const { dir, root } = await project();
 
-    await cutShort({ projectDir: dir, root, from: 'section:chorus_1', to: 'downbeat:40', name: 'Z1-works' });
+    await cutShort({ projectDir: dir, root, from: 'section:chorus_1', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
 
     expect(warnings()).toEqual(['The Short does not start on a line or word: "section:chorus_1" names no hook line.']);
     expect(await recordOf(dir)).not.toHaveProperty('start_line');
@@ -113,7 +111,7 @@ describe('a Short on a hook line', () => {
   it('ST-125: An end off the bar boundary warns', async () => {
     const { dir, root } = await project();
 
-    await cutShort({ projectDir: dir, root, from: 'line:l24', to: '75.30', name: 'Z1-works' });
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: '75.30', name: 'Z1-works', deps: deps() });
 
     expect(warnings()).toEqual([
       'The Short does not end on a bar boundary (75.30 s); the nearest downbeats are downbeat:39 (74.00 s) and downbeat:40 (76.00 s).',
@@ -134,11 +132,45 @@ describe('the Short target in config/defaults.yaml', () => {
   it('a new cut removes the opening frames of that Short only', async () => {
     const { dir, root } = await project();
     const shorts = join(dir, 'renders', 'shorts');
+    for (const file of ['Z1-works-opening-0.jpg', 'Z1-works-opening-3.jpg', 'Z2-other-opening-0.jpg', 'Z1-works-opening-a.jpg', 'Z1-works-opening-0.jpg.bak']) {
+      await writeFile(join(shorts, file), 'x');
+    }
+    // A Short whose name only starts like the one that is cut keeps its frames.
+    await writeFile(join(shorts, 'Z1-opening-0.jpg'), 'x');
+    await writeFile(join(shorts, 'Z1-opening-a-opening-0.jpg'), 'x');
+
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1', deps: deps() });
+
+    expect((await readdir(shorts)).filter((file) => file.includes('opening')).sort()).toEqual([
+      'Z1-opening-a-opening-0.jpg',
+      'Z1-works-opening-0.jpg',
+      'Z1-works-opening-0.jpg.bak',
+      'Z1-works-opening-3.jpg',
+      'Z1-works-opening-a.jpg',
+      'Z2-other-opening-0.jpg',
+    ]);
+  });
+
+  it('a failed re-cut leaves neither the old record nor its opening frames', async () => {
+    const { dir, root } = await project();
+    const shorts = join(dir, 'renders', 'shorts');
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
     await writeFile(join(shorts, 'Z1-works-opening-0.jpg'), 'x');
-    await writeFile(join(shorts, 'Z2-other-opening-0.jpg'), 'x');
 
-    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works' });
+    await expect(
+      cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works', deps: deps({ width: 1920, height: 1080 }) }),
+    ).rejects.toThrow(/failed its checks/);
 
-    expect((await readdir(shorts)).filter((file) => file.includes('opening'))).toEqual(['Z2-other-opening-0.jpg']);
+    expect((await readdir(shorts)).filter((file) => file.startsWith('Z1-works-opening') || file.endsWith('.short.json'))).toEqual([]);
+  });
+
+  it('a Short record that breaks the schema is refused on write and on read', async () => {
+    const { dir, root } = await project();
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
+    const renders = join(dir, 'renders');
+    expect((await readShortRecord(renders, 'Z1-works'))?.start_line).toBe('l24');
+    const path = shortRecordPath(renders, 'Z1-works');
+    await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, 'utf8')), source: { file: 'renders/9x16.mp4', sha256: 'nope' } }));
+    await expect(readShortRecord(renders, 'Z1-works')).rejects.toThrow();
   });
 });

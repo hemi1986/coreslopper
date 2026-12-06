@@ -74,7 +74,7 @@ Read the sections and lines of `timing.effective.json` and the storyboard. Pick 
 
 | # | Typical moment | Example name |
 |---|---|---|
-| 1 | The hook or the intro | `Z1-intro` |
+| 1 | The hook line (the intro only when it is the punchline) | `Z1-intro` |
 | 2 | The chorus | `Z2-chorus` |
 | 3 | The climax, drop, twist, or ending | `Z3-klick` |
 
@@ -89,12 +89,12 @@ Read the sections and lines of `timing.effective.json` and the storyboard. Pick 
 The Shorts come from `renders/9x16.mp4`; render it first if it is missing (`npm run cli -- render projects/<slug> --format 9x16`).
 
 ```bash
-npm run cli -- short projects/<slug> --from section:intro --to section:intro:end --name Z1-intro
-npm run cli -- short projects/<slug> --from section:chorus_1 --to line:l24:end+0.3 --name Z2-chorus
-npm run cli -- short projects/<slug> --from section:breakdown --to section:breakdown:end --name Z3-klick
+npm run cli -- short projects/<slug> --from line:l1 --to downbeat:8 --name Z1-intro
+npm run cli -- short projects/<slug> --from line:l24 --to downbeat:40 --name Z2-chorus
+npm run cli -- short projects/<slug> --from word:l31:3 --to downbeat:72 --name Z3-klick
 ```
 
-`--from` and `--to` take seconds or anchors: `section:<id>[:start|end]`, `line:<id>[:start|end]`, `word:<line>:<n>[:start|end]`, `beat:<n>`, `downbeat:<n>`, each with an optional offset such as `:end-0.5`. The command snaps to frames, re-encodes, and fades the audio in and out. Run the three cuts one after another. `short` writes `renders/shorts/<name>.short.json` beside the video, with the hash of the 9:16 render. A warning outside the target, off a hook line or off a bar boundary means: move that boundary and cut again.
+`--from` and `--to` take seconds or anchors: `section:<id>[:start|end]`, `line:<id>[:start|end]`, `word:<line>:<n>[:start|end]`, `beat:<n>`, `downbeat:<n>`, each with an optional offset such as `:end-0.5`. The command snaps to frames, re-encodes, and fades the audio in and out. The ids above are examples: take line and downbeat numbers from `timing.effective.json`. Run the three cuts one after another. `short` writes `renders/shorts/<name>.short.json` beside the video, with the hash of the 9:16 render. A warning outside the target, off a hook line or off a bar boundary means: move that boundary and cut again.
 
 ## 4. Short thumbnails
 
