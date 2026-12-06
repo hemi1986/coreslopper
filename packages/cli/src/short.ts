@@ -15,6 +15,7 @@ import {
   ShortRecordSchema,
   type ShortRecord,
   type Anchor,
+  type Storyboard,
   type Timing,
 } from '@coreslopper/core';
 import { resolveBinary, truePeakLimiter } from './media.js';
@@ -317,6 +318,32 @@ export function shortNameArg(value: string): string {
   return name;
 }
 
+/**
+ * The Short opener a Short starts on (ST-134, ADR 0066): the shot with `shortOpener: true` whose start lies within one
+ * frame of the Short's start. A storyboard that marks openers and none matches gives a warning; one that marks none, none.
+ */
+export function shortOpenerOf(
+  storyboard: Storyboard | undefined,
+  timing: Timing | undefined,
+  start: number,
+  fps: number,
+): { opener?: string; warning?: string } {
+  if (!storyboard || !timing) return {};
+  const openers = storyboard.shots.flatMap((shot) => {
+    if (!shot.shortOpener) return [];
+    try {
+      return [{ id: shot.id, start: resolveAnchor(shot.start, timing) }];
+    } catch {
+      return [];
+    }
+  });
+  if (openers.length === 0) return {};
+  const tolerance = 1 / fps + 1e-9;
+  const match = openers.find((opener) => Math.abs(opener.start - start) <= tolerance);
+  if (match) return { opener: match.id };
+  return { warning: `The Short does not start on a Short opener; the storyboard marks ${openers.map((o) => o.id).join(', ')}.` };
+}
+
 /** Cut one Short from `renders/9x16.mp4` into `renders/shorts/<name>-9x16.mp4`. */
 export async function cutShort(options: ShortOptions): Promise<string> {
   const deps: ShortDeps = { ...defaultDeps, ...options.deps };
@@ -337,6 +364,7 @@ export async function cutShort(options: ShortOptions): Promise<string> {
     target: defaults.shorts.target_seconds,
     loop: options.loop === true,
   });
+  const opener = shortOpenerOf(project.storyboard, project.effectiveTiming, window.start, fps);
   const probe = deps.probe(source);
   const sourceProblems = shortProblems({ name: '9x16', ...probe, duration: 0 });
   if (sourceProblems.length) throw new ValidationError(`${relative(project.paths.root, source)} is not a 9:16 render`, sourceProblems);
@@ -367,6 +395,7 @@ export async function cutShort(options: ShortOptions): Promise<string> {
     fps,
     ...(window.loop ? { loop: true as const, bars: window.loop.bars } : { loop: false as const }),
     ...(window.startLine ? { start_line: window.startLine } : {}),
+    ...(opener.opener ? { opener: opener.opener } : {}),
     source: { file: relative(project.paths.root, source).split('\\').join('/'), sha256: await hashFileStream(source) },
     cut_at: deps.now().toISOString(),
   };
@@ -379,7 +408,9 @@ export async function cutShort(options: ShortOptions): Promise<string> {
         : `Loop: end moved from ${requestedEnd.toFixed(2)} s to ${window.end.toFixed(2)} s (${bars} bars).`,
     );
   }
-  for (const warning of window.warnings) console.warn(`Warning: ${warning}`);
+  const warnings = [...window.warnings];
+  if (opener.warning) warnings.push(opener.warning);
+  for (const warning of warnings) console.warn(`Warning: ${warning}`);
   console.log(
     `Short ${window.start.toFixed(2)}–${window.end.toFixed(2)} s (${result.duration.toFixed(1)} s) written to ${relative(process.cwd(), output) || output}`,
   );
