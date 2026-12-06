@@ -13,6 +13,7 @@ import {
   type CharacterBible,
   type Take,
   type Takes,
+  kindProfile,
 } from '@coreslopper/core';
 
 /** A loaded episode, meme, or music video with a post-credits scene, with everything the take commands need. */
@@ -43,7 +44,7 @@ export function requireEpisode(project: LoadedProject, command: string, options:
     );
   }
   // An episode's bibles are the series canon; a meme's and a music video's are its own, written by style-character.
-  const where = config.kind === 'episode' ? `the series canon ${paths.series}.` : `${paths.root}. Finish the style-character stage first.`;
+  const where = kindProfile(config.kind).canon === 'series' ? `the series canon ${paths.series}.` : `${paths.root}. Finish the style-character stage first.`;
   if (!characters) throw new ValidationError(`characters.yaml is missing in ${where}`);
   if (!sets) throw new ValidationError(`sets.yaml is missing in ${where}`);
   return { ...project, script, characters, sets };

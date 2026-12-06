@@ -616,6 +616,7 @@ open questions by its best judgement; the decisions below are recommendations, n
 | G-221 | Exists but contradicts | Edges of the release-shape guard: an unreadable `release-status.json`, the board's refresh after a refused shape, and a started release whose manifest is missing | `packages/cli/src/release.ts`; `packages/cli/src/release-board.ts` | ST-051 | low |
 | G-222 | Exists but contradicts | README TODO lines of a release are English also for a German release (the playlist TODO and the older ones) | `packages/cli/src/release-texts.ts` | ST-053 | low |
 | G-223 | Missing | No test renders the project list in German | `tests/board-*.test.ts` | ST-057 | low |
+| G-224 | Missing | A new project kind still has to touch the named checks that no kind-profile property covers: creation flows, post-credits scene, per-kind validation and QA, wizard flows, the board's browser code | `docs/stories/ST-148-kind-profile-in-core.md`, `ST-149-core-reads-the-kind-profile.md` and `ST-150-cli-reads-the-kind-profile.md`, each `## Open Points` | ADR 0067 | low |
 
 Decisions (by recommendation, not reviewed by the user):
 

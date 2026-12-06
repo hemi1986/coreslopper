@@ -18,6 +18,7 @@ import {
   type Script,
   type ScriptCanon,
   type SoundCues,
+  kindProfile,
 } from '@coreslopper/core';
 import { lineTakePath, takeStatus, textHash } from './takes.js';
 import { findWorkspaceRoot } from './workspace.js';
@@ -80,7 +81,7 @@ export async function keptSounds(project: LoadedProject, script: Script, library
 
 /** The library entries a project's script names: a meme's or a music video's post-credits scene's, or none for an episode. */
 export async function projectLibrarySounds(project: LoadedProject & { script: Script }): Promise<Record<string, LibrarySound>> {
-  return project.config.kind === 'meme' || project.config.kind === 'music-video'
+  return kindProfile(project.config.kind).canon === 'own'
     ? scriptLibrarySounds(project.paths.root, project.script)
     : {};
 }
@@ -122,10 +123,11 @@ export async function scriptCanon(project: LoadedProject, script: Script, librar
   const { config, characters, sets, paths, state } = project;
   // The project's language decides whether a line needs its English translation (ADR 0064).
   const language = config.release?.language ? { language: config.release.language } : {};
-  if (config.kind !== 'meme' && config.kind !== 'music-video') return { kind: config.kind, characters, sets, ...language };
+  const profile = kindProfile(config.kind);
+  if (profile.canon !== 'own') return { kind: config.kind, characters, sets, ...language };
   const held = library ?? (await scriptLibrarySounds(paths.root, script));
   const sounds = Object.fromEntries(Object.entries(held).map(([id, sound]) => [id, librarySoundSeconds(sound)]));
   const bibles = (state.stages['style-character']?.status ?? 'pending') === 'pending' ? {} : { characters, sets };
-  const song = config.kind === 'music-video' ? { songSections: await songSections(project), songLines: await songLines(project) } : {};
+  const song = profile.toneSource === 'song' ? { songSections: await songSections(project), songLines: await songLines(project) } : {};
   return { kind: config.kind, ...bibles, ...song, ...language, sounds: { ...(await keptSounds(project, script, held)), ...sounds } };
 }

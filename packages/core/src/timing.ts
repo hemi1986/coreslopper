@@ -14,6 +14,7 @@ import {
   type TimingOverrides,
 } from './schema.js';
 import { ValidationError } from './errors.js';
+import { kindProfile } from './kind-profile.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
 import {
@@ -463,7 +464,7 @@ export const FACELESS_DISPLAY_RULES = ['silhouette', 'voice-only'] as const;
 export function lipSyncSource(shot: Pick<Shot, 'lipSync'>, kind: ProjectKind | undefined): string | undefined {
   if (!shot.lipSync) return undefined;
   if (shot.lipSync.source) return shot.lipSync.source;
-  return kind === 'episode' || kind === 'meme' ? `audio/stems/${shot.lipSync.character}.wav` : 'audio/stems/vocals.wav';
+  return kindProfile(kind).toneSource === 'script' ? `audio/stems/${shot.lipSync.character}.wav` : 'audio/stems/vocals.wav';
 }
 
 /**

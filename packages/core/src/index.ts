@@ -4,6 +4,7 @@ export * from './hash.js';
 export * from './timing.js';
 export * from './episode.js';
 export * from './state.js';
+export * from './kind-profile.js';
 export * from './cost.js';
 export * from './models.js';
 export * from './project.js';

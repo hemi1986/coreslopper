@@ -4,7 +4,8 @@
  */
 import { ValidationError } from './errors.js';
 import { isEnglish, isScriptId, type CharacterBible, type Line, type ProjectKind, type Script, type ScriptLine, type Section, type SetBible, type Timing } from './schema.js';
-import { MEME_MAX_SECONDS, POST_CREDITS_MAX_SECONDS } from './state.js';
+import { kindProfile } from './kind-profile.js';
+import { POST_CREDITS_MAX_SECONDS } from './state.js';
 
 /** Script line kinds that are spoken and therefore follow the TTS text rule. */
 export const SPOKEN_LINE_KINDS = ['dialogue', 'voiceover', 'announcement'] as const;
@@ -79,7 +80,9 @@ export interface ScriptCanon {
  * their own bibles only once style-character wrote them, and fit in 30 seconds.
  */
 function boundedScript(kind: ProjectKind | undefined): { what: string; maxSeconds: number; subtitles: boolean } | undefined {
-  if (kind === 'meme') return { what: 'a meme', maxSeconds: MEME_MAX_SECONDS, subtitles: true };
+  const { maxSeconds, subtitleDefault } = kindProfile(kind);
+  // Open point: `what` is the kind's name in a message, not a profile property.
+  if (maxSeconds !== undefined) return { what: 'a meme', maxSeconds, subtitles: subtitleDefault !== 'off' };
   // A post-credits scene has no subtitles (ADR 0063), so its spoken lines need no text_en.
   if (kind === 'music-video') return { what: 'a post-credits scene', maxSeconds: POST_CREDITS_MAX_SECONDS, subtitles: false };
   return undefined;

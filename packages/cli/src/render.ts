@@ -31,6 +31,7 @@ import {
   type ProjectPaths,
   type ResolvedShot,
   type ResolvedStoryboard,
+  kindProfile,
 } from '@coreslopper/core';
 import type { BrandFont, ChatMessage, FormatId, VideoProps } from '../../remotion/src/types.js';
 import { webpackOverrideFor } from '../../remotion/webpack-override.js';
@@ -211,7 +212,7 @@ export async function buildVideoProps(
   // The project's subtitle setting decides the cues: a meme burns them in, an episode only with --subtitles en,
   // and `off` means none (HS-263).
   const setting = subtitleLanguage(project.config);
-  const language = options.subtitles ?? (project.config.kind === 'meme' && setting !== 'off' ? setting : undefined);
+  const language = options.subtitles ?? (kindProfile(project.config.kind).subtitleDefault === 'spoken' && setting !== 'off' ? setting : undefined);
   if (language) {
     // A music video's script is its post-credits scene, which has no subtitles (ADR 0063).
     if (project.config.kind === 'music-video') {

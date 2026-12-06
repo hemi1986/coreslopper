@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AnchorSchema } from './anchor-schema.js';
+import { kindProfile } from './kind-profile.js';
 import { PostFxListSchema } from './motion-fx.js';
 
 export { AnchorSchema };
@@ -246,8 +247,7 @@ export const ProjectConfigSchema = z
  */
 export function subtitleLanguage(config: Pick<ProjectConfig, 'kind' | 'subtitles'>): 'spoken' | 'en' | 'off' {
   if (config.subtitles) return config.subtitles;
-  if (config.kind === 'meme') return 'spoken';
-  return config.kind === 'episode' ? 'en' : 'off';
+  return kindProfile(config.kind).subtitleDefault;
 }
 
 /** `templates/meme/project.yaml`: what every meme starts with – its kind and its one 9:16 format. */

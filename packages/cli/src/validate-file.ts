@@ -35,6 +35,7 @@ import {
   type ModelChoice,
   type UploadData,
   type ProjectConfig,
+  kindProfile,
 } from '@coreslopper/core';
 
 type Providers = ProjectConfig['providers'];
@@ -234,7 +235,7 @@ export async function validateChangedFile(file: string): Promise<string | undefi
     }
     await checkModelChoice(config.model_choice, config.providers);
     warnIgnoredOverrides(config);
-    if (config.kind === 'episode' && config.series) {
+    if (kindProfile(config.kind).canon === 'series' && config.series) {
       const series = join(seriesDir(projectDir, config.series), 'series.yaml');
       if (!existsSync(series)) throw new ValidationError(`Series "${config.series}" not found: ${series} does not exist.`);
     }

@@ -1,9 +1,11 @@
+import { kindProfile } from './kind-profile.js';
 import {
   ReleasePlanSchema,
   type ChannelConfig,
   type ReleaseCalendar,
   type ReleaseMetadata,
   type ReleasePlan,
+  type ProjectKind,
   type ReleasePlanPost,
   type ReleaseShape,
   type UploadData,
@@ -92,7 +94,7 @@ export function xVideo(files: Pick<ReleasePlanFiles, 'master' | 'shorts'>, media
 
 /** Everything a release plan is made from. */
 export interface ReleasePlanInput {
-  kind: 'music-video' | 'episode' | 'meme';
+  kind: ProjectKind;
   /** The release shape (`releaseShape`, or the manifest's). A short episode posts its one video on every platform (ADR 0057). */
   shape: ReleaseShape;
   /**
@@ -219,7 +221,7 @@ function resolvedFooter(input: ReleasePlanInput): string[] {
   const channel = input.channel;
   if (!channel) return [];
   const lines: string[] = [];
-  if (channel.footer.song_credit && input.kind !== 'episode' && input.artist && input.release?.ai_tool) {
+  if (channel.footer.song_credit && kindProfile(input.kind).releaseForm !== 'episode' && input.artist && input.release?.ai_tool) {
     lines.push(channel.footer.song_credit.replaceAll('{artist}', input.artist).replaceAll('{title}', input.title).replaceAll('{ai_tool}', input.release.ai_tool));
   }
   if (channel.footer.tool_credit) lines.push(channel.footer.tool_credit);
@@ -316,8 +318,8 @@ export function buildReleasePlan(input: ReleasePlanInput): ReleasePlan {
   const main = data?.main;
   const limits = input.limits;
   const files = input.files;
-  const meme = input.kind === 'meme';
-  const music = input.kind === 'music-video';
+  const meme = kindProfile(input.kind).releaseForm === 'meme';
+  const music = kindProfile(input.kind).toneSource === 'song';
   // A short episode is one video: no main video, Shorts, story, community post or LinkedIn; the upload data's Shorts are ignored.
   const shortEpisode = input.shape === 'short-episode';
   const posts: DraftPost[] = [];

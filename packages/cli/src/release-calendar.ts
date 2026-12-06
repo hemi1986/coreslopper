@@ -20,6 +20,7 @@ import {
   type ReleaseSchedule,
   type ReleaseShape,
   type UploadData,
+  kindProfile,
 } from '@coreslopper/core';
 import { loadStatus, updateStatus } from './release-records.js';
 import { shortVariantsOf } from './upload-text.js';
@@ -78,7 +79,7 @@ export function calendarInput(options: {
 }): CalendarInput {
   const { data } = options;
   // A meme is posted, not announced, and has no main-video Reel, X, LinkedIn, or microsite: it has three platform texts.
-  const meme = options.kind === 'meme';
+  const meme = kindProfile(options.kind).releaseForm === 'meme';
   const shortEpisode = options.shape === 'short-episode';
   // A variant is posted after its original, whatever the file names sort like: the slot days follow this order (ST-143).
   const shortVariants = shortVariantsOf(data);

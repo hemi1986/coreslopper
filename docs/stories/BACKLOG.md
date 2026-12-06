@@ -4,7 +4,7 @@
 
 **Progress: 66 of 66 domain stories done** · scenarios 235 of 235
 
-**147 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 141 · Superseded: 0
+**150 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 144 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -155,6 +155,9 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-141](ST-141-storyboard-and-short-pick-read-the-learnings.md) | The storyboard stage and the Short pick read the Short learnings | task | – | should | – | – | ST-130, ST-131, ST-135, ST-140 |
 | [ST-146](ST-146-import-a-run-files-shell-calls-as-a-terminal-recording.md) | Import a run file's shell calls as a terminal recording | domain | Storyboard | should | – | – | ST-122 |
 | [ST-147](ST-147-import-a-run-files-commits-as-git-show-entries.md) | Import a run file's commits as git show entries | domain | Storyboard | should | – | – | ST-146 |
+| [ST-148](ST-148-kind-profile-in-core.md) | Kind profile in core, read by the existing kind helpers | tech-task | – | should | – | – | – |
+| [ST-149](ST-149-core-reads-the-kind-profile.md) | Core reads the kind profile instead of naming kinds | tech-task | – | should | – | – | ST-148 |
+| [ST-150](ST-150-cli-reads-the-kind-profile.md) | The CLI reads the kind profile instead of naming kinds | tech-task | – | should | – | – | ST-149 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
