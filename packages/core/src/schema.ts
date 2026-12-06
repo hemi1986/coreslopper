@@ -2342,13 +2342,15 @@ export type ShortRecord = z.infer<typeof ShortRecordSchema>;
  * percentage (the rest swiped away), the average percentage viewed (loops push it over 100), and optionally the
  * engaged views and the second of the steepest drop. Percentages and seconds keep one decimal.
  */
-export const YouTubeShortNumbersSchema = z.object({
-  views: z.number().int().min(0).max(999_999_999_999),
-  viewed: z.number().min(0).max(100),
-  average_viewed: z.number().min(0).max(1000),
-  engaged_views: z.number().int().min(0).optional(),
-  steepest_drop: z.number().min(0).optional(),
-});
+export const YouTubeShortNumbersSchema = z
+  .object({
+    views: z.number().int().min(0).max(999_999_999_999),
+    viewed: z.number().min(0).max(100),
+    average_viewed: z.number().min(0).max(1000),
+    engaged_views: z.number().int().min(0).optional(),
+    steepest_drop: z.number().min(0).optional(),
+  })
+  .refine((numbers) => numbers.engaged_views === undefined || numbers.engaged_views <= numbers.views, { message: 'engaged_views is at most the views', path: ['engaged_views'] });
 
 /** One entry of a Short's numbers: what was typed, when, by whom, and the whole hours since the post's calendar time. */
 export const ShortMeasurementSchema = z.object({

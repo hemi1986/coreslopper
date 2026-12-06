@@ -81,6 +81,8 @@ export interface BoardNumbers {
   /** The Short's length in seconds (its record's duration, else the 60 s limit). */
   length: number;
   points: Partial<Record<MeasurementPoint, ShortMeasurement>>;
+  /** Why the saved numbers cannot be shown: `review/short-measurements.json` does not read. A save is then refused with the same error. */
+  error?: string;
 }
 
 export interface BoardPlatform {
@@ -514,13 +516,17 @@ export async function boardProject(projectRoot: string, root: string, options: {
       url: true,
     });
   }
-  // The saved numbers of the Shorts' YouTube posts; a file that does not read shows none (a save then names it).
-  const measured = await loadShortMeasurements(projectRoot).catch(() => undefined);
+  // The saved numbers of the Shorts' YouTube posts; a file that does not read is named on each card, not shown as empty.
+  let measureError: string | undefined;
+  const measured = await loadShortMeasurements(projectRoot).catch((error: Error) => {
+    measureError = error.message;
+    return undefined;
+  });
   for (const entry of files.shorts) {
     const short = data?.shorts.find((item) => item.name === entry.name);
     const id = (platform: string) => `short:${entry.name}:${platform}`;
     shortsPosts.push({
-      numbers: { length: await shortLength(projectRoot, entry.name), points: measured?.measurements[id('youtube')] ?? {} },
+      numbers: { length: await shortLength(projectRoot, entry.name), points: measured?.measurements[id('youtube')] ?? {}, ...(measureError ? { error: measureError } : {}) },
       id: id('youtube'),
       heading: `${entry.name}${planPost(id('youtube'))?.moment ? ` — ${planPost(id('youtube'))!.moment}` : ''}`,
       at: at(id('youtube')),

@@ -3,7 +3,7 @@ import type { YouTubeShortNumbers } from './schema.js';
 // The rules of a Short measurement the user types (CMD-RecordShortMeasurement, ADR 0066): what each YouTube field
 // accepts and the text that names a wrong one. Pure; the CLI reads the files and writes the record.
 
-/** The fixed upper limit of a Short's length, in seconds: the steepest drop of a Short whose length is not recorded is checked against it. */
+/** The longest Short, in seconds (ADR 0066): the `short` command cuts no more, and the steepest drop of a Short whose length is not recorded is checked against it. */
 export const SHORT_MAX_SECONDS = 60;
 
 export type YouTubeNumberField = 'views' | 'viewed' | 'average_viewed' | 'engaged_views' | 'steepest_drop';
@@ -34,10 +34,17 @@ export function wrongNumberText(field: YouTubeNumberField, shortSeconds: number)
   }
 }
 
-/** What a field holds once typed: undefined for nothing typed, null for something that is no text or number. */
+/** The longest text a field may hold: the biggest number (999,999,999,999) and the most decimals anyone types fit well inside. */
+const FIELD_MAX_CHARACTERS = 32;
+
+/**
+ * What a field holds once typed: undefined for nothing typed, null for something that is no text or number, or
+ * longer than any number needs (the client sends the field unbounded; it is cut before any pattern reads it).
+ */
 function typed(value: unknown): string | null | undefined {
   if (value === undefined || value === null) return undefined;
   const text = typeof value === 'number' ? (Number.isFinite(value) ? String(value) : null) : typeof value === 'string' ? value.trim() : null;
+  if (text !== null && text.length > FIELD_MAX_CHARACTERS) return null;
   return text === '' ? undefined : text;
 }
 
@@ -100,6 +107,3 @@ export function hoursAfterPost(postAt: string, now: Date): number {
   const hours = Math.floor((now.getTime() - Date.parse(postAt)) / 3_600_000);
   return Number.isFinite(hours) ? Math.max(0, hours) : 0;
 }
-
-/** The share of viewers who swiped the Short away: 100 minus the viewed percentage, one decimal. */
-export const swipedAwayPercent = (viewed: number): number => oneDecimal(100 - viewed);

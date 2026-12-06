@@ -25,6 +25,7 @@ addStrings({
       engaged_views: function () { return 'Engaged Views: eine ganze Zahl, höchstens die Aufrufe.'; },
       steepest_drop: function (length) { return 'Steilster Abfall: eine Sekunde zwischen 0 und ' + length + '.'; }
     },
+    numbersUnreadable: 'Die gespeicherten Zahlen lassen sich nicht lesen: ',
     notPosted: 'Markiere den Post zuerst als gepostet.', saveNumbers: 'Zahlen speichern', changeNumbers: 'Ändern', cancel: 'Abbrechen',
     swipedAway: 'weggewischt', enteredAfter: function (h) { return 'eingetragen nach ' + h + ' h'; }
   },
@@ -43,7 +44,14 @@ addStrings({
     byPilot: 'by the autopilot', takeOver: 'Do it myself', giveBack: 'Give it to the autopilot', retry: 'Try again', force: 'Post now', isLive: 'It is live', at: 'at', upload: 'Upload', retryAt: 'next attempt', toShort: 'To the Short\'s post',
     numbers: 'Numbers', point: { '48h': '48 h', '7d': '7 d' }, noNumbers: 'No numbers yet. Read them in YouTube Studio → Analytics → Engagement.',
     numberFields: { views: 'Views', viewed: 'Viewed (not swiped away)', average_viewed: 'Average percentage viewed', engaged_views: 'Engaged views', steepest_drop: 'Second of the steepest drop' }, optional: 'optional',
-    numberErrors: {},
+    numberErrors: {
+      views: function () { return 'Views: a whole number from 0, e.g. 748.'; },
+      viewed: function () { return 'Viewed: a percentage from 0 to 100, e.g. 38.9.'; },
+      average_viewed: function () { return 'Average percentage viewed: a percentage from 0, e.g. 26.5.'; },
+      engaged_views: function () { return 'Engaged views: a whole number, at most the views.'; },
+      steepest_drop: function (length) { return 'Steepest drop: a second between 0 and ' + length + '.'; }
+    },
+    numbersUnreadable: 'The saved numbers cannot be read: ',
     notPosted: 'Mark the post as posted first.', saveNumbers: 'Save numbers', changeNumbers: 'Change', cancel: 'Cancel',
     swipedAway: 'swiped away', enteredAfter: function (h) { return 'entered after ' + h + ' h'; }
   }
@@ -179,12 +187,12 @@ const NUMBER_FIELDS = ['views', 'viewed', 'average_viewed', 'engaged_views', 'st
 const NUMBER_OPTIONAL = { engaged_views: true, steepest_drop: true };
 
 /** A number as the language writes it: German with a comma. */
-function mark(text) { return getLang() === 'de' ? String(text).replace('.', ',') : String(text); }
+function decimalText(text) { return getLang() === 'de' ? String(text).replace('.', ',') : String(text); }
 
-/** The text that names one wrong field: the server's English text, or the German one built here. */
+/** The text that names one wrong field, from the page's own string table in both languages; the server's text is the fallback. */
 function fieldError(item, length) {
   const german = t('numberErrors')[item.field];
-  return german ? german(mark(Math.round(length * 10) / 10)) : item.message;
+  return german ? german(decimalText(Math.round(length * 10) / 10)) : item.message;
 }
 
 /** What a refused save says: each wrong field, or the one reason. */
@@ -199,11 +207,11 @@ export function savedLines(measurement) {
   const swiped = Math.round((100 - n.viewed) * 10) / 10;
   const lines = [
     label.views + ': ' + n.views,
-    label.viewed + ': ' + mark(n.viewed.toFixed(1)) + ' % · ' + t('swipedAway') + ': ' + mark(swiped.toFixed(1)) + ' %',
-    label.average_viewed + ': ' + mark(n.average_viewed.toFixed(1)) + ' %'
+    label.viewed + ': ' + decimalText(n.viewed.toFixed(1)) + ' % · ' + t('swipedAway') + ': ' + decimalText(swiped.toFixed(1)) + ' %',
+    label.average_viewed + ': ' + decimalText(n.average_viewed.toFixed(1)) + ' %'
   ];
   if (n.engaged_views !== undefined) lines.push(label.engaged_views + ': ' + n.engaged_views);
-  if (n.steepest_drop !== undefined) lines.push(label.steepest_drop + ': ' + mark(n.steepest_drop.toFixed(1)));
+  if (n.steepest_drop !== undefined) lines.push(label.steepest_drop + ': ' + decimalText(n.steepest_drop.toFixed(1)));
   lines.push(t('enteredAfter')(measurement.hours_after_post));
   return lines;
 }
@@ -213,7 +221,7 @@ function renderNumbersForm(entry, point, saved, done) {
   const inputs = {};
   const errors = el('ul', { class: 'error' });
   const rows = NUMBER_FIELDS.map(function (field) {
-    inputs[field] = el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: saved && saved.numbers[field] !== undefined ? mark(saved.numbers[field]) : '' });
+    inputs[field] = el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: saved && saved.numbers[field] !== undefined ? decimalText(saved.numbers[field]) : '' });
     return el('label', { class: 'number-field' }, [t('numberFields')[field] + (NUMBER_OPTIONAL[field] ? ' (' + t('optional') + ')' : '') + ' ', inputs[field]]);
   });
   const save = el('button', { class: 'small primary', text: t('saveNumbers') });
@@ -257,6 +265,8 @@ function renderNumbersPoint(entry, point) {
 
 /** The Numbers block of a posted YouTube Short's card: its two measurement points. */
 function renderNumbers(entry) {
+  // A numbers file that does not read is named here; a save would be refused with the same error.
+  if (entry.numbers.error) return el('div', { class: 'numbers' }, [el('h4', { text: t('numbers') }), el('p', { class: 'error', text: t('numbersUnreadable') + entry.numbers.error })]);
   return el('div', { class: 'numbers' }, [el('h4', { text: t('numbers') }), renderNumbersPoint(entry, '48h'), renderNumbersPoint(entry, '7d')]);
 }
 

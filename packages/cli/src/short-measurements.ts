@@ -57,6 +57,7 @@ export interface ShortMeasurementRefusal {
 }
 
 export type RecordShortMeasurementResult =
+  /** EVT-ShortMeasured: the point is written, with the hours since the post. */
   | { saved: true; id: string; point: MeasurementPoint; measurement: ShortMeasurement; length: number }
   | { saved: false; refusal: ShortMeasurementRefusal };
 

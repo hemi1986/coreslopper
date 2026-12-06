@@ -55,4 +55,23 @@ describe('the Numbers block’s texts (ST-138)', () => {
     expect(lines).toEqual(['Views: 748', 'Viewed (not swiped away): 38.9 % · swiped away: 61.1 %', 'Average percentage viewed: 26.5 %', 'Engaged views: 512', 'Second of the steepest drop: 4.0', 'entered after 49 h']);
     expect(view.savedLines({ numbers: { views: 1, viewed: 100, average_viewed: 0 }, hours_after_post: 0 }).length).toBe(4);
   });
+
+  it('writes the German texts with a decimal comma, also in the length of a Short', async () => {
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    const lib = (await import('../packages/cli/src/board/lib.js')) as { setLang(code: string | null): void };
+    lib.setLang('de');
+    try {
+      expect(view.refusalLines({ ...refusal, length: 16.5 })).toEqual(['Aufrufe: eine ganze Zahl ab 0, z. B. 748.', 'Steilster Abfall: eine Sekunde zwischen 0 und 16,5.']);
+      expect(view.refusalLines({ reason: 'not-posted', message: 'Mark the post as posted first.', length: 60, fields: [] })).toEqual(['Markiere den Post zuerst als gepostet.']);
+      expect(view.savedLines({ numbers: { views: 748, viewed: 38.9, average_viewed: 26.5, steepest_drop: 4 }, hours_after_post: 49 })).toEqual([
+        'Aufrufe: 748',
+        'Angesehen (nicht weggewischt): 38,9 % · weggewischt: 61,1 %',
+        'Durchschnittlich angesehen: 26,5 %',
+        'Sekunde des steilsten Abfalls: 4,0',
+        'eingetragen nach 49 h',
+      ]);
+    } finally {
+      lib.setLang('en');
+    }
+  });
 });

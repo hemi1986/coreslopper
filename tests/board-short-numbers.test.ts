@@ -5,7 +5,7 @@ vi.mock('@coreslopper/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@coreslopper/core')>()),
   loadChannel: async () => undefined,
 }));
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
 import { boardProject } from '../packages/cli/src/release-board-data.ts';
@@ -42,7 +42,7 @@ async function released() {
   const dir = await fixture();
   const root = join(dir, '..', '..');
   await buildRelease({ projectDir: dir, root, deps: fakeDeps() });
-  // Two days and 49 hours after the post, as the clock of the board.
+  // 49.5 hours after the post, as the clock of the board.
   const board = await boardProject(dir, root);
   const at = Date.parse(board.calendar.find((event) => event.id === POST)!.at);
   const now = new Date(at + 49.5 * 3_600_000);
@@ -61,6 +61,17 @@ describe('the Numbers block of a Short on the release board', () => {
     expect(cards.length).toBe(3);
     for (const card of cards) expect(card.numbers).toEqual({ length: 60, points: {} });
     expect(board.platforms.find((platform) => platform.id === 'tiktok')!.posts.every((post) => post.numbers === undefined)).toBe(true);
+  });
+
+  it('names an unreadable numbers file on the card instead of an empty one, and a save is refused with the same error', async () => {
+    const { dir, root, post, now } = await released();
+    await updateStatus(dir, POST, { done: true, by: 'user' }, now);
+    await writeFile(shortMeasurementsPath(dir), '{ not json');
+    const card = (await boardProject(dir, root)).platforms.find((platform) => platform.id === 'shorts')!.posts.find((entry) => entry.id === POST)!;
+    expect(card.numbers).toMatchObject({ length: 60, points: {}, error: expect.stringContaining('short-measurements.json') });
+    const answer = await post({ post: POST, point: '48h', numbers });
+    expect(answer.status).toBe(400);
+    expect(answer.body.error).toContain('short-measurements.json');
   });
 
   it('answers a save with the saved point and shows it on the next read', async () => {

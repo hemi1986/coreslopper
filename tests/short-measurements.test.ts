@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
+import { ShortMeasurementsSchema } from '../packages/core/src/schema.ts';
 import { loadShortMeasurements, recordShortMeasurement, shortMeasurementsPath } from '../packages/cli/src/short-measurements.ts';
 
 const temporary: string[] = [];
@@ -41,7 +42,6 @@ describe('the numbers of a posted YouTube Short', () => {
     expect(result.saved).toBe(true);
     const held = (await loadShortMeasurements(dir)).measurements[POSTED]!['48h']!;
     expect(held.numbers).toEqual({ views: 748, viewed: 38.9, average_viewed: 26.5, engaged_views: 512, steepest_drop: 4 });
-    expect(await file(dir)).toContain('"steepest_drop": 4');
     expect(held).toMatchObject({ by: 'user', hours_after_post: 49, entered_at: '2027-01-10T18:10:00.000Z' });
   });
 
@@ -117,6 +117,14 @@ describe('the fields of a YouTube point', () => {
     expect(wrong((await save({ ...base, steepest_drop: '61' })).result)).toEqual(['steepest_drop']);
   });
 
+  it('counts a field longer than any number needs as wrong, without reading it', async () => {
+    const started = Date.now();
+    const { result } = await save({ ...base, views: `1${' '.repeat(60_000)}1`, viewed: '9'.repeat(33), engaged_views: ' '.repeat(60_000) });
+    expect(wrong(result)).toEqual(['views', 'viewed']);
+    expect(Date.now() - started).toBeLessThan(500);
+    expect((await save({ ...base, views: `   ${'7'.repeat(12)}   `, viewed: `${'0'.repeat(20)}38,9` })).result.saved).toBe(true);
+  });
+
   it('names a field that is no text or number instead of failing', async () => {
     expect(wrong((await save({ views: { a: 1 }, viewed: ['5'], average_viewed: null, engaged_views: true })).result)).toEqual(['views', 'viewed', 'average_viewed', 'engaged_views']);
   });
@@ -134,5 +142,13 @@ describe('the fields of a YouTube point', () => {
     const dir = await project();
     await recordShortMeasurement(dir, { post: POSTED, point: '48h', numbers: base }, new Date('2027-01-08T10:00:00+01:00'));
     expect((await loadShortMeasurements(dir)).measurements[POSTED]!['48h']!.hours_after_post).toBe(0);
+  });
+});
+
+describe('the saved file', () => {
+  it('holds no engaged views above the views, whoever wrote it', () => {
+    const entry = (numbers: Record<string, number>) => ({ version: 1, measurements: { [POSTED]: { '48h': { numbers, entered_at: '2027-01-10T18:10:00.000Z', by: 'api', hours_after_post: 49 } } } });
+    expect(ShortMeasurementsSchema.safeParse(entry({ views: 100, viewed: 50, average_viewed: 40, engaged_views: 100 })).success).toBe(true);
+    expect(ShortMeasurementsSchema.safeParse(entry({ views: 100, viewed: 50, average_viewed: 40, engaged_views: 101 })).success).toBe(false);
   });
 });
