@@ -296,3 +296,65 @@ describe('the Short target in config/defaults.yaml', () => {
     await expect(readShortRecord(renders, 'Z1-works')).rejects.toThrow();
   });
 });
+
+describe('a Short and the Short openers', () => {
+  const shot = (id: string, seconds: number, opener: boolean, line?: string) => ({
+    id,
+    section: 'chorus_1',
+    start: line ? { type: 'line', id: line, edge: 'start' } : { type: 'time', seconds },
+    end: { type: 'time', seconds: seconds + 5 },
+    source: 'motion',
+    description: id,
+    motion: { component: 'TitleCard' },
+    ...(opener ? { shortOpener: true } : {}),
+  });
+  const withStoryboard = async (dir: string, shots: ReturnType<typeof shot>[]) => {
+    const path = join(dir, 'storyboard.yaml');
+    const storyboard = parse(await readFile(path, 'utf8'));
+    await writeFile(path, stringify({ ...storyboard, shots }));
+  };
+
+  it('ST-134: A Short on an opener names it', async () => {
+    const { dir, root } = await project();
+    await withStoryboard(dir, [shot('shot-004', 10, true), shot('shot-012', 61.5, true, 'l24'), shot('shot-020', 80, true)]);
+
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
+
+    expect(await recordOf(dir)).toMatchObject({ opener: 'shot-012' });
+    expect(warnings().filter((text) => text.includes('Short opener'))).toEqual([]);
+  });
+
+  it('ST-134: A Short beside the openers warns', async () => {
+    const { dir, root } = await project();
+    const timing = JSON.parse(await readFile(join(dir, 'timing.json'), 'utf8'));
+    timing.lines.push({ id: 'l30', section: 'chorus_1', start: 66, end: 68, text: 'Blue sky', words: [{ text: 'Blue', start: 66, end: 67 }, { text: 'sky', start: 67, end: 68 }] });
+    await writeFile(join(dir, 'timing.json'), JSON.stringify(timing));
+    await withStoryboard(dir, [shot('shot-004', 10, true), shot('shot-012', 61.5, true, 'l24'), shot('shot-015', 64, false), shot('shot-020', 80, true)]);
+
+    await cutShort({ projectDir: dir, root, from: 'line:l30', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
+
+    expect(await recordOf(dir)).not.toHaveProperty('opener');
+    expect((await readdir(join(dir, 'renders', 'shorts'))).includes('Z1-works-9x16.mp4')).toBe(true);
+    expect(warnings()).toContain('The Short does not start on a Short opener; the storyboard marks shot-004, shot-012, shot-020.');
+  });
+
+  it('A Short beside an opener whose start does not resolve warns and names it', async () => {
+    const { dir, root } = await project();
+    await withStoryboard(dir, [shot('shot-004', 10, true, 'l99')]);
+
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
+
+    expect(await recordOf(dir)).not.toHaveProperty('opener');
+    expect(warnings()).toContain('The Short does not start on a Short opener; the storyboard marks shot-004 (start not resolvable).');
+  });
+
+  it('ST-134: A storyboard without openers gives no warning', async () => {
+    const { dir, root } = await project();
+    await withStoryboard(dir, [shot('shot-004', 10, false), shot('shot-012', 61.5, false)]);
+
+    await cutShort({ projectDir: dir, root, from: 'line:l24', to: 'downbeat:40', name: 'Z1-works', deps: deps() });
+
+    expect(await recordOf(dir)).not.toHaveProperty('opener');
+    expect(warnings().filter((text) => text.includes('Short opener'))).toEqual([]);
+  });
+});

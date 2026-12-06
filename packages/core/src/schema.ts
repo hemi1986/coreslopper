@@ -2319,6 +2319,8 @@ const ShortRecordBase = z.object({
   duration: z.number().positive(),
   fps: z.number().positive(),
   start_line: z.string().min(1).optional(),
+  /** The Short opener (a shot id of the storyboard) the Short starts on, within one frame (ST-134). */
+  opener: z.string().min(1).optional(),
   source: z.object({ file: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
   cut_at: z.string().min(1),
   opening: ShortOpeningSchema.optional(),
