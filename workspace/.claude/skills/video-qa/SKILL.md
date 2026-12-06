@@ -31,14 +31,14 @@ license: MIT
    - Character consistency: the same character looks like the same character.
 5. Run the determinism check: render the same still frame twice and compare SHA-256 hashes. They must match.
 6. Render all formats: 16:9 master, 9:16, 1:1, and 4:5 if configured.
-7. Read `distribution` in `project.yaml`. For `internal` the project is never released publicly: skip this step entirely (no thumbnails, Shorts, cover, `upload.yaml`, or `release`) and go on with step 8. Otherwise, once the master and the 9:16 render pass, build the release package with [release.md](release.md): three thumbnails, three Shorts with their own vertical thumbnails, the streaming cover, `review/upload.yaml` with every platform's texts, and `renders/release/` with the release calendar, assembled by `release`.
+7. Read `distribution` in `project.yaml`. For `internal` the project is never released publicly: skip this step entirely (no thumbnails, Shorts, cover, `upload.yaml`, or `release`) and go on with step 8. Otherwise, once the master and the 9:16 render pass, build the release package with [release.md](release.md): three thumbnails, three Shorts on three hook lines (each checked with `short-opening`) with their own vertical thumbnails, the streaming cover, `review/upload.yaml` with every platform's texts, and `renders/release/` with the release calendar, assembled by `release`.
 8. Run `npm run cli -- qa projects/<slug>` and complete `review/report.md` with a pass/fail line per check, the warnings that remain, and the exact render, thumbnail, and Short paths.
 9. Update the state with `npm run cli -- stage-done <project> qa-export --outputs review/report.md,review/upload.yaml,renders/release` (an internal project: `--outputs review/report.md`). The stage ends here; uploading is the user's work (or their `publish` command).
 
 ## A music video's post-credits scene
 
 - Every format renders the song and then the scene: check stills in the scene too, and its sound right after the song.
-- Shorts and the canvas come from the song only ([release.md](release.md): "Pick three Shorts", and `--canvas-from` only on a part of the song); the song's WAV and the lyrics stay song only by themselves.
+- Shorts and the canvas come from the song only ([release.md](release.md): "Pick three hook lines", and `--canvas-from` only on a part of the song); the song's WAV and the lyrics stay song only by themselves.
 
 ## Episodes
 
@@ -68,7 +68,7 @@ license: MIT
 - A manifest with a cost that does not match the budget.
 - Calling a render "final" without a determinism check.
 - Three thumbnails of the same subject, or a hook too small to read at 320x180.
-- A Short that starts mid-word or needs the previous section to make sense.
+- A Short that opens on a setup, a calm establishing shot, or the previous section's end, or starts mid-word: a failure. The viewer swipes in the first seconds. Run `short-opening` after every cut ([release.md](release.md), section 3) and never keep a `SWIPE` Short.
 - Upload texts with a model, tool, or cost that is not in the manifest or `state.json`, or in another language than the brief.
 - A hand edit of `upload.md` or of a file in `renders/release/`: the next `upload-text` or `release` overwrites it; edit `upload.yaml`.
 - The same caption pasted on Instagram and TikTok, or a filled-in songwriter, ISRC, or AI credit the user never gave.
