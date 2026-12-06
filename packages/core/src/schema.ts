@@ -1353,7 +1353,7 @@ export const CalendarEventSchema = z.object({
   /** Local date-time with offset, e.g. `2026-12-11T18:00:00+01:00`. */
   at: z.string().min(1),
   platform: CalendarPlatformSchema,
-  /** What happens: distributor, pitch, announce, canvas, song, artist-pick, youtube, community, story, post, page, links, short. */
+  /** What happens: distributor, pitch, announce, canvas, song, artist-pick, youtube, community, story, post, page, links, short, measure. */
   step: z.string().min(1),
   /** `main`, a Short name, or the announcement. */
   item: z.string().min(1).default('main'),

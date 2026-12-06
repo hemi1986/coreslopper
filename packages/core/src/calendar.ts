@@ -94,7 +94,7 @@ export function zonedToday(now: Date, timeZone: string): string {
 /** The local date of an event's `at`. */
 export const eventDay = (event: Pick<CalendarEvent, 'at'>) => event.at.slice(0, 10);
 
-const STEP_ORDER = ['distributor', 'pitch', 'canvas', 'announce', 'song', 'artist-pick', 'youtube', 'community', 'story', 'reel', 'post', 'page', 'short', 'links'];
+const STEP_ORDER = ['distributor', 'pitch', 'canvas', 'announce', 'song', 'artist-pick', 'youtube', 'community', 'story', 'reel', 'post', 'page', 'short', 'measure', 'links'];
 
 /** What the calendar needs to know about the project. */
 export interface CalendarInput {
@@ -238,6 +238,20 @@ export function buildCalendar(input: CalendarInput, context: CalendarContext): R
       const id = `short:${short.name}:${platform}`;
       const kept = keep.get(id);
       events.push({ id, platform: platform === 'youtube' ? 'shorts' : platform, step: 'short', item: short.name, at: kept?.at ?? zonedIso(day, shortTimes[platform], tz) });
+    }
+  }
+
+  // Two tasks per Short to enter its numbers, 2 and 7 days after its slot day: the platforms show the 48 h state only then.
+  // One whose time has passed is left out, unless the calendar holds it; skip days do not move it.
+  for (const short of input.shorts) {
+    const first = short.platforms[0];
+    if (!first) continue;
+    for (const [mark, days] of [['48h', 2], ['7d', 7]] as const) {
+      const id = `measure:${short.name}:${mark}`;
+      const kept = keep.get(id);
+      const when = kept?.at ?? zonedIso(addDays(placed.get(short.name)!, days), steps.task_time, tz);
+      if (!kept && Date.parse(when) < context.now.getTime()) continue;
+      events.push({ id, platform: first === 'youtube' ? 'shorts' : first, step: 'measure', item: short.name, at: when });
     }
   }
 
