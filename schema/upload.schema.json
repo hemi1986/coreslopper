@@ -152,6 +152,40 @@
             "type": "string",
             "minLength": 1
           },
+          "hook": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1
+              },
+              "frame0": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "why_stop": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "applies": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "line",
+              "frame0",
+              "why_stop"
+            ]
+          },
+          "length_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
           "file": {
             "type": "string",
             "minLength": 1
@@ -323,6 +357,11 @@
           "hashtags"
         ]
       }
+    },
+    "shorts_note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
     },
     "instagram_post": {
       "type": "object",

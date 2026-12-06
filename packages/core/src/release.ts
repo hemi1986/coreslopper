@@ -519,3 +519,14 @@ export function platformTextProblems(
   });
   return plan.problems;
 }
+
+/**
+ * The problems of the hook lines in the upload data: a Short's `hook.line` must be a line of the project's effective
+ * timing (ST-129). Without a timing there is no line to point at, so every hook line is a problem.
+ */
+export function hookLineProblems(upload: UploadData, timing: Timing | undefined): string[] {
+  const ids = new Set(timing?.lines.map((line) => line.id));
+  return upload.shorts.flatMap((short, index) =>
+    short.hook && !ids.has(short.hook.line) ? [`shorts.${index}.hook.line: "${short.hook.line}" is no line of the timing`] : [],
+  );
+}

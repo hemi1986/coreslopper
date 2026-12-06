@@ -4,15 +4,20 @@
 
 **Progress: 55 of 64 domain stories done** · scenarios 192 of 227
 
-**145 stories** · In Progress: 0 · Ready: 17 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 122 · Superseded: 0
+**145 stories** · In Progress: 1 · Ready: 16 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 122 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-129](ST-129-the-upload-data-names-each-shorts-hook.md) | The upload data names each Short's hook | domain | Release | must | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-129](ST-129-the-upload-data-names-each-shorts-hook.md) | The upload data names each Short's hook | domain | Release | must | – | – | – |
 | [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
 | [ST-131](ST-131-the-release-skill-picks-hook-windows.md) | The release skill picks hook windows and checks every opening | task | – | must | – | – | ST-125, ST-126, ST-127, ST-128, ST-129, ST-130 |
 | [ST-132](ST-132-a-short-opener-is-checked-by-validation.md) | A Short opener is checked by validation | domain | Storyboard | should | – | – | – |

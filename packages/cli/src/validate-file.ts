@@ -20,6 +20,7 @@ import {
   ReviewRepliesSchema,
   ReviewRoundSchema,
   ValidationError,
+  hookLineProblems,
   loadProject,
   loadDefaults,
   loadModelsConfig,
@@ -32,6 +33,7 @@ import {
   MODEL_GROUPS,
   groupProvider,
   type ModelChoice,
+  type UploadData,
   type ProjectConfig,
 } from '@coreslopper/core';
 
@@ -259,7 +261,8 @@ export async function validateChangedFile(file: string): Promise<string | undefi
     return 'style';
   }
   if (name === 'upload.yaml' && basename(dirname(resolve(file))) === 'review') {
-    await loadUploadData(projectDir);
+    const upload = await loadUploadData(projectDir);
+    await checkHookLines(projectDir, upload);
     return 'upload data';
   }
   if (name === 'calendar.yaml' && basename(dirname(resolve(file))) === 'review') {
@@ -288,6 +291,13 @@ export async function validateChangedFile(file: string): Promise<string | undefi
     return 'sets';
   }
   return undefined;
+}
+
+/** A Short's hook line is a line of the project's effective timing (ST-129). */
+async function checkHookLines(projectDir: string, upload: UploadData): Promise<void> {
+  if (!upload.shorts.some((short) => short.hook)) return;
+  const problems = hookLineProblems(upload, (await loadProject(projectDir)).effectiveTiming);
+  if (problems.length > 0) throw new ValidationError(`Invalid ${join(projectDir, 'review', 'upload.yaml')}`, problems);
 }
 
 /** The agent's replies answer every note of their round, and only those. */
