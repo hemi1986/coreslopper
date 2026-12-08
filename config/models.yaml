@@ -350,6 +350,47 @@ catalog:
         maxDuration: 30
         notes: Wan 3.0 at 720p. Planning estimate.
   - provider: higgsfield
+    id: happy-wan
+    label: Happy Wan (1080p)
+    operations:
+      image_to_video:
+        model: alibaba/happy-wan/image-to-video
+        params:
+          duration: 5
+          min_duration: 2
+          resolution: 1080p
+          aspect_ratio: 16:9
+          generate_audio: false
+          end_image_url: ""
+        pricing:
+          unit: second
+          usd: 0.2
+        maxDuration: 45
+        notes: "Happy Wan (Alibaba; Black Falcon in the Higgsfield Arena), on Higgsfield since 2026-12-07. Request
+          schema probed 2026-12-08: prompt, image_url (start frame), end_image_url (required; an empty string
+          means no end frame), duration 2-45 (integer), resolution 480p|720p|1080p, aspect_ratio
+          auto|21:9|16:9|4:3|1:1|3:4|9:16, generate_audio. No seed field. Billed per requested second: $0.05
+          (480p), $0.10 (720p), $0.20 (1080p). A 2 s 720p pilot came back as 1280x720 at 24 fps without
+          audio and cost $0.20 (GET /models/usage); 1080p has not been piloted."
+  - provider: higgsfield
+    id: happy-wan-720p
+    label: Happy Wan (720p)
+    operations:
+      image_to_video:
+        model: alibaba/happy-wan/image-to-video
+        params:
+          duration: 5
+          min_duration: 2
+          resolution: 720p
+          aspect_ratio: 16:9
+          generate_audio: false
+          end_image_url: ""
+        pricing:
+          unit: second
+          usd: 0.1
+        maxDuration: 45
+        notes: Happy Wan at 720p, 1280x720 at 24 fps, $0.10/s (piloted 2026-12-08). See happy-wan for the schema.
+  - provider: higgsfield
     id: veo-3.1-fast
     label: Veo 3.1 Fast (1080p)
     operations:
