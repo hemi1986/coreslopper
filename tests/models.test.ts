@@ -58,7 +58,7 @@ describe('resolving an operation', () => {
   it('a batch provider override keeps a pick at that provider, else takes its default, and never falls back', () => {
     const config = { providers: providers(), model_choice: { video: { provider: 'fal', model: 'kling-4-flash' } } } as never;
     expect(resolve('image_to_video', config, { provider: 'fal' }).entry.model).toBe('kling/v4/flash/image-to-video');
-    expect(resolve('image_to_video', config, { provider: 'higgsfield' }).entry.model).toBe('kling-video/v3.0/std/image-to-video');
+    expect(resolve('image_to_video', config, { provider: 'higgsfield' }).entry.model).toBe('alibaba/happy-wan/image-to-video');
     expect(() => resolve('music', config, { provider: 'fal' })).toThrow(/fal has no music model.*comfyui/);
   });
 

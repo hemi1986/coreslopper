@@ -99,6 +99,32 @@ function takeEndField(params: Record<string, unknown>): [string | undefined, Rec
   return [typeof value === 'string' && value.length > 0 ? value : undefined, rest];
 }
 
+/** Aspect ratios a `aspect_ratio: master` param can resolve to. */
+const ASPECT_RATIOS: Array<[string, number]> = [
+  ['21:9', 21 / 9],
+  ['16:9', 16 / 9],
+  ['4:3', 4 / 3],
+  ['1:1', 1],
+  ['3:4', 3 / 4],
+  ['9:16', 9 / 16],
+];
+
+/**
+ * Resolve the adapter value `aspect_ratio: master` to the listed ratio nearest
+ * to the request size (the master format unless the item sets its own size).
+ */
+function withMasterAspect(body: Record<string, unknown>, input: ProviderInput): Record<string, unknown> {
+  if (body.aspect_ratio !== 'master') return body;
+  if (!input.width || !input.height) {
+    throw new ConfigError('aspect_ratio: master needs the request width and height.');
+  }
+  const ratio = Math.log(input.width / input.height);
+  const [nearest] = ASPECT_RATIOS.reduce((best, candidate) =>
+    Math.abs(Math.log(candidate[1]) - ratio) < Math.abs(Math.log(best[1]) - ratio) ? candidate : best,
+  );
+  return { ...body, aspect_ratio: nearest };
+}
+
 function collectOutputUrls(result: Record<string, unknown>): string[] {
   const urls: string[] = [];
   for (const key of OUTPUT_KEYS) {
@@ -218,6 +244,30 @@ export class HiggsfieldProvider implements Provider {
     return this.runModel(input, {
       prompt: input.prompt,
       [field]: imageUrl,
+      ...(sendSeed ? { seed: normalizeSeed(input.seed) } : {}),
+      ...(sendNegative && input.negativePrompt ? { negative_prompt: input.negativePrompt } : {}),
+      ...withoutDurationOptions(params),
+      duration: clipDurationSeconds(input.durationSeconds, input.params),
+    });
+  }
+
+  /**
+   * Generate a clip from 1–n reference images (`references[k]` is `<Picture k+1>`
+   * in the prompt), e.g. Happy Wan reference-to-video. Every reference is uploaded
+   * and sent as a list in `reference_field` (default `image_urls`).
+   */
+  async referenceToVideo(input: ProviderInput): Promise<ProviderOutput> {
+    const references = input.references ?? [];
+    if (references.length === 0) {
+      throw new Error('referenceToVideo requires at least one reference image.');
+    }
+    const [field, afterReference] = takeReferenceField(takeEndField(input.params ?? {})[1]);
+    const [sendSeed, afterSeedSwitch] = takeSwitch(afterReference, 'send_seed');
+    const [sendNegative, params] = takeSwitch(afterSeedSwitch, 'send_negative_prompt');
+    const urls = await Promise.all(references.map((reference) => this.uploadReference(reference)));
+    return this.runModel(input, {
+      prompt: input.prompt,
+      [field]: urls,
       ...(sendSeed ? { seed: normalizeSeed(input.seed) } : {}),
       ...(sendNegative && input.negativePrompt ? { negative_prompt: input.negativePrompt } : {}),
       ...withoutDurationOptions(params),
@@ -349,7 +399,7 @@ export class HiggsfieldProvider implements Provider {
     const accepted = await fetchJsonWithRetry(
       'Higgsfield',
       `${this.baseUrl}/${model}`,
-      { method: 'POST', headers, body: JSON.stringify(body) },
+      { method: 'POST', headers, body: JSON.stringify(withMasterAspect(body, input)) },
       this.requestTimeoutMs,
       this.fetchImpl,
     );

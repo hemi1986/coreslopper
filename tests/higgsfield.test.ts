@@ -214,6 +214,102 @@ describe('Higgsfield provider', () => {
     });
   });
 
+  it('uploads every reference image and sends them as image_urls for reference-to-video', async () => {
+    const directory = await tempDir();
+    const references = [join(directory, 'keyframe.png'), join(directory, 'hero.png')];
+    await Promise.all(references.map((reference) => writeFile(reference, 'frame')));
+
+    const uploads: string[] = [];
+    let submitted: Record<string, unknown> | undefined;
+    const fetchImpl: FetchLike = async (url, init) => {
+      if (url.endsWith('/files/generate-upload-url')) {
+        const name = `ref-${uploads.length + 1}.png`;
+        uploads.push(name);
+        return json({ public_url: `https://cdn.example.com/${name}`, upload_url: `https://storage.example.com/${name}` });
+      }
+      if (url.startsWith('https://storage.example.com/')) return new Response('', { status: 200 });
+      if (url.endsWith('/alibaba/happy-wan/reference-to-video')) {
+        submitted = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return json({ status: 'completed', request_id: 'req-r', video: { url: 'https://cdn.example.com/ref.mp4' } });
+      }
+      if (url === 'https://cdn.example.com/ref.mp4') {
+        return new Response(Buffer.from('fake-mp4'), { status: 200, headers: { 'content-type': 'video/mp4' } });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    };
+
+    const provider = new HiggsfieldProvider({ credentials: 'key-id:key-secret', fetchImpl, pollIntervalMs: 1 });
+    const result = await provider.referenceToVideo({
+      model: 'alibaba/happy-wan/reference-to-video',
+      prompt: '<Subject 1> is the hero in <Picture 2>.',
+      references,
+      durationSeconds: 1.2,
+      seed: 7,
+      params: { duration: 5, min_duration: 2, resolution: '720p', generate_audio: true, send_seed: false },
+      outputDir: join(directory, 'out'),
+    });
+
+    expect(result.files[0]!.endsWith('.mp4')).toBe(true);
+    expect(submitted).toEqual({
+      prompt: '<Subject 1> is the hero in <Picture 2>.',
+      image_urls: ['https://cdn.example.com/ref-1.png', 'https://cdn.example.com/ref-2.png'],
+      resolution: '720p',
+      generate_audio: true,
+      duration: 2,
+    });
+  });
+
+  it('sends the nearest aspect ratio of the master size for aspect_ratio: master', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl: FetchLike = async (url, init) => {
+      if (url.endsWith('/alibaba/happy-wan/text-to-video')) {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return json({ status: 'completed', request_id: 'req-t', video: { url: 'https://cdn.example.com/t.mp4' } });
+      }
+      if (url === 'https://cdn.example.com/t.mp4') {
+        return new Response(Buffer.from('fake-mp4'), { status: 200, headers: { 'content-type': 'video/mp4' } });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    };
+    const provider = new HiggsfieldProvider({ credentials: 'key-id:key-secret', fetchImpl, pollIntervalMs: 1 });
+    const directory = await tempDir();
+    for (const [width, height] of [
+      [1920, 1080],
+      [1080, 1920],
+      [1080, 1080],
+      [2560, 1080],
+    ]) {
+      await provider.textToVideo({
+        model: 'alibaba/happy-wan/text-to-video',
+        prompt: 'city at night',
+        width,
+        height,
+        seed: 1,
+        params: { duration: 5, aspect_ratio: 'master' },
+        outputDir: join(directory, `out-${width}x${height}`),
+      });
+    }
+    expect(bodies.map((body) => body.aspect_ratio)).toEqual(['16:9', '9:16', '1:1', '21:9']);
+  });
+
+  it('refuses reference-to-video without a reference image', async () => {
+    const provider = new HiggsfieldProvider({
+      credentials: 'key-id:key-secret',
+      fetchImpl: async (url) => {
+        throw new Error(`unexpected fetch ${url}`);
+      },
+    });
+    await expect(
+      provider.referenceToVideo({
+        model: 'alibaba/happy-wan/reference-to-video',
+        prompt: 'x',
+        references: [],
+        seed: 1,
+        outputDir: '/tmp/never',
+      }),
+    ).rejects.toThrow('referenceToVideo requires at least one reference image');
+  });
+
   /** A fake Higgsfield API for lip-sync: uploads, one submission, polls, a video. */
   function lipSyncApi(submitPath: string, statuses: Record<string, unknown>[]) {
     const submitted: { url: string; body: Record<string, unknown>; headers: Record<string, string> }[] = [];

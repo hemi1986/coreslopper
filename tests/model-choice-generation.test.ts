@@ -101,7 +101,7 @@ describe('generation runs on the model choice', () => {
 
     // The batch's --provider still wins: that provider's default image-to-video model.
     const [forced] = await runBatch(project, clip('video.image_to_video.fast'), { dryRun: true, log: false, provider: 'higgsfield' });
-    expect(forced!.resolved).toMatchObject({ provider: 'higgsfield', model: 'kling-video/v3.0/std/image-to-video' });
+    expect(forced!.resolved).toMatchObject({ provider: 'higgsfield', model: 'alibaba/happy-wan/image-to-video' });
   });
 
   it("ST-080: A shot's model choice overrides the project's", async () => {
@@ -138,8 +138,8 @@ describe('generation runs on the model choice', () => {
       cacheKey: { test: randomUUID() },
     });
     expect(kinds).toEqual(['higgsfield']);
-    expect(done!.resolved).toMatchObject({ provider: 'higgsfield', model: 'kling-video/v3.0/std/image-to-video' });
-    expect(done!.resolved.pricing).toEqual({ unit: 'second', usd: 0.063 });
+    expect(done!.resolved).toMatchObject({ provider: 'higgsfield', model: 'alibaba/happy-wan/image-to-video' });
+    expect(done!.resolved.pricing).toEqual({ unit: 'second', usd: 0.2 });
   });
 
   it('ST-080: A shot override with a model outside the catalog is refused', async () => {
