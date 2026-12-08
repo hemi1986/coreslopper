@@ -79,7 +79,8 @@ provider, "job" for a generation, or "model" when you mean the role.
 - A paid call that returns no file leaves no manifest line and no spend (G-87).
 - `budget.reservedUsd`, `beforeGenerate` and the `retries` block in `defaults.yaml` are dead (G-90–G-92).
 - Lip-sync ignores `--provider` (it takes `--lipsync-provider`). An operation the provider has no model for runs on the
-  local default: reference-to-video, first/last frame on fal and Higgsfield, background removal, upscale, audio.
+  local default: reference-to-video and first/last frame on fal, reference-to-video on Topview, background removal,
+  upscale, audio.
 
 ## Read next
 

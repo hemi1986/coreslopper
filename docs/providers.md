@@ -10,7 +10,7 @@ A project picks a **provider and a model per group**, and may pick another model
 providers: { image: fal, video: higgsfield, lipsync: comfyui, audio: comfyui }
 model_choice:
   image: { provider: fal, model: flux-2-dev }
-  video: { provider: higgsfield, model: kling-3.0 }
+  video: { provider: higgsfield, model: happy-wan }
   lipsync: { provider: comfyui, model: minimax-h3-pika-lipsync }
   first_last_frame: { provider: topview, model: wan-3.0 }   # one operation on another model
 ```
@@ -159,13 +159,15 @@ editImage(input): Promise<ImageResult>;
 textToVideo(input): Promise<VideoResult>;
 imageToVideo(input): Promise<VideoResult>;           // references[0] = start frame
 firstLastFrameToVideo(input): Promise<VideoResult>;  // references = [start, end]
-referenceToVideo?(input): Promise<VideoResult>;      // references = identity anchors, <Picture 1> first (ComfyUI only)
+referenceToVideo?(input): Promise<VideoResult>;      // references = identity anchors, <Picture 1> first (ComfyUI, vast, Higgsfield)
 lipSync(input): Promise<VideoResult>;
 ```
 
-fal.ai, Higgsfield, and Topview implement every operation; ComfyUI implements the video operations and lip-sync. For `firstLastFrameToVideo` in the cloud, set the adapter-only `end_reference_field` param to the model's end-frame field. The mock adapter returns deterministic SVG placeholders. Model IDs, provider-specific slugs, defaults, and prices live in [`config/models.yaml`](../config/models.yaml), not in code. A change of model is a configuration change.
+fal.ai, Higgsfield, and Topview implement every required operation, and Higgsfield also `referenceToVideo`; ComfyUI implements the video operations and lip-sync. For `firstLastFrameToVideo` in the cloud, set the adapter-only `end_reference_field` param to the model's end-frame field. The mock adapter returns deterministic SVG placeholders. Model IDs, provider-specific slugs, defaults, and prices live in [`config/models.yaml`](../config/models.yaml), not in code. A change of model is a configuration change.
 
-Higgsfield submissions are asynchronous: the adapter uploads local references through the presigned-upload endpoint, polls the request, and downloads the result before it is cached. Its model schemas are strict, so provider-specific params stay in `config/models.yaml`. Three adapter-only options are stripped before the request is sent: `send_seed: true` for models that accept a seed, `send_negative_prompt: true` for models that accept a negative prompt, and `reference_field: <field>` when an edit model uses a name other than `image_urls` (for example `image_reference_url`).
+Higgsfield submissions are asynchronous: the adapter uploads local references through the presigned-upload endpoint, polls the request, and downloads the result before it is cached. Its model schemas are strict, so provider-specific params stay in `config/models.yaml`. Three adapter-only options are stripped before the request is sent: `send_seed: true` for models that accept a seed, `send_negative_prompt: true` for models that accept a negative prompt, and `reference_field: <field>` when an edit model uses a name other than `image_urls` (for example `image_reference_url`). `referenceToVideo` uploads every reference and sends the list in `reference_field` (default `image_urls`). `aspect_ratio: master` sends the listed ratio (21:9, 16:9, 4:3, 1:1, 3:4, 9:16) nearest to the request size, which is the master format unless the item sets its own size.
+
+Happy Wan (`happy-wan`, 1080p; `happy-wan-720p`) is the Higgsfield default for text-to-video, image-to-video, first/last frame, and reference-to-video. Its image-to-video route requires `end_image_url`: the catalog sends an empty string for a clip without an end frame and the end frame there for first/last frame. It takes no seed. The probed request schema and the prices are in the comment above its catalog entry.
 
 ## Topview
 

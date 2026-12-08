@@ -300,7 +300,6 @@ catalog:
         maxDuration: 15
         notes: Kling 3.0 Standard. Output is 1280x720 at 24 fps (observed 2026-11-09), so it is upscaled in a 1080p
           master; use the Pro variant for native 1080p. Verify the current price and duration limit.
-        default: true
   - provider: higgsfield
     id: kling-2.5-turbo
     label: Kling 2.5 Turbo Standard
@@ -349,47 +348,139 @@ catalog:
           usd: 0.05
         maxDuration: 30
         notes: Wan 3.0 at 720p. Planning estimate.
+  # Happy Wan (Alibaba; Black Falcon in the Higgsfield Arena), on Higgsfield since 2026-12-07 and the
+  # Higgsfield default for every video operation since 2026-12-08. Request schema probed 2026-12-08: prompt,
+  # image_url, end_image_url (required on image-to-video), image_urls/video_urls/audio_urls (reference-to-video,
+  # at least one list, up to 50 images), duration 2-45 (integer), resolution 480p|720p|1080p, aspect_ratio
+  # auto|21:9|16:9|4:3|1:1|3:4|9:16, generate_audio; no seed field. Billed per requested second: $0.05 (480p),
+  # $0.10 (720p), $0.20 (1080p). Pilots 2026-12-08, 2 s each: image-to-video and text-to-video at 720p gave
+  # 1280x720 at 24 fps without sound, first/last frame ended on the end frame, reference-to-video at 1080p gave
+  # 1920x1080 at 24 fps with sound. Only the image-to-video pilot shows in GET /models/usage so far ($0.20). The
+  # video-edit and video-extend routes have no catalog operation.
   - provider: higgsfield
     id: happy-wan
     label: Happy Wan (1080p)
     operations:
+      text_to_video:
+        model: alibaba/happy-wan/text-to-video
+        params:
+          duration: 5
+          min_duration: 2
+          resolution: 1080p
+          aspect_ratio: master
+          generate_audio: false
+        pricing:
+          unit: second
+          usd: 0.2
+        maxDuration: 45
+        notes: Happy Wan text-to-video; aspect_ratio master sends the nearest ratio of the master format.
+        default: true
       image_to_video:
         model: alibaba/happy-wan/image-to-video
         params:
           duration: 5
           min_duration: 2
           resolution: 1080p
-          aspect_ratio: 16:9
+          aspect_ratio: auto
           generate_audio: false
           end_image_url: ""
         pricing:
           unit: second
           usd: 0.2
         maxDuration: 45
-        notes: "Happy Wan (Alibaba; Black Falcon in the Higgsfield Arena), on Higgsfield since 2026-12-07. Request
-          schema probed 2026-12-08: prompt, image_url (start frame), end_image_url (required; an empty string
-          means no end frame), duration 2-45 (integer), resolution 480p|720p|1080p, aspect_ratio
-          auto|21:9|16:9|4:3|1:1|3:4|9:16, generate_audio. No seed field. Billed per requested second: $0.05
-          (480p), $0.10 (720p), $0.20 (1080p). A 2 s 720p pilot came back as 1280x720 at 24 fps without
-          audio and cost $0.20 (GET /models/usage); 1080p has not been piloted."
+        notes: The route requires end_image_url; the empty string means no end frame.
+        default: true
+      first_last_frame:
+        model: alibaba/happy-wan/image-to-video
+        params:
+          duration: 5
+          min_duration: 2
+          resolution: 1080p
+          aspect_ratio: auto
+          generate_audio: false
+          end_reference_field: end_image_url
+        pricing:
+          unit: second
+          usd: 0.2
+        maxDuration: 45
+        notes: Start frame as image_url, end frame as end_image_url on the image-to-video route.
+        default: true
+      reference_to_video:
+        model: alibaba/happy-wan/reference-to-video
+        params:
+          duration: 5
+          min_duration: 2
+          resolution: 1080p
+          aspect_ratio: auto
+          generate_audio: true
+          reference_field: image_urls
+        pricing:
+          unit: second
+          usd: 0.2
+        maxDuration: 45
+        notes: 1-50 reference images as image_urls (the batch item allows up to 9); the clip has sound, as
+          reference_to_video promises. The Flex prompt is sent as written, <Picture k> tags included.
+        default: true
   - provider: higgsfield
     id: happy-wan-720p
     label: Happy Wan (720p)
     operations:
+      text_to_video:
+        model: alibaba/happy-wan/text-to-video
+        params:
+          duration: 5
+          min_duration: 2
+          resolution: 720p
+          aspect_ratio: master
+          generate_audio: false
+        pricing:
+          unit: second
+          usd: 0.1
+        maxDuration: 45
+        notes: Happy Wan text-to-video; aspect_ratio master sends the nearest ratio of the master format.
       image_to_video:
         model: alibaba/happy-wan/image-to-video
         params:
           duration: 5
           min_duration: 2
           resolution: 720p
-          aspect_ratio: 16:9
+          aspect_ratio: auto
           generate_audio: false
           end_image_url: ""
         pricing:
           unit: second
           usd: 0.1
         maxDuration: 45
-        notes: Happy Wan at 720p, 1280x720 at 24 fps, $0.10/s (piloted 2026-12-08). See happy-wan for the schema.
+        notes: The route requires end_image_url; the empty string means no end frame.
+      first_last_frame:
+        model: alibaba/happy-wan/image-to-video
+        params:
+          duration: 5
+          min_duration: 2
+          resolution: 720p
+          aspect_ratio: auto
+          generate_audio: false
+          end_reference_field: end_image_url
+        pricing:
+          unit: second
+          usd: 0.1
+        maxDuration: 45
+        notes: Start frame as image_url, end frame as end_image_url on the image-to-video route.
+      reference_to_video:
+        model: alibaba/happy-wan/reference-to-video
+        params:
+          duration: 5
+          min_duration: 2
+          resolution: 720p
+          aspect_ratio: auto
+          generate_audio: true
+          reference_field: image_urls
+        pricing:
+          unit: second
+          usd: 0.1
+        maxDuration: 45
+        notes: 1-50 reference images as image_urls (the batch item allows up to 9); the clip has sound, as
+          reference_to_video promises. The Flex prompt is sent as written, <Picture k> tags included.
   - provider: higgsfield
     id: veo-3.1-fast
     label: Veo 3.1 Fast (1080p)

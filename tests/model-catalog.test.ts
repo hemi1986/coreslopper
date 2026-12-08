@@ -170,7 +170,7 @@ describe('the tier roles are names of image-to-video', () => {
     const [item] = (await buildShotItems(project, { kind: 'clip', shots: ['004'], role: 'video.image_to_video.fast' })).items;
     expect(item).toMatchObject({ role: 'video.image_to_video.fast' });
     const [done] = await runBatch(projectTarget(project), BatchSchema.parse([{ ...item, shot: 'shot-004' }]), { dryRun: true, log: false });
-    expect(done!.resolved).toMatchObject({ provider: 'higgsfield', model: 'kling-video/v3.0/std/image-to-video' });
+    expect(done!.resolved).toMatchObject({ provider: 'higgsfield', model: 'alibaba/happy-wan/image-to-video' });
   });
 });
 

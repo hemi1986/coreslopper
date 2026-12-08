@@ -226,8 +226,12 @@ describe('the wizard page', () => {
       const video = group('video');
       video.provider.value = 'higgsfield';
       video.provider.onchange!();
-      expect(optionsOf(group('video').model)[0]).toEqual(['kling-3.0', 'Kling 3.0 Standard – $0.063/s']);
-      // Higgsfield has no first/last-frame model: it runs locally, and the row says so.
+      expect(optionsOf(group('video').model)[0]).toEqual(['happy-wan', 'Happy Wan (1080p) – $0.2/s']);
+      // Happy Wan does first/last frame on Higgsfield too.
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: higgsfield · Happy Wan (1080p)');
+      // fal has no first/last-frame model: it runs locally, and the row says so.
+      video.provider.value = 'fal';
+      video.provider.onchange!();
       expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex (local, the provider cannot do it)');
       const lipsync = group('lipsync');
       lipsync.provider.value = 'comfyui';
