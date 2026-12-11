@@ -3,6 +3,10 @@
 ## [0.22.0](https://github.com/hemi1986/coreslopper/compare/v0.21.0...v0.22.0) (2026-12-11)
 
 
+### ⚠ Local image default
+
+ComfyUI keyframes and image edits now run on **Ideogram 4.6 Dev** (`ideogram-4.6`) instead of Qwen Image 2.1: Qwen Image 2.1 moved to the Qwen Research License (research and evaluation only), while Ideogram 4.6 Non-Commercial allows commercial use below USD 1 million annual revenue. Download the four Ideogram files listed in `comfyui/README.md` before the next local run, or keep Qwen with `model_choice` (`qwen-image`). Character sheets and background removal stay on Qwen. coreslopper ships no weights; check your own license.
+
 ### Features
 
 * **core:** kind profile read by the kind helpers (ST-148) ([ac4fdea](https://github.com/hemi1986/coreslopper/commit/ac4fdead7394d9c135e051ef1e16145599e37791))
