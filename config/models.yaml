@@ -916,6 +916,28 @@ catalog:
         notes: 'editImage with one reference: cut a character or prop out for layering in Remotion. Prompt e.g.
           "Remove the background, and output a PNG image". Local Qwen workflow only.'
   - provider: comfyui
+    id: ideogram-4.6
+    label: Ideogram 4.6 Dev (int8)
+    operations:
+      text_to_image:
+        model: ideogram-t2i
+        params:
+          megapixels: 2
+          size_multiple: 32
+        notes: 'Local Ideogram 4.6 Dev, int8. Strong at typography, posters, and lettering. Magic Prompt (Qwen3-VL
+          rewrites the prompt into an Ideogram caption) is on by default; for text that must appear exactly as
+          written, turn it off with params.node_inputs {"6.value": false}. License: the weights are under the
+          "Ideogram 4.6 Non-Commercial" license; commercial use only below USD 1 million annual revenue including
+          affiliates, and offering the model as an API or hosted service needs a separate agreement with Ideogram.
+          coreslopper ships no weights; you are responsible for your own license.'
+      image_edit:
+        model: ideogram-edit
+        notes: 'Local Ideogram 4.6 Dev edit, int8. The first reference is the image to edit and sets the output size
+          (resized to multiples of 32). The prompt describes only the change, one change per run; keep Magic Prompt
+          on. License as for text_to_image: Ideogram 4.6 Non-Commercial, commercial use only below USD 1 million
+          annual revenue including affiliates, no API or hosting without an agreement with Ideogram; coreslopper
+          ships no weights.'
+  - provider: comfyui
     id: minimax-h3-pika
     label: MiniMax H3 + Pika Flex
     operations:

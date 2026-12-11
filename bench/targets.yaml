@@ -42,6 +42,20 @@ targets:
       lipSync:
         params: { megapixels: 1.9 }
 
+  # Ideogram 4.6 Dev (int8) against the Qwen defaults of `local`: the workflows bring their catalog params (2 MP).
+  local-ideogram:
+    description: Local ComfyUI with Ideogram 4.6 Dev (int8), Magic Prompt on
+    provider: comfyui
+    operations:
+      generateImage: { model: ideogram-t2i }
+      editImage: { model: ideogram-edit }
+
+  local-ideogram-exact:
+    description: Local ComfyUI with Ideogram 4.6 Dev (int8), Magic Prompt off (the prompt is used as written)
+    provider: comfyui
+    operations:
+      generateImage: { model: ideogram-t2i, params: { node_inputs: { "6.value": false } } }
+
   fal:
     description: fal.ai with its default models in config/models.yaml (FLUX.2, Nano Banana, Kling, OmniHuman)
     provider: fal
