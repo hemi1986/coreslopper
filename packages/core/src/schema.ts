@@ -1297,6 +1297,7 @@ export const ReleaseScheduleSchema = z.object({
   /** Tasks before and after the release, in days relative to the release day. */
   steps: z
     .object({
+      /** The upload; the calendar puts it at least DISTRIBUTOR_BEFORE_PITCH_DAYS before the pitch. */
       distributor: z.number().int().max(0).default(-21),
       pitch: z.number().int().max(-7).default(-14),
       announce: z.number().int().max(-1).default(-7),

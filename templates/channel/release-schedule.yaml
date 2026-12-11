@@ -16,7 +16,7 @@ release:
   skip: ["12-24", "12-25", "12-26", "12-31", "01-01"]   # no releases or tasks (MM-DD or YYYY-MM-DD); add your holidays
 
 steps:                    # days relative to the release day
-  distributor: -21
+  distributor: -21         # at least 5 days before the pitch; the calendar moves it earlier otherwise
   pitch: -14              # Spotify needs at least 7 days
   announce: -7
   canvas: -7

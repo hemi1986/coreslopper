@@ -96,6 +96,12 @@ export function zonedToday(now: Date, timeZone: string): string {
 /** The local date of an event's `at`. */
 export const eventDay = (event: Pick<CalendarEvent, 'at'>) => event.at.slice(0, 10);
 
+/**
+ * Days the song must be with the distributor before the pitch: Spotify for Artists lists it under Upcoming, and
+ * only then can it be pitched, once the distributor has delivered it.
+ */
+export const DISTRIBUTOR_BEFORE_PITCH_DAYS = 5;
+
 const STEP_ORDER = ['distributor', 'pitch', 'canvas', 'announce', 'song', 'artist-pick', 'youtube', 'community', 'story', 'reel', 'post', 'page', 'short', 'measure', 'links'];
 
 /** When a posted Short is measured, after its post (glossary: Measurement Point). */
@@ -203,6 +209,10 @@ export function buildCalendar(input: CalendarInput, context: CalendarContext): R
   if (music) {
     push('distributor', 'distributor', 'distributor', at(steps.distributor, steps.task_time));
     push('pitch', 'spotify', 'pitch', at(steps.pitch, steps.task_time));
+    // The upload comes at least DISTRIBUTOR_BEFORE_PITCH_DAYS before the pitch, whatever the schedule or a kept time says.
+    const distributor = events.find((event) => event.id === 'distributor')!;
+    const latest = daysBetween(releaseDate, eventDay(events.find((event) => event.id === 'pitch')!)) - DISTRIBUTOR_BEFORE_PITCH_DAYS;
+    if (daysBetween(releaseDate, eventDay(distributor)) > latest) distributor.at = at(latest, steps.task_time);
     push('canvas', 'spotify', 'canvas', at(steps.canvas, steps.task_time));
   }
   if (input.announcement) {

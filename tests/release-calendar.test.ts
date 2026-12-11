@@ -156,6 +156,21 @@ describe('release calendar', () => {
     expect(late.events.find((event) => event.id === 'links')?.at.slice(0, 10)).toBe('2026-12-27');
   });
 
+  it('puts the distributor upload at least 5 days before the pitch, also when the schedule or a kept time says later', () => {
+    const late = ReleaseScheduleSchema.parse({ version: 1, steps: { distributor: -3, pitch: -7 } });
+    const calendar = buildCalendar(input('alpha', [], { releaseDate: '2027-01-29' }), { schedule: late, now, others: [] });
+    const at = (cal: ReleaseCalendar, id: string) => cal.events.find((event) => event.id === id)?.at;
+    expect(at(calendar, 'pitch')).toBe('2027-01-22T10:00:00+01:00');
+    expect(at(calendar, 'distributor')).toBe('2027-01-17T10:00:00+01:00');
+    const ids = calendar.events.map((event) => event.id);
+    expect(ids.indexOf('distributor')).toBeLessThan(ids.indexOf('pitch'));
+    const kept: ReleaseCalendar = {
+      ...calendar,
+      events: calendar.events.map((event) => (event.id === 'distributor' ? { ...event, at: '2027-01-26T10:00:00+01:00' } : event)),
+    };
+    expect(at(buildCalendar(input('alpha', [], { releaseDate: '2027-01-29' }), { schedule: late, now, existing: kept, others: [] }), 'distributor')).toBe('2027-01-17T10:00:00+01:00');
+  });
+
   it('plans the open Shorts of a song released earlier from today on', () => {
     const calendar = buildCalendar(input('old', ['O1-hook', 'O2-chorus'], { releaseDate: '2026-10-02' }), { schedule, now, others: [] });
     expect(calendar.events.find((event) => event.id === 'youtube')?.at).toBe('2026-10-02T18:00:00+02:00');
