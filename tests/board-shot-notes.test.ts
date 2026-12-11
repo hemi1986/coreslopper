@@ -297,8 +297,8 @@ describe('shot notes in the shot modal', () => {
     keyframeProvider.value = 'comfyui';
     await keyframeProvider.fire('change');
     const keyframeModel = one('shot-model-model', keyframe);
-    expect(options(keyframeModel).map(([value]) => value)).toEqual(['qwen-image', 'qwen-image-quality', 'ideogram-4.6']);
-    expect(keyframeModel.value).toBe('qwen-image');
+    expect(options(keyframeModel).map(([value]) => value)).toEqual(['ideogram-4.6', 'qwen-image', 'qwen-image-quality']);
+    expect(keyframeModel.value).toBe('ideogram-4.6');
   });
 
   it('ST-084: An empty note is rejected', async () => {

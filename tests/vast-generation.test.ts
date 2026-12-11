@@ -179,7 +179,7 @@ describe('the vast provider', () => {
       providerFactory: factory(vast.fetchImpl, local.fetchImpl, READY, localWorkflows()),
       cacheKey: { test: randomUUID() },
     });
-    expect(entry?.result).toMatchObject({ provider: 'comfyui', model: 'qwen-t2i', cached: false });
+    expect(entry?.result).toMatchObject({ provider: 'comfyui', model: 'ideogram-t2i', cached: false });
     expect(local.calls.some((call) => call.url === 'http://127.0.0.1:8188/prompt')).toBe(true);
     // The local server never sees the rental's token, and the rental is not asked.
     expect(local.calls.every((call) => call.authorization === undefined)).toBe(true);
@@ -202,7 +202,7 @@ function localWorkflows(): string {
     '4': { class_type: 'RandomNoise', inputs: { noise_seed: 1 }, _meta: { title: 'cs_seed' } },
     '5': { class_type: 'SaveImageAdvanced', inputs: { filename_prefix: 'q' }, _meta: { title: 'cs_output' } },
   };
-  writeFileSync(join(dir, 'qwen-t2i.json'), JSON.stringify(workflow));
+  writeFileSync(join(dir, 'ideogram-t2i.json'), JSON.stringify(workflow));
   return dir;
 }
 

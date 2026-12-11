@@ -33,7 +33,7 @@ const batch = BatchSchema.parse([
 describe('params.workflow (ADR 0062)', () => {
   it('runs an edit on the project model: the local default edit model', async () => {
     const [entry] = await runBatch(target(), batch, { dryRun: true, log: false });
-    expect(entry?.resolved.model).toBe('qwen-edit');
+    expect(entry?.resolved.model).toBe('ideogram-edit');
   });
 
   it('runs on the model choice: the quality edit model for every operation of the image model', async () => {

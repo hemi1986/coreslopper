@@ -13,7 +13,7 @@
 version: 1
 targets:
   local:
-    description: Local ComfyUI with the default models (Qwen Image 2.1 Turbo, MiniMax H3 + Pika Flex, its lip-sync)
+    description: Local ComfyUI with the default models (Ideogram 4.6 Dev, MiniMax H3 + Pika Flex, its lip-sync)
     provider: comfyui
     operations:
       generateImage: {}
@@ -42,7 +42,8 @@ targets:
       lipSync:
         params: { megapixels: 1.9 }
 
-  # Ideogram 4.6 Dev (int8) against the Qwen defaults of `local`: the workflows bring their catalog params (2 MP).
+  # Ideogram 4.6 Dev (int8), the local image default, and Qwen Image 2.1 Turbo for comparison. The workflows bring
+  # their catalog params (Ideogram 2 MP, Qwen 1.5 MP).
   local-ideogram:
     description: Local ComfyUI with Ideogram 4.6 Dev (int8), Magic Prompt on
     provider: comfyui
@@ -55,6 +56,13 @@ targets:
     provider: comfyui
     operations:
       generateImage: { model: ideogram-t2i, params: { node_inputs: { "6.value": false } } }
+
+  local-qwen:
+    description: Local ComfyUI with Qwen Image 2.1 Turbo (the image default before Ideogram)
+    provider: comfyui
+    operations:
+      generateImage: { model: qwen-t2i }
+      editImage: { model: qwen-edit }
 
   fal:
     description: fal.ai with its default models in config/models.yaml (FLUX.2, Nano Banana, Kling, OmniHuman)
