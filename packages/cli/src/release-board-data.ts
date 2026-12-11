@@ -188,6 +188,7 @@ const NOTES = {
     ],
     spotify: [
       'Pitch mindestens 7 Tage vor dem Release; dann landet der Song auch im Release Radar der Follower.',
+      'Den Song mindestens 5 Tage vor dem Pitch beim Distributor hochladen: erst wenn er in Spotify for Artists unter „Demnächst“ steht, lässt er sich pitchen.',
       'Canvas: 3–8 s, 9:16, keine URLs, Logos oder Aufrufe; Clips gibt es seit Juni 2026 nicht mehr.',
       'Spotify hat kein Feld für einen YouTube-Link: das Musikvideo selbst auf Spotify bringen (Beta) und als Artist Pick setzen.',
     ],
@@ -218,6 +219,7 @@ const NOTES = {
     ],
     spotify: [
       'Pitch at least 7 days before the release; the song then also lands in followers’ Release Radar.',
+      'Upload the song to the distributor at least 5 days before the pitch: it can only be pitched once Spotify for Artists lists it under Upcoming.',
       'Canvas: 3–8 s, 9:16, no URLs, logos, or calls to action; Clips ended in June 2026.',
       'Spotify has no YouTube link field: bring the music video itself to Spotify (beta) and make it the Artist Pick.',
     ],
