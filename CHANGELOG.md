@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.22.0](https://github.com/hemi1986/coreslopper/compare/v0.21.0...v0.22.0) (2026-12-11)
+
+
+### Features
+
+* **core:** kind profile read by the kind helpers (ST-148) ([ac4fdea](https://github.com/hemi1986/coreslopper/commit/ac4fdead7394d9c135e051ef1e16145599e37791))
+* **higgsfield:** Happy Wan for every video operation, the Higgsfield default ([2ceb114](https://github.com/hemi1986/coreslopper/commit/2ceb114bea0d94fe62f4ad5845082632f8dadb51))
+* **higgsfield:** Happy Wan for every video operation, the Higgsfield default ([8d366f3](https://github.com/hemi1986/coreslopper/commit/8d366f39c6d292761f6108255cbc8ddca0661c99))
+* **models:** Happy Wan on Higgsfield as image-to-video model ([0d9466c](https://github.com/hemi1986/coreslopper/commit/0d9466c94320efa55690bf55b67be20bb5e6b4ab))
+* **models:** Happy Wan on Higgsfield as image-to-video model ([da1178a](https://github.com/hemi1986/coreslopper/commit/da1178a68cc2cec8907fbb89e1694e723c96937b))
+* **models:** Ideogram 4.6 Dev as a local ComfyUI image model (ST-151) ([65b6682](https://github.com/hemi1986/coreslopper/commit/65b6682cbe9baa173448ba50fec03422995ebeb2))
+* **models:** Ideogram 4.6 Dev as a local ComfyUI image model (ST-151) ([4475e59](https://github.com/hemi1986/coreslopper/commit/4475e59cefc1669a17e568b7808060c387fac6db))
+* **models:** Ideogram 4.6 is the local image default (ST-152) ([61059a7](https://github.com/hemi1986/coreslopper/commit/61059a7589b7396263a59e999812582b65e47572))
+* **models:** Ideogram 4.6 is the local image default (ST-152) ([168a3e8](https://github.com/hemi1986/coreslopper/commit/168a3e8ee26225fba1485e6a4708da6759ea8902))
+
+
+### Bug Fixes
+
+* **release:** upload to the distributor at least 5 days before the pitch ([b0ac688](https://github.com/hemi1986/coreslopper/commit/b0ac68872ec500433a7e239e676b631c3ff30ff6))
+* **release:** upload to the distributor at least 5 days before the pitch ([d8f9e60](https://github.com/hemi1986/coreslopper/commit/d8f9e601b1cd631facbed2c4b5f9a232db76b105))
+
+
+### Documentation
+
+* **profile:** specify the kind profile as three tech tasks (ST-148, ST-149, ST-150) ([b71e3a3](https://github.com/hemi1986/coreslopper/commit/b71e3a3862ae98ee2534cd6e41ae6d0b32916720))
+* **profile:** specify the kind profile as three tech tasks (ST-148, ST-149, ST-150) ([57020eb](https://github.com/hemi1986/coreslopper/commit/57020eb2a666b194c70382664cfde51cd375a003))
+
 ## [0.21.0](https://github.com/hemi1986/coreslopper/compare/v0.20.0...v0.21.0) (2026-12-06)
 
 
