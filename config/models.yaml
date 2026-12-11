@@ -884,19 +884,25 @@ catalog:
         params:
           megapixels: 1.5
           size_multiple: 16
-        default: true
+        notes: 'Local Qwen Image 2.1 Turbo. License: Qwen Image 2.1 is under the Qwen Research License (research
+          and evaluation only); commercial use needs a separate agreement with Alibaba.'
       image_edit:
         model: qwen-edit
-        notes: Local Qwen Image 2.1 Turbo edit. The first reference is the image to edit.
-        default: true
+        notes: 'Local Qwen Image 2.1 Turbo edit. The first reference is the image to edit. License: Qwen Image 2.1
+          is under the Qwen Research License (research and evaluation only); commercial use needs a separate
+          agreement with Alibaba.'
       character_sheet:
         model: qwen-edit
-        notes: Local Qwen Image 2.1 Turbo edit. The first reference sets the output size; up to 16 references.
+        notes: 'Local Qwen Image 2.1 Turbo edit. The first reference sets the output size; up to 16 references. Default
+          until Ideogram is tested with several references. License: Qwen Image 2.1 is under the Qwen Research
+          License (research and evaluation only); commercial use needs a separate agreement with Alibaba.'
         default: true
       background_removal:
         model: qwen-bg-remove
         notes: 'editImage with one reference: cut a character or prop out for layering in Remotion. Prompt e.g.
-          "Remove the background, and output a PNG image". Local Qwen workflow only.'
+          "Remove the background, and output a PNG image". Local Qwen workflow only. License: Qwen Image 2.1 is
+          under the Qwen Research License (research and evaluation only); commercial use needs a separate agreement
+          with Alibaba.'
         default: true
   - provider: comfyui
     id: qwen-image-quality
@@ -907,6 +913,8 @@ catalog:
         params:
           megapixels: 1.5
           size_multiple: 16
+        notes: 'Local Qwen Image 2.1, non-turbo. License: Qwen Image 2.1 is under the Qwen Research License
+          (research and evaluation only); commercial use needs a separate agreement with Alibaba.'
       image_edit:
         model: qwen-edit-quality
       character_sheet:
@@ -924,6 +932,7 @@ catalog:
         params:
           megapixels: 2
           size_multiple: 32
+        default: true
         notes: 'Local Ideogram 4.6 Dev, int8. Strong at typography, posters, and lettering. Magic Prompt (Qwen3-VL
           rewrites the prompt into an Ideogram caption) is on by default; for text that must appear exactly as
           written, turn it off with params.node_inputs {"6.value": false}. License: the weights are under the
@@ -937,6 +946,7 @@ catalog:
           on. License as for text_to_image: Ideogram 4.6 Non-Commercial, commercial use only below USD 1 million
           annual revenue including affiliates, no API or hosting without an agreement with Ideogram; coreslopper
           ships no weights.'
+        default: true
   - provider: comfyui
     id: minimax-h3-pika
     label: MiniMax H3 + Pika Flex

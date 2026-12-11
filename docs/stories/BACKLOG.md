@@ -4,7 +4,7 @@
 
 **Progress: 66 of 66 domain stories done** · scenarios 235 of 235
 
-**151 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 145 · Superseded: 0
+**152 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 146 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -158,6 +158,8 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-148](ST-148-kind-profile-in-core.md) | Kind profile in core, read by the existing kind helpers | tech-task | – | should | – | – | – |
 | [ST-149](ST-149-core-reads-the-kind-profile.md) | Core reads the kind profile instead of naming kinds | tech-task | – | should | – | – | ST-148 |
 | [ST-150](ST-150-cli-reads-the-kind-profile.md) | The CLI reads the kind profile instead of naming kinds | tech-task | – | should | – | – | ST-149 |
+| [ST-151](ST-151-ideogram-4-6-local-image-model.md) | Ideogram 4.6 Dev as a local ComfyUI image model | chore | – | could | – | – | – |
+| [ST-152](ST-152-ideogram-is-the-local-image-default.md) | Ideogram 4.6 is the local default for text to image and image edits | chore | – | should | – | – | ST-151 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
@@ -167,4 +169,3 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-143](ST-143-variants-in-qa-and-the-release-skill.md) | QA and the release skill handle Short variants | task | – | could | – | – | ST-130, ST-131, ST-140, ST-142 |
 | [ST-144](ST-144-publish-auth-youtube-asks-for-analytics.md) | publish-auth youtube asks for the analytics scope | task | – | could | – | – | – |
 | [ST-145](ST-145-pull-a-youtube-shorts-7-day-numbers.md) | The user pulls the 7-day numbers of YouTube Shorts by API | domain | Release | could | – | – | ST-138, ST-139, ST-144 |
-| [ST-151](ST-151-ideogram-4-6-local-image-model.md) | Ideogram 4.6 Dev as a local ComfyUI image model | chore | – | could | – | – | – |

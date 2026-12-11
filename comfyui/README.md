@@ -8,12 +8,12 @@ The file name is the workflow the catalog model sends. Picking the model in the 
 
 | File | Operations | Catalog model | Built from |
 |---|---|---|---|
-| `qwen-t2i.json` | `text_to_image` | `qwen-image` *default* | ComfyUI template *Qwen Image 2.1 Turbo t2i* |
-| `qwen-edit.json` | `image_edit`, `character_sheet` (up to 16 references) | `qwen-image` *default* | Template *Qwen Image 2.1 Turbo image edit* |
+| `ideogram-t2i.json` | `text_to_image` | `ideogram-4.6` *default* | Template *Ideogram 4.6 · Text to Image* (int8); Magic Prompt switch, license below |
+| `ideogram-edit.json` | `image_edit` | `ideogram-4.6` *default* | Template *Ideogram 4.6 · Image Edit* (int8) with the input resize on and the compare node removed |
+| `qwen-t2i.json` | `text_to_image` | `qwen-image` | ComfyUI template *Qwen Image 2.1 Turbo t2i* |
+| `qwen-edit.json` | `image_edit`, `character_sheet` (up to 16 references) | `qwen-image`; *default* for `character_sheet` | Template *Qwen Image 2.1 Turbo image edit* |
 | `qwen-bg-remove.json` | `background_removal` | `qwen-image` *default*, `qwen-image-quality` | Template *Qwen Image 2.1 background removal*; outputs a transparent PNG |
 | `qwen-t2i-quality.json`, `qwen-edit-quality.json` | `text_to_image`; `image_edit`, `character_sheet` | `qwen-image-quality` | Templates *Qwen Image 2.1 t2i* and *image edit* (non-turbo): `KSampler`; t2i 40 steps, edit 24 steps with references resized to about 1152² (`459:474.resolution`) |
-| `ideogram-t2i.json` | `text_to_image` | `ideogram-4.6` | Template *Ideogram 4.6 · Text to Image* (int8); Magic Prompt switch, license below |
-| `ideogram-edit.json` | `image_edit` | `ideogram-4.6` | Template *Ideogram 4.6 · Image Edit* (int8) with the input resize on and the compare node removed |
 | `pika-h3-flf2va.json` | `image_to_video`, `first_last_frame` (end frame optional) | `minimax-h3-pika` *default* | Template *Pika H3 Flex FL2VA* (MiniMax H3 first/last-frame + Pika LoRA); rules below |
 | `pika-h3-ref2va.json` | `reference_to_video` (1–4 reference images, up to 9) | `minimax-h3-pika` *default* | Template *Pika H3 Flex Ref2VA* (MiniMax H3 reference-to-video + Pika LoRA); rules below |
 | `ltx-t2v.json`, `ltx-i2v.json`, `ltx-flf2v.json` | `text_to_video` *default*, `image_to_video`, `first_last_frame` | `ltx-2.5` | LTX 2.5 official templates |
@@ -76,7 +76,7 @@ Notes from test runs on a 16 GB GPU:
 
 ## Ideogram 4.6 Dev
 
-`ideogram-4.6` runs Ideogram 4.6 Dev locally: strong at typography, posters, and lettering. It is not a default; pick it in the board wizard or with `model_choice` (`text_to_image`, `image_edit`). For text that must appear exactly as written, turn Magic Prompt off (`node_inputs: {"6.value": false}`). In an edit, the prompt describes only the change, one change per run, with Magic Prompt on.
+`ideogram-4.6` runs Ideogram 4.6 Dev locally: strong at typography, posters, and lettering. It is the local default for `text_to_image` and `image_edit`, chosen for its license (below): Qwen Image 2.1 moved to a research-only license. `character_sheet` and `background_removal` stay on Qwen until Ideogram is tested with several references; pick another model in the board wizard or with `model_choice` if your license situation needs it. For text that must appear exactly as written, turn Magic Prompt off (`node_inputs: {"6.value": false}`). In an edit, the prompt describes only the change, one change per run, with Magic Prompt on.
 
 Model files (from the ComfyUI templates; `doctor` and the adapter report missing ones):
 
@@ -90,6 +90,8 @@ Model files (from the ComfyUI templates; `doctor` and the adapter report missing
 On 16 GB of VRAM: the templates are laid out for 24 GB. The int8 model and text encoder do not fit together, so ComfyUI offloads them in turn (the first run and every Magic Prompt rewrite take longer). The bf16 weights do not fit; use the int8 pair.
 
 **License.** The Ideogram 4.6 weights are under the *Ideogram 4.6 Non-Commercial* license. Commercial use is allowed only below USD 1 million annual revenue, including affiliated companies; offering the model as an API or hosted service needs a separate agreement with Ideogram. coreslopper ships no weights and only the workflow files; you download the weights yourself and are responsible for your own license.
+
+Qwen Image 2.1 (`qwen-image`, `qwen-image-quality`, and the `character_sheet` and `background_removal` defaults) is under the *Qwen Research License*: research and evaluation only; commercial use needs a separate agreement with Alibaba. Earlier Qwen Image releases were Apache 2.0.
 
 ## Select the backend
 
