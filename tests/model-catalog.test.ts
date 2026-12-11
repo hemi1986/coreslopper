@@ -84,6 +84,7 @@ describe('the catalog offers several models per provider', () => {
     expect(groupModels(catalog, 'image', 'comfyui').map((model) => [model.id, model.operations.text_to_image?.model, model.operations.image_edit?.model])).toEqual([
       ['qwen-image', 'qwen-t2i', 'qwen-edit'],
       ['qwen-image-quality', 'qwen-t2i-quality', 'qwen-edit-quality'],
+      ['ideogram-4.6', 'ideogram-t2i', 'ideogram-edit'],
     ]);
     expect(groupModels(catalog, 'lipsync', 'comfyui').map((model) => model.id)).toEqual(['minimax-h3-pika-lipsync', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
   });

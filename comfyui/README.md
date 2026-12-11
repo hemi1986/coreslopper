@@ -12,6 +12,8 @@ The file name is the workflow the catalog model sends. Picking the model in the 
 | `qwen-edit.json` | `image_edit`, `character_sheet` (up to 16 references) | `qwen-image` *default* | Template *Qwen Image 2.1 Turbo image edit* |
 | `qwen-bg-remove.json` | `background_removal` | `qwen-image` *default*, `qwen-image-quality` | Template *Qwen Image 2.1 background removal*; outputs a transparent PNG |
 | `qwen-t2i-quality.json`, `qwen-edit-quality.json` | `text_to_image`; `image_edit`, `character_sheet` | `qwen-image-quality` | Templates *Qwen Image 2.1 t2i* and *image edit* (non-turbo): `KSampler`; t2i 40 steps, edit 24 steps with references resized to about 1152² (`459:474.resolution`) |
+| `ideogram-t2i.json` | `text_to_image` | `ideogram-4.6` | Template *Ideogram 4.6 · Text to Image* (int8); Magic Prompt switch, license below |
+| `ideogram-edit.json` | `image_edit` | `ideogram-4.6` | Template *Ideogram 4.6 · Image Edit* (int8) with the input resize on and the compare node removed |
 | `pika-h3-flf2va.json` | `image_to_video`, `first_last_frame` (end frame optional) | `minimax-h3-pika` *default* | Template *Pika H3 Flex FL2VA* (MiniMax H3 first/last-frame + Pika LoRA); rules below |
 | `pika-h3-ref2va.json` | `reference_to_video` (1–4 reference images, up to 9) | `minimax-h3-pika` *default* | Template *Pika H3 Flex Ref2VA* (MiniMax H3 reference-to-video + Pika LoRA); rules below |
 | `ltx-t2v.json`, `ltx-i2v.json`, `ltx-flf2v.json` | `text_to_video` *default*, `image_to_video`, `first_last_frame` | `ltx-2.5` | LTX 2.5 official templates |
@@ -32,6 +34,7 @@ How they were tagged:
 
 - **Qwen t2i and edit:** the templates write the prompt as a literal into an If/Else switch and into the prompt-enhancer node. Add a `PrimitiveStringMultiline` titled `cs_prompt` and connect it to both. Tag the Qwen text encoder `cs_negative` (edit: `cs_negative cs_references`), the `RandomNoise` `cs_seed`, and the save node `cs_output`. In t2i, delete the resolution selector, give `EmptyLatentImage` literal sizes, and title it `cs_width cs_height`. In edit, tag the `LoadImage` `cs_start_image`.
 - **Qwen background removal:** `LoadImage` `cs_start_image`, the text encoder `cs_prompt cs_negative`, the `KSampler` `cs_seed`, the save node `cs_output`.
+- **Ideogram 4.6 t2i and edit:** the prompt `PrimitiveStringMultiline` (node 5) `cs_prompt`, `RandomNoise` `cs_seed`, the save node `cs_output`. In t2i, the `ResolutionSelector` `cs_resolution` (the catalog sets 2 MP in multiples of 32). In edit, the `LoadImage` `cs_start_image`; turn the bypassed *Resize Image/Mask* node on (stretch to multiple 32, so the output keeps the input's size); delete the `ImageCompare` node; tag both image consumers `cs_references`: `Ideogram46MagicPrompt` (slots `images.image1…`) and `ReferenceMultiLatent` (slots `images.image0…`). The adapter links every extra reference into both, in the same order, each continuing its own count; extra references skip the resize. The `PrimitiveBoolean` *Magic prompt* (node 6, default on) switches the Qwen3-VL rewrite of the prompt into an Ideogram caption; `node_inputs: {"6.value": false}` turns it off. Leave the Magic Prompt node's own seed fixed and untagged, so its caption stays cached across `cs_seed` changes.
 - **LTX official templates (t2v, i2v, flf2v):** the prompt primitive `cs_prompt`, the width/height primitives `cs_width`/`cs_height` (full output size; i2v and t2v halve it for the latent and upscale ×2), the duration primitive `cs_frames` with its math node set to `a` so the value is the frame count, the frame-rate primitive `cs_fps`, every `RandomNoise` `cs_seed`, the `LoadImage` nodes `cs_start_image`/`cs_end_image`, the save node `cs_output`. Leave the prompt enhancer off. The templates also generate sound, which the edit discards.
 - **LTX FLF2V lip-sync** (`LTX2.5_FLF2V_Lipsync_SinglePass_HQ`): `LoadImage` first/last frame `cs_start_image`/`cs_end_image`, `LoadAudio` `cs_audio`, the `ResolutionSelector` `cs_resolution` (multiple 64), the duration primitive `cs_frames` with its math node changed from `a * b + 1` to `a`, the frame-rate primitive `cs_fps`, `RandomNoise` `cs_seed`, the prompt primitive `cs_prompt`, `TrimAudioDuration` `cs_audio_start` (its duration stays linked to frames / fps), the save node `cs_output`. Empty the negative text encoder: the model is distilled and runs at CFG 1, so a negative prompt has no effect.
 - **Quality variants:** the LTX and lip-sync `-quality` files are the tagged base graphs with only the UNet and VAE loaders swapped. The Qwen `-quality` files are tagged like their turbo versions; the tags sit on the `KSampler` (`cs_seed`) instead of `RandomNoise`, the edit's If/Else latent switch is off so `references[0]` sets the output size, and the template's second example `LoadImage` and its compare node are removed.
@@ -70,6 +73,23 @@ Notes from test runs on a 16 GB GPU:
 - Write every number, year, time, abbreviation, and symbol out in words before TTS, e.g. in German "2077" → "zweitausendsiebenundsiebzig", "23:15" → "dreiundzwanzig Uhr fünfzehn", "z. B." → "zum Beispiel". `generate` rejects `audio.voice*` prompts with digits, symbols, or common abbreviations.
 - Generate long texts one sentence or paragraph at a time and join them; short sections are more stable. On a slip or wrong stress, try up to 3 seeds. In a test, one seed dropped the first two words and two others were correct.
 - `voxcpm-design` invents a voice: put the description in brackets right before the text, `(deep, calm male voice)Text`. Use it only to find a voice, then keep a good take as the reference WAV for `voxcpm-clone`.
+
+## Ideogram 4.6 Dev
+
+`ideogram-4.6` runs Ideogram 4.6 Dev locally: strong at typography, posters, and lettering. It is not a default; pick it in the board wizard or with `model_choice` (`text_to_image`, `image_edit`). For text that must appear exactly as written, turn Magic Prompt off (`node_inputs: {"6.value": false}`). In an edit, the prompt describes only the change, one change per run, with Magic Prompt on.
+
+Model files (from the ComfyUI templates; `doctor` and the adapter report missing ones):
+
+| File | ComfyUI folder |
+|---|---|
+| `ideogram_4.6_int8_convrot.safetensors` | `models/diffusion_models` |
+| `qwen3vl_8b_int8_convrot.safetensors` | `models/text_encoders` |
+| `qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors` | `models/loras` |
+| `flux2-vae.safetensors` | `models/vae` |
+
+On 16 GB of VRAM: the templates are laid out for 24 GB. The int8 model and text encoder do not fit together, so ComfyUI offloads them in turn (the first run and every Magic Prompt rewrite take longer). The bf16 weights do not fit; use the int8 pair.
+
+**License.** The Ideogram 4.6 weights are under the *Ideogram 4.6 Non-Commercial* license. Commercial use is allowed only below USD 1 million annual revenue, including affiliated companies; offering the model as an API or hosted service needs a separate agreement with Ideogram. coreslopper ships no weights and only the workflow files; you download the weights yourself and are responsible for your own license.
 
 ## Select the backend
 

@@ -4,7 +4,7 @@
 
 **Progress: 66 of 66 domain stories done** · scenarios 235 of 235
 
-**150 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 144 · Superseded: 0
+**151 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 145 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -167,3 +167,4 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-143](ST-143-variants-in-qa-and-the-release-skill.md) | QA and the release skill handle Short variants | task | – | could | – | – | ST-130, ST-131, ST-140, ST-142 |
 | [ST-144](ST-144-publish-auth-youtube-asks-for-analytics.md) | publish-auth youtube asks for the analytics scope | task | – | could | – | – | – |
 | [ST-145](ST-145-pull-a-youtube-shorts-7-day-numbers.md) | The user pulls the 7-day numbers of YouTube Shorts by API | domain | Release | could | – | – | ST-138, ST-139, ST-144 |
+| [ST-151](ST-151-ideogram-4-6-local-image-model.md) | Ideogram 4.6 Dev as a local ComfyUI image model | chore | – | could | – | – | – |
