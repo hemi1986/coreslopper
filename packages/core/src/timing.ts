@@ -838,11 +838,14 @@ const notBuiltYet = (where: string, name: string) =>
 function plannedComponentNames(storyboard: Storyboard): Set<string> {
   const builtin = new Set(Object.keys(BUILTIN_MOTION).map((name) => name.toLowerCase()));
   const names = new Set<string>();
+  const seen = new Set<string>();
   for (const [index, { name }] of (storyboard.components ?? []).entries()) {
     if (builtin.has(name.toLowerCase())) {
       throw new ValidationError(`components.${index}.name: "${name}" is a built-in motion component.`);
     }
-    if (names.has(name)) throw new ValidationError(`components.${index}.name: "${name}" is planned twice.`);
+    // Two names that differ in case only could not both be registered either.
+    if (seen.has(name.toLowerCase())) throw new ValidationError(`components.${index}.name: "${name}" is planned twice.`);
+    seen.add(name.toLowerCase());
     names.add(name);
   }
   return names;
@@ -871,10 +874,21 @@ function namedComponents(shot: Shot): { where: string; name: string }[] {
   return named;
 }
 
-/** Once the assets stage is done, a planned component a shot names must be in the registry (ST-153). */
-function validatePlanned(shot: Shot, planned: ReadonlySet<string>, registry: MotionManifest): void {
+/**
+ * A planned component a shot names that the registry does not hold (ST-153): once the assets stage is done it is
+ * refused; while it is pending it is a warning, since a render before then has no component to draw for it.
+ */
+function validatePlanned(
+  shot: Shot,
+  planned: ReadonlySet<string>,
+  registry: MotionManifest,
+  pending: boolean,
+  warnings: string[],
+): void {
   for (const { where, name } of namedComponents(shot)) {
-    if (planned.has(name) && !Object.hasOwn(registry, name)) throw new ValidationError(notBuiltYet(where, name));
+    if (!planned.has(name) || Object.hasOwn(registry, name)) continue;
+    if (!pending) throw new ValidationError(notBuiltYet(where, name));
+    warnings.push(`${where} uses planned component "${name}", which is not built yet; a render before the assets stage is done draws a stand-in for it.`);
   }
 }
 
@@ -941,7 +955,7 @@ export function resolveStoryboard(
     validateRefs(shot, style, characters);
     validateSets(shot, sets, episode);
     validateContinuity(shot, characters, sets, episode);
-    if (!context.assetsPending) validatePlanned(shot, planned, registry);
+    validatePlanned(shot, planned, registry, context.assetsPending === true, warnings);
     validateSource(shot, shotRegistry);
     validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);
