@@ -1566,6 +1566,25 @@ program
   );
 
 program
+  .command('assets-plan [project]')
+  .description("The assets stage's asset packages, derived from the project's files (storyboard, motion registry, verdicts.jsonl, assets/queue.json): one per planned component, then the AI shots in batches of asset_batch_size. Writes nothing.")
+  .option('--next', 'Print only the id of the next open package (nothing when all are done)')
+  .option('--json', 'Print the packages as JSON')
+  .action((project: string | undefined, options: { next?: boolean; json?: boolean }) =>
+    run(async () => {
+      if (options.next && options.json) throw new ValidationError('Pass --next or --json, not both.');
+      const { assetsPlan, formatAssetsPlan, nextPackage } = await import('./assets-plan.js');
+      const packages = await assetsPlan(projectDirFromArg(project));
+      if (options.next) {
+        const next = nextPackage(packages);
+        if (next) console.log(next.id);
+        return;
+      }
+      console.log(options.json ? JSON.stringify(packages) : formatAssetsPlan(packages));
+    }),
+  );
+
+program
   .command('review-apply [project]')
   .description("Fix pass on a contact-sheet review round: write each note's change into its shot in storyboard.yaml verbatim, and print the regions to repair, the shots to generate again, and the renders that show them (JSON).")
   .requiredOption('--round <n>', 'Round number, as in review/rounds/<NNN>.json')
