@@ -22,7 +22,7 @@ license: MIT
 
 ## Process
 
-1. Read the shot, its section, text, highlights, and style references. Decide whether it needs a new component or an existing one.
+1. Read the shot, its section, text, highlights, and style references (`npm run cli -- storyboard projects/<slug> --component <Name>` prints the shots that draw a component). Decide whether it needs a new component or an existing one. In an asset package `component:<Name>`, the component is the storyboard's `components` entry of that name: build it to its purpose, and only it.
 2. Read `docs/motion-kits.md`, then build a new component in the local motion kit: its files in `local/motion/`, its name and props schema in `local/motion/manifest.ts`, its React component under the same name in `local/motion/index.ts`. `packages/` stays as `update` delivers it.
 3. Follow the determinism rules:
    - Animate from `useCurrentFrame()` and `useVideoConfig()`.
@@ -31,7 +31,7 @@ license: MIT
    - Postprocessing and 3D rotation are pure functions of the frame.
    - A GSAP animation is a timeline built once with `paused: true`, `fromTo` tweens and `lazy: false`, set every frame with `seek(frame / fps)`.
 4. Use style tokens, not hard-coded colors or fonts. React to the song through the component's `energy`, `beatProgress`, `downbeat` and `timing` props.
-5. Verify with `npm run cli -- review-image projects/<slug> --component <Name>`: the art director judges the first, middle, and last frame of every shot that draws it, in 16:9, 9:16, and 1:1, and returns one verdict line. On a fail, fix the issues and run it again with `--attempt <n> --focus "<the issues>"`; it is done when the verdict is pass.
+5. Verify with `npm run cli -- review-image projects/<slug> --component <Name>`: the art director judges the first, middle, and last frame of every shot that draws it, in 16:9, 9:16, and 1:1, and returns one verdict line. Judge the component by this verdict, not by reading rendered stills yourself. On a fail, fix the issues and run it again with `--attempt <n> --focus "<the issues>"`; it is done when the verdict is pass. After the third failed verdict, stop: `assets-plan` takes the component as it is, and the summary names its last issues.
 6. Run `npm run typecheck` and the relevant tests.
 7. Name the component and its props for the storyboard: a shot selects it in `motion.component` or a layer's `component` and passes its props in `motion.local`.
 
@@ -44,7 +44,7 @@ license: MIT
    - `anidoodle`: `craft/anidoodle/references/styles/<style>.md` (or `<style>Draw.md`; `balloon` and `mellan` have only their row in `references/styles/INDEX.md`) and `craft/anidoodle/references/styles.md`.
    - `papercraft`: `craft/papercraft/SKILL.md`, `references/look.md`, `references/motion.md`, and the three.js plumbing in `assets/lib/` and `assets/templates/popup-3d/`.
    - `mg-styles`: `craft/mg-styles/<style>/prompt.md` (its "Signature features" are the style notes) and the film's source in `craft/mg-styles/<style>/source/`.
-   A shot whose description notes `craft: <source>/<style>` uses that style even without `motion.craft`.
+   A planned component whose entry in the storyboard's `components` list names `craft`, or a shot whose description notes `craft: <source>/<style>`, uses that style even without `motion.craft`.
 3. Build the style as a local component (**Process** step 2) with the rules of **Process**: translate the source's canvas, SVG, or three.js code into frame-driven React, take colours and fonts from `style.yaml`, and register it. A 3D style uses `@remotion/three`.
 4. For Remotion API questions, read `craft/remotion/remotion-markup/` by topic; for an API it does not cover, follow `craft/remotion/remotion-docs/SKILL.md` to the current docs. The vendored files describe Remotion 4.0.547; the workspace pins its version in `package.json`, so check that an API exists there before using it.
 

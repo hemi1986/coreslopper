@@ -24,6 +24,8 @@ license: MIT
 
 ## Process
 
+In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes and clips of the package's shots and the reference images those shots need, nothing of the other batches. Queue them with `npm run cli -- queue add projects/<slug> --kind keyframe|clip --shots <the package's shots>`; read their storyboard blocks with `npm run cli -- storyboard projects/<slug> --shots <ids>`.
+
 1. Read the shot's prompts, style refs, character refs, and continuity refs (`refs.plate`, `refs.props`, `refs.states`). If the shot names a character, plate, prop, or state without a reference image, stop and create it first (`character-bible` for states, `style-bible` for plates and props), and let it pass the review loop of step 6 before any keyframe derives from it. Pick any user-provided moodboard or composition references from `assets/references/` and pass their project-relative paths in the batch `references` array.
 2. **The model is the user's; you pick the operation.** Every item names an operation; the model of each operation is the shot's `model_choice`, else the project's `model_choice` in `project.yaml`, else the default of the group's provider in the catalog of `config/models.yaml`, else the local default (ADR 0062). Run `npm run cli -- models projects/<slug> [--shot <id>]` before writing prompts: it prints the provider and model of every operation, and the prompt form follows that model (a Flex prompt for every `referenceToVideo`, an `fl2va` prompt for the MiniMax H3 + Pika FL2VA graph, plain text for the rest). A hand-written item takes the operation and role of the table below and `"shot": "<shot id>"`, so the shot's choice reaches it; the role only names what the item is for. A shot gets its own `model_choice` only when the user asks for one in a shot round (storyboard skill). Route each clip by its keyframes and lip-sync:
    | Shot | Operation | References | Role |
@@ -151,7 +153,7 @@ license: MIT
    5. The clip must start exactly at the shot start; do not trim its head in Remotion. Its audio is muted; the song stays the only audio source. Check sync at first/middle/last frame against the lyric word timestamps.
 9. **Episode sound from the clips.** In an episode, an `sfx` line whose action is on screen takes its sound from the clip, not from a separately generated effect: the clip's sound is generated with the picture and stays in sync. Write the action's sound into the clip prompt (`Sound:` sentence, or `soundscape` for Pika), and once the clips under the line have passed, run `npm run cli -- clip-audio projects/<slug> --line <id>` (default: every clip shot that overlaps the line; `--shots <ids>` to choose). It cuts each clip at its on-screen position, levels the take to -20 LUFS, and registers it like `import-takes`. LTX and cloud clips are often silent; the command skips them and names them, so keep the generated take for those lines or pick a Pika clip. Afterwards run `npm run cli -- episode-track projects/<slug>`. Lines with no visible action (distant sounds, off-screen beeps) keep their generated take.
 10. Check that every storyboard `asset` path points at the filed clip (`assets/clips/<shot>.mp4`, or its `_upscaled.mp4`). Re-run `npm run cli -- validate projects/<slug>`.
-11. Update the state when the asset batch is complete.
+11. In an asset package, leave the stage state to `/video-next`: it marks `assets` done once `assets-plan` prints `All asset packages done.` Outside the stage loop, update the state when the batch is complete.
 
 ## Completion criteria
 
