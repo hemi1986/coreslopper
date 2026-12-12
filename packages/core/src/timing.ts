@@ -852,8 +852,8 @@ function plannedComponentNames(storyboard: Storyboard): Set<string> {
 }
 
 /** The components a shot names, with where: its motion component, its motion layers, its overlay entries. */
-function namedComponents(shot: Shot): { where: string; name: string }[] {
-  const named: { where: string; name: string }[] = [];
+function namedComponents(shot: Shot): { where: string; name: string; overlay?: true }[] {
+  const named: { where: string; name: string; overlay?: true }[] = [];
   if (shot.source === 'motion' && shot.motion?.component) {
     named.push({ where: `Motion shot "${shot.id}"`, name: shot.motion.component });
   }
@@ -868,7 +868,7 @@ function namedComponents(shot: Shot): { where: string; name: string }[] {
   if (Array.isArray(overlay)) {
     for (const [index, entry] of overlay.entries()) {
       const name = (entry as { component?: unknown } | null)?.component;
-      if (typeof name === 'string') named.push({ where: `Shot "${shot.id}" motion.props.overlay.${index}`, name });
+      if (typeof name === 'string') named.push({ where: `Shot "${shot.id}" motion.props.overlay.${index}`, name, overlay: true });
     }
   }
   return named;
@@ -885,10 +885,12 @@ function validatePlanned(
   pending: boolean,
   warnings: string[],
 ): void {
-  for (const { where, name } of namedComponents(shot)) {
+  for (const { where, name, overlay } of namedComponents(shot)) {
     if (!planned.has(name) || Object.hasOwn(registry, name)) continue;
     if (!pending) throw new ValidationError(notBuiltYet(where, name));
-    warnings.push(`${where} uses planned component "${name}", which is not built yet; a render before the assets stage is done draws a stand-in for it.`);
+    // The renderer draws a stand-in for an unknown motion component and leaves an unknown overlay out.
+    const render = overlay ? 'leaves the overlay out' : 'draws a stand-in for it';
+    warnings.push(`${where} uses planned component "${name}", which is not built yet; a render before the assets stage is done ${render}.`);
   }
 }
 
