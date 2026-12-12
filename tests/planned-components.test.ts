@@ -15,6 +15,7 @@ import {
   StyleBibleSchema,
   defineMotionManifest,
   loadProject,
+  localRenderValues,
   mergeMotionRegistry,
   resolveStoryboard,
   saveState,
@@ -78,7 +79,7 @@ afterEach(async () => {
 });
 
 /** An internal music video whose storyboard is `storyboard` and whose assets stage is `assets`. */
-async function project(storyboard: unknown, assets: "running" | "done"): Promise<string> {
+async function project(storyboard: unknown, assets: "running" | "done" | "skipped"): Promise<string> {
   const workspace = await mkdtemp(join(tmpdir(), "coreslopper-planned-components-"));
   temporary.push(workspace);
   for (const folder of ["config", "templates"]) await cp(join(process.cwd(), folder), join(workspace, folder), { recursive: true });
@@ -108,6 +109,19 @@ describe("Planned motion components, through the stage runner", () => {
   it("ST-153: A planned component that was never built is refused after the assets stage", async () => {
     const projectDir = await project(storyboardOf({}, [tower]), "done");
     await expect(validateProject(projectDir, { write: false })).rejects.toThrow(notBuilt);
+  });
+
+  it("refuses a planned component that was never built once the assets stage was skipped", async () => {
+    const projectDir = await project(storyboardOf({}, [tower]), "skipped");
+    await expect(validateProject(projectDir, { write: false })).rejects.toThrow(notBuilt);
+  });
+
+  it("warns about a planned component that is not built yet while the assets stage is running", async () => {
+    const projectDir = await project(storyboardOf({}, [tower]), "running");
+    const { resolved } = await validateProject(projectDir, { write: false });
+    expect(resolved.warnings).toContain(
+      'Motion shot "shot-004" uses planned component "TowerCollapse", which is not built yet; a render before the assets stage is done draws a stand-in for it.',
+    );
   });
 
   it("ST-153: A name that is neither registered nor planned stays unknown", async () => {
@@ -182,6 +196,17 @@ describe("Planned motion components, as a storyboard rule", () => {
       .toThrow('components.0.name: "Titlecard" is a built-in motion component');
     expect(() => resolve(storyboardOf({}, [tower, { ...tower, purpose: "Again." }]), { assetsPending: true }))
       .toThrow('components.1.name: "TowerCollapse" is planned twice');
+    expect(() => resolve(storyboardOf({}, [tower, { name: "Towercollapse", purpose: "Again." }]), { assetsPending: true }))
+      .toThrow('components.1.name: "Towercollapse" is planned twice');
+  });
+
+  it("hands the render no local values for a planned component that is not registered yet", () => {
+    const { shots } = resolve(storyboardOf({ motion: { component: "TowerCollapse", local: { floors: 3 } } }, [tower]), { assetsPending: true });
+    const values = localRenderValues(shots, local, {}, (file) => `/${file}`);
+    expect(values.shots).toHaveLength(1);
+    const unbuilt = localRenderValues(shots, BUILTIN_MOTION, {}, (file) => `/${file}`);
+    expect(unbuilt.shots).toEqual(shots);
+    expect(unbuilt.localProps).toBeUndefined();
   });
 
   it("checks the shape of a planned component: a PascalCase name, one purpose, a craft of <source>/<style>", () => {
