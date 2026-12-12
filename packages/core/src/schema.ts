@@ -472,11 +472,34 @@ export const ShotSchema = z.object({
   model_choice: ModelChoiceSchema.optional(),
 });
 
+/** A craft style as `<source>/<style>`, one of `MOTION_CRAFT_STYLES` (as in `style.yaml` `motion.craft`). */
+function isCraftStyle(value: string): boolean {
+  const [source, style, ...rest] = value.split('/');
+  if (rest.length > 0 || !source || !style || !Object.hasOwn(MOTION_CRAFT_STYLES, source)) return false;
+  return (MOTION_CRAFT_STYLES[source as MotionCraftSource] as readonly string[]).includes(style);
+}
+
+/**
+ * A motion component the assets stage still has to build (ST-153): its registry name, what it is for in one sentence,
+ * and the craft style it is built in. A shot may name it before it is registered, until the assets stage is done.
+ */
+export const PlannedComponentSchema = z.strictObject({
+  name: z.string().regex(/^[A-Z][A-Za-z0-9]*$/, { error: 'name must be a PascalCase component name' }),
+  purpose: z.string().refine((value) => value.trim() !== '', { error: 'purpose must be one sentence' }),
+  craft: z
+    .string()
+    .refine(isCraftStyle, { error: 'craft must be <source>/<style> of a vendored craft style, as in style.yaml motion.craft' })
+    .optional(),
+});
+export type PlannedComponent = z.infer<typeof PlannedComponentSchema>;
+
 export const StoryboardSchema = z.object({
   version: z.literal(1),
   timing: z.string().default('timing.effective.json'),
   style: z.string().default('style.yaml'),
   characters: z.string().default('characters.yaml'),
+  /** The motion components the assets stage still has to build (ST-153). */
+  components: z.array(PlannedComponentSchema).optional(),
   shots: z.array(ShotSchema).min(1),
 });
 

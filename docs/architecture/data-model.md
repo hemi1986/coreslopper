@@ -232,6 +232,7 @@ and in an episode the script (`packages/core/src/timing.ts:455-577`). One model 
 |---|---|---|---|
 | Version | always 1 | yes | EVT-StoryboardWritten |
 | Shots | at least one Shot, in start order | yes | EVT-StoryboardWritten, EVT-StoryboardRevised |
+| Components | planned motion components: name (PascalCase, no built-in's, once), purpose (one sentence), optional craft (`<source>/<style>`); a shot may name one until the assets stage is done (ST-153) | no | EVT-StoryboardWritten, EVT-StoryboardRevised |
 | Timing, Style, Characters | paths with defaults, read by nothing (HS-74, to be removed) | default | – |
 
 **Shot** – the attributes all come from EVT-StoryboardWritten and EVT-StoryboardRevised.

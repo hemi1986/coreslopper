@@ -4,15 +4,20 @@
 
 **Progress: 66 of 67 domain stories done** · scenarios 235 of 239
 
-**158 stories** · In Progress: 0 · Ready: 6 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 146 · Superseded: 0
+**158 stories** · In Progress: 1 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 146 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-153](ST-153-a-storyboard-plans-the-components-it-needs.md) | A storyboard plans the motion components the assets stage still has to build | domain | Storyboard | should | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-153](ST-153-a-storyboard-plans-the-components-it-needs.md) | A storyboard plans the motion components the assets stage still has to build | domain | Storyboard | should | – | – | – |
 | [ST-155](ST-155-review-image-judges-a-motion-component.md) | review-image judges a motion component from one sheet of rendered stills | task | – | should | – | – | – |
 | [ST-154](ST-154-assets-plan-cuts-the-assets-stage-into-packages.md) | assets-plan cuts the assets stage into asset packages and says which are done | task | – | should | – | – | ST-153, ST-155 |
 | [ST-156](ST-156-storyboard-excerpts-for-stage-runners.md) | A stage runner reads the storyboard in excerpts | task | – | should | – | – | – |

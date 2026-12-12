@@ -29,6 +29,12 @@ import { assertRecordedScene } from './post-credits.js';
 import { readTerminalRecordings } from './terminal-recordings.js';
 import { loadMotionRegistry, type LoadedMotionRegistry } from './local-motion.js';
 
+/** The assets stage has not ended: no entry yet, or pending, running or failed – neither done nor skipped (ST-153). */
+function assetsPending(state: Pick<State, 'stages'>): boolean {
+  const status = state.stages.assets?.status;
+  return status === undefined || status === 'pending' || status === 'running' || status === 'failed';
+}
+
 /** state.json and project.yaml must agree on the project kind; a mismatch is an error, not a guess. */
 export function assertKindMatches(state: Pick<State, 'kind'>, config: Pick<ProjectConfig, 'kind'>): void {
   const stateKind = state.kind ?? 'music-video';
@@ -156,6 +162,8 @@ export async function validateProject(
         catalog: modelCatalog(models),
         motion: motion.manifest,
         ...(shortOpeners ? { shortOpeners } : {}),
+        // A shot may name a planned component until the assets stage ends; a skipped stage has ended too (ST-153).
+        ...(assetsPending(project.state) ? { assetsPending: true } : {}),
         // A music video's storyboard covers its post-credits scene too (ADR 0063).
         ...(project.postCreditsTiming && project.timing ? { songSeconds: project.timing.audio.duration } : {}),
       },

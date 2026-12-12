@@ -67,15 +67,20 @@ export function parseLocalData(schema: z.ZodType, value: unknown, file: string):
 
 type LocalShot = Pick<Shot, 'id' | 'source' | 'motion' | 'layers'>;
 
-/** The local components a shot renders from `motion.local`, each once. */
-function renderedLocalComponents(shot: LocalShot): string[] {
+/**
+ * The local components a shot renders from `motion.local`, each once. A name the registry does not hold – a planned
+ * component the assets stage has not built yet (ST-153) – is none.
+ */
+function renderedLocalComponents(shot: LocalShot, registry: MotionManifest): string[] {
   // A local component never takes a built-in name, so every other name of the registry is a local one.
-  return [...new Set(renderedMotionComponents(shot))].filter((component) => !Object.hasOwn(BUILTIN_MOTION, component));
+  return [...new Set(renderedMotionComponents(shot))].filter(
+    (component) => Object.hasOwn(registry, component) && !Object.hasOwn(BUILTIN_MOTION, component),
+  );
 }
 
 /** `motion.local` of a shot against the schema of every local component it renders. */
 export function validateLocalProps(shot: LocalShot, registry: MotionManifest): void {
-  for (const component of renderedLocalComponents(shot)) {
+  for (const component of renderedLocalComponents(shot, registry)) {
     checkLocalProps(registry[component]!.props, shot.motion?.local ?? {}, `Shot "${shot.id}" ${component}`, 'motion.local');
   }
 }
@@ -173,7 +178,7 @@ export function localRenderValues<S extends LocalShot>(
     return { ...shot, motion: { ...shot.motion!, props: { ...shot.motion!.props, overlay } } };
   };
   const served = shots.map(withOverlayProps).map((shot) => {
-    const components = renderedLocalComponents(shot);
+    const components = renderedLocalComponents(shot, registry);
     if (components.length === 0) return shot;
     // The components of a shot share `motion.local`: a file one of them names is public for all of them.
     const assets = components.flatMap((component) => registry[component]!.assets ?? []);
@@ -209,7 +214,7 @@ function localOverlays(shot: LocalShot, registry: MotionManifest): { component: 
 /** What the local components and overlays of a shot hold at their asset paths in their props. */
 export function localShotAssets(shot: LocalShot, registry: MotionManifest): (AssetValue & { component: string })[] {
   const drawn = [
-    ...renderedLocalComponents(shot).map((component) => ({ component, props: shot.motion?.local as unknown, field: 'motion.local' })),
+    ...renderedLocalComponents(shot, registry).map((component) => ({ component, props: shot.motion?.local as unknown, field: 'motion.local' })),
     ...localOverlays(shot, registry),
   ];
   return drawn.flatMap(({ component, props, field }) =>
