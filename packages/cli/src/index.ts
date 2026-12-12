@@ -1585,6 +1585,20 @@ program
   );
 
 program
+  .command('storyboard [project]')
+  .description("Print excerpts of storyboard.yaml as they stand in the file, each block preceded by '# lines <from>-<to>' (a Read with that offset and limit). Without a selection: one line per shot (id, lines, section, source, components). Writes nothing.")
+  .option('--header', 'Everything outside the shots list: the lines before shots: (components included) and any after it')
+  .option('--shots <shots>', 'Shots <a>..<b> (inclusive) or <id>,<id>')
+  .option('--component <name>', 'The shots that draw the component: motion component, motion layer, or overlay')
+  .option('--section <id>', 'The shots of a section')
+  .action((project: string | undefined, options: { header?: boolean; shots?: string; component?: string; section?: string }) =>
+    run(async () => {
+      const { readStoryboardExcerpt } = await import('./storyboard-excerpt.js');
+      console.log(await readStoryboardExcerpt(projectDirFromArg(project), options));
+    }),
+  );
+
+program
   .command('review-apply [project]')
   .description("Fix pass on a contact-sheet review round: write each note's change into its shot in storyboard.yaml verbatim, and print the regions to repair, the shots to generate again, and the renders that show them (JSON).")
   .requiredOption('--round <n>', 'Round number, as in review/rounds/<NNN>.json')
