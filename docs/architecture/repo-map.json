@@ -138,14 +138,14 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "176 changed files in recent history",
+        "178 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.24,
+      "score": 0.23,
       "reasons": [
         "56 changed files in recent history",
         "shared library",

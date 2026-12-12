@@ -83,8 +83,8 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 176 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 2 | `packages/remotion` (@coreslopper/remotion) | 0.24 | 56 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 178 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 2 | `packages/remotion` (@coreslopper/remotion) | 0.23 | 56 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 3 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 4 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
 | 5 | `packages/core` (@coreslopper/core) | 0.07 | 138 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
