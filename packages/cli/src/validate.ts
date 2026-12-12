@@ -156,6 +156,8 @@ export async function validateProject(
         catalog: modelCatalog(models),
         motion: motion.manifest,
         ...(shortOpeners ? { shortOpeners } : {}),
+        // A shot may name a planned component until the assets stage is done (ST-153).
+        ...(project.state.stages.assets?.status !== 'done' ? { assetsPending: true } : {}),
         // A music video's storyboard covers its post-credits scene too (ADR 0063).
         ...(project.postCreditsTiming && project.timing ? { songSeconds: project.timing.audio.duration } : {}),
       },
