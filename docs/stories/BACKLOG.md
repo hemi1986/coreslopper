@@ -4,20 +4,9 @@
 
 **Progress: 67 of 67 domain stories done** · scenarios 239 of 239
 
-**158 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 152 · Superseded: 0
+**152 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 152 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## Draft
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-116](ST-116-local-cli-flags-through-an-extension-point.md) | Local CLI flags through a workspace extension point | task | – | could | – | – | ST-115 |
-| [ST-117](ST-117-upstream-shared-ui-helpers-for-motion-components.md) | Upstream shared UI helpers for motion components | task | – | could | – | – | ST-107 |
-| [ST-118](ST-118-upstream-media-camera-and-grade.md) | Upstream a camera move and a grade for media shots | task | – | could | – | – | ST-112 |
-| [ST-119](ST-119-upstream-text-overlay-positions.md) | Upstream positions for the shot's text overlay | task | – | could | – | – | ST-107 |
-| [ST-120](ST-120-upstream-media-probe-for-motion-components.md) | Upstream a media probe for clips a component plays itself | task | – | could | – | – | ST-111 |
-| [ST-121](ST-121-upstream-generic-overlay-validation.md) | Upstream generic checks of shot overlays | task | – | could | – | – | ST-109 |
 
 ## Done
 
