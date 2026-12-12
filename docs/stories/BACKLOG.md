@@ -4,15 +4,20 @@
 
 **Progress: 67 of 67 domain stories done** · scenarios 239 of 239
 
-**158 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 147 · Superseded: 0
+**158 stories** · In Progress: 1 · Ready: 4 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 147 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-155](ST-155-review-image-judges-a-motion-component.md) | review-image judges a motion component from one sheet of rendered stills | task | – | should | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-155](ST-155-review-image-judges-a-motion-component.md) | review-image judges a motion component from one sheet of rendered stills | task | – | should | – | – | – |
 | [ST-154](ST-154-assets-plan-cuts-the-assets-stage-into-packages.md) | assets-plan cuts the assets stage into asset packages and says which are done | task | – | should | – | – | ST-153, ST-155 |
 | [ST-156](ST-156-storyboard-excerpts-for-stage-runners.md) | A stage runner reads the storyboard in excerpts | task | – | should | – | – | – |
 | [ST-157](ST-157-video-next-runs-one-runner-per-asset-package.md) | /video-next runs one stage runner per asset package | task | – | should | – | – | ST-153, ST-154, ST-155, ST-156 |

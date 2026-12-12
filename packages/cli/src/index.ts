@@ -1510,8 +1510,9 @@ program
 
 program
   .command('review-image [project]')
-  .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon; appends to verdicts.jsonl and prints the verdict as JSON.')
+  .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon, or on a motion component from one sheet of rendered stills; appends to verdicts.jsonl and prints the verdict as JSON.')
   .option('--image <paths>', 'Image to judge; comma-separated for several')
+  .option('--component <name>', 'Motion component to judge: the first, middle, and last frame of each shot that draws it (at most 4 shots), in 16:9, 9:16, and 1:1, on one labelled sheet')
   .option('--clip <mp4>', 'Clip to judge: its first, middle, and last frame are extracted and reviewed, and the first frame is measured against the start keyframe')
   .option('--start-frame <png>', 'With --clip: the keyframe the clip starts from (default assets/keyframes/<shot>.png)')
   .option('--shot <id>', 'Storyboard shot the keyframe or clip belongs to')
@@ -1521,9 +1522,23 @@ program
   .action(
     (
       project: string | undefined,
-      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; attempt: string; focus?: string },
+      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; component?: string; attempt: string; focus?: string },
     ) =>
       run(async () => {
+        if (options.component !== undefined) {
+          if (options.image || options.clip || options.startFrame || options.shot || options.ref) {
+            throw new ValidationError('Pass --component alone, without --image, --clip, --start-frame, --shot, or --ref.');
+          }
+          const { reviewComponent } = await import('./component-review.js');
+          const verdict = await reviewComponent(projectDirFromArg(project), {
+            component: options.component,
+            attempt: Number(options.attempt),
+            focus: options.focus,
+          });
+          console.log(JSON.stringify(verdict));
+          if (verdict.verdict === 'fail') process.exitCode = 2;
+          return;
+        }
         const verdict = await reviewImage(projectDirFromArg(project), {
           images: parseCsv(options.image),
           clip: options.clip,
@@ -1540,7 +1555,7 @@ program
 
 program
   .command('verdicts [project]')
-  .description('Last art-director verdict per shot and reference of a project or series canon (from verdicts.jsonl).')
+  .description('Last art-director verdict per shot, reference, and motion component of a project or series canon (from verdicts.jsonl).')
   .option('--failed', 'Only the subjects whose last verdict is a fail')
   .option('--json', 'Print machine-readable JSON')
   .action((project: string | undefined, options: { failed?: boolean; json?: boolean }) =>
