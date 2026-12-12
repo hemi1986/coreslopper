@@ -138,7 +138,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "172 changed files in recent history",
+        "173 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -168,9 +168,9 @@
     },
     {
       "path": "packages/core",
-      "score": 0.08,
+      "score": 0.07,
       "reasons": [
-        "141 changed files in recent history",
+        "138 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -595,9 +595,11 @@
       "tables": [],
       "files": [
         "packages/cli/src/board/review.js",
+        "packages/cli/src/component-review.ts",
         "packages/cli/src/review-apply.ts",
         "packages/cli/src/review-image.ts",
         "packages/core/src/review.ts",
+        "tests/component-review.test.ts",
         "tests/review-apply.test.ts",
         "tests/review-characterization.test.ts",
         "tests/review-image.test.ts"
@@ -616,7 +618,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "7 files"
+        "9 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
