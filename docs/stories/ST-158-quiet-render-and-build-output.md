@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:stage-context-budget]
 feature: stage-context-budget
-status: ready
+status: in-progress
 ---
 
 ## Context
@@ -24,9 +24,9 @@ context in full.
 - `--verbose` keeps today's full output.
 
 ## Acceptance Criteria
-- [ ] A successful `render --still 120` prints at most 5 lines
-- [ ] A failing render prints the error, the last 40 log lines and the log path, and exits non-zero
-- [ ] `--verbose` prints the full output as today
+- [x] A successful `render --still 120` prints at most 5 lines
+- [x] A failing render prints the error, the last 40 log lines and the log path, and exits non-zero
+- [x] `--verbose` prints the full output as today
 
 ## Out of Scope
 - Output of commands that are not render or bundling

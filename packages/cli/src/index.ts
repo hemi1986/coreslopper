@@ -9,6 +9,7 @@ import {
   formatUsd,
   loadModelsConfig,
   loadProject,
+  projectPaths,
   remainingBudget,
   repoRoot,
   saveState,
@@ -22,6 +23,7 @@ import { validateProject } from './validate.js';
 import { validateChangedFile } from './validate-file.js';
 import { writeContactSheet } from './contact-sheet.js';
 import { renderProject } from './render.js';
+import { withCommandLog } from './command-log.js';
 import { renderThumbnail } from './thumbnail.js';
 import { cutShort, probeVideo } from './short.js';
 import { publishProject, type PlatformChoice } from './publish.js';
@@ -188,7 +190,8 @@ program
   .command('contact-sheet [project]')
   .description('Write review/contact-sheet.svg from the validated storyboard.')
   .option('--stills', 'Also render the missing and outdated stills of motion, mixed and footage shots into review/stills/')
-  .action((project: string | undefined, options: { stills?: boolean }) =>
+  .option('--verbose', "With --stills: print the renderer's and the bundler's full output instead of writing it to renders/logs/")
+  .action((project: string | undefined, options: { stills?: boolean; verbose?: boolean }) =>
     run(async () => {
       const projectDir = projectDirFromArg(project);
       const { project: loaded, resolved } = await validateProject(projectDir);
@@ -203,10 +206,12 @@ program
       console.log(`✔ Contact sheet written to ${loaded.paths.contactSheet}`);
       if (options.stills) {
         const { renderStills } = await import('./contact-sheet-stills.js');
-        const done = await renderStills(projectDir, {
-          progress: (event) => console.log(`  ${event.shot}: ${event.status}${event.error ? ` – ${event.error}` : ''}`),
+        await withCommandLog({ dir: join(loaded.paths.renders, 'logs'), command: 'contact-sheet', verbose: options.verbose }, async (log) => {
+          const done = await renderStills(projectDir, {
+            progress: (event) => log.print(`  ${event.shot}: ${event.status}${event.error ? ` – ${event.error}` : ''}`),
+          });
+          log.print(`✔ Stills: ${done.rendered} rendered, ${done.current} current, ${done.failed} failed (review/stills/)`);
         });
-        console.log(`✔ Stills: ${done.rendered} rendered, ${done.current} current, ${done.failed} failed (review/stills/)`);
       }
     }),
   );
@@ -231,6 +236,7 @@ program
   .option('--require-audio', 'Fail if the song (audio/song.wav) or episode track (audio/episode.wav) is missing')
   .option('--subtitles <language>', 'Burn in subtitle cues in this language (en); an episode writes renders/<format>.en.mp4')
   .option('--frames <range>', 'Render only frames <start>-<end> (inclusive), for test renders')
+  .option('--verbose', "Print the renderer's and the bundler's full output instead of writing it to renders/logs/")
   .action(
     (
       project: string | undefined,
@@ -243,6 +249,7 @@ program
         out?: string;
         requireAudio?: boolean;
         frames?: string;
+        verbose?: boolean;
       },
     ) =>
       run(async () => {
@@ -257,16 +264,21 @@ program
             `Unknown subtitle language "${options.subtitles}". --subtitles takes en for an episode; a meme burns in its project's subtitle language.`,
           );
         }
-        await renderProject({
-          projectDir,
-          format,
-          preview: options.preview,
-          stillFrame: options.still,
-          stillScale: options.stillScale,
-          out: options.out,
-          requireAudio: options.requireAudio,
-          frames,
-          subtitles: options.subtitles as 'en' | undefined,
+        const dir = join(projectPaths(projectDir).renders, 'logs');
+        await withCommandLog({ dir, command: 'render', verbose: options.verbose }, async (log) => {
+          const output = await renderProject({
+            projectDir,
+            format,
+            preview: options.preview,
+            stillFrame: options.still,
+            stillScale: options.stillScale,
+            out: options.out,
+            requireAudio: options.requireAudio,
+            frames,
+            subtitles: options.subtitles as 'en' | undefined,
+          });
+          // renderProject's own "written to" line went to the log; the terminal gets one line per output file.
+          if (log.quiet) log.print(`✔ Written ${relative(process.cwd(), output) || output}`);
         });
       }),
   );

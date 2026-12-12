@@ -4,16 +4,21 @@
 
 **Progress: 67 of 67 domain stories done** · scenarios 239 of 239
 
-**158 stories** · In Progress: 0 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 150 · Superseded: 0
+**158 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 150 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-158](ST-158-quiet-render-and-build-output.md) | render and the build commands print a summary and write the full log to a file | chore | – | could | – | – | – |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-157](ST-157-video-next-runs-one-runner-per-asset-package.md) | /video-next runs one stage runner per asset package | task | – | should | – | – | ST-153, ST-154, ST-155, ST-156 |
-| [ST-158](ST-158-quiet-render-and-build-output.md) | render and the build commands print a summary and write the full log to a file | chore | – | could | – | – | – |
 
 ## Draft
 
