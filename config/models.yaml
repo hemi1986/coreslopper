@@ -893,9 +893,10 @@ catalog:
           agreement with Alibaba.'
       character_sheet:
         model: qwen-edit
-        notes: 'Local Qwen Image 2.1 Turbo edit. The first reference sets the output size; up to 16 references. Default
-          until Ideogram is tested with several references. License: Qwen Image 2.1 is under the Qwen Research
-          License (research and evaluation only); commercial use needs a separate agreement with Alibaba.'
+        notes: 'Local Qwen Image 2.1 Turbo edit. The first reference sets the output size; up to 16 references. Stays
+          the default: Ideogram 4.6 lost the face of image 1 in a two-view sheet (model bench 2026-12-12). License:
+          Qwen Image 2.1 is under the Qwen Research License (research and evaluation only); commercial use needs a
+          separate agreement with Alibaba.'
         default: true
       background_removal:
         model: qwen-bg-remove
@@ -945,8 +946,29 @@ catalog:
           (resized to multiples of 32). The prompt describes only the change, one change per run; keep Magic Prompt
           on. License as for text_to_image: Ideogram 4.6 Non-Commercial, commercial use only below USD 1 million
           annual revenue including affiliates, no API or hosting without an agreement with Ideogram; coreslopper
-          ships no weights.'
+          ships no weights. Person keyframes (a plate plus character refs) lose identity and scale here: model bench
+          2026-12-12, docs/providers.md; use qwen-image-quality for them if its license fits.'
         default: true
+  - provider: comfyui
+    id: ideogram-4.6-quality
+    label: Ideogram 4.6 Dev (int8, quality)
+    operations:
+      text_to_image:
+        model: ideogram-t2i-quality
+        params:
+          megapixels: 2
+          size_multiple: 32
+        notes: 'ideogram-t2i at 24 steps instead of 12 (about the same time on 16 GB). Magic Prompt on; for exact
+          text, params.node_inputs {"6.value": false}. License as ideogram-4.6: Ideogram 4.6 Non-Commercial,
+          commercial use only below USD 1 million annual revenue including affiliates, no API or hosting without an
+          agreement with Ideogram; coreslopper ships no weights.'
+      image_edit:
+        model: ideogram-edit-quality
+        notes: 'ideogram-edit at 24 steps with Snapback off. Switches (params.node_inputs, defaults in the file):
+          "15.steps" (24), "6.value" Magic Prompt (true; off made person shots worse in the bench), "62.value"
+          Snapback (false; true pastes unchanged pixels back from the first reference, for local edits). With Magic
+          Prompt on it renders almost the same image as ideogram-edit at about 1.5x the time (model bench
+          2026-12-12, docs/providers.md). License as ideogram-4.6.'
   - provider: comfyui
     id: minimax-h3-pika
     label: MiniMax H3 + Pika Flex

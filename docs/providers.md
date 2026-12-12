@@ -43,6 +43,22 @@ Pick `comfyui` for a group to render on your own GPU. Each ComfyUI model of the 
 
 Per batch item, `params` choose how a local clip is made: `quality` (`draft` or `final`), and after a final clip the **Restore Pass** (`seedvr2`: `restore`, `upscale`, or `off`; `color_correction`: `lab` or `wavelet`), which runs on the project's `video_upscale` model. Cloud providers ignore these keys. The model itself (LTX, its quality variant, Wan 2.2, MiniMax H3 + Pika) is the video choice.
 
+### Local images: which model for which shot
+
+Model bench of 2026-12-12 on a 16 GB GPU: eight keyframe edits from a music video (a real person from a portrait, a fictional android face, a group at a counter, a character standing on a counter, a two-view sheet, a neon sign) and two text posters, two seeds each, scored by art-director agents against each case's rubric. The numbers are the mean weighted rubric score over the seven person cases; times are ComfyUI execution per image, median, including model swaps.
+
+| Model (workflow) | Person cases | Pass / fail of 14 | Text (sign edit, two posters) | Time |
+|---|---|---|---|---|
+| `qwen-image-quality` (`qwen-edit-quality`) | 78 % | 7 / 4 | 56 % edit, 88 % posters | 42 s |
+| `ideogram-4.6` (`ideogram-edit`, 12 steps, Snapback) | 62 % | 2 / 5 | 84 % edit, 96 % posters | 34 s |
+| `ideogram-4.6-quality` (`ideogram-edit-quality`, 24 steps, no Snapback) | 64 % | 3 / 4 | 78 % edit, 98 % posters | 58 s |
+
+- **Person shots** (a plate plus character refs, identity, a character sheet): `qwen-image-quality`. It was the only model that kept a real person's face and the android's face (98 % on both medium shots, 100 % on the sheet). Every Ideogram variant rendered lookalikes and either kept the plate untouched with the person pasted over it or dropped the plate and made the person too large.
+- **Text** (signs, posters, lettering) and **environments**: `ideogram-4.6`. It spelled every word right; Qwen dropped a letter in the sign edit.
+- **Groups** at a counter: Ideogram counted people right (95 %), Qwen doubled or dropped one (50 %).
+- **Ideogram settings**: with Magic Prompt on, 24 steps and Snapback off render almost the same image as the default, so neither steps nor Snapback cause the pasted look; the model keeps the first reference as its canvas. Magic Prompt off made person shots worse (58 %). A fresh latent with every reference at 1 MP did not fix identity either (64 %) and was dropped.
+- The defaults stay: `ideogram-4.6` for `text_to_image` and `image_edit`, chosen for its license, Qwen for `character_sheet`. For person keyframes, pick `qwen-image-quality` as the project's image model if the Qwen Research License fits your use (comfyui/README.md).
+
 ## Clips on a rented GPU (vast)
 
 `providers.video: vast` runs a project's clips on one rented vast.ai GPU with vast's own MiniMax H3 ComfyUI template: plain MiniMax H3, no Pika LoRA ([ADR 0059](adr/0059-rented-gpu-on-vast.md)). Your own ComfyUI stays the `comfyui` provider for stills, audio, the restore pass, and every local workflow; the two servers coexist. `providers.lipsync: vast` puts lip-sync on the rental as well; without it lip-sync stays where `providers.lipsync` says.

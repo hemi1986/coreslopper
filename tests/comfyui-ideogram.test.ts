@@ -12,6 +12,8 @@ import {
 
 // Ideogram 4.6 Dev: the shipped exports fit their operations, and an edit with extra references wires them into
 // both cs_references nodes (Magic Prompt counts images.image1…, ReferenceMultiLatent images.image0…) in one order.
+// The quality graphs carry their defaults in the file (24 steps; edit: Snapback off): catalog and item
+// params merge shallowly, so an item's own node_inputs must not drop them.
 
 const WORKFLOWS = join(__dirname, '..', 'comfyui', 'workflows');
 const temporary: string[] = [];
@@ -140,4 +142,29 @@ describe('Ideogram 4.6 workflows', () => {
     expect(Object.keys(prompt['59']!.inputs).filter((name) => name.startsWith('images.'))).toHaveLength(3);
     expect(result.files[0]!.endsWith('.png')).toBe(true);
   });
+});
+
+describe('Ideogram 4.6 quality workflows', () => {
+  it('ideogram-t2i-quality is the t2i graph at 24 steps', async () => {
+    const workflow = await shipped('ideogram-t2i-quality');
+    const inspection = inspectWorkflow(workflow);
+    expect(inspection.operations).toEqual(['generateImage']);
+    expect(inspection.warnings).toEqual([]);
+    expect(workflow['15']!.inputs.steps).toBe(24);
+  });
+
+  it('ideogram-edit-quality runs 24 steps with Magic Prompt on and Snapback off by default', async () => {
+    const workflow = await shipped('ideogram-edit-quality');
+    const inspection = inspectWorkflow(workflow);
+    expect(inspection.operations).toEqual(['editImage']);
+    expect(inspection.titles.references).toEqual(['7', '59']);
+    expect(inspection.warnings).toEqual([]);
+    expect(workflow['15']!.inputs.steps).toBe(24);
+    expect(workflow['6']!.inputs.value).toBe(true);
+    // The save node reads the switch; Snapback runs only when 62.value is true.
+    expect(workflow['62']!.inputs.value).toBe(false);
+    expect(workflow['63']!.inputs).toMatchObject({ switch: ['62', 0], on_false: ['14', 0], on_true: ['61', 0] });
+    expect(workflow['18']!.inputs.images).toEqual(['63', 0]);
+  });
+
 });

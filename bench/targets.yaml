@@ -57,6 +57,22 @@ targets:
     operations:
       generateImage: { model: ideogram-t2i, params: { node_inputs: { "6.value": false } } }
 
+  # Ideogram 4.6 at 24 steps (edit: Snapback off, Magic Prompt on) and Qwen Image 2.1 quality, the model that made
+  # person keyframes (plate + character refs) before Ideogram; compared in docs/providers.md (2026-12-12).
+  local-ideogram-quality:
+    description: Ideogram 4.6 Dev quality (24 steps; edit with Snapback off, Magic Prompt on)
+    provider: comfyui
+    operations:
+      generateImage: { model: ideogram-t2i-quality }
+      editImage: { model: ideogram-edit-quality }
+
+  local-qwen-quality:
+    description: Local ComfyUI with Qwen Image 2.1 quality (24 steps; research license)
+    provider: comfyui
+    operations:
+      generateImage: { model: qwen-t2i-quality }
+      editImage: { model: qwen-edit-quality }
+
   local-qwen:
     description: Local ComfyUI with Qwen Image 2.1 Turbo (the image default before Ideogram)
     provider: comfyui
