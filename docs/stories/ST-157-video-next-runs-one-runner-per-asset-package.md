@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-153, ST-154, ST-155, ST-156]
 labels: [feature:stage-context-budget]
 feature: stage-context-budget
-status: ready
+status: in-progress
 ---
 
 ## Context
