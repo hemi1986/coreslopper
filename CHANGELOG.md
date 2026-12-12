@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.23.0](https://github.com/hemi1986/coreslopper/compare/v0.22.0...v0.23.0) (2026-12-12)
+
+
+### Features
+
+* **assets:** /video-next runs one stage runner per asset package (ST-157) ([41857c1](https://github.com/hemi1986/coreslopper/commit/41857c1a0a0b3e49316c1882ae47588cb1b1ae5c))
+* **assets:** /video-next runs one stage runner per asset package (ST-157) ([287c345](https://github.com/hemi1986/coreslopper/commit/287c345e88d30377142630aa1c5923b82a23b2ae))
+* **render:** write render and bundler output to renders/logs/ and print a summary (ST-158) ([9a68580](https://github.com/hemi1986/coreslopper/commit/9a6858073ce9d8ca4f4cec1e94cc43ebc15cfc5e))
+* **storyboard:** read the storyboard in excerpts with line ranges (ST-156) ([e582b93](https://github.com/hemi1986/coreslopper/commit/e582b93cb59c285bd3d7e0e5aef1940942fad108))
+
+
+### Documentation
+
+* **adr:** accept ADR 0068 ([8268c75](https://github.com/hemi1986/coreslopper/commit/8268c75217431bd776c2087c44de036429887228))
+* **adr:** accept ADR 0068 ([4b42985](https://github.com/hemi1986/coreslopper/commit/4b42985ee88f5eb102c7abde72f14e5bb2f5c031))
+* **stage-context-budget:** asset packages and smaller stage-runner contexts ([3e4756e](https://github.com/hemi1986/coreslopper/commit/3e4756ee9c9dc612b0a386c10d5b3db3899d6edc))
+* **stage-context-budget:** specify asset packages and smaller stage-runner contexts ([0220c85](https://github.com/hemi1986/coreslopper/commit/0220c857ca77e8422bb17c4cad0fae76594e26d4))
+
 ## [0.22.0](https://github.com/hemi1986/coreslopper/compare/v0.21.0...v0.22.0) (2026-12-11)
 
 
