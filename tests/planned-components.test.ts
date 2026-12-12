@@ -184,7 +184,9 @@ describe("Planned motion components, as a storyboard rule", () => {
   it("lets an overlay entry name a planned component, until the assets stage is done", () => {
     const shot = { motion: { component: "TitleCard", props: { overlay: [{ component: "StampBurst", props: { any: 1 } }] } } };
     const planned = [{ name: "StampBurst", purpose: "A stamp lands on the frame." }];
-    expect(resolve(storyboardOf(shot, planned), { assetsPending: true }).shots).toHaveLength(1);
+    expect(resolve(storyboardOf(shot, planned), { assetsPending: true }).warnings).toContain(
+      'Shot "shot-004" motion.props.overlay.0 uses planned component "StampBurst", which is not built yet; a render before the assets stage is done leaves the overlay out.',
+    );
     expect(() => resolve(storyboardOf(shot, planned))).toThrow(
       'Shot "shot-004" motion.props.overlay.0 uses planned component "StampBurst", which is not built yet (the assets stage is done).',
     );
@@ -204,6 +206,7 @@ describe("Planned motion components, as a storyboard rule", () => {
     const { shots } = resolve(storyboardOf({ motion: { component: "TowerCollapse", local: { floors: 3 } } }, [tower]), { assetsPending: true });
     const values = localRenderValues(shots, local, {}, (file) => `/${file}`);
     expect(values.shots).toHaveLength(1);
+    expect(values.localProps).toEqual({ "shot-004": { TowerCollapse: { floors: 3 } } });
     const unbuilt = localRenderValues(shots, BUILTIN_MOTION, {}, (file) => `/${file}`);
     expect(unbuilt.shots).toEqual(shots);
     expect(unbuilt.localProps).toBeUndefined();
