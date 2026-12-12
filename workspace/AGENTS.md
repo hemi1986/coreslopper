@@ -139,10 +139,10 @@ Publishing is not a stage. After `qa-export` the user approves the release on th
 
 ## Context discipline
 
-- `/video-next` dispatches **one fresh `stage-runner` subagent per stage**.
+- `/video-next` dispatches **one fresh `stage-runner` subagent per stage**, and per asset package in `assets`.
 - The only interface is the project directory plus a short summary.
 - The orchestrator reads `state.json`, `project.yaml`, `review/report.md`, and summaries; it never loads raw assets or full transcripts.
-- Asset production is batched (default 5 shots) so a large batch does not fill a context.
+- The `assets` stage runs as asset packages (`assets-plan`): one fresh `stage-runner` per planned component and per batch of AI shots (`asset_batch_size`, default 5).
 - Stage runners do mechanical work only through `npm run cli -- …`; a step without a command is a missing command, not a reason for a shell one-liner.
 
 ## State, budget, cache

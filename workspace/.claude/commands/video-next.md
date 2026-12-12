@@ -39,7 +39,7 @@ Repeat until the project is done or a hard stop occurs:
    - episode: `voice-track`, `episode-track`, `storyboard`, `assets`, `assembly`, `qa-export`. An episode has no style stage: its style, characters, and sets are the series canon in `projects/<series>/`, which a stage runner reads and never writes;
    - meme: `style-character`, `voice-track`, `episode-track`, `storyboard`, `assets`, `assembly`, `qa-export`. Its bibles are its own, written in `style-character` after the script; an episode track over 30 seconds is a hard stop.
 2. Mark it running: `npm run cli -- stage-start projects/<slug> <stage>`.
-3. Dispatch **one** `stage-runner` subagent with a fresh context. The prompt must include:
+3. Dispatch **one** `stage-runner` subagent with a fresh context; for `assets`, run the package loop instead (**Asset packages**, below). The prompt must include:
    - the project path,
    - the stage ID and the project kind,
    - the skill(s) for that stage, from the `Next:` line,
@@ -55,12 +55,22 @@ Repeat until the project is done or a hard stop occurs:
    Use the output paths the runner reports.
 6. If `review_mode: final` and the next stage is `qa-export`, stop and ask for the final review. Otherwise continue.
 
+## Asset packages
+
+The `assets` stage runs as asset packages: one `stage-runner` per package, each in a fresh context, in the order `assets-plan` gives them. After `stage-start`:
+
+1. Run `npm run cli -- assets-plan projects/<slug>`. It prints one line per package (`<id>  <status>  <shots>  <reason>`), then `Next: <id>` or `All asset packages done.`
+2. On `All asset packages done.`, run `stage-done` (step 5 above) with the outputs the runners reported, and go on with the stage loop.
+3. Dispatch one `stage-runner` for the `Next:` package. Beside what step 3 above names, the prompt carries the package id, its shots from the plan line, and its skill: `remotion-motion` for `component:<Name>`, `ai-clips` for `batch:<n>`. The runner does only that package and returns its summary.
+4. On `STATUS: blocked`, handle it as step 4 above.
+5. Run `npm run cli -- assets-plan projects/<slug> --next`. A different id, or nothing: back to 1. The same id again: dispatch one more runner for it, with the reason from the plan line. When it is still open after that second runner, run `stage-fail` with `"<id> still open: <reason>"` and stop.
+
 ## Context discipline
 
 - The main context may read `state.json`, `project.yaml`, `review/report.md`, and the runner's short summary.
 - The main context must not read raw assets, full storyboard YAML, or full timing JSON.
 - If a stage needs a large artifact, the stage-runner reads it; the main context only gets the summary.
-- Asset production is batched by the `ai-clips` skill (default 5 shots), not by this command.
+- Asset production runs as asset packages (**Asset packages**): this command reads `assets-plan` and dispatches one runner per package; the plan's lines are all it reads of the stage.
 
 ## Hard stops
 
