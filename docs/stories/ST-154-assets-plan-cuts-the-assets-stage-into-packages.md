@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-153, ST-155]
 labels: [feature:stage-context-budget]
 feature: stage-context-budget
-status: ready
+status: in-progress
 ---
 
 ## Context
@@ -35,11 +35,11 @@ run resumes by itself. `/video-next` starts one stage runner per open package (S
 - A project without motion components to build and without AI shots has no package: `All asset packages done.`
 
 ## Acceptance Criteria
-- [ ] A storyboard with two planned components and 7 AI shots at `asset_batch_size: 5` lists `component:A`, `component:B`, `batch:1` (5 shots), `batch:2` (2 shots)
-- [ ] A registered component with a passing latest verdict is done; one with a failing latest verdict is open with `last verdict failed (1 of 3)`; one with three failed verdicts is done with its reason
-- [ ] A batch whose queue items have all passed or were accepted is done; one with a `needs-fix` item is open
-- [ ] `--next` prints the first open package id, and nothing when all are done
-- [ ] The command reads only files (storyboard, registry, `verdicts.jsonl`, `assets/queue.json`) and writes nothing
+- [x] A storyboard with two planned components and 7 AI shots at `asset_batch_size: 5` lists `component:A`, `component:B`, `batch:1` (5 shots), `batch:2` (2 shots)
+- [x] A registered component with a passing latest verdict is done; one with a failing latest verdict is open with `last verdict failed (1 of 3)`; one with three failed verdicts is done with its reason
+- [x] A batch whose queue items have all passed or were accepted is done; one with a `needs-fix` item is open
+- [x] `--next` prints the first open package id, and nothing when all are done
+- [x] The command reads only files (storyboard, registry, `verdicts.jsonl`, `assets/queue.json`) and writes nothing
 
 ## Out of Scope
 - Detecting a verdict that is outdated because the component changed after it

@@ -3,19 +3,27 @@ import { join } from 'node:path';
 import { loadProject } from '@coreslopper/core';
 import type { ImageVerdict } from './review-image.js';
 
-/** The last verdict per subject (shot id or reference label) of a `verdicts.jsonl`. */
-export function latestVerdicts(path: string): Map<string, ImageVerdict> {
-  const latest = new Map<string, ImageVerdict>();
-  if (!existsSync(path)) return latest;
+/** Every verdict of a `verdicts.jsonl`, oldest first; a torn line from a killed review is left out. */
+export function readVerdicts(path: string): ImageVerdict[] {
+  if (!existsSync(path)) return [];
+  const verdicts: ImageVerdict[] = [];
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     try {
-      const verdict = JSON.parse(line) as ImageVerdict;
-      // A clip and its keyframe share the shot id; keep them apart.
-      latest.set(verdict.clip ? `${verdict.subject} (clip)` : verdict.subject, verdict);
+      verdicts.push(JSON.parse(line) as ImageVerdict);
     } catch {
       // a torn line from a killed review
     }
+  }
+  return verdicts;
+}
+
+/** The last verdict per subject (shot id or reference label) of a `verdicts.jsonl`. */
+export function latestVerdicts(path: string): Map<string, ImageVerdict> {
+  const latest = new Map<string, ImageVerdict>();
+  for (const verdict of readVerdicts(path)) {
+    // A clip and its keyframe share the shot id; keep them apart.
+    latest.set(verdict.clip ? `${verdict.subject} (clip)` : verdict.subject, verdict);
   }
   return latest;
 }
