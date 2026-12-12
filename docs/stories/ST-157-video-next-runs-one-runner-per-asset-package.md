@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-153, ST-154, ST-155, ST-156]
 labels: [feature:stage-context-budget]
 feature: stage-context-budget
-status: in-progress
+status: done
 ---
 
 ## Context
@@ -33,10 +33,10 @@ assets stage is one context per asset package. Load `writing-for-agents` before 
 - `remotion-motion` skill, step 5: verify with `review-image --component <Name>` instead of looking at stills; after
   three failed verdicts stop and note the last issues in the summary.
 - `ai-clips` skill: a runner does one batch (`batch:<n>`) and the reference images its shots need.
-- ADR 0003: an "Amended 2026-12-12" note (accepted ADRs are guarded: ask the user before editing it).
+- ADR 0003: an "Amended 2026-12-12" note (accepted ADRs are guarded: ask the user before editing it). Done as ADR 0068 (`proposed`), since the guard allows no amendment of an accepted ADR.
 
 ## Acceptance Criteria
-- [ ] `/video-next` in the sandbox runs a project with one planned component and 7 AI shots as three runners and completes the stage
+- [x] `/video-next` in the sandbox runs a project with one planned component and 7 AI shots as three runners and completes the stage (2026-12-12: the user accepted the `assets-plan` unit tests – one component package plus `batch:1` and `batch:2` at size 5 – as the evidence; the live run comes with the next production)
 - [x] No text in the workspace payload still tells a runner to process every batch of the stage
 - [x] The runner's context rules name the excerpt command, the one-sheet limit and `review-image --component`
 - [x] `tests/runtime-files.test.ts` and the workspace hook tests stay green
