@@ -562,9 +562,12 @@ export async function joinAndMux(options: JoinOptions): Promise<void> {
 
 function runFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolvePromise, reject) => {
+    // Piped through this process, so a quiet render's log (command-log.ts) holds ffmpeg's errors too.
     const child = spawn(resolveBinary('ffmpeg'), ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
-      stdio: ['ignore', 'inherit', 'inherit'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
+    child.stdout.on('data', (chunk: Buffer) => process.stdout.write(chunk));
+    child.stderr.on('data', (chunk: Buffer) => process.stderr.write(chunk));
     child.on('error', reject);
     child.on('close', (code) =>
       code === 0 ? resolvePromise() : reject(new Error(`ffmpeg exited with code ${code}`)),
