@@ -103,10 +103,12 @@ flowchart LR
         CMD_WriteStoryboard["Write storyboard"]:::cmd
         CMD_ReviseStoryboard["Revise storyboard"]:::cmd
         CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+        CMD_ImportTerminalRecording["Import terminal recording"]:::cmd
         CMD_WriteContactSheet["Write contact sheet"]:::cmd
         EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
         EVT_StoryboardRevised["Storyboard revised"]:::evt
         EVT_StoryboardValidated["Storyboard validated"]:::evt
+        EVT_TerminalRecordingImported["Terminal recording imported"]:::evt
         EVT_ContactSheetWritten["Contact sheet written"]:::evt
     end
     subgraph BC_Render["Render"]
@@ -383,6 +385,7 @@ flowchart LR
     POL_RunNextStage{{"Run the next autonomous stage"}}:::pol
     POL_HardStop{{"A hard stop fails the stage and halts the pipeline"}}:::pol
     POL_AnswerOpenRounds{{"Open review rounds are answered before the next autonomous stage"}}:::pol
+    POL_RunNextAssetPackage{{"Each open asset package gets its own stage runner"}}:::pol
     POL_RebuildQaAfterFixes{{"Fixes that change the picture reset qa-export"}}:::pol
     POL_JudgeEveryAttempt{{"Every attempt with a verdict target is judged"}}:::pol
     POL_ApplyVerdict{{"The queue run applies every verdict"}}:::pol
@@ -406,6 +409,7 @@ flowchart LR
     POL_RecutSwipedShort{{"A Short judged SWIPE is cut again or dropped"}}:::pol
     RM_Status[("Status")]:::rm
     RM_NextAction[("Next action")]:::rm
+    RM_AssetPackages[("Asset packages")]:::rm
     RM_ProductionView[("Production view")]:::rm
     RM_GpuStatus[("GPU status")]:::rm
     RM_ReviewView[("Review view")]:::rm
@@ -517,6 +521,8 @@ flowchart LR
     CMD_ReviseStoryboard --> EVT_StoryboardRevised
     ACT_StageRunner --> CMD_ValidateStoryboard
     CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    ACT_User --> CMD_ImportTerminalRecording
+    CMD_ImportTerminalRecording --> EVT_TerminalRecordingImported
     ACT_StageRunner --> CMD_LoadMotionRegistry
     CMD_LoadMotionRegistry --> EVT_MotionRegistryLoaded
     CMD_LoadMotionRegistry --> EVT_MotionRegistryRefused
@@ -783,6 +789,10 @@ flowchart LR
     POL_HardStop --> CMD_FailStage
     EVT_ReviewRoundSent --> POL_AnswerOpenRounds
     POL_AnswerOpenRounds --> CMD_AnswerReviewRound
+    EVT_StageStarted --> POL_RunNextAssetPackage
+    EVT_VerdictGiven --> POL_RunNextAssetPackage
+    EVT_AttemptFiled --> POL_RunNextAssetPackage
+    POL_RunNextAssetPackage --> CMD_CompleteStage
     EVT_ReviewRoundAnswered --> POL_RebuildQaAfterFixes
     POL_RebuildQaAfterFixes --> CMD_ResetStage
     EVT_AttemptGenerated --> POL_JudgeEveryAttempt
@@ -853,6 +863,13 @@ flowchart LR
     EVT_StageSkipped -.-> RM_NextAction
     EVT_StageReset -.-> RM_NextAction
     RM_NextAction -.-> ACT_User
+    EVT_StoryboardWritten -.-> RM_AssetPackages
+    EVT_MotionRegistryLoaded -.-> RM_AssetPackages
+    EVT_VerdictGiven -.-> RM_AssetPackages
+    EVT_AttemptFiled -.-> RM_AssetPackages
+    EVT_StageStarted -.-> RM_AssetPackages
+    RM_AssetPackages -.-> ACT_Orchestrator
+    RM_AssetPackages -.-> ACT_StageRunner
     EVT_ProjectCreated -.-> RM_ProductionView
     EVT_StageStarted -.-> RM_ProductionView
     EVT_StageCompleted -.-> RM_ProductionView
@@ -2171,6 +2188,35 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From a recorded agent session to a terminal recording
+
+The user imports a kataster.run file into a project; the result is an ordinary terminal recording that validation and the Terminal component already know (user, 2026-12-06, feature kataster-run-import)
+
+```mermaid
+flowchart LR
+    ACT_User(["User"]):::act
+    CMD_ImportTerminalRecording["Import terminal recording"]:::cmd
+    EVT_TerminalRecordingImported["Terminal recording imported"]:::evt
+    CMD_WriteStoryboard["Write storyboard"]:::cmd
+    EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
+    CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+    EVT_StoryboardValidated["Storyboard validated"]:::evt
+    ACT_User --> CMD_ImportTerminalRecording
+    CMD_ImportTerminalRecording --> EVT_TerminalRecordingImported
+    EVT_TerminalRecordingImported --> CMD_WriteStoryboard
+    CMD_WriteStoryboard --> EVT_StoryboardWritten
+    EVT_StoryboardWritten --> CMD_ValidateStoryboard
+    CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ### From a local motion component to a render that survives an update
 
 The workspace adds components under local/motion/, a storyboard names them, validation and the render load the registry, and update leaves local/ alone (user, 2026-11-30, feature local-motion-registry)
@@ -2279,6 +2325,55 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From a storyboard with planned components to assets built package by package
+
+The storyboard names the components still to build, assets-plan cuts the assets stage into packages, and each package runs in a fresh stage runner that is judged by the art director instead of looking at its own frames, so no runner's context grows with the whole stage (user, 2026-12-12, feature stage-context-budget)
+
+```mermaid
+flowchart LR
+    ACT_StageRunner(["Stage runner"]):::act
+    CMD_WriteStoryboard["Write storyboard"]:::cmd
+    EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
+    CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+    EVT_StoryboardValidated["Storyboard validated"]:::evt
+    ACT_Orchestrator(["Orchestrator"]):::act
+    CMD_StartStage["Start stage"]:::cmd
+    EVT_StageStarted["Stage started"]:::evt
+    RM_AssetPackages[("Asset packages")]:::rm
+    POL_RunNextAssetPackage{{"Each open asset package gets its own stage runner"}}:::pol
+    CMD_LoadMotionRegistry["Load the motion registry"]:::cmd
+    EVT_MotionRegistryLoaded["Motion registry loaded"]:::evt
+    CMD_GiveVerdict["Give a verdict"]:::cmd
+    ACT_ArtDirector(["Art director"]):::act
+    EVT_VerdictGiven["⭐ Verdict given"]:::evt
+    CMD_CompleteStage["Complete stage"]:::cmd
+    EVT_StageCompleted["Stage completed"]:::evt
+    ACT_StageRunner --> CMD_WriteStoryboard
+    CMD_WriteStoryboard --> EVT_StoryboardWritten
+    EVT_StoryboardWritten --> CMD_ValidateStoryboard
+    CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    EVT_StoryboardValidated --> ACT_Orchestrator
+    ACT_Orchestrator --> CMD_StartStage
+    CMD_StartStage --> EVT_StageStarted
+    EVT_StageStarted --> RM_AssetPackages
+    RM_AssetPackages --> POL_RunNextAssetPackage
+    POL_RunNextAssetPackage --> CMD_LoadMotionRegistry
+    CMD_LoadMotionRegistry --> EVT_MotionRegistryLoaded
+    EVT_MotionRegistryLoaded --> CMD_GiveVerdict
+    CMD_GiveVerdict --> ACT_ArtDirector
+    ACT_ArtDirector --> EVT_VerdictGiven
+    EVT_VerdictGiven --> CMD_CompleteStage
+    CMD_CompleteStage --> EVT_StageCompleted
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ## Bounded Contexts & Aggregates
 
 | Context | Purpose | Aggregates | Events |
@@ -2287,7 +2382,7 @@ flowchart LR
 | Review (`BC-Review`) | The user's frame-accurate notes on renders, sent to the agent in rounds and answered note by note | Project review | Review note added, Review note changed, Review note deleted, Review round sent, Review round answered |
 | Generation queue (`BC-GenerationQueue`) | Gets every generated image and clip of a project approved before anything derives from it – generate an attempt, give it a verdict, requeue it with the fix prompt, or file it | Generation queue | Queue item added, Queue item replaced, Attempt generated, Attempt generation failed, Verdict given, Attempt filed, Queue item requeued, Queue item needs a fix, Attempt accepted, Queue item dropped, Region patched, Queue run stopped |
 | Timing (`BC-Timing`) | Turns the user's song and lyrics into a measured timing, merges the user's timing overrides into the effective timing, and resolves symbolic anchors to seconds for every later stage | Project timing, Lyrics | Song imported, Song loudness normalized, Lyrics written, Song analyzed, Lead stem separated, Timing overridden |
-| Storyboard (`BC-Storyboard`) | Turns the treatment or script, the effective timing and the bibles into an ordered list of shots that covers the song or episode track, checks every shot's source, continuity references and limits, and hands resolved shots to the queue, render, QA and review | Storyboard | Storyboard written, Storyboard revised, Storyboard validated, Contact sheet written |
+| Storyboard (`BC-Storyboard`) | Turns the treatment or script, the effective timing and the bibles into an ordered list of shots that covers the song or episode track, checks every shot's source, continuity references and limits, and hands resolved shots to the queue, render, QA and review | Storyboard | Storyboard written, Storyboard revised, Storyboard validated, Terminal recording imported, Contact sheet written |
 | Generation (`BC-Generation`) | Turns the items of a generation batch into provider calls for a model role – each refused up front when the batch does not fit the budget, served from the generation cache when the same request ran before, recorded in the manifest, and billed to the project budget at its planned cost | Cached generation, Model roles, GPU rental | Generation batch refused, Generation completed, Generation reused from the cache, Generation failed, Clip restored, Generation filed, Model roles changed, ComfyUI restarted, GPU rented, GPU rental refused, GPU ready, GPU rental overdue, GPU shut down |
 | Series (`BC-Series`) | Keeps a series' umbrella budget and episode plan and creates its episodes with the series' formats, providers and brand | Series | Series created, Episode created, Episode refused, Canon spend recorded |
 | Scripted audio (`BC-ScriptedAudio`) | Turns the script of an episode or a meme into takes – generated, imported, taken from clips or copied from the sound library – and the takes into an episode track with speaker stems, subtitles and lip-sync audio, the scripted project's replacement for the song (HS-258; documentation only, the code stays where it is) | Script, Take registry, Episode track, Post-credits track | Script written, Script revised, Script validated, Take generated, Ambience generated, Take imported, Voice track stopped, Episode track built, Post-credits scene written, Post-credits scene removed, Post-credits scene refused, Post-credits track built, Subtitles written, Lip-sync audio cut, Library sound taken |

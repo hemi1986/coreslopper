@@ -267,6 +267,7 @@ aggregates:
       - A Short opener starts exactly on a hook line – its start is a line or word anchor with the edge start and no offset – with a cut of zero duration, and shows that line from its first frame – its text is the line or a run of consecutive words of it, also when its component is KineticLyrics (user, 2026-12-06, feature short-hooks)
       - No Short opener lies in a music video's post-credits scene – a Short is song only (user, 2026-12-06, feature short-hooks)
       - The storyboard of a project that cuts Shorts and is released publicly marks at least three Short openers on three different lines (user, 2026-12-06, feature short-hooks)
+      - A motion shot may name a planned component – an entry of the storyboard's `components` list (name, purpose, optional craft) – that is not in the motion registry yet, until the assets stage is done; from then on every component a shot names is in the registry. A planned name that is no entry of the list is an unknown component, and a planned name equal to a built-in component is refused (user, 2026-12-12, feature stage-context-budget)
   - id: AGG-CachedGeneration
     name: Cached generation
     context: BC-Generation
@@ -836,7 +837,7 @@ events:
     aggregate: AGG-Storyboard
     pivotal: true
     description: "storyboard.yaml and storyboard.md written by the agent in the storyboard stage (workspace/.claude/skills/storyboard/SKILL.md steps 3 and 6); no command or template writes either"
-    data: [Shots, Sections, Anchors, Shot sources, Continuity references, Prompts, Layers, Transitions, Texts, Highlights, Focus points, Lip-sync characters, Chaining, Short openers]
+    data: [Shots, Sections, Anchors, Shot sources, Continuity references, Prompts, Layers, Transitions, Texts, Highlights, Focus points, Lip-sync characters, Chaining, Short openers, Planned components]
   - id: EVT-MotionRegistryLoaded
     name: Motion registry loaded
     aggregate: AGG-MotionRegistry
@@ -1734,6 +1735,7 @@ commands:
       - Fail only for a blocking defect; any other issue is a verdict note and the verdict stays pass; a fail with verdict notes only becomes a pass – for every verdict, also outside the queue (HS-34)
       - A clip is judged by its first, middle and last frame; a first frame below 20 dB PSNR against its keyframe is pointed out for comparison
       - From attempt 2 on, the art director checks the focus and new blocking defects and raises no new verdict notes
+      - A motion component is judged by one sheet of rendered stills – the first, middle and last frame of each shot that names it, in 16:9, 9:16 and 1:1; its verdict subject is component:<name>. Clipped text, an element outside the safe area of a format, an empty or broken frame, and a break with the style bible are blocking defects (user, 2026-12-12, feature stage-context-budget)
   - id: CMD-ApplyVerdict
     name: Apply a verdict
     actor: ACT-QueueRun
@@ -1859,6 +1861,7 @@ commands:
       - A meme has exactly one format, 9:16, and its track lasts at most 30 seconds (user, 2026-11-22)
       - Every consumer that builds from shots – queue items, QA, render, review – reads the validated storyboard (HS-79; the queue and QA read it unvalidated – gap register)
       - A project cuts Shorts when it is a music video, or an episode over 180 s, and has a 9:16 format; a meme, a short episode and an episode that posts its vertical version cut none (recommendation, not reviewed by the user – delegated, 2026-12-06)
+      - Whether the assets stage is done comes from state.json; a planned component a shot names passes while it is not, and is refused as not built yet once it is (user, 2026-12-12, feature stage-context-budget)
       - Fewer than three Short openers on three different lines fails while the storyboard stage is not done and warns once it is done, so a storyboard finished before the rule keeps validating; a project that cuts no Shorts or is not released publicly – internal or a demo – needs none, and an opener it marks is still checked (user, 2026-12-06, feature short-hooks, Q2; the exemptions by recommendation, not reviewed by the user – delegated, 2026-12-06)
       - A known motion component is one of the motion registry's; a shot's local components take their props from motion.local, checked only by their own schemas, and motion.props stays upstream's – its shot keys (overlay, world, onTwos, frameHold, lyrics, postfx, chimes) mean what the built-in kit says, and a local overlay in motion.props.overlay is checked by its own schema (user, 2026-11-30, feature local-motion-registry)
       - A project data file a component of the registry declares is read from the project folder and checked by its schema when the project has it; a project-relative file a local component's props or data file names must exist (user, 2026-11-30, feature local-motion-registry)
@@ -2793,6 +2796,11 @@ policies:
     when: [EVT-ReviewRoundSent]
     then: [CMD-AnswerReviewRound]
     description: An orchestrator rule (/video-next "Review rounds"); one fix pass per round, oldest first, after a running and an open interactive stage. With review mode final, the final review is done with review rounds before qa-export
+  - id: POL-RunNextAssetPackage
+    name: Each open asset package gets its own stage runner
+    when: [EVT-StageStarted, EVT-VerdictGiven, EVT-AttemptFiled]
+    then: [CMD-CompleteStage]
+    description: "An orchestrator rule (/video-next). While the assets stage runs, the orchestrator reads assets-plan and dispatches one stage runner in a fresh context per open package, in order; it completes the stage only when every package is done. A runner that leaves its package open is retried once, then the stage fails (user, 2026-12-12, feature stage-context-budget)"
   - id: POL-RebuildQaAfterFixes
     name: Fixes that change the picture reset qa-export
     when: [EVT-ReviewRoundAnswered]
@@ -2912,6 +2920,12 @@ read_models:
     used_by: [ACT-User]
     fields: [Where, Command, Reason, Stage]
     description: "Precedence: a running stage (wait), an open interactive stage (setup skill), open review rounds, an open autonomous stage (/video-next, resume when failed); all stages done without a release folder means reset qa-export, then /video-next – /video-next resets it itself, and the board says the release folder is missing (fixed 2026-11-22, G-5); then the release view; a demo production has no next action: where none, reason demo, no command (user, 2026-11-28, feature demo-projects)"
+  - id: RM-AssetPackages
+    name: Asset packages
+    fed_by: [EVT-StoryboardWritten, EVT-MotionRegistryLoaded, EVT-VerdictGiven, EVT-AttemptFiled, EVT-StageStarted]
+    used_by: [ACT-Orchestrator, ACT-StageRunner]
+    fields: [Package id, Kind, Component, Shots, Status, Reason, Next package, All done]
+    description: "assets-plan derives the assets stage's work from the files, with no state of its own: one package per planned component, one per generation batch of the AI shots (asset_batch_size, default 5, in shot order). A component package is done when the component is in the motion registry and its latest verdict passes, or after three failed verdicts; a batch is done when every queue item of its shots has passed or was accepted. Each package is one stage runner in a fresh context (user, 2026-12-12, feature stage-context-budget)"
   - id: RM-ProductionView
     name: Production view
     fed_by: [EVT-ProjectCreated, EVT-StageStarted, EVT-StageCompleted, EVT-StageFailed, EVT-StageSkipped, EVT-StageReset, EVT-SpendRecorded]
@@ -4671,3 +4685,7 @@ flows:
     name: From hook lines in the storyboard to measured Shorts
     description: "The storyboard marks Short openers on hook lines, qa-export cuts the Shorts there, a blind opening judge lets only STAY through, and the numbers the user enters after posting feed the learnings the next storyboard reads (user, 2026-12-06, feature short-hooks)"
     sequence: [ACT-StageRunner, RM-ShortLearnings, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-RenderFormat, EVT-FormatRendered, CMD-CutShort, EVT-ShortCut, CMD-CheckShortOpening, ACT-OpeningJudge, EVT-ShortOpeningJudged, POL-RecutSwipedShort, CMD-WriteUploadData, EVT-UploadDataWritten, CMD-CheckRelease, EVT-ReleaseChecked, CMD-BuildReleasePackage, EVT-ReleasePackageBuilt, CMD-PlanReleaseCalendar, EVT-ReleaseCalendarPlanned, ACT-User, CMD-MarkCalendarEventDone, EVT-CalendarEventMarkedDone, CMD-RecordShortMeasurement, EVT-ShortMeasured]
+  - id: FLOW-AssetPackages
+    name: From a storyboard with planned components to assets built package by package
+    description: "The storyboard names the components still to build, assets-plan cuts the assets stage into packages, and each package runs in a fresh stage runner that is judged by the art director instead of looking at its own frames, so no runner's context grows with the whole stage (user, 2026-12-12, feature stage-context-budget)"
+    sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, ACT-Orchestrator, CMD-StartStage, EVT-StageStarted, RM-AssetPackages, POL-RunNextAssetPackage, CMD-LoadMotionRegistry, EVT-MotionRegistryLoaded, CMD-GiveVerdict, ACT-ArtDirector, EVT-VerdictGiven, CMD-CompleteStage, EVT-StageCompleted]

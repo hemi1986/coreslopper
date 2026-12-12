@@ -148,6 +148,10 @@ _Avoid_: effect, widget, template
 The one list of every motion component a run knows – the built-in ones and the local motion kit's – with each one's props schema, whether it draws in 3D, may be a shot overlay, wraps the media below it or draws the shot's text itself, and the project files it reads. Validation and the renderer read only the registry; a local name equal to a built-in one refuses it.
 _Avoid_: component list, switch
 
+**Planned Component**:
+A motion component the storyboard needs but the motion registry does not hold yet: an entry of the storyboard's `components` list with its name, purpose, and optional craft. A shot may name it until the assets stage is done; the assets stage builds it in the local motion kit.
+_Avoid_: missing component, todo component
+
 **Local Motion Kit**:
 The workspace's own motion components in `local/motion/`: `manifest.ts` names them for validation, `index.ts` pairs them with their React components for the render. `init` writes an example kit from `templates/local-motion/`, and `update` never touches `local/`. A shot's local components take their props from `motion.local`.
 _Avoid_: custom kit, plugin, fork
@@ -600,6 +604,10 @@ _Avoid_: asset store
 The `budget_usd` of a project, or the series budget for the canon. Every new paid generation is billed at its planned cost from the **Model Catalog**; the board shows the planned spend, not the provider's invoice. A batch or spend that would exceed it is a hard stop.
 _Avoid_: credits, balance
 
+**Asset Package**:
+One unit of the assets stage that one stage runner does in a fresh context: a planned component, or one generation batch of AI shots (`asset_batch_size`, default 5). `assets-plan` derives the packages and whether each is done from the project's files; the stage is done when every package is.
+_Avoid_: work package, part (of a stage)
+
 **Batch Cap**:
 The most one generation batch may cost: `batch_cap_usd`, or 30 % of the remaining budget when it is not set, never more than the remaining budget.
 _Avoid_: limit, quota
@@ -645,7 +653,7 @@ A condition that fails the running stage and halts the autonomous pipeline: the 
 _Avoid_: gate
 
 **Stage Runner**:
-The isolated subagent or process that executes exactly one stage and returns a short summary.
+The isolated subagent or process that executes exactly one stage, or one asset package of the assets stage, and returns a short summary.
 _Avoid_: worker
 
 **Stage Reset**:
