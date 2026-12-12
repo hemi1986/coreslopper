@@ -149,7 +149,7 @@ The one list of every motion component a run knows – the built-in ones and the
 _Avoid_: component list, switch
 
 **Planned Component**:
-A motion component the storyboard needs but the motion registry does not hold yet: an entry of the storyboard's `components` list with its name, purpose, and optional craft. A shot may name it until the assets stage is done; the assets stage builds it in the local motion kit.
+A motion component the storyboard needs but the motion registry does not hold yet: an entry of the storyboard's `components` list with its name, purpose, and optional craft. A shot may name it until the assets stage is done or skipped; the assets stage builds it in the local motion kit.
 _Avoid_: missing component, todo component
 
 **Local Motion Kit**:

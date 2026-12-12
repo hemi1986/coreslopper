@@ -13,7 +13,7 @@ events: [EVT-StoryboardValidated]
 depends_on: []
 labels: [feature:stage-context-budget]
 feature: stage-context-budget
-status: in-progress
+status: done
 ---
 
 ## Story

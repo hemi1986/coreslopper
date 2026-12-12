@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 66 of 67 domain stories done** · scenarios 235 of 239
+**Progress: 67 of 67 domain stories done** · scenarios 239 of 239
 
-**158 stories** · In Progress: 1 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 146 · Superseded: 0
+**158 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 6 · Done: 147 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-153](ST-153-a-storyboard-plans-the-components-it-needs.md) | A storyboard plans the motion components the assets stage still has to build | domain | Storyboard | should | – | – | – |
 
 ## Ready
 
@@ -176,6 +170,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-150](ST-150-cli-reads-the-kind-profile.md) | The CLI reads the kind profile instead of naming kinds | tech-task | – | should | – | – | ST-149 |
 | [ST-151](ST-151-ideogram-4-6-local-image-model.md) | Ideogram 4.6 Dev as a local ComfyUI image model | chore | – | could | – | – | – |
 | [ST-152](ST-152-ideogram-is-the-local-image-default.md) | Ideogram 4.6 is the local default for text to image and image edits | chore | – | should | – | – | ST-151 |
+| [ST-153](ST-153-a-storyboard-plans-the-components-it-needs.md) | A storyboard plans the motion components the assets stage still has to build | domain | Storyboard | should | – | – | – |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
