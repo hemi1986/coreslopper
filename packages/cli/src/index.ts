@@ -9,6 +9,7 @@ import {
   formatUsd,
   loadModelsConfig,
   loadProject,
+  projectPaths,
   remainingBudget,
   repoRoot,
   saveState,
@@ -22,6 +23,7 @@ import { validateProject } from './validate.js';
 import { validateChangedFile } from './validate-file.js';
 import { writeContactSheet } from './contact-sheet.js';
 import { renderProject } from './render.js';
+import { withCommandLog } from './command-log.js';
 import { renderThumbnail } from './thumbnail.js';
 import { cutShort, probeVideo } from './short.js';
 import { publishProject, type PlatformChoice } from './publish.js';
@@ -188,7 +190,8 @@ program
   .command('contact-sheet [project]')
   .description('Write review/contact-sheet.svg from the validated storyboard.')
   .option('--stills', 'Also render the missing and outdated stills of motion, mixed and footage shots into review/stills/')
-  .action((project: string | undefined, options: { stills?: boolean }) =>
+  .option('--verbose', "With --stills: print the renderer's and the bundler's full output instead of writing it to renders/logs/")
+  .action((project: string | undefined, options: { stills?: boolean; verbose?: boolean }) =>
     run(async () => {
       const projectDir = projectDirFromArg(project);
       const { project: loaded, resolved } = await validateProject(projectDir);
@@ -203,10 +206,12 @@ program
       console.log(`✔ Contact sheet written to ${loaded.paths.contactSheet}`);
       if (options.stills) {
         const { renderStills } = await import('./contact-sheet-stills.js');
-        const done = await renderStills(projectDir, {
-          progress: (event) => console.log(`  ${event.shot}: ${event.status}${event.error ? ` – ${event.error}` : ''}`),
+        await withCommandLog({ dir: join(loaded.paths.renders, 'logs'), command: 'contact-sheet', verbose: options.verbose }, async (log) => {
+          const done = await renderStills(projectDir, {
+            progress: (event) => log.print(`  ${event.shot}: ${event.status}${event.error ? ` – ${event.error}` : ''}`),
+          });
+          log.print(`✔ Stills: ${done.rendered} rendered, ${done.current} current, ${done.failed} failed (review/stills/)`);
         });
-        console.log(`✔ Stills: ${done.rendered} rendered, ${done.current} current, ${done.failed} failed (review/stills/)`);
       }
     }),
   );
@@ -231,6 +236,7 @@ program
   .option('--require-audio', 'Fail if the song (audio/song.wav) or episode track (audio/episode.wav) is missing')
   .option('--subtitles <language>', 'Burn in subtitle cues in this language (en); an episode writes renders/<format>.en.mp4')
   .option('--frames <range>', 'Render only frames <start>-<end> (inclusive), for test renders')
+  .option('--verbose', "Print the renderer's and the bundler's full output instead of writing it to renders/logs/")
   .action(
     (
       project: string | undefined,
@@ -243,6 +249,7 @@ program
         out?: string;
         requireAudio?: boolean;
         frames?: string;
+        verbose?: boolean;
       },
     ) =>
       run(async () => {
@@ -257,16 +264,21 @@ program
             `Unknown subtitle language "${options.subtitles}". --subtitles takes en for an episode; a meme burns in its project's subtitle language.`,
           );
         }
-        await renderProject({
-          projectDir,
-          format,
-          preview: options.preview,
-          stillFrame: options.still,
-          stillScale: options.stillScale,
-          out: options.out,
-          requireAudio: options.requireAudio,
-          frames,
-          subtitles: options.subtitles as 'en' | undefined,
+        const dir = join(projectPaths(projectDir).renders, 'logs');
+        await withCommandLog({ dir, command: 'render', verbose: options.verbose }, async (log) => {
+          const output = await renderProject({
+            projectDir,
+            format,
+            preview: options.preview,
+            stillFrame: options.still,
+            stillScale: options.stillScale,
+            out: options.out,
+            requireAudio: options.requireAudio,
+            frames,
+            subtitles: options.subtitles as 'en' | undefined,
+          });
+          // renderProject's own "written to" line went to the log; the terminal gets one line per output file.
+          if (log.quiet) log.print(`✔ Written ${relative(process.cwd(), output) || output}`);
         });
       }),
   );
@@ -1510,8 +1522,9 @@ program
 
 program
   .command('review-image [project]')
-  .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon; appends to verdicts.jsonl and prints the verdict as JSON.')
+  .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon, or on a motion component from one sheet of rendered stills; appends to verdicts.jsonl and prints the verdict as JSON.')
   .option('--image <paths>', 'Image to judge; comma-separated for several')
+  .option('--component <name>', 'Motion component to judge: the first, middle, and last frame of each shot that draws it (at most 4 shots), in 16:9, 9:16, and 1:1, on one labelled sheet')
   .option('--clip <mp4>', 'Clip to judge: its first, middle, and last frame are extracted and reviewed, and the first frame is measured against the start keyframe')
   .option('--start-frame <png>', 'With --clip: the keyframe the clip starts from (default assets/keyframes/<shot>.png)')
   .option('--shot <id>', 'Storyboard shot the keyframe or clip belongs to')
@@ -1521,9 +1534,23 @@ program
   .action(
     (
       project: string | undefined,
-      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; attempt: string; focus?: string },
+      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; component?: string; attempt: string; focus?: string },
     ) =>
       run(async () => {
+        if (options.component !== undefined) {
+          if (options.image || options.clip || options.startFrame || options.shot || options.ref) {
+            throw new ValidationError('Pass --component alone, without --image, --clip, --start-frame, --shot, or --ref.');
+          }
+          const { reviewComponent } = await import('./component-review.js');
+          const verdict = await reviewComponent(projectDirFromArg(project), {
+            component: options.component,
+            attempt: Number(options.attempt),
+            focus: options.focus,
+          });
+          console.log(JSON.stringify(verdict));
+          if (verdict.verdict === 'fail') process.exitCode = 2;
+          return;
+        }
         const verdict = await reviewImage(projectDirFromArg(project), {
           images: parseCsv(options.image),
           clip: options.clip,
@@ -1540,13 +1567,46 @@ program
 
 program
   .command('verdicts [project]')
-  .description('Last art-director verdict per shot and reference of a project or series canon (from verdicts.jsonl).')
+  .description('Last art-director verdict per shot, reference, and motion component of a project or series canon (from verdicts.jsonl).')
   .option('--failed', 'Only the subjects whose last verdict is a fail')
   .option('--json', 'Print machine-readable JSON')
   .action((project: string | undefined, options: { failed?: boolean; json?: boolean }) =>
     run(async () => {
       const rows = await summarizeVerdicts(projectDirFromArg(project), { failed: options.failed });
       console.log(options.json ? JSON.stringify(rows) : formatVerdicts(rows));
+    }),
+  );
+
+program
+  .command('assets-plan [project]')
+  .description("The assets stage's asset packages, derived from the project's files (storyboard, motion registry, verdicts.jsonl, assets/queue.json): one per planned component, then the AI shots in batches of asset_batch_size. Writes nothing.")
+  .option('--next', 'Print only the id of the next open package (nothing when all are done)')
+  .option('--json', 'Print the packages as JSON')
+  .action((project: string | undefined, options: { next?: boolean; json?: boolean }) =>
+    run(async () => {
+      if (options.next && options.json) throw new ValidationError('Pass --next or --json, not both.');
+      const { assetsPlan, formatAssetsPlan, nextPackage } = await import('./assets-plan.js');
+      const packages = await assetsPlan(projectDirFromArg(project));
+      if (options.next) {
+        const next = nextPackage(packages);
+        if (next) console.log(next.id);
+        return;
+      }
+      console.log(options.json ? JSON.stringify(packages) : formatAssetsPlan(packages));
+    }),
+  );
+
+program
+  .command('storyboard [project]')
+  .description("Print excerpts of storyboard.yaml as they stand in the file, each block preceded by '# lines <from>-<to>' (a Read with that offset and limit). Without a selection: one line per shot (id, lines, section, source, components). Writes nothing.")
+  .option('--header', 'Everything outside the shots list: the lines before shots: (components included) and any after it')
+  .option('--shots <shots>', 'Shots <a>..<b> (inclusive) or <id>,<id>')
+  .option('--component <name>', 'The shots that draw the component: motion component, motion layer, or overlay')
+  .option('--section <id>', 'The shots of a section')
+  .action((project: string | undefined, options: { header?: boolean; shots?: string; component?: string; section?: string }) =>
+    run(async () => {
+      const { readStoryboardExcerpt } = await import('./storyboard-excerpt.js');
+      console.log(await readStoryboardExcerpt(projectDirFromArg(project), options));
     }),
   );
 

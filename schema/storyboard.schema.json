@@ -18,6 +18,29 @@
       "default": "characters.yaml",
       "type": "string"
     },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "craft": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "purpose"
+        ],
+        "additionalProperties": false
+      }
+    },
     "shots": {
       "minItems": 1,
       "type": "array",

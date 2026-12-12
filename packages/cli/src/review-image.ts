@@ -144,6 +144,16 @@ export function parseVerdict(raw: string): Pick<ImageVerdict, 'verdict' | 'score
   return { verdict: verdict as 'pass' | 'fail', score, issues, fix_prompt: fix };
 }
 
+/** Run the art director on a prompt and parse its verdict; an answer in prose without a verdict gets one rerun. */
+export async function judge(run: (prompt: string) => Promise<string>, prompt: string): Promise<ReturnType<typeof parseVerdict>> {
+  try {
+    return parseVerdict(await run(prompt));
+  } catch (error) {
+    if (!(error instanceof ValidationError) || !error.message.startsWith('No verdict')) throw error;
+    return parseVerdict(await run(prompt));
+  }
+}
+
 /** A fail whose issues are all notes is a pass: only blocking defects stop an image. */
 export function notesOnlyPass<T extends { verdict: 'pass' | 'fail'; issues: string[]; fix_prompt: string }>(verdict: T): T {
   if (verdict.verdict === 'fail' && verdict.issues.length > 0 && verdict.issues.every((issue) => /^\W*note\b/i.test(issue))) {
@@ -227,14 +237,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     (dir) => relative(root, dir).startsWith('..'),
   );
   const run = options.runner ?? claudeRunner(root, extraDirs, { agent: 'art-director', label: 'Art-director review', schema: VERDICT_JSON_SCHEMA });
-  let parsed: ReturnType<typeof parseVerdict>;
-  try {
-    parsed = parseVerdict(await run(prompt));
-  } catch (error) {
-    // The reviewer sometimes answers in prose without a verdict; one rerun fixes that.
-    if (!(error instanceof ValidationError) || !error.message.startsWith('No verdict')) throw error;
-    parsed = parseVerdict(await run(prompt));
-  }
+  const parsed = await judge(run, prompt);
   const verdict: ImageVerdict = {
     image: rel(images[0] ?? ''),
     subject: options.shot ?? options.ref ?? '',

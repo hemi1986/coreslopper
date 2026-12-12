@@ -820,6 +820,88 @@ export interface StoryboardContext {
   motion?: MotionManifest;
   /** A project that cuts Shorts and is released publicly needs three Short openers: refuse fewer or only warn (ST-133). */
   shortOpeners?: 'fail' | 'warn';
+  /**
+   * The assets stage of state.json is not done: a shot may name a planned component the registry does not hold yet
+   * (ST-153). Without it, every planned component a shot names must be registered.
+   */
+  assetsPending?: boolean;
+}
+
+const notBuiltYet = (where: string, name: string) =>
+  `${where} uses planned component "${name}", which is not built yet (the assets stage is done).`;
+
+/**
+ * The names of the storyboard's planned components (ST-153). A planned name is no built-in component's, in any case of
+ * its letters (a local component could not take it either), and is planned once. A planned name the registry holds
+ * is a component the assets stage has already built.
+ */
+function plannedComponentNames(storyboard: Storyboard): Set<string> {
+  const builtin = new Set(Object.keys(BUILTIN_MOTION).map((name) => name.toLowerCase()));
+  const names = new Set<string>();
+  const seen = new Set<string>();
+  for (const [index, { name }] of (storyboard.components ?? []).entries()) {
+    if (builtin.has(name.toLowerCase())) {
+      throw new ValidationError(`components.${index}.name: "${name}" is a built-in motion component.`);
+    }
+    // Two names that differ in case only could not both be registered either.
+    if (seen.has(name.toLowerCase())) throw new ValidationError(`components.${index}.name: "${name}" is planned twice.`);
+    seen.add(name.toLowerCase());
+    names.add(name);
+  }
+  return names;
+}
+
+/** The components a shot names, with where: its motion component, its motion layers, its overlay entries. */
+function namedComponents(shot: Shot): { where: string; name: string; overlay?: true }[] {
+  const named: { where: string; name: string; overlay?: true }[] = [];
+  if (shot.source === 'motion' && shot.motion?.component) {
+    named.push({ where: `Motion shot "${shot.id}"`, name: shot.motion.component });
+  }
+  if (shot.source === 'mixed') {
+    for (const [index, layer] of (shot.layers ?? []).entries()) {
+      if (layer.type === 'motion' && layer.component) {
+        named.push({ where: `Mixed shot "${shot.id}" layer ${index}`, name: layer.component });
+      }
+    }
+  }
+  const overlay = shot.motion?.props.overlay;
+  if (Array.isArray(overlay)) {
+    for (const [index, entry] of overlay.entries()) {
+      const name = (entry as { component?: unknown } | null)?.component;
+      if (typeof name === 'string') named.push({ where: `Shot "${shot.id}" motion.props.overlay.${index}`, name, overlay: true });
+    }
+  }
+  return named;
+}
+
+/**
+ * A planned component a shot names that the registry does not hold (ST-153): once the assets stage is done it is
+ * refused; while it is pending it is a warning, since a render before then has no component to draw for it.
+ */
+function validatePlanned(
+  shot: Shot,
+  planned: ReadonlySet<string>,
+  registry: MotionManifest,
+  pending: boolean,
+  warnings: string[],
+): void {
+  for (const { where, name, overlay } of namedComponents(shot)) {
+    if (!planned.has(name) || Object.hasOwn(registry, name)) continue;
+    if (!pending) throw new ValidationError(notBuiltYet(where, name));
+    // The renderer draws a stand-in for an unknown motion component and leaves an unknown overlay out.
+    const render = overlay ? 'leaves the overlay out' : 'draws a stand-in for it';
+    warnings.push(`${where} uses planned component "${name}", which is not built yet; a render before the assets stage is done ${render}.`);
+  }
+}
+
+/**
+ * The registry with the planned components it does not hold yet, as entries without a props schema: as motion
+ * components, or as overlays (`overlay`). A planned component's props are not checked before it is registered.
+ */
+function withPlanned(registry: MotionManifest, planned: ReadonlySet<string>, overlay: boolean): MotionManifest {
+  const missing = [...planned].filter((name) => !Object.hasOwn(registry, name));
+  if (missing.length === 0) return registry;
+  return { ...registry, ...Object.fromEntries(missing.map((name) => [name, overlay ? { overlay: true } : {}])) };
 }
 
 export function resolveStoryboard(
@@ -835,6 +917,10 @@ export function resolveStoryboard(
   const episode = context.episode;
   const cues = context.cues;
   const registry = context.motion ?? BUILTIN_MOTION;
+  const planned = plannedComponentNames(storyboard);
+  // While the assets stage is not done, a planned component passes where a registered one would (ST-153).
+  const shotRegistry = context.assetsPending ? withPlanned(registry, planned, false) : registry;
+  const overlayRegistry = context.assetsPending ? withPlanned(registry, planned, true) : registry;
   const warnings: string[] = [];
   const resolved: ResolvedShot[] = [];
   const ids = new Set<string>();
@@ -871,14 +957,15 @@ export function resolveStoryboard(
     validateRefs(shot, style, characters);
     validateSets(shot, sets, episode);
     validateContinuity(shot, characters, sets, episode);
-    validateSource(shot, registry);
-    validateLocalProps(shot, registry);
+    validatePlanned(shot, planned, registry, context.assetsPending === true, warnings);
+    validateSource(shot, shotRegistry);
+    validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);
     checkMotionPropsOwnership(shot, warnings);
-    validateMotionFx(shot, endSeconds - startSeconds, style, warnings, registry);
+    validateMotionFx(shot, endSeconds - startSeconds, style, warnings, shotRegistry);
     validateMotion2d(shot, timing, style, warnings);
     validateTerminal(shot);
-    validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds }, registry);
+    validateProdkit(shot, timing, style, warnings, { startSeconds, endSeconds }, overlayRegistry);
     validateLipSync(shot, endSeconds - startSeconds, characters, episode);
     validateText(shot);
     validateShortOpener(shot, startSeconds, timing, context.songSeconds);

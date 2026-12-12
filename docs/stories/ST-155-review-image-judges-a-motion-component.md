@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:stage-context-budget]
 feature: stage-context-budget
-status: ready
+status: done
 ---
 
 ## Context
@@ -32,11 +32,11 @@ component gets the same, so the runner receives one verdict line instead of the 
 - `art-director.md` gets a review axis for a component sheet.
 
 ## Acceptance Criteria
-- [ ] A component named by two shots renders 6 stills per format into one sheet with a label per tile
-- [ ] The verdict is appended with subject `component:<Name>` and the attempt number, and `verdicts` lists it
-- [ ] A component no shot names is refused with `No shot names motion component "<Name>".` and renders nothing
-- [ ] A component that is not in the registry is refused with `"<Name>" is not in the motion registry.`
-- [ ] The renderer is a seam: the tests run with a fake still renderer and a fake art director
+- [x] A component named by two shots renders 6 stills per format into one sheet with a label per tile
+- [x] The verdict is appended with subject `component:<Name>` and the attempt number, and `verdicts` lists it
+- [x] A component no shot names is refused with `No shot names motion component "<Name>".` and renders nothing
+- [x] A component that is not in the registry is refused with `"<Name>" is not in the motion registry.`
+- [x] The renderer is a seam: the tests run with a fake still renderer and a fake art director
 
 ## Out of Scope
 - Judging a component's motion between frames (only stills)

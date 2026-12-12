@@ -9,7 +9,7 @@ risk: null
 depends_on: []
 labels: [feature:stage-context-budget]
 feature: stage-context-budget
-status: ready
+status: done
 ---
 
 ## Context
@@ -26,10 +26,10 @@ for a Read with offset and limit.
 - Unknown shot, section or component: an error naming it; no output.
 
 ## Acceptance Criteria
-- [ ] `--shots shot-003..shot-005` prints exactly those three shot blocks with their line ranges in the file
-- [ ] `--component TowerCollapse` prints the shots that name it as component, layer or overlay
-- [ ] Without a selection the index lists every shot with its line range
-- [ ] A line range printed is the range a Read with offset and limit returns for that block
+- [x] `--shots shot-003..shot-005` prints exactly those three shot blocks with their line ranges in the file
+- [x] `--component TowerCollapse` prints the shots that name it as component, layer or overlay
+- [x] Without a selection the index lists every shot with its line range
+- [x] A line range printed is the range a Read with offset and limit returns for that block
 
 ## Out of Scope
 - Writing the storyboard through the command

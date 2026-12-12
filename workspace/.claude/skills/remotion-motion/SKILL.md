@@ -31,7 +31,7 @@ license: MIT
    - Postprocessing and 3D rotation are pure functions of the frame.
    - A GSAP animation is a timeline built once with `paused: true`, `fromTo` tweens and `lazy: false`, set every frame with `seek(frame / fps)`.
 4. Use style tokens, not hard-coded colors or fonts. React to the song through the component's `energy`, `beatProgress`, `downbeat` and `timing` props.
-5. Verify with `npm run cli -- render projects/<slug> --still <frame>` at the important moments and check the composition at 16:9, 9:16, and 1:1.
+5. Verify with `npm run cli -- review-image projects/<slug> --component <Name>`: the art director judges the first, middle, and last frame of every shot that draws it, in 16:9, 9:16, and 1:1, and returns one verdict line. On a fail, fix the issues and run it again with `--attempt <n> --focus "<the issues>"`; it is done when the verdict is pass.
 6. Run `npm run typecheck` and the relevant tests.
 7. Name the component and its props for the storyboard: a shot selects it in `motion.component` or a layer's `component` and passes its props in `motion.local`.
 
