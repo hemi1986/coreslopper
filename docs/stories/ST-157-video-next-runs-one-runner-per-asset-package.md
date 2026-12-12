@@ -37,9 +37,9 @@ assets stage is one context per asset package. Load `writing-for-agents` before 
 
 ## Acceptance Criteria
 - [ ] `/video-next` in the sandbox runs a project with one planned component and 7 AI shots as three runners and completes the stage
-- [ ] No text in the workspace payload still tells a runner to process every batch of the stage
-- [ ] The runner's context rules name the excerpt command, the one-sheet limit and `review-image --component`
-- [ ] `tests/runtime-files.test.ts` and the workspace hook tests stay green
+- [x] No text in the workspace payload still tells a runner to process every batch of the stage
+- [x] The runner's context rules name the excerpt command, the one-sheet limit and `review-image --component`
+- [x] `tests/runtime-files.test.ts` and the workspace hook tests stay green
 
 ## Out of Scope
 - A hook that blocks repeated reads
