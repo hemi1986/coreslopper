@@ -5,8 +5,11 @@
 // the Agent chip is read again. Dismiss (ST-164) takes the card out of the panel and reads the Agent chip again.
 // Otherwise the panel changes on Refresh and, live, when the board announces a change (live.js, ST-166).
 // Its part "Session" (ST-168) starts an agent session with a first message of the user's own and shows the hosted
-// session of the project: its state and the start of its conversation; the next action of the production view starts
-// one with its command (`startInBoard`).
+// session of the project; the next action of the production view starts one with its command (`startInBoard`). The part
+// is also where the user talks to the agent (ST-169): the conversation (the user's messages, the agent's text as it is
+// written, one line per tool call, a turn's cost) with the message input under it. The live channel announces a changed
+// conversation on its own (kind `conversation`), and the page draws it in place – the message input, its text and its
+// focus stay untouched – so the agent's text arrives while the user writes the next message.
 import { addStrings, ago, api, el, getLang, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
@@ -26,6 +29,15 @@ addStrings({
     agentSession: 'Sitzung', agentStart: 'Sitzung starten', agentStartInBoard: 'Im Board starten',
     agentFirstMessage: 'Erste Nachricht (optional)',
     agentStates: { running: 'Arbeitet', idle: 'Bereit', ended: 'Beendet' }, agentStartedAt: function (time) { return 'gestartet ' + time; },
+    agentMessagePlaceholder: 'Schreibe dem Agenten oder tippe / für einen Befehl.', agentMessage: 'Nachricht an den Agenten', agentSend: 'Senden',
+    agentQueued: 'in der Warteschlange', agentConversationEmpty: 'Sitzung gestartet. Schreibe dem Agenten oder tippe / für einen Befehl.',
+    agentShowEarlier: function (n) { return 'Frühere zeigen (' + n + ')'; },
+    agentCostEstimate: function (usd) { return 'geschätzt ' + dollars(usd); }, agentCostSubscription: 'von deinem Abo gedeckt',
+    agentMessageRefused: {
+      'no-session': 'Keine Sitzung läuft. Starte zuerst eine.',
+      'too-long': 'Eine Nachricht hat höchstens 20.000 Zeichen.',
+      empty: 'Schreibe zuerst eine Nachricht.'
+    },
     agentYou: 'Du', agentNoSession: 'Keine Sitzung läuft. Starte eine, um den Agenten hier arbeiten zu lassen.',
     agentClaimBoard: function (time) { return 'Eine Sitzung läuft im Board (seit ' + time + ').'; },
     agentClaimTerminal: function (age) { return 'Eine Sitzung ist im Terminal aktiv (zuletzt aktiv vor ' + age + ').'; },
@@ -60,6 +72,15 @@ addStrings({
     agentSession: 'Session', agentStart: 'Start session', agentStartInBoard: 'Start in board',
     agentFirstMessage: 'First message (optional)',
     agentStates: { running: 'Working', idle: 'Idle', ended: 'Ended' }, agentStartedAt: function (time) { return 'started ' + time; },
+    agentMessagePlaceholder: 'Write to the agent, or type / for a command.', agentMessage: 'Message to the agent', agentSend: 'Send',
+    agentQueued: 'queued', agentConversationEmpty: 'Session started. Write to the agent, or type / for a command.',
+    agentShowEarlier: function (n) { return 'Show earlier (' + n + ')'; },
+    agentCostEstimate: function (usd) { return 'est. ' + dollars(usd); }, agentCostSubscription: 'covered by your subscription',
+    agentMessageRefused: {
+      'no-session': 'No session is running. Start one first.',
+      'too-long': 'A message has at most 20,000 characters.',
+      empty: 'Write a message first.'
+    },
     agentYou: 'You', agentNoSession: 'No session is running. Start one to let the agent work here.',
     agentClaimBoard: function (time) { return 'A session is running in the board (since ' + time + ').'; },
     agentClaimTerminal: function (age) { return 'A session is active in the terminal (last active ' + age + ' ago).'; },
@@ -80,6 +101,15 @@ addStrings({
     agentRefusedNoQuestion: function (key, series) { return 'No question "' + key + '" in this ' + (series ? 'series.' : 'project.'); }
   },
 });
+
+/** A dollar figure as the board's language writes it ("$0.42", "0,42 $"). */
+function dollars(usd) {
+  return new Intl.NumberFormat(getLang() === 'de' ? 'de-DE' : 'en-US', { style: 'currency', currency: 'USD' }).format(usd);
+}
+
+/** How many conversation entries the panel shows, and how many more each "Show earlier" adds (the host keeps up to 1000). */
+export const CONVERSATION_SHOWN = 200;
+const CONVERSATION_KEPT = 1000;
 
 /** How many questions the panel shows before "Show all". */
 export const AGENT_PANEL_SHOWN = 5;
@@ -105,6 +135,10 @@ export function agentOwner(active) {
 function ownerHash(scope, slug) { return (scope === 'series' ? '#/s/' : '#/p/') + slug; }
 
 let summary = null;
+/** What the user wrote into the message input of the panel on screen and has not sent, by `scope/slug` of the panel's data. */
+const drafts = new Map();
+/** How many conversation entries the panel on screen asked for ("Show earlier" asks for 200 more). */
+let entriesAsked = CONVERSATION_SHOWN;
 /** What the user typed into the questions of the panel on screen; forgotten when another project's panel replaces it. */
 let keptInputs = new Map();
 
@@ -175,6 +209,23 @@ export function startSession(scope, slug, message) {
     return loadAgentSummary().then(function () { agentChanged(); return started; });
   }, function (error) {
     throw new Error(startRefusalText(error));
+  });
+}
+
+/** A refused message in the board's language, by the reason the board names; the board's own text for any other. */
+function messageRefusalText(error) {
+  const words = t('agentMessageRefused')[(error.body || {}).reason];
+  return words === undefined ? error.message : words;
+}
+
+/**
+ * Send a message to the hosted session of a project or series (CMD-SendAgentMessage). Resolves with what the board sent
+ * (`{ text, sentAt, queued }`), or rejects with the refusal's text as the error's message.
+ */
+export function sendMessage(scope, slug, text) {
+  const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/messages';
+  return post(url, { message: text }).then(function (sent) { return sent; }, function (error) {
+    throw new Error(messageRefusalText(error));
   });
 }
 
@@ -353,8 +404,12 @@ export function openAgentPanel() {
  * and chose in it, so a panel drawn again for a live update shows the same question as the user left it (G12).
  */
 export function renderAgentPanel(container, panel, now, kept) {
+  // A message being written keeps the focus across the redraw.
+  const focused = typeof document !== 'undefined' ? document.activeElement : null;
+  const refocus = Boolean(focused && focused.hasAttribute && focused.hasAttribute('data-message-input') && container.contains && container.contains(focused));
   container.innerHTML = '';
   container.hidden = false;
+  container.setAttribute('data-questions', questionsSignature(panel));
   const toggle = el('button', { type: 'button', class: 'small agent-toggle' });
   container.appendChild(el('div', { class: 'agent-head' }, [toggle]));
   const empty = function () { return el('p', { class: 'empty', text: t('agentEmpty') }); };
@@ -404,32 +459,106 @@ export function renderAgentPanel(container, panel, now, kept) {
   });
   setExpanded(panelOpen());
   expandDrawn = setExpanded;
+  // The newest entry is in view, and the message being written has the focus it had.
+  const box = session.querySelector('[data-conversation]');
+  if (box) box.scrollTop = box.scrollHeight;
+  const input = refocus ? session.querySelector('[data-message-input]') : null;
+  if (input && input.focus) {
+    input.focus();
+    if (input.setSelectionRange) input.setSelectionRange(input.value.length, input.value.length);
+  }
+}
+
+/** One line of the conversation: the user's message, the agent's text, a tool call, a turn's cost, or what Claude Code or the board said. */
+function conversationEntry(entry) {
+  if (entry.kind === 'tool') return el('li', { class: 'entry tool' }, [el('span', { class: 'text', text: entry.text ? entry.tool + ' · ' + entry.text : entry.tool })]);
+  if (entry.kind === 'cost') {
+    const words = entry.subscription ? t('agentCostSubscription') : typeof entry.usd === 'number' ? t('agentCostEstimate')(entry.usd) : entry.text;
+    return el('li', { class: 'entry cost' }, [el('span', { class: 'text', text: words })]);
+  }
+  const label = entry.kind === 'user' ? t('agentYou') + ': ' : '';
+  return el('li', { class: 'entry ' + entry.kind }, [
+    el('span', { class: 'text', text: label + entry.text }),
+    entry.queued ? el('span', { class: 'queued', text: ' ' + t('agentQueued') }) : null,
+    entry.hint ? el('span', { class: 'hint', text: ' ' + entry.hint }) : null
+  ]);
+}
+
+/** What the conversation box holds: "Show earlier", the entries – or, while there are none, what to do next. */
+function conversationParts(view) {
+  const parts = [];
+  if (view.earlier > 0 && entriesAsked < CONVERSATION_KEPT) {
+    parts.push(el('button', { type: 'button', class: 'small agent-earlier', text: t('agentShowEarlier')(view.earlier), onclick: function () {
+      entriesAsked = Math.min(CONVERSATION_KEPT, entriesAsked + CONVERSATION_SHOWN);
+      reloadAgentPanel();
+    } }));
+  }
+  if (view.conversation.length) parts.push(el('ol', { class: 'conversation' }, view.conversation.map(conversationEntry)));
+  else if (view.state !== 'ended') parts.push(el('p', { class: 'empty', text: t('agentConversationEmpty') }));
+  return parts;
+}
+
+/** The state line of a hosted session: "Working · started 14:02". */
+function stateLine(view) { return t('agentStates')[view.state] + ' · ' + t('agentStartedAt')(clock(view.since)); }
+
+/** Whether the conversation box is scrolled to its end (or cannot scroll), so a new entry should stay in view. */
+function atEnd(box) { return !(box.scrollHeight > 0) || box.scrollTop + box.clientHeight >= box.scrollHeight - 24; }
+
+/** The message input and its send: Enter sends, Shift+Enter is a new line. A refusal keeps the text in the input. */
+function messageForm(panel) {
+  const key = panel.scope + '/' + panel.slug;
+  const input = el('textarea', { rows: '2', placeholder: t('agentMessagePlaceholder'), 'aria-label': t('agentMessage'), name: 'agent-message', 'data-message-input': '', 'data-live-safe': '' });
+  input.value = drafts.get(key) || '';
+  const refused = el('p', { class: 'error', role: 'alert', hidden: true });
+  const form = el('form', { class: 'message-form' }, [
+    input,
+    el('div', { class: 'question-actions' }, [el('button', { type: 'submit', class: 'small primary agent-send', text: t('agentSend') })]),
+    refused,
+  ]);
+  const send = pending(function () {
+    const raw = input.value;
+    const text = raw.trim();
+    refused.hidden = true;
+    if (!text) return;
+    return sendMessage(panel.scope, panel.slug, text).then(function () {
+      // Whatever the user went on writing meanwhile stays.
+      if (input.value === raw) { input.value = ''; drafts.delete(key); }
+      return refreshConversation(lastPanel && lastPanel.container, lastPanel && lastPanel.active);
+    }, function (error) {
+      refused.textContent = error.message;
+      refused.hidden = false;
+    });
+  });
+  form.addEventListener('submit', send);
+  input.addEventListener('input', function () { if (input.value) drafts.set(key, input.value); else drafts.delete(key); });
+  input.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    send({ currentTarget: form, preventDefault: function () {} });
+  });
+  return form;
 }
 
 /**
- * The panel's part "Session" (ST-168): what holds the project's claim, the hosted session's state and the start of its
- * conversation (the user's first message, and what Claude Code or the board says, as they word it), and – while a start is
- * offered – the first message input with "Start session".
+ * The panel's part "Session" (ST-168, ST-169): what holds the project's claim, the hosted session's state and its
+ * conversation (the user's messages, the agent's text, one line per tool call, a turn's cost, and what Claude Code or the
+ * board says, as they word it), the message input while the session is live, and – while a start is offered – the first
+ * message input with "Start session".
  */
 export function sessionPart(panel) {
   const view = panel.session;
   const offer = panel.offer || { startable: false, claim: null };
   const part = el('section', { class: 'agent-session' }, [el('h3', { text: t('agentSession') })]);
   if (view) {
-    part.appendChild(el('p', { class: 'sub session-state', text: t('agentStates')[view.state] + ' · ' + t('agentStartedAt')(clock(view.since)) }));
-    const lines = el('ol', { class: 'conversation' }, view.conversation.map(function (entry) {
-      const label = entry.kind === 'user' ? t('agentYou') + ': ' : '';
-      return el('li', { class: 'entry ' + entry.kind }, [
-        el('span', { class: 'text', text: label + entry.text }),
-        entry.hint ? el('span', { class: 'hint', text: ' ' + entry.hint }) : null
-      ]);
-    }));
-    part.appendChild(lines);
+    part.appendChild(el('p', { class: 'sub session-state', 'data-session-state': '', text: stateLine(view) }));
+    part.appendChild(el('div', { class: 'conversation-box', 'data-conversation': '' }, conversationParts(view)));
   }
   if (offer.claim && !(view && view.state !== 'ended' && offer.claim.origin === 'board')) {
     part.appendChild(el('p', { class: 'session-claim', role: 'status', text: claimLine(offer.claim) }));
   }
-  if (offer.startable) {
+  if (view && view.state !== 'ended') {
+    part.appendChild(messageForm(panel));
+  } else if (offer.startable) {
     const input = el('textarea', { rows: '3', maxlength: '20000', placeholder: t('agentFirstMessage'), 'aria-label': t('agentFirstMessage'), name: 'agent-first-message' });
     const refused = el('p', { class: 'error', role: 'alert', hidden: true });
     const form = el('form', { class: 'session-form' }, [
@@ -451,6 +580,46 @@ export function sessionPart(panel) {
   return part;
 }
 
+/** What identifies the questions a panel shows: when it is the same, a conversation update need not draw the panel again. */
+function questionsSignature(panel) {
+  return panel.questions.map(function (question) { return question.key + '@' + (question.askedAt || question.unreadable || ''); }).join('|');
+}
+
+/**
+ * Draw a changed conversation into the panel on screen without drawing the panel again, so the message input – its text, its
+ * focus, a word being composed – and the questions the user is answering stay as they are. Only for a panel that already
+ * shows this live session with its message input and the same questions; false when the panel has to be drawn again.
+ */
+function updateConversation(container, panel) {
+  const box = container.querySelector('[data-conversation]');
+  const state = container.querySelector('[data-session-state]');
+  const view = panel.session;
+  if (!box || !state || !container.querySelector('[data-message-input]') || !view || view.state === 'ended') return false;
+  if (container.getAttribute('data-questions') !== questionsSignature(panel)) return false;
+  const stick = atEnd(box);
+  state.textContent = stateLine(view);
+  box.innerHTML = '';
+  conversationParts(view).forEach(function (child) { box.appendChild(child); });
+  if (stick) box.scrollTop = box.scrollHeight;
+  return true;
+}
+
+/** The address of a panel's data; `entries` asks for more than the newest 200 conversation entries. */
+function panelUrl(owner) {
+  return '/api/agent/' + owner.scope + '/' + encodeURIComponent(owner.slug) + (entriesAsked > CONVERSATION_SHOWN ? '?entries=' + entriesAsked : '');
+}
+
+/** Read the conversation of the panel on screen again and draw it in place; nothing when the panel cannot take it in place. */
+export function refreshConversation(container, active) {
+  const owner = container ? agentOwner(active) : null;
+  if (!owner) return Promise.resolve();
+  const key = owner.scope + '/' + owner.slug;
+  if (container.getAttribute('data-owner') !== key) return Promise.resolve();
+  return api(panelUrl(owner)).then(function (panel) {
+    if (container.getAttribute('data-owner') === key) updateConversation(container, panel);
+  }, function () {});
+}
+
 /**
  * Show the panel of the route's project or series in `container`, or hide it on any other view. `reload` false keeps
  * a panel that already shows that project (a tab change, a shot's modal); true reads it again (first load, Refresh).
@@ -464,14 +633,16 @@ export function showAgentPanel(container, active, reload) {
     container.removeAttribute('data-owner');
     expandDrawn = null;
     keptInputs = new Map();
+    entriesAsked = CONVERSATION_SHOWN;
     return Promise.resolve();
   }
   const key = owner.scope + '/' + owner.slug;
   if (!reload && container.getAttribute('data-owner') === key) return Promise.resolve();
-  if (container.getAttribute('data-owner') !== key) keptInputs = new Map();
+  if (container.getAttribute('data-owner') !== key) { keptInputs = new Map(); entriesAsked = CONVERSATION_SHOWN; }
   container.setAttribute('data-owner', key);
-  return api('/api/agent/' + owner.scope + '/' + encodeURIComponent(owner.slug)).then(function (panel) {
+  return api(panelUrl(owner)).then(function (panel) {
     if (container.getAttribute('data-owner') !== key) return;
+    if (updateConversation(container, panel)) return;
     renderAgentPanel(container, panel, Date.now(), keptInputs);
   }, function (error) {
     if (container.getAttribute('data-owner') !== key) return;

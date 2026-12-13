@@ -11,6 +11,8 @@ interface Agent {
   sessionControl(next: unknown, scope: string, slug: string): FakeElement | null;
   sessionPart(panel: unknown): FakeElement;
   renderAgentPanel(container: FakeElement, panel: unknown, now: number): void;
+  showAgentPanel(container: FakeElement, active: string, reload: boolean): Promise<void>;
+  refreshConversation(container: FakeElement, active: string): Promise<void>;
   clock(iso: string): string;
 }
 let agent: Agent;
@@ -164,9 +166,9 @@ describe('the agent panel: Session', () => {
       'You: /video-next demo-song',
       'Ignoring 2 permissions.allow entries: this workspace has not been trusted. Open this workspace once in Claude Code.',
     ]);
-    // The claim is the session's own: its line is not said twice, and there is no input to start another.
+    // The claim is the session's own: its line is not said twice, and there is no input to start another – only the one to write to it.
     expect(part.all().filter((e) => e.has('session-claim'))).toEqual([]);
-    expect(part.all().filter((e) => e.tagName === 'TEXTAREA')).toEqual([]);
+    expect(part.all().filter((e) => e.tagName === 'TEXTAREA').map((e) => e.getAttribute('name'))).toEqual(['agent-message']);
   });
 
   it('starts a session with the first message the user typed, or with none', async () => {
@@ -215,5 +217,222 @@ describe('the live channel: a session changed', () => {
     expect(liveReloads([event], 'project:demo-song')).toEqual({ nav: true, panel: true, main: true });
     expect(liveReloads([event], 'project:demo-meme')).toEqual({ nav: true, panel: false, main: false });
     expect(liveReloads([event], 'overview')).toEqual({ nav: true, panel: false, main: true });
+  });
+});
+
+describe('the agent panel: talking to the agent (CMD-SendAgentMessage, ST-169)', () => {
+  const live = { startable: false, claim: { origin: 'board', since: SINCE } };
+  const view = (conversation: unknown[], extra: Record<string, unknown> = {}) => ({ state: 'idle', since: SINCE, session: 's-1', conversation, ...extra });
+  const panel = (session: unknown) => ({ scope: 'project', slug: 'demo-song', questions: [], offer: live, session });
+  const field = (part: FakeElement) => part.all().find((e) => e.tagName === 'TEXTAREA')!;
+  const keydown = (input: FakeElement, key: string, shiftKey = false) => {
+    let prevented = false;
+    for (const listener of input.listeners.get('keydown') ?? []) listener({ key, shiftKey, isComposing: false, preventDefault: () => (prevented = true) });
+    return prevented;
+  };
+  const refusal = (reason: string, error: string) => ({ ok: false, body: { error, reason, names: [] } });
+
+  it('ST-169: A message without a session is refused and stays in the input', async () => {
+    const part = agent.sessionPart(panel(view([{ kind: 'notice', text: 'Claude Code started.', at: SINCE }])));
+    const input = field(part);
+    input.value = 'Make shot 12 warmer';
+    reply = () => refusal('no-session', 'No session is running. Start one first.');
+
+    submit(part.all().find((e) => e.tagName === 'FORM')!);
+
+    await vi.waitFor(() => expect(part.all().find((e) => e.has('error'))!.hidden).toBe(false));
+    expect(posted).toEqual([{ url: '/api/agent/projects/demo-song/messages', body: { message: 'Make shot 12 warmer' } }]);
+    expect(part.all().find((e) => e.has('error'))!.text()).toBe('No session is running. Start one first.');
+    expect(input.value).toBe('Make shot 12 warmer');
+
+    // The refusal is worded in the board's language by its reason.
+    setLang('de');
+    const german = agent.sessionPart(panel(view([])));
+    field(german).value = 'Mach Shot 12 wärmer';
+    submit(german.all().find((e) => e.tagName === 'FORM')!);
+    await vi.waitFor(() => expect(german.all().find((e) => e.has('error'))!.hidden).toBe(false));
+    expect(german.all().find((e) => e.has('error'))!.text()).toBe('Keine Sitzung läuft. Starte zuerst eine.');
+    expect(field(german).value).toBe('Mach Shot 12 wärmer');
+  });
+
+  it('offers the message input only while the session is live, and no 20,000 limit that would cut a pasted text', () => {
+    const input = field(agent.sessionPart(panel(view([]))));
+    expect(input.getAttribute('placeholder')).toBe('Write to the agent, or type / for a command.');
+    expect(input.getAttribute('name')).toBe('agent-message');
+    expect(input.hasAttribute('maxlength')).toBe(false);
+    expect(input.hasAttribute('data-live-safe')).toBe(true);
+    const ended = agent.sessionPart({ ...panel(view([], { state: 'ended' })), offer: { startable: true, claim: null } });
+    expect(field(ended).getAttribute('name')).toBe('agent-first-message');
+  });
+
+  it('sends on Enter, writes a new line on Shift+Enter, sends nothing empty, and clears the input once it was sent', async () => {
+    const part = agent.sessionPart(panel(view([])));
+    const input = field(part);
+    reply = () => ({ ok: true, body: { project: 'demo-song', text: 'Make shot 12 warmer', sentAt: SINCE, queued: false } });
+    input.value = 'line one\nline two';
+    expect(keydown(input, 'Enter', true)).toBe(false);
+    expect(posted).toEqual([]);
+    input.value = '   \n ';
+    expect(keydown(input, 'Enter')).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(posted).toEqual([]);
+
+    input.value = '  Make shot 12 warmer \n';
+    expect(keydown(input, 'Enter')).toBe(true);
+    await vi.waitFor(() => expect(input.value).toBe(''));
+    expect(posted).toEqual([{ url: '/api/agent/projects/demo-song/messages', body: { message: 'Make shot 12 warmer' } }]);
+  });
+
+  it('keeps what the user went on writing while the message was on its way', async () => {
+    const part = agent.sessionPart(panel(view([])));
+    const input = field(part);
+    reply = () => {
+      input.value = 'Make shot 12 warmer, and shot 13';
+      return { ok: true, body: { text: 'Make shot 12 warmer', queued: false } };
+    };
+    input.value = 'Make shot 12 warmer';
+    submit(part.all().find((e) => e.tagName === 'FORM')!);
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(input.value).toBe('Make shot 12 warmer, and shot 13');
+  });
+
+  it('words the other refusals, and the board\'s own text for a reason it does not know', async () => {
+    for (const [reason, error, shown] of [
+      ['too-long', 'A message has at most 20,000 characters.', 'A message has at most 20,000 characters.'],
+      ['empty', 'A message cannot be empty.', 'Write a message first.'],
+      ['elsewhere', 'Something else.', 'Something else.'],
+    ] as const) {
+      const part = agent.sessionPart(panel(view([])));
+      field(part).value = 'x';
+      reply = () => refusal(reason, error);
+      submit(part.all().find((e) => e.tagName === 'FORM')!);
+      await vi.waitFor(() => expect(part.all().find((e) => e.has('error'))!.hidden).toBe(false));
+      expect(part.all().find((e) => e.has('error'))!.text()).toBe(shown);
+    }
+  });
+
+  const entries = [
+    { kind: 'user', text: 'Make shot 12 warmer', at: SINCE },
+    { kind: 'assistant', text: 'Warmer, as asked.', at: SINCE },
+    { kind: 'tool', tool: 'Bash', text: 'npm run cli -- status projects/demo-song', at: SINCE },
+    { kind: 'tool', tool: 'Agent', text: 'art-director', at: SINCE },
+    { kind: 'user', text: 'Keep the old framing', queued: true, at: SINCE },
+    { kind: 'error', text: 'Overloaded', at: SINCE },
+    { kind: 'cost', text: 'est. $0.42', usd: 0.42, at: SINCE },
+    { kind: 'cost', text: 'covered by your subscription', subscription: true, at: SINCE },
+  ];
+
+  it('shows the user\'s messages, the agent\'s text, a line per tool call, the queued mark and each turn\'s cost', () => {
+    const part = agent.sessionPart(panel(view(entries)));
+    expect(part.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual([
+      'You: Make shot 12 warmer',
+      'Warmer, as asked.',
+      'Bash · npm run cli -- status projects/demo-song',
+      'Agent · art-director',
+      'You: Keep the old framing queued',
+      'Overloaded',
+      'est. $0.42',
+      'covered by your subscription',
+    ]);
+    expect(part.all().filter((e) => e.has('queued')).map((e) => e.text())).toEqual([' queued']);
+    setLang('de');
+    const german = agent.sessionPart(panel(view(entries)));
+    expect(german.all().filter((e) => e.has('entry')).map((e) => e.text().replace(/ /g, ' ')).slice(4)).toEqual([
+      'Du: Keep the old framing in der Warteschlange',
+      'Overloaded',
+      'geschätzt 0,42 $',
+      'von deinem Abo gedeckt',
+    ]);
+  });
+
+  it('says what to do in a session without a message, and shows "Show earlier" for what the newest 200 leave out', async () => {
+    expect(agent.sessionPart(panel(view([]))).text()).toContain('Session started. Write to the agent, or type / for a command.');
+    expect(agent.sessionPart(panel(view([], { state: 'ended' }))).text()).not.toContain('Session started.');
+    const container = new FakeElement('aside');
+    container.setAttribute('data-owner', 'projects/demo-song');
+    const earlier = agent.sessionPart(panel(view(entries, { earlier: 50 })));
+    const more = earlier.all().find((e) => e.has('agent-earlier'))!;
+    expect(more.text()).toBe('Show earlier (50)');
+    expect(agent.sessionPart(panel(view(entries))).all().filter((e) => e.has('agent-earlier'))).toEqual([]);
+    // Each click asks the board for 200 more; the panel reads them with the next load.
+    const urls: string[] = [];
+    reply = (url) => {
+      urls.push(url);
+      return { ok: true, body: { ...panel(view(entries)), questions: [] } };
+    };
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    more.fire('click');
+    await vi.waitFor(() => expect(urls).toHaveLength(2));
+    expect(urls).toEqual(['/api/agent/projects/demo-song', '/api/agent/projects/demo-song?entries=400']);
+  });
+
+  it('draws a changed conversation in place: the message input keeps its element and its text', async () => {
+    const container = new FakeElement('aside');
+    reply = () => ({ ok: true, body: panel(view(entries.slice(0, 2))) });
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    const input = field(container);
+    input.value = 'Next, make shot 13';
+    input.fire('input');
+    expect(input.hasAttribute('data-edited')).toBe(false);
+    expect(container.all().filter((e) => e.has('entry'))).toHaveLength(2);
+
+    reply = () => ({ ok: true, body: panel(view(entries.slice(0, 3), { state: 'running' })) });
+    await agent.refreshConversation(container, 'project:demo-song');
+    expect(container.all().filter((e) => e.has('entry')).map((e) => e.text()).at(-1)).toBe('Bash · npm run cli -- status projects/demo-song');
+    expect(container.all().find((e) => e.has('session-state'))!.text()).toBe('Working · started 15:02');
+    expect(field(container)).toBe(input);
+    expect(input.value).toBe('Next, make shot 13');
+
+    // A redraw the conversation cannot do in place (another question came) keeps the draft.
+    reply = () => ({ ok: true, body: { ...panel(view(entries.slice(0, 3))), questions: [{ key: 'q1', title: 'Which take?', askedAt: SINCE, askedBy: 'board', surface: { version: '1.0', components: [] } }] } });
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    expect(field(container).value).toBe('Next, make shot 13');
+  });
+
+  it('does not draw a conversation into a panel that shows another project, or a session that ended', async () => {
+    const container = new FakeElement('aside');
+    reply = () => ({ ok: true, body: panel(view(entries.slice(0, 2))) });
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    reply = () => ({ ok: true, body: panel(view([], { state: 'ended' })) });
+    await agent.refreshConversation(container, 'project:demo-meme');
+    await agent.refreshConversation(container, 'project:demo-song');
+    expect(container.all().filter((e) => e.has('entry'))).toHaveLength(2);
+    // Read in full, the same answer draws the ended session.
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    expect(container.all().filter((e) => e.has('entry'))).toHaveLength(0);
+    expect(container.all().filter((e) => e.tagName === 'TEXTAREA' && e.getAttribute('name') === 'agent-message')).toHaveLength(0);
+  });
+});
+
+describe('the live channel: a conversation changed (ST-169)', () => {
+  let live: { liveConversation(events: unknown[], active: string): boolean; liveReloader(deps: unknown): { change(events: unknown[]): void } };
+  beforeAll(async () => {
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    live = await import('../packages/cli/src/board/live.js');
+  });
+
+  it('concerns the conversation of the project on screen, and nothing else', () => {
+    const event = { kind: 'conversation', project: 'demo-song' };
+    expect(live.liveConversation([event], 'project:demo-song')).toBe(true);
+    expect(live.liveConversation([event], 'review:demo-song')).toBe(true);
+    expect(live.liveConversation([event], 'project:demo-meme')).toBe(false);
+    expect(live.liveConversation([event], 'overview')).toBe(false);
+    expect(live.liveConversation([{ kind: 'session', project: 'demo-song' }], 'project:demo-song')).toBe(false);
+  });
+
+  it('is read even where the panel waits for the user, and reloads neither the view nor the chip', () => {
+    const reloaded: string[] = [];
+    const reloader = live.liveReloader({ active: () => 'project:demo-song', busy: () => true, reload: (area: string) => reloaded.push(area), notice: () => undefined });
+    reloader.change([{ kind: 'conversation', project: 'demo-song' }]);
+    expect(reloaded).toEqual(['conversation']);
+    // With the claim announced too, the panel waits (busy) and the conversation is still read; free, the panel's reload covers it.
+    reloaded.length = 0;
+    reloader.change([{ kind: 'conversation', project: 'demo-song' }, { kind: 'session', project: 'demo-song' }]);
+    expect(reloaded).toEqual(['nav', 'conversation']);
+    const free = live.liveReloader({ active: () => 'project:demo-song', busy: () => false, reload: (area: string) => reloaded.push(area), notice: () => undefined });
+    reloaded.length = 0;
+    free.change([{ kind: 'conversation', project: 'demo-song' }, { kind: 'session', project: 'demo-song' }]);
+    expect(reloaded).toEqual(['nav', 'panel', 'main']);
   });
 });
