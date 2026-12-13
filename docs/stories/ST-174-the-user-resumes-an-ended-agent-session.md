@@ -14,14 +14,14 @@ depends_on: [ST-171]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want to go on with an ended session, in the board or in a terminal, so that a restart of the board or a
 night's break does not cost the agent what we had already worked out.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q5 (the terminal stays a full second way), Q6 (only on the user's click); the
+ADR 0069 (accepted); user, 2026-12-13, Q5 (the terminal stays a full second way), Q6 (only on the user's click); the
 rest by recommendation, not reviewed by the user (delegated, 2026-12-13); F5 in
 `docs/research/claude-agent-hosting.md`. `ui: true`; G13.
 

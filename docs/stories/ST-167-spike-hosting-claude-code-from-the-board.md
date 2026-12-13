@@ -10,7 +10,7 @@ depends_on: []
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Question
@@ -19,7 +19,7 @@ HS-280: How does the board's server drive the Claude Code the user installed, as
 SDK for TypeScript pointed at the installed binary (`pathToClaudeCodeExecutable`), or the binary's own
 `-p --input-format stream-json --output-format stream-json` mode, whose input format the documentation does not
 describe (F8). The review runs already start `claude -p` (`packages/cli/src/claude-agent.ts`,
-`CORESLOPPER_CLAUDE_BIN`). ADR 0069 (proposed) fixes what must hold: the unmodified installed binary, no credential
+`CORESLOPPER_CLAUDE_BIN`). ADR 0069 (accepted) fixes what must hold: the unmodified installed binary, no credential
 touched, the workspace's own skills, hooks and permission rules.
 
 ## Timebox

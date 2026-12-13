@@ -14,14 +14,14 @@ depends_on: [ST-168]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user who works in the terminal and on the board, I want the board to know that a terminal session works on a
 project, so that I never have two agents writing to the same project.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q7 (one session per project, from the board or a terminal); HS-284 – how a
+ADR 0069 (accepted); user, 2026-12-13, Q7 (one session per project, from the board or a terminal); HS-284 – how a
 terminal session counts as live and that the hook warns instead of blocking – by recommendation, not reviewed by the
 user (delegated, 2026-12-13). Workspace payload: the session hook runs after every tool use of a Claude Code
 session, like `announce-rounds`.

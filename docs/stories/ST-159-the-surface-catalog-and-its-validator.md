@@ -10,11 +10,11 @@ depends_on: []
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Context
-First step of feature `a2ui-board` (ADR 0069, proposed; HS-287). A **surface** is what a board question or an agent
+First step of feature `a2ui-board` (ADR 0069, accepted; HS-287). A **surface** is what a board question or an agent
 report shows: an A2UI 1.0 document. `ask` (ST-160), `agent-report` (ST-176) and the board's renderer (ST-162) all
 need one definition of what a surface may hold and one function that checks it. No behaviour a user sees changes.
 

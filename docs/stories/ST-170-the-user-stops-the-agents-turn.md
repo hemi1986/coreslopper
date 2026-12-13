@@ -14,14 +14,14 @@ depends_on: [ST-169]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want to stop the agent in the middle of a turn, so that I can correct it before it spends more time and
 money on the wrong thing.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q19; the rules by recommendation, not reviewed by the user (delegated,
+ADR 0069 (accepted); user, 2026-12-13, Q19; the rules by recommendation, not reviewed by the user (delegated,
 2026-12-13); F9 in `docs/research/claude-agent-hosting.md`. `ui: true`; G13.
 
 - **Entry.** "Stop" beside the message input, shown only while a turn runs. One click, no confirmation.

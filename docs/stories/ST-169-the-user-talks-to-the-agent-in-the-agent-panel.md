@@ -14,14 +14,14 @@ depends_on: [ST-168]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want to write to the agent in the board and read what it does as it does it, so that the grilling and
 every correction happen beside the stills and renders they are about.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q9, Q17, Q19; the limits and texts by recommendation, not reviewed by the
+ADR 0069 (accepted); user, 2026-12-13, Q9, Q17, Q19; the limits and texts by recommendation, not reviewed by the
 user (delegated, 2026-12-13); F1, F2, F9 in `docs/research/claude-agent-hosting.md`. `ui: true`; G12, G13.
 
 - **Entry and job.** The message input at the bottom of the agent panel of a project with a live hosted session.

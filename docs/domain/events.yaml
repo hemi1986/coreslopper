@@ -112,7 +112,7 @@ external_systems:
     description: "Builds the board image from docker/ and runs the board container with the workspace mounted at /app (docker/Dockerfile; compose.yaml; ADR 0031)"
   - id: EXT-ClaudeCode
     name: Claude Code
-    description: "The Claude Code the user installed and logged in to; the board starts it unmodified as a hosted agent session and never reads, stores or forwards its credentials – a login or an API key is Claude Code's own business (user, 2026-12-13, feature a2ui-board, Q11; F6–F8 in docs/research/claude-agent-hosting.md; ADR 0069, proposed)"
+    description: "The Claude Code the user installed and logged in to; the board starts it unmodified as a hosted agent session and never reads, stores or forwards its credentials – a login or an API key is Claude Code's own business (user, 2026-12-13, feature a2ui-board, Q11; F6–F8 in docs/research/claude-agent-hosting.md; ADR 0069, accepted)"
 
 bounded_contexts:
   - id: BC-Pipeline
@@ -2875,7 +2875,7 @@ commands:
     produces: [EVT-BoardRefreshed]
     description: "The user refreshes the board by hand when they want to see the pipeline's progress (user, 2026-11-22, HS-244); the Refresh button in the navigation reloads it (app.js refresh)"
     rules:
-      - "Target (user, 2026-12-13, feature a2ui-board, Q8, Q21; ADR 0069, proposed): the board also refreshes by itself when something it shows changed (POL-AnnounceBoardChanges), and the Refresh button stays. As-is the board does not refresh by itself; the user refreshes it (user, 2026-11-22, HS-244; the code does this, app.js)"
+      - "Target (user, 2026-12-13, feature a2ui-board, Q8, Q21; ADR 0069, accepted): the board also refreshes by itself when something it shows changed (POL-AnnounceBoardChanges), and the Refresh button stays. As-is the board does not refresh by itself; the user refreshes it (user, 2026-11-22, HS-244; the code does this, app.js)"
       - "A page that lost the live channel says so, keeps working with Refresh, and reconnects by itself (recommendation, not reviewed by the user – delegated, 2026-12-13)"
       - A refresh never restarts a playing video and never discards what the user is typing – it keeps a view with a playing video or an edited field and reloads only the navigation (decided 2026-11-22, HS-244; the code does this, app.js busy)
   - id: CMD-OpenBoardFile
@@ -4934,7 +4934,7 @@ hotspots:
     question: "ADR 0030 says the board never starts Claude Code, and ADR 0049 and guideline G9 say the board never refreshes by itself. The feature needs both. Which holds?"
     refs: [BC-Board, CMD-RefreshBoard, CMD-StartAgentSession]
     status: resolved
-    resolution: "The board becomes the place where the user runs the whole workflow: it starts an agent session on the user's click and updates live. The terminal stays a full second way, and files stay the truth. ADR 0069 (proposed) replaces these two points of ADR 0030 and ADR 0049; a live update never redraws while the user types or a medium plays (user, 2026-12-13, Q1, Q5, Q8, Q21)"
+    resolution: "The board becomes the place where the user runs the whole workflow: it starts an agent session on the user's click and updates live. The terminal stays a full second way, and files stay the truth. ADR 0069 (accepted) replaces these two points of ADR 0030 and ADR 0049; a live update never redraws while the user types or a medium plays (user, 2026-12-13, Q1, Q5, Q8, Q21)"
   - id: HS-286
     question: "The vision names OpenCode beside Claude Code. Does the board host OpenCode sessions?"
     refs: [AGG-AgentSession]

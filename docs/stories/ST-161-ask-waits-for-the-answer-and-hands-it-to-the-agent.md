@@ -14,14 +14,14 @@ depends_on: [ST-160]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md, docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As an agent session, I want ask to wait for the user's answer and give it to me, so that I go on with what they
 chose without them typing it over.
 
 ## Context
-ADR 0069 (proposed); RM-BoardAnswer; user, 2026-12-13, Q15, Q20; HS-282 (delegated: the user asked for a 30-minute
+ADR 0069 (accepted); RM-BoardAnswer; user, 2026-12-13, Q15, Q20; HS-282 (delegated: the user asked for a 30-minute
 wait, and one tool call of Claude Code ends after at most 10 minutes).
 
 - **One call** waits at most `--wait` seconds (540 by default) and looks for the answer at least once a second. It

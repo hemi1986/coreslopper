@@ -10,7 +10,7 @@
 > mark, the Short record with its opening check, the hook of a Short in the upload data, the calendar step
 > `measure`, `AGG-ShortMeasurements` and the read model Short learnings. No code exists for them yet.
 >
-> **Target** additions from feature `a2ui-board` (user, 2026-12-13; ADR 0069, proposed): `AGG-BoardQuestion`,
+> **Target** additions from feature `a2ui-board` (user, 2026-12-13; ADR 0069, accepted): `AGG-BoardQuestion`,
 > `AGG-AgentSession` and `AGG-AgentReport` of BC-Dialogue. No code exists for them yet.
 
 ## Aggregates

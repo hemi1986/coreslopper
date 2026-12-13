@@ -7,7 +7,7 @@
 Contexts and aggregates are those of `docs/domain/events.yaml`. The cut is a documentation cut: several contexts
 share a package today (`packages/cli`), and nothing here asks the code to move. Scripted audio (HS-258) and the
 sound library (feature `meme`, ADR 0051, proposed) were drawn with care; Agent dialogue (feature `a2ui-board`,
-2026-12-13, ADR 0069, proposed) is the newest.
+2026-12-13, ADR 0069, accepted) is the newest.
 
 ```mermaid
 flowchart LR
@@ -189,7 +189,7 @@ project assets. Core terms: Bench Case, Bench Target, Bench Run. Owner role: the
 ### BC-Board – Board
 Purpose: the workspace's local page hosting every context's views – including the wizard that creates a meme and
 Agent dialogue's agent panel and Agent tab – behind one navigation; it owns no state and writes only through the
-owning context. Target (ADR 0069, proposed; HS-285): it updates its open pages live when what they show changes
+owning context. Target (ADR 0069, accepted; HS-285): it updates its open pages live when what they show changes
 (`POL-AnnounceBoardChanges`), never while the user types or a medium plays, and keeps the Refresh button; on the
 user's click it starts an agent session, whose state stays with Agent dialogue.
 Core terms: Board. Owner role: the user starts it.

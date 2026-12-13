@@ -14,14 +14,14 @@ depends_on: [ST-162, ST-166, ST-167]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want to start the agent for a project's next step with a click on the board, so that I run the workflow
 where I see the work, and still can take the command to a terminal instead.
 
 ## Context
-ADR 0069 (proposed), which replaces "the board never starts Claude Code" of ADR 0030; user, 2026-12-13, Q5, Q6, Q7,
+ADR 0069 (accepted), which replaces "the board never starts Claude Code" of ADR 0030; user, 2026-12-13, Q5, Q6, Q7,
 Q11, Q12; the limits and texts by recommendation, not reviewed by the user (delegated, 2026-12-13). The way the
 board drives Claude Code is the recommendation of ST-167. `ui: true`; G11 (amended), G13, G14.
 

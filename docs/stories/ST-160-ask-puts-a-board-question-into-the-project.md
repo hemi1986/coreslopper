@@ -14,14 +14,14 @@ depends_on: [ST-159]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As an agent session, I want to put a question with the files to compare on the board, so that the user decides by
 looking and listening instead of reading file names in a terminal.
 
 ## Context
-ADR 0069 (proposed); FLOW-BoardQuestion; user, 2026-12-13, Q1, Q4, Q15, Q18, Q22. Decisions marked delegated in
+ADR 0069 (accepted); FLOW-BoardQuestion; user, 2026-12-13, Q1, Q4, Q15, Q18, Q22. Decisions marked delegated in
 `docs/domain/events.yaml` were made by recommendation and not reviewed by the user.
 
 - **Command.** `npm run cli -- ask <project or series dir> --key <key> --title <title> --surface <file>

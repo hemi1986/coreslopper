@@ -14,14 +14,14 @@ depends_on: [ST-162]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want to answer an agent's question with a click on the board, so that my choice goes to the agent
 exactly as I made it.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q1, Q15, Q21; the refusal texts by recommendation, not reviewed by the user
+ADR 0069 (accepted); user, 2026-12-13, Q1, Q15, Q21; the refusal texts by recommendation, not reviewed by the user
 (delegated, 2026-12-13). `ui: true`; G13, G15.
 
 - **Entry and job.** A question card under "Waiting for you" in the project's agent panel (ST-162). The surface's

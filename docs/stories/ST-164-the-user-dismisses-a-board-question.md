@@ -14,14 +14,14 @@ depends_on: [ST-162]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want to dismiss a question I do not want to answer, so that it stops waiting for me and the agent knows
 not to ask it again.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q15; the unreadable case and the texts by recommendation, not reviewed by the
+ADR 0069 (accepted); user, 2026-12-13, Q15; the unreadable case and the texts by recommendation, not reviewed by the
 user (delegated, 2026-12-13). `ui: true`; G15.
 
 - **Entry.** "Dismiss" on a question card in the agent panel (ST-162). One click, no confirmation: a dismissed
