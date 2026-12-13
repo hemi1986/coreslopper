@@ -4,15 +4,20 @@
 
 **Progress: 67 of 81 domain stories done** · scenarios 239 of 291
 
-**171 stories** · In Progress: 0 · Ready: 18 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 153 · Superseded: 0
+**171 stories** · In Progress: 1 · Ready: 16 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 154 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-160](ST-160-ask-puts-a-board-question-into-the-project.md) | ask puts a board question into the project | domain | Agent dialogue | must | – | – | ST-159 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-160](ST-160-ask-puts-a-board-question-into-the-project.md) | ask puts a board question into the project | domain | Agent dialogue | must | – | – | ST-159 |
 | [ST-161](ST-161-ask-waits-for-the-answer-and-hands-it-to-the-agent.md) | ask waits for the answer and hands it to the agent | domain | Agent dialogue | must | – | – | ST-160 |
 | [ST-162](ST-162-the-agent-panel-shows-what-waits-for-the-user.md) | The agent panel shows what waits for the user | task | – | must | – | – | ST-159, ST-160 |
 | [ST-163](ST-163-the-user-answers-a-board-question.md) | The user answers a board question | domain | Agent dialogue | must | – | – | ST-162 |
