@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import {
@@ -215,8 +215,14 @@ async function readSurface(path: string): Promise<{ text: string; value: unknown
  * rather than replaced.
  */
 async function readQuestion(file: string, key: string): Promise<BoardQuestion | undefined> {
-  if (!existsSync(file)) return undefined;
-  const text = await readFile(file, 'utf8');
+  let text: string;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    // No file, also one removed while ask waited.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
