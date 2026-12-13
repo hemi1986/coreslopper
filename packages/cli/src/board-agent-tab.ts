@@ -57,37 +57,35 @@ export interface AgentTab {
 /** One report file as read. */
 interface ReadReport {
   key: string;
-  /** When the file was last written; orders a file that cannot be read among the others. */
-  modified: number;
   report?: AgentReport;
   unreadable?: string;
 }
 
 async function readReport(dir: string, key: string): Promise<ReadReport> {
   const file = `review/reports/${key}.json`;
-  const unreadable = (modified: number, reason: string): ReadReport => ({ key, modified, unreadable: `${file} ${reason}` });
+  const unreadable = (reason: string): ReadReport => ({ key, unreadable: `${file} ${reason}` });
   const path = join(dir, 'review', 'reports', `${key}.json`);
   let info;
   try {
     info = await stat(path);
   } catch (error) {
-    return unreadable(0, `cannot be read: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}.`);
+    return unreadable(`cannot be read: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}.`);
   }
-  if (!info.isFile()) return unreadable(info.mtimeMs, 'is not a file.');
-  if (info.size > REPORT_FILE_MAX) return unreadable(info.mtimeMs, `has ${info.size} bytes; a report file holds at most ${REPORT_FILE_MAX / 1024} KB.`);
+  if (!info.isFile()) return unreadable('is not a file.');
+  if (info.size > REPORT_FILE_MAX) return unreadable(`has ${info.size} bytes; a report file holds at most ${REPORT_FILE_MAX / 1024} KB.`);
   let parsed: unknown;
   try {
     parsed = JSON.parse(await readFile(path, 'utf8'));
   } catch (error) {
-    return unreadable(info.mtimeMs, `cannot be read: ${(error as Error).message}.`);
+    return unreadable(`cannot be read: ${(error as Error).message}.`);
   }
   const report = AgentReportSchema.safeParse(parsed);
   if (!report.success) {
     const issue = report.error.issues[0];
-    return unreadable(info.mtimeMs, `is not an agent report: ${issue?.message ?? 'invalid'}${issue && issue.path.length > 0 ? ` (${issue.path.join('.')})` : ''}.`);
+    return unreadable(`is not an agent report: ${issue?.message ?? 'invalid'}${issue && issue.path.length > 0 ? ` (${issue.path.join('.')})` : ''}.`);
   }
-  if (report.data.key !== key) return unreadable(info.mtimeMs, `holds the key "${report.data.key}", not "${key}".`);
-  return { key, modified: info.mtimeMs, report: report.data };
+  if (report.data.key !== key) return unreadable(`holds the key "${report.data.key}", not "${key}".`);
+  return { key, report: report.data };
 }
 
 /** The report a card shows, or why its surface can no longer be shown. */
@@ -106,14 +104,14 @@ function shownReport(read: ReadReport, dir: string, scope: BoardFileOwner): Show
   return { key: read.key, title: report.title, shownAt: report.shown_at, surface: report.surface };
 }
 
-/** The agent reports of a project or series, newest shown first; a file that cannot be shown as the reason, ordered by when it was written. */
+/** The agent reports of a project or series, newest shown first; a file that cannot be shown follows as its reason. */
 async function reports(dir: string, scope: BoardFileOwner): Promise<AgentTab['reports']> {
   const names = await readdir(join(dir, 'review', 'reports')).catch(() => [] as string[]);
   const keys = names.filter((name) => name.endsWith('.json') && BOARD_QUESTION_KEY.test(name.slice(0, -'.json'.length))).map((name) => name.slice(0, -'.json'.length));
   const reads = await Promise.all(keys.map((key) => readReport(dir, key)));
-  const time = (read: ReadReport) => (read.report ? Date.parse(read.report.shown_at) : read.modified);
+  // The reports that can be read come first, newest shown first; a file that cannot be shown follows, by key.
   return reads
-    .sort((a, b) => time(b) - time(a) || a.key.localeCompare(b.key))
+    .sort((a, b) => Number(a.report === undefined) - Number(b.report === undefined) || (a.report && b.report ? Date.parse(b.report.shown_at) - Date.parse(a.report.shown_at) : 0) || a.key.localeCompare(b.key))
     .map((read) => (read.report ? shownReport(read, dir, scope) : { key: read.key, unreadable: read.unreadable! }));
 }
 
