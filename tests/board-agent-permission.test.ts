@@ -5,7 +5,7 @@
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { board, cleanup, NOW, type Fixture } from './helpers/agent-board.ts';
+import { board, cleanup, NOW, repo, type Fixture } from './helpers/agent-board.ts';
 
 afterEach(cleanup);
 
@@ -358,5 +358,49 @@ describe('the rules around a decision', () => {
     expect(view.conversation[0]).toMatchObject({ kind: 'permission', request: 'r-9' });
     expect(view.conversation[0]).not.toHaveProperty('waiting');
     expect((await decide(fixture, 'r-9', { decision: 'allow once' })).body.reason).toBe('not-waiting');
+  });
+});
+
+describe('what Claude Code really sent around an "Always allow" (recorded 2026-12-13 with claude 2.1.346, tests/fixtures/claude-code/always-allow.json)', () => {
+  type Chunk = { stream: 'stdin' | 'stdout' | 'stderr'; text: string };
+  const recorded = async (): Promise<{ chunks: Chunk[]; settings: { permissions: { allow: string[] } } }> =>
+    JSON.parse(await readFile(join(repo, 'tests', 'fixtures', 'claude-code', 'always-allow.json'), 'utf8'));
+  const lines = (chunks: Chunk[]) => chunks.map((chunk) => JSON.parse(chunk.text) as { type: string; message?: { content: unknown } });
+
+  it('answers the recorded request with the response Claude Code accepted, and the turn ends as recorded', async () => {
+    const { chunks, settings } = await recorded();
+    const all = lines(chunks);
+    const asked = all.findIndex((line, i) => chunks[i]!.stream === 'stdout' && line.type === 'control_request');
+    const answered = all.findIndex((line, i) => chunks[i]!.stream === 'stdin' && line.type === 'control_response');
+    const first = all.find((line, i) => chunks[i]!.stream === 'stdin' && line.type === 'user')!.message!.content as string;
+    const fixture = await board(['demo-song']);
+    await fixture.start('projects', 'demo-song', first);
+    const child = fixture.spawned[0]!.child;
+    const replay = (from: number, to: number) => {
+      for (let i = from; i < to; i++) if (chunks[i]!.stream === 'stdout') child.stdout.emit('data', Buffer.from(chunks[i]!.text));
+    };
+
+    // The turn waits on the request with the rule Claude Code suggested – the rule it then wrote to .claude/settings.local.json.
+    replay(0, asked + 1);
+    await vi.waitFor(async () => expect((await session(fixture)).waiting).toHaveLength(1));
+    const request = (await session(fixture)).waiting[0];
+    expect(request).toMatchObject({ kind: 'permission', tool: 'Bash', text: 'touch always-probe.txt', rule: 'Bash(touch always-probe.txt)' });
+    expect(settings.permissions.allow).toEqual([request.rule]);
+    child.written.length = 0;
+
+    expect((await decide(fixture, request.request, { decision: 'always allow' })).status).toBe(201);
+
+    // What the board wrote is what the recording shows Claude Code accepted: the same line, field for field.
+    expect(written(child)).toEqual([all[answered]]);
+    // The rest of the turn – Claude Code's echo of the answer, the tool's result, the agent's reply, the result – ends it quietly.
+    replay(asked + 1, chunks.length);
+    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    const view = await session(fixture);
+    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'permission', 'assistant', 'cost']);
+    expect(view.conversation[2]).toMatchObject({ decision: 'always allow', rule: 'Bash(touch always-probe.txt)' });
+    expect(view.waiting).toBeUndefined();
+    // Claude Code's echo of the answer is no new request: the board wrote nothing after it, and ended nothing.
+    expect(written(child)).toEqual([all[answered]]);
+    expect(child.killed).toEqual([]);
   });
 });
