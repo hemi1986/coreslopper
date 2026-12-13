@@ -44,3 +44,53 @@ Date: 2026-12-13 · Tests run: `npx vitest run tests/board-agent-messages.test.t
 
 ## Verdict
 **not accepted** until the major gap is closed: the story's Context lists board questions at their place in the conversation, and nothing builds or defers that half. All four scenarios have real, literal tests and pass; the rest of the behaviour (queueing, cost as a difference, "Show earlier", keeping, empty state, in-place redraw that keeps the draft) is built and tested well. The permission-request half is rightly left to ST-172. Either build the question line, or have the developer send the story back to `review` to move that bullet to ST-172.
+
+---
+
+## Round 2
+Date: 2026-12-13 · Tests run: `npx vitest run tests/board-agent-messages.test.ts tests/board-agent-session-page.test.ts tests/board-agent-start.test.ts tests/board-live.test.ts` → 4 files, 104 passed, 0 failed; `npm run typecheck` green; `lint-story ST-169` green; `check-scenarios ST-169` → 4/4 covered · Preview: none · Looked at: fix pass `6fa9eac9`
+
+### Round 1 findings
+| Finding (round 1) | Fixed? | Evidence |
+|---|---|---|
+| Major: board questions at their place in the conversation | yes | The host's panel answer carries `asked` (every question asked and not dismissed, open or answered, oldest first; `askedQuestions` in `board-agent.ts`); `board/agent.js` draws "Asked on the board: <title>" / "Auf dem Board gefragt: <title>" before the first entry that came after `askedAt`. Tests: "lists the questions the agent asked, open or answered and not dismissed" (route; an unreadable file and a dismissed question are left out) and "puts each board question the agent asked, open or answered, at its place in the conversation" (page; literal lines in order, German wording, only-questions state, older questions dropped when entries are cut off by "Show earlier", no lines without a session). The answer stays under "Waiting for you". |
+| Minor: Context says permission requests come with ST-172 | yes | The Context bullet now ends "a permission request arrives at its place with ST-172, which builds it"; `docs/board.md` says the same. Linter green. |
+| Question: agent text over 20,000 characters | decided and documented | `docs/board.md` "Kept": "An agent answer longer than 20,000 characters is cut at 20,000, marked with "…"". The host does exactly that (`truncate(text, 20000)` + "…" for `user` and `assistant` entries). No test pins it (see the minor below). |
+
+### Scenarios after the fix pass
+| Scenario | Test (file) | Still really checked? | Result |
+|---|---|---|---|
+| The user sends a message and reads the answer as it is written | `ST-169: The user sends a message and reads the answer as it is written` (tests/board-agent-messages.test.ts) | Stricter than before: the first piece "Warmer" is read from the conversation while the state is `running`, then ", as asked" is added and "Warmer, as asked" read, then the cost "est. $0.42" and `idle`. Literals from the scenario. | pass |
+| A message sent during a running turn is queued | `ST-169: A message sent during a running turn is queued` (same file) | Unchanged; a new test pins the mark first in, first out (same words twice, a command echoed in other words, a stray echo). | pass |
+| A message without a session is refused and stays in the input | `ST-169: A message without a session is refused and stays in the input` (tests/board-agent-session-page.test.ts) plus the route test | Unchanged. | pass |
+| A message that is too long is refused | `ST-169: A message that is too long is refused` (tests/board-agent-messages.test.ts) | Unchanged; the page now also refuses over 20,000 characters itself, in both languages, and a text over the 64 KB request limit gets the rule's words instead of "request body too large" (round-1 edge case closed). | pass |
+
+### New behaviour of the fix pass, checked
+| Item | Evidence | OK? |
+|---|---|---|
+| The conversation is read from the loopback only (`session: null`, waiting questions still given, whatever `Host` is sent; no peer address is no loopback) | test "gives the conversation only to a connection from the computer the board runs on"; the forged-Host case asserts the text "secrets" is not in the body. Authorization and privacy of what the user typed are closed | OK |
+| Messages from a non-loopback peer: 403 with its own text, not the session wording | test "says that a message is sent from the computer the board runs on" | OK |
+| A failing stdin write: 409 `not-sent`, conversation unchanged | test "refuses with its own reason when Claude Code cannot be written to" | OK |
+| Claim file written only when it changes | test "writes the claim only when it changes" (mtime and inode equal while the conversation file moves on) | OK |
+| The unsent text, focus and selection survive a redraw | test "draws the panel again with the unsent text, the focus and the selection" | OK |
+| Newest entry kept when the cap dropped the block that stops | test "keeps the newest entry when the cap already dropped the text block that stops" | OK |
+
+### Definition of done
+Unchanged from round 1 and still met. `docs/board.md` documents `asked`, the 403, `not-sent`, the page-side length check and the cut. Still no one has looked at the panel in a browser (fake-DOM tests only); same remark as in round 1, no fix.
+
+### Edge cases not covered by the story (new in round 2)
+| Case | Expected by a rule? (cite) | Recommendation |
+|---|---|---|
+| The 20,000-character cut of an agent answer ("…") is documented in `docs/board.md` and built, but no test pins it | `docs/board.md` "Kept" | Minor, fix now: one host test that streams or sends an assistant text of 20,001 characters and expects 20,000 characters plus "…". Cheap; the rule is user-visible. |
+| A question asked before the first loaded entry (an earlier session, or older than what "Show earlier" has not loaded) | `board/agent.js` `withQuestions`: "A question older than the entries the panel shows is left out"; the page test asserts the 13:00 question is not drawn | no fix – consistent with "during the session"; a question asked before the loaded entries is left out, and "Show earlier" brings it when its entries load |
+| A question asked after the last entry (the agent asked and nothing followed) | drawn at the end; test shows "Asked on the board: Which still?" last | no fix – covered |
+
+### Findings (round 2)
+- Blocker: 0
+- Major: 0
+- Minor: 1 (no test for the documented 20,000-character cut of agent text)
+- Question: 0
+- Merge blockers (open): 0
+
+### Verdict (round 2)
+**accepted with remarks.** The major is fixed with tests in English and German, the Context is corrected, the cut of long agent text is decided and documented. All four scenarios have real, literal, passing tests; the fix pass also closed the loopback gap of the conversation read, which was a privacy risk in the reviewed code. Remaining: one test for the documented cut (minor).
