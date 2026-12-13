@@ -14,7 +14,7 @@ depends_on: [ST-176]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user, I want to remove a report I no longer need, so that the project's Agent tab shows what is current.
