@@ -15,7 +15,8 @@
       "Bash(git diff *)",
       "Bash(git log *)",
       "Bash(node .claude/skills/metrics/scripts/*)",
-      "Bash(node .claude/skills/marathon/scripts/*)"
+      "Bash(node .claude/skills/marathon/scripts/*)",
+      "Bash(node .claude/skills/domain-model/scripts/*)"
     ],
     "deny": [],
     "ask": []

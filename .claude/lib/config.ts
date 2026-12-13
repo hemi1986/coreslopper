@@ -176,6 +176,51 @@ export function invalidStoryBranch(profile: Obj = loadProfile()): unknown {
   return raw === undefined || raw === null || validStoryBranch(raw) ? null : raw;
 }
 
+/**
+ * Packages and concepts an adopt marathon leaves out (`.claude/project.json` → `adopt.skip`): repository paths or
+ * globs of a package, or concept names. Infrastructure without domain language – a logging or config package – would
+ * otherwise be drafted first, since everything depends on it.
+ */
+export function adoptSkip(profile: Obj = loadProfile()): { skip: string[]; invalid: unknown[] } {
+  const adopt = profile.adopt;
+  const raw = adopt !== null && typeof adopt === "object" && !Array.isArray(adopt) ? (adopt as Obj).skip : undefined;
+  if (raw === undefined || raw === null) return { skip: [], invalid: [] };
+  const list = Array.isArray(raw) ? raw : [raw];
+  const valid = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+  return { skip: list.filter(valid).map((value) => value.trim()), invalid: list.filter((value) => !valid(value)) };
+}
+
+export const DEFAULT_GLOSSARY = ["CONTEXT.md"];
+
+/** A glossary path stays inside the repository: relative, no `..` part, no drive or `~`. */
+function validGlossaryPath(entry: string): boolean {
+  return !/^([/\\~]|[A-Za-z]:)/.test(entry) && !entry.split(/[/\\]/).includes("..");
+}
+
+/** `glossary` as written, as a list of strings (a single string is a list of one). */
+function glossaryEntriesOf(profile: Obj): string[] {
+  const raw = profile.glossary;
+  return stringList(Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw], []);
+}
+
+/**
+ * The glossary files (`.claude/project.json` → `glossary`, paths relative to the repository root): the pack and the
+ * language check read every one of them in the `**Term**:` format of `CONTEXT.md`. Not set, empty or without a valid
+ * path means `["CONTEXT.md"]`, which is what every version before this key read. A project that keeps its product
+ * glossary elsewhere lists both: `["CONTEXT.md", "docs/glossary.md"]`.
+ */
+export function glossaryPaths(profile: Obj = loadProfile()): string[] {
+  const valid = glossaryEntriesOf(profile).filter(validGlossaryPath);
+  return valid.length ? valid : [...DEFAULT_GLOSSARY];
+}
+
+/** `glossary` entries that are not a path inside the repository; `kataster doctor` reports them. */
+export function invalidGlossaryPaths(profile: Obj = loadProfile()): string[] {
+  const raw = profile.glossary;
+  const nonStrings = Array.isArray(raw) ? raw.filter((v) => typeof v !== "string" || !v.trim()).map((v) => JSON.stringify(v)) : [];
+  return [...glossaryEntriesOf(profile).filter((p) => !validGlossaryPath(p)), ...nonStrings];
+}
+
 /** A story sentence form: the pattern the linter checks and the form it names in an error. */
 export interface SentenceForm {
   pattern: RegExp;

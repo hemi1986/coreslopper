@@ -1,8 +1,8 @@
 ---
 name: adopt
-description: Brownfield entry point – maps the repository, adopts it in slices (one domain plus at most one shared library), drafts the domain model with evidence, grills the user, documents each package where it lives and records the gap; it derives stories only when asked (--stories). Use when the workflow is dropped into a repository that already has code.
+description: Brownfield entry point – maps the repository, adopts it in slices (one domain plus at most one shared library), drafts the domain model with evidence, grills the user, documents each package where it lives and records the gap; it derives stories only when asked (--stories). `--marathon` drafts several slices without the user and collects the questions in one document, `answers` applies what the user answered there. Use when the workflow is dropped into a repository that already has code.
 disable-model-invocation: true
-argument-hint: "[package path or concept scope (--paths/--route/--table/--event/--cluster/term) – empty = map the repository and choose a slice; add --stories to derive stories now]"
+argument-hint: "[package path or concept scope (--paths/--route/--table/--event/--cluster/term) – empty = map the repository and choose a slice; add --stories to derive stories now] | --marathon [resume] [--max-slices 4] [--max-questions 60] [--max-failures 2] | answers"
 ---
 
 # Adopt an Existing Repository
@@ -13,16 +13,21 @@ user is the only one who can say which of the readings is the intended domain.
 
 Scope: the arguments from the invocation (empty = map the repository and choose a slice). `--stories` is an
 explicit opt-in for Phase 6; without it the adoption records the gap but creates no stories. Pick a short
-kebab-case slug for the adoption (`adoption-<scope>`) for the report file.
+kebab-case slug for the slice; the report of each adoption is its own file, `docs/domain/adoption/<YYYY-MM-DD>-<slug>.md`
+(below: *the report*).
+
+**A marathon run** takes another path than the phases below. `--marathon` → read `MARATHON.md` and follow it
+(`--marathon resume` → `RESUME.md`); with `--stories` it is refused: say so and stop. `answers` → `ANSWERS.md`. The
+drafter of such a run reads Phase 3 and *Rules for the draft* here, then `DRAFT.md`.
 
 ## Preconditions
 
 1. Read `.claude/project.json`. If it is missing, tell the user to run `npx kataster init` first and stop.
 2. If the repository has no code yet, this is the wrong command: use `/bootstrap`.
 3. Read what already exists, before analysing anything: `CONTEXT.md`, `docs/product/vision.md`,
-   `docs/domain/events.yaml`, `docs/domain/context-map.md` (**target**), `docs/domain/context-map.as-is.md`
-   (**as-is**), `docs/architecture/data-model.md`, `docs/architecture/repo-map.md`,
-   `docs/engineering/conventions.md`, `docs/adr/`, `README*`, existing `docs/` and any `AGENTS.md`/`CLAUDE.md`.
+   `docs/architecture/repo-map.md`, `README*`, existing `docs/` (not the reports in `docs/domain/adoption/`) and any `AGENTS.md`/`CLAUDE.md`. An existing model
+   is asked, not read: `node .claude/skills/domain-model/scripts/q.ts find "<scope words>"`, then `q context BC-x`
+   (target and **as-is** map blocks included), `q adr list`, `q conventions`; a whole file only to edit it.
    Existing documentation is **primary evidence** – it outranks your inference from code. The target map is
    read-only here: it says where the project wants to go, not what the code does. Contradictions between docs and
    code are findings, not something to resolve silently.
@@ -88,8 +93,11 @@ and layers – a domain is not a package. A simple repository without monorepo t
 code is not layered; otherwise use the resolver. Never "the whole monorepo"; a shallow map of 80 packages is worse
 than a confirmed model of two.
 
-Create `docs/domain/adoption-report.md` with the answers under `## Scope`; fill the rest as you go. If earlier
-slices are already adopted, name the next one and what changed since it was adopted (`git log --since=<date>`).
+Create the report with the answers under `## Scope`; fill the rest as you go. Earlier slices are known from
+`ls docs/domain/adoption/` (a file per slice, its date in the name;
+`questions-…` files belong to a marathon run) and the *adopted slices* of the repository map –
+do not read their reports. Name the next slice and what changed since the last one was adopted (`git log --since=<date>`).
+A project that still has the single `docs/domain/adoption-report.md` keeps it as it is; new reports go to the folder.
 
 ## Phase 2 – Evidence for the slice
 
@@ -258,7 +266,7 @@ Compare the confirmed model with the code. Classify, and show the table to the u
 | **Dead** | Code has no place in the model | Candidate: removal or an explicit "leave it" |
 
 **The default is no stories.** The first adoption pass is about understanding the repo, not about filling a
-backlog. Write the table into `docs/domain/adoption-report.md`; open questions go into
+backlog. Write the table into the report (`docs/domain/adoption/<YYYY-MM-DD>-<slug>.md`); open questions go into
 `docs/stories/OPEN_QUESTIONS.md` or a hotspot. This keeps the model reviewable without committing to work the
 user has not prioritised.
 
@@ -285,7 +293,7 @@ stories the user does not want, do not delete them silently: ask whether to `sup
 
 ## Phase 7 – Report and the next slice
 
-Write `docs/domain/adoption-report.md`:
+Write the report, `docs/domain/adoption/<YYYY-MM-DD>-<slug>.md`:
 
 ```md
 # Adoption – <scope>

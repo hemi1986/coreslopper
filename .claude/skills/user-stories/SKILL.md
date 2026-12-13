@@ -1,6 +1,6 @@
 ---
 name: user-stories
-description: Rules, format and splitting patterns for stories, chores, tasks, spikes and tech tasks in docs/stories/ – frontmatter, the 1-command rule, three spec lenses, Gherkin, status workflow, the deterministic spec linter, and the local mirror when a Jira or GitHub tracker is configured.
+description: Format, rules and splitting of stories, chores, tasks, spikes in docs/stories/ - 1-command rule, Gherkin, status, linter. Use when writing or splitting stories.
 ---
 
 # User Stories
@@ -8,8 +8,8 @@ description: Rules, format and splitting patterns for stories, chores, tasks, sp
 The backlog is **local by default**: every story is a Markdown file in `docs/stories/`, and there is no external
 issue tracker. With `backlog.provider` set to `github` or `jira` in `.claude/project.json`, the tracker is the source
 of truth and `docs/stories/` is its local mirror – the `backlog` skill owns the sync. In both cases the story file is
-the artifact this skill describes, and `docs/stories/BACKLOG.md` is generated from it by a hook – never edit it
-manually.
+the artifact this skill describes, and `docs/stories/BACKLOG.md` (open stories) and `DONE.md` (done and superseded) are generated from it by a hook – never edit
+them manually.
 
 ## The spec engineer (main session)
 
@@ -55,7 +55,7 @@ story merges commands, restates a UX guideline pattern, or should be split.
 | Hotspot | Spike (question + timebox) or `[OPEN]` in the story |
 | External system | Story or task for the integration |
 
-Every domain story links the affected events (`events: [EVT-…]`). Commands without a story = gap → report it.
+Every domain story links the affected events (`events: [EVT-…]`). Commands without a story = gap → report it. `node .claude/skills/domain-model/scripts/q.ts aggregate AGG-x` shows an aggregate with its commands, events and open hotspots; `q stories --context BC-x` the stories already there.
 
 ## File & Frontmatter
 File: `docs/stories/ST-NNN-short-title.md` (three-digit number, consecutive, never reused).
@@ -212,7 +212,7 @@ kataster lint-story docs/stories/ST-012-*.md                      # from the CLI
 
 It checks frontmatter syntax and required fields, the aggregate/command/event cross-check against
 `docs/domain/events.yaml`, Gherkin `Given/When/Then`, at most 4 scenarios and unique scenario titles. A PostToolUse
-hook runs the same rules after every write and regenerates `BACKLOG.md`; `verify.ts` runs them for the whole backlog.
+hook runs the same rules after every write and regenerates `BACKLOG.md` and `DONE.md`; `verify.ts` runs them for the whole backlog.
 
 After deleting or renaming story files, regenerate the backlog:
 `node .claude/skills/user-stories/scripts/render-backlog.ts`

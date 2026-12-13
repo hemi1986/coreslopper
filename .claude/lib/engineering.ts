@@ -12,6 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
+import { glossaryPaths } from "./config.ts";
 import * as d from "./discovery.ts";
 import * as research from "./research.ts";
 
@@ -587,24 +588,31 @@ export interface Glossary {
   avoid: { word: string; preferred: string }[];
 }
 
+/** The glossary files of the project (`glossary` in `.claude/project.json`, default `CONTEXT.md`) that exist. */
+export function glossaryFiles(): string[] {
+  return glossaryPaths()
+    .map((p) => join(d.ROOT, p))
+    .filter((p) => existsSync(p));
+}
+
 export function loadGlossary(): Glossary {
-  const path = join(d.ROOT, "CONTEXT.md");
   const terms: string[] = [];
   const avoid: { word: string; preferred: string }[] = [];
-  if (!existsSync(path)) return { terms, avoid };
-  let current = "";
-  for (const line of readFileSync(path, "utf8").split("\n")) {
-    const t = /^\*\*(.+?)\*\*:?\s*$/.exec(line);
-    if (t) {
-      current = t[1].replace(/:$/, "").trim();
-      terms.push(current.toLowerCase());
-      continue;
-    }
-    const a = /^_Avoid_:\s*(.+)$/.exec(line);
-    if (a && current) {
-      for (const raw of a[1].replace(/\([^)]*\)/g, "").split(",")) {
-        const word = raw.trim().toLowerCase();
-        if (word) avoid.push({ word, preferred: current });
+  for (const path of glossaryFiles()) {
+    let current = "";
+    for (const line of readFileSync(path, "utf8").split("\n")) {
+      const t = /^\*\*(.+?)\*\*:?\s*$/.exec(line);
+      if (t) {
+        current = t[1].replace(/:$/, "").trim();
+        terms.push(current.toLowerCase());
+        continue;
+      }
+      const a = /^_Avoid_:\s*(.+)$/.exec(line);
+      if (a && current) {
+        for (const raw of a[1].replace(/\([^)]*\)/g, "").split(",")) {
+          const word = raw.trim().toLowerCase();
+          if (word) avoid.push({ word, preferred: current });
+        }
       }
     }
   }
@@ -702,6 +710,32 @@ export interface VerifyState {
   dirty: boolean;
   ok: boolean;
   steps: { name: string; ok: boolean; skipped?: boolean }[];
+  /** Set by `verify.ts --reuse`: this result is the green run on the same code, not a run of its own. */
+  reusedFrom?: { branch: string | null; commit: string; at: string };
+}
+
+/**
+ * Paths that may change between a green run and the code it is reused for: collected metrics and review files.
+ * Everything else – code, tests, stories, the event catalog, configuration, the lock file – is read by a step of
+ * `verify.ts`, so a change there needs a run of its own.
+ */
+export const isReusablePath = (path: string): boolean => path.startsWith("docs/stories/metrics/") || path.startsWith("docs/reviews/");
+
+/**
+ * Why the last run may not stand for the code at hand (`verify.ts --reuse`); null means it may. `changed` lists the
+ * paths that differ between the run's commit and HEAD (null when git cannot tell), `uncommitted` the paths with
+ * uncommitted changes.
+ */
+export function reuseRefusal(last: VerifyState | null, changed: string[] | null, uncommitted: string[], e2e: boolean): string | null {
+  if (!last) return "no earlier run";
+  if (!last.ok) return "the last run was red";
+  if (last.dirty) return "the last run was on uncommitted code";
+  if (!last.commit) return "the last run names no commit";
+  if (e2e && !last.steps.some((s) => (s.name === "e2e" || s.name === "npm run e2e") && !s.skipped)) return "the last run had no browser tests";
+  if (changed === null) return `git cannot compare ${last.commit} with HEAD`;
+  const code = [...changed, ...uncommitted].filter((p) => !isReusablePath(p));
+  if (code.length) return `changed since ${last.commit}: ${code.slice(0, 5).join(", ")}${code.length > 5 ? ", …" : ""}`;
+  return null;
 }
 
 export function writeVerifyState(state: VerifyState): void {

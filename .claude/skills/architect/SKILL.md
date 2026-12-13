@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Build and sharpen the project's architecture and record decisions as ADRs in docs/adr/ (incl. the tech stack decision). Use when discussing architectural shape, integration between bounded contexts, technology choices, or when recording or editing an ADR.
+description: Shape the architecture and record decisions (incl. tech stack) as ADRs in docs/adr/. Use for architectural shape, context integration, technology choices, ADRs.
 ---
 
 # Architecture
@@ -40,7 +40,7 @@ When a proposal conflicts with an accepted ADR, call it out immediately: "ADR 00
 
 ### Trace every decision back to a requirement
 
-Architecture follows documented needs, not taste. Every decision cites its driving requirement with a path (`docs/product/vision.md`, `docs/domain/events.yaml`, a story, a hotspot). No documented requirement → no extra complexity. If the requirement is missing, it's a question for the user or a hotspot, not an assumption.
+Architecture follows documented needs, not taste. Every decision cites its driving requirement with a path (`docs/product/vision.md`, `docs/domain/events.yaml`, a story, a hotspot). No documented requirement → no extra complexity. If the requirement is missing, it's a question for the user or a hotspot, not an assumption. Look up the model and the decisions so far with `node .claude/skills/domain-model/scripts/q.ts` (`q <ID>`, `q context BC-x`, `q adr list`, `q adr NNNN`); read a whole file only to edit it.
 
 ### Discuss concrete scenarios
 
