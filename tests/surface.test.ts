@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import { ValidationError, boardServesFile } from '@coreslopper/core';
-import { SURFACE_CATALOG_ID, surfaceCatalog, validateSurface, type SurfaceKind } from '@coreslopper/core/surface';
+import { SURFACE_CATALOG_ID, SURFACE_FAULT_LIMIT, surfaceCatalog, validateSurface, type SurfaceKind } from '@coreslopper/core/surface';
 
 const A2UI = 'packages/core/src/surface/a2ui/';
 const vendored = (file: string) => JSON.parse(readFileSync(`${A2UI}${file}`, 'utf8')) as Record<string, any>;
@@ -362,6 +362,40 @@ describe('validateSurface – review round 1', () => {
     expect(check(document, 'report')).toEqual([{ pointer: `${at(3)}/url`, message: '"state.json" is not a file the board serves for this project.' }]);
     const series = validateSurface(JSON.stringify(reportWithVideo()), 'report', { owner: 'series', exists: () => true });
     expect(series).toEqual([{ pointer: `${at(2)}/url`, message: '"renders/preview-16x9.mp4" is not a file the board serves for this series.' }]);
+  });
+});
+
+describe('validateSurface – review round 2', () => {
+  it('returns 100 000 wrong children entries within a second, as 100 faults and a count of the rest', () => {
+    const document = surface([{ id: 'root', component: 'Column', children: Array.from({ length: 100_000 }, (_, index) => index % 10) }]);
+    const started = performance.now();
+    const faults = check(document, 'report');
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(faults).toHaveLength(SURFACE_FAULT_LIMIT + 1);
+    expect(faults[0]!.pointer).toBe(`${at(0)}/children/0`);
+    expect(faults.at(-1)).toEqual({ pointer: '', message: `And ${100_000 - SURFACE_FAULT_LIMIT} more faults.` });
+  });
+
+  it('returns a document fault and a schema fault side by side', () => {
+    const document = surface([{ id: 'root', component: 'Column', children: ['note'] }, { ...text('note', 'Look.'), evil: 1 }]);
+    expect(pointers(document)).toEqual(['', `${at(1)}/evil`]);
+  });
+
+  it('reports the schema faults of a component that root does not reach', () => {
+    const document = textWithTwoButtons();
+    componentsOf(document).push({ ...text('lost', 'Lost.'), evil: 1 });
+    expect(pointers(document)).toEqual([at(7), `${at(7)}/evil`]);
+  });
+
+  it('throws a ValidationError for an owner that is neither project nor series', () => {
+    const owner = 'bogus' as 'project';
+    expect(() => validateSurface(JSON.stringify(reportWithVideo()), 'report', { owner, exists: () => true })).toThrow(ValidationError);
+  });
+
+  it('names root listed as a child for what it is', () => {
+    const document = textWithTwoButtons();
+    (componentsOf(document)[2]!.children as string[]).push('root');
+    expect(check(document)).toEqual([{ pointer: `${at(2)}/children/2`, message: 'root is the top of the surface; it cannot be a child.' }]);
   });
 });
 

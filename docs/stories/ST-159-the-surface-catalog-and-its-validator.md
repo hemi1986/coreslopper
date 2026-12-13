@@ -98,3 +98,8 @@ or beyond, this story:
 - **Limits stop the work (review round 1).** An oversize document gets only the size fault. Nesting deeper than 32
   arrays and objects gets one fault at the first place deeper. Over 200 components gets that fault and no tree checks.
   A file path with an ASCII control character is not a relative path.
+- **Fault list (review round 2).** `validateSurface` returns at most 100 faults (`SURFACE_FAULT_LIMIT`) and then one
+  fault at `''` that counts the rest, so a document full of faults stays cheap to check. A fault about the whole
+  document or a whole component (no root, no answering Button, not reachable, over a limit) hides no schema fault;
+  only the file and function checks replace the schema fault at their own place. An unknown `owner` throws a
+  `ValidationError`, like an unknown `kind`.

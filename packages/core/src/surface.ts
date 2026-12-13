@@ -101,6 +101,14 @@ function loadSchemas(): Schemas {
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 const token = (key: string) => key.replace(/~/g, '~0').replace(/\//g, '~1');
+/** The places above a JSON pointer, the whole document `''` first: `/a/b` has `''` and `/a`. */
+const ancestors = (pointer: string): string[] => {
+  const places: string[] = [];
+  for (let end = pointer.indexOf('/'); end !== -1; end = pointer.indexOf('/', end + 1)) places.push(pointer.slice(0, end));
+  return places;
+};
+/** How many faults `validateSurface` returns at most; one more fault at `''` counts the rest. */
+export const SURFACE_FAULT_LIMIT = 100;
 
 const COMBINATORS = new Set(['oneOf', 'anyOf', 'allOf', 'not', 'if', 'then', 'else']);
 
@@ -122,7 +130,9 @@ function schemaFaults(errors: ErrorObject[], prefix: string, skip: (path: string
         ? { ...error, instancePath: `${error.instancePath}/${token(missing)}` }
         : error;
     });
-  const deepest = kept.filter((error) => !kept.some((other) => other.instancePath.startsWith(`${error.instancePath}/`)));
+  // The depth limit keeps every pointer short, so collecting each error's ancestors is linear in the errors.
+  const above = new Set(kept.flatMap((error) => ancestors(error.instancePath)));
+  const deepest = kept.filter((error) => !above.has(error.instancePath));
   const faults = new Map<string, string>();
   for (const error of deepest) {
     const extra = (error.params as { additionalProperty?: string; unevaluatedProperty?: string }).additionalProperty ??
@@ -171,18 +181,28 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
   if (kind !== 'question' && kind !== 'report') {
     throw new ValidationError(`A surface is a question or a report, not ${JSON.stringify(kind)}.`);
   }
+  if (files.owner !== 'project' && files.owner !== 'series') {
+    throw new ValidationError(`A surface's files belong to a project or a series, not ${JSON.stringify(files.owner)}.`);
+  }
   const faults: SurfaceFault[] = [];
-  /** Schema faults at or below a covered place repeat a fault the catalog checks already named. */
-  const covered: string[] = [];
-  const fault = (pointer: string, message: string, cover = pointer) => {
+  /**
+   * Schema faults at or below a covered place repeat a fault the catalog checks already named. A fault covers its own
+   * pointer unless it passes `null`: a fault about the whole document or a whole component hides no schema fault.
+   */
+  const covered = new Set<string>();
+  const fault = (pointer: string, message: string, cover: string | null = pointer) => {
     faults.push({ pointer, message });
-    covered.push(cover);
+    if (cover !== null) covered.add(cover);
   };
   const schemaErrors: SurfaceFault[] = [];
-  const result = () => [
-    ...faults,
-    ...schemaErrors.filter((item) => !covered.some((place) => item.pointer === place || item.pointer.startsWith(`${place}/`))),
-  ];
+  const result = () => {
+    const all = faults.concat(
+      schemaErrors.filter((item) => !covered.has(item.pointer) && !ancestors(item.pointer).some((place) => covered.has(place))),
+    );
+    if (all.length <= SURFACE_FAULT_LIMIT) return all;
+    const more = all.length - SURFACE_FAULT_LIMIT;
+    return [...all.slice(0, SURFACE_FAULT_LIMIT), { pointer: '', message: `And ${more} more ${more === 1 ? 'fault' : 'faults'}.` }];
+  };
 
   const bytes = new TextEncoder().encode(document).length;
   if (bytes > SURFACE_LIMITS.bytes) {
@@ -289,13 +309,13 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
       );
     }
     const kindOfMessage = name as SurfaceMessage;
-    if (index === 0 && kindOfMessage !== 'createSurface') fault(at, 'The document starts with createSurface.');
+    if (index === 0 && kindOfMessage !== 'createSurface') fault(at, 'The document starts with createSurface.', null);
     if (index > 0 && kindOfMessage === 'createSurface') fault(`${at}/createSurface`, 'A surface document creates one surface only.');
 
     const validate = messageSchema(kindOfMessage);
     if (!validate(message)) {
       const inComponents = `/${kindOfMessage}/components/`;
-      schemaErrors.push(...schemaFaults(validate.errors ?? [], at, (path) => path.startsWith(inComponents)));
+      for (const item of schemaFaults(validate.errors ?? [], at, (path) => path.startsWith(inComponents))) schemaErrors.push(item);
     }
     const body = message[kindOfMessage];
     if (!isObject(body)) return;
@@ -321,12 +341,12 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
       checkComponent(component, pointer);
       if (types.has(component.component)) {
         const validateComponent = componentSchema(component.component);
-        if (!validateComponent(component)) schemaErrors.push(...schemaFaults(validateComponent.errors ?? [], pointer));
+        if (!validateComponent(component)) for (const item of schemaFaults(validateComponent.errors ?? [], pointer)) schemaErrors.push(item);
       }
       // A later message replaces the component with the same id.
       if (!final.has(component.id) && final.size >= SURFACE_LIMITS.components && !tooMany) {
         tooMany = true;
-        fault(pointer, `The surface has more than ${SURFACE_LIMITS.components} components.`);
+        fault(pointer, `The surface has more than ${SURFACE_LIMITS.components} components.`, null);
       }
       final.set(component.id, { pointer, component });
     });
@@ -334,11 +354,11 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
 
   // The component limit stops the checks: the tree of an oversize surface is not walked.
   if (tooMany) return result();
-  if (!final.has('root')) fault('', 'No component has the id root.');
+  if (!final.has('root')) fault('', 'No component has the id root.', null);
 
   // Every child reference resolves, children come from a list of ids, and each component has one parent: a tree.
   const children = new Map<string, string[]>();
-  const parented = new Set(['root']);
+  const parented = new Set<string>();
   for (const [id, { pointer, component }] of final) {
     const references: { id: string; pointer: string }[] = [];
     if (typeof component.child === 'string') references.push({ id: component.child, pointer: `${pointer}/child` });
@@ -353,6 +373,8 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     for (const reference of references) {
       if (!final.has(reference.id)) {
         fault(reference.pointer, `No component has the id "${reference.id}".`);
+      } else if (reference.id === 'root') {
+        fault(reference.pointer, 'root is the top of the surface; it cannot be a child.');
       } else if (parented.has(reference.id)) {
         fault(reference.pointer, `The component "${reference.id}" already has a parent; a surface is a tree.`);
       } else {
@@ -374,7 +396,7 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
       queue.push(...(children.get(id) ?? []));
     }
     for (const [id, { pointer }] of final) {
-      if (!reachable.has(id)) fault(pointer, `The component "${id}" is not reachable from root.`);
+      if (!reachable.has(id)) fault(pointer, `The component "${id}" is not reachable from root.`, null);
     }
   }
 
@@ -391,13 +413,13 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
           : [];
     for (const place of shown) {
       media += 1;
-      if (media === SURFACE_LIMITS.media + 1) fault(place, `The surface shows more than ${SURFACE_LIMITS.media} media.`);
+      if (media === SURFACE_LIMITS.media + 1) fault(place, `The surface shows more than ${SURFACE_LIMITS.media} media.`, null);
     }
     if (component.component === 'Button' && isObject(component.action) && 'event' in component.action) buttons.push(`${pointer}/action/event`);
   }
 
   if (kind === 'question' && buttons.length === 0) {
-    fault('', 'A question needs at least one Button with an event action, so the user can answer.');
+    fault('', 'A question needs at least one Button with an event action, so the user can answer.', null);
   }
   if (kind === 'report') {
     for (const pointer of buttons) fault(pointer, 'A report asks nothing: a Button with an event action belongs in a question.');
