@@ -984,6 +984,12 @@ project's files.
 | Cost estimate | Money, Claude Code's estimate per turn and in total; shown only, never project spend | no | EVT-AgentTurnEnded, EVT-AgentSessionEnded |
 | Warned at, Claim holder | Timestamp and the session holding the claim, when this one was warned | no | EVT-SecondSessionWarned |
 
+**Earlier sessions** (read model of the agent panel): the project's last 10 hosted sessions that ended – Session, Started at,
+Ended at, End reason, First message – each with its conversation, in the workspace's cache (`history/` beside the
+claims, never committed). A resume (CMD-ResumeAgentSession) continues one under the same session id: it sets Resumed at,
+drops Ended at and End reason, holds the project's claim from Resumed at, and keeps the conversation and the total cost
+estimate; Claude Code answering "No conversation found" refuses it (EVT-AgentSessionRefused) and changes nothing.
+
 **Agent message** (entity, in order): Text (1–20,000 characters), Sent at (Timestamp), Queued (Boolean, sent during
 a running turn) – EVT-AgentMessageSent.
 

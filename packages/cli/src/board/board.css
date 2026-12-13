@@ -517,3 +517,11 @@ table.sd-table td.sd-use { max-width: 360px; white-space: nowrap; overflow: hidd
 .agent-session .entry.permission { color: var(--muted); font-family: monospace; font-size: var(--fs-xs); }
 .agent-session .entry.permission.waiting { color: inherit; font-weight: 600; }
 .agent-session .entry.permission .hint { font-family: inherit; font-weight: 400; }
+/* Resuming an ended session and its earlier sessions (ST-174). */
+.agent-session .session-resume { margin: 0 0 var(--space-3); }
+.agent-session .session-resume .sub { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
+.agent-session .session-resume .resume-command { user-select: all; }
+.agent-session .agent-earlier-sessions h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs); }
+.agent-session .agent-earlier-sessions ul { list-style: none; margin: 0; padding: 0; }
+.agent-session .agent-earlier-sessions li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 4px 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.agent-session .entry.resumed { color: var(--muted); font-size: var(--fs-xs); }
