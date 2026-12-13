@@ -195,3 +195,117 @@ describe('ask (CMD-AskBoardQuestion)', () => {
     expect(readFileSync(questionFile(project), 'utf8')).toBe(before);
   });
 });
+
+describe('ask – input and asking again', () => {
+  const asked = (project: string, surface: string, extra: Partial<Parameters<typeof ask>[0]> = {}) =>
+    runAsk({ dir: project, key: 's012-still', title: 'Shot 12: which still?', surface, wait: '0', ...extra });
+
+  it.each([
+    [{ key: 'S012' }, '--key takes lowercase letters, digits and hyphens, at most 64 characters.'],
+    [{ key: '-s012' }, '--key takes lowercase letters, digits and hyphens, at most 64 characters.'],
+    [{ key: 'a'.repeat(65) }, '--key takes lowercase letters, digits and hyphens, at most 64 characters.'],
+    [{ title: '   ' }, '--title takes 1 to 120 characters.'],
+    [{ title: 'x'.repeat(121) }, '--title takes 1 to 120 characters.'],
+    [{ wait: '541' }, '--wait takes whole seconds from 0 to 540.'],
+    [{ wait: '1.5' }, '--wait takes whole seconds from 0 to 540.'],
+    [{ wait: '-1' }, '--wait takes whole seconds from 0 to 540.'],
+  ])('refuses %j and writes nothing', async (extra, message) => {
+    const { root, project } = demoSong();
+    const { code, out, err } = await asked(project, surfaceFile(root, stillPicker(['a', 'b'])), extra);
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual([message]);
+    expect(questionKeys(project)).toEqual([]);
+  });
+
+  it('takes a key of 64 characters and a title of 120 after trimming', async () => {
+    const { root, project } = demoSong();
+    const key = `a${'-'.repeat(62)}z`;
+    const { code } = await asked(project, surfaceFile(root, stillPicker(['a', 'b'])), { key, title: `  ${'x'.repeat(120)}  ` });
+    expect(code).toBe(0);
+    expect(readQuestion(project, key).title).toBe('x'.repeat(120));
+  });
+
+  it('refuses a folder that is no project or series, a missing surface file and one that is not JSON', async () => {
+    const { root, project } = demoSong();
+    expect((await asked(join(root, 'nowhere'), surfaceFile(root, stillPicker(['a', 'b'])))).err).toEqual([`No project at ${join(root, 'nowhere')}.`]);
+    expect((await asked(project, join(root, 'missing.json'))).err).toEqual([`Surface file not found: ${join(root, 'missing.json')}.`]);
+    const notJson = await asked(project, surfaceFile(root, '[{', 'broken.json'));
+    expect(notJson.code).toBe(1);
+    expect(notJson.err).toHaveLength(1);
+    expect(notJson.err[0]).toMatch(/^Surface is not JSON: .+\.$/);
+    expect(questionKeys(project)).toEqual([]);
+  });
+
+  it('asks a question of a series canon, with its address on the board', async () => {
+    const { root } = demoSong();
+    const series = join(root, 'projects', 'night-shift');
+    mkdirSync(join(series, 'characters'), { recursive: true });
+    writeFileSync(join(series, 'series.yaml'), 'slug: night-shift\n');
+    writeFileSync(join(series, 'characters', 'a.png'), 'a');
+    writeFileSync(join(series, 'characters', 'b.png'), 'b');
+    const surface = JSON.parse(JSON.stringify(stillPicker(['a', 'b'])).replaceAll('assets/shots/s012/', 'characters/'));
+    const { code, out } = await asked(series, surfaceFile(root, surface));
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!).address).toBe('http://127.0.0.1:4848/#/s/night-shift');
+    expect(readQuestion(series).status).toBe('open');
+  });
+
+  it('changes nothing when an open question is asked again with the same title and surface', async () => {
+    const { root, project } = demoSong();
+    const surface = surfaceFile(root, stillPicker(['a', 'b', 'c']));
+    await asked(project, surface);
+    const before = readFileSync(questionFile(project), 'utf8');
+    const again = await runAsk(
+      { dir: project, key: 's012-still', title: ' Shot 12: which still? ', surface, wait: '0' },
+      { now: () => new Date(NOW.getTime() + 60_000) },
+    );
+    expect(again.code).toBe(0);
+    expect(JSON.parse(again.out[0]!).status).toBe('open');
+    expect(readFileSync(questionFile(project), 'utf8')).toBe(before);
+  });
+
+  it('replaces the title of an open question', async () => {
+    const { root, project } = demoSong();
+    const surface = surfaceFile(root, stillPicker(['a', 'b', 'c']));
+    await asked(project, surface);
+    await runAsk({ dir: project, key: 's012-still', title: 'Shot 12: which still now?', surface, wait: '0' }, { now: () => new Date(NOW.getTime() + 60_000) });
+    expect(readQuestion(project)).toMatchObject({ title: 'Shot 12: which still now?', asked_at: new Date(NOW.getTime() + 60_000).toISOString() });
+  });
+
+  it('returns a dismissed question as dismissed and changes nothing', async () => {
+    const { root, project } = demoSong();
+    mkdirSync(join(project, 'review', 'questions'), { recursive: true });
+    writeFileSync(
+      questionFile(project),
+      JSON.stringify({ key: 's012-still', title: 'Shot 12: which still?', surface: stillPicker(['a', 'b']), asked_at: minutesAgo(9), asked_by: 'terminal', status: 'dismissed', dismissed_at: minutesAgo(1) }),
+    );
+    const before = readFileSync(questionFile(project), 'utf8');
+    const { code, out } = await asked(project, surfaceFile(root, stillPicker(['a', 'c'])));
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toMatchObject({ status: 'dismissed', key: 's012-still' });
+    expect(readFileSync(questionFile(project), 'utf8')).toBe(before);
+  });
+
+  it('refuses to replace a question file that does not read', async () => {
+    const { root, project } = demoSong();
+    mkdirSync(join(project, 'review', 'questions'), { recursive: true });
+    writeFileSync(questionFile(project), '{ not json');
+    const { code, err } = await asked(project, surfaceFile(root, stillPicker(['a', 'b'])));
+    expect(code).toBe(1);
+    expect(err[0]).toMatch(/cannot be read/);
+    expect(readFileSync(questionFile(project), 'utf8')).toBe('{ not json');
+  });
+
+  it('names a hosted session and the session id when the environment tells them', async () => {
+    const { root, project } = demoSong();
+    const { code, out } = await runAsk(
+      { dir: project, key: 's012-still', title: 'Shot 12: which still?', surface: surfaceFile(root, stillPicker(['a', 'b'])), wait: '0' },
+      { env: { CORESLOPPER_HOSTED_SESSION: '1', CLAUDE_CODE_SESSION_ID: 'session-1' }, boardRunning: async () => true },
+    );
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!).board).toBe('running');
+    expect(readQuestion(project)).toMatchObject({ asked_by: 'board', session: 'session-1' });
+  });
+});
+
