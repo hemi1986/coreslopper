@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "220 changed files in recent history",
+        "226 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "113 changed files in recent history",
+        "115 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -355,6 +355,7 @@
         "number",
         "panel",
         "payload",
+        "permission",
         "production",
         "project",
         "question",
@@ -392,6 +393,8 @@
         "tests/board-agent-end.test.ts",
         "tests/board-agent-messages.test.ts",
         "tests/board-agent-panel.test.ts",
+        "tests/board-agent-permission-page.test.ts",
+        "tests/board-agent-permission.test.ts",
         "tests/board-agent-session-page.test.ts",
         "tests/board-agent-start.test.ts",
         "tests/board-agent-stop.test.ts",
@@ -442,7 +445,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "53 files"
+        "55 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
