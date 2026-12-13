@@ -38,7 +38,17 @@ export const BoardQuestionSchema = z
     answered_at: z.string().datetime().optional(),
     dismissed_at: z.string().datetime().optional(),
   })
-  .passthrough();
+  .passthrough()
+  .superRefine((question, context) => {
+    // An answered question holds its answer and when it came; a dismissed one when it was dismissed.
+    if (question.status === 'answered') {
+      if (question.answer === undefined) context.addIssue({ code: 'custom', path: ['answer'], message: 'An answered question holds its answer.' });
+      if (question.answered_at === undefined) context.addIssue({ code: 'custom', path: ['answered_at'], message: 'An answered question holds answered_at.' });
+    }
+    if (question.status === 'dismissed' && question.dismissed_at === undefined) {
+      context.addIssue({ code: 'custom', path: ['dismissed_at'], message: 'A dismissed question holds dismissed_at.' });
+    }
+  });
 export type BoardQuestion = z.infer<typeof BoardQuestionSchema>;
 
 /** The checked input of ask. */
