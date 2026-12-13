@@ -2,7 +2,8 @@
 // collapsible, open or closed as this browser last left it. Its part "Waiting for you" shows every open board question
 // of the project as its surface, oldest first; the Agent chip in the top bar counts what waits in every project and
 // lists it. A click on an action of a question's surface sends the answer (ST-163); the card then reads the answer and
-// the Agent chip is read again. Otherwise the panel changes on Refresh.
+// the Agent chip is read again. Dismiss (ST-164) takes the card out of the panel and reads the Agent chip again.
+// Otherwise the panel changes on Refresh.
 import { addStrings, ago, api, el, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
@@ -103,17 +104,25 @@ function fileUrl(scope, slug) {
   return function (path) { return route + encodeURIComponent(slug) + '/' + String(path).split('/').map(encodeURIComponent).join('/'); };
 }
 
-/** One question card (G15): title, "asked <n> min ago · <session>", the surface and Dismiss; or the reason it cannot be shown. */
-export function questionCard(question, scope, slug, now) {
-  const dismiss = el('button', { type: 'button', class: 'small agent-dismiss', text: t('agentDismiss') });
+/**
+ * One question card (G15): title, "asked <n> min ago · <session>", the surface and Dismiss; or the reason it cannot be
+ * shown, with Dismiss only. `onGone(card)` takes a dismissed card out of the panel.
+ */
+export function questionCard(question, scope, slug, now, onGone) {
+  const refused = el('p', { class: 'error', role: 'alert', hidden: true });
+  let card = null;
+  const dismiss = el('button', { type: 'button', class: 'small agent-dismiss', text: t('agentDismiss'), onclick: pending(function () {
+    return dismissQuestion(card, refused, question, scope, slug, onGone);
+  }) });
   if (question.unreadable !== undefined) {
-    return el('section', { class: 'question-card unreadable', 'data-key': question.key }, [
+    card = el('section', { class: 'question-card unreadable', 'data-key': question.key }, [
       el('p', { class: 'error', text: t('agentCannotShow') + question.unreadable }),
+      refused,
       el('div', { class: 'question-actions' }, [dismiss]),
     ]);
+    return card;
   }
-  const refused = el('p', { class: 'error', role: 'alert', hidden: true });
-  const card = el('section', { class: 'question-card', 'data-key': question.key }, [
+  card = el('section', { class: 'question-card', 'data-key': question.key }, [
     el('h4', { text: question.title }),
     el('p', { class: 'sub', text: t('agentAsked')(ago(question.askedAt, now), question.askedBy === 'board' ? t('agentBoard') : t('agentTerminal')) }),
     renderSurface(question.surface, {
@@ -130,9 +139,9 @@ export function questionCard(question, scope, slug, now) {
   return card;
 }
 
-/** The answer route of a question. */
-function answerUrl(scope, slug, key) {
-  return '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/questions/' + encodeURIComponent(key) + '/answer';
+/** A route of a question: `answer` or `dismiss`. */
+function questionUrl(scope, slug, key, what) {
+  return '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/questions/' + encodeURIComponent(key) + '/' + what;
 }
 
 /**
@@ -142,7 +151,7 @@ function answerUrl(scope, slug, key) {
 function answer(card, refused, question, scope, slug, action) {
   refused.hidden = true;
   // askedAt names the surface the user saw: the board refuses the answer when the agent asked again since.
-  return post(answerUrl(scope, slug, question.key), { action: action.name, data: action.data, askedAt: question.askedAt }).then(function (answered) {
+  return post(questionUrl(scope, slug, question.key, 'answer'), { action: action.name, data: action.data, askedAt: question.askedAt }).then(function (answered) {
     card.className = 'question-card answered';
     card.innerHTML = '';
     card.appendChild(el('h4', { text: question.title }));
@@ -154,7 +163,23 @@ function answer(card, refused, question, scope, slug, action) {
   });
 }
 
-/** A refused answer in the board's language, by the reason the board names; the board's own text for any other. */
+/**
+ * Dismiss the question (CMD-DismissBoardQuestion), one click without a confirmation. Dismissed – or, for a file the
+ * board cannot read, moved aside – the card leaves the panel and the Agent chip is read again; refused, the card says
+ * why and stays.
+ */
+function dismissQuestion(card, refused, question, scope, slug, onGone) {
+  refused.hidden = true;
+  return post(questionUrl(scope, slug, question.key, 'dismiss')).then(function () {
+    if (onGone) onGone(card); else card.remove();
+    return loadAgentSummary().then(function () { agentChanged(); });
+  }, function (error) {
+    refused.textContent = refusalText(error, scope);
+    refused.hidden = false;
+  });
+}
+
+/** A refused answer or dismissal in the board's language, by the reason the board names; the board's own text for any other. */
 function refusalText(error, scope) {
   const body = error.body || {};
   const names = Array.isArray(body.names) ? body.names.map(String) : [];
@@ -187,20 +212,37 @@ export function openAgentPanel() {
  * change the drawn panel and never draw it again.
  */
 export function renderAgentPanel(container, panel, now) {
-  const count = panel.questions.length;
   container.innerHTML = '';
   container.hidden = false;
   const toggle = el('button', { type: 'button', class: 'small agent-toggle' });
   container.appendChild(el('div', { class: 'agent-head' }, [toggle]));
-  const cards = panel.questions.map(function (question) { return questionCard(question, panel.scope, panel.slug, now); });
+  const empty = function () { return el('p', { class: 'empty', text: t('agentEmpty') }); };
+  // A dismissed card leaves the panel: the next hidden one moves up, and with none left the part reads as empty.
+  const gone = function (card) {
+    const at = cards.indexOf(card);
+    if (at < 0) return;
+    cards.splice(at, 1);
+    card.remove();
+    if (folded) {
+      if (at < AGENT_PANEL_SHOWN && cards.length >= AGENT_PANEL_SHOWN) shown.appendChild(cards[AGENT_PANEL_SHOWN - 1]);
+      if (cards.length > AGENT_PANEL_SHOWN) more.textContent = t('agentShowAll')(cards.length);
+      else { more.remove(); folded = false; }
+    }
+    if (!cards.length) { shown.remove(); content.appendChild(empty()); }
+    setExpanded(toggle.getAttribute('aria-expanded') === 'true');
+  };
+  const cards = panel.questions.map(function (question) { return questionCard(question, panel.scope, panel.slug, now, gone); });
   const shown = el('div', { class: 'agent-questions' }, cards.slice(0, AGENT_PANEL_SHOWN));
   const more = cards.length > AGENT_PANEL_SHOWN ? el('button', { type: 'button', class: 'small agent-more', text: t('agentShowAll')(cards.length), onclick: function () {
     cards.slice(AGENT_PANEL_SHOWN).forEach(function (card) { shown.appendChild(card); });
     more.remove();
+    folded = false;
   } }) : null;
+  // Whether "Show all" still hides the cards after the first five.
+  let folded = more !== null;
   const content = el('section', { class: 'agent-waiting' }, [
     el('h3', { text: t('agentWaiting') }),
-    count ? shown : el('p', { class: 'empty', text: t('agentEmpty') }),
+    cards.length ? shown : empty(),
     more,
   ]);
   container.appendChild(content);
@@ -209,7 +251,7 @@ export function renderAgentPanel(container, panel, now) {
     content.hidden = !open;
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('title', open ? t('agentHide') : t('agentShowPanel'));
-    toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (count ? ' · ' + count : '');
+    toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (cards.length ? ' · ' + cards.length : '');
   };
   toggle.addEventListener('click', function () {
     const open = toggle.getAttribute('aria-expanded') !== 'true';
