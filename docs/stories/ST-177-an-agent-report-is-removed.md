@@ -14,13 +14,13 @@ depends_on: [ST-176]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want to remove a report I no longer need, so that the project's Agent tab shows what is current.
 
 ## Context
-ADR 0069 (proposed); by recommendation, not reviewed by the user (delegated, 2026-12-13). `ui: true`; G6.
+ADR 0069 (accepted); by recommendation, not reviewed by the user (delegated, 2026-12-13). `ui: true`; G6.
 
 - **Entry.** "Remove" on a report of the project's Agent tab, with the confirmation "Remove the report \"<title>\"?";
   or the agent's `npm run cli -- agent-report <project dir> --key <key> --remove`.

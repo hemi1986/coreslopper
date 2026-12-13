@@ -14,14 +14,14 @@ depends_on: [ST-159, ST-162]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want an agent's summary – a QA result with its stills, a comparison of clips – as a page on the board,
 so that I read it with the media in place instead of as a list of paths.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q1 (B: views an agent builds, later named **agent report** because a board
+ADR 0069 (accepted); user, 2026-12-13, Q1 (B: views an agent builds, later named **agent report** because a board
 view is a view of the board), Q18; the limit of 20 and the texts by recommendation, not reviewed by the user
 (delegated, 2026-12-13). `ui: true`; G2, G6, G13.
 

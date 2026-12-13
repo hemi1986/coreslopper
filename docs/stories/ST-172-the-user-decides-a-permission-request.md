@@ -14,14 +14,14 @@ depends_on: [ST-169]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want the board to ask me before the agent runs something my workspace's rules do not allow, so that a
 hosted session can do exactly what a terminal session can and nothing more.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q16; F4 in `docs/research/claude-agent-hosting.md`; the note's limit and the
+ADR 0069 (accepted); user, 2026-12-13, Q16; F4 in `docs/research/claude-agent-hosting.md`; the note's limit and the
 texts by recommendation, not reviewed by the user (delegated, 2026-12-13). `ui: true`; G13.
 
 - **When.** Claude Code asks about a tool call that the workspace's permission rules (`.claude/settings.json` and

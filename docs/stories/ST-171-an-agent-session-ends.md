@@ -14,14 +14,14 @@ depends_on: [ST-169]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Story
 As a user, I want to end a session and have a dead or forgotten one end by itself, so that the project is free for
 the next session and nothing runs that I do not watch.
 
 ## Context
-ADR 0069 (proposed); user, 2026-12-13, Q6, Q7; the 60 minutes and the texts by recommendation, not reviewed by the
+ADR 0069 (accepted); user, 2026-12-13, Q6, Q7; the 60 minutes and the texts by recommendation, not reviewed by the
 user (delegated, 2026-12-13). `ui: true`; G13, G14.
 
 - **Entry.** "End session" in the agent panel. During a running turn the board asks "The agent is still working.

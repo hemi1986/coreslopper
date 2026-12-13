@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-13
 ---
 
 # The board hosts agent sessions and shows what agents ask: A2UI surfaces, a live channel, one session per project
 
-Proposed — 2026-12-13. Amends [ADR 0030](0030-board-as-hub.md) and [ADR 0049](0049-board-shell.md). Feature
+Accepted — 2026-12-13; accepted by the user on 2026-12-13. Amends [ADR 0030](0030-board-as-hub.md) and [ADR 0049](0049-board-shell.md). Feature
 `a2ui-board`, stories ST-159 to ST-177; evidence in `docs/research/a2ui.md` and
 `docs/research/claude-agent-hosting.md`.
 

@@ -10,11 +10,11 @@ depends_on: [ST-162]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready-for-human-review
+status: ready
 ---
 ## Task
 Build `POL-AnnounceBoardChanges`: the board tells its open pages what changed, and they reload what they show (ADR
-0069, proposed, which replaces "the user refreshes the board" of ADR 0049; user, 2026-12-13, Q8, Q21; HS-285).
+0069, accepted, which replaces "the user refreshes the board" of ADR 0049; user, 2026-12-13, Q8, Q21; HS-285).
 `ui: true`; G12 replaces G9.
 
 - **One live channel.** The page opens one server-sent event stream to the board; the page never polls. The stream
