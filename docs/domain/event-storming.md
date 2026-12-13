@@ -346,6 +346,43 @@ flowchart LR
         EVT_LibrarySoundRemoved["Library sound removed"]:::evt
         EVT_SoundLibraryChecked["Sound library checked"]:::evt
     end
+    subgraph BC_Dialogue["Agent dialogue"]
+        CMD_AskBoardQuestion["Ask a board question"]:::cmd
+        CMD_AnswerBoardQuestion["Answer a board question"]:::cmd
+        CMD_DismissBoardQuestion["Dismiss a board question"]:::cmd
+        CMD_AnnounceBoardAnswer["Announce a board answer"]:::cmd
+        CMD_StartAgentSession["Start an agent session"]:::cmd
+        CMD_SendAgentMessage["Send an agent message"]:::cmd
+        CMD_StopAgentTurn["Stop the agent's turn"]:::cmd
+        CMD_EndAgentSession["End an agent session"]:::cmd
+        CMD_ResumeAgentSession["Resume an agent session"]:::cmd
+        CMD_DecidePermissionRequest["Decide a permission request"]:::cmd
+        CMD_RecordTerminalActivity["Record a terminal session's activity"]:::cmd
+        CMD_ShowAgentReport["Show an agent report"]:::cmd
+        CMD_RemoveAgentReport["Remove an agent report"]:::cmd
+        EVT_BoardQuestionAsked["⭐ Board question asked"]:::evt
+        EVT_BoardQuestionRefused["Board question refused"]:::evt
+        EVT_BoardAnswerDelivered["Board answer delivered"]:::evt
+        EVT_BoardQuestionAnswered["⭐ Board question answered"]:::evt
+        EVT_BoardAnswerRefused["Board answer refused"]:::evt
+        EVT_BoardQuestionDismissed["Board question dismissed"]:::evt
+        EVT_AgentSessionStarted["⭐ Agent session started"]:::evt
+        EVT_AgentSessionRefused["Agent session refused"]:::evt
+        EVT_AgentMessageSent["Agent message sent"]:::evt
+        EVT_AgentMessageRefused["Agent message refused"]:::evt
+        EVT_AgentTurnStopped["Agent turn stopped"]:::evt
+        EVT_AgentTurnEnded["Agent turn ended"]:::evt
+        EVT_AgentSessionEnded["⭐ Agent session ended"]:::evt
+        EVT_AgentSessionResumed["Agent session resumed"]:::evt
+        EVT_PermissionRequested["Permission requested"]:::evt
+        EVT_PermissionDecided["Permission decided"]:::evt
+        EVT_PermissionDecisionRefused["Permission decision refused"]:::evt
+        EVT_TerminalSessionSeen["Terminal session seen"]:::evt
+        EVT_SecondSessionWarned["Second session warned"]:::evt
+        EVT_AgentReportShown["Agent report shown"]:::evt
+        EVT_AgentReportRefused["Agent report refused"]:::evt
+        EVT_AgentReportRemoved["Agent report removed"]:::evt
+    end
     subgraph BC_Board["Board"]
         EVT_BoardStarted["Board started"]:::evt
         EVT_BoardViewOpened["Board view opened"]:::evt
@@ -364,6 +401,8 @@ flowchart LR
     ACT_QueueRun(["Queue run"]):::act
     ACT_Watchdog(["Watchdog round"]):::act
     ACT_BenchSkill(["Model bench skill"]):::act
+    ACT_AgentSession(["Agent session"]):::act
+    ACT_SessionHook(["Session hook"]):::act
     EXT_Provider[["Generation provider"]]:::ext
     EXT_ComfyUI[["ComfyUI server"]]:::ext
     EXT_VastAi[["vast.ai"]]:::ext
@@ -382,6 +421,7 @@ flowchart LR
     EXT_NpmRegistry[["npm registry"]]:::ext
     EXT_ToolInstallers[["Tool installers"]]:::ext
     EXT_Docker[["Docker"]]:::ext
+    EXT_ClaudeCode[["Claude Code"]]:::ext
     POL_RunNextStage{{"Run the next autonomous stage"}}:::pol
     POL_HardStop{{"A hard stop fails the stage and halts the pipeline"}}:::pol
     POL_AnswerOpenRounds{{"Open review rounds are answered before the next autonomous stage"}}:::pol
@@ -407,6 +447,8 @@ flowchart LR
     POL_ValidateEverySoundEntryEdit{{"Every sound entry edit is validated"}}:::pol
     POL_TakeChosenLibrarySounds{{"A sound line with a library sound gets its take from the library"}}:::pol
     POL_RecutSwipedShort{{"A Short judged SWIPE is cut again or dropped"}}:::pol
+    POL_AnnounceUnawaitedAnswer{{"An answer nobody waited for is announced to the session on the project"}}:::pol
+    POL_AnnounceBoardChanges{{"The board tells its open pages what changed"}}:::pol
     RM_Status[("Status")]:::rm
     RM_NextAction[("Next action")]:::rm
     RM_AssetPackages[("Asset packages")]:::rm
@@ -453,6 +495,11 @@ flowchart LR
     RM_ProjectCatalogue[("Project list")]:::rm
     RM_BoardActivity[("Board activity")]:::rm
     RM_SoundLibrary[("Sound library")]:::rm
+    RM_WaitingForUser[("Waiting for the user")]:::rm
+    RM_BoardAnswer[("Board answer")]:::rm
+    RM_AgentConversation[("Agent conversation")]:::rm
+    RM_SessionClaim[("Session claim")]:::rm
+    RM_AgentTab[("Agent tab")]:::rm
     ACT_SetupSkill --> CMD_CreateProject
     CMD_CreateProject --> EVT_ProjectCreated
     ACT_Orchestrator --> CMD_StartStage
@@ -782,6 +829,42 @@ flowchart LR
     CMD_ValidateLibrarySound --> EVT_LibrarySoundRefused
     ACT_SetupSkill --> CMD_WriteMemeScript
     CMD_WriteMemeScript --> EVT_ScriptWritten
+    ACT_AgentSession --> CMD_AskBoardQuestion
+    CMD_AskBoardQuestion --> EVT_BoardQuestionAsked
+    CMD_AskBoardQuestion --> EVT_BoardQuestionRefused
+    CMD_AskBoardQuestion --> EVT_BoardAnswerDelivered
+    ACT_User --> CMD_AnswerBoardQuestion
+    CMD_AnswerBoardQuestion --> EVT_BoardQuestionAnswered
+    CMD_AnswerBoardQuestion --> EVT_BoardAnswerRefused
+    ACT_User --> CMD_DismissBoardQuestion
+    CMD_DismissBoardQuestion --> EVT_BoardQuestionDismissed
+    CMD_DismissBoardQuestion --> EVT_BoardAnswerRefused
+    ACT_SessionHook --> CMD_AnnounceBoardAnswer
+    CMD_AnnounceBoardAnswer --> EVT_BoardAnswerDelivered
+    ACT_User --> CMD_StartAgentSession
+    CMD_StartAgentSession --> EVT_AgentSessionStarted
+    CMD_StartAgentSession --> EVT_AgentSessionRefused
+    ACT_User --> CMD_SendAgentMessage
+    CMD_SendAgentMessage --> EVT_AgentMessageSent
+    CMD_SendAgentMessage --> EVT_AgentMessageRefused
+    ACT_User --> CMD_StopAgentTurn
+    CMD_StopAgentTurn --> EVT_AgentTurnStopped
+    ACT_User --> CMD_EndAgentSession
+    CMD_EndAgentSession --> EVT_AgentSessionEnded
+    ACT_User --> CMD_ResumeAgentSession
+    CMD_ResumeAgentSession --> EVT_AgentSessionResumed
+    CMD_ResumeAgentSession --> EVT_AgentSessionRefused
+    ACT_User --> CMD_DecidePermissionRequest
+    CMD_DecidePermissionRequest --> EVT_PermissionDecided
+    CMD_DecidePermissionRequest --> EVT_PermissionDecisionRefused
+    ACT_SessionHook --> CMD_RecordTerminalActivity
+    CMD_RecordTerminalActivity --> EVT_TerminalSessionSeen
+    CMD_RecordTerminalActivity --> EVT_SecondSessionWarned
+    ACT_AgentSession --> CMD_ShowAgentReport
+    CMD_ShowAgentReport --> EVT_AgentReportShown
+    CMD_ShowAgentReport --> EVT_AgentReportRefused
+    ACT_User --> CMD_RemoveAgentReport
+    CMD_RemoveAgentReport --> EVT_AgentReportRemoved
     EVT_StageCompleted --> POL_RunNextStage
     EVT_StageSkipped --> POL_RunNextStage
     POL_RunNextStage --> CMD_StartStage
@@ -849,6 +932,21 @@ flowchart LR
     POL_TakeChosenLibrarySounds --> CMD_GenerateTakes
     EVT_ShortOpeningJudged --> POL_RecutSwipedShort
     POL_RecutSwipedShort --> CMD_CutShort
+    EVT_BoardQuestionAnswered --> POL_AnnounceUnawaitedAnswer
+    EVT_BoardQuestionDismissed --> POL_AnnounceUnawaitedAnswer
+    POL_AnnounceUnawaitedAnswer --> CMD_AnnounceBoardAnswer
+    EVT_BoardQuestionAsked --> POL_AnnounceBoardChanges
+    EVT_BoardQuestionAnswered --> POL_AnnounceBoardChanges
+    EVT_BoardQuestionDismissed --> POL_AnnounceBoardChanges
+    EVT_AgentReportShown --> POL_AnnounceBoardChanges
+    EVT_AgentReportRemoved --> POL_AnnounceBoardChanges
+    EVT_AgentSessionStarted --> POL_AnnounceBoardChanges
+    EVT_AgentSessionEnded --> POL_AnnounceBoardChanges
+    EVT_PermissionRequested --> POL_AnnounceBoardChanges
+    EVT_StageStarted --> POL_AnnounceBoardChanges
+    EVT_StageCompleted --> POL_AnnounceBoardChanges
+    EVT_StageFailed --> POL_AnnounceBoardChanges
+    POL_AnnounceBoardChanges --> CMD_RefreshBoard
     EVT_StageStarted -.-> RM_Status
     EVT_StageCompleted -.-> RM_Status
     EVT_StageFailed -.-> RM_Status
@@ -1107,6 +1205,41 @@ flowchart LR
     EVT_LibrarySoundRemoved -.-> RM_SoundLibrary
     RM_SoundLibrary -.-> ACT_User
     RM_SoundLibrary -.-> ACT_SetupSkill
+    EVT_BoardQuestionAsked -.-> RM_WaitingForUser
+    EVT_BoardQuestionAnswered -.-> RM_WaitingForUser
+    EVT_BoardQuestionDismissed -.-> RM_WaitingForUser
+    EVT_PermissionRequested -.-> RM_WaitingForUser
+    EVT_PermissionDecided -.-> RM_WaitingForUser
+    EVT_AgentTurnStopped -.-> RM_WaitingForUser
+    EVT_AgentSessionEnded -.-> RM_WaitingForUser
+    RM_WaitingForUser -.-> ACT_User
+    EVT_BoardQuestionAsked -.-> RM_BoardAnswer
+    EVT_BoardQuestionAnswered -.-> RM_BoardAnswer
+    EVT_BoardQuestionDismissed -.-> RM_BoardAnswer
+    RM_BoardAnswer -.-> ACT_AgentSession
+    EVT_AgentSessionStarted -.-> RM_AgentConversation
+    EVT_AgentMessageSent -.-> RM_AgentConversation
+    EVT_AgentTurnEnded -.-> RM_AgentConversation
+    EVT_AgentTurnStopped -.-> RM_AgentConversation
+    EVT_PermissionRequested -.-> RM_AgentConversation
+    EVT_PermissionDecided -.-> RM_AgentConversation
+    EVT_AgentSessionEnded -.-> RM_AgentConversation
+    EVT_AgentSessionResumed -.-> RM_AgentConversation
+    EVT_BoardQuestionAsked -.-> RM_AgentConversation
+    EVT_BoardQuestionAnswered -.-> RM_AgentConversation
+    RM_AgentConversation -.-> ACT_User
+    EVT_AgentSessionStarted -.-> RM_SessionClaim
+    EVT_AgentSessionEnded -.-> RM_SessionClaim
+    EVT_AgentSessionResumed -.-> RM_SessionClaim
+    EVT_TerminalSessionSeen -.-> RM_SessionClaim
+    RM_SessionClaim -.-> ACT_User
+    RM_SessionClaim -.-> ACT_SessionHook
+    EVT_AgentReportShown -.-> RM_AgentTab
+    EVT_AgentReportRemoved -.-> RM_AgentTab
+    EVT_BoardQuestionAnswered -.-> RM_AgentTab
+    EVT_BoardQuestionDismissed -.-> RM_AgentTab
+    EVT_AgentSessionEnded -.-> RM_AgentTab
+    RM_AgentTab -.-> ACT_User
     classDef evt fill:#a3391f,stroke:#e65100,color:#fff
     classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
     classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
@@ -2374,6 +2507,135 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From an agent's question to the user's answer on the board
+
+An agent session – in a terminal or hosted by the board – asks with a surface, the user answers on the board, and the answer goes back into the session or waits in the project's files for the next run (user, 2026-12-13, feature a2ui-board)
+
+```mermaid
+flowchart LR
+    ACT_AgentSession(["Agent session"]):::act
+    CMD_AskBoardQuestion["Ask a board question"]:::cmd
+    EVT_BoardQuestionAsked["⭐ Board question asked"]:::evt
+    POL_AnnounceBoardChanges{{"The board tells its open pages what changed"}}:::pol
+    RM_WaitingForUser[("Waiting for the user")]:::rm
+    ACT_User(["User"]):::act
+    CMD_AnswerBoardQuestion["Answer a board question"]:::cmd
+    EVT_BoardQuestionAnswered["⭐ Board question answered"]:::evt
+    RM_BoardAnswer[("Board answer")]:::rm
+    EVT_BoardAnswerDelivered["Board answer delivered"]:::evt
+    CMD_DismissBoardQuestion["Dismiss a board question"]:::cmd
+    EVT_BoardQuestionDismissed["Board question dismissed"]:::evt
+    POL_AnnounceUnawaitedAnswer{{"An answer nobody waited for is announced to the session on the project"}}:::pol
+    CMD_AnnounceBoardAnswer["Announce a board answer"]:::cmd
+    ACT_AgentSession --> CMD_AskBoardQuestion
+    CMD_AskBoardQuestion --> EVT_BoardQuestionAsked
+    EVT_BoardQuestionAsked --> POL_AnnounceBoardChanges
+    POL_AnnounceBoardChanges --> RM_WaitingForUser
+    RM_WaitingForUser --> ACT_User
+    ACT_User --> CMD_AnswerBoardQuestion
+    CMD_AnswerBoardQuestion --> EVT_BoardQuestionAnswered
+    EVT_BoardQuestionAnswered --> RM_BoardAnswer
+    RM_BoardAnswer --> EVT_BoardAnswerDelivered
+    EVT_BoardAnswerDelivered --> CMD_DismissBoardQuestion
+    CMD_DismissBoardQuestion --> EVT_BoardQuestionDismissed
+    EVT_BoardQuestionDismissed --> POL_AnnounceUnawaitedAnswer
+    POL_AnnounceUnawaitedAnswer --> CMD_AnnounceBoardAnswer
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
+### From Start in board to an ended agent session
+
+The user starts Claude Code on a project from the board, talks to it in the agent panel, decides its permission requests, stops a turn and ends or resumes the session; a terminal session claims a project the same way through the hook (user, 2026-12-13, feature a2ui-board)
+
+```mermaid
+flowchart LR
+    ACT_User(["User"]):::act
+    RM_NextAction[("Next action")]:::rm
+    RM_SessionClaim[("Session claim")]:::rm
+    CMD_StartAgentSession["Start an agent session"]:::cmd
+    EVT_AgentSessionStarted["⭐ Agent session started"]:::evt
+    RM_AgentConversation[("Agent conversation")]:::rm
+    CMD_SendAgentMessage["Send an agent message"]:::cmd
+    EVT_AgentMessageSent["Agent message sent"]:::evt
+    EVT_PermissionRequested["Permission requested"]:::evt
+    CMD_DecidePermissionRequest["Decide a permission request"]:::cmd
+    EVT_PermissionDecided["Permission decided"]:::evt
+    EVT_AgentTurnEnded["Agent turn ended"]:::evt
+    CMD_StopAgentTurn["Stop the agent's turn"]:::cmd
+    EVT_AgentTurnStopped["Agent turn stopped"]:::evt
+    CMD_EndAgentSession["End an agent session"]:::cmd
+    EVT_AgentSessionEnded["⭐ Agent session ended"]:::evt
+    CMD_ResumeAgentSession["Resume an agent session"]:::cmd
+    EVT_AgentSessionResumed["Agent session resumed"]:::evt
+    ACT_SessionHook(["Session hook"]):::act
+    CMD_RecordTerminalActivity["Record a terminal session's activity"]:::cmd
+    EVT_TerminalSessionSeen["Terminal session seen"]:::evt
+    EVT_SecondSessionWarned["Second session warned"]:::evt
+    ACT_User --> RM_NextAction
+    RM_NextAction --> RM_SessionClaim
+    RM_SessionClaim --> CMD_StartAgentSession
+    CMD_StartAgentSession --> EVT_AgentSessionStarted
+    EVT_AgentSessionStarted --> RM_AgentConversation
+    RM_AgentConversation --> CMD_SendAgentMessage
+    CMD_SendAgentMessage --> EVT_AgentMessageSent
+    EVT_AgentMessageSent --> EVT_PermissionRequested
+    EVT_PermissionRequested --> CMD_DecidePermissionRequest
+    CMD_DecidePermissionRequest --> EVT_PermissionDecided
+    EVT_PermissionDecided --> EVT_AgentTurnEnded
+    EVT_AgentTurnEnded --> CMD_StopAgentTurn
+    CMD_StopAgentTurn --> EVT_AgentTurnStopped
+    EVT_AgentTurnStopped --> CMD_EndAgentSession
+    CMD_EndAgentSession --> EVT_AgentSessionEnded
+    EVT_AgentSessionEnded --> CMD_ResumeAgentSession
+    CMD_ResumeAgentSession --> EVT_AgentSessionResumed
+    EVT_AgentSessionResumed --> ACT_SessionHook
+    ACT_SessionHook --> CMD_RecordTerminalActivity
+    CMD_RecordTerminalActivity --> EVT_TerminalSessionSeen
+    EVT_TerminalSessionSeen --> EVT_SecondSessionWarned
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
+### From an agent's report to the project's Agent tab
+
+```mermaid
+flowchart LR
+    ACT_AgentSession(["Agent session"]):::act
+    CMD_ShowAgentReport["Show an agent report"]:::cmd
+    EVT_AgentReportShown["Agent report shown"]:::evt
+    RM_AgentTab[("Agent tab")]:::rm
+    ACT_User(["User"]):::act
+    CMD_RemoveAgentReport["Remove an agent report"]:::cmd
+    EVT_AgentReportRemoved["Agent report removed"]:::evt
+    ACT_AgentSession --> CMD_ShowAgentReport
+    CMD_ShowAgentReport --> EVT_AgentReportShown
+    EVT_AgentReportShown --> RM_AgentTab
+    RM_AgentTab --> ACT_User
+    ACT_User --> CMD_RemoveAgentReport
+    CMD_RemoveAgentReport --> EVT_AgentReportRemoved
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ## Bounded Contexts & Aggregates
 
 | Context | Purpose | Aggregates | Events |
@@ -2395,6 +2657,7 @@ flowchart LR
 | Model bench (`BC-Bench`) | Replays fixed scenes from past projects – the bench cases – on several bench targets before a model, workflow, server or provider switch, measures every result mechanically, has the art director score it against the case's rubric and the user rate it, and ends with a recommendation per operation; it has its own budget and never produces project assets | Bench case, Bench run, Bench budget | Bench case added, Bench target added, Bench fixtures imported, Bench run planned, Bench run refused over budget, Bench result recorded, Bench result refused, Bench result failed, Bench result skipped, Bench spend recorded, Bench case scored, Bench report built, Bench result rated, Ratings exported |
 | Board (`BC-Board`) | The workspace's local page that hosts the views of the other contexts – production, review, release, the release calendar, the character library and the wizard – behind one navigation; it starts the server, routes, serves the page and the whitelisted files, guards every write and chooses the language, and owns no state of its own – every write goes to the module of the context that owns it | – | Board started, Board view opened, Board refreshed, Board file served, Board file refused, Board write refused |
 | Sound library (`BC-SoundLibrary`) | Keeps the workspace's recurring meme sounds – the user adds, describes, corrects and removes library sounds; the meme skill picks from them by what they are used for, and the voice track copies a chosen sound into a meme as a take | Library sound | Library sound added, Library sound refused, Library sound updated, Library sound remeasured, Library sound removed, Sound library checked |
+| Agent dialogue (`BC-Dialogue`) | Carries what passes between an agent session and the user beside the pipeline's files – board questions with their answers, agent reports, and the agent sessions the board hosts with their messages and permission requests – and keeps one live agent session per project or series; the board hosts its views, the CLI is the agent's side | Board question, Agent session, Agent report | Board question asked, Board question refused, Board answer delivered, Board question answered, Board answer refused, Board question dismissed, Agent session started, Agent session refused, Agent message sent, Agent message refused, Agent turn stopped, Agent turn ended, Agent session ended, Agent session resumed, Permission requested, Permission decided, Permission decision refused, Terminal session seen, Second session warned, Agent report shown, Agent report refused, Agent report removed |
 
 ## Aggregates
 
@@ -2438,3 +2701,10 @@ flowchart LR
 | Bench run (`AGG-BenchRun`) | Model bench | as-is | bench/runs/<id>/run.json, the run's cases, targets, seeds and results keyed by <case>/<target>/<seed index>, loaded once and written whole and atomically after every result (packages/cli/src/bench.ts:127-136,523-539,698-700) |
 | Bench budget (`AGG-BenchBudget`) | Model bench | as-is | bench/state.json, the bench's spend, its total overwritten from bench/bench.yaml budget_usd on every load and saved atomically by the generation funnel's recordSpend (packages/cli/src/bench.ts:268-277,354-360; packages/cli/src/generate.ts:756-759) |
 | Library sound (`AGG-LibrarySound`) | Sound library | target | – |
+| Board question (`AGG-BoardQuestion`) | Agent dialogue | target | – |
+| Agent session (`AGG-AgentSession`) | Agent dialogue | target | – |
+| Agent report (`AGG-AgentReport`) | Agent dialogue | target | – |
+
+## Open Hotspots
+
+- **HS-280** – How does the board drive the installed Claude Code – the Agent SDK pointed at the installed binary, or the binary's own stream-json mode – and does it work under the user's login, with the workspace's skills and hooks, with permission requests, interrupt and resume? What would the board container need? _(refs: AGG-AgentSession, CMD-StartAgentSession, EXT-ClaudeCode)_

@@ -30,6 +30,9 @@ to make the same kinds of videos.
 - What a video claims is checked: lyrics, script lines, terminal recordings and exhibits are files that validation
   reads, and a shot can only show what they hold.
 - Local first: every step that can run on the user's own machine can, at no cost.
+- The board is where the user runs the workflow: they start an agent on it, talk to it, and answer what it asks
+  with the stills, clips and takes in view. The terminal stays a full second way, and a project's files stay the truth
+  for both (user, 2026-12-13).
 - The core stays general: what only one setup or one channel needs goes into the workspace's `local/` extensions,
   not into the shipped workflow.
 

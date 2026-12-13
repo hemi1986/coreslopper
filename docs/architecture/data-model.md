@@ -9,6 +9,9 @@
 > **Target** additions from feature `short-hooks` (user, 2026-12-06; ADR 0066, accepted): the shot's Short opener
 > mark, the Short record with its opening check, the hook of a Short in the upload data, the calendar step
 > `measure`, `AGG-ShortMeasurements` and the read model Short learnings. No code exists for them yet.
+>
+> **Target** additions from feature `a2ui-board` (user, 2026-12-13; ADR 0069, proposed): `AGG-BoardQuestion`,
+> `AGG-AgentSession` and `AGG-AgentReport` of BC-Dialogue. No code exists for them yet.
 
 ## Aggregates
 
@@ -929,6 +932,82 @@ validates. Update and init never overwrite it.
 **Derived**: used in – the memes whose takes have source `library:<id>` (RM-SoundLibrary). A licence that asks for
 attribution without a credit is a release TODO (HS-265).
 
+### AGG-BoardQuestion – Board question (target)
+
+`review/questions/<key>.json` of its project or series (BC-Dialogue); nothing but the file holds its state. Every
+change takes the project's question lock. Written by `ask` (CMD-AskBoardQuestion) and by the board's answer and
+dismiss.
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Project | Slug of a project or series | yes | EVT-BoardQuestionAsked |
+| Key | Question key: lowercase letters, digits, hyphens, 1–64, starting with a letter or digit; unique in the project | yes | EVT-BoardQuestionAsked |
+| Title | Text, 1–120 characters after trimming; replaced with the surface | yes | EVT-BoardQuestionAsked |
+| Surface | Surface (value object, below); replaced while the question is open | yes | EVT-BoardQuestionAsked |
+| Asked at | Timestamp; the 30 minutes until left-open count from it | yes | EVT-BoardQuestionAsked |
+| Asked by | Session origin: `terminal` \| `board` | yes | EVT-BoardQuestionAsked |
+| Session | Session id of the asking agent session | when `ask` can tell it | EVT-BoardQuestionAsked |
+| Status | `open` \| `answered` \| `dismissed`; answered and dismissed are final | yes | EVT-BoardQuestionAsked, …Answered, …Dismissed; RM-BoardAnswer |
+| Answer | Board answer (value object, below); at most once, never changed | when answered | EVT-BoardQuestionAnswered |
+| Dismissed at | Timestamp | when dismissed | EVT-BoardQuestionDismissed |
+| Delivered at, Delivered to | Timestamp; the session that got the answer or dismissal, once | no | EVT-BoardAnswerDelivered |
+
+**Surface** (value object, shared with the agent report): A2UI version 1.0, one surface with one root, only
+components and functions of the surface catalog, at most 200 components, 24 media and 256 KB of JSON; every medium
+is an existing served file of the own project or series; no URL, HTML or script. A question's surface offers at
+least one action that goes to the agent.
+
+**Board answer** (value object): Action (one the surface offers), Context (that action's), Data (the surface's data
+at the click), Answered at (Timestamp) – EVT-BoardQuestionAnswered.
+
+**Derived, not stored**: `left-open` (open and 30 minutes past Asked at), Board address and Waited seconds
+(RM-BoardAnswer).
+
+### AGG-AgentSession – Agent session (target)
+
+One per Claude Code session working on a project or series (BC-Dialogue); at most one live per project or series,
+at most 3 hosted live per workspace. Hosted sessions are started by the board on the user's click; terminal sessions
+exist only through the session hook's activity. Claim and conversation live in the workspace's cache, outside the
+project's files.
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Project | Slug of a project or series | yes | EVT-AgentSessionStarted, EVT-TerminalSessionSeen |
+| Session | Session id (Claude Code's; `claude --resume <id>` continues it) | yes | EVT-AgentSessionStarted, EVT-TerminalSessionSeen |
+| Origin | `board` \| `terminal` | yes | EVT-AgentSessionStarted; RM-SessionClaim |
+| First message | Agent message text, 1–20,000 characters | no | EVT-AgentSessionStarted |
+| Started at / Since | Timestamp | yes | EVT-AgentSessionStarted; RM-SessionClaim |
+| Last activity | Timestamp; a terminal session is live while it is under 10 minutes old | terminal | EVT-TerminalSessionSeen |
+| Session state | live (turn running, idle, permission waiting) \| ended | yes | RM-AgentConversation |
+| Resumed at | Timestamp | no | EVT-AgentSessionResumed |
+| Ended at, End reason | Timestamp; user \| idle 60 min \| Claude Code exited \| board stopped | when ended | EVT-AgentSessionEnded |
+| Cost estimate | Money, Claude Code's estimate per turn and in total; shown only, never project spend | no | EVT-AgentTurnEnded, EVT-AgentSessionEnded |
+| Warned at, Claim holder | Timestamp and the session holding the claim, when this one was warned | no | EVT-SecondSessionWarned |
+
+**Agent message** (entity, in order): Text (1–20,000 characters), Sent at (Timestamp), Queued (Boolean, sent during
+a running turn) – EVT-AgentMessageSent.
+
+**Permission request** (entity): Request (id), Tool, Input, Suggested rule (optional) – EVT-PermissionRequested;
+Decision (`allow once` \| `always allow` \| `deny`), Note (up to 500 characters, with a denial), Decided at –
+EVT-PermissionDecided. A request waits until it is decided or its turn or session ends.
+
+**Conversation** (read model RM-AgentConversation, kept so an ended session still shows it): User message, Agent
+text, Tool call, Board question, Permission request, Turn cost estimate.
+
+### AGG-AgentReport – Agent report (target)
+
+`review/reports/<key>.json` of its project or series (BC-Dialogue), written by `agent-report`
+(CMD-ShowAgentReport); at most 20 per project. Showing again under its key replaces it.
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Project | Slug of a project or series | yes | EVT-AgentReportShown |
+| Key | under the rules of a board question's key | yes | EVT-AgentReportShown |
+| Title | under the rules of a board question's title | yes | EVT-AgentReportShown |
+| Surface | Surface (value object above); offers no action that goes to the agent | yes | EVT-AgentReportShown |
+| Shown at | Timestamp of the last show | yes | EVT-AgentReportShown |
+| Removed at | Timestamp | when removed | EVT-AgentReportRemoved |
+
 ### The board shell – no aggregate
 
 The board's shell (`BC-Board`) owns no stored data. It reads every project and series through the other contexts'
@@ -936,6 +1015,8 @@ read models, and every write it receives goes to the owning context's aggregate:
 the review notes and rounds, the wizard's project, canon and references, and the character library. The only shell
 state is in the process: the per-project chain of release refreshes (`release-board.ts:157-167`). On the page,
 the language and the current view live in the browser only (HS-242).
+Board questions, agent reports and agent sessions belong to BC-Dialogue (above); the board only hosts their views
+and starts a hosted session on the user's click.
 
 ## Lifecycle
 
@@ -1086,6 +1167,50 @@ stateDiagram-v2
   error --> planned: the run runs again with its id
 ```
 
+### A board question (agent dialogue, target)
+
+```mermaid
+stateDiagram-v2
+  [*] --> open: Board question asked
+  open --> open: Board question asked (same key, surface and title replaced)
+  open --> answered: Board question answered
+  open --> dismissed: Board question dismissed
+  answered --> answered: Board answer delivered (once)
+  dismissed --> dismissed: Board answer delivered (once)
+```
+
+A refused question or answer writes nothing. Asking an answered or dismissed key changes nothing and returns it.
+
+### An agent session (agent dialogue, target)
+
+```mermaid
+stateDiagram-v2
+  [*] --> live: Agent session started (board) / Terminal session seen
+  state live {
+    [*] --> idle
+    idle --> turn_running: Agent message sent
+    turn_running --> turn_running: Agent message sent (queued)
+    turn_running --> permission_waiting: Permission requested
+    permission_waiting --> turn_running: Permission decided
+    turn_running --> idle: Agent turn ended / Agent turn stopped
+    permission_waiting --> idle: Agent turn stopped (request gone)
+  }
+  live --> ended: Agent session ended
+  ended --> live: Agent session resumed (hosted, user's click)
+```
+
+A started session with a first message enters turn_running. A terminal session's claim lapses 10 minutes after its
+last activity; no event marks it.
+
+### An agent report (agent dialogue, target)
+
+```mermaid
+stateDiagram-v2
+  [*] --> shown: Agent report shown
+  shown --> shown: Agent report shown (same key, replaced)
+  shown --> [*]: Agent report removed
+```
+
 ## Overview
 
 ```mermaid
@@ -1211,4 +1336,13 @@ erDiagram
   EPISODE_TRACK }o--|{ TAKE : "mixed from"
   WORKSPACE ||--o{ LIBRARY_SOUND : "library/sounds/"
   WORKSPACE ||--o{ GPU_RENTAL : "at most one active, found by rental label"
+  PROJECT ||--o{ BOARD_QUESTION : "review/questions/"
+  BOARD_QUESTION ||--|| SURFACE : "shows"
+  BOARD_QUESTION ||--o| BOARD_ANSWER : "answered once"
+  BOARD_QUESTION }o--o| AGENT_SESSION : "asked by"
+  PROJECT ||--o{ AGENT_REPORT : "review/reports/, at most 20"
+  AGENT_REPORT ||--|| SURFACE : "shows"
+  PROJECT ||--o{ AGENT_SESSION : "at most one live"
+  AGENT_SESSION ||--o{ AGENT_MESSAGE : "in order"
+  AGENT_SESSION ||--o{ PERMISSION_REQUEST : "waits for the user"
 ```
