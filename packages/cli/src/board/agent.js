@@ -76,7 +76,7 @@ addStrings({
     },
     agentResume: 'Fortsetzen', agentResumeTerminal: 'Im Terminal fortsetzen:', agentResumedAt: function (time) { return 'Fortgesetzt ' + time; },
     agentResumedSince: function (time) { return 'fortgesetzt ' + time; },
-    agentEarlierSessions: 'Frühere Sitzungen', agentOpenSession: 'Öffnen',
+    agentEarlierSessions: 'Frühere Sitzungen', agentOpenSession: 'Öffnen', agentCurrentSession: 'Zurück zur aktuellen Sitzung',
     agentEarlierEnded: function (time, reason) { return 'beendet ' + time + ' · ' + reason; },
     agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; },
     agentPermissionWants: 'Der Agent möchte ausführen:', agentAllowOnce: 'Einmal erlauben', agentAlwaysAllow: 'Immer erlauben', agentDeny: 'Ablehnen',
@@ -150,7 +150,7 @@ addStrings({
     },
     agentResume: 'Resume', agentResumeTerminal: 'Continue in a terminal:', agentResumedAt: function (time) { return 'Resumed ' + time; },
     agentResumedSince: function (time) { return 'resumed ' + time; },
-    agentEarlierSessions: 'Earlier sessions', agentOpenSession: 'Open',
+    agentEarlierSessions: 'Earlier sessions', agentOpenSession: 'Open', agentCurrentSession: 'Back to the current session',
     agentEarlierEnded: function (time, reason) { return 'ended ' + time + ' · ' + reason; },
     agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; },
     agentPermissionWants: 'The agent wants to run:', agentAllowOnce: 'Allow once', agentAlwaysAllow: 'Always allow', agentDeny: 'Deny',
@@ -286,6 +286,8 @@ function startRefusalText(error) {
 export function startSession(scope, slug, message) {
   const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/sessions';
   return post(url, message === undefined || message === '' ? {} : { message: message }).then(function (started) {
+    // The new session is the project's last one: the panel no longer stays on an earlier session the user opened.
+    sessionOpened = null;
     return loadAgentSummary().then(function () { agentChanged(); return started; });
   }, function (error) {
     throw new Error(startRefusalText(error));
@@ -299,6 +301,7 @@ export function startSession(scope, slug, message) {
 export function resumeSession(scope, slug, session) {
   const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/resume';
   return post(url, session ? { session: session } : {}).then(function (resumed) {
+    sessionOpened = null;
     return loadAgentSummary().then(function () { agentChanged(); return resumed; });
   }, function (error) {
     throw new Error(startRefusalText(error));
@@ -895,11 +898,18 @@ export function sessionPart(panel) {
   const view = panel.session;
   const offer = panel.offer || { startable: false, claim: null };
   const part = el('section', { class: 'agent-session' }, [el('h3', { text: t('agentSession') })]);
+  // An earlier session is open: one click goes back to the project's last one, which may be running.
+  if (sessionOpened) {
+    part.appendChild(el('button', { type: 'button', class: 'small agent-current-session', 'data-current-session': '', text: t('agentCurrentSession'), onclick: function () {
+      sessionOpened = null;
+      reloadAgentPanel();
+    } }));
+  }
   if (view) {
     part.appendChild(el('p', { class: 'sub session-state', 'data-session-state': '', text: stateLine(view) }));
     if (view.state === 'ended') part.appendChild(endedNote(view));
     part.appendChild(el('div', { class: 'conversation-box', 'data-conversation': '' }, conversationParts(view, panel.asked)));
-    if (view.state === 'ended' && view.session && (offer.startable || offer.claim)) part.appendChild(resumeControl(panel, view));
+    if (view.state === 'ended' && view.session) part.appendChild(resumeControl(panel, view, offer));
   }
   if (offer.claim && !(view && view.state !== 'ended' && offer.claim.origin === 'board')) {
     part.appendChild(el('p', { class: 'session-claim', role: 'status', text: claimLine(offer.claim) }));
@@ -931,17 +941,18 @@ export function sessionPart(panel) {
 }
 
 /**
- * An ended session's way on (CMD-ResumeAgentSession): "Resume" continues it in the board, and `claude --resume <id>` to copy continues
- * it in a terminal. Resume is offered while the project is free or held – the board then refuses with what holds it, and says so here;
- * only a click resumes. A resumed session is the project's last one, so the list of earlier sessions is closed again.
+ * An ended session's way on (CMD-ResumeAgentSession): `claude --resume <id>` to copy continues it in a terminal – always, the terminal is a
+ * full second way – and "Resume" continues it in the board, where the board can host a session. Resume is offered while the project is free
+ * or held – the board then refuses with what holds it, and says so here; only a click resumes. A resumed session is the project's last one.
  */
-function resumeControl(panel, view) {
+function resumeControl(panel, view, offer) {
   const refused = el('p', { class: 'error', role: 'alert', hidden: true });
   const command = 'claude --resume ' + view.session;
-  const button = el('button', { type: 'button', class: 'small primary agent-resume', 'data-resume': view.session, text: t('agentResume'), onclick: pending(function () {
+  const hosted = summary && summary.hosted;
+  const canHost = offer.startable || Boolean(offer.claim && (!hosted || hosted.available));
+  const button = !canHost ? null : el('button', { type: 'button', class: 'small primary agent-resume', 'data-resume': view.session, text: t('agentResume'), onclick: pending(function () {
     refused.hidden = true;
     return resumeSession(panel.scope, panel.slug, view.session).then(function () {
-      sessionOpened = null;
       return reloadAgentPanel();
     }, function (error) {
       refused.textContent = error.message;
@@ -949,7 +960,7 @@ function resumeControl(panel, view) {
     });
   }) });
   return el('div', { class: 'session-resume' }, [
-    el('div', { class: 'question-actions' }, [button]),
+    button ? el('div', { class: 'question-actions' }, [button]) : null,
     el('p', { class: 'sub' }, [el('span', { text: t('agentResumeTerminal') + ' ' }), el('code', { class: 'resume-command', text: command }), copyButton(command, { copy: t('copy'), copied: t('copied') })]),
     refused,
   ]);

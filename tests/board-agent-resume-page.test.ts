@@ -9,6 +9,8 @@ interface Agent {
   sessionPart(panel: unknown): FakeElement;
   showAgentPanel(container: FakeElement, active: string, reload: boolean): Promise<void>;
   resumeSession(scope: string, slug: string, session?: string): Promise<unknown>;
+  startSession(scope: string, slug: string, message?: string): Promise<unknown>;
+  loadAgentSummary(): Promise<unknown>;
   agentSummary(): unknown;
 }
 let agent: Agent;
@@ -81,8 +83,24 @@ describe('the agent panel: an ended session offers Resume (CMD-ResumeAgentSessio
   it('offers nothing to resume for a live session, or for one that never had an id', () => {
     expect(button(agent.sessionPart(panel({}, { state: 'idle', endedAt: undefined })), 'agent-resume')).toBeUndefined();
     expect(button(agent.sessionPart(panel({}, { session: null })), 'agent-resume')).toBeUndefined();
-    // With hosted sessions off and no claim there is no way to resume in the board either.
-    expect(button(agent.sessionPart(panel({ offer: { startable: false, claim: null } })), 'agent-resume')).toBeUndefined();
+  });
+
+  it('offers the terminal command always, and Resume only where the board can host a session', async () => {
+    // Hosted sessions off (or no Claude Code, or the board container) and nothing holds the project: the command to copy, no Resume.
+    const off = agent.sessionPart(panel({ offer: { startable: false, claim: null } }));
+    expect(button(off, 'agent-resume')).toBeUndefined();
+    expect(off.all().find((e) => e.has('resume-command'))!.text()).toBe(`claude --resume ${ID}`);
+    expect(button(off, 'copy')!.text()).toBe('Copy');
+    // A claim holds the project but hosted sessions are off: still only the command.
+    reply = (url) => (url === '/api/agent' ? { ok: true, body: { total: 0, owners: [], hosted: { available: false, live: 0, sessions: [] } } } : { ok: true, body: {} });
+    await agent.loadAgentSummary();
+    const held = agent.sessionPart(panel({ offer: { startable: false, claim: { origin: 'terminal', since: SINCE, lastActivity: SINCE } } }));
+    expect(button(held, 'agent-resume')).toBeUndefined();
+    expect(held.all().find((e) => e.has('resume-command'))).toBeDefined();
+    // Where the board can host, a claim does not hide Resume: its click is refused with what holds the project.
+    reply = (url) => (url === '/api/agent' ? { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: 0, sessions: [] } } } : { ok: true, body: {} });
+    await agent.loadAgentSummary();
+    expect(button(agent.sessionPart(panel({ offer: { startable: false, claim: { origin: 'terminal', since: SINCE, lastActivity: SINCE } } })), 'agent-resume')).toBeDefined();
   });
 
   it('ST-174: The user resumes an ended session in the board', async () => {
@@ -118,6 +136,8 @@ describe('the agent panel: an ended session offers Resume (CMD-ResumeAgentSessio
   });
 
   it('ST-174: A session is not resumed while another one works on the project', async () => {
+    reply = (url) => (url === '/api/agent' ? { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: 0, sessions: [] } } } : { ok: true, body: {} });
+    await agent.loadAgentSummary();
     const held = { startable: false, claim: { origin: 'terminal', since: SINCE, lastActivity: SINCE } };
     const part = agent.sessionPart(panel({ offer: held }));
     const message = 'A session is active in the terminal (last active 2 min ago). Finish it there, or wait until it has been quiet for 10 minutes.';
@@ -213,5 +233,53 @@ describe('the agent panel: Earlier sessions (ST-174)', () => {
     // Another project's panel starts from its last session again.
     await agent.showAgentPanel(container, 'project:demo-meme', true);
     expect(fetched.at(-1)).toBe('/api/agent/projects/demo-meme');
+  });
+
+  it('goes back to the last session: a start or a resume shows the new session, and a way back is there while an earlier one is open', async () => {
+    const container = new FakeElement('aside');
+    const live = panel({ offer: { startable: false, claim: { origin: 'board', since: '2026-12-13T14:50:00.000Z' } }, earlierSessions: earlier }, {
+      state: 'idle',
+      session: 'd4d4d4d4-0000-4000-8000-000000000004',
+      endedAt: undefined,
+      conversation: [{ kind: 'user', text: 'The new one', at: SINCE }],
+    });
+    let started = false;
+    reply = (url, method) => {
+      if (method === 'POST') {
+        started = true;
+        return { ok: true, body: { project: 'demo-song', scope: 'project', origin: 'board', since: '2026-12-13T14:50:00.000Z', state: 'idle' } };
+      }
+      if (url === '/api/agent') return { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: started ? 1 : 0, sessions: [] } } };
+      if (url.includes(`session=${OTHER}`)) {
+        return { ok: true, body: panel({ earlierSessions: [], offer: started ? live.offer : free }, { session: OTHER, conversation: [{ kind: 'user', text: 'Cut the trailer', at: SINCE }] }) };
+      }
+      return { ok: true, body: started ? live : panel({ earlierSessions: earlier }) };
+    };
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    // No way back while the last session is shown.
+    expect(button(container, 'agent-current-session')).toBeUndefined();
+
+    // Open an earlier session: its conversation, and a way back.
+    button(container, 'agent-open-session')!.fire('click');
+    await vi.waitFor(() => expect(container.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual(['You: Cut the trailer']));
+    expect(button(container, 'agent-current-session')!.text()).toBe('Back to the current session');
+
+    // Start a session from the panel (the form under the ended one): the panel shows the new session, not the earlier one.
+    await agent.startSession('project', 'demo-song', '');
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    expect(fetched.at(-1)).toBe('/api/agent/projects/demo-song');
+    expect(container.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual(['You: The new one']);
+    expect(button(container, 'agent-current-session')).toBeUndefined();
+    // The page offers its message input again: the live session is there.
+    expect(container.all().find((e) => e.getAttribute('name') === 'agent-message')).toBeDefined();
+
+    // The way back: open an earlier one again, then click it.
+    started = false;
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    button(container, 'agent-open-session')!.fire('click');
+    await vi.waitFor(() => expect(button(container, 'agent-current-session')).toBeDefined());
+    button(container, 'agent-current-session')!.fire('click');
+    await vi.waitFor(() => expect(button(container, 'agent-current-session')).toBeUndefined());
+    expect(fetched.at(-1)).toBe('/api/agent/projects/demo-song');
   });
 });
