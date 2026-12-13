@@ -21,13 +21,13 @@ Extra tests beyond the four scenarios cover: a second start on a hosted claim, n
 | Security advisories | n/a | No new dependency | OK |
 | Docs | yes | `docs/board.md` section "Agent sessions": login, API key precedence, open reading of Anthropic's terms, route, refusals | OK |
 | Write guard | yes | the route is behind `trustedWrite` (line 525 of `release-board.ts`) like every write; slug checked by `scopeDir` before it is used as a file name | OK |
-| 5xx on input a client can send | yes | A malformed JSON body to the new route answers 500, see edge case 1 | gap |
+| 5xx on input a client can send | yes | A malformed JSON body to the new route answered 500 (round 1, edge case 1); fixed in round 2: 400, tested | OK (round 2) |
 
 ## Edge cases not covered by the story
 | Case | Expected by a rule? (cite) | Recommendation: fix now / question |
 |---|---|---|
-| 1. `POST /api/agent/projects/<slug>/sessions` with a malformed JSON body (`{"message":`): `body(req)` throws a `SyntaxError`, the route has no catch for it, the handler answers 500. `docs/board.md` and the story promise a 400 only for a first message that is not text. `tests/board-shell-characterization.test.ts` pins the 500 for the shared body reader, and `release-board-routes.ts` (measurements route) already turns it into a `ValidationError`. merge-blocker: server-error | A client-sendable input must not give a 5xx (merge blockers) | fix now – catch `SyntaxError` on the route and throw `ValidationError('request body is not valid JSON')` as the measurements route does; add a case to the test of the first message |
-| 2. Two clicks on the same project at the same moment: the second is refused with "A session is already running in the board." – without "(since <time>)", unlike the claim refusal in the story, and untested (`agent-host.ts`, `running.has(slug)` guard). The guard itself holds; only the text differs | Story: "A session is already running in the board (since <time>)." | fix now (minor) – use the running session's `since` in this refusal (`hosted-claim`, `names: [clock(since)]`) so the page can word it |
+| 1. `POST /api/agent/projects/<slug>/sessions` with a malformed JSON body (`{"message":`): `body(req)` throws a `SyntaxError`, the route has no catch for it, the handler answers 500. `docs/board.md` and the story promise a 400 only for a first message that is not text. `tests/board-shell-characterization.test.ts` pins the 500 for the shared body reader, and `release-board-routes.ts` (measurements route) already turns it into a `ValidationError`. Fixed in round 2 (commit 7d15a8cb). | A client-sendable input must not give a 5xx (merge blockers) | fixed – (was: fix now – catch `SyntaxError` on the route and throw `ValidationError('request body is not valid JSON')` as the measurements route does; add a case to the test of the first message) |
+| 2. Two clicks on the same project at the same moment: the second is refused with "A session is already running in the board." – without "(since <time>)", unlike the claim refusal in the story, and untested (`agent-host.ts`, `running.has(slug)` guard). The guard itself holds; only the text differs | Story: "A session is already running in the board (since <time>)." | fixed in round 2: the refusal names the start time, tested (was: fix now, minor) |
 | 3. A `config/defaults.yaml` that cannot be read or validated leaves hosted sessions off; the refusal then says "Hosted sessions are switched off (board.agent)." although `board.agent` is not false | Context: "Not offered … `board.agent: false`" | no fix – the safe side (only the command), and the other views show their own error for a broken configuration |
 | 4. On Windows `CORESLOPPER_CLAUDE_BIN` may point to `claude.cmd`, which `child_process.spawn` without a shell cannot start; the start is then answered by an ended session with "Claude Code could not be started: …" | none | question – recommendation: no fix now; the users' sandbox runs on Linux/WSL, and the error text names the cause |
 | 5. After the board stopped, a claim file of a board session can stay behind if the process was killed hard; it is not live (`claimLive` needs a running process), so no start is blocked, and the panel shows the session as "ended – board stopped" | AGG-AgentSession invariant "live while its Claude Code process runs" | no fix – the rule holds |
@@ -39,10 +39,38 @@ Extra tests beyond the four scenarios cover: a second start on a hosted claim, n
 
 ## Findings
 - blocker: 0
-- major: 1 (edge case 1, merge-blocker: server-error)
+- major: 1 (edge case 1) – fixed in round 2
 - minor: 2 (edge case 2, remark 1 – no fix)
 - question: 1 (edge case 4)
-- merge blockers: 1
+- merge blockers: 1 – fixed in round 2, 0 open
+
+## Verdict (round 1)
+not accepted – a malformed JSON body to the new start route answered 500. See Round 2 below for the current verdict.
+
+## Round 2
+Date: 2026-12-13 · Fix pass: commit 7d15a8cb · Tests run: `npx vitest run -t "ST-168" tests/board-agent-start.test.ts tests/board-agent-session-page.test.ts tests/agent-session.test.ts` → 4 passed (51 skipped by the filter); the story's files plus `board-shell-characterization`, `board-live`, `board-agent`, `runtime-files` (7 files) → 105 passed, 0 failed; `npm run typecheck` green; `check-scenarios.ts ST-168` → 4/4 covered · Preview: none
+
+| Round-1 finding | Fixed? | Evidence |
+|---|---|---|
+| Malformed JSON body → 500 (a server-error blocker in round 1) | yes | `body()` in `board-http.ts` now throws `ValidationError('request body is not valid JSON')` for every route; `tests/board-agent-start.test.ts` "answers a malformed JSON body, and a body that is no object, with 400 and starts nothing" asserts 400 and the text for `{"message":`, and 400 "Starting a session takes a JSON object." for `null`, `"x"`, `[1]`, `42`, with nothing spawned. `board-shell-characterization` now pins 400 for the shared reader; the measurements route lost its own catch and still answers 400 |
+| Second click names no start time | yes | "names the start time when two clicks race for one project" (`Promise.all` of two starts: one 201, one 409 with `A session is already running in the board (since 15:02).`, `reason: hosted-claim`, `names: ['15:02']`, one spawn) |
+
+The four scenarios keep real tests, unchanged in intent: the Given (project, claim file with fixed clock, three real starts, `defaults.yaml` with `agent: false`) is set up, the When goes through the route `POST /api/agent/projects/<slug>/sessions` through `boardHandler`, and every Then is asserted with literals. After the fix pass the first scenario also asserts the claim format `{project, origin: 'board', session: null, since, pid, board}` and the session id filled once `init` arrives; the refusal order did not change what the scenarios see (terminal text, limit text and off text exactly as in the story). The trimmed first message is covered ("checks the first message ... the trimmed text is what is sent").
+
+New in the fix pass, checked and sound: the start route needs a loopback peer (403 for other addresses, `::ffff:192.168.x`, a missing address; 127.0.0.0/8, `::1`, `::ffff:127.x` accepted), `/api/agent` reads need a loopback Host and no cross-site origin (403 without leaking the message), the session ends on close, on EPIPE (the board survives), on a spawn error and on board stop (claim removed, conversation kept as "ended – board stopped"), and a hosted session removes only its own claim file. Each has a test. Container and unreadable `defaults.yaml` now have their own refusal reasons with tests, which settles edge case 3 of round 1.
+
+Round-2 findings:
+- Merge blockers: none open.
+- Remark 1 (scenario literal `/new-video demo-song` instead of `/video-next demo-song` in the server test; the page test asserts the story's literal) – unchanged, no fix.
+- Question (edge case 4, `claude.cmd` on Windows) – unchanged; recommendation: no fix now.
+- Nothing new found.
+
+### Findings (round 2)
+- blocker: 0
+- major: 0
+- minor: 1 (remark 1, no fix)
+- question: 1 (edge case 4, recommendation: no fix)
+- merge blockers open: 0
 
 ## Verdict
-not accepted – a malformed JSON body to the new start route answers 500 (merge-blocker: server-error). The four scenarios have real, passing tests and the definition of done otherwise holds; once the route answers 400 for an unreadable body (and the second-click refusal names the start time), the story is accepted.
+accepted with remarks – the malformed-body blocker and the second-click refusal are fixed with tests, and the four scenarios still have real, passing tests. Remaining: the scenario-literal remark and the Windows `claude.cmd` question, both with a "no fix" recommendation.
