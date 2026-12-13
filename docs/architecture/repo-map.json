@@ -50,7 +50,7 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "43 concept stems in this package",
+        "44 concept stems in this package",
         "29 shared with other packages"
       ]
     },
@@ -139,16 +139,16 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "154 changed files in recent history",
+        "147 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.25,
+      "score": 0.22,
       "reasons": [
-        "53 changed files in recent history",
+        "42 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.09,
       "reasons": [
-        "146 changed files in recent history",
+        "144 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -350,6 +350,7 @@
         "number",
         "production",
         "project",
+        "question",
         "release",
         "review",
         "round",
@@ -377,6 +378,7 @@
         "packages/cli/src/board-shot-round.ts",
         "packages/cli/src/board-wizard.ts",
         "packages/core/src/board-files.ts",
+        "packages/core/src/board-question.ts",
         "tests/board-character-wizard.test.ts",
         "tests/board-characters.test.ts",
         "tests/board-contact-sheet.test.ts",
@@ -388,6 +390,7 @@
         "tests/board-nav.test.ts",
         "tests/board-production.test.ts",
         "tests/board-projects.test.ts",
+        "tests/board-question.test.ts",
         "tests/board-release.test.ts",
         "tests/board-review.test.ts",
         "tests/board-set-wizard.test.ts",
@@ -417,7 +420,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "37 files"
+        "39 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"

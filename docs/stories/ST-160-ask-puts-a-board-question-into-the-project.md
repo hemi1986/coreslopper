@@ -14,7 +14,7 @@ depends_on: [ST-159]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: in-progress
+status: done
 ---
 ## Story
 As an agent session, I want to put a question with the files to compare on the board, so that the user decides by
