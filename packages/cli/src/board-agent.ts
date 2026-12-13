@@ -2,7 +2,7 @@ import { statSync } from 'node:fs';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { BOARD_QUESTION_KEY, BoardQuestionSchema, type BoardFileOwner, type BoardQuestion } from '@coreslopper/core';
-import { SURFACE_LIMITS, surfaceTooLarge, validateSurface } from '@coreslopper/core/surface';
+import { SURFACE_FAULT_LIMIT, SURFACE_LIMITS, surfaceTooLarge, validateSurface, type SurfaceFault } from '@coreslopper/core/surface';
 import { projectDirs, seriesDirs } from './workspace-dirs.js';
 
 // What waits for the user (RM-WaitingForUser, ADR 0069, ST-162): the top of a project's or series' agent panel – every
@@ -133,15 +133,18 @@ export async function waitingPanel(dir: string, scope: BoardFileOwner): Promise<
 
 /** A stored open question as the panel shows it, or the reason its surface is no longer valid. */
 function shownQuestion(question: BoardQuestion, file: string, dir: string, scope: BoardFileOwner): WaitingQuestion {
-  const invalid = (message: string, pointer: string, more = 0): UnreadableQuestion => ({
+  // The first fault as ask prints it (`<pointer>: <message>`), then how many more there are.
+  const invalid = (first: SurfaceFault, more = 0): UnreadableQuestion => ({
     key: question.key,
-    unreadable: `${file}: its surface is no longer valid: ${message}${pointer ? ` at ${pointer}` : ''}${more > 0 ? ` (and ${more} more)` : ''}`,
+    unreadable:
+      `${file}: its surface is no longer valid: ${first.pointer ? `${first.pointer}: ` : ''}${first.message}` +
+      (more > 0 ? ` And ${more} more ${more === 1 ? 'fault' : 'faults'}.` : ''),
   });
   // The parsed surface is checked for its depth and lengths without recursion before it is serialised again.
   const large = surfaceTooLarge(question.surface);
-  if (large !== undefined) return invalid(large.message, large.pointer);
+  if (large !== undefined) return invalid(large);
   const faults = validateSurface(JSON.stringify(question.surface), 'question', { owner: scope, exists: (path) => isFile(join(dir, path)) });
-  if (faults.length > 0) return invalid(faults[0]!.message, faults[0]!.pointer, faults.length - 1);
+  if (faults.length > 0) return invalid(faults[0]!, faultCount(faults) - 1);
   return { key: question.key, title: question.title, askedAt: question.asked_at, askedBy: question.asked_by, surface: question.surface };
 }
 
@@ -157,6 +160,16 @@ export async function waitingSummary(root: string): Promise<WaitingSummary> {
   );
   const waiting = owners.filter((owner) => owner.count > 0).sort((a, b) => a.slug.localeCompare(b.slug));
   return { total: waiting.reduce((sum, owner) => sum + owner.count, 0), owners: waiting };
+}
+
+/**
+ * How many faults a surface has: `validateSurface` returns at most SURFACE_FAULT_LIMIT and then one closing entry that
+ * counts the rest, which is no fault itself.
+ */
+function faultCount(faults: SurfaceFault[]): number {
+  const last = faults.at(-1);
+  const rest = faults.length > SURFACE_FAULT_LIMIT && last?.pointer === '' ? /^And (\d+) more faults?\.$/.exec(last.message) : null;
+  return rest ? faults.length - 1 + Number(rest[1]) : faults.length;
 }
 
 function isFile(path: string): boolean {

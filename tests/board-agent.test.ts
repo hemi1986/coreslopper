@@ -179,9 +179,32 @@ describe('the agent panel: waiting for you (RM-WaitingForUser)', () => {
     expect(panel.questions).toEqual([
       {
         key: 's012-still',
-        unreadable: 'review/questions/s012-still.json: its surface is no longer valid: "assets/shots/s012/b.png" does not exist. at /0/createSurface/components/1/candidates/1/file',
+        unreadable: 'review/questions/s012-still.json: its surface is no longer valid: /0/createSurface/components/1/candidates/1/file: "assets/shots/s012/b.png" does not exist.',
       },
     ]);
+  });
+
+  it('counts every fault of a surface that is no longer valid, also past the hundred validateSurface lists', async () => {
+    const root = workspace();
+    const dir = project(root, 'demo-song');
+    const texts = Array.from({ length: 120 }, (_, index) => ({ id: `t${index}`, component: 'Text', text: 'x', extra: 1 }));
+    const surface = stillSurface() as { createSurface: { components: Record<string, unknown>[] } }[];
+    const components = surface[0]!.createSurface.components;
+    (components[0]!.children as string[]).push(...texts.map((text) => text.id));
+    components.push(...texts);
+    question(dir, { key: 'many', surface });
+    const [many] = (await waitingPanel(dir, 'project')).questions;
+    expect(many).toEqual({
+      key: 'many',
+      unreadable:
+        'review/questions/many.json: its surface is no longer valid: /0/createSurface/components/4/extra: ' +
+        '"extra" is not a property here in A2UI 1.0 or the surface catalog. And 119 more faults.',
+    });
+    // Two faults: one more.
+    components.splice(6);
+    (components[0]!.children as string[]).splice(4);
+    question(dir, { key: 'many', surface });
+    expect((await waitingPanel(dir, 'project')).questions[0]).toMatchObject({ unreadable: expect.stringMatching(/\/0\/createSurface\/components\/4\/extra: .* And 1 more fault\.$/) });
   });
 
   it('orders a file that cannot be read by when it was written', async () => {
@@ -213,7 +236,7 @@ describe('the agent panel: waiting for you (RM-WaitingForUser)', () => {
     const { status, body } = await request(root, '/api/agent/projects/demo-song');
     expect(status).toBe(200);
     expect(body.questions.map((entry: { key: string }) => entry.key)).toEqual(['deep', 's012-still']);
-    expect(body.questions[0].unreadable).toMatch(/^review\/questions\/deep\.json: its surface is no longer valid: The document nests deeper than 32 levels here\./);
+    expect(body.questions[0].unreadable).toMatch(/^review\/questions\/deep\.json: its surface is no longer valid: \/0(\/0){31}: The document nests deeper than 32 levels here\.$/);
     expect(body.questions[1]).toMatchObject({ title: 'Shot 12: which still?', surface: stillSurface() });
     expect((await request(root, '/api/agent')).body.total).toBe(2);
   });
