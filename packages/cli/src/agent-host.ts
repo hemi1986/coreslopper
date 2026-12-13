@@ -568,8 +568,8 @@ export function agentHost(options: AgentHostOptions) {
     // matches none (a command it worded again) still belongs to the oldest.
     const at = hosted.pending.findIndex((entry) => entry.text === text.trim());
     const consumed = hosted.pending.splice(0, at >= 0 ? at + 1 : 1);
-    const reached = consumed.at(-1);
-    if (reached) delete reached.queued;
+    // Every message taken off the list has reached the agent, the ones before a later match too.
+    for (const reached of consumed) delete reached.queued;
   };
 
   /** A turn ended: its cost, and the error Claude Code reports with it. Returns false when the session ended with it. */

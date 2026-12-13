@@ -504,9 +504,11 @@ function conversationEntry(entry) {
 function withQuestions(view, asked) {
   const first = view.earlier > 0 && view.conversation.length ? Date.parse(view.conversation[0].at) : -Infinity;
   const since = Date.parse(view.since);
+  // A session that ended keeps the questions of its own time only: a terminal session may ask more afterwards.
+  const until = view.endedAt ? Date.parse(view.endedAt) : Infinity;
   const lines = (asked || []).filter(function (question) {
     const at = Date.parse(question.askedAt);
-    return at >= since && at >= first;
+    return at >= since && at >= first && at <= until;
   }).map(function (question) { return { kind: 'question', text: question.title, at: question.askedAt }; });
   const merged = [];
   let next = 0;

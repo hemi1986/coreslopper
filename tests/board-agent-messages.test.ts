@@ -196,8 +196,8 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     expect((await send(fixture, 'three')).body.queued).toBe(true);
     const echo = (text: string) => child.says({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null, isReplay: true });
     echo('one');
-    echo('three');
-    await vi.waitFor(async () => expect((await conversation(fixture)).map((entry) => entry.queued ?? false)).toEqual([false, true, false]));
+    echo('two');
+    await vi.waitFor(async () => expect((await conversation(fixture)).map((entry) => entry.queued ?? false)).toEqual([false, false, true]));
     // A session that ends keeps no mark of a message that never reached the agent.
     child.ends(0);
     await vi.waitFor(async () => expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('ended'));
@@ -336,6 +336,38 @@ describe('what the conversation reveals, and what it writes', () => {
     // An echo with nothing pending changes nothing.
     echo('stray');
     expect(await marks()).toEqual([false, false, false]);
+  });
+
+  it('clears the mark of every message an echo takes off the waiting list, also the ones before the one it names', async () => {
+    const fixture = await live();
+    const { child } = fixture;
+    const marks = async () => (await conversation(fixture)).map((entry) => entry.queued === true);
+    await send(fixture, 'one');
+    await send(fixture, 'two');
+    await send(fixture, 'three');
+    await send(fixture, 'four');
+    expect(await marks()).toEqual([false, true, true, true]);
+    // Claude Code echoes the third: the second was handed over before it, the fourth still waits.
+    child.says({ type: 'user', message: { role: 'user', content: 'three' }, parent_tool_use_id: null, isReplay: true });
+    await vi.waitFor(async () => expect(await marks()).toEqual([false, false, false, true]));
+  });
+
+  it('cuts an agent text of more than 20,000 characters at 20,000 and marks the cut', async () => {
+    const fixture = await live('go');
+    fixture.child.says({ type: 'assistant', message: { id: 'long', role: 'assistant', content: [{ type: 'text', text: 'a'.repeat(AGENT_MESSAGE_MAX + 1) }] }, parent_tool_use_id: null });
+    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant' }));
+    expect(((await conversation(fixture)).at(-1) as { text: string }).text).toBe('a'.repeat(AGENT_MESSAGE_MAX) + '…');
+    // The same goes for text that arrives piece by piece.
+    const [start, block] = streamText('long-2', []);
+    fixture.child.says(start);
+    fixture.child.says(block);
+    for (const piece of ['b'.repeat(AGENT_MESSAGE_MAX), 'c', 'c']) {
+      fixture.child.says({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } }, parent_tool_use_id: null, api_message_id: 'long-2' });
+    }
+    await vi.waitFor(async () => expect(((await conversation(fixture)).at(-1) as { text: string }).text.startsWith('b')).toBe(true));
+    const streamed = ((await conversation(fixture)).at(-1) as { text: string }).text;
+    expect(streamed.startsWith('b'.repeat(AGENT_MESSAGE_MAX))).toBe(true);
+    expect(streamed.length).toBeLessThanOrEqual(AGENT_MESSAGE_MAX + 1);
   });
 
   it('keeps the newest entry when the cap already dropped the text block that stops', async () => {

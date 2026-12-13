@@ -397,9 +397,8 @@ describe('a hosted session and the claim files', () => {
     // Nothing after the end brings it back: no state change, no claim, no entry.
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'too late' });
     child.stderr.emit('data', Buffer.from('too late\n'));
-    await new Promise((done) => setTimeout(done, 50));
+    await vi.waitFor(async () => expect(await claim('demo-song')).toBeUndefined());
     expect((await get('/api/agent/projects/demo-song')).body.session).toEqual(session);
-    expect(await claim('demo-song')).toBeUndefined();
     expect(await conversationState(root)).toBe('ended');
   });
 

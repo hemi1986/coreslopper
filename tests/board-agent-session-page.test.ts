@@ -437,6 +437,11 @@ describe('the agent panel: the message input and the conversation under redraws 
     const cut = panel({ asked }, [entry('user', 'x', 4)]);
     (cut.session as Record<string, unknown>).earlier = 10;
     expect(lines(agent.sessionPart(cut))).toEqual(['You: x', 'Asked on the board: Which still?']);
+    // An ended session keeps the questions of its own time: one a terminal session asked afterwards is not its line.
+    const ended = panel({ asked }, conversation);
+    (ended.session as Record<string, unknown>).state = 'ended';
+    (ended.session as Record<string, unknown>).endedAt = at(4);
+    expect(lines(agent.sessionPart(ended)).filter((line) => line.startsWith('Asked'))).toEqual(['Asked on the board: Which voice?']);
     // A panel from a connection without a session shows no conversation, and so no question lines.
     expect(agent.sessionPart(panel({ session: null, asked })).all().filter((e) => e.has('entry'))).toEqual([]);
   });

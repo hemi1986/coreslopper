@@ -1706,7 +1706,7 @@ events:
     name: Agent message refused
     context: BC-Dialogue
     data: [Project, Reason]
-    description: "No hosted session is live on the project, or the message is empty or longer than 20,000 characters (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    description: "No hosted session is live on the project (reason no-session), the message is empty or longer than 20,000 characters (empty, too-long), or Claude Code's input could not be written (not-sent) (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: EVT-AgentTurnStopped
     name: Agent turn stopped
     aggregate: AGG-AgentSession

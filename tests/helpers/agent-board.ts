@@ -91,7 +91,8 @@ export async function board(
       container: options.container ?? false,
       ...(options.boardPid === undefined ? {} : { boardPid: options.boardPid }),
       ...(options.processRuns === undefined ? {} : { processRuns: options.processRuns }),
-      ...(options.processStart === undefined ? {} : { processStart: options.processStart }),
+      // The fake processes have no /proc entry worth reading: a machine that runs a process under their pid must not change the claim.
+      processStart: options.processStart ?? (() => undefined),
       spawn: (bin, args, spawnOptions) => {
         const child = new FakeClaude(4200 + spawned.length);
         spawned.push({ bin, args, cwd: spawnOptions.cwd, env: spawnOptions.env, child });
