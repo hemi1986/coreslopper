@@ -70,6 +70,7 @@ interface Surface {
 let agent: Agent;
 let surface: Surface;
 let local: (iso: string) => string;
+let setLang: (code: string) => void;
 const storage = new Map<string, string>();
 const fetched: string[] = [];
 let answers: Record<string, unknown> = {};
@@ -97,7 +98,7 @@ beforeAll(async () => {
   // @ts-expect-error the board's page modules are plain JS without type declarations
   surface = (await import('../packages/cli/src/board/surface.js')) as Surface;
   // @ts-expect-error the board's page modules are plain JS without type declarations
-  ({ local } = await import('../packages/cli/src/board/lib.js'));
+  ({ local, setLang } = await import('../packages/cli/src/board/lib.js'));
 });
 
 beforeEach(() => {
@@ -549,5 +550,36 @@ describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () 
     expect(cards(view)[0]).toBe(card);
     expect(buttons(card!).map((b) => b.text())).toEqual(['Use this still', 'Dismiss']);
     await vi.waitFor(() => expect(use.disabled).toBe(false));
+  });
+
+  it('says a refusal in the board\'s language by its reason, and the board\'s own text for any other', async () => {
+    const url = '/api/agent/projects/demo-song/questions/s012-still/answer';
+    const refuse = (body: unknown) => {
+      answers[url] = async () => ({ ok: false, statusText: '400', json: async () => body });
+    };
+    const refusal = async () => {
+      const [card] = cards(panel([openQuestion('s012-still', 2)]));
+      const radio = card!.all().filter((e) => e.getAttribute('type') === 'radio')[0]!;
+      radio.checked = true;
+      radio.fire('change');
+      buttons(card!).find((b) => b.text() === 'Use this still')!.fire('click');
+      await vi.waitFor(() => expect(card!.all().find((e) => e.getAttribute('role') === 'alert')!.hidden).toBe(false));
+      return card!.all().find((e) => e.getAttribute('role') === 'alert')!.text();
+    };
+    try {
+      refuse({ error: 'Still is required. Note is required.', reason: 'required', names: ['Still', 'Note'] });
+      expect(await refusal()).toBe('Still is required. Note is required.');
+      setLang('de');
+      expect(await refusal()).toBe('Still ist erforderlich. Note ist erforderlich.');
+      refuse({ error: 'This question was already answered.', reason: 'answered', names: [] });
+      expect(await refusal()).toBe('Diese Frage wurde schon beantwortet.');
+      refuse({ error: 'No question "s012-still" in this project.', reason: 'no-question', names: ['s012-still'] });
+      expect(await refusal()).toBe('Keine Frage „s012-still“ in diesem Projekt.');
+      // No reason the page knows: the board's own text.
+      refuse({ error: 'review/questions/s012-still.json: its surface is no longer valid: …' });
+      expect(await refusal()).toBe('review/questions/s012-still.json: its surface is no longer valid: …');
+    } finally {
+      setLang('en');
+    }
   });
 });

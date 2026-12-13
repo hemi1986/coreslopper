@@ -110,7 +110,7 @@ describe('answering a board question (CMD-AnswerBoardQuestion)', () => {
     const before = readFileSync(file, 'utf8');
     const { status, body } = await post(root, ANSWER, { action: 'use', data: { candidate: 'c' } });
     expect(status).toBe(400);
-    expect(body).toEqual({ error: 'This question was already answered.' });
+    expect(body).toEqual({ error: 'This question was already answered.', reason: 'answered', names: [] });
     expect(stored(file).answer).toEqual({ action: 'use', context: { candidate: 'b' }, data: { candidate: 'b' } });
     expect(readFileSync(file, 'utf8')).toBe(before);
   });
@@ -123,7 +123,7 @@ describe('answering a board question: the answer is checked against the surface 
     for (const data of [{}, { candidate: '' }, { candidate: null }]) {
       const { status, body } = await post(root, ANSWER, { action: 'use', data });
       expect(status).toBe(400);
-      expect(body).toEqual({ error: 'Still is required.' });
+      expect(body).toEqual({ error: 'Still is required.', reason: 'required', names: ['Still'] });
     }
     expect(stored(file).status).toBe('open');
     expect(readFileSync(file, 'utf8')).toBe(before);
@@ -134,7 +134,7 @@ describe('answering a board question: the answer is checked against the surface 
     const before = readFileSync(file, 'utf8');
     const { status, body } = await post(root, ANSWER, { action: 'delete', data: { candidate: 'b' } });
     expect(status).toBe(400);
-    expect(body).toEqual({ error: 'This question has no action "delete".' });
+    expect(body).toEqual({ error: 'This question has no action "delete".', reason: 'no-action', names: ['delete'] });
     expect(stored(file).status).toBe('open');
     expect(readFileSync(file, 'utf8')).toBe(before);
   });
@@ -143,12 +143,12 @@ describe('answering a board question: the answer is checked against the surface 
 describe('answering a board question: refusals and the guard', () => {
   it('refuses a dismissed question, and a question that does not exist with 404', async () => {
     const dismissed = demoSong('dismissed');
-    expect(await post(dismissed.root, ANSWER, { action: 'use', data: { candidate: 'b' } })).toEqual({ status: 400, body: { error: 'This question was dismissed.' } });
+    expect(await post(dismissed.root, ANSWER, { action: 'use', data: { candidate: 'b' } })).toEqual({ status: 400, body: { error: 'This question was dismissed.', reason: 'dismissed', names: [] } });
     expect(stored(dismissed.file).status).toBe('dismissed');
     const { root } = demoSong();
     expect(await post(root, '/api/agent/projects/demo-song/questions/s013-still/answer', { action: 'use', data: { candidate: 'b' } })).toEqual({
       status: 404,
-      body: { error: 'No question "s013-still" in this project.' },
+      body: { error: 'No question "s013-still" in this project.', reason: 'no-question', names: ['s013-still'] },
     });
     expect((await post(root, '/api/agent/projects/demo-song/questions/Not%20a%20key/answer', { action: 'use', data: {} })).status).toBe(404);
   });
@@ -201,7 +201,7 @@ describe('answering a board question: refusals and the guard', () => {
     expect(status).toBe(200);
     expect(body).toEqual({ key: 's012-still', status: 'answered', action: 'use', context: { candidate: 'a', shot: 's012' }, answeredAt: NOW.toISOString() });
     expect(stored(seriesFile).answer).toEqual({ action: 'use', context: { candidate: 'a', shot: 's012' }, data: { candidate: 'a', extra: 1 } });
-    expect((await post(root, '/api/agent/series/night-shift/questions/nope/answer', { action: 'use', data: {} })).body).toEqual({ error: 'No question "nope" in this series.' });
+    expect((await post(root, '/api/agent/series/night-shift/questions/nope/answer', { action: 'use', data: {} })).body).toEqual({ error: 'No question "nope" in this series.', reason: 'no-question', names: ['nope'] });
   });
 });
 

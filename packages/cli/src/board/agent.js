@@ -16,7 +16,11 @@ addStrings({
     agentDismiss: 'Verwerfen', agentCannotShow: 'Diese Frage kann nicht angezeigt werden: ',
     agentShowAll: function (n) { return 'Alle zeigen (' + n + ')'; },
     agentChip: function (n) { return 'Agent: ' + n + ' wartend'; }, agentChipList: 'Was wartet',
-    agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; }
+    agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; },
+    agentRefusedAnswered: 'Diese Frage wurde schon beantwortet.', agentRefusedDismissed: 'Diese Frage wurde verworfen.',
+    agentRefusedRequired: function (name) { return name + ' ist erforderlich.'; },
+    agentRefusedNoAction: function (name) { return 'Diese Frage hat keine Aktion „' + name + '“.'; },
+    agentRefusedNoQuestion: function (key, series) { return 'Keine Frage „' + key + '“ in ' + (series ? 'dieser Serie.' : 'diesem Projekt.'); }
   },
   en: {
     agentPanel: 'Agent', agentHide: 'Collapse the agent panel', agentShowPanel: 'Expand the agent panel',
@@ -27,7 +31,11 @@ addStrings({
     agentDismiss: 'Dismiss', agentCannotShow: 'This question cannot be shown: ',
     agentShowAll: function (n) { return 'Show all (' + n + ')'; },
     agentChip: function (n) { return 'Agent: ' + n + ' waiting'; }, agentChipList: 'What waits',
-    agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; }
+    agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; },
+    agentRefusedAnswered: 'This question was already answered.', agentRefusedDismissed: 'This question was dismissed.',
+    agentRefusedRequired: function (name) { return name + ' is required.'; },
+    agentRefusedNoAction: function (name) { return 'This question has no action "' + name + '".'; },
+    agentRefusedNoQuestion: function (key, series) { return 'No question "' + key + '" in this ' + (series ? 'series.' : 'project.'); }
   },
 });
 
@@ -138,9 +146,23 @@ function answer(card, refused, question, scope, slug, action) {
     card.appendChild(el('p', { class: 'answered-with', role: 'status', text: t('agentAnswered')(local(answered.answeredAt), action.label) }));
     return loadAgentSummary().then(function () { agentChanged(); });
   }, function (error) {
-    refused.textContent = error.message;
+    refused.textContent = refusalText(error, scope);
     refused.hidden = false;
   });
+}
+
+/** A refused answer in the board's language, by the reason the board names; the board's own text for any other. */
+function refusalText(error, scope) {
+  const body = error.body || {};
+  const names = Array.isArray(body.names) ? body.names.map(String) : [];
+  switch (body.reason) {
+    case 'answered': return t('agentRefusedAnswered');
+    case 'dismissed': return t('agentRefusedDismissed');
+    case 'required': if (names.length) return names.map(t('agentRefusedRequired')).join(' '); break;
+    case 'no-action': if (names.length) return t('agentRefusedNoAction')(names[0]); break;
+    case 'no-question': if (names.length) return t('agentRefusedNoQuestion')(names[0], scope === 'series'); break;
+  }
+  return error.message;
 }
 
 /** The drawn panel's switch: collapse or expand it in place, keeping what the user picked and typed. */

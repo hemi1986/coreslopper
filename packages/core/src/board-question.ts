@@ -150,6 +150,24 @@ export function deliverBoardAnswer(question: BoardQuestion, to: BoardAnswerDeliv
   return { question: { ...question, delivered_at: now.toISOString(), delivered_to: to }, write: true };
 }
 
+/** Why the board refused an answer (EVT-BoardAnswerRefused); the page shows its own text for each. */
+export type BoardAnswerRefusalReason = 'answered' | 'dismissed' | 'no-action' | 'required' | 'no-question';
+
+/**
+ * A refused answer: the English text, the reason, and the names the text holds – the inputs that are required, the
+ * action that is not offered, or the key of no question – so the board's page can say it in its own language.
+ */
+export class BoardAnswerRefused extends ValidationError {
+  constructor(
+    message: string,
+    readonly reason: BoardAnswerRefusalReason,
+    readonly names: string[] = [],
+  ) {
+    super(message);
+    this.name = 'BoardAnswerRefused';
+  }
+}
+
 /** What the user sent from the board: the action they clicked and the surface's data at the click. */
 export interface SentBoardAnswer {
   action: string;
@@ -159,7 +177,7 @@ export interface SentBoardAnswer {
 /**
  * Answer a board question (CMD-AnswerBoardQuestion): the question answered – with the answer and its time beside it –
  * with the action, its context resolved
- * against the data, the data, and when (EVT-BoardQuestionAnswered). Refused with a ValidationError, and nothing to
+ * against the data, the data, and when (EVT-BoardQuestionAnswered). Refused with BoardAnswerRefused, and nothing to
  * write (EVT-BoardAnswerRefused), when the question is not open, the action is not one of its surface's, or a
  * `required` check of the surface fails on the data – each failing input named.
  */
@@ -168,13 +186,13 @@ export function answerBoardQuestion(
   sent: SentBoardAnswer,
   now: Date,
 ): { question: BoardQuestion; answer: BoardAnswer; answeredAt: string } {
-  if (question.status === 'answered') throw new ValidationError('This question was already answered.');
-  if (question.status === 'dismissed') throw new ValidationError('This question was dismissed.');
+  if (question.status === 'answered') throw new BoardAnswerRefused('This question was already answered.', 'answered');
+  if (question.status === 'dismissed') throw new BoardAnswerRefused('This question was dismissed.', 'dismissed');
   const components = surfaceComponents(question.surface);
   const action = surfaceActions(components).find((offered) => offered.name === sent.action);
-  if (action === undefined) throw new ValidationError(`This question has no action "${sent.action}".`);
+  if (action === undefined) throw new BoardAnswerRefused(`This question has no action "${sent.action}".`, 'no-action', [sent.action]);
   const missing = [...new Set(failingSurfaceChecks(components, sent.data).map((check) => check.name))];
-  if (missing.length > 0) throw new ValidationError(missing.map((name) => `${name} is required.`).join(' '));
+  if (missing.length > 0) throw new BoardAnswerRefused(missing.map((name) => `${name} is required.`).join(' '), 'required', missing);
   const answer: BoardAnswer = { action: action.name, context: resolveActionContext(action.context, sent.data), data: sent.data };
   const answeredAt = now.toISOString();
   return { question: { ...question, status: 'answered', answer, answered_at: answeredAt }, answer, answeredAt };

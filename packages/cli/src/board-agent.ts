@@ -3,6 +3,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   BOARD_QUESTION_KEY,
+  BoardAnswerRefused,
   BoardQuestionSchema,
   ValidationError,
   answerBoardQuestion,
@@ -192,8 +193,10 @@ function isFile(path: string): boolean {
   }
 }
 
-/** No question of that key in the project or series: the board answers 404. */
-export class NoSuchQuestion extends ValidationError {}
+/** The HTTP status of a refused answer: 404 for no question, 400 for the others. */
+export function refusalStatus(refused: BoardAnswerRefused): number {
+  return refused.reason === 'no-question' ? 404 : 400;
+}
 
 /** What the board answers after an answer was written. */
 export interface AnsweredQuestion {
@@ -228,8 +231,8 @@ export async function readSentAnswer(read: () => Promise<unknown>): Promise<Sent
 
 /**
  * Answer the question `key` of a project or series (CMD-AnswerBoardQuestion): under the question lock, read it, check
- * the answer and write it. Refused with nothing written – a ValidationError, NoSuchQuestion when there is no question
- * of that key – when the question is not open, its surface is no longer valid, the action is not one of the surface's,
+ * the answer and write it. Refused with nothing written – BoardAnswerRefused with its reason, a ValidationError for a
+ * file or surface the board cannot show – when the question is not open, its surface is no longer valid, the action is not one of the surface's,
  * or a required input has no value.
  */
 export async function answerQuestion(
@@ -239,7 +242,7 @@ export async function answerQuestion(
   sent: SentBoardAnswer,
   now: Date,
 ): Promise<AnsweredQuestion> {
-  const none = () => new NoSuchQuestion(`No question "${key}" in this ${scope}.`);
+  const none = () => new BoardAnswerRefused(`No question "${key}" in this ${scope}.`, 'no-question', [key]);
   if (!BOARD_QUESTION_KEY.test(key)) throw none();
   return withFileLock(questionLockPath(dir), async () => {
     const path = questionPath(dir, key);
