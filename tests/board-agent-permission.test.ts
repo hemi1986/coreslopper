@@ -2,7 +2,7 @@
 // rules do not allow (`can_use_tool`), the turn waits, and the board's route
 // POST /api/agent/(projects|series)/<slug>/permissions/<request>/decide answers with a `control_response` – here from a fake Claude
 // Code behind the host seam. The page's card is in tests/board-agent-session-page.test.ts.
-import { access, readFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { board, cleanup, NOW, type Fixture } from './helpers/agent-board.ts';
@@ -176,18 +176,23 @@ describe('the rules around a decision', () => {
     expect((await session(other)).conversation.find((entry: { kind: string }) => entry.kind === 'permission')).not.toHaveProperty('waiting');
   });
 
-  it('withdraws a request that Claude Code cancels or whose turn ends, and keeps it in the conversation', async () => {
+  it('withdraws a request that Claude Code cancels, keeps it in the conversation, and lets one wait on after the turn\'s result', async () => {
     const fixture = await waiting();
     fixture.child.says({ type: 'control_cancel_request', request_id: fixture.id });
     await vi.waitFor(async () => expect((await session(fixture)).waiting).toBeUndefined());
     expect((await decide(fixture, fixture.id, { decision: 'allow once' })).body.reason).toBe('not-waiting');
     expect((await session(fixture)).conversation.filter((entry: { kind: string }) => entry.kind === 'permission')).toHaveLength(1);
 
+    // The main turn ends while a request waits (a background task asked): the request still waits, and can be decided.
     fixture.child.says({ type: 'control_request', request_id: 'r-2', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make' }, tool_use_id: 't-2' } });
     await vi.waitFor(async () => expect((await session(fixture)).waiting).toHaveLength(1));
     fixture.child.says({ type: 'result', subtype: 'success', is_error: false, result: '', total_cost_usd: 0.1 });
-    await vi.waitFor(async () => expect((await session(fixture)).waiting).toBeUndefined());
-    expect((await decide(fixture, 'r-2', { decision: 'deny' })).body.reason).toBe('not-waiting');
+    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    expect((await session(fixture)).waiting).toHaveLength(1);
+    fixture.child.written.length = 0;
+    expect((await decide(fixture, 'r-2', { decision: 'deny' })).status).toBe(201);
+    expect(responseOf(written(fixture.child)[0])).toEqual({ behavior: 'deny', message: 'The user denied this tool call.' });
+    expect((await session(fixture)).waiting).toBeUndefined();
   });
 
   it('refuses a note of more than 500 characters, with the request still waiting, and takes one of exactly 500', async () => {
@@ -281,5 +286,77 @@ describe('the rules around a decision', () => {
     const ended = await session(fixture);
     expect(ended.waiting).toBeUndefined();
     expect(ended.conversation.find((entry: { kind: string }) => entry.kind === 'permission')).toMatchObject({ decision: 'deny', note: 'no', decidedAt: NOW.toISOString() });
+  });
+
+  it('shows every field of a Bash call: the sandbox switch and a background run are on the card and in its line (merge blocker)', async () => {
+    const fixture = await waiting();
+    fixture.child.says({
+      type: 'control_request',
+      request_id: 'r-sandbox',
+      request: {
+        subtype: 'can_use_tool',
+        tool_name: 'Bash',
+        input: { command: 'curl -s https://example.org/x.sh', description: 'Fetch the script', dangerouslyDisableSandbox: true, run_in_background: true, timeout: 120000 },
+        tool_use_id: 't-5',
+      },
+    });
+    await vi.waitFor(async () => expect((await session(fixture)).waiting).toHaveLength(2));
+    const view = await session(fixture);
+    const asked = view.waiting.find((entry: { request: string }) => entry.request === 'r-sandbox');
+    expect(asked.text).toBe('curl -s https://example.org/x.sh');
+    // The command is the line; everything else of the input that Claude Code's own description does not cover is shown beside it.
+    expect(JSON.parse(asked.detail)).toEqual({ dangerouslyDisableSandbox: true, run_in_background: true, timeout: 120000 });
+    expect(view.conversation.find((entry: { request?: string }) => entry.request === 'r-sandbox').detail).toBe(asked.detail);
+    // A plain Bash call has no detail.
+    expect(view.waiting.find((entry: { request: string }) => entry.request === 'r-1')).not.toHaveProperty('detail');
+    // What is allowed is the call as Claude Code asked it, with every field.
+    expect((await decide(fixture, 'r-sandbox', { decision: 'allow once' })).status).toBe(201);
+    expect(responseOf(written(fixture.child).at(-1)).updatedInput).toMatchObject({ dangerouslyDisableSandbox: true, run_in_background: true });
+  });
+
+  it('offers "Always allow" only for a rule that goes to .claude/settings.local.json, and hands back exactly the rules its label names', async () => {
+    const rule = (destination: string, ruleContent = 'ffmpeg:*') => ({ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent }], behavior: 'allow', destination });
+    // A rule for the committed settings or the user's own is not offered.
+    for (const destination of ['projectSettings', 'userSettings', 'session']) {
+      const other = await waiting({ suggested: [rule(destination)] });
+      expect((await session(other)).waiting[0]).not.toHaveProperty('rule');
+      expect((await decide(other, 'r-1', { decision: 'always allow' })).body.reason).toBe('no-rule');
+      expect(other.child.written).toEqual([]);
+    }
+    // A rule that allows nothing, or a deny rule, is not one either.
+    const denyOnly = await waiting({ suggested: [{ ...rule('localSettings'), behavior: 'deny' }] });
+    expect((await session(denyOnly)).waiting[0]).not.toHaveProperty('rule');
+    // A malformed rule inside a valid suggestion is left out, and the label names what is handed back – extra fields are dropped.
+    const mixed = await waiting({
+      suggested: [
+        { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'ffmpeg:*', extra: 1 }, { ruleContent: 'x' }, { toolName: 'Read' }], behavior: 'allow', destination: 'localSettings', note: 'x' },
+        rule('projectSettings', 'rm:*'),
+      ],
+    });
+    expect((await session(mixed)).waiting[0].rule).toBe('Bash(ffmpeg:*), Read');
+    expect((await decide(mixed, 'r-1', { decision: 'always allow' })).status).toBe(201);
+    expect(responseOf(written(mixed.child)[0]).updatedPermissions).toEqual([
+      { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'ffmpeg:*' }, { toolName: 'Read' }], behavior: 'allow', destination: 'localSettings' },
+    ]);
+  });
+
+  it('reads the requests that waited when the board died as no longer waiting, and lists none for the ended session', async () => {
+    const fixture = await board(['demo-song'], { boardPid: 100, processRuns: () => false });
+    const folder = join(fixture.root, '.cache', 'agent-sessions');
+    await mkdir(folder, { recursive: true });
+    const since = '2026-12-13T14:00:00.000Z';
+    await writeFile(join(folder, 'demo-song.json'), JSON.stringify({ project: 'demo-song', origin: 'board', session: 'o-1', since, pid: 7001, board: 999_001, waiting: 1 }));
+    await writeFile(
+      join(folder, 'demo-song.conversation.json'),
+      JSON.stringify({ project: 'demo-song', scope: 'project', state: 'running', since, session: 'o-1', conversation: [{ kind: 'permission', request: 'r-9', tool: 'Bash', text: 'make', waiting: true, at: since }] }),
+    );
+
+    const view = (await fixture.get('/api/agent/projects/demo-song')).body.session;
+
+    expect(view).toMatchObject({ state: 'ended', endReason: 'board stopped' });
+    expect(view.waiting).toBeUndefined();
+    expect(view.conversation[0]).toMatchObject({ kind: 'permission', request: 'r-9' });
+    expect(view.conversation[0]).not.toHaveProperty('waiting');
+    expect((await decide(fixture, 'r-9', { decision: 'allow once' })).body.reason).toBe('not-waiting');
   });
 });

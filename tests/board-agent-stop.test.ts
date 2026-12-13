@@ -250,7 +250,7 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     expect((await session(fixture)).state).toBe('running');
   });
 
-  it('a permission request is counted while its turn waits, and goes when the turn ends or Claude Code cancels it', async () => {
+  it('a permission request is counted while it waits, and goes when Claude Code cancels it – a turn\'s result does not take it back', async () => {
     const fixture = await running();
     const { child } = fixture;
     child.says(permissionRequest('r-1'));
@@ -258,7 +258,12 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(2));
     child.says({ type: 'control_cancel_request', request_id: 'r-1' });
     await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+    // A request waits until it is decided, cancelled, its turn stopped or its session ended: a background task may still wait on it
+    // when the main turn's result arrives (ST-172).
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.1 });
+    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1);
+    child.says({ type: 'control_cancel_request', request_id: 'r-2' });
     await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(0));
   });
 });

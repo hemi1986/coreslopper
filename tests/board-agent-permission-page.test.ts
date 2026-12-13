@@ -60,6 +60,20 @@ const drawn = (data: unknown) => {
   agent.renderAgentPanel(container, data, Date.parse(SINCE));
   return container;
 };
+/** The panel as the page really draws it – through `showAgentPanel`, so the refresh after a click runs against the answer `reply` gives. */
+const shown = async (data: unknown) => {
+  const container = new FakeElement('aside');
+  reply = () => ({ ok: true, body: data });
+  await agent.showAgentPanel(container, 'project:demo-song', true);
+  return container;
+};
+/** The answers of a board whose request was decided: the decision's route, the panel with the decided line, and the chip's summary. */
+const afterDecision = (decided: unknown, entry: Record<string, unknown>, state = 'running') => (url: string) =>
+  url.endsWith('/decide')
+    ? { ok: true, body: decided }
+    : url === '/api/agent'
+      ? { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: 1, waiting: 0, sessions: [] } } }
+      : { ok: true, body: panel([], [request({ waiting: undefined, ...entry })], state) };
 const card = (container: FakeElement) => container.all().find((e) => e.has('permission-card'));
 /** The first button that has the attribute: `data-allow` is "Allow once" ("Always allow" has it too, after it). */
 const button = (node: FakeElement, name: string) => node.all().find((e) => e.tagName === 'BUTTON' && e.getAttribute(name) !== null)!;
@@ -90,23 +104,29 @@ describe('the permission card', () => {
   });
 
   it('ST-172: The user allows a call once', async () => {
-    const container = drawn(panel([request()]));
-    reply = (url) => (url.endsWith('/decide') ? { ok: true, body: decidedBody('allow once') } : { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: 1, waiting: 0, sessions: [] } } });
+    const container = await shown(panel([request()]));
+    reply = afterDecision(decidedBody('allow once'), { decision: 'allow once', decidedAt: DECIDED });
 
-    button(card(container)!, 'data-allow').fire('click');
-    expect(button(card(container)!, 'data-allow').text()).toBe('Allow once');
+    const clicked = card(container)!;
+    button(clicked, 'data-allow').fire('click');
+    expect(button(clicked, 'data-allow').text()).toBe('Allow once');
 
     await vi.waitFor(() => expect(card(container)!.has('decided')).toBe(true));
     expect(posted[0]).toEqual({ url: '/api/agent/projects/demo-song/permissions/r-1/decide', body: { decision: 'allow once' } });
     // The card reads the decision and its time and offers nothing more; the Agent chip is read again.
     expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Allowed once 15:03');
     expect(card(container)!.all().filter((e) => e.tagName === 'BUTTON')).toEqual([]);
+    // The panel read again after the click (the set of waiting requests changed) still shows the reading, for the rest of the turn.
+    await vi.waitFor(() => expect(container.all().filter((e) => e.has('answered-with'))).toHaveLength(1));
+    await vi.waitFor(() => expect(card(container)).not.toBe(clicked));
+    expect(container.all().filter((e) => e.has('permission-card')).map((e) => e.all().find((n) => n.has('answered-with'))!.text())).toEqual(['Allowed once 15:03']);
+    expect(container.all().filter((e) => e.has('permission-card') && !e.has('decided'))).toEqual([]);
     await vi.waitFor(() => expect(agent.agentSummary()).toMatchObject({ hosted: { waiting: 0 } }));
   });
 
   it('ST-172: Always allow writes the rule Claude Code suggests', async () => {
-    const container = drawn(panel([request()]));
-    reply = (url) => (url.endsWith('/decide') ? { ok: true, body: decidedBody('always allow') } : { ok: true, body: {} });
+    const container = await shown(panel([request()]));
+    reply = afterDecision(decidedBody('always allow'), { decision: 'always allow', decidedAt: DECIDED });
 
     // "Always allow" is the button labelled with the rule Claude Code suggested.
     container.all().find((e) => e.tagName === 'BUTTON' && e.getAttribute('data-allow') === 'always')!.fire('click');
@@ -114,19 +134,23 @@ describe('the permission card', () => {
     await vi.waitFor(() => expect(card(container)!.has('decided')).toBe(true));
     expect(posted[0]).toEqual({ url: '/api/agent/projects/demo-song/permissions/r-1/decide', body: { decision: 'always allow' } });
     expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Always allowed 15:03: Bash(ffmpeg:*)');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Always allowed 15:03: Bash(ffmpeg:*)');
   });
 
   it("ST-172: A denial carries the user's note to the agent", async () => {
-    const container = drawn(panel([request()]));
+    const container = await shown(panel([request()]));
     const note = card(container)!.all().find((e) => e.tagName === 'TEXTAREA')!;
     note.value = '  use the cached still ';
     note.fire('input');
-    reply = (url) => (url.endsWith('/decide') ? { ok: true, body: decidedBody('deny', { note: 'use the cached still' }) } : { ok: true, body: {} });
+    reply = afterDecision(decidedBody('deny', { note: 'use the cached still' }), { decision: 'deny', note: 'use the cached still', decidedAt: DECIDED });
 
     button(card(container)!, 'data-deny').fire('click');
 
     await vi.waitFor(() => expect(card(container)!.has('decided')).toBe(true));
     expect(posted[0]!.body).toEqual({ decision: 'deny', note: 'use the cached still' });
+    expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Denied 15:03: use the cached still');
+    await new Promise((done) => setTimeout(done, 20));
     expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Denied 15:03: use the cached still');
     // A denial without a note sends none.
     const quiet = drawn(panel([request()]));
@@ -187,7 +211,7 @@ describe('the permission card', () => {
       request({ waiting: undefined, decision: 'deny', note: 'use the cached still', decidedAt: DECIDED }),
       request({ request: 'r-2', text: 'make', waiting: undefined, decision: 'always allow', decidedAt: DECIDED }),
       request({ request: 'r-3', text: 'rm -rf cache', waiting: undefined }),
-    ]));
+    ], 'idle'));
     const lines = container.all().filter((e) => e.has('entry') && e.has('permission')).map((e) => e.text());
     expect(lines).toEqual([
       `The agent wants to run: Bash · ${FFMPEG} · Denied 15:03: use the cached still`,
@@ -217,9 +241,23 @@ describe('the permission card', () => {
     expect(card(container)).toBeDefined();
     expect(container.all().find((e) => e.tagName === 'TEXTAREA' && e.getAttribute('data-message-input') !== null)!.value).toBe('half a sentence');
 
-    reply = () => ({ ok: true, body: panel([], [request({ waiting: undefined, decision: 'allow once', decidedAt: DECIDED })]) });
+    // Decided elsewhere (a second tab): the card reads the decision for the rest of the turn, and the turn's cost line ends that.
+    const decided = request({ waiting: undefined, decision: 'allow once', decidedAt: DECIDED });
+    reply = () => ({ ok: true, body: panel([], [decided]) });
+    await agent.refreshConversation(container, 'project:demo-song');
+    expect(card(container)!.has('decided')).toBe(true);
+    expect(container.all().find((e) => e.has('entry') && e.has('permission'))!.text()).toContain('Allowed once 15:03');
+    reply = () => ({ ok: true, body: panel([], [decided, { kind: 'cost', text: 'est. $0.10', usd: 0.1, at: DECIDED }], 'idle') });
     await agent.refreshConversation(container, 'project:demo-song');
     expect(card(container)).toBeUndefined();
-    expect(container.all().find((e) => e.has('entry') && e.has('permission'))!.text()).toContain('Allowed once 15:03');
+  });
+
+  it('shows the rest of a Bash call\'s input – the sandbox switch, a background run – on the card and in the conversation line', () => {
+    const detail = JSON.stringify({ dangerouslyDisableSandbox: true, run_in_background: true }, null, 2);
+    const container = drawn(panel([request({ detail })]));
+    expect(card(container)!.all().find((e) => e.has('permission-detail'))!.text()).toBe(detail);
+    expect(container.all().find((e) => e.has('entry') && e.has('permission'))!.all().find((e) => e.has('permission-detail'))!.text()).toBe(detail);
+    // A call with nothing more to show has no detail.
+    expect(card(drawn(panel([request()])))!.all().find((e) => e.has('permission-detail'))).toBeUndefined();
   });
 });

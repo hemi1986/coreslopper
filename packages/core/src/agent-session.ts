@@ -310,13 +310,16 @@ export function permissionNote(decision: PermissionDecision, sent: unknown): str
 export interface SuggestedRule {
   /** The rule as the page labels the button, e.g. `Bash(ffmpeg:*)`; several rules of one suggestion are joined with a comma. */
   label: string;
-  /** The `addRules` suggestions that allow, exactly as Claude Code gave them. A suggested mode or directory is never among them. */
+  /** The `addRules` suggestions that allow into `localSettings`, rebuilt from the rules the label names. A suggested mode or directory is never among them. */
   updates: Record<string, unknown>[];
 }
 
 /**
- * The rule a permission request suggests: only an `addRules` suggestion that allows (a mode change or a directory would let
- * later calls through unasked, S6, ADR 0070). None when Claude Code suggests no such rule, so "Always allow" is not offered.
+ * The rule a permission request suggests: only an `addRules` suggestion that allows and is written to `localSettings`
+ * (`.claude/settings.local.json`, ADR 0070) – a suggestion for the committed `.claude/settings.json` or the user's own settings is
+ * not offered, nor is a mode change or a directory, which would let later calls through unasked (S6). What is handed back is
+ * rebuilt from the well-formed rules, so the label names exactly the rules that are written. None when Claude Code suggests no
+ * such rule, so "Always allow" is not offered.
  */
 export function suggestedRule(suggestions: unknown): SuggestedRule | undefined {
   if (!Array.isArray(suggestions)) return undefined;
@@ -325,16 +328,16 @@ export function suggestedRule(suggestions: unknown): SuggestedRule | undefined {
   for (const suggestion of suggestions) {
     if (typeof suggestion !== 'object' || suggestion === null) continue;
     const update = suggestion as Record<string, unknown>;
-    if (update.type !== 'addRules' || update.behavior !== 'allow' || !Array.isArray(update.rules)) continue;
-    const named: string[] = [];
+    if (update.type !== 'addRules' || update.behavior !== 'allow' || update.destination !== 'localSettings' || !Array.isArray(update.rules)) continue;
+    const rules: Record<string, string>[] = [];
     for (const rule of update.rules) {
       const { toolName, ruleContent } = (typeof rule === 'object' && rule !== null ? rule : {}) as Record<string, unknown>;
       if (typeof toolName !== 'string' || toolName === '') continue;
-      named.push(typeof ruleContent === 'string' && ruleContent !== '' ? `${toolName}(${ruleContent})` : toolName);
+      const content = typeof ruleContent === 'string' && ruleContent !== '' ? ruleContent : undefined;
+      rules.push(content === undefined ? { toolName } : { toolName, ruleContent: content });
+      labels.push(content === undefined ? toolName : `${toolName}(${content})`);
     }
-    if (named.length === 0) continue;
-    updates.push(update);
-    labels.push(...named);
+    if (rules.length > 0) updates.push({ type: 'addRules', rules, behavior: 'allow', destination: 'localSettings' });
   }
   return updates.length > 0 ? { label: labels.join(', '), updates } : undefined;
 }

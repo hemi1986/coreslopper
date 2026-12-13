@@ -437,6 +437,20 @@ function decidedText(entry) {
   return words ? words(clock(entry.decidedAt), entry.decision === 'always allow' ? entry.rule : entry.note) : '';
 }
 
+/** What a decided card holds: the call, then what the user decided and when. */
+function decidedParts(entry) {
+  return [
+    el('p', { class: 'permission-call', text: permissionCall(entry) }),
+    entry.detail ? el('pre', { class: 'permission-detail', text: entry.detail }) : null,
+    el('p', { class: 'answered-with', role: 'status', text: decidedText(entry) }),
+  ];
+}
+
+/** The reading of a request the user decided, as a card (it stays on the panel for the rest of the turn, see `decidedPermissions`). */
+function decidedCard(entry) {
+  return el('section', { class: 'permission-card decided', 'data-request': entry.request }, decidedParts(entry));
+}
+
 /**
  * The card of a permission request that waits (ST-172): "The agent wants to run:" with the tool and its input in full, a note field
  * for a denial, and "Allow once", "Always allow" – only when Claude Code suggests a rule, labelled with it – and "Deny". A decision turns
@@ -461,8 +475,7 @@ export function permissionCard(entry, scope, slug) {
         notes.delete(entry.request);
         card.className = 'permission-card decided';
         card.innerHTML = '';
-        card.appendChild(el('p', { class: 'permission-call', text: permissionCall(entry) }));
-        card.appendChild(el('p', { class: 'answered-with', role: 'status', text: decidedText({ decision: decided.decision, decidedAt: decided.decidedAt, rule: entry.rule, note: decided.note }) }));
+        decidedParts(Object.assign({}, entry, { decision: decided.decision, decidedAt: decided.decidedAt, note: decided.note })).forEach(function (part) { card.appendChild(part); });
         return Promise.all([loadAgentSummary().then(function () { agentChanged(); }), refreshConversation(lastPanel && lastPanel.container, lastPanel && lastPanel.active)]);
       }, function (error) {
         refused.textContent = error.message;
@@ -487,6 +500,18 @@ export function permissionCard(entry, scope, slug) {
 
 /** The permission requests that wait in a panel, oldest first. */
 function waitingPermissions(panel) { return (panel.session && panel.session.state !== 'ended' && panel.session.waiting) || []; }
+
+/**
+ * The requests the user decided during the turn that runs: the card reads the decision and its time for the rest of the turn, also
+ * when the panel is drawn again. A turn ends with its cost line or the user's stop; an idle or ended session has none.
+ */
+function decidedPermissions(panel) {
+  const view = panel.session;
+  if (!view || view.state !== 'running') return [];
+  let from = 0;
+  view.conversation.forEach(function (entry, at) { if (entry.kind === 'cost' || entry.stopped) from = at + 1; });
+  return view.conversation.slice(from).filter(function (entry) { return entry.kind === 'permission' && entry.decision; });
+}
 
 /** A route of a question: `answer` or `dismiss`. */
 function questionUrl(scope, slug, key, what) {
@@ -614,7 +639,8 @@ export function renderAgentPanel(container, panel, now, kept) {
     setExpanded(toggle.getAttribute('aria-expanded') === 'true');
   };
   const cards = panel.questions.map(function (question) { return questionCard(question, panel.scope, panel.slug, now, gone, keptSurface(kept, question)); });
-  const permissions = waitingPermissions(panel).map(function (entry) { return permissionCard(entry, panel.scope, panel.slug); });
+  const waiting = waitingPermissions(panel).map(function (entry) { return permissionCard(entry, panel.scope, panel.slug); });
+  const permissions = waiting.concat(decidedPermissions(panel).map(decidedCard));
   const requests = el('div', { class: 'agent-permissions' }, permissions);
   const shown = el('div', { class: 'agent-questions' }, cards.slice(0, AGENT_PANEL_SHOWN));
   const more = cards.length > AGENT_PANEL_SHOWN ? el('button', { type: 'button', class: 'small agent-more', text: t('agentShowAll')(cards.length), onclick: function () {
@@ -639,7 +665,7 @@ export function renderAgentPanel(container, panel, now, kept) {
     session.hidden = !open;
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('title', open ? t('agentHide') : t('agentShowPanel'));
-    toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (cards.length + permissions.length ? ' · ' + (cards.length + permissions.length) : '');
+    toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (cards.length + waiting.length ? ' · ' + (cards.length + waiting.length) : '');
   };
   toggle.addEventListener('click', function () {
     const open = toggle.getAttribute('aria-expanded') !== 'true';
@@ -678,6 +704,7 @@ function conversationEntry(entry) {
     return el('li', { class: 'entry permission' + (entry.waiting ? ' waiting' : ''), 'data-request': entry.request }, [
       el('span', { class: 'text', text: t('agentPermissionWants') + ' ' + permissionCall(entry) }),
       fate ? el('span', { class: 'hint', text: ' · ' + fate }) : null,
+      entry.detail ? el('pre', { class: 'permission-detail', text: entry.detail }) : null,
     ]);
   }
   if (entry.stopped) return el('li', { class: 'entry notice stopped' }, [el('span', { class: 'text', text: t('agentStopped') })]);
@@ -873,7 +900,7 @@ function questionsSignature(panel) {
 
 /** What identifies the permission requests a panel shows as cards. */
 function requestsSignature(panel) {
-  return waitingPermissions(panel).map(function (entry) { return entry.request; }).join('|');
+  return waitingPermissions(panel).map(function (entry) { return entry.request; }).join('|') + '/' + decidedPermissions(panel).map(function (entry) { return entry.request; }).join('|');
 }
 
 /**

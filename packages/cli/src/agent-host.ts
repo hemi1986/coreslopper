@@ -473,6 +473,19 @@ async function agentConfig(root: string): Promise<boolean | 'unreadable'> {
   }
 }
 
+/**
+ * What a permission request shows of its input beyond the line: the user allows the whole call, so every field counts. A Bash call's
+ * line is its command and its `description` is Claude Code's own words for it; any other field (`dangerouslyDisableSandbox`,
+ * `run_in_background`, `timeout`, …) is shown as JSON. Another tool's call shows its whole input, unless that is only what the line says.
+ */
+export function permissionDetail(tool: string, input: Record<string, unknown>, target: string, whole: string): string | undefined {
+  if (tool === 'Bash') {
+    const { command: _command, description: _description, ...rest } = input;
+    return Object.keys(rest).length > 0 ? truncate(JSON.stringify(rest, null, 2), AGENT_MESSAGE_MAX) : undefined;
+  }
+  return target && whole !== '{}' ? truncate(whole, AGENT_MESSAGE_MAX) : undefined;
+}
+
 export function agentHost(options: AgentHostOptions) {
   const { root } = options;
   const now = options.now ?? (() => new Date());
@@ -757,7 +770,6 @@ export function agentHost(options: AgentHostOptions) {
     hosted.lastError = undefined;
     setState(hosted, stopped && queuedLeft(hosted) ? 'running' : 'idle');
     hosted.writing.clear();
-    withdraw(hosted);
     const text = typeof event.result === 'string' ? event.result : '';
     if (event.is_error === true && !(stopped && event.subtype === 'error_during_execution')) {
       // A login or key error is reported as a turn result and Claude Code keeps running: the board ends it (S2).
@@ -804,14 +816,14 @@ export function agentHost(options: AgentHostOptions) {
     }
     const target = toolTarget(tool, input, root);
     const whole = JSON.stringify(input, null, 2);
+    const detail = permissionDetail(tool, input, target, whole);
     const rule = suggestedRule(request.permission_suggestions);
     const entry = add(hosted, {
       kind: 'permission',
       tool,
       request: event.request_id,
       text: target || (whole === '{}' ? '' : whole),
-      // What the line does not show of the input: another tool's call is not only its target.
-      ...(target && tool !== 'Bash' && whole !== '{}' ? { detail: truncate(whole, textMax('permission')) } : {}),
+      ...(detail === undefined ? {} : { detail }),
       ...(rule ? { rule: rule.label } : {}),
       waiting: true,
     });
@@ -1135,6 +1147,8 @@ export function agentHost(options: AgentHostOptions) {
       if (stored.state !== 'ended') {
         // The board that ran it died: the session ended when its conversation was last written.
         const endedAt = (await stat(conversationPath(slug))).mtime.toISOString();
+        // A request that waited when the board died waits no longer.
+        for (const entry of stored.conversation) delete entry.waiting;
         return newest({ ...stored, state: 'ended', endedAt, endReason: 'board stopped', endText: endReasonText({ reason: 'board stopped' }) }, shown);
       }
       return newest(stored, shown);
