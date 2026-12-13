@@ -11,10 +11,16 @@ export const BOARD_QUESTION_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const BOARD_QUESTION_TITLE_MAX = 120;
 /** The longest wait of one ask call, in seconds: below the 10 minutes a tool call of Claude Code may take (HS-282). */
 export const BOARD_QUESTION_WAIT_MAX = 540;
+/** How long after it was asked an unanswered question is left open: one constant, not an option (Q20). */
+export const BOARD_QUESTION_PATIENCE_MS = 30 * 60_000;
 
 /** Where the session that asks runs: a terminal, or a session the board hosts. */
 export const BoardQuestionOriginSchema = z.enum(['terminal', 'board']);
 export type BoardQuestionOrigin = z.infer<typeof BoardQuestionOriginSchema>;
+
+/** Where the answer or dismissal of a question went (EVT-BoardAnswerDelivered): `ask` printed it. */
+export const BoardAnswerDeliverySchema = z.enum(['ask']);
+export type BoardAnswerDelivery = z.infer<typeof BoardAnswerDeliverySchema>;
 
 /** The answer of a question (EVT-BoardQuestionAnswered): the action the user clicked, its context and the surface's data. */
 export const BoardAnswerSchema = z.object({
@@ -37,6 +43,8 @@ export const BoardQuestionSchema = z
     answer: BoardAnswerSchema.optional(),
     answered_at: z.string().datetime().optional(),
     dismissed_at: z.string().datetime().optional(),
+    delivered_at: z.string().datetime().optional(),
+    delivered_to: BoardAnswerDeliverySchema.optional(),
   })
   .passthrough()
   .superRefine((question, context) => {
@@ -47,6 +55,13 @@ export const BoardQuestionSchema = z
     }
     if (question.status === 'dismissed' && question.dismissed_at === undefined) {
       context.addIssue({ code: 'custom', path: ['dismissed_at'], message: 'A dismissed question holds dismissed_at.' });
+    }
+    // Only an answer or a dismissal is delivered, and a delivery says when and where it went.
+    if ((question.delivered_at === undefined) !== (question.delivered_to === undefined)) {
+      context.addIssue({ code: 'custom', path: ['delivered_to'], message: 'A delivered question holds delivered_at and delivered_to.' });
+    }
+    if (question.delivered_at !== undefined && question.status === 'open') {
+      context.addIssue({ code: 'custom', path: ['delivered_at'], message: 'An open question is not delivered.' });
     }
   });
 export type BoardQuestion = z.infer<typeof BoardQuestionSchema>;
@@ -108,6 +123,29 @@ export function askBoardQuestion(existing: BoardQuestion | undefined, asked: Ask
     status: 'open',
   };
   return { question, write: true };
+}
+
+/** How old a question is at `now` (RM-BoardAnswer, HS-282). */
+export interface BoardQuestionAge {
+  /** Whole seconds since it was asked. */
+  waitedSeconds: number;
+  /** Milliseconds until it is left open; 0 once 30 minutes or more have passed since it was asked. */
+  leftOpenInMs: number;
+}
+
+/** The age of a question: the one place that counts the 30 minutes since it was asked. */
+export function boardQuestionAge(question: BoardQuestion, now: Date): BoardQuestionAge {
+  const age = now.getTime() - Date.parse(question.asked_at);
+  return { waitedSeconds: Math.floor(age / 1000), leftOpenInMs: Math.max(0, BOARD_QUESTION_PATIENCE_MS - age) };
+}
+
+/**
+ * Deliver the answer or dismissal of a question (EVT-BoardAnswerDelivered): it records when and where it went, once.
+ * An open question and one delivered before stay as they are. `write` is the file to write, when anything changes.
+ */
+export function deliverBoardAnswer(question: BoardQuestion, to: BoardAnswerDelivery, now: Date): { question: BoardQuestion; write: boolean } {
+  if (question.status === 'open' || question.delivered_at !== undefined) return { question, write: false };
+  return { question: { ...question, delivered_at: now.toISOString(), delivered_to: to }, write: true };
 }
 
 /** Two JSON values are the same when they serialize alike with sorted keys. */
