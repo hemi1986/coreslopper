@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -286,5 +286,40 @@ describe('agent-report (CMD-ShowAgentReport)', () => {
     const odd = await boardRequest(root, 'POST', '/api/agent/projects/demo-song/reports/Not-A-Key/remove');
     expect(odd.status).toBe(404);
     expect(existsSync(join(project, 'project.yaml'))).toBe(true);
+  });
+
+  it('says so on the card when the agent removed the report first, in place of Remove, and not twice', async () => {
+    const { root, project } = demoSong();
+    const series = join(root, 'projects', 'demo-series');
+    mkdirSync(series, { recursive: true });
+    writeFileSync(join(series, 'series.yaml'), 'slug: demo-series\n');
+    vi.stubGlobal('window', { confirm: () => true });
+    await run({ dir: project, key: 'qa-summary', title: 'QA summary', surface: surfaceFile(root, qaSurface(['s004'])) });
+    await run({ dir: series, key: 'canon-check', title: 'Canon check', surface: surfaceFile(root, qaSurface([]), 'canon.json') });
+
+    for (const [scope, path, dir, key, said] of [
+      ['projects', 'projects/demo-song', project, 'qa-summary', 'No report "qa-summary" in this project.'],
+      ['series', 'series/demo-series', series, 'canon-check', 'No report "canon-check" in this series.'],
+    ] as const) {
+      const view = new FakeElement('main');
+      page.renderAgentTab(view, (await boardGet(root, `/api/agent/${scope}/${path.split('/')[1]}/tab`)).body);
+      // The agent removes the report after the page drew it; the click is refused with a 404.
+      expect((await run({ dir, key, remove: true })).code).toBe(0);
+      const card = view.all().find((e) => e.getAttribute('data-key') === key)!;
+      const remove = card.all().find((e) => e.tagName === 'BUTTON')!;
+      remove.fire('click');
+      await vi.waitFor(() => expect(card.all().filter((e) => e.has('error')).map((e) => e.text())).toEqual([said]));
+      expect(card.all().some((e) => e.tagName === 'BUTTON' && e.text() === 'Remove')).toBe(false);
+    }
+  });
+
+  it('leaves out a report that is gone when the tab reads it', async () => {
+    const { root, project } = demoSong();
+    await run({ dir: project, key: 'qa-summary', title: 'QA summary', surface: surfaceFile(root, qaSurface(['s004'])) });
+    // A name that lists but no longer opens, as a file removed between the listing and the read: no card, not a "cannot be shown".
+    symlinkSync(join(project, 'review', 'reports', 'gone.json'), reportFile(project, 'ghost'));
+
+    const { body } = await boardGet(root, '/api/agent/projects/demo-song/tab');
+    expect(body.reports.map((report: { key: string }) => report.key)).toEqual(['qa-summary']);
   });
 });
