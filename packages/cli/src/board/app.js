@@ -37,11 +37,12 @@ let active = 'overview';
 let kept = false;
 
 // The navigation's entries are fixed (ADR 0058), so reloading it redraws the bar; the views load their own data.
-// The vast GPU chip's status is read on the first load and on Refresh only (G9, G11), never on a route change; what
-// waits for the user (the Agent chip) is read with every draw of the bar.
-function loadNav(withGpu) {
+// The vast GPU chip's status and what waits for the user (the Agent chip) are read on the first load and on Refresh
+// only (G9, G11), never on a route change; a route change draws the bar from what they read.
+function loadNav(withStatus) {
   const draw = function () { renderNav(document.getElementById('nav'), active, kept, refresh, gpuStatus(), agentSummary()); };
-  return Promise.all([withGpu ? loadGpu() : null, loadAgentSummary()]).then(draw);
+  if (!withStatus) { draw(); return Promise.resolve(); }
+  return Promise.all([loadGpu(), loadAgentSummary()]).then(draw);
 }
 
 // The agent panel at the right edge of a project's and a series' views (G13); it lives beside main, so the views
@@ -50,9 +51,10 @@ const panel = document.getElementById('agent');
 
 // `navigated`: the address changed under a drawn view; a shot's modal then opens and closes over the contact sheet on
 // screen instead of drawing the tab again, and the agent panel of the same project stays as it is. The first load and
-// a refresh draw the view and the panel; `keepPanel` keeps a busy panel on a refresh.
+// a refresh draw the view and the panel; `keepPanel` keeps a busy panel on a refresh. "View kept" is about the main
+// view only.
 function route(navigated, keepPanel) {
-  kept = keepPanel === true;
+  kept = false;
   const hash = decodedHash(location.hash || '#/');
   let match, view;
   if (navigated === true && (match = SHEET_ROUTE.exec(hash)) && sheetShown(match[1])) {
