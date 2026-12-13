@@ -21,18 +21,23 @@ As a user, I want the board to ask me before the agent runs something my workspa
 hosted session can do exactly what a terminal session can and nothing more.
 
 ## Context
-ADR 0069 (accepted); user, 2026-12-13, Q16; F4 in `docs/research/claude-agent-hosting.md`; the note's limit and the
+ADR 0069 and ADR 0070 (accepted); user, 2026-12-13, Q16; F4 and the spike's S4 and S6 in
+`docs/research/claude-agent-hosting.md`; the note's limit and the
 texts by recommendation, not reviewed by the user (delegated, 2026-12-13). `ui: true`; G13.
 
 - **When.** Claude Code asks about a tool call that the workspace's permission rules (`.claude/settings.json` and
-  the user's own) neither allow nor deny. The turn waits; the board offers no mode that skips the rules.
+  the user's own) neither allow nor deny. The turn waits; the board offers no mode that skips the rules. Claude
+  Code asks the board with its `can_use_tool` control request. Commands it counts as read-only (`ls`, `date`, …)
+  never ask, and the allow rules of `.claude/settings.json` hold only in a trusted workspace (ST-168).
 - **Entry.** A card under "Waiting for you" and at its place in the conversation: "The agent wants to run:" with the
   tool and its input in full, e.g. `Bash · ffmpeg -i renders/master.mp4 -ss 12 -frames:v 1 /tmp/f.png`. It counts
   as waiting in the Agent chip and is shown again after a reload of the page.
 - **The decisions.**
   - "Allow once": the call runs; nothing is remembered.
   - "Always allow": shown only when Claude Code suggests a rule, and labelled with that rule; the rule is written
-    where Claude Code writes it for a terminal session, and the call runs.
+    where Claude Code writes it for a terminal session, and the call runs. The board applies only the rule Claude Code
+    suggests (`addRules`, written to `.claude/settings.local.json`), never a suggested mode change or directory: a
+    mode change would let later calls through unasked. A suggested rule is often the exact command.
   - "Deny": the call does not run and the agent is told; an optional note of up to 500 characters goes with it
     ("A note has at most 500 characters.").
 - **Afterwards.** The card reads the decision and its time, and the turn goes on.

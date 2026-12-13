@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-13
 ---
 
 # The board drives the installed Claude Code over its stream-json control protocol, without the Agent SDK
 
-Proposed — 2026-12-13, from the spike ST-167 (HS-280). Amends [ADR 0069](0069-board-hosts-agent-sessions-and-surfaces.md),
+Accepted — 2026-12-13; accepted by the user on 2026-12-13. From the spike ST-167 (HS-280). Amends [ADR 0069](0069-board-hosts-agent-sessions-and-surfaces.md),
 which left the way the board drives Claude Code to this spike. Evidence: *Spike ST-167* in
 `docs/research/claude-agent-hosting.md` (S1–S11).
 
@@ -42,4 +42,4 @@ which left the way the board drives Claude Code to this spike. Evidence: *Spike 
 - **Risk:** the control protocol is not on Anthropic's documentation pages and can change with a Claude Code
   release. The fixture test and the live test catch a change, and the adapter is the only place to fix it.
 - The terms question of ADR 0069 (F7) is unchanged.
-- ST-168 to ST-174 take the protocol details from the spike's *What this changes* list.
+- ST-161, ST-165 and ST-168 to ST-174 carry the protocol details of the spike's *What this changes* list.

@@ -2704,7 +2704,3 @@ flowchart LR
 | Board question (`AGG-BoardQuestion`) | Agent dialogue | target | – |
 | Agent session (`AGG-AgentSession`) | Agent dialogue | target | – |
 | Agent report (`AGG-AgentReport`) | Agent dialogue | target | – |
-
-## Open Hotspots
-
-- **HS-280** – How does the board drive the installed Claude Code – the Agent SDK pointed at the installed binary, or the binary's own stream-json mode – and does it work under the user's login, with the workspace's skills and hooks, with permission requests, interrupt and resume? What would the board container need? _(refs: AGG-AgentSession, CMD-StartAgentSession, EXT-ClaudeCode)_

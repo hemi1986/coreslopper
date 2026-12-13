@@ -36,6 +36,10 @@ wait, and one tool call of Claude Code ends after at most 10 minutes).
 - **Delivered.** When ask prints `answered` or `dismissed`, the question records `delivered_at` and that ask
   delivered it, once; a later ask of the key prints the same result and records nothing new.
 - A wait that ends because the agent's tool call was cut leaves the question open and unchanged.
+- **Claude Code's limits** (ST-167, S9). One Bash call runs at most 600 seconds, and only 120 unless the call sets
+  its `timeout` or the environment sets `BASH_DEFAULT_TIMEOUT_MS`; a call past its timeout goes on in the
+  background. The 540 seconds fit only with `timeout: 600000` on the call, which the `board-questions` skill tells
+  the agent (ST-165), or in a hosted session, which sets `BASH_DEFAULT_TIMEOUT_MS=600000` (ST-168).
 
 ## Acceptance Criteria
 

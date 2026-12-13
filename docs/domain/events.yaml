@@ -4909,7 +4909,8 @@ hotspots:
   - id: HS-280
     question: "How does the board drive the installed Claude Code – the Agent SDK pointed at the installed binary, or the binary's own stream-json mode – and does it work under the user's login, with the workspace's skills and hooks, with permission requests, interrupt and resume? What would the board container need?"
     refs: [AGG-AgentSession, CMD-StartAgentSession, EXT-ClaudeCode]
-    status: open
+    status: resolved
+    resolution: "The board spawns the installed, unmodified claude in stream-json mode and speaks its control protocol itself, without the Agent SDK, behind one host seam; it works under the user's login or an API key, with the workspace's commands, skills, hooks and permission rules in a trusted workspace, with permission requests, interrupt and resume; the board container hosts no session (spike ST-167, S1-S11 in docs/research/claude-agent-hosting.md; ADR 0070, accepted by the user on 2026-12-13)"
   - id: HS-281
     question: "Anthropic's SDK overview tells builders of agents on the Agent SDK to use API keys, and its legal page lets an end user sign in to the unmodified Claude Code binary with their own subscription, also where a platform hosts it (F7 in docs/research/claude-agent-hosting.md). Neither names a local tool for one user. Which login does a hosted session use?"
     refs: [AGG-AgentSession, EXT-ClaudeCode]

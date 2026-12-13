@@ -22,11 +22,12 @@ money on the wrong thing.
 
 ## Context
 ADR 0069 (accepted); user, 2026-12-13, Q19; the rules by recommendation, not reviewed by the user (delegated,
-2026-12-13); F9 in `docs/research/claude-agent-hosting.md`. `ui: true`; G13.
+2026-12-13); F9 and the spike's S7 in `docs/research/claude-agent-hosting.md`; ADR 0070. `ui: true`; G13.
 
 - **Entry.** "Stop" beside the message input, shown only while a turn runs. One click, no confirmation.
 - **Stopped.** The turn ends, the conversation reads "Stopped by you", and the session stays live: the user writes
-  the next message. A paid generation that a tool already started is not undone.
+  the next message. A paid generation that a tool already started is not undone. The board sends Claude Code's
+  `interrupt` control request: a running command is killed, and the turn ends with `error_during_execution`.
 - **What stopping does not touch.** An open board question stays open. A waiting permission request is gone with its
   turn and no longer counts as waiting. Messages still queued reach the agent after the stop.
 - **Nothing running.** Stop is not shown; a stop sent anyway answers "Nothing is running." and changes nothing.
