@@ -316,7 +316,10 @@ export function renderSurface(messages, options) {
     if (event && typeof event.name === 'string' && opts.onAction) {
       node.addEventListener('click', function (click) {
         if (node.disabled) return;
-        return opts.onAction({ name: event.name, data: JSON.parse(JSON.stringify(model.data)), label: node.textContent }, click);
+        const sent = opts.onAction({ name: event.name, data: JSON.parse(JSON.stringify(model.data)), label: node.textContent }, click);
+        // Whoever sent it enables the Button again when the answer comes back; the checks decide whether it may be.
+        if (sent && typeof sent.then === 'function') sent.then(update, update);
+        return sent;
       });
     }
     const missing = el('span', { class: 'surface-missing', role: 'status' });

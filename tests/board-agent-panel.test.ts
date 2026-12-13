@@ -584,4 +584,31 @@ describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () 
       setLang('en');
     }
   });
+
+  it('keeps the action disabled after a refusal when a required input was emptied meanwhile', async () => {
+    let refuse: () => void = () => undefined;
+    answers['/api/agent/projects/demo-song/questions/note/answer'] = () =>
+      new Promise((done) => { refuse = () => done({ ok: false, statusText: '400', json: async () => ({ error: 'This question was dismissed.', reason: 'dismissed', names: [] }) }); });
+    const question = openQuestion('note', 2);
+    question.surface = [{ version: '1.0', createSurface: { surfaceId: 'note', catalogId: 'urn:coreslopper:surface-catalog:1', components: [
+      { id: 'root', component: 'Column', children: ['note', 'go'] },
+      { id: 'note', component: 'TextField', label: 'Note', value: { '@path': '/note' }, '@checks': [{ condition: { '@call': 'required', args: { value: { '@path': '/note' } } } }] },
+      { id: 'go', component: 'Button', child: 'go-label', action: { event: { name: 'go' } } },
+      { id: 'go-label', component: 'Text', text: 'Go' },
+    ], dataModel: { note: '' } } }];
+    const [card] = cards(panel([question]));
+    const input = card!.all().find((e) => e.tagName === 'INPUT')!;
+    const go = buttons(card!).find((b) => b.text() === 'Go')!;
+    input.value = 'warm';
+    input.fire('input');
+    go.fire('click');
+    expect(go.disabled).toBe(true);
+    input.value = '';
+    input.fire('input');
+    refuse();
+    await vi.waitFor(() => expect(card!.text()).toContain('This question was dismissed.'));
+    await new Promise((done) => setTimeout(done, 0));
+    expect(go.disabled).toBe(true);
+    expect(card!.text()).toContain('Missing: Note');
+  });
 });
