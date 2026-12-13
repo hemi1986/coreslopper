@@ -530,4 +530,24 @@ describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () 
     // The question no longer waits: the Agent chip reads what waits again.
     await vi.waitFor(() => expect(fetched).toContain('/api/agent'));
   });
+
+  it('says why an answer was refused and keeps what the user chose and typed', async () => {
+    answers['/api/agent/series/night-shift/questions/s012-still/answer'] = async (_url: string, options: { body: string }) => {
+      expect(JSON.parse(options.body)).toEqual({ action: 'use', data: { candidate: 'c' } });
+      return { ok: false, statusText: '400', json: async () => ({ error: 'This question was dismissed.' }) };
+    };
+    const view = panel([openQuestion('s012-still', 2)], 'series', 'night-shift');
+    const [card] = cards(view);
+    const radios = card!.all().filter((e) => e.getAttribute('type') === 'radio');
+    radios[2]!.checked = true;
+    radios[2]!.fire('change');
+    const use = buttons(card!).find((b) => b.text() === 'Use this still')!;
+    use.fire('click');
+    await vi.waitFor(() => expect(card!.text()).toContain('This question was dismissed.'));
+    expect(card!.has('answered')).toBe(false);
+    expect(radios[2]!.checked).toBe(true);
+    expect(cards(view)[0]).toBe(card);
+    expect(buttons(card!).map((b) => b.text())).toEqual(['Use this still', 'Dismiss']);
+    await vi.waitFor(() => expect(use.disabled).toBe(false));
+  });
 });

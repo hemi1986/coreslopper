@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
+import { BoardQuestionSchema, answerBoardQuestion } from '@coreslopper/core';
 import { SURFACE_CATALOG_ID } from '@coreslopper/core/surface';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
 
@@ -136,5 +137,104 @@ describe('answering a board question: the answer is checked against the surface 
     expect(body).toEqual({ error: 'This question has no action "delete".' });
     expect(stored(file).status).toBe('open');
     expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+});
+
+describe('answering a board question: refusals and the guard', () => {
+  it('refuses a dismissed question, and a question that does not exist with 404', async () => {
+    const dismissed = demoSong('dismissed');
+    expect(await post(dismissed.root, ANSWER, { action: 'use', data: { candidate: 'b' } })).toEqual({ status: 400, body: { error: 'This question was dismissed.' } });
+    expect(stored(dismissed.file).status).toBe('dismissed');
+    const { root } = demoSong();
+    expect(await post(root, '/api/agent/projects/demo-song/questions/s013-still/answer', { action: 'use', data: { candidate: 'b' } })).toEqual({
+      status: 404,
+      body: { error: 'No question "s013-still" in this project.' },
+    });
+    expect((await post(root, '/api/agent/projects/demo-song/questions/Not%20a%20key/answer', { action: 'use', data: {} })).status).toBe(404);
+  });
+
+  it('refuses a body that is not JSON or not an answer with 400, and writes nothing', async () => {
+    const { root, file } = demoSong();
+    const before = readFileSync(file, 'utf8');
+    const deep = `{"action":"use","data":{"a":${'['.repeat(20_000)}${']'.repeat(20_000)}}}`;
+    for (const payload of ['{"action": "use", ', 'null', '[]', { action: 'use' }, { action: 'use', data: ['b'] }, { action: 7, data: {} }, deep]) {
+      const { status, body } = await post(root, ANSWER, payload);
+      expect(status).toBe(400);
+      expect(typeof body.error).toBe('string');
+    }
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('refuses an answer the board page did not send', async () => {
+    const { root, file } = demoSong();
+    const before = readFileSync(file, 'utf8');
+    expect((await post(root, ANSWER, { action: 'use', data: { candidate: 'b' } }, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await post(root, ANSWER, { action: 'use', data: { candidate: 'b' } }, { 'content-type': 'text/plain' })).status).toBe(403);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('refuses an answer to a question whose surface is no longer valid, naming why', async () => {
+    const { root, file } = demoSong();
+    rmSync(join(root, 'projects', 'demo-song', 'assets', 'shots', 's012', 'c.png'));
+    const { status, body } = await post(root, ANSWER, { action: 'use', data: { candidate: 'b' } });
+    expect(status).toBe(400);
+    expect(body.error).toMatch(/^review\/questions\/s012-still\.json: its surface is no longer valid: .*"assets\/shots\/s012\/c\.png" does not exist\.$/);
+    expect(stored(file).status).toBe('open');
+  });
+
+  it('answers a series question, keeps a literal of the context and the data as sent, and answers the page', async () => {
+    const { root } = demoSong();
+    const series = join(root, 'projects', 'night-shift');
+    mkdirSync(join(series, 'review'), { recursive: true });
+    writeFileSync(join(series, 'series.yaml'), 'slug: night-shift\n');
+    const { file } = demoSong();
+    const surface = stillSurface() as { createSurface: { components: Record<string, any>[] } }[];
+    surface[0]!.createSurface.components[2]!.action.event.context.shot = 's012';
+    const question = { ...stored(file), surface };
+    // The series has the stills too: a series canon serves its own assets.
+    mkdirSync(join(series, 'assets', 'shots', 's012'), { recursive: true });
+    for (const still of ['a', 'b', 'c']) writeFileSync(join(series, 'assets', 'shots', 's012', `${still}.png`), still);
+    mkdirSync(join(series, 'review', 'questions'), { recursive: true });
+    const seriesFile = join(series, 'review', 'questions', 's012-still.json');
+    writeFileSync(seriesFile, JSON.stringify(question));
+    const { status, body } = await post(root, '/api/agent/series/night-shift/questions/s012-still/answer', { action: 'use', data: { candidate: 'a', extra: 1 } });
+    expect(status).toBe(200);
+    expect(body).toEqual({ key: 's012-still', status: 'answered', action: 'use', context: { candidate: 'a', shot: 's012' }, answeredAt: NOW.toISOString() });
+    expect(stored(seriesFile).answer).toEqual({ action: 'use', context: { candidate: 'a', shot: 's012' }, data: { candidate: 'a', extra: 1 } });
+    expect((await post(root, '/api/agent/series/night-shift/questions/nope/answer', { action: 'use', data: {} })).body).toEqual({ error: 'No question "nope" in this series.' });
+  });
+});
+
+describe('the answer rule (answerBoardQuestion)', () => {
+  const question = (components: unknown[]) =>
+    BoardQuestionSchema.parse({
+      key: 'q',
+      title: 'Which voice?',
+      surface: [{ version: '1.0', createSurface: { surfaceId: 'q', catalogId: SURFACE_CATALOG_ID, components, dataModel: {} } }],
+      asked_at: ASKED,
+      asked_by: 'board',
+      status: 'open',
+    });
+  const required = (path: string) => ({ condition: { '@call': 'required', args: { value: { '@path': path } } } });
+  const go = { id: 'go', component: 'Button', child: 'go-label', '@checks': [required('/voice')], action: { event: { name: 'go', context: { voice: { '@path': '/voice' }, picked: { '@call': 'required', args: { value: { '@path': '/voice' } } } } } } };
+  const components = [
+    { id: 'root', component: 'Column', children: ['voice', 'note', 'go'] },
+    { id: 'voice', component: 'ChoicePicker', label: 'Voice', options: [{ label: 'A', value: 'a' }], value: { '@path': '/voice' } },
+    { id: 'note', component: 'TextField', label: 'Note', value: { '@path': '/note' }, '@checks': [required('/note')] },
+    go,
+    { id: 'go-label', component: 'Text', text: 'Go' },
+  ];
+
+  it('names every input whose required check fails, as the page does: by its label, or by the input bound to the checked value', () => {
+    expect(() => answerBoardQuestion(question(components), { action: 'go', data: {} }, NOW)).toThrow('Note is required. Voice is required.');
+    expect(() => answerBoardQuestion(question(components), { action: 'go', data: { voice: ['a'] } }, NOW)).toThrow(/^Note is required\.$/);
+  });
+
+  it('resolves the context at the click, a function call too, and offers only the actions of Buttons the surface shows', () => {
+    const answered = answerBoardQuestion(question(components), { action: 'go', data: { voice: ['a'], note: 'soft' } }, NOW);
+    expect(answered).toMatchObject({ status: 'answered', answer: { action: 'go', context: { voice: ['a'], picked: true }, data: { voice: ['a'], note: 'soft' } }, answered_at: NOW.toISOString() });
+    // A Button no component shows is no action of the surface.
+    const hidden = [...components, { ...go, id: 'hidden', action: { event: { name: 'hidden' } } }];
+    expect(() => answerBoardQuestion(question(hidden), { action: 'hidden', data: { voice: ['a'], note: 'soft' } }, NOW)).toThrow('This question has no action "hidden".');
   });
 });
