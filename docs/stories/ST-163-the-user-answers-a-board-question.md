@@ -14,7 +14,7 @@ depends_on: [ST-162]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: in-progress
+status: done
 ---
 ## Story
 As a user, I want to answer an agent's question with a click on the board, so that my choice goes to the agent
