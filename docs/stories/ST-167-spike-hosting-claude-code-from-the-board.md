@@ -10,7 +10,7 @@ depends_on: []
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: in-progress
 ---
 
 ## Question
