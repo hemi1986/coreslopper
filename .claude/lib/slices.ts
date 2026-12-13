@@ -11,11 +11,12 @@
  * The resolver is evidence, not a verdict. It returns candidate files with reasons; `/adopt` confirms the scope
  * with the user. No runtime dependency, no project knowledge.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { ignoredDirs } from "./git.ts";
 import { globToRegExp } from "./glob.ts";
 import type { RepoMap, RepoPackage } from "./repo.ts";
+import { aliasResolver } from "./tsconfig.ts";
 
 export type PackageRole = "domain" | "layer" | "shared" | "unknown";
 
@@ -35,6 +36,8 @@ export interface SliceSuggestion {
   reasons: string[];
   adopted?: boolean;
   adoptedAt?: string;
+  /** A concept inside one package too large for a slice: that package's path. */
+  within?: string;
 }
 
 export interface ResolvedFile {
@@ -61,6 +64,8 @@ export interface ResolveOptions {
   term?: string;
   maxFiles?: number;
   depth?: number;
+  /** Also take every file whose name shares a concept stem with a seed (default). */
+  sameStem?: boolean;
 }
 
 export interface EventLookup {
@@ -331,39 +336,184 @@ export function clusterSlices(
   return out.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 20);
 }
 
+/** More files than this are no slice: the cap of a resolved scope and of the adopt marathon's plan. */
+export const SLICE_FILE_LIMIT = 200;
+
+/** A concept of a package needs at least this many files; smaller groups stay with the package. */
+const MIN_CONCEPT_FILES = 8;
+
+/** Folder names that say how code is built, not what it is about. */
+const TECHNICAL_FOLDERS = new Set([
+  ...LAYER_WORDS, ...ROOT_SEGMENTS, "domain", "interfaces", "presentation", "feature", "features", "value", "values",
+  "type", "types", "enum", "enums", "guard", "guards", "pipe", "pipes", "interceptor", "interceptors", "decorator",
+  "decorators", "schemas", "test", "tests", "__tests__", "e2e", "spec", "specs", "asset", "assets", "environment",
+  "environments", "i18n", "locale", "locales", "style", "styles", "impl", "implementation", "validator", "validators",
+  "exception", "exceptions", "error", "errors", "parser", "parsers", "widget", "widgets", "directive", "directives",
+]);
+
+/** The first `depth + 1` folders of a package-relative path that name a concept. */
+function conceptKey(relative: string, depth: number): string | null {
+  const folders = relative.split("/").slice(0, -1).filter((folder) => !TECHNICAL_FOLDERS.has(folder.toLowerCase()));
+  return folders.slice(0, depth + 1).join("/") || null;
+}
+
+/**
+ * The concepts of a package too large for one slice. A file belongs to the first folder of its path that is not a
+ * technical one – `src/api/menu-plan/…` and `src/application/menu-plan/…` are both `menu-plan`; a concept still too
+ * large is cut one folder deeper. A file that lies straight in a technical folder (`domain/entities/menu-plan.ts`)
+ * joins the concept whose words its name holds. Groups below eight files, and what no concept takes, stay with the
+ * package. Fewer than two concepts is no cut: the package stays as it is.
+ */
+export function packageConcepts(packages: RepoPackage[], files: string[]): SliceSuggestion[] {
+  const out: SliceSuggestion[] = [];
+  for (const pkg of packages) {
+    if (pkg.path === ".") continue;
+    const prefix = `${pkg.path}/`;
+    const own = files.filter((file) => file.startsWith(prefix) && packageForFile(packages, file)?.path === pkg.path);
+    if (own.length <= SLICE_FILE_LIMIT) continue;
+
+    const grouped = (list: string[], depth: number): Map<string, string[]> => {
+      const groups = new Map<string, string[]>();
+      for (const file of list) {
+        const key = conceptKey(file.slice(prefix.length), depth) ?? "";
+        groups.set(key, [...(groups.get(key) ?? []), file]);
+      }
+      return groups;
+    };
+    const groups = grouped(own, 0);
+    for (const [key, list] of [...groups]) {
+      if (!key || list.length <= SLICE_FILE_LIMIT) continue;
+      groups.delete(key);
+      for (const [deeper, part] of grouped(list, 1)) {
+        const name = deeper === key ? "" : deeper;
+        groups.set(name, [...(groups.get(name) ?? []), ...part]);
+      }
+    }
+    const loose = groups.get("") ?? [];
+    groups.delete("");
+    const words = [...groups.keys()]
+      .map((key) => [key, tokenize(key.split("/").pop() ?? "")] as const)
+      .filter(([, tokens]) => tokens.length)
+      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+    for (const file of loose) {
+      const name = tokenize(basename(file, extname(file)));
+      const hit = words.find(([, tokens]) => tokens.every((token) => name.includes(token)));
+      if (hit) groups.get(hit[0])!.push(file);
+    }
+
+    const concepts = [...groups].filter(([, list]) => list.length >= MIN_CONCEPT_FILES && list.length <= SLICE_FILE_LIMIT);
+    if (concepts.length < 2) continue;
+    const short = (pkg.path.split("/").pop() ?? pkg.name).toLowerCase();
+    for (const [key, list] of concepts) {
+      const conceptFiles = [...list].sort();
+      const layers = [...new Set(conceptFiles.map(layerOf))].sort();
+      out.push({
+        name: `${short}-${key.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`,
+        terms: [...new Set(tokenize(key))].sort(),
+        tables: [],
+        files: conceptFiles,
+        packages: [pkg.path],
+        layers,
+        score: layers.length * 3 + Math.min(conceptFiles.length, 6) + 1,
+        reasons: [`a concept of ${pkg.path}, which is too large for one slice`, `${conceptFiles.length} files`],
+        within: pkg.path,
+      });
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 const IMPORT_RE =
   /(?:import\s+(?:[^'"]*?\s+from\s+)?|export\s+[^'"]*?\s+from\s+|require\s*\(\s*|import\s*\(\s*)["']([^"']+)["']/g;
 
-function resolveRelative(root: string, file: string, specifier: string): string | undefined {
-  if (!specifier.startsWith(".")) return undefined;
-  const base = join(root, dirname(file), specifier);
-  const candidates = [base];
-  for (const ext of JS_EXT) candidates.push(`${base}${ext}`);
-  for (const ext of JS_EXT) candidates.push(join(base, `index${ext}`));
-  for (const candidate of candidates) {
-    if (!existsSync(candidate)) continue;
-    const rel = relative(root, candidate).split("\\").join("/");
-    return rel;
+/** TypeScript under ESM names the file it compiles to: `./order.js` is written in `order.ts`. */
+const SOURCE_EXT: Record<string, string[]> = { ".js": [".ts", ".tsx"], ".jsx": [".tsx"] };
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
   }
-  return undefined;
 }
 
-function importGraph(root: string, files: string[]): { forward: Map<string, Set<string>>; reverse: Map<string, Set<string>> } {
+function fileCandidates(base: string): string[] {
+  const candidates = [base];
+  const compiled = extname(base);
+  for (const ext of SOURCE_EXT[compiled] ?? []) candidates.push(`${base.slice(0, -compiled.length)}${ext}`);
+  for (const ext of JS_EXT) candidates.push(`${base}${ext}`);
+  for (const ext of JS_EXT) candidates.push(join(base, `index${ext}`));
+  return candidates;
+}
+
+function resolveImport(
+  root: string,
+  file: string,
+  specifier: string,
+  aliases: ReturnType<typeof aliasResolver>,
+): string | undefined {
+  const bases = specifier.startsWith(".") ? [join(root, dirname(file), specifier)] : aliases(file, specifier);
+  const found = bases.flatMap(fileCandidates).find(isFile);
+  return found === undefined ? undefined : relative(root, found).split("\\").join("/");
+}
+
+/** Who imports whom, from the relative and aliased imports of the JS/TS files. Other languages are not read. */
+export function importGraph(root: string, files: string[]): { forward: Map<string, Set<string>>; reverse: Map<string, Set<string>> } {
   const forward = new Map<string, Set<string>>();
   const reverse = new Map<string, Set<string>>();
   const present = new Set(files);
+  const aliases = aliasResolver(root);
   for (const file of files) {
     if (!JS_EXT.has(extname(file))) continue;
     const text = readText(join(root, file));
     if (!text) continue;
     for (const match of text.matchAll(IMPORT_RE)) {
-      const target = resolveRelative(root, file, match[1]);
+      const target = resolveImport(root, file, match[1], aliases);
       if (!target || !present.has(target)) continue;
       forward.set(file, new Set([...(forward.get(file) ?? []), target]));
       reverse.set(target, new Set([...(reverse.get(target) ?? []), file]));
     }
   }
   return { forward, reverse };
+}
+
+/** `cluster` builds on `dependsOn`: the names of two concept clusters. */
+export interface ClusterEdge {
+  cluster: string;
+  dependsOn: string;
+}
+
+/**
+ * The dependencies between concept clusters, read from the import graph: A depends on B when a file of A imports a
+ * file of B, unless B imports A more often. Equal counts give both directions – a cycle the caller has to cut.
+ * A file that belongs to both clusters (table evidence) says nothing about either direction.
+ */
+export function clusterEdges(
+  clusters: readonly Pick<SliceSuggestion, "name" | "files">[],
+  forward: ReadonlyMap<string, ReadonlySet<string>>,
+): ClusterEdge[] {
+  const members = new Map(clusters.map((cluster) => [cluster.name, new Set(cluster.files)]));
+  const imports = (from: string, to: string): number => {
+    const own = members.get(from)!;
+    const other = members.get(to)!;
+    let count = 0;
+    for (const file of own) {
+      if (other.has(file)) continue;
+      for (const target of forward.get(file) ?? []) if (other.has(target) && !own.has(target)) count += 1;
+    }
+    return count;
+  };
+
+  const names = [...members.keys()].sort();
+  const out: ClusterEdge[] = [];
+  for (const cluster of names) {
+    for (const dependsOn of names) {
+      if (cluster === dependsOn) continue;
+      const there = imports(cluster, dependsOn);
+      if (there && there >= imports(dependsOn, cluster)) out.push({ cluster, dependsOn });
+    }
+  }
+  return out;
 }
 
 function addFile(
@@ -497,8 +647,8 @@ export function resolveSlice(root: string, map: RepoMap, options: ResolveOptions
   }
 
   // Same concept stem across layers, even when the layers do not import each other (the classic layered case).
-  const seedStems = new Set([...seeds.keys()].flatMap((file) => conceptStems(file)));
-  for (const file of files) {
+  const seedStems = new Set(options.sameStem === false ? [] : [...seeds.keys()].flatMap((file) => conceptStems(file)));
+  for (const file of options.sameStem === false ? [] : files) {
     if (resolved.has(file)) continue;
     const stems = conceptStems(file);
     if (stems.some((stem) => seedStems.has(stem))) addFile(resolved, file, `same concept (${stems.join(", ")})`, map.packages);
