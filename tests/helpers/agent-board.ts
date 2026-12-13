@@ -72,7 +72,7 @@ export interface Fixture {
 /** A workspace with the given projects, each at its first stage, and a board over it. */
 export async function board(
   slugs: string[],
-  options: { now?: () => Date; found?: boolean; defaults?: string; container?: boolean; env?: NodeJS.ProcessEnv; boardPid?: number; processRuns?: (pid: number) => boolean; processStart?: (pid: number) => string | undefined } = {},
+  options: { now?: () => Date; found?: boolean; defaults?: string; container?: boolean; env?: NodeJS.ProcessEnv; boardPid?: number; processRuns?: (pid: number) => boolean; processStart?: (pid: number) => string | undefined; resumeWaitMs?: number } = {},
 ): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), 'coreslopper-agent-'));
   temporary.push(root);
@@ -91,6 +91,7 @@ export async function board(
       container: options.container ?? false,
       ...(options.boardPid === undefined ? {} : { boardPid: options.boardPid }),
       ...(options.processRuns === undefined ? {} : { processRuns: options.processRuns }),
+      ...(options.resumeWaitMs === undefined ? {} : { resumeWaitMs: options.resumeWaitMs }),
       // The fake processes have no /proc entry worth reading: a machine that runs a process under their pid must not change the claim.
       processStart: options.processStart ?? (() => undefined),
       spawn: (bin, args, spawnOptions) => {

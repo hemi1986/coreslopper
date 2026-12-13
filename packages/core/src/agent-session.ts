@@ -162,9 +162,6 @@ export function sessionId(sent: unknown): string | undefined {
   return sent;
 }
 
-/** The command that continues a session in a terminal: `claude --resume <id>`, in the workspace root. */
-export const resumeCommand = (session: string) => `claude --resume ${session}`;
-
 /**
  * The first message of a session: absent, empty or only whitespace means none; otherwise the trimmed text – a message
  * that starts with a space is no slash command – of 1 to 20,000 characters after trimming. Anything but text, or a
