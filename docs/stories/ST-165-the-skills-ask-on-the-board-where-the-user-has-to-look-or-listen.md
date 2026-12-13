@@ -10,7 +10,7 @@ depends_on: [ST-160, ST-161, ST-162, ST-163, ST-164]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready
+status: in-progress
 ---
 
 ## Context

@@ -4,15 +4,20 @@
 
 **Progress: 71 of 81 domain stories done** · scenarios 254 of 291
 
-**171 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 159 · Superseded: 0
+**171 stories** · In Progress: 1 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 159 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-165](ST-165-the-skills-ask-on-the-board-where-the-user-has-to-look-or-listen.md) | The skills ask on the board where the user has to look or listen | task | – | must | – | – | ST-160, ST-161, ST-162, ST-163, ST-164 |
 
 ## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-165](ST-165-the-skills-ask-on-the-board-where-the-user-has-to-look-or-listen.md) | The skills ask on the board where the user has to look or listen | task | – | must | – | – | ST-160, ST-161, ST-162, ST-163, ST-164 |
 | [ST-166](ST-166-the-board-updates-live.md) | The board updates live | task | – | should | – | – | ST-162 |
 | [ST-168](ST-168-the-user-starts-an-agent-session-on-the-board.md) | The user starts an agent session on the board | domain | Agent dialogue | should | – | – | ST-162, ST-166, ST-167 |
 | [ST-169](ST-169-the-user-talks-to-the-agent-in-the-agent-panel.md) | The user talks to the agent in the agent panel | domain | Agent dialogue | should | – | – | ST-168 |
