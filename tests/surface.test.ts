@@ -492,6 +492,15 @@ describe('validateSurface – review round 5', () => {
     expect(check(withAction({ '@path': '/a' }))).toEqual([unfit(`${at(3)}/action`)]);
     expect(check(withAction({ '@call': 'required', args: { value: 1 } }))).toEqual([unfit(`${at(3)}/action`)]);
     expect(check(withAction({ event: { name: 'yes', userMessage: { event: { name: 'x' } } } }))).toEqual([unfit(`${at(3)}/action/event/userMessage`)]);
+    const condition = { id: 'name', component: 'TextField', label: 'Name', value: { '@path': '/name' }, '@checks': [{ condition: { event: { name: 'x' } } }] };
+    expect(odd(condition)).toEqual([unfit(`${at(7)}/@checks/0/condition`)]);
+  });
+
+  it("reports a function call action's arguments against the function it names", () => {
+    expect(pointers(withAction({ functionCall: { '@call': 'required', args: {} } }))).toEqual([`${at(3)}/action/functionCall/args/value`]);
+    expect(pointers(withAction({ functionCall: { '@call': 'required', args: { value: 1, evil: 1 } } }))).toEqual([
+      `${at(3)}/action/functionCall/args/evil`,
+    ]);
   });
 
   it('refuses an object that names no alternative with one fault at its place', () => {

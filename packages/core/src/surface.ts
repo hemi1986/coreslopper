@@ -110,7 +110,8 @@ function loadSchemas(): Schemas {
       const refers = (name: string) => offers((alternative) => typeof alternative.$ref === 'string' && alternative.$ref.endsWith(`/$defs/${name}`));
       const requires = (key: string) => offers((alternative) => Array.isArray(alternative.required) && alternative.required.includes(key));
       if (mark === '@path') return refers('DataBinding') ? alternatives.binding : undefined;
-      if (mark === '@call') return refers('FunctionCall') && value['@call'] === 'required' ? alternatives.required : undefined;
+      // A function call is offered as a whole (FunctionCall) or, inside one, as the catalog's functions (anyFunction).
+      if (mark === '@call') return (refers('FunctionCall') || refers('anyFunction')) && value['@call'] === 'required' ? alternatives.required : undefined;
       if (!requires(mark)) return undefined;
       return mark === 'event' ? alternatives.event : alternatives.functionCall;
     },
