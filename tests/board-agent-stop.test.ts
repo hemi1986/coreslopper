@@ -186,7 +186,7 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(0);
   });
 
-  it('ST-170: a second click while the turn is being stopped sends no second interrupt and says nothing twice', async () => {
+  it('a second click while the turn is being stopped sends no second interrupt and says nothing twice', async () => {
     const fixture = await running();
     const { child } = fixture;
     expect((await fixture.call('POST', '/api/agent/projects/demo-song/messages', { message: 'Keep the old framing' })).body.queued).toBe(true);
