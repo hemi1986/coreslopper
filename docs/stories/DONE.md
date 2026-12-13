@@ -164,6 +164,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-170](ST-170-the-user-stops-the-agents-turn.md) | The user stops the agent's turn | domain | Agent dialogue | should | – | – | ST-169 |
 | [ST-171](ST-171-an-agent-session-ends.md) | An agent session ends and frees its project | domain | Agent dialogue | should | – | – | ST-169 |
 | [ST-172](ST-172-the-user-decides-a-permission-request.md) | The user decides a permission request | domain | Agent dialogue | should | – | – | ST-169 |
+| [ST-174](ST-174-the-user-resumes-an-ended-agent-session.md) | The user resumes an ended agent session | domain | Agent dialogue | should | – | – | ST-171 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

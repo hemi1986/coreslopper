@@ -51,7 +51,7 @@
       "roleReasons": [
         "generic package name (@coreslopper/core)",
         "46 concept stems in this package",
-        "31 shared with other packages"
+        "32 shared with other packages"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "226 changed files in recent history",
+        "227 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "115 changed files in recent history",
+        "114 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -360,6 +360,7 @@
         "project",
         "question",
         "release",
+        "resume",
         "review",
         "round",
         "selection",
@@ -395,6 +396,8 @@
         "tests/board-agent-panel.test.ts",
         "tests/board-agent-permission-page.test.ts",
         "tests/board-agent-permission.test.ts",
+        "tests/board-agent-resume-page.test.ts",
+        "tests/board-agent-resume.test.ts",
         "tests/board-agent-session-page.test.ts",
         "tests/board-agent-start.test.ts",
         "tests/board-agent-stop.test.ts",
@@ -445,7 +448,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "55 files"
+        "57 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
