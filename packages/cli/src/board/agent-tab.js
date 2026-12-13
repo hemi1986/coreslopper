@@ -51,7 +51,7 @@ function answerText(answer) {
 
 /**
  * Remove the report of a card (CMD-RemoveAgentReport), after the user confirms it by its title. Removed, the tab is drawn
- * again (`reload`; without one the card just leaves); refused – the agent removed it first – the card says why and stays.
+ * again (`reload`; without one the card just leaves); refused, the card says why and stays; when the agent removed the report first, the card's Remove gives way to that reason.
  */
 function removeReport(card, button, report, scope, slug, reload) {
   const title = report.title !== undefined ? report.title : report.key;
@@ -64,9 +64,11 @@ function removeReport(card, button, report, scope, slug, reload) {
   }, function (error) {
     const body = error.body || {};
     const names = Array.isArray(body.names) ? body.names.map(String) : [];
-    const said = body.reason === 'no-report' && names.length ? t('agentTabNoReport')(names[0], scope === 'series') : error.message;
-    card.appendChild(el('p', { class: 'error', text: said }));
-    button.disabled = false;
+    const gone = body.reason === 'no-report' && names.length > 0;
+    // The agent removed it first: there is nothing left to remove, so the card says so in place of Remove (one line, never another).
+    if (gone) button.remove();
+    card.appendChild(el('p', { class: 'error', text: gone ? t('agentTabNoReport')(names[0], scope === 'series') : error.message }));
+    if (!gone) button.disabled = false;
   });
 }
 
