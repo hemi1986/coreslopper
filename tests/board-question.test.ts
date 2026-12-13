@@ -448,4 +448,26 @@ describe('ask waits for the answer (RM-BoardAnswer)', () => {
       delivered_to: 'ask',
     });
   });
+
+  it('ST-161: A question without an answer stays open for the next call', async () => {
+    const { root, project } = demoSong();
+    const stored = storeQuestion(project, {});
+    const clock = virtualClock();
+    const { code, out, printedAt } = await runAsk(waitFor(root, project, '5'), {}, clock);
+
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    expect(JSON.parse(out[0]!)).toEqual({
+      status: 'open',
+      key: 's012-still',
+      waited_seconds: 5,
+      address: 'http://127.0.0.1:4848/#/p/demo-song',
+      board: 'not running – start it with npm run cli -- board',
+    });
+    expect(printedAt).toEqual([5]);
+    expect(clock.sleeps.every((ms) => ms <= 1000)).toBe(true);
+    expect(readFileSync(questionFile(project), 'utf8')).toBe(stored);
+    expect(readQuestion(project).status).toBe('open');
+    expect(readQuestion(project).delivered_at).toBeUndefined();
+  });
 });
