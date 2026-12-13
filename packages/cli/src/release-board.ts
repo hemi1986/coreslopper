@@ -251,26 +251,12 @@ async function clickOnQuestion(res: ServerResponse, run: () => Promise<unknown>)
 }
 
 /**
- * A refused start of an agent session (EVT-AgentSessionRefused) as the board answers it: the reason and the names in
- * its text, so the page can say it in its own language; 403 when hosted sessions are off, 409 for the others.
+ * A refused start, message, stop or end of an agent session (EVT-AgentSessionRefused and the like) as the board answers it:
+ * the reason and the names in its text, so the page can say it in its own language; 403 when hosted sessions are off
+ * (`off`, a start only), 409 for the others.
  */
-function sessionRefusal(refused: AgentSessionRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
+function agentRefusal(refused: { message: string; reason: string; names: string[] }): { status: number; body: { error: string; reason: string; names: string[] } } {
   return { status: refused.reason === 'off' ? 403 : 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
-}
-
-/** A refused message to a hosted session (EVT-AgentMessageRefused) as the board answers it: the reason, so the page can say it in its own language. */
-function messageRefusal(refused: AgentMessageRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
-  return { status: 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
-}
-
-/** A refused stop of an agent's turn: the reason, so the page can say it in its own language. */
-function stopRefusal(refused: AgentStopRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
-  return { status: 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
-}
-
-/** A refused end of an agent session: the reason, so the page can say it in its own language. */
-function endRefusal(refused: AgentEndRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
-  return { status: 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
 }
 
 /** How often the board checks its hosted sessions for one that has sat idle for 60 minutes. */
@@ -641,7 +627,7 @@ export function boardHandler(options: BoardOptions = {}) {
       if (req.method === 'POST' && sessionMatch) {
         // The container hosts no session whoever asks: that refusal comes before the peer check (docs/board.md).
         if (agent.container) {
-          const refused = sessionRefusal(containerRefusal());
+          const refused = agentRefusal(containerRefusal());
           return json(res, refused.body, refused.status);
         }
         const remote = loopbackPeer(req);
@@ -655,7 +641,7 @@ export function boardHandler(options: BoardOptions = {}) {
           return json(res, await agent.start(scope, dir.split(sep).at(-1)!, message), 201);
         } catch (error) {
           if (!(error instanceof AgentSessionRefused)) throw error;
-          const refused = sessionRefusal(error);
+          const refused = agentRefusal(error);
           return json(res, refused.body, refused.status);
         }
       }
@@ -663,7 +649,7 @@ export function boardHandler(options: BoardOptions = {}) {
       if (req.method === 'POST' && messageMatch) {
         // The container hosts no session, so there is none to send to: that answer comes before the peer check, as for a start.
         if (agent.container) {
-          const refused = messageRefusal(noSessionRefusal());
+          const refused = agentRefusal(noSessionRefusal());
           return json(res, refused.body, refused.status);
         }
         const remote = loopbackPeer(req, 'agent messages are sent');
@@ -676,7 +662,7 @@ export function boardHandler(options: BoardOptions = {}) {
           return json(res, await agent.send(dir.split(sep).at(-1)!, (sent as Record<string, unknown>).message), 201);
         } catch (error) {
           if (!(error instanceof AgentMessageRefused)) throw error;
-          const refused = messageRefusal(error);
+          const refused = agentRefusal(error);
           return json(res, refused.body, refused.status);
         }
       }
@@ -684,7 +670,7 @@ export function boardHandler(options: BoardOptions = {}) {
       if (req.method === 'POST' && stopMatch) {
         // The container hosts no session, so no turn runs there: that answer comes before the peer check, as for a message.
         if (agent.container) {
-          const refused = stopRefusal(nothingRunningRefusal());
+          const refused = agentRefusal(nothingRunningRefusal());
           return json(res, refused.body, refused.status);
         }
         const remote = loopbackPeer(req, 'agent turns are stopped');
@@ -694,7 +680,7 @@ export function boardHandler(options: BoardOptions = {}) {
           return json(res, await agent.stop(dir.split(sep).at(-1)!), 201);
         } catch (error) {
           if (!(error instanceof AgentStopRefused)) throw error;
-          const refused = stopRefusal(error);
+          const refused = agentRefusal(error);
           return json(res, refused.body, refused.status);
         }
       }
@@ -702,7 +688,7 @@ export function boardHandler(options: BoardOptions = {}) {
       if (req.method === 'POST' && endMatch) {
         // The container hosts no session, so none is live there: that answer comes before the peer check, as for a stop.
         if (agent.container) {
-          const refused = endRefusal(noLiveSessionRefusal());
+          const refused = agentRefusal(noLiveSessionRefusal());
           return json(res, refused.body, refused.status);
         }
         const remote = loopbackPeer(req, 'agent sessions are ended');
@@ -714,7 +700,7 @@ export function boardHandler(options: BoardOptions = {}) {
           return json(res, await agent.endSession(dir.split(sep).at(-1)!, (sent as Record<string, unknown>).confirmed), 201);
         } catch (error) {
           if (!(error instanceof AgentEndRefused)) throw error;
-          const refused = endRefusal(error);
+          const refused = agentRefusal(error);
           return json(res, refused.body, refused.status);
         }
       }
