@@ -22,16 +22,19 @@ night's break does not cost the agent what we had already worked out.
 
 ## Context
 ADR 0069 (accepted); user, 2026-12-13, Q5 (the terminal stays a full second way), Q6 (only on the user's click); the
-rest by recommendation, not reviewed by the user (delegated, 2026-12-13); F5 in
+rest by recommendation, not reviewed by the user (delegated, 2026-12-13); ADR 0070; F5 and the spike's S8 in
 `docs/research/claude-agent-hosting.md`. `ui: true`; G13.
 
 - **Entry.** An ended session in the agent panel offers "Resume" and, to copy, `claude --resume <session id>` for a
   terminal. "Earlier sessions" lists the project's last 10 hosted sessions with their end time and reason; each
   opens its conversation and offers the same two.
 - **Resumed.** The board starts Claude Code on that session's conversation. The session is live again under its
-  id, holds the project's claim, and the panel shows the kept conversation with "Resumed <time>".
+  id, holds the project's claim, and the panel shows the kept conversation with "Resumed <time>". The board
+  adds `--resume <session id>` to the spawn line of ADR 0070. In a workspace not yet trusted, the terminal's
+  `claude --resume` shows Claude Code's trust dialog first.
 - **Refused**, with nothing started: a live claim on the project and three live hosted sessions, with the texts of
-  ST-168; a session Claude Code no longer has (it keeps sessions for a limited time): "Claude Code no longer has
+  ST-168; a session Claude Code no longer has (it keeps sessions for a limited time; Claude Code answers "No
+  conversation found with session ID: <id>"): "Claude Code no longer has
   this session. Start a new one."
 - No session is resumed without the user's click: not after a board restart, and not when a question is answered.
 

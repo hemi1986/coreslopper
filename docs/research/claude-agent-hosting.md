@@ -355,7 +355,7 @@ nothing else changed in the environment.
   hooks.
 - **ST-174** – Resume is `--resume <id>` on the binary. "Claude Code no longer has this session" is the binary's "No
   conversation found with session ID" (S8). The terminal resume needs the workspace trusted (S4).
-- **ST-160 / `ask`** – the 540-second wait fits under the 600-second ceiling only when the Bash call sets
+- **ST-161 / ST-165 / `ask`** – the 540-second wait fits under the 600-second ceiling only when the Bash call sets
   `timeout: 600000`, so the command's instruction to the agent must say so. A hosted session also passes
   `BASH_DEFAULT_TIMEOUT_MS=600000`. Without either, the call is moved to the background after 120 s (S9).
 

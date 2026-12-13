@@ -23,7 +23,8 @@ where I see the work, and still can take the command to a terminal instead.
 ## Context
 ADR 0069 (accepted), which replaces "the board never starts Claude Code" of ADR 0030; user, 2026-12-13, Q5, Q6, Q7,
 Q11, Q12; the limits and texts by recommendation, not reviewed by the user (delegated, 2026-12-13). The way the
-board drives Claude Code is the recommendation of ST-167. `ui: true`; G11 (amended), G13, G14.
+board drives Claude Code is decided by ADR 0070 (accepted), from the spike ST-167. `ui: true`; G11 (amended), G13,
+G14.
 
 - **Entry.** (1) A project's or series' next action (`RM-NextAction`) offers "Start in board" beside the command to
   copy; the click starts a session whose first message is that command, e.g. `/video-next demo-song`. (2) "Start
@@ -46,8 +47,20 @@ board drives Claude Code is the recommendation of ST-167. `ui: true`; G11 (amend
   - hosted sessions off: "Hosted sessions are switched off (board.agent)."
   - Claude Code gone since the board started: "Claude Code was not found. Install it or set CORESLOPPER_CLAUDE_BIN;
     until then copy the command into a terminal."
+- **How it starts** (ADR 0070). The board spawns `claude --output-format stream-json --verbose --input-format
+  stream-json --permission-prompt-tool stdio --include-partial-messages --replay-user-messages
+  --include-hook-events` in the workspace root, with the board's environment minus `CLAUDECODE` and `CLAUDE_CODE_*`
+  and with `BASH_DEFAULT_TIMEOUT_MS=600000` (ST-161), and sends the first message as a user message on its stdin.
+  No Agent SDK.
+- **An untrusted workspace.** When Claude Code prints on stderr that the workspace has not been trusted, the
+  conversation shows that line, followed by "Open this workspace once in Claude Code (run claude here) and accept
+  the trust dialog. Until then its CLAUDE.md and the allow rules of .claude/settings.json do not apply." The session
+  goes on; the board never trusts a folder itself (ST-167, S4). Other warnings Claude Code prints on stderr appear in
+  the conversation as it words them.
 - **Claude Code's own errors**, such as a missing login, are shown in the conversation as Claude Code words them,
-  followed by "Open a terminal, run claude and log in, then start again."; the session ends (ST-171).
+  followed by "Open a terminal, run claude and log in, then start again."; the session ends (ST-171). Claude Code
+  reports a login or key error as a turn result with `is_error: true` and keeps running, so the board ends the
+  process itself (ST-167, S2).
 - `docs/board.md` says which login a hosted session uses, that an API key takes precedence, and the open reading of
   Anthropic's terms (ADR 0069, *Consequences*).
 

@@ -24,7 +24,8 @@ before editing.
   - when to ask on the board: the user decides by looking at or listening to files (2 to 12 candidates), or picks
     among options whose difference a still, clip or sound shows; when not: an answer in the user's own words, a yes or
     no, a fact the agent can look up;
-  - how: write the surface as a JSON file under the workspace's `.cache/`, run `npm run cli -- ask …`, and act on the
+  - how: write the surface as a JSON file under the workspace's `.cache/`, run `npm run cli -- ask …` with the Bash
+    tool's `timeout` set to 600000 (without it Claude Code cuts the call after 120 seconds, ST-161), and act on the
     result: `answered` → go on with `action`, `context`, `data`; `open` → run the same command again; `left-open` →
     tell the user that the question waits on the board, with its address, and end the step; `dismissed` → do not ask
     this key again, and go on only if the calling skill names what holds without an answer;

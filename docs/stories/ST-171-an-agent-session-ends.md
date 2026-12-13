@@ -22,7 +22,8 @@ the next session and nothing runs that I do not watch.
 
 ## Context
 ADR 0069 (accepted); user, 2026-12-13, Q6, Q7; the 60 minutes and the texts by recommendation, not reviewed by the
-user (delegated, 2026-12-13). `ui: true`; G13, G14.
+user (delegated, 2026-12-13); the spike's S2 and S7 in `docs/research/claude-agent-hosting.md`. `ui: true`; G13,
+G14.
 
 - **Entry.** "End session" in the agent panel. During a running turn the board asks "The agent is still working.
   End anyway?"; otherwise one click ends it.
@@ -33,9 +34,12 @@ user (delegated, 2026-12-13). `ui: true`; G13, G14.
   - the user ended it: "Ended by you."
   - no turn ran for 60 minutes: "Ended after 60 minutes without activity."
   - Claude Code exited by itself: "Claude Code exited (code <n>)." with its last error line, when it gave one
+  - Claude Code could not log in: "Claude Code could not log in." with its error line. Claude Code reports a login or
+    key error as a failed turn and keeps running, so the board ends the process (ST-168)
   - the board stopped: "Ended because the board stopped." A stopping board ends its hosted sessions; after a board
     that died, a claim whose board process is gone counts as ended with this reason.
-- An ended session's open board questions stay open; its waiting permission request is gone.
+- An ended session's open board questions stay open; its waiting permission request is gone, and the agent's
+  background tasks end with the process.
 - An ended session has no End session and no Stop; ending it again changes nothing.
 
 ## Acceptance Criteria
