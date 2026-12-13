@@ -14,7 +14,7 @@ depends_on: [ST-169]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user, I want to stop the agent in the middle of a turn, so that I can correct it before it spends more time and
