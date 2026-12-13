@@ -1,7 +1,7 @@
 // Dismissing a board question (CMD-DismissBoardQuestion, ST-164): the board's route
 // POST /api/agent/(projects|series)/<slug>/questions/<key>/dismiss marks the question dismissed in its file, moves a
 // file the board cannot read to review/questions/unreadable/, or refuses with nothing written (EVT-BoardAnswerRefused).
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -70,10 +70,14 @@ function demoSong(status: 'open' | 'answered' | 'dismissed' = 'open'): { root: s
   return { root, dir, file };
 }
 
-/** POST from the board's own page: a loopback host, its origin and a JSON body. */
-async function post(root: string, url: string, headers: Record<string, string> = {}) {
+/**
+ * POST from the board's own page: a loopback host, its origin and a JSON body (raw text when a string) – by default
+ * the askedAt of the question the card shows.
+ */
+async function post(root: string, url: string, payload: unknown = { askedAt: ASKED }, headers: Record<string, string> = {}) {
   const handler = boardHandler({ root, now: () => NOW, refresh: async () => undefined });
-  const req = Object.assign(Readable.from([Buffer.from('{}')]), {
+  const text = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  const req = Object.assign(Readable.from([Buffer.from(text)]), {
     method: 'POST',
     url,
     headers: { host: '127.0.0.1:4848', origin: 'http://127.0.0.1:4848', 'content-type': 'application/json', ...headers },
@@ -142,8 +146,8 @@ describe('dismissing a board question: what is written, refusals and the guard',
   it('refuses a dismissal the board page did not send', async () => {
     const { root, file } = demoSong();
     const before = readFileSync(file, 'utf8');
-    expect((await post(root, DISMISS, { origin: 'http://evil.example' })).status).toBe(403);
-    expect((await post(root, DISMISS, { 'content-type': 'text/plain' })).status).toBe(403);
+    expect((await post(root, DISMISS, undefined, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await post(root, DISMISS, undefined, { 'content-type': 'text/plain' })).status).toBe(403);
     expect(readFileSync(file, 'utf8')).toBe(before);
   });
 
@@ -163,7 +167,8 @@ describe('dismissing a board question: what is written, refusals and the guard',
     mkdirSync(join(questions, 'unreadable'));
     writeFileSync(join(questions, 'unreadable', 'broken.json'), 'the earlier one');
     for (const key of ['broken', 'other', 'folder']) {
-      const { status, body } = await post(root, `/api/agent/projects/demo-song/questions/${key}/dismiss`);
+      // A card that cannot be shown sends no askedAt.
+      const { status, body } = await post(root, `/api/agent/projects/demo-song/questions/${key}/dismiss`, {});
       expect(status).toBe(200);
       expect(body).toEqual({ key, status: 'moved', movedTo: `review/questions/unreadable/${key}.json` });
       expect(existsSync(join(questions, `${key}.json`))).toBe(false);
@@ -190,6 +195,88 @@ describe('dismissing a board question: what is written, refusals and the guard',
   });
 });
 
+describe('dismissing a board question: the question the card shows', () => {
+  it('refuses a dismissal of a question the agent asked again since the card was drawn, with 409', async () => {
+    const { root, file } = demoSong();
+    // ask replaced the surface: asked now, under the same key.
+    writeFileSync(file, JSON.stringify({ ...stored(file), asked_at: '2026-12-13T09:59:30.000Z' }));
+    const before = readFileSync(file, 'utf8');
+    expect(await post(root, DISMISS)).toEqual({
+      status: 409,
+      body: { error: 'The question changed since it was shown. Refresh and answer again.', reason: 'changed', names: [] },
+    });
+    // A card that could not show the question sends no askedAt: a readable question is not dismissed that way.
+    expect((await post(root, DISMISS, {})).status).toBe(409);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+    // The page that drew the new question dismisses it.
+    expect((await post(root, DISMISS, { askedAt: '2026-12-13T09:59:30.000Z' })).status).toBe(200);
+  });
+
+  it('refuses a body that is not a dismissal with 400, and writes nothing', async () => {
+    const { root, file } = demoSong();
+    const before = readFileSync(file, 'utf8');
+    for (const payload of ['{"askedAt": ', 'null', '[]', '"x"', { askedAt: 7 }]) {
+      const { status, body } = await post(root, DISMISS, payload);
+      expect(status).toBe(400);
+      expect(typeof body.error).toBe('string');
+    }
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+});
+
+describe('dismissing a board question: the move aside never goes through a link', () => {
+  /** "demo-song" with the broken question file "k.json", and a folder beside the project the board must not touch. */
+  function broken(): { root: string; questions: string; outside: string } {
+    const { root, dir } = demoSong();
+    const questions = join(dir, 'review', 'questions');
+    writeFileSync(join(questions, 'k.json'), 'not json');
+    const outside = join(root, 'outside');
+    mkdirSync(join(outside, 'k.json'), { recursive: true });
+    writeFileSync(join(outside, 'k.json', 'data'), 'keep me');
+    return { root, questions, outside };
+  }
+  const K = '/api/agent/projects/demo-song/questions/k/dismiss';
+
+  it('refuses a review/questions/unreadable that is a link, moving and deleting nothing', async () => {
+    const { root, questions, outside } = broken();
+    symlinkSync(outside, join(questions, 'unreadable'));
+    const { status, body } = await post(root, K, {});
+    expect(status).toBe(400);
+    expect(body.error).toBe('review/questions/unreadable is not a folder but a link; move it away to dismiss this question.');
+    expect(readFileSync(join(outside, 'k.json', 'data'), 'utf8')).toBe('keep me');
+    expect(readFileSync(join(questions, 'k.json'), 'utf8')).toBe('not json');
+  });
+
+  it('refuses a review/questions/unreadable that is a file with 400, naming no absolute path', async () => {
+    const { root, questions } = broken();
+    writeFileSync(join(questions, 'unreadable'), 'a file');
+    const { status, body } = await post(root, K, {});
+    expect(status).toBe(400);
+    expect(body.error).toBe('review/questions/unreadable is not a folder; move it away to dismiss this question.');
+    expect(body.error).not.toContain(root);
+    expect(readFileSync(join(questions, 'k.json'), 'utf8')).toBe('not json');
+  });
+
+  it('replaces an earlier moved copy that is a folder, and one that is a link only as the link', async () => {
+    const { root, questions, outside } = broken();
+    // The first dismissal of "k" moved a folder of that name aside.
+    rmSync(join(questions, 'k.json'));
+    mkdirSync(join(questions, 'k.json'));
+    writeFileSync(join(questions, 'k.json', 'old'), 'old');
+    expect((await post(root, K, {})).body).toEqual({ key: 'k', status: 'moved', movedTo: 'review/questions/unreadable/k.json' });
+    writeFileSync(join(questions, 'k.json'), 'not json again');
+    expect((await post(root, K, {})).status).toBe(200);
+    expect(readFileSync(join(questions, 'unreadable', 'k.json'), 'utf8')).toBe('not json again');
+    // An earlier copy that is a link to a folder outside: the link goes, its folder stays.
+    rmSync(join(questions, 'unreadable', 'k.json'));
+    symlinkSync(join(outside, 'k.json'), join(questions, 'unreadable', 'k.json'));
+    writeFileSync(join(questions, 'k.json'), 'third');
+    expect((await post(root, K, {})).status).toBe(200);
+    expect(lstatSync(join(questions, 'unreadable', 'k.json')).isFile()).toBe(true);
+    expect(readFileSync(join(outside, 'k.json', 'data'), 'utf8')).toBe('keep me');
+  });
+});
+
 describe('the dismissal rule (dismissBoardQuestion)', () => {
   const question = (status: 'open' | 'answered' | 'dismissed') =>
     BoardQuestionSchema.parse({
@@ -204,11 +291,13 @@ describe('the dismissal rule (dismissBoardQuestion)', () => {
     });
 
   it('dismisses only an open question, with when', () => {
-    expect(dismissBoardQuestion(question('open'), NOW)).toEqual({
+    expect(dismissBoardQuestion(question('open'), ASKED, NOW)).toEqual({
       question: { ...question('open'), status: 'dismissed', dismissed_at: NOW.toISOString() },
       dismissedAt: NOW.toISOString(),
     });
-    expect(() => dismissBoardQuestion(question('answered'), NOW)).toThrow('This question was already answered.');
-    expect(() => dismissBoardQuestion(question('dismissed'), NOW)).toThrow('This question was dismissed.');
+    expect(() => dismissBoardQuestion(question('answered'), ASKED, NOW)).toThrow('This question was already answered.');
+    expect(() => dismissBoardQuestion(question('dismissed'), ASKED, NOW)).toThrow('This question was dismissed.');
+    expect(() => dismissBoardQuestion(question('open'), '2026-12-13T09:59:30.000Z', NOW)).toThrow('The question changed since it was shown. Refresh and answer again.');
+    expect(() => dismissBoardQuestion(question('open'), undefined, NOW)).toThrow('The question changed since it was shown. Refresh and answer again.');
   });
 });

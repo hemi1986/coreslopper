@@ -170,7 +170,10 @@ function answer(card, refused, question, scope, slug, action) {
  */
 function dismissQuestion(card, refused, question, scope, slug, onGone) {
   refused.hidden = true;
-  return post(questionUrl(scope, slug, question.key, 'dismiss')).then(function () {
+  // askedAt names the question the card shows: the board refuses the dismissal when the agent asked again since.
+  // A card that cannot be shown has none, and its file is moved aside.
+  const sent = question.unreadable === undefined ? { askedAt: question.askedAt } : {};
+  return post(questionUrl(scope, slug, question.key, 'dismiss'), sent).then(function () {
     if (onGone) onGone(card); else card.remove();
     return loadAgentSummary().then(function () { agentChanged(); });
   }, function (error) {

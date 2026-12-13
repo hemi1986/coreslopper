@@ -645,8 +645,10 @@ describe('dismissing a board question on the page (CMD-DismissBoardQuestion)', (
 
   it('says why a dismissal was refused, in the board\'s language, and keeps the card', async () => {
     const url = '/api/agent/series/night-shift/questions/s012-still/dismiss';
-    answers[url] = async (_url: string, options: { method: string }) => {
+    answers[url] = async (_url: string, options: { method: string; body: string }) => {
       expect(options.method).toBe('POST');
+      // The card names the question it shows.
+      expect(JSON.parse(options.body)).toEqual({ askedAt: minutesAgo(2) });
       return { ok: false, statusText: '400', json: async () => ({ error: 'This question was already answered.', reason: 'answered', names: [] }) };
     };
     setLang('de');
