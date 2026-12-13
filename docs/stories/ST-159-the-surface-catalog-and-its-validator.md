@@ -108,7 +108,9 @@ or beyond, this story:
   checks. The schema validator's cost grows with the square of
   a long failing list, and no list of a surface needs more (200 components, 12 candidates). Each component is checked
   against its own catalog type only, never against all of them inside its message's schema.
-- **Alternatives (review round 4).** Where the schema offers alternatives (`oneOf`), an object that names one by its
-  marker – `@path` a data binding, `@call` a function call, `event` or `functionCall` an action – is checked against
-  that one alone, so no fault points at a property that is right. An object that names none, or two, gets one fault at
-  its place: none of the forms allowed there fits.
+- **Alternatives (review rounds 4 and 5).** Where the schema offers alternatives (`oneOf`) and an object fits none,
+  an object that names one of the offered alternatives by its marker – `@path` a data binding, `@call` a function
+  call, `event` or `functionCall` an action – is checked against that one alone, so no fault points at a property that
+  is right. Any other object there – naming none, two, or one the place does not offer – gets one fault at its place:
+  none of the forms allowed there fits. The argument `value` of `required` is any value in the vendored catalog, so
+  it is not checked further.

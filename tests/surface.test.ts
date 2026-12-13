@@ -476,6 +476,45 @@ describe('validateSurface – review round 4', () => {
   });
 });
 
+describe('validateSurface – review round 5', () => {
+  const unfit = (pointer: string) => ({ pointer, message: 'Does not match the A2UI 1.0 schema: none of the forms allowed here fits.' });
+  const withAction = (action: unknown) => {
+    const document = textWithTwoButtons();
+    componentsOf(document)[3]!.action = action;
+    return document;
+  };
+
+  it('refuses a marker that names an alternative the place does not offer', () => {
+    const odd = (component: Component) => check(addToRoot(textWithTwoButtons(), component));
+    expect(odd({ id: 'odd', component: 'Text', text: { event: { name: 'x' } } })).toEqual([unfit(`${at(7)}/text`)]);
+    expect(odd({ id: 'odd', component: 'Text', text: { functionCall: { '@call': 'required', args: { value: 1 } } } })).toEqual([unfit(`${at(7)}/text`)]);
+    expect(odd({ id: 'odd', component: 'CheckBox', label: 'Sure?', value: { event: { name: 'x' } } })).toEqual([unfit(`${at(7)}/value`)]);
+    expect(check(withAction({ '@path': '/a' }))).toEqual([unfit(`${at(3)}/action`)]);
+    expect(check(withAction({ '@call': 'required', args: { value: 1 } }))).toEqual([unfit(`${at(3)}/action`)]);
+    expect(check(withAction({ event: { name: 'yes', userMessage: { event: { name: 'x' } } } }))).toEqual([unfit(`${at(3)}/action/event/userMessage`)]);
+  });
+
+  it('refuses an object that names no alternative with one fault at its place', () => {
+    const document = addToRoot(textWithTwoButtons(), { id: 'odd', component: 'Text', text: { args: { value: 1 } } });
+    expect(check(document)).toEqual([unfit(`${at(7)}/text`)]);
+  });
+
+  it('checks 50 Buttons with 256 wrong data bindings each within a second', () => {
+    const context = Object.fromEntries(Array.from({ length: 256 }, (_, index) => [`k${index}`, { '@path': 5 }]));
+    const buttons = Array.from({ length: 50 }, (_, index) => [
+      { id: `b${index}`, component: 'Button', child: `l${index}`, action: { event: { name: 'a', context } } },
+      text(`l${index}`, 'OK'),
+    ]).flat();
+    const document = surface([{ id: 'root', component: 'Column', children: buttons.filter((_, index) => index % 2 === 0).map((button) => button.id) }, ...buttons]);
+    expect(JSON.stringify(document).length).toBeGreaterThan(230 * 1024);
+    const started = performance.now();
+    const faults = check(document);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(faults).toHaveLength(SURFACE_FAULT_LIMIT + 1);
+    expect(faults[0]!.pointer).toBe(`${at(1)}/action/event/context/k0/@path`);
+  });
+});
+
 describe('boardServesFile', () => {
   it('serves the media folders and documents of a project, never project.yaml, state.json, a dot file or ..', () => {
     for (const path of ['renders/a.mp4', 'review/notes.md', 'assets/x.png', 'characters/a/sheet.png', 'brief.md', 'script.yaml']) {

@@ -68,8 +68,11 @@ export function surfaceCatalog(): Record<string, unknown> {
 interface Schemas {
   message(kind: SurfaceMessage): ValidateFunction;
   component(type: string): ValidateFunction;
-  /** The one alternative of a `oneOf` an object names by its marker property, or `undefined` when it names none. */
-  alternative(value: Json): ValidateFunction | undefined;
+  /**
+   * The one alternative an object names by its marker property, among the schemas the failed oneOfs at its place
+   * offer; `undefined` when it names none, two, or one they do not offer.
+   */
+  alternative(value: Json, offered: unknown[]): ValidateFunction | undefined;
   types: Set<string>;
 }
 
@@ -77,7 +80,8 @@ let schemas: Schemas | undefined;
 
 function loadSchemas(): Schemas {
   if (schemas) return schemas;
-  const ajv = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
+  // verbose: a failed oneOf carries its alternatives, so errorsOf can tell which ones it offers.
+  const ajv = new Ajv2020({ allErrors: true, strict: false, validateFormats: false, verbose: true });
   const catalog = surfaceCatalog();
   ajv.addSchema(fromHere('./surface/a2ui/common_types.json'));
   // agent_to_renderer.json refers to the active catalog as `catalog.json`, as the specification's own test runner does.
@@ -98,12 +102,17 @@ function loadSchemas(): Schemas {
   };
   schemas = {
     types,
-    alternative(value) {
+    alternative(value, offered) {
       const marks = (['@path', '@call', 'event', 'functionCall'] as const).filter((key) => Object.hasOwn(value, key));
       if (marks.length !== 1) return undefined;
-      if (marks[0] === '@path') return alternatives.binding;
-      if (marks[0] === '@call') return value['@call'] === 'required' ? alternatives.required : undefined;
-      return marks[0] === 'event' ? alternatives.event : alternatives.functionCall;
+      const mark = marks[0]!;
+      const offers = (test: (alternative: Json) => boolean) => offered.some((alternative) => isObject(alternative) && test(alternative));
+      const refers = (name: string) => offers((alternative) => typeof alternative.$ref === 'string' && alternative.$ref.endsWith(`/$defs/${name}`));
+      const requires = (key: string) => offers((alternative) => Array.isArray(alternative.required) && alternative.required.includes(key));
+      if (mark === '@path') return refers('DataBinding') ? alternatives.binding : undefined;
+      if (mark === '@call') return refers('FunctionCall') && value['@call'] === 'required' ? alternatives.required : undefined;
+      if (!requires(mark)) return undefined;
+      return mark === 'event' ? alternatives.event : alternatives.functionCall;
     },
     message: (kind) => ajv.getSchema(`${SPEC}agent_to_renderer.json#/$defs/${MESSAGE_DEF[kind]}`)!,
     // agent_to_renderer.json's Component, with the catalog entry the component names picked out of anyComponent.
@@ -148,26 +157,40 @@ function valueAt(root: unknown, pointer: string): unknown {
 }
 
 /**
- * The errors of `validate` on `data`, with each failed `oneOf` whose object names its alternative by a marker
- * (`@path`, `@call`, `event`, `functionCall`) checked against that alternative alone: the errors of the alternatives
- * the object does not name would point at properties that are right.
+ * The errors of `validate` on `data`, with each failed `oneOf` at an object settled. An object that names one of the
+ * alternatives the `oneOf` offers by its marker (`@path`, `@call`, `event`, `functionCall`) is checked against that one
+ * alone: the errors of the others would point at properties that are right. Any other object there gets one error at
+ * its place, so a place is never left without a fault.
  */
 function errorsOf(validate: ValidateFunction, data: unknown, schemas: Schemas): ErrorObject[] {
   if (validate(data)) return [];
-  let errors = validate.errors ?? [];
-  const narrowed: string[] = [];
-  const failed = errors.filter((error) => error.keyword === 'oneOf').map((error) => error.instancePath);
-  for (const place of [...new Set(failed)].sort((a, b) => a.length - b.length)) {
-    if (narrowed.some((done) => place === done || place.startsWith(`${done}/`))) continue;
+  const errors = validate.errors ?? [];
+  // Several oneOfs can fail at one place (a function call's own inside a dynamic value's): their alternatives together.
+  const offered = new Map<string, unknown[]>();
+  for (const error of errors) {
+    if (error.keyword !== 'oneOf' || !Array.isArray(error.schema)) continue;
+    const list = offered.get(error.instancePath) ?? [];
+    for (const alternative of error.schema) list.push(alternative);
+    offered.set(error.instancePath, list);
+  }
+  const settled = new Set<string>();
+  const added: ErrorObject[] = [];
+  for (const place of [...offered.keys()].sort((a, b) => a.length - b.length)) {
+    if (ancestors(place).some((outer) => settled.has(outer))) continue;
     const value = valueAt(data, place);
     if (!isObject(value)) continue;
-    const alternative = schemas.alternative(value);
-    if (!alternative) continue;
-    narrowed.push(place);
-    const inner = errorsOf(alternative, value, schemas).map((error) => ({ ...error, instancePath: `${place}${error.instancePath}` }));
-    errors = errors.filter((error) => error.instancePath !== place && !error.instancePath.startsWith(`${place}/`)).concat(inner);
+    settled.add(place);
+    const alternative = schemas.alternative(value, offered.get(place)!);
+    const inner = alternative ? errorsOf(alternative, value, schemas) : [];
+    if (inner.length === 0) {
+      added.push({ keyword: 'oneOf', instancePath: place, schemaPath: '', params: { settled: true }, message: 'none of the forms allowed here fits' });
+    } else {
+      for (const error of inner) added.push({ ...error, instancePath: `${place}${error.instancePath}` });
+    }
   }
-  return errors;
+  if (settled.size === 0) return errors;
+  const inSettled = (path: string) => settled.has(path) || ancestors(path).some((outer) => settled.has(outer));
+  return errors.filter((error) => !inSettled(error.instancePath)).concat(added);
 }
 
 /**
@@ -178,11 +201,16 @@ function schemaFaults(errors: ErrorObject[], prefix: string, skip: (path: string
   // A missing or a surplus property is a place of its own. Where a oneOf or anyOf failed at the object, it belongs to
   // an alternative the object did not name (errorsOf checked a named one alone), so it says nothing about the object.
   const tried = new Set(
-    errors.filter((error) => (error.keyword === 'oneOf' || error.keyword === 'anyOf') && !skip(error.instancePath)).map((error) => error.instancePath),
+    errors
+      .filter((error) => (error.keyword === 'oneOf' || error.keyword === 'anyOf') && !(error.params as { settled?: boolean }).settled && !skip(error.instancePath))
+      .map((error) => error.instancePath),
   );
   const kept: { path: string; message: string }[] = [];
   for (const error of errors) {
-    if (COMBINATORS.has(error.keyword) || (error.keyword === 'const' && error.instancePath.endsWith('/@call')) || skip(error.instancePath)) continue;
+    const settledHere = (error.params as { settled?: boolean }).settled === true;
+    if ((COMBINATORS.has(error.keyword) && !settledHere) || (error.keyword === 'const' && error.instancePath.endsWith('/@call')) || skip(error.instancePath)) {
+      continue;
+    }
     const params = error.params as { missingProperty?: string; additionalProperty?: string; unevaluatedProperty?: string };
     const property = error.keyword === 'required' ? params.missingProperty : (params.additionalProperty ?? params.unevaluatedProperty);
     if (property === undefined) {
