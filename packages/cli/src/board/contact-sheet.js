@@ -605,6 +605,56 @@ export function shotModal(slug, detail) {
 }
 
 /**
+ * The tab on screen: its slug, its header (gone once another view clears #main), the place for "This shot is not in
+ * the storyboard", the grid's container, the open modal, and the drafts the grid shows. A shot's modal opens and closes
+ * over it (`openShot`) without drawing the tab again, so the grid keeps its scroll and its pictures.
+ */
+let shown = null;
+
+/** What the grid shows of the shot notes: the drafts per shot and in all; it changes when the modal adds a note. */
+function draftsOf(sheet) {
+  return (sheet.drafts || 0) + ':' + (sheet.cards || []).map(function (card) { return card.id + '=' + (card.drafts || 0); }).join(',');
+}
+
+/** Whether #main shows the contact sheet of `slug`, so a shot's address only opens or closes its modal over it. */
+export function sheetShown(slug) {
+  const main = document.getElementById('main');
+  return !!shown && shown.slug === slug && Array.prototype.indexOf.call(main.children, shown.header) !== -1;
+}
+
+/** Puts a shot's detail over the grid: its modal, or "This shot is not in the storyboard". */
+function showDetail(main, slug, detail) {
+  if (detail.status === 'unknown') shown.slot.appendChild(el('p', { class: 'error shot-unknown', text: t('shotUnknown') + ': ' + detail.shot }));
+  if (detail.status !== 'ok') return;
+  shown.modal = main.appendChild(shotModal(slug, detail));
+  if (shown.modal.focus) shown.modal.focus();
+}
+
+/**
+ * Opens a shot's modal over the grid on screen, or with no shot closes it. Closing reads the sheet again and draws the
+ * grid anew only when its drafts changed, so a note added in the modal shows on its card and on "Send to agent".
+ */
+export function openShot(slug, shot) {
+  const main = document.getElementById('main');
+  const base = '/api/production/projects/' + encodeURIComponent(slug) + '/contact-sheet';
+  const now = shown;
+  const opening = ++now.opening;
+  if (now.modal) { main.removeChild(now.modal); now.modal = null; }
+  now.slot.innerHTML = '';
+  if (!shot) {
+    return api(base).then(function (sheet) {
+      if (shown !== now || now.opening !== opening || draftsOf(sheet) === now.drafts) return;
+      now.drafts = draftsOf(sheet);
+      now.body.innerHTML = '';
+      sheetBody(slug, sheet, now.sent, now.skipped).forEach(function (node) { now.body.appendChild(node); });
+    }).catch(showError);
+  }
+  return api(base + '/' + encodeURIComponent(shot)).then(function (detail) {
+    if (shown === now && now.opening === opening && sheetShown(slug)) showDetail(main, slug, detail);
+  }).catch(showError);
+}
+
+/**
  * The contact sheet tab of a project: `#/p/<slug>/contact-sheet`, and with a shot, `#/p/<slug>/contact-sheet/<shot>`:
  * the grid with that shot's modal over it, or the grid with "This shot is not in the storyboard". `sent`: the round the
  * user just sent from the tab, whose command the tab then shows; `skipped`: the shots whose drafts that send left out.
@@ -619,13 +669,12 @@ export function showContactSheet(slug, shot, sent, skipped) {
     const detail = all[2];
     const main = document.getElementById('main');
     main.innerHTML = '';
-    main.appendChild(el('header', { class: 'project' }, [el('h2', { text: (p.artist ? p.artist + ' – ' : '') + p.title })]));
+    const header = main.appendChild(el('header', { class: 'project' }, [el('h2', { text: (p.artist ? p.artist + ' – ' : '') + p.title })]));
     main.appendChild(viewTabs(slug, 'contact-sheet', p.hasRelease));
-    if (detail && detail.status === 'unknown') main.appendChild(el('p', { class: 'error shot-unknown', text: t('shotUnknown') + ': ' + detail.shot }));
-    sheetBody(slug, all[1], sent, skipped).forEach(function (node) { main.appendChild(node); });
-    if (detail && detail.status === 'ok') {
-      const modal = main.appendChild(shotModal(slug, detail));
-      if (modal.focus) modal.focus();
-    }
+    const slot = main.appendChild(el('div', { class: 'sheet-shot-message' }));
+    const body = main.appendChild(el('div', { class: 'sheet-view' }));
+    sheetBody(slug, all[1], sent, skipped).forEach(function (node) { body.appendChild(node); });
+    shown = { slug: slug, header: header, slot: slot, body: body, modal: null, opening: 0, drafts: draftsOf(all[1]), sent: sent, skipped: skipped };
+    if (detail) showDetail(main, slug, detail);
   }).catch(showError);
 }

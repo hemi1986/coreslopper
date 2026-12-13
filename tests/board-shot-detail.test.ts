@@ -217,12 +217,17 @@ class FakeElement {
     else this.textContent += child.data;
     return child;
   }
+  removeChild(child: FakeElement) { this.children = this.children.filter((c) => c !== child); return child; }
   querySelector(selector: string) { return this.all().find((node) => node.tagName === selector.toUpperCase()) ?? null; }
   all(): FakeElement[] { return this.children.flatMap((c) => [c, ...c.all()]); }
   text(): string { return this.textContent + this.children.map((c) => c.text()).join(''); }
 }
 
-interface SheetModule { showContactSheet(slug: string, shot?: string): Promise<void> }
+interface SheetModule {
+  showContactSheet(slug: string, shot?: string): Promise<void>;
+  sheetShown(slug: string): boolean;
+  openShot(slug: string, shot?: string): Promise<void>;
+}
 interface ReviewModule { showReview(slug: string, video?: string): Promise<void> }
 let sheet: SheetModule;
 let review: ReviewModule;
@@ -356,6 +361,29 @@ describe('the shot modal', () => {
     expect(location.hash).toBe('#/p/demo/contact-sheet');
     byClass('sheet-card')[0]!.listeners.get('click')!({});
     expect(location.hash).toBe('#/p/demo/contact-sheet/shot-001');
+  });
+
+  it('opens and closes a shot\'s modal over the grid on screen without drawing the grid again', async () => {
+    main = new FakeElement('main');
+    responses = sheetResponses(['shot-002', aiDetail]);
+    await sheet.showContactSheet('demo');
+    const cards = byClass('sheet-card');
+    expect(sheet.sheetShown('demo')).toBe(true);
+    expect(sheet.sheetShown('other')).toBe(false);
+    await sheet.openShot('demo', 'shot-002');
+    expect(byClass('shot-modal').map((node) => node.getAttribute('data-shot'))).toEqual(['shot-002']);
+    await sheet.openShot('demo');
+    expect(byClass('shot-modal')).toHaveLength(0);
+    expect(byClass('sheet-card')).toEqual(cards);
+    // A note added in the modal changes the drafts: closing then draws the grid with them.
+    responses[`${base}/contact-sheet`] = { status: 'ok', durationSeconds: 12, drafts: 1, cards: [card('shot-001', 'motion'), card('shot-002', 'ai-clip', { drafts: 1 })] };
+    await sheet.openShot('demo', 'shot-002');
+    await sheet.openShot('demo');
+    expect(byClass('sheet-card')).not.toEqual(cards);
+    expect(byClass('sheet-send')[0]!.text()).toContain('1');
+    // Another view clears #main: the next shot address draws the tab.
+    main.innerHTML = '';
+    expect(sheet.sheetShown('demo')).toBe(false);
   });
 
   it('a shot id in a review note opens that shot\'s modal', async () => {
