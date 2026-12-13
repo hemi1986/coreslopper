@@ -1,0 +1,242 @@
+// The workspace hook that records a terminal session's activity on a project (ST-173, CMD-RecordTerminalActivity): after a
+// tool step it writes the project's session claim (origin terminal, the session, the last activity), warns a session that
+// touches a project another live session holds – once in 5 minutes, never blocking – and claims nothing for a headless
+// review run. The board's side of the claim is in tests/board-agent-start.test.ts.
+import { afterEach, describe, expect, it } from 'vitest';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { SessionClaimSchema, TERMINAL_CLAIM_MINUTES } from '@coreslopper/core';
+import { HEADLESS_REVIEW_ENV } from '../packages/cli/src/claude-agent.ts';
+import { NOW, board, cleanup } from './helpers/agent-board.ts';
+
+// The hook ships at .claude/hooks/; in the upstream repository it lies in the workspace payload.
+const HOOK = resolve(existsSync('workspace/.claude/hooks/session-claim.mjs') ? 'workspace/.claude/hooks/session-claim.mjs' : '.claude/hooks/session-claim.mjs');
+type Hook = {
+  record(workspace: string, payload: unknown, options?: { now?: Date; env?: Record<string, string> }): { claimed: string[]; warnings: string[] };
+  projectsTouched(workspace: string, payload: unknown): string[];
+  TERMINAL_CLAIM_MINUTES: number;
+  HEADLESS_ENV: string;
+};
+const hook = (await import(HOOK)) as Hook;
+
+const temporary: string[] = [];
+afterEach(async () => {
+  await cleanup();
+  await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+});
+
+async function workspace(): Promise<string> {
+  const ws = await mkdtemp(join(tmpdir(), 'coreslopper-claim-'));
+  temporary.push(ws);
+  await mkdir(join(ws, 'projects', 'demo-song'), { recursive: true });
+  await mkdir(join(ws, 'projects', 'other'), { recursive: true });
+  return ws;
+}
+
+const claimFile = (ws: string, slug: string) => join(ws, '.cache', 'agent-sessions', `${slug}.json`);
+const readClaim = async (ws: string, slug: string) => JSON.parse(await readFile(claimFile(ws, slug), 'utf8'));
+const minutesAfter = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+const clock = (at: Date) => `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+const edit = (ws: string, file: string, session = 'terminal-1') => ({ session_id: session, cwd: ws, tool_name: 'Edit', tool_input: { file_path: join(ws, file) } });
+const bash = (ws: string, command: string, session = 'terminal-1') => ({ session_id: session, cwd: ws, tool_name: 'Bash', tool_input: { command } });
+
+/** A hosted session's claim, as the board writes it: its Claude Code process is this test's. */
+async function hostedClaim(ws: string, slug: string, since: Date, session = 'hosted-1'): Promise<void> {
+  await mkdir(join(ws, '.cache', 'agent-sessions'), { recursive: true });
+  await writeFile(claimFile(ws, slug), JSON.stringify({ project: slug, origin: 'board', session, since: since.toISOString(), pid: process.pid, board: process.pid }));
+}
+
+describe('session-claim hook (CMD-RecordTerminalActivity)', () => {
+  it("ST-173: A terminal session's edit claims the project", async () => {
+    const ws = await workspace();
+
+    const result = hook.record(ws, edit(ws, 'projects/demo-song/brief.md'), { now: NOW, env: {} });
+
+    expect(result).toEqual({ claimed: ['demo-song'], warnings: [] });
+    const claim = await readClaim(ws, 'demo-song');
+    expect(claim).toEqual({ project: 'demo-song', origin: 'terminal', session: 'terminal-1', since: NOW.toISOString(), lastActivity: NOW.toISOString() });
+    // The board reads it as it reads its own claims.
+    expect(SessionClaimSchema.parse(claim)).toMatchObject({ origin: 'terminal', session: 'terminal-1' });
+    expect(hook.TERMINAL_CLAIM_MINUTES).toBe(TERMINAL_CLAIM_MINUTES);
+    // The next step of the same session refreshes the activity and keeps the start.
+    hook.record(ws, edit(ws, 'projects/demo-song/brief.md'), { now: minutesAfter(4), env: {} });
+    expect(await readClaim(ws, 'demo-song')).toMatchObject({ since: NOW.toISOString(), lastActivity: minutesAfter(4).toISOString() });
+    // Nothing else is written beside the claim: the board's scan sees one file.
+    expect(await readdir(join(ws, '.cache', 'agent-sessions'))).toEqual(['demo-song.json']);
+  });
+
+  it('ST-173: A terminal claim lapses after 10 quiet minutes', async () => {
+    const { root, get, start } = await board(['demo-song']);
+    hook.record(root, edit(root, 'projects/demo-song/brief.md'), { now: new Date(NOW.getTime() - 11 * 60_000), env: {} });
+
+    const opened = await get('/api/production/projects/demo-song');
+
+    expect(opened.body.next.session).toEqual({ startable: true, claim: null });
+    expect((await start('projects', 'demo-song', 'go')).status).toBe(201);
+    // A claim of 3 quiet minutes still holds the project.
+    const held = await board(['demo-song']);
+    hook.record(held.root, edit(held.root, 'projects/demo-song/brief.md'), { now: new Date(NOW.getTime() - 3 * 60_000), env: {} });
+    expect((await held.get('/api/production/projects/demo-song')).body.next.session).toMatchObject({ startable: false, claim: { origin: 'terminal' } });
+  });
+
+  it('ST-173: A second session on a claimed project is warned once', async () => {
+    const ws = await workspace();
+    const since = new Date(2026, 11, 13, 14, 2);
+    await hostedClaim(ws, 'demo-song', since);
+    const step = bash(ws, 'npm run cli -- status projects/demo-song');
+    const text = 'A board session is working on projects/demo-song (since 14:02). Stop and tell the user: two sessions on one project overwrite each other.';
+    expect(clock(since)).toBe('14:02');
+
+    const first = hook.record(ws, step, { now: since, env: {} });
+    const second = hook.record(ws, step, { now: new Date(since.getTime() + 30_000), env: {} });
+
+    expect(first.warnings).toEqual([text]);
+    expect(second.warnings).toEqual([]);
+    // The claim still belongs to the hosted session, and the hook printed through the real process the same way.
+    expect(await readClaim(ws, 'demo-song')).toMatchObject({ origin: 'board', session: 'hosted-1' });
+    const printed = spawnSync(process.execPath, [HOOK], { cwd: ws, input: JSON.stringify(bash(ws, 'ls projects/demo-song', 'terminal-2')), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: ws } });
+    expect(printed.status).toBe(0);
+    expect(JSON.parse(printed.stdout).hookSpecificOutput).toEqual({ hookEventName: 'PostToolUse', additionalContext: expect.stringMatching(/^A board session is working on projects\/demo-song \(since \d\d:\d\d\)\. Stop and tell the user: two sessions on one project overwrite each other\.$/) });
+  });
+
+  it('ST-173: An art-director run claims nothing', async () => {
+    const ws = await workspace();
+    await hostedClaim(ws, 'other', NOW);
+    const read = { session_id: 'review-1', cwd: ws, tool_name: 'Read', tool_input: { file_path: join(ws, 'projects/demo-song/assets/shot-001.png') } };
+
+    // The review runs set the variable the hook reads; the runner sets it in the environment of `claude -p`.
+    expect(hook.HEADLESS_ENV).toBe(HEADLESS_REVIEW_ENV);
+    const headless = { [HEADLESS_REVIEW_ENV]: '1' };
+    const result = hook.record(ws, read, { now: NOW, env: headless });
+    const onClaimed = hook.record(ws, bash(ws, 'cat projects/other/state.json', 'review-1'), { now: NOW, env: headless });
+    const printed = spawnSync(process.execPath, [HOOK], { cwd: ws, input: JSON.stringify(read), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: ws, ...headless } });
+
+    expect(result).toEqual({ claimed: [], warnings: [] });
+    expect(onClaimed).toEqual({ claimed: [], warnings: [] });
+    expect(printed.stdout).toBe('');
+    expect(existsSync(claimFile(ws, 'demo-song'))).toBe(false);
+    expect(existsSync(join(ws, '.cache', 'agent-session-warnings'))).toBe(false);
+  });
+});
+
+describe('session-claim hook: which project a step touches', () => {
+  it('reads a file path under a project and a command that names one, each project once', async () => {
+    const ws = await workspace();
+    const touched = (payload: unknown) => hook.projectsTouched(ws, payload);
+    expect(touched(edit(ws, 'projects/demo-song/brief.md'))).toEqual(['demo-song']);
+    expect(touched({ cwd: join(ws, 'projects', 'other'), tool_input: { file_path: 'notes.md' } })).toEqual(['other']);
+    expect(touched({ cwd: ws, tool_input: { path: 'projects/other' } })).toEqual(['other']);
+    expect(touched(bash(ws, 'npm run cli -- status projects/demo-song'))).toEqual(['demo-song']);
+    expect(touched(bash(ws, `cat ./projects/other/state.json && ls "${ws}/projects/demo-song" projects/other`))).toEqual(['other', 'demo-song']);
+    // Not a project of this workspace, no folder, or no project at all.
+    expect(touched(bash(ws, 'ls /elsewhere/projects/demo-song ../projects/demo-song x/projects/other'))).toEqual([]);
+    expect(touched(bash(ws, 'rm -r projects/gone'))).toEqual([]);
+    expect(touched(edit(ws, 'config/defaults.yaml'))).toEqual([]);
+    expect(touched(edit(ws, 'projects/Demo_Song/x.md'))).toEqual([]);
+    expect(touched({ cwd: ws, tool_name: 'Grep', tool_input: { pattern: 'projects/demo-song' } })).toEqual([]);
+    expect(touched({ cwd: ws })).toEqual([]);
+  });
+
+  it('records each project of a step that names several', async () => {
+    const ws = await workspace();
+    const result = hook.record(ws, bash(ws, 'diff projects/demo-song/brief.md projects/other/brief.md'), { now: NOW, env: {} });
+    expect(result.claimed).toEqual(['demo-song', 'other']);
+    expect((await readClaim(ws, 'other')).session).toBe('terminal-1');
+  });
+});
+
+describe('session-claim hook: the rules around the claim', () => {
+  it("leaves a hosted session's own steps and its claim alone", async () => {
+    const ws = await workspace();
+    await hostedClaim(ws, 'demo-song', NOW);
+    const before = await readFile(claimFile(ws, 'demo-song'), 'utf8');
+
+    const result = hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'hosted-1'), { now: minutesAfter(2), env: {} });
+
+    expect(result).toEqual({ claimed: [], warnings: [] });
+    expect(await readFile(claimFile(ws, 'demo-song'), 'utf8')).toBe(before);
+  });
+
+  it("warns a terminal session about another terminal's claim, again after 5 minutes, and never takes the claim", async () => {
+    const ws = await workspace();
+    hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-1'), { now: NOW, env: {} });
+    const second = (minutes: number) => hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-2'), { now: minutesAfter(minutes), env: {} });
+
+    expect(second(1).warnings).toEqual([`A terminal session is working on projects/demo-song (since ${clock(NOW)}). Stop and tell the user: two sessions on one project overwrite each other.`]);
+    expect(second(2).warnings).toEqual([]);
+    expect(second(5).warnings).toEqual([]);
+    expect(second(6.5).warnings).toHaveLength(1);
+    expect((await readClaim(ws, 'demo-song')).session).toBe('terminal-1');
+    // The marker records when the session was told and who held the claim (EVT-SecondSessionWarned).
+    const warned = JSON.parse(await readFile(join(ws, '.cache', 'agent-session-warnings', 'demo-song', 'terminal-2'), 'utf8'));
+    expect(warned).toEqual({ warnedAt: minutesAfter(6.5).toISOString(), claimHolder: 'terminal-1' });
+  });
+
+  it('takes over a lapsed claim, a claim of a dead hosted session and an unreadable one', async () => {
+    const ws = await workspace();
+    hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-1'), { now: NOW, env: {} });
+    expect(hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-2'), { now: minutesAfter(11), env: {} })).toEqual({ claimed: ['demo-song'], warnings: [] });
+    expect(await readClaim(ws, 'demo-song')).toMatchObject({ session: 'terminal-2', since: minutesAfter(11).toISOString() });
+
+    await writeFile(claimFile(ws, 'demo-song'), JSON.stringify({ project: 'demo-song', origin: 'board', session: 'hosted-1', since: NOW.toISOString(), pid: 2 ** 22 + 1, board: 1 }));
+    expect(hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-3'), { now: NOW, env: {} }).claimed).toEqual(['demo-song']);
+
+    await writeFile(claimFile(ws, 'demo-song'), '{ not json');
+    expect(hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-4'), { now: NOW, env: {} }).claimed).toEqual(['demo-song']);
+  });
+
+  it("does not warn a subagent's step, and records nothing without a session id", async () => {
+    const ws = await workspace();
+    await hostedClaim(ws, 'demo-song', NOW);
+    const helper = { ...edit(ws, 'projects/demo-song/brief.md', 'terminal-1'), agent_id: 'a1' };
+    expect(hook.record(ws, helper, { now: NOW, env: {} })).toEqual({ claimed: [], warnings: [] });
+    // The main session's next step is the one that is told.
+    expect(hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-1'), { now: NOW, env: {} }).warnings).toHaveLength(1);
+
+    expect(hook.record(ws, { cwd: ws, tool_input: { file_path: join(ws, 'projects/other/x.md') } }, { now: NOW, env: {} })).toEqual({ claimed: [], warnings: [] });
+    expect(hook.record(ws, { ...edit(ws, 'projects/other/x.md', '../../etc') }, { now: NOW, env: {} })).toEqual({ claimed: [], warnings: [] });
+    expect(existsSync(claimFile(ws, 'other'))).toBe(false);
+  });
+
+  it('is registered after every tool step with a short timeout, runs from a project folder, and never fails a step', async () => {
+    const ws = await workspace();
+    const settingsFile = existsSync('workspace/.claude/settings.json') ? 'workspace/.claude/settings.json' : '.claude/settings.json';
+    const settings = JSON.parse(await readFile(settingsFile, 'utf8')) as { hooks: { PostToolUse: Array<{ matcher: string; hooks: Array<{ command: string; timeout?: number }> }> } };
+    const entry = settings.hooks.PostToolUse.find((candidate) => candidate.hooks.some((registered) => registered.command.includes('session-claim.mjs')))!;
+    const registered = entry.hooks.find((candidate) => candidate.command.includes('session-claim.mjs'))!;
+    expect(entry.matcher).toBe('*');
+    expect(registered.timeout).toBeLessThanOrEqual(5);
+
+    await mkdir(join(ws, '.claude', 'hooks'), { recursive: true });
+    await writeFile(join(ws, '.claude', 'hooks', 'session-claim.mjs'), await readFile(HOOK, 'utf8'));
+    const cwd = join(ws, 'projects', 'demo-song');
+    const started = performance.now();
+    const result = spawnSync('sh', ['-c', registered.command], { cwd, input: JSON.stringify({ session_id: 's1', cwd, tool_name: 'Read', tool_input: { file_path: 'brief.md' } }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: ws } });
+    expect(result.status).toBe(0);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect((await readClaim(ws, 'demo-song')).session).toBe('s1');
+
+    const garbage = spawnSync(process.execPath, [HOOK], { cwd: ws, input: 'nope', encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: ws } });
+    expect([garbage.status, garbage.stdout]).toEqual([0, '']);
+    const broken = spawnSync(process.execPath, [HOOK], { cwd: ws, input: JSON.stringify(edit(ws, 'projects/demo-song/x.md')), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: join(ws, 'missing') } });
+    expect([broken.status, broken.stdout]).toEqual([0, '']);
+  });
+
+  it('warns once when parallel tool steps run the hook at the same time', async () => {
+    const ws = await workspace();
+    await hostedClaim(ws, 'demo-song', NOW);
+    const run = () =>
+      new Promise<string>((resolvePromise) => {
+        const child = spawn(process.execPath, [HOOK], { cwd: ws, env: { ...process.env, CLAUDE_PROJECT_DIR: ws } });
+        let out = '';
+        child.stdout.on('data', (chunk) => (out += chunk));
+        child.on('close', () => resolvePromise(out));
+        child.stdin.end(JSON.stringify(edit(ws, 'projects/demo-song/brief.md', 'terminal-1')));
+      });
+    const outputs = await Promise.all(Array.from({ length: 8 }, run));
+    expect(outputs.filter((out) => out.includes('A board session is working on projects/demo-song')).length).toBe(1);
+  });
+});

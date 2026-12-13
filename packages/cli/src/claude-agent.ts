@@ -7,6 +7,12 @@ import { ValidationError } from '@coreslopper/core';
  * opening judge.
  */
 
+/**
+ * Set in the environment of every headless review run: the workspace's session hook (`session-claim.mjs`, ST-173) claims no
+ * project for such a run and never warns it – the review runs are no agent sessions (AGG-AgentSession).
+ */
+export const HEADLESS_REVIEW_ENV = 'CORESLOPPER_HEADLESS_REVIEW';
+
 export interface ClaudeRunnerOptions {
   /** The agent to run headless. */
   agent: string;
@@ -38,7 +44,7 @@ export function claudeRunner(cwd: string, extraDirs: string[], options: ClaudeRu
           tools,
           ...extraDirs.flatMap((dir) => ['--add-dir', dir]),
         ],
-        { cwd, stdio: ['ignore', 'pipe', 'pipe'] },
+        { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, [HEADLESS_REVIEW_ENV]: '1' } },
       );
       let out = '';
       let err = '';

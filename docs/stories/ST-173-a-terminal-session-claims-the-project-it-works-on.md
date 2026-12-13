@@ -14,7 +14,7 @@ depends_on: [ST-168]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user who works in the terminal and on the board, I want the board to know that a terminal session works on a
