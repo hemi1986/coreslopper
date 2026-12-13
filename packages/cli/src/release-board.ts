@@ -542,6 +542,18 @@ export function boardHandler(options: BoardOptions = {}) {
           throw error;
         }
       }
+      const dismissMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/questions\/([^/]+)\/dismiss$/.exec(path);
+      if (req.method === 'POST' && dismissMatch) {
+        const { dismissQuestion, refusalStatus } = await import('./board-agent.js');
+        const scope = dismissMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, dismissMatch[2]!);
+        try {
+          return json(res, await dismissQuestion(dir, scope, dismissMatch[3]!, now()));
+        } catch (error) {
+          if (error instanceof BoardAnswerRefused) return json(res, { error: error.message, reason: error.reason, names: error.names }, refusalStatus(error));
+          throw error;
+        }
+      }
       const reviewMatch = /^\/api\/review\/([^/]+)(?:\/(notes|submit))?$/.exec(path);
       if (reviewMatch) {
         const dir = await workspaceDir(projectDirs, reviewMatch[1]!, 'project');

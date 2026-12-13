@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   BOARD_QUESTION_KEY,
@@ -7,6 +7,7 @@ import {
   BoardQuestionSchema,
   ValidationError,
   answerBoardQuestion,
+  dismissBoardQuestion,
   writeJsonAtomic,
   type BoardFileOwner,
   type BoardQuestion,
@@ -21,7 +22,8 @@ import { projectDirs, seriesDirs } from './workspace-dirs.js';
 // open board question as its surface, oldest first – and the count of them over every project and series for the
 // Agent chip in the top bar. Both only read `review/questions/*.json`; the board's routes `/api/agent` and
 // `/api/agent/(projects|series)/<slug>` serve them. Answering (CMD-AnswerBoardQuestion, ST-163) writes the question's
-// file under the project's question lock, through `/api/agent/(projects|series)/<slug>/questions/<key>/answer`.
+// file under the project's question lock, through `/api/agent/(projects|series)/<slug>/questions/<key>/answer`;
+// dismissing (CMD-DismissBoardQuestion, ST-164) through `…/questions/<key>/dismiss`.
 
 /** A question file larger than this is not read: a surface holds at most 256 KB, the rest of the file is small. */
 const QUESTION_FILE_MAX = 2 * SURFACE_LIMITS.bytes;
@@ -258,5 +260,42 @@ export async function answerQuestion(
     const { question, answer, answeredAt } = answerBoardQuestion(read.question, sent, now);
     await writeJsonAtomic(path, question);
     return { key, status: 'answered', action: answer.action, context: answer.context, answeredAt };
+  });
+}
+
+/** What the board answers after a dismissal: the question dismissed in its file, or a file it cannot read moved aside. */
+export type DismissedQuestion =
+  | { key: string; status: 'dismissed'; dismissedAt: string }
+  | { key: string; status: 'moved'; movedTo: string };
+
+/** Where a question file the board cannot read goes when it is dismissed, relative to the project or series folder. */
+export const unreadableQuestionPath = (key: string) => `review/questions/unreadable/${key}.json`;
+
+/**
+ * Dismiss the question `key` of a project or series (CMD-DismissBoardQuestion): under the question lock, mark an open
+ * question dismissed with `dismissed_at`. A file the board cannot read cannot hold a status: it is moved to
+ * `review/questions/unreadable/<key>.json`, so it no longer waits and the next ask of its key asks anew. Refused with
+ * BoardAnswerRefused and nothing written when the question was already answered or dismissed, or does not exist.
+ */
+export async function dismissQuestion(dir: string, scope: BoardFileOwner, key: string, now: Date): Promise<DismissedQuestion> {
+  const none = () => new BoardAnswerRefused(`No question "${key}" in this ${scope}.`, 'no-question', [key]);
+  if (!BOARD_QUESTION_KEY.test(key)) throw none();
+  return withFileLock(questionLockPath(dir), async () => {
+    const path = questionPath(dir, key);
+    // Whatever the panel shows as a card is dismissed: a file, and also a folder or link under a question's name.
+    if (!(await lstat(path).then(() => true, () => false))) throw none();
+    const read = await readQuestion(path, key);
+    if (read.question === undefined) {
+      const movedTo = unreadableQuestionPath(key);
+      const target = join(dir, movedTo);
+      await mkdir(join(dir, 'review', 'questions', 'unreadable'), { recursive: true });
+      // An earlier unreadable file of the same key was dismissed before; the newer one takes its place.
+      await rm(target, { recursive: true, force: true });
+      await rename(path, target);
+      return { key, status: 'moved', movedTo };
+    }
+    const { question, dismissedAt } = dismissBoardQuestion(read.question, now);
+    await writeJsonAtomic(path, question);
+    return { key, status: 'dismissed', dismissedAt };
   });
 }

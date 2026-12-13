@@ -204,6 +204,18 @@ export function answerBoardQuestion(
   return { question: { ...question, status: 'answered', answer, answered_at: answeredAt }, answer, answeredAt };
 }
 
+/**
+ * Dismiss a board question (CMD-DismissBoardQuestion): the question dismissed, with when beside it
+ * (EVT-BoardQuestionDismissed). Refused with BoardAnswerRefused, and nothing to write (EVT-BoardAnswerRefused), when
+ * the question was already answered or dismissed.
+ */
+export function dismissBoardQuestion(question: BoardQuestion, now: Date): { question: BoardQuestion; dismissedAt: string } {
+  if (question.status === 'answered') throw new BoardAnswerRefused('This question was already answered.', 'answered');
+  if (question.status === 'dismissed') throw new BoardAnswerRefused('This question was dismissed.', 'dismissed');
+  const dismissedAt = now.toISOString();
+  return { question: { ...question, status: 'dismissed', dismissed_at: dismissedAt }, dismissedAt };
+}
+
 /** Two JSON values are the same when they serialize alike with sorted keys. */
 function sameJson(left: unknown, right: unknown): boolean {
   return JSON.stringify(sorted(left)) === JSON.stringify(sorted(right));
