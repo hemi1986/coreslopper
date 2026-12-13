@@ -39,7 +39,7 @@ export class FakeElement {
     this.children.push(child);
     return child;
   }
-  get firstChild() { return this.children[0] ?? null; }
+  get firstChild(): FakeElement | FakeText | null { return this.children[0] ?? null; }
   insertBefore(child: FakeElement | FakeText, reference: FakeElement | FakeText | null) {
     if (child instanceof FakeElement) {
       child.parent?.children.splice(child.parent.children.indexOf(child), 1);

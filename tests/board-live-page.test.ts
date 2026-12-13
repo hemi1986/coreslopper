@@ -407,7 +407,7 @@ describe('a view the user is typing in is not redrawn', () => {
   });
 
   it('counts a field with typed text, a playing medium, an open dialog and a field in use as busy', () => {
-    const view = (media: { paused: boolean; ended: boolean }[], edited: boolean) => ({
+    const view = (media: { paused: boolean; ended: boolean; currentTime?: number }[], edited: boolean) => ({
       querySelectorAll: (selector: string) => (selector === 'video, audio' ? media : []),
       querySelector: (selector: string) => (selector === '[data-edited]' && edited ? {} : null),
       contains: () => true,
