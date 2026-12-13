@@ -9,6 +9,7 @@ import {
   writeJsonAtomic,
   type BoardFileOwner,
   type BoardQuestion,
+  type SentBoardAnswer,
 } from '@coreslopper/core';
 import { SURFACE_FAULT_LIMIT, SURFACE_LIMITS, surfaceTooLarge, validateSurface, type SurfaceFault } from '@coreslopper/core/surface';
 import { questionLockPath, questionPath } from './ask.js';
@@ -207,7 +208,7 @@ export interface AnsweredQuestion {
  * Check what the page sent as an answer: a JSON object with the action's name and the surface's data, an object, within
  * a surface's limits. `read` reads the request body; anything that is not JSON is refused, never a server error.
  */
-export async function readSentAnswer(read: () => Promise<unknown>): Promise<{ action: string; data: Record<string, unknown> }> {
+export async function readSentAnswer(read: () => Promise<unknown>): Promise<SentBoardAnswer> {
   let sent: unknown;
   try {
     sent = await read();
@@ -235,7 +236,7 @@ export async function answerQuestion(
   dir: string,
   scope: BoardFileOwner,
   key: string,
-  sent: { action: string; data: Record<string, unknown> },
+  sent: SentBoardAnswer,
   now: Date,
 ): Promise<AnsweredQuestion> {
   const none = () => new NoSuchQuestion(`No question "${key}" in this ${scope}.`);
@@ -250,8 +251,8 @@ export async function answerQuestion(
       const shown = shownQuestion(read.question, read.file, dir, scope);
       if ('unreadable' in shown) throw new ValidationError(shown.unreadable);
     }
-    const answered = answerBoardQuestion(read.question, sent, now);
-    await writeJsonAtomic(path, answered);
-    return { key, status: 'answered', action: answered.answer!.action, context: answered.answer!.context, answeredAt: answered.answered_at! };
+    const { question, answer, answeredAt } = answerBoardQuestion(read.question, sent, now);
+    await writeJsonAtomic(path, question);
+    return { key, status: 'answered', action: answer.action, context: answer.context, answeredAt };
   });
 }

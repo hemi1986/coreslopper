@@ -232,7 +232,8 @@ describe('the answer rule (answerBoardQuestion)', () => {
 
   it('resolves the context at the click, a function call too, and offers only the actions of Buttons the surface shows', () => {
     const answered = answerBoardQuestion(question(components), { action: 'go', data: { voice: ['a'], note: 'soft' } }, NOW);
-    expect(answered).toMatchObject({ status: 'answered', answer: { action: 'go', context: { voice: ['a'], picked: true }, data: { voice: ['a'], note: 'soft' } }, answered_at: NOW.toISOString() });
+    const answer = { action: 'go', context: { voice: ['a'], picked: true }, data: { voice: ['a'], note: 'soft' } };
+    expect(answered).toEqual({ question: expect.objectContaining({ status: 'answered', answer, answered_at: NOW.toISOString() }), answer, answeredAt: NOW.toISOString() });
     // A Button no component shows is no action of the surface.
     const hidden = [...components, { ...go, id: 'hidden', action: { event: { name: 'hidden' } } }];
     expect(() => answerBoardQuestion(question(hidden), { action: 'hidden', data: { voice: ['a'], note: 'soft' } }, NOW)).toThrow('This question has no action "hidden".');

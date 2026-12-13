@@ -29,6 +29,7 @@ export const BoardAnswerSchema = z.object({
   context: z.record(z.string(), z.unknown()).default({}),
   data: z.unknown().optional(),
 });
+export type BoardAnswer = z.infer<typeof BoardAnswerSchema>;
 
 /** `review/questions/<key>.json`. */
 export const BoardQuestionSchema = z
@@ -156,12 +157,17 @@ export interface SentBoardAnswer {
 }
 
 /**
- * Answer a board question (CMD-AnswerBoardQuestion): the question answered with the action, its context resolved
+ * Answer a board question (CMD-AnswerBoardQuestion): the question answered – with the answer and its time beside it –
+ * with the action, its context resolved
  * against the data, the data, and when (EVT-BoardQuestionAnswered). Refused with a ValidationError, and nothing to
  * write (EVT-BoardAnswerRefused), when the question is not open, the action is not one of its surface's, or a
  * `required` check of the surface fails on the data – each failing input named.
  */
-export function answerBoardQuestion(question: BoardQuestion, sent: SentBoardAnswer, now: Date): BoardQuestion {
+export function answerBoardQuestion(
+  question: BoardQuestion,
+  sent: SentBoardAnswer,
+  now: Date,
+): { question: BoardQuestion; answer: BoardAnswer; answeredAt: string } {
   if (question.status === 'answered') throw new ValidationError('This question was already answered.');
   if (question.status === 'dismissed') throw new ValidationError('This question was dismissed.');
   const components = surfaceComponents(question.surface);
@@ -169,12 +175,9 @@ export function answerBoardQuestion(question: BoardQuestion, sent: SentBoardAnsw
   if (action === undefined) throw new ValidationError(`This question has no action "${sent.action}".`);
   const missing = [...new Set(failingSurfaceChecks(components, sent.data).map((check) => check.name))];
   if (missing.length > 0) throw new ValidationError(missing.map((name) => `${name} is required.`).join(' '));
-  return {
-    ...question,
-    status: 'answered',
-    answer: { action: action.name, context: resolveActionContext(action.context, sent.data), data: sent.data },
-    answered_at: now.toISOString(),
-  };
+  const answer: BoardAnswer = { action: action.name, context: resolveActionContext(action.context, sent.data), data: sent.data };
+  const answeredAt = now.toISOString();
+  return { question: { ...question, status: 'answered', answer, answered_at: answeredAt }, answer, answeredAt };
 }
 
 /** Two JSON values are the same when they serialize alike with sorted keys. */
