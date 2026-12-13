@@ -2,144 +2,14 @@
 // POST /api/agent/(projects|series)/<slug>/sessions starts the installed Claude Code – here a fake one behind the host
 // seam (`options.agent.spawn`) – and holds the project's session claim, or refuses with nothing started
 // (EVT-AgentSessionRefused). The page's own part is in tests/board-agent-session-page.test.ts.
-import { EventEmitter } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createProject } from '../packages/cli/src/new-project.ts';
 import { createSeries } from '../packages/cli/src/new-series.ts';
-import { CLAUDE_HOST_ARGS, TRUST_HINT, findClaude, hostEnv, procStartTime, type HostChild } from '../packages/cli/src/agent-host.ts';
-import { boardHandler } from '../packages/cli/src/release-board.ts';
+import { CLAUDE_HOST_ARGS, TRUST_HINT, findClaude, hostEnv, procStartTime } from '../packages/cli/src/agent-host.ts';
+import { FakeClaude, NOW, board, cleanup, repo } from './helpers/agent-board.ts';
 
-const repo = process.cwd();
-const temporary: string[] = [];
-const handlers: { close(): unknown }[] = [];
-afterEach(async () => {
-  await Promise.all(handlers.splice(0).map((handler) => handler.close()));
-  await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
-});
-
-const NOW = new Date('2026-12-13T14:02:00.000Z');
-
-/** A Claude Code that runs: what the board wrote to its stdin, and a way to make it speak and exit. */
-class FakeClaude extends EventEmitter implements HostChild {
-  written: string[] = [];
-  killed: string[] = [];
-  stdout = new EventEmitter();
-  stderr = new EventEmitter();
-  stdinEvents = new EventEmitter();
-  stdin = { write: (chunk: string) => this.written.push(chunk), end: () => undefined, on: (event: 'error', listener: (error: Error) => void) => this.stdinEvents.on(event, listener) };
-  constructor(public pid: number | undefined = 4242) {
-    super();
-  }
-  /** Claude Code ends: its process exits and its streams close. */
-  ends(code: number | null = 0, signal: NodeJS.Signals | null = null) {
-    this.emit('exit', code, signal);
-    this.emit('close', code, signal);
-  }
-  kill(signal: NodeJS.Signals = 'SIGTERM') {
-    this.killed.push(signal);
-    queueMicrotask(() => this.ends(null, signal));
-    return true;
-  }
-  says(event: unknown) {
-    this.stdout.emit('data', Buffer.from(JSON.stringify(event) + '\n'));
-  }
-  complains(text: string) {
-    this.stderr.emit('data', Buffer.from(text));
-  }
-}
-
-/** What a request may differ in: the peer's address (`null`: none), headers, and a body sent as it is. */
-interface CallExtra {
-  remote?: string | null;
-  headers?: Record<string, string>;
-  raw?: string;
-}
-
-interface Fixture {
-  root: string;
-  spawned: { bin: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv; child: FakeClaude }[];
-  handler: ReturnType<typeof boardHandler>;
-  /** The board with Claude Code installed, unless `found` is false. */
-  start(scope: 'projects' | 'series', slug: string, message?: unknown): Promise<{ status: number; body: any }>;
-  get(url: string, extra?: CallExtra): Promise<{ status: number; body: any }>;
-  /** Any request, with its own peer address, headers or raw body. */
-  call(method: string, url: string, payload?: unknown, extra?: CallExtra): Promise<{ status: number; body: any }>;
-  claim(slug: string): Promise<any>;
-}
-
-/** A workspace with the given projects, each at its first stage, and a board over it. */
-async function board(
-  slugs: string[],
-  options: { found?: boolean; defaults?: string; container?: boolean; env?: NodeJS.ProcessEnv; boardPid?: number; processRuns?: (pid: number) => boolean; processStart?: (pid: number) => string | undefined } = {},
-): Promise<Fixture> {
-  const root = await mkdtemp(join(tmpdir(), 'coreslopper-agent-'));
-  temporary.push(root);
-  for (const folder of ['config', 'templates', 'brand']) await cp(join(repo, folder), join(root, folder), { recursive: true });
-  for (const slug of slugs) await createProject({ root, slug, budget: 25 });
-  // Written after the projects: creating one reads the defaults, and a defaults file the board cannot read is a case here.
-  if (options.defaults !== undefined) await writeFile(join(root, 'config', 'defaults.yaml'), options.defaults);
-  const spawned: Fixture['spawned'] = [];
-  const handler = boardHandler({
-    root,
-    now: () => NOW,
-    refresh: async () => undefined,
-    agent: {
-      env: { PATH: '/usr/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', ANTHROPIC_API_KEY: 'sk-test', ...options.env },
-      claudeBin: () => (options.found === false ? undefined : '/usr/local/bin/claude'),
-      container: options.container ?? false,
-      ...(options.boardPid === undefined ? {} : { boardPid: options.boardPid }),
-      ...(options.processRuns === undefined ? {} : { processRuns: options.processRuns }),
-      ...(options.processStart === undefined ? {} : { processStart: options.processStart }),
-      spawn: (bin, args, spawnOptions) => {
-        const child = new FakeClaude(4200 + spawned.length);
-        spawned.push({ bin, args, cwd: spawnOptions.cwd, env: spawnOptions.env, child });
-        return child;
-      },
-    },
-  });
-  handlers.push(handler);
-  const call = (method: string, url: string, payload?: unknown, extra: CallExtra = {}) => {
-    const text = extra.raw ?? (payload === undefined ? undefined : JSON.stringify(payload));
-    const req = Object.assign(Readable.from(text === undefined ? [] : [Buffer.from(text)]), {
-      method,
-      url,
-      headers: { host: '127.0.0.1:4848', origin: 'http://127.0.0.1:4848', 'content-type': 'application/json', ...extra.headers },
-      // The address of the connection: the board's own page comes from the loopback.
-      socket: extra.remote === null ? {} : { remoteAddress: extra.remote ?? '127.0.0.1' },
-    });
-    return new Promise<{ status: number; body: any }>((done) => {
-      const chunks: Buffer[] = [];
-      const res = {
-        statusCode: 200,
-        setHeader() {},
-        writeHead(status: number) { this.statusCode = status; return this; },
-        write(chunk: Buffer | string) { chunks.push(Buffer.from(chunk)); return true; },
-        end(chunk?: Buffer | string) {
-          if (chunk) chunks.push(Buffer.from(chunk));
-          done({ status: this.statusCode, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
-        },
-      };
-      void handler(req as never, res as never);
-    });
-  };
-  return {
-    root,
-    spawned,
-    handler,
-    start: (scope, slug, message) => call('POST', `/api/agent/${scope}/${slug}/sessions`, message === undefined ? {} : { message }),
-    get: (url, extra) => call('GET', url, undefined, extra),
-    call,
-    claim: async (slug) => {
-      const file = join(root, '.cache', 'agent-sessions', `${slug}.json`);
-      return existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : undefined;
-    },
-  };
-}
+afterEach(cleanup);
 
 /** A terminal session's claim, as the session hook writes it (ST-173). */
 async function terminalClaim(root: string, slug: string, lastActivity: string): Promise<void> {
@@ -527,9 +397,8 @@ describe('a hosted session and the claim files', () => {
     // Nothing after the end brings it back: no state change, no claim, no entry.
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'too late' });
     child.stderr.emit('data', Buffer.from('too late\n'));
-    await new Promise((done) => setTimeout(done, 50));
+    await vi.waitFor(async () => expect(await claim('demo-song')).toBeUndefined());
     expect((await get('/api/agent/projects/demo-song')).body.session).toEqual(session);
-    expect(await claim('demo-song')).toBeUndefined();
     expect(await conversationState(root)).toBe('ended');
   });
 
@@ -696,7 +565,7 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
     for (const chunk of chunks) child[chunk.stream].emit('data', Buffer.from(chunk.text));
   };
 
-  it('a turn that is answered: the session id from system/init, the turn ending in idle, nothing else said', async () => {
+  it('a turn that is answered: the session id from system/init, the answer, the turn ending in idle with its cost', async () => {
     const { spawned, start, get, claim } = await board(['demo-song']);
     await start('projects', 'demo-song', 'Reply with the single word OK. Do not use any tool.');
     // The chunks end inside a line, as a pipe delivers them: the board puts the lines together.
@@ -704,7 +573,12 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
     await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('idle'));
     const { session } = (await get('/api/agent/projects/demo-song')).body;
     expect(session.session).toBe('e2ab28e0-0a2b-4bd6-87bc-5f62fb2f8640');
-    expect(session.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user']);
+    // The user's message is shown once (its replayed echo is no second copy), then the answer and, the login being a subscription, what it cost.
+    expect(session.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text])).toEqual([
+      ['user', 'Reply with the single word OK. Do not use any tool.'],
+      ['assistant', 'OK'],
+      ['cost', 'covered by your subscription'],
+    ]);
     await vi.waitFor(async () => expect((await claim('demo-song')).session).toBe('e2ab28e0-0a2b-4bd6-87bc-5f62fb2f8640'));
     expect(spawned[0]!.child.killed).toEqual([]);
   });

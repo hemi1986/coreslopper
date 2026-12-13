@@ -7,7 +7,7 @@
 //                 playing medium is left as it is and shows "New data · Refresh" until the user clicks it or is done.
 import { addStrings, el, t } from './lib.js';
 import { liveBusy, watchEdits } from './nav.js';
-import { agentOwner, showAgentPanel } from './agent.js';
+import { agentOwner, refreshConversation, showAgentPanel } from './agent.js';
 
 addStrings({
   de: { liveNew: 'Neue Daten · Aktualisieren' },
@@ -114,8 +114,17 @@ export function liveReloads(events, active) {
 }
 
 /**
+ * Whether the conversation of the hosted session of the project on screen changed (ST-169): the agent's text arrives piece
+ * by piece, so this is its own announcement, and it concerns the conversation only – never the view, never the chip.
+ */
+export function liveConversation(events, active) {
+  const owner = viewOwner(active);
+  return owner !== null && events.some(function (event) { return event.kind === 'conversation' && event.project === owner.slug; });
+}
+
+/**
  * Reload what an announcement concerns, unless the user is busy there. `deps`: { active(), busy(area), reload(area),
- * notice(area, shown) } with `area` 'nav', 'panel' or 'main'. A busy area is marked and shows the notice; the notice's
+ * notice(area, shown) } with `area` 'nav', 'panel', 'main' or – reload only – 'conversation'. A busy area is marked and shows the notice; the notice's
  * click (`now`) reloads it anyway, and `retry` – called when something may have ended the busy state – reloads the
  * marked areas that are free again.
  */
@@ -139,7 +148,13 @@ export function liveReloader(deps) {
     deps.notice(area, false);
   };
   return {
-    change: function (events) { handle(liveReloads(events, deps.active())); },
+    change: function (events) {
+      const others = events.filter(function (event) { return event.kind !== 'conversation'; });
+      const plan = others.length ? liveReloads(others, deps.active()) : null;
+      if (plan) handle(plan);
+      // The conversation is drawn in place and never under the user's hands, so it is read even where the panel waits for them.
+      if (liveConversation(events, deps.active()) && !(plan && plan.panel && !deps.busy('panel'))) deps.reload('conversation');
+    },
     back: function () { handle(liveReloads(null, deps.active())); },
     /** The click on "New data · Refresh": reload that area now, whatever the user is doing there. */
     now: function (area) { if (stale[area]) reload(area); },
@@ -179,6 +194,7 @@ export function wireLive(o) {
     reload: function (area) {
       if (area === 'nav') return o.reloadNav();
       if (area === 'panel') return showAgentPanel(o.panel, o.active(), true);
+      if (area === 'conversation') return refreshConversation(o.panel, o.active());
       return o.reloadMain();
     },
     notice: function (area, shown) {

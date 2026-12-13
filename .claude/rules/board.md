@@ -41,7 +41,7 @@ release view only. "Page", "screen" and "sidebar" are not terms; "tab" is only t
   - production and activity, review, the library, the wizard, the files, the channel, then the release routes,
     the calendar, `/calendar.ics` and `/media`;
   - 404 for anything else.
-- Hosted agent sessions (ADR 0069, ADR 0070, `agent-host.ts`, ST-168): `POST /api/agent/(projects|series)/<slug>/sessions` starts the installed Claude Code only from a loopback connection (`loopbackPeer`), and the `/api/agent*` reads need a loopback `Host` (`trustedRead`). Claims and conversations live in `.cache/agent-sessions/`, which the live channel announces as the kind `session`. The board command ends the sessions on SIGINT and SIGTERM (`startBoard`'s `stop`).
+- Hosted agent sessions (ADR 0069, ADR 0070, `agent-host.ts`, ST-168): `POST /api/agent/(projects|series)/<slug>/sessions` starts the installed Claude Code only from a loopback connection (`loopbackPeer`), and the `/api/agent*` reads need a loopback `Host` (`trustedRead`). `POST …/messages` (ST-169) sends the user's message from the loopback too. Claims and conversations live in `.cache/agent-sessions/`; the live channel announces the claim as the kind `session` and the conversation as `conversation`, which the page draws in place (`refreshConversation`), never under the message input. The board command ends the sessions on SIGINT and SIGTERM (`startBoard`'s `stop`).
 - Errors: a `ValidationError` is 400, anything else 500, both as `{ error }` with the message.
 - File serving goes through `serveMedia`: `nosniff`, a sandboxing CSP, and single byte ranges.
   - Whitelists: `PROJECT_FILES`, `SERIES_FILES`, `PAGE_FILE`, `DOC_FILE` (the guide view's top-level docs and

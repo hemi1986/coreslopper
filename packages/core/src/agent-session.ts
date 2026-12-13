@@ -140,3 +140,43 @@ export function firstMessage(sent: unknown): string | undefined {
   if (text.length > AGENT_MESSAGE_MAX) throw new ValidationError(`A message holds at most ${AGENT_MESSAGE_MAX} characters; this one has ${text.length}.`);
   return text;
 }
+
+/** Why a message to a hosted session was refused (EVT-AgentMessageRefused); the page words each in its own language. */
+export type AgentMessageRefusal = 'no-session' | 'too-long' | 'empty' | 'not-sent';
+
+/** A refused message (EVT-AgentMessageRefused): nothing was sent, and the page keeps the text in the input. */
+export class AgentMessageRefused extends ValidationError {
+  constructor(
+    message: string,
+    readonly reason: AgentMessageRefusal,
+    readonly names: string[] = [],
+  ) {
+    super(message);
+    this.name = 'AgentMessageRefused';
+  }
+}
+
+/** The refusal of a message to a project that has no live hosted session (also the board container, which hosts none). */
+export const noSessionRefusal = () => new AgentMessageRefused('No session is running. Start one first.', 'no-session');
+
+/**
+ * The text of a message to a hosted session (CMD-SendAgentMessage): trimmed – a message that starts with a space is no
+ * slash command – and 1 to 20,000 characters long after trimming. Anything but text is a bad request; an empty or a longer
+ * message is refused.
+ */
+export function agentMessage(sent: unknown): string {
+  if (typeof sent !== 'string') throw new ValidationError('A message is text.');
+  const text = sent.trim();
+  if (text === '') throw new AgentMessageRefused('A message cannot be empty.', 'empty');
+  if (text.length > AGENT_MESSAGE_MAX) throw new AgentMessageRefused(`A message has at most ${AGENT_MESSAGE_MAX.toLocaleString('en-US')} characters.`, 'too-long');
+  return text;
+}
+
+/**
+ * What one turn cost: Claude Code counts `total_cost_usd` up for its whole process, so the turn's cost is the difference
+ * to the turn before (0 for the first, and a resumed process starts again from zero). Rounded to a millionth of a dollar,
+ * and never negative.
+ */
+export function turnCost(total: number, previousTotal: number): number {
+  return Math.max(0, Math.round((total - previousTotal) * 1_000_000) / 1_000_000);
+}

@@ -494,3 +494,12 @@ table.sd-table td.sd-use { max-width: 360px; white-space: nowrap; overflow: hidd
 .agent-session .entry .hint { color: var(--muted); }
 .agent-session textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .agent-session .session-claim { display: block; margin: 0 0 var(--space-2); }
+.agent-session .conversation-box { max-height: 55vh; overflow-y: auto; margin: 0 0 var(--space-3); }
+.agent-session .conversation-box .conversation { margin: 0; }
+.agent-session .entry.user .text { font-weight: 600; }
+.agent-session .entry.assistant { white-space: pre-wrap; }
+.agent-session .entry.tool { color: var(--muted); font-family: monospace; font-size: var(--fs-xs); }
+.agent-session .entry.cost { color: var(--muted); font-size: var(--fs-xs); text-align: right; }
+.agent-session .entry .queued { color: var(--muted); font-style: italic; font-weight: 400; }
+.agent-session .agent-earlier { display: block; margin: 0 auto var(--space-2); }
+.agent-session .message-form textarea { resize: vertical; }

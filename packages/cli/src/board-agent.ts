@@ -146,6 +146,25 @@ export async function waitingPanel(dir: string, scope: BoardFileOwner): Promise<
   return { scope, slug: basename(dir), questions };
 }
 
+/** A board question the agent asked, as the conversation of the agent panel lists it at its place. */
+export interface AskedQuestion {
+  key: string;
+  title: string;
+  askedAt: string;
+}
+
+/**
+ * Every question of a project or series that was asked and not dismissed – open or answered – oldest first, for the
+ * agent panel's conversation (RM-AgentConversation: board questions at their place). A file that cannot be read is no line.
+ */
+export async function askedQuestions(dir: string): Promise<AskedQuestion[]> {
+  const asked: AskedQuestion[] = [];
+  for (const read of await readQuestions(dir)) {
+    if (read.question && read.question.status !== 'dismissed') asked.push({ key: read.key, title: read.question.title, askedAt: read.question.asked_at });
+  }
+  return asked.sort((a, b) => Date.parse(a.askedAt) - Date.parse(b.askedAt) || a.key.localeCompare(b.key));
+}
+
 /** A stored open question as the panel shows it, or the reason its surface is no longer valid. */
 function shownQuestion(question: BoardQuestion, file: string, dir: string, scope: BoardFileOwner): WaitingQuestion {
   // The first fault as ask prints it (`<pointer>: <message>`), then how many more there are.

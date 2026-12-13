@@ -13,10 +13,11 @@ import { json } from './board-http.js';
 // files are also compared on a timer, and a change within a window of one debounce is one event.
 
 /**
- * What changed in a project or series: its pipeline state, generation queue, review files, renders, or its agent
- * session (the claim and conversation files of the workspace's cache, ST-168).
+ * What changed in a project or series: its pipeline state, generation queue, review files, renders, its agent session
+ * (the claim file of the workspace's cache, ST-168), or the conversation of that session (ST-169): the conversation is
+ * its own kind because it changes with every piece of the agent's text, while the session starts and ends.
  */
-export type LiveKind = 'state' | 'queue' | 'review' | 'renders' | 'session';
+export type LiveKind = 'state' | 'queue' | 'review' | 'renders' | 'session' | 'conversation';
 
 export interface LiveEvent {
   kind: LiveKind;
@@ -54,6 +55,7 @@ const SLASH = /\//g;
 
 /** Where the board keeps the claims and conversations of agent sessions, relative to the workspace root: `<slug>.json`, `<slug>.conversation.json`. */
 const SESSIONS = ['.cache', 'agent-sessions'];
+const CONVERSATION_FILE = '.conversation.json';
 
 /** One signature per kind and project: the name, change time and size of every watched file. */
 interface Scan {
@@ -99,10 +101,14 @@ async function scan(root: string): Promise<Scan> {
     folders.add(sessions);
     const bySlug = new Map<string, string[]>();
     for (const line of files) {
-      const slug = line.split(':')[0]!.split('.')[0]!;
-      if (SLUG.test(slug)) bySlug.set(slug, [...(bySlug.get(slug) ?? []), line]);
+      const name = line.split(':')[0]!;
+      // An atomic write's temporary file is no change of its own: the renamed file is.
+      if (name.includes('.tmp-')) continue;
+      const kind = name.endsWith(CONVERSATION_FILE) ? 'conversation' : 'session';
+      const slug = name.split('.')[0]!;
+      if (SLUG.test(slug)) bySlug.set(`${kind}\n${slug}`, [...(bySlug.get(`${kind}\n${slug}`) ?? []), line]);
     }
-    for (const [slug, lines] of bySlug) signatures.set(`session\n${slug}`, lines.join(','));
+    for (const [key, lines] of bySlug) signatures.set(key, lines.join(','));
   }
   return { signatures, folders };
 }

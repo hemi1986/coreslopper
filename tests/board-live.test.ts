@@ -125,6 +125,43 @@ describe('the live channel of the board', () => {
     expect(res.events.at(-1)).toEqual({ kind: 'session', project: 'demo-song' });
   });
 
+  it('announces the conversation of a hosted session as its own kind, apart from the claim (ST-169)', async () => {
+    const root = workspace();
+    project(root, 'demo-song');
+    const handler = boardHandler({ root, refresh: async () => undefined, live: { watch: false, pollMs: 50, debounceMs: 50 } });
+    closers.push(() => handler.close());
+    const { res, done } = open(handler);
+    await done;
+
+    const sessions = join(root, '.cache', 'agent-sessions');
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(join(sessions, 'demo-song.conversation.json'), '{}');
+    expect(await until(() => res.events.length > 0, 2000)).toBe(true);
+    expect(res.events).toEqual([{ kind: 'conversation', project: 'demo-song' }]);
+
+    writeFileSync(join(sessions, 'demo-song.conversation.json'), '{"conversation":[]}');
+    expect(await until(() => res.events.length > 1, 2000)).toBe(true);
+    expect(res.events.slice(1)).toEqual([{ kind: 'conversation', project: 'demo-song' }]);
+  });
+
+  it('does not announce the temporary file of an atomic write of the conversation (ST-169)', async () => {
+    const root = workspace();
+    project(root, 'demo-song');
+    const handler = boardHandler({ root, refresh: async () => undefined, live: { watch: false, pollMs: 50, debounceMs: 50 } });
+    closers.push(() => handler.close());
+    const { res, done } = open(handler);
+    await done;
+
+    const sessions = join(root, '.cache', 'agent-sessions');
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(join(sessions, 'demo-song.conversation.json.tmp-4242-1797200000000'), '{');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(res.events).toEqual([]);
+    writeFileSync(join(sessions, 'demo-song.conversation.json'), '{}');
+    expect(await until(() => res.events.length > 0, 2000)).toBe(true);
+    expect(res.events).toEqual([{ kind: 'conversation', project: 'demo-song' }]);
+  });
+
   it('notices a change by its change time alone when the mount sends no file events', async () => {
     const root = workspace();
     const dir = project(root, 'demo-song');

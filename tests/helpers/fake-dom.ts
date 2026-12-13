@@ -56,6 +56,11 @@ export class FakeElement {
   }
   querySelector(selector: string): FakeElement | null { return this.querySelectorAll(selector)[0] ?? null; }
   contains(node: unknown): boolean { return node === this || this.all().includes(node as FakeElement); }
+  selectionStart = 0;
+  selectionEnd = 0;
+  /** Takes the focus: `document.activeElement` of the stubbed document, when the test gave it one. */
+  focus() { (globalThis as unknown as { document?: { activeElement?: unknown } }).document!.activeElement = this; }
+  setSelectionRange(start: number, end: number) { this.selectionStart = start; this.selectionEnd = end; }
   remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
   elements(): FakeElement[] { return this.children.filter((c): c is FakeElement => c instanceof FakeElement); }
   all(): FakeElement[] { return this.elements().flatMap((c) => [c, ...c.all()]); }
