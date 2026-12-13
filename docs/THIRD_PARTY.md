@@ -161,6 +161,27 @@ Lottie files are content, not code: every file a project plays carries its prove
 
 Sources: <https://www.remotion.dev/docs/lottie>, <https://github.com/airbnb/lottie-web>, <https://gsap.com/standard-license>.
 
+## A2UI 1.0 schemas (vendored)
+
+The surface validator (`packages/core/src/surface.ts`, [ADR 0069](adr/0069-board-hosts-agent-sessions-and-surfaces.md))
+checks board questions and agent reports against the JSON Schemas of the A2UI 1.0 specification, vendored unchanged.
+
+- **Source:** <https://github.com/a2ui-project/a2ui>
+- **License:** Apache-2.0 (Copyright Google LLC); the license text ships beside the files as `LICENSE`
+- **Pinned commit:** `0ceb6de7831fef6e3028c7f6531ba9e9a7d0637e` (2026-12-11), vendored 2026-12-13 (ST-159)
+- **Vendored location:** `packages/core/src/surface/a2ui/`; `SOURCE.md` there maps each file to its upstream path
+
+| File | Upstream path |
+|---|---|
+| `agent_to_renderer.json` | `specification/v1_0/json/agent_to_renderer.json` |
+| `common_types.json` | `specification/v1_0/json/common_types.json` |
+| `catalog_definition.json` | `specification/v1_0/json/catalog_definition.json` |
+| `basic_catalog.json` | `catalogs/basic/v1/catalog.json` |
+
+The surface catalog (`packages/core/src/surface/surface-catalog.json`) copies thirteen components and the function
+`required` of the Basic Catalog unchanged and adds coreslopper's own `CandidatePicker` and `ShotRef`. The schemas are
+read with **Ajv** (MIT, a dependency in the root `package.json`).
+
 ## ffmpeg
 
 - **Use:** footage normalization, frame extraction, and loudness normalization.
