@@ -43,7 +43,7 @@ export function showAgentReport(existingKeys: readonly string[], shown: ShownRep
   return { key: shown.key, title: shown.title, surface: shown.surface, shown_at: now.toISOString() };
 }
 
-/** Why a report cannot be removed: the project or series has none of that key (EVT-AgentReportRemoveRefused). */
+/** Why a report cannot be removed: the project or series has none of that key. */
 export class NoAgentReport extends ValidationError {
   readonly reason = 'no-report';
   readonly names: string[];
