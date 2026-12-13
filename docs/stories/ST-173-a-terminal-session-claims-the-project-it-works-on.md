@@ -27,7 +27,7 @@ user (delegated, 2026-12-13). Workspace payload: the session hook runs after eve
 session, like `announce-rounds`.
 
 - **Which project.** The hook reads the tool's input: a file path under `projects/<slug>/`, or a command that names
-  `projects/<slug>`. A tool use that names no project records nothing; one that names several records each.
+  `projects/<slug>` or runs in a folder under it (the step's working directory). A tool use that names no project records nothing; one that names several records each.
 - **The claim.** The hook writes the project's session claim in the workspace's cache: origin `terminal`, the
   session, the last activity. The claim is live for 10 minutes after the last activity; nothing ends it but the
   time. The board shows it on the next action (ST-168) and refuses to start a session while it is live.

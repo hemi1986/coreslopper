@@ -6,8 +6,10 @@
  * while its last tool use there is younger than 10 minutes; the board reads the claim from the workspace's cache
  * (`.cache/agent-sessions/<slug>.json`, the file a hosted session's claim lives in) and starts no second session on it.
  *
- * The hook reads which project a tool step touched: a file path under `projects/<slug>/` or a command that names
- * `projects/<slug>`. A step that names none records nothing; one that names several records each.
+ * The hook reads which project a tool step touched: a file path under `projects/<slug>/`, a command that names
+ * `projects/<slug>`, or a command that runs in a folder under it (the step's `cwd`). A step that names none records
+ * nothing; one that names several records each. The spelling is the file system's, the claim's name the folder's: on a
+ * case-insensitive disk `projects/Demo-Song` reaches the folder `demo-song` and claims it under that name.
  * - No live claim, or the session's own: the claim is written (origin `terminal`, the session, the last activity now).
  *   A hosted session's own steps keep its own claim as it is.
  * - Another session's live claim: the claim stays, and the agent is told once in 5 minutes per session and project to stop
@@ -17,9 +19,9 @@
  * every tool step and stays far below 100 ms. The claim's shape is `SessionClaimSchema` (`packages/core/src/agent-session.ts`);
  * this file stays free of imports because it runs in any workspace without the repository's packages.
  */
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** A terminal session's claim is live while its last activity is younger than this (`TERMINAL_CLAIM_MINUTES` in core). */
 export const TERMINAL_CLAIM_MINUTES = 10;
@@ -38,7 +40,7 @@ const PATH_FIELDS = ['file_path', 'notebook_path', 'path'];
  * `projects/<slug>` in a command: bare, after `./`, or after the workspace's own absolute path (checked afterwards). The
  * match starts at a space, quote or operator, so `other/projects/x` and `../projects/x` name no project here.
  */
-const NAMED = /(?:^|[^\w./-])(\.\/|\/[^\s'"`;|&()<>]*\/)?projects\/([a-z0-9][a-z0-9-]*)(?=$|[\s/'"`;|&()<>\\])/g;
+const NAMED = /(?:^|[^\w./-])(\.\/|\/[^\s'"`;|&()<>]*\/)?(projects)\/([a-z0-9][a-z0-9-]*)(?=$|[\s/'"`;|&()<>\\])/gi;
 
 const MINUTE = 60_000;
 
@@ -74,34 +76,62 @@ function roots(workspace) {
   return found;
 }
 
-/** The slug of `projects/<slug>` a path lies in or at, or undefined. */
-function slugOfPath(spellings, cwd, path) {
+/**
+ * The folder name of a project or series a step reached by the spelling `name` under `<directory>/` of the workspace, or
+ * undefined: the folder must exist by that spelling (so `Projects/x` counts only on a disk that does not tell the case),
+ * and its name is the entry of `projects/` that equals it – exactly, else ignoring the case when only one entry does – and
+ * is a slug. The claim is kept under that name, whatever the spelling was.
+ */
+function canonicalSlug(workspace, directory, name, exists) {
+  if (!exists(join(workspace, directory, name))) return undefined;
+  let entries;
+  try {
+    entries = readdirSync(join(workspace, 'projects'));
+  } catch {
+    return undefined;
+  }
+  const lower = name.toLowerCase();
+  const alike = entries.filter((entry) => entry.toLowerCase() === lower);
+  const found = entries.includes(name) ? name : alike.length === 1 ? alike[0] : undefined;
+  return found !== undefined && SLUG.test(found) ? found : undefined;
+}
+
+/** The project a path lies in or at, as `canonicalSlug` names it, or undefined. */
+function slugOfPath(workspace, spellings, cwd, path, exists) {
   const absolute = resolve(cwd, path);
   for (const root of spellings) {
     const parts = relative(root, absolute).split(sep);
-    if (parts[0] === 'projects' && parts[1] !== undefined && SLUG.test(parts[1])) return parts[1];
+    if (parts[0]?.toLowerCase() === 'projects' && parts[1] !== undefined && parts[1] !== '') {
+      const slug = canonicalSlug(workspace, parts[0], parts[1], exists);
+      if (slug !== undefined) return slug;
+    }
   }
   return undefined;
 }
 
-/** The projects and series a tool step touched, in the order the input names them, each once; only folders that exist. */
-export function projectsTouched(workspace, payload) {
+/**
+ * The projects and series a tool step touched, in the order the input names them, each once; only folders that exist. A path
+ * field and a command name them; so does the folder a command runs in (`cwd`), since a session that did `cd projects/<slug>`
+ * works there with relative paths.
+ */
+export function projectsTouched(workspace, payload, exists = existsSync) {
   const input = payload?.tool_input;
   if (!input || typeof input !== 'object') return [];
   const spellings = roots(workspace);
   const cwd = typeof payload.cwd === 'string' && payload.cwd !== '' ? payload.cwd : workspace;
   const slugs = [];
   const add = (slug) => {
-    if (slug !== undefined && !slugs.includes(slug) && existsSync(join(workspace, 'projects', slug))) slugs.push(slug);
+    if (slug !== undefined && !slugs.includes(slug)) slugs.push(slug);
   };
-  for (const field of PATH_FIELDS) if (typeof input[field] === 'string' && input[field] !== '') add(slugOfPath(spellings, cwd, input[field]));
+  for (const field of PATH_FIELDS) if (typeof input[field] === 'string' && input[field] !== '') add(slugOfPath(workspace, spellings, cwd, input[field], exists));
   if (typeof input.command === 'string') {
     for (const match of input.command.matchAll(NAMED)) {
       const prefix = match[1];
       // An absolute prefix counts only when it is this workspace's own `…/projects`.
       if (prefix !== undefined && prefix !== './' && !spellings.some((root) => prefix === `${root}/`)) continue;
-      add(match[2]);
+      add(canonicalSlug(workspace, match[2], match[3], exists));
     }
+    add(slugOfPath(workspace, spellings, cwd, '.', exists));
   }
   return slugs;
 }
@@ -137,35 +167,68 @@ function processStart(pid) {
   }
 }
 
-/** A claim file that says what a claim must say, else undefined (an unreadable claim holds nobody). */
+/** An instant as the board's schema reads it: an ISO 8601 date and time with a zone (`datetime({ offset: true })`). */
+const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+const instant = (value) => typeof value === 'string' && INSTANT.test(value) && !Number.isNaN(Date.parse(value));
+const count = (value) => Number.isInteger(value) && value > 0;
+const text = (value) => typeof value === 'string' && value !== '';
+
+/**
+ * A claim file that says what `SessionClaimSchema` says, else undefined: a claim the board cannot read holds nobody there,
+ * so it holds nobody here.
+ */
 function readClaim(workspace, slug) {
   const claim = readJson(claimPath(workspace, slug));
-  if (!claim || typeof claim !== 'object' || (claim.origin !== 'board' && claim.origin !== 'terminal')) return undefined;
-  if (typeof claim.since !== 'string' || Number.isNaN(Date.parse(claim.since))) return undefined;
+  if (!claim || typeof claim !== 'object' || Array.isArray(claim)) return undefined;
+  if (!text(claim.project) || (claim.origin !== 'board' && claim.origin !== 'terminal') || !instant(claim.since)) return undefined;
+  if (claim.session !== undefined && claim.session !== null && !text(claim.session)) return undefined;
+  if (claim.lastActivity !== undefined && !instant(claim.lastActivity)) return undefined;
+  if ((claim.pid !== undefined && !count(claim.pid)) || (claim.board !== undefined && !count(claim.board)) || (claim.waiting !== undefined && !count(claim.waiting))) return undefined;
+  if (claim.pidStart !== undefined && !text(claim.pidStart)) return undefined;
   return claim;
 }
 
 /**
- * Whether a claim is live: a terminal session's while its last activity is younger than 10 minutes; a hosted session's while
- * the board's Claude Code process runs – the pid it wrote, started when it says (else the pid was reused).
+ * Whether a claim is live, as the board decides it (`claimLive` of core and `otherBoardRuns` of the agent host): a terminal
+ * session's while its last activity – else its start – is younger than 10 whole minutes; a hosted session's while the Claude
+ * Code process of a board runs – the pid it wrote together with the board's, started when `pidStart` says (else the pid was
+ * reused).
  */
-function isLive(claim, now) {
+export function isLive(claim, now) {
   if (claim.origin === 'terminal') {
-    const last = Date.parse(typeof claim.lastActivity === 'string' ? claim.lastActivity : claim.since);
-    return Number.isNaN(last) || Math.floor(Math.max(0, now.getTime() - last) / MINUTE) < TERMINAL_CLAIM_MINUTES;
+    const last = Date.parse(claim.lastActivity ?? claim.since);
+    return Math.floor(Math.max(0, now.getTime() - last) / MINUTE) < TERMINAL_CLAIM_MINUTES;
   }
-  if (!Number.isInteger(claim.pid) || claim.pid <= 0 || !processRuns(claim.pid)) return false;
-  const started = typeof claim.pidStart === 'string' ? processStart(claim.pid) : undefined;
+  if (claim.board === undefined || claim.pid === undefined || !processRuns(claim.pid)) return false;
+  const started = claim.pidStart === undefined ? undefined : processStart(claim.pid);
   return started === undefined || started === claim.pidStart;
 }
 
-/** Write the claim in one step: a temporary file the board's scan ignores, then the rename. */
-function writeClaim(workspace, slug, claim) {
+/** The slug's claim while it is live, else undefined. */
+export function liveClaim(workspace, slug, now) {
+  const claim = readClaim(workspace, slug);
+  return claim && isLive(claim, now) ? claim : undefined;
+}
+
+/**
+ * Write the claim in one step: a temporary file the board's scan ignores, then the rename. Right before the rename the claim is
+ * read again: when the board (or another terminal) has taken the project in the meantime, nothing is written. Returns whether
+ * it wrote. The temporary file never stays.
+ */
+function writeClaim(workspace, slug, claim, now, beforeRename) {
   const path = claimPath(workspace, slug);
   mkdirSync(join(workspace, '.cache', 'agent-sessions'), { recursive: true });
   const temporary = `${path}.tmp-${process.pid}`;
-  writeFileSync(temporary, `${JSON.stringify(claim, null, 2)}\n`);
-  renameSync(temporary, path);
+  try {
+    writeFileSync(temporary, `${JSON.stringify(claim, null, 2)}\n`);
+    beforeRename?.();
+    const taken = liveClaim(workspace, slug, now);
+    if (taken && (taken.session !== claim.session || taken.origin === 'board')) return false;
+    renameSync(temporary, path);
+    return true;
+  } finally {
+    rmSync(temporary, { force: true });
+  }
 }
 
 /**
@@ -176,43 +239,63 @@ function writeClaim(workspace, slug, claim) {
 function mayWarn(workspace, slug, session, holder, now) {
   const path = warningPath(workspace, slug, session);
   mkdirSync(join(workspace, '.cache', 'agent-session-warnings', slug), { recursive: true });
-  const record = `${JSON.stringify({ warnedAt: now.toISOString(), claimHolder: holder.session ?? holder.origin })}\n`;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const create = () => {
+    const fd = openSync(path, 'wx');
     try {
-      const fd = openSync(path, 'wx');
-      try {
-        writeFileSync(fd, record);
-      } finally {
-        closeSync(fd);
-      }
-      return true;
-    } catch (error) {
-      if (error?.code !== 'EEXIST') throw error;
+      writeFileSync(fd, `${JSON.stringify({ warnedAt: now.toISOString(), claimHolder: holder.session ?? holder.origin })}\n`);
+    } finally {
+      closeSync(fd);
     }
-    const last = Date.parse(readJson(path)?.warnedAt ?? '');
-    if (!Number.isNaN(last) && now.getTime() - last < WARN_INTERVAL_MINUTES * MINUTE) return false;
-    rmSync(path, { force: true });
+  };
+  try {
+    create();
+    return true;
+  } catch (error) {
+    if (error?.code !== 'EEXIST') throw error;
   }
-  return false;
+  // A marker that is empty (its creator has not written it yet) or unreadable is fresh, unless its file is older than the interval.
+  const warnedAt = Date.parse(readJson(path)?.warnedAt ?? '');
+  const last = Number.isNaN(warnedAt) ? statSync(path, { throwIfNoEntry: false })?.mtimeMs : warnedAt;
+  const reference = Number.isNaN(warnedAt) ? Date.now() : now.getTime();
+  if (last === undefined || reference - last < WARN_INTERVAL_MINUTES * MINUTE) return false;
+  // A stale marker is moved away: only the step whose rename succeeds creates the new one, and a marker another step
+  // has created in the meantime is never removed.
+  const stale = `${path}.stale-${process.pid}`;
+  try {
+    renameSync(path, stale);
+  } catch {
+    return false;
+  }
+  try {
+    create();
+    return true;
+  } catch (error) {
+    if (error?.code === 'EEXIST') return false;
+    throw error;
+  } finally {
+    rmSync(stale, { force: true });
+  }
 }
 
 const warning = (slug, holder) =>
   `A ${holder.origin === 'board' ? 'board' : 'terminal'} session is working on projects/${slug} (since ${clock(holder.since)}). Stop and tell the user: two sessions on one project overwrite each other.`;
 
 /**
- * Record one tool step. Returns the slugs whose claim this session now holds and the warnings to print; a headless review
+ * Record one tool step (`exists` and `beforeRename` are seams of the tests: a disk that ignores the case, and the moment between
+ * writing the temporary file and renaming it). Returns the slugs whose claim this session now holds and the warnings to print; a headless review
  * run, a payload without a session and a step that names no project give neither.
  */
-export function record(workspace, payload, { now = new Date(), env = process.env } = {}) {
+export function record(workspace, payload, { now = new Date(), env = process.env, exists = existsSync, beforeRename } = {}) {
   const none = { claimed: [], warnings: [] };
   if (env[HEADLESS_ENV]) return none;
   const session = payload?.session_id;
   if (typeof session !== 'string' || !SESSION.test(session)) return none;
   const claimed = [];
   const warnings = [];
-  for (const slug of projectsTouched(workspace, payload)) {
-    const current = readClaim(workspace, slug);
-    const holder = current && isLive(current, now) ? current : undefined;
+  for (const slug of projectsTouched(workspace, payload, exists)) {
+    const holder = liveClaim(workspace, slug, now);
+    // A board claim's session is written when Claude Code reports it (`system/init`), before its first tool step can run, so a
+    // hosted session's own step finds its id here; a claim without one is no session this step could be.
     if (holder && holder.session !== session) {
       // Another session's live claim stays as it is; a helper of a session is not the one to stop the user.
       if (!payload.agent_id && mayWarn(workspace, slug, session, holder, now)) warnings.push(warning(slug, holder));
@@ -220,8 +303,7 @@ export function record(workspace, payload, { now = new Date(), env = process.env
     }
     // A hosted session's own step keeps its own claim.
     if (holder?.origin === 'board') continue;
-    writeClaim(workspace, slug, { project: slug, origin: 'terminal', session, since: holder?.since ?? now.toISOString(), lastActivity: now.toISOString() });
-    claimed.push(slug);
+    if (writeClaim(workspace, slug, { project: slug, origin: 'terminal', session, since: holder?.since ?? now.toISOString(), lastActivity: now.toISOString() }, now, beforeRename)) claimed.push(slug);
   }
   return { claimed, warnings };
 }
@@ -239,4 +321,15 @@ async function main() {
   process.exit(0);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();
+/** Whether this file is the program Node runs: `argv[1]` as given (a link path is fine) or as its real path, which `import.meta.url` is. */
+function isMain() {
+  if (!process.argv[1]) return false;
+  if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) return true;
+  try {
+    return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) await main();
