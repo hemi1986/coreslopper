@@ -13,10 +13,14 @@ afterEach(() => {
 const NOW = new Date('2026-12-13T10:00:00.000Z');
 const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
 
+/** The workspace of the current test, whose projects/ ask resolves against. */
+let workspace = '';
+
 /** A workspace with the project demo-song and its three stills of shot 12. */
 function demoSong(): { root: string; project: string } {
   const root = mkdtempSync(join(tmpdir(), 'coreslopper-ask-'));
   temporary.push(root);
+  workspace = root;
   const project = join(root, 'projects', 'demo-song');
   mkdirSync(join(project, 'assets', 'shots', 's012'), { recursive: true });
   writeFileSync(join(project, 'project.yaml'), 'slug: demo-song\n');
@@ -65,6 +69,7 @@ async function runAsk(options: Parameters<typeof ask>[0], deps: Partial<AskDeps>
   const code = await ask(options, {
     now: () => NOW,
     env: {},
+    root: workspace,
     boardRunning: async () => false,
     out: (line) => out.push(line),
     err: (line) => err.push(line),
@@ -228,8 +233,11 @@ describe('ask – input and asking again', () => {
 
   it('refuses a folder that is no project or series, a missing surface file and one that is not JSON', async () => {
     const { root, project } = demoSong();
-    expect((await asked(join(root, 'nowhere'), surfaceFile(root, stillPicker(['a', 'b'])))).err).toEqual([`No project at ${join(root, 'nowhere')}.`]);
-    expect((await asked(project, join(root, 'missing.json'))).err).toEqual([`Surface file not found: ${join(root, 'missing.json')}.`]);
+    const nowhere = await asked(join(root, 'nowhere'), surfaceFile(root, stillPicker(['a', 'b'])));
+    expect(nowhere).toEqual({ code: 1, out: [], err: [`No project at ${join(root, 'nowhere')}.`] });
+    const missing = await asked(project, join(root, 'missing.json'));
+    expect(missing).toEqual({ code: 1, out: [], err: [`Surface file not found: ${join(root, 'missing.json')}.`] });
+    expect(questionKeys(project)).toEqual([]);
     const notJson = await asked(project, surfaceFile(root, '[{', 'broken.json'));
     expect(notJson.code).toBe(1);
     expect(notJson.err).toHaveLength(1);
@@ -306,6 +314,48 @@ describe('ask – input and asking again', () => {
     expect(code).toBe(0);
     expect(JSON.parse(out[0]!).board).toBe('running');
     expect(readQuestion(project)).toMatchObject({ asked_by: 'board', session: 'session-1' });
+  });
+
+  it('refuses a project folder the board does not list, and takes a project by its slug', async () => {
+    const { root } = demoSong();
+    const surface = surfaceFile(root, stillPicker(['a', 'b']));
+    for (const outside of [join(root, 'elsewhere', 'demo-song'), join(root, 'projects', 'Demo_Song')]) {
+      mkdirSync(join(outside, 'assets', 'shots', 's012'), { recursive: true });
+      writeFileSync(join(outside, 'project.yaml'), 'slug: demo-song\n');
+      for (const still of ['a', 'b']) writeFileSync(join(outside, 'assets', 'shots', 's012', `${still}.png`), still);
+      const refused = await asked(outside, surface);
+      expect(refused).toEqual({ code: 1, out: [], err: [`No project at ${outside}.`] });
+      expect(questionKeys(outside)).toEqual([]);
+    }
+    const bySlug = await asked('demo-song', surface);
+    expect(bySlug.code).toBe(0);
+    expect(readQuestion(join(root, 'projects', 'demo-song')).status).toBe('open');
+  });
+
+  it('refuses a surface file over 256 KB with the size fault and writes nothing', async () => {
+    const { root, project } = demoSong();
+    const big = surfaceFile(root, `[${' '.repeat(256 * 1024)}]`, 'big.json');
+    const { code, out, err } = await asked(project, big);
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual([`: The document has ${256 * 1024 + 2} bytes; a surface holds at most 256 KB.`]);
+    expect(questionKeys(project)).toEqual([]);
+  });
+
+  it.each([
+    ['holds another key', { key: 'other-still', status: 'open' }],
+    ['is answered without its answer', { status: 'answered', answered_at: minutesAgo(1) }],
+    ['is dismissed without dismissed_at', { status: 'dismissed' }],
+  ])('refuses to replace a question file that %s', async (_, fields) => {
+    const { root, project } = demoSong();
+    mkdirSync(join(project, 'review', 'questions'), { recursive: true });
+    const stored = JSON.stringify({ key: 's012-still', title: 'Shot 12: which still?', surface: stillPicker(['a', 'b']), asked_at: minutesAgo(9), asked_by: 'terminal', ...fields });
+    writeFileSync(questionFile(project), stored);
+    const { code, out, err } = await asked(project, surfaceFile(root, stillPicker(['a', 'c'])));
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual([`${questionFile(project)} is not a board question. Dismiss it on the board or remove it, then ask again.`]);
+    expect(readFileSync(questionFile(project), 'utf8')).toBe(stored);
   });
 });
 
