@@ -256,6 +256,11 @@ interface Hosted {
   lastError: string | undefined;
   /** The timer that makes Claude Code leave when it did not after SIGTERM. */
   killTimer: NodeJS.Timeout | undefined;
+  /** The process has closed: only then the session leaves `running` and its claim is released (an ended session reads ended before). */
+  closed: boolean;
+  /** Resolves once the process has closed. */
+  gone: Promise<void>;
+  leave: () => void;
 }
 
 /** A session as the panel shows it: the newest `shown` entries of the conversation and how many older ones it leaves out. */
@@ -524,8 +529,9 @@ export function agentHost(options: AgentHostOptions) {
       const current = await readClaim(hosted.slug);
       const mine = current?.origin === 'board' && current.since === claim.since;
       if (ended) {
-        // Only this session's own claim goes: a terminal session's claim, or a later session's, stays.
-        if (mine) await rm(claimPath(hosted.slug), { force: true });
+        // Only this session's own claim goes, and only once its process has closed: a terminal session's claim, or a later
+        // session's, stays.
+        if (mine && hosted.closed) await rm(claimPath(hosted.slug), { force: true });
       } else if (!current || mine || !claimLive(current, now(), otherBoardRuns(current))) {
         // While it runs, the claim is written unless the file holds another session's live claim (a terminal session's).
         // Only a claim that changed is written: a streaming answer must raise `conversation` announcements, not `session` ones.
@@ -572,7 +578,17 @@ export function agentHost(options: AgentHostOptions) {
     for (const entry of hosted.view.conversation) delete entry.queued;
     hosted.pending.length = 0;
     hosted.permissions.clear();
+    void persist(hosted);
+  };
+
+  /**
+   * Claude Code's process has closed: the session leaves `running`, so a start on the project is no longer refused, and the
+   * claim is released. Until then an ended session still holds both – at most one live Claude Code per project.
+   */
+  const release = (hosted: Hosted) => {
+    hosted.closed = true;
     if (running.get(hosted.slug) === hosted) running.delete(hosted.slug);
+    hosted.leave();
     void persist(hosted);
   };
 
@@ -682,6 +698,8 @@ export function agentHost(options: AgentHostOptions) {
     // still queued reach the agent now, so the session works on.
     const stopped = hosted.stopped;
     hosted.stopped = false;
+    // What went wrong in an earlier turn is not what a later exit reports.
+    hosted.lastError = undefined;
     setState(hosted, stopped && queuedLeft(hosted) ? 'running' : 'idle');
     hosted.writing.clear();
     hosted.permissions.clear();
@@ -805,6 +823,8 @@ export function agentHost(options: AgentHostOptions) {
     } catch (error) {
       throw new AgentSessionRefused(`Claude Code could not be started: ${(error as Error).message}`, 'no-claude');
     }
+    let leave = () => {};
+    const gone = new Promise<void>((done) => (leave = done));
     const hosted: Hosted = {
       slug,
       scope,
@@ -823,6 +843,9 @@ export function agentHost(options: AgentHostOptions) {
       idleSince: since,
       lastError: undefined,
       killTimer: undefined,
+      closed: false,
+      gone,
+      leave,
       view: { project: slug, scope, state: message === undefined ? 'idle' : 'running', since, session: null, ...(message === undefined ? {} : { firstMessage: message }), conversation: [] },
     };
     if (message !== undefined) hosted.pending.push(add(hosted, { kind: 'user', text: message }));
@@ -837,9 +860,12 @@ export function agentHost(options: AgentHostOptions) {
       terminate(hosted);
     });
     child.on('error', (error) => {
-      if (isEnded(hosted)) return;
-      add(hosted, { kind: 'error', text: `Claude Code could not be started: ${error.message}` });
-      end(hosted, 'Claude Code exited');
+      // The process could not be started (or signalled: it is gone): nothing is left to wait for.
+      if (!isEnded(hosted)) {
+        add(hosted, { kind: 'error', text: `Claude Code could not be started: ${error.message}` });
+        end(hosted, 'Claude Code exited');
+      }
+      release(hosted);
     });
     // The session ends on `close`, once everything the process wrote has been read; `exit` alone could leave a last
     // result or warning unread. A grandchild that keeps the pipes open must not keep the session alive for ever.
@@ -850,9 +876,11 @@ export function agentHost(options: AgentHostOptions) {
       if (hosted.killTimer) clearTimeout(hosted.killTimer);
       onStdout(hosted, '', true);
       onStderr(hosted, '', true);
-      if (isEnded(hosted)) return;
-      if (code !== 0) add(hosted, { kind: 'notice', text: code === null ? `Claude Code stopped (${signal ?? 'signal'}).` : `Claude Code exited with code ${code}.` });
-      end(hosted, 'Claude Code exited', { code, signal });
+      if (!isEnded(hosted)) {
+        if (code !== 0) add(hosted, { kind: 'notice', text: code === null ? `Claude Code stopped (${signal ?? 'signal'}).` : `Claude Code exited with code ${code}.` });
+        end(hosted, 'Claude Code exited', { code, signal });
+      }
+      release(hosted);
     };
     child.on('close', finish);
     child.on('exit', (code, signal) => {
@@ -1001,20 +1029,27 @@ export function agentHost(options: AgentHostOptions) {
 
   /** What the Agent chip reads: whether sessions can be hosted, and which run. */
   async function summary(): Promise<HostedSummary> {
+    // A session that ended and whose process has not closed yet reads ended: it is no live session on the chip.
+    const live = [...running.values()].filter((hosted) => !isEnded(hosted));
     return {
       available: await available(),
-      live: running.size,
-      waiting: [...running.values()].reduce((sum, hosted) => sum + hosted.permissions.size, 0),
-      sessions: [...running.values()].map((hosted) => ({ scope: hosted.scope, slug: hosted.slug, since: hosted.view.since, waiting: hosted.permissions.size })).sort((a, b) => a.slug.localeCompare(b.slug)),
+      live: live.length,
+      waiting: live.reduce((sum, hosted) => sum + hosted.permissions.size, 0),
+      sessions: live.map((hosted) => ({ scope: hosted.scope, slug: hosted.slug, since: hosted.view.since, waiting: hosted.permissions.size })).sort((a, b) => a.slug.localeCompare(b.slug)),
     };
   }
 
   /** The board stops: its sessions end with it, and their claims go. */
   async function close(): Promise<void> {
-    for (const hosted of [...running.values()]) {
+    const all = [...running.values()];
+    for (const hosted of all) {
       end(hosted, 'board stopped');
       terminate(hosted);
     }
+    // The processes must not outlive the board: wait until they have closed – SIGKILL follows after 5 seconds – and release the claims.
+    let giveUp: NodeJS.Timeout | undefined;
+    await Promise.race([Promise.all(all.map((hosted) => hosted.gone)), new Promise((done) => (giveUp = setTimeout(done, KILL_GRACE_MS + 1000)))]);
+    clearTimeout(giveUp);
     await writes;
   }
 

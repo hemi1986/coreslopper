@@ -48,7 +48,7 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
     // The session is ended with its reason, and the project has no live claim.
     const view = await session(fixture);
     expect(view).toMatchObject({ state: 'ended', endReason: 'user', endText: 'Ended by you.', endedAt: NOW.toISOString() });
-    expect(await fixture.claim('demo-song')).toBeUndefined();
+    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 0, waiting: 0, sessions: [] });
     // The panel still shows the conversation, with the session's total cost estimate; the next action offers "Start in board" again.
     expect(view.conversation).toEqual(before.conversation);
@@ -92,7 +92,7 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
     expect(sent[0]).toMatchObject({ type: 'control_request', request: { subtype: 'interrupt' } });
     expect(child.killed).toEqual(['SIGTERM']);
     expect(await session(fixture)).toMatchObject({ state: 'ended', endReason: 'user', endText: 'Ended by you.' });
-    expect(await fixture.claim('demo-song')).toBeUndefined();
+    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
     // Its waiting permission request is gone, and the open board question stays open.
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 0, waiting: 0 });
     expect(JSON.parse(await readFile(join(folder, 's012-still.json'), 'utf8')).status).toBe('open');
@@ -116,7 +116,7 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
 
     expect(await session(fixture)).toMatchObject({ state: 'ended', endReason: 'idle 60 min', endText: 'Ended after 60 minutes without activity.', endedAt: minutes(60).toISOString() });
     expect(child.killed).toEqual(['SIGTERM']);
-    expect(await fixture.claim('demo-song')).toBeUndefined();
+    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
     expect((await fixture.get('/api/agent')).body.hosted.live).toBe(0);
     expect((await fixture.get('/api/agent/projects/demo-song')).body.offer).toEqual({ startable: true, claim: null });
   });
@@ -133,7 +133,7 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
 
     const view = await session(fixture);
     expect(view).toMatchObject({ state: 'ended', endReason: 'Claude Code exited', endCode: 1, endText: 'Claude Code exited (code 1).', endDetail: 'Error: connection to the API was lost' });
-    expect(await fixture.claim('demo-song')).toBeUndefined();
+    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
     // The panel still shows the conversation.
     expect(view.conversation.slice(0, before.conversation.length)).toEqual(before.conversation);
     expect(view.conversation.length).toBeGreaterThan(0);
@@ -152,7 +152,7 @@ describe('ending in the other ways the story names', () => {
 
     expect(await session(fixture)).toMatchObject({ endReason: 'Claude Code exited', endLogin: true, endText: 'Claude Code could not log in.', endDetail: 'Invalid API key · Please run /login' });
     expect(child.killed).toEqual(['SIGTERM']);
-    expect(await fixture.claim('demo-song')).toBeUndefined();
+    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
   });
 
   it('names an exit by signal, and an exit that gave no error line has no detail', async () => {
@@ -179,6 +179,7 @@ describe('ending in the other ways the story names', () => {
     const fixture = await idle();
     await fixture.handler.close();
     expect(await session(fixture)).toMatchObject({ state: 'ended', endReason: 'board stopped', endText: 'Ended because the board stopped.' });
+    // Stopping the board waits until Claude Code has gone, so the claim is released when it returns.
     expect(await fixture.claim('demo-song')).toBeUndefined();
   });
 
@@ -252,6 +253,75 @@ describe('ending in the other ways the story names', () => {
     clock.at = minutes(360);
     await fixture.handler.checkSessions();
     expect((await session(fixture)).endReason).toBe('idle 60 min');
+  });
+
+  it('holds the project until Claude Code has gone: the session reads ended at once, no second one starts, and a process that stays is killed after 5 seconds', async () => {
+    const fixture = await idle();
+    const { child } = fixture;
+    // A Claude Code that ignores SIGTERM.
+    child.kill = (signal: NodeJS.Signals = 'SIGTERM') => (child.killed.push(signal), true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      expect((await end(fixture)).status).toBe(201);
+
+      // It reads ended, and the chip no longer counts it – but its process runs, so the claim stays and nothing else starts there.
+      expect(await session(fixture)).toMatchObject({ state: 'ended', endReason: 'user', endText: 'Ended by you.' });
+      expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 0, sessions: [] });
+      expect((await fixture.claim('demo-song')).origin).toBe('board');
+      expect((await fixture.get('/api/agent/projects/demo-song')).body.offer.startable).toBe(false);
+      const refused = await fixture.start('projects', 'demo-song', 'Go on');
+      expect(refused.status).toBe(409);
+      expect(refused.body.reason).toBe('hosted-claim');
+      expect(fixture.spawned).toHaveLength(1);
+      // The end is not repeated meanwhile, and an idle check does not touch it.
+      expect((await end(fixture)).status).toBe(409);
+      await fixture.handler.checkSessions();
+
+      vi.advanceTimersByTime(4999);
+      expect(child.killed).toEqual(['SIGTERM']);
+      vi.advanceTimersByTime(1);
+      expect(child.killed).toEqual(['SIGTERM', 'SIGKILL']);
+
+      // Once the process has closed, the claim is released and the project is free.
+      child.ends(null, 'SIGKILL');
+      await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+      expect((await session(fixture)).endReason).toBe('user');
+      expect((await fixture.get('/api/agent/projects/demo-song')).body.offer).toEqual({ startable: true, claim: null });
+      expect((await fixture.start('projects', 'demo-song', 'Go on')).status).toBe(201);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not kill a Claude Code that left after SIGTERM', async () => {
+    const fixture = await idle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      expect((await end(fixture)).status).toBe(201);
+      await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+      vi.advanceTimersByTime(60_000);
+      expect(fixture.child.killed).toEqual(['SIGTERM']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names no error line that an earlier turn or a harmless warning left: a turn that ends without error clears it', async () => {
+    const fixture = await idle();
+    const { child } = fixture;
+    child.complains('(node:1) DeprecationWarning: something old\n');
+    child.says({ type: 'user', message: { role: 'user', content: 'Again' }, parent_tool_use_id: null, isReplay: true });
+    child.says({ type: 'result', subtype: 'success', is_error: true, result: 'Overloaded, try again', total_cost_usd: 0.2 });
+    child.says({ type: 'user', message: { role: 'user', content: 'And again' }, parent_tool_use_id: null, isReplay: true });
+    child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.3 });
+    await vi.waitFor(async () => expect((await session(fixture)).totalUsd).toBe(0.3));
+
+    child.ends(0);
+    await waitEnded(fixture);
+
+    const view = await session(fixture);
+    expect(view).toMatchObject({ endReason: 'Claude Code exited', endText: 'Claude Code exited (code 0).' });
+    expect(view).not.toHaveProperty('endDetail');
   });
 
   it('adds up the turns\' cost estimates: only the total of the session is kept, not a figure for a turn it did not finish', async () => {
