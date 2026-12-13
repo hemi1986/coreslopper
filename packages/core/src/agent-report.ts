@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
 import { BOARD_QUESTION_KEY, BOARD_QUESTION_TITLE_MAX } from './board-question.js';
+import type { BoardFileOwner } from './board-files.js';
 
 /** A project or series keeps at most this many agent reports (recommendation, not reviewed by the user – delegated, 2026-12-13). */
 export const AGENT_REPORT_LIMIT = 20;
@@ -40,4 +41,31 @@ export function showAgentReport(existingKeys: readonly string[], shown: ShownRep
     throw new ValidationError(`This project already has ${AGENT_REPORT_LIMIT} reports. Remove one first.`);
   }
   return { key: shown.key, title: shown.title, surface: shown.surface, shown_at: now.toISOString() };
+}
+
+/** Why a report cannot be removed: the project or series has none of that key (EVT-AgentReportRemoveRefused). */
+export class NoAgentReport extends ValidationError {
+  readonly reason = 'no-report';
+  readonly names: string[];
+  constructor(key: string, scope: BoardFileOwner) {
+    super(`No report "${key}" in this ${scope}.`);
+    this.name = 'NoAgentReport';
+    this.names = [key];
+  }
+}
+
+/** What removing a report did. */
+export interface RemovedReport {
+  key: string;
+  removedAt: string;
+}
+
+/**
+ * Remove a report (CMD-RemoveAgentReport): the report to delete (EVT-AgentReportRemoved). `existingKeys` are the keys of
+ * the report files the project or series has. Refused with NoAgentReport, and nothing to delete, when it has none of
+ * that key.
+ */
+export function removeAgentReport(existingKeys: readonly string[], key: string, scope: BoardFileOwner, now: Date): RemovedReport {
+  if (!existingKeys.includes(key)) throw new NoAgentReport(key, scope);
+  return { key, removedAt: now.toISOString() };
 }

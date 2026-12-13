@@ -490,12 +490,14 @@ program
       'catalog, e.g. a QA summary with its stills – stored as review/reports/<key>.json of the project or series, shown ' +
       'in the full width. It asks nothing and does not wait. The same key replaces the report; a project keeps at most ' +
       '20. A refused report prints one line per fault (JSON pointer: reason) on stderr, an action that goes to the ' +
-      'agent as "A report cannot ask: remove the action at <JSON pointer>, or use ask.", and exits 1.',
+      'agent as "A report cannot ask: remove the action at <JSON pointer>, or use ask.", and exits 1. With --remove ' +
+      'and the key it deletes that report instead (the files it showed stay); a key with no report exits 1.',
   )
   .requiredOption('--key <key>', 'Lowercase letters, digits and hyphens, at most 64 characters; showing the same key again replaces the report')
-  .requiredOption('--title <title>', '1 to 120 characters')
-  .requiredOption('--surface <file>', 'The surface file')
-  .action((dir: string, options: { key: string; title: string; surface: string }) =>
+  .option('--title <title>', '1 to 120 characters; required unless --remove')
+  .option('--surface <file>', 'The surface file; required unless --remove')
+  .option('--remove', 'Remove the report of the key; takes no --title or --surface')
+  .action((dir: string, options: { key: string; title?: string; surface?: string; remove?: boolean }) =>
     run(async () => {
       const { agentReport } = await import('./agent-report.js');
       process.exitCode = await agentReport({ dir, ...options });

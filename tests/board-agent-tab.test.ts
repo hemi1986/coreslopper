@@ -152,7 +152,8 @@ describe('the Agent tab (RM-AgentTab)', () => {
     expect(card!.all().map((e) => e.text())).toEqual(expect.arrayContaining(['QA summary']));
     expect(card!.text()).toMatch(/^QA summaryshown /);
     expect(card!.text()).toContain('All good.');
-    expect(bad!.text()).toBe('This report cannot be shown: review/reports/bad.json cannot be read: nope.');
+    // A report the board cannot show can still be removed by its key (ST-177): its card ends in Remove.
+    expect(bad!.text()).toBe('This report cannot be shown: review/reports/bad.json cannot be read: nope.Remove');
   });
 
   it('lists the answered and dismissed questions newest first, the newest 20 and "Show older"', async () => {

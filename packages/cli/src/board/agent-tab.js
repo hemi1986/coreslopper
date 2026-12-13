@@ -2,8 +2,9 @@
 // `agent-report`, each in the full width, newest first and drawn by the surface renderer; then the answered and dismissed
 // board questions, newest first, the newest 20 and "Show older"; then the last hosted sessions that ended, when there are any.
 // Routes: #/p/<slug>/agent and #/s/<slug>/agent. The tab is a view like the others: the live channel redraws it when the
-// board announces a change of the project, and Refresh reads it again.
-import { addStrings, api, el, local, setLang, showError, t, viewTabs } from './lib.js';
+// board announces a change of the project, and Refresh reads it again. Each report has Remove (CMD-RemoveAgentReport, ST-177),
+// after a confirmation with its title.
+import { addStrings, api, el, local, post, setLang, showError, t, viewTabs } from './lib.js';
 import { fileUrl, sessionEndReason } from './agent.js';
 import { renderSurface } from './surface.js';
 
@@ -13,6 +14,9 @@ addStrings({
     agentTabNoReports: 'Noch keine Berichte. Ein Agent legt hier eine Zusammenfassung ab, wenn er eine hat.',
     agentTabShown: function (time) { return 'gezeigt ' + time; },
     agentTabCannotShow: 'Dieser Bericht kann nicht gezeigt werden: ',
+    agentTabRemove: 'Entfernen',
+    agentTabConfirmRemove: function (title) { return 'Den Bericht „' + title + '“ entfernen?'; },
+    agentTabNoReport: function (key, series) { return 'Kein Bericht „' + key + '“ in ' + (series ? 'dieser Serie.' : 'diesem Projekt.'); },
     agentTabAnswered: function (time, answer) { return 'Beantwortet ' + time + ': ' + answer; },
     agentTabDismissed: function (time) { return 'Verworfen ' + time; },
     agentTabOlder: 'Ältere anzeigen',
@@ -23,6 +27,9 @@ addStrings({
     agentTabNoReports: 'No reports yet. An agent puts a summary here when it has one.',
     agentTabShown: function (time) { return 'shown ' + time; },
     agentTabCannotShow: 'This report cannot be shown: ',
+    agentTabRemove: 'Remove',
+    agentTabConfirmRemove: function (title) { return 'Remove the report "' + title + '"?'; },
+    agentTabNoReport: function (key, series) { return 'No report "' + key + '" in this ' + (series ? 'series.' : 'project.'); },
     agentTabAnswered: function (time, answer) { return 'Answered ' + time + ': ' + answer; },
     agentTabDismissed: function (time) { return 'Dismissed ' + time; },
     agentTabOlder: 'Show older',
@@ -42,11 +49,36 @@ function answerText(answer) {
   return context.length ? answer.action + ' (' + context.join(', ') + ')' : answer.action;
 }
 
-function reportCard(report, scope, slug) {
+/**
+ * Remove the report of a card (CMD-RemoveAgentReport), after the user confirms it by its title. Removed, the tab is drawn
+ * again (`reload`; without one the card just leaves); refused – the agent removed it first – the card says why and stays.
+ */
+function removeReport(card, button, report, scope, slug, reload) {
+  const title = report.title !== undefined ? report.title : report.key;
+  if (!window.confirm(t('agentTabConfirmRemove')(title))) return Promise.resolve();
+  button.disabled = true;
+  const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/reports/' + encodeURIComponent(report.key) + '/remove';
+  return post(url).then(function () {
+    if (reload) return reload();
+    card.remove();
+  }, function (error) {
+    const body = error.body || {};
+    const names = Array.isArray(body.names) ? body.names.map(String) : [];
+    const said = body.reason === 'no-report' && names.length ? t('agentTabNoReport')(names[0], scope === 'series') : error.message;
+    card.appendChild(el('p', { class: 'error', text: said }));
+    button.disabled = false;
+  });
+}
+
+function reportCard(report, scope, slug, reload) {
+  const card = el('section', { class: 'card report-card' + (report.unreadable !== undefined ? ' unreadable' : ''), 'data-key': report.key });
+  const remove = el('button', { type: 'button', class: 'small', text: t('agentTabRemove'), onclick: function () { return removeReport(card, remove, report, scope, slug, reload); } });
   if (report.unreadable !== undefined) {
-    return el('section', { class: 'card report-card unreadable', 'data-key': report.key }, [el('p', { class: 'error', text: t('agentTabCannotShow') + report.unreadable })]);
+    // A file the board cannot show can still be removed, by its key.
+    [el('p', { class: 'error', text: t('agentTabCannotShow') + report.unreadable }), remove].forEach(function (part) { card.appendChild(part); });
+    return card;
   }
-  return el('section', { class: 'card report-card', 'data-key': report.key }, [
+  [
     el('h4', { text: report.title }),
     el('p', { class: 'sub', text: t('agentTabShown')(local(report.shownAt)) }),
     renderSurface(report.surface, {
@@ -54,18 +86,20 @@ function reportCard(report, scope, slug) {
       shot: function (shot) { return scope === 'series' ? null : '#/p/' + slug + '/contact-sheet/' + encodeURIComponent(shot); },
       name: 'report-' + report.key,
     }),
-  ]);
+    remove,
+  ].forEach(function (part) { card.appendChild(part); });
+  return card;
 }
 
 /**
  * Draw the tab's parts into `container` from the board's answer of /api/agent/(projects|series)/<slug>/tab: Reports, then
  * Questions when there are any, then Sessions when the host kept any. `options.older()` is called by "Show older", which is
- * offered while past questions are not shown.
+ * offered while past questions are not shown; `options.reload()` draws the tab again after a report was removed.
  */
 export function renderAgentTab(container, tab, options) {
   const parts = [];
   parts.push(el('section', { class: 'agent-tab-reports' }, [el('h3', { text: t('agentTabReports') })].concat(
-    tab.reports.length ? tab.reports.map(function (report) { return reportCard(report, tab.scope, tab.slug); }) : [el('p', { class: 'empty', text: t('agentTabNoReports') })]
+    tab.reports.length ? tab.reports.map(function (report) { return reportCard(report, tab.scope, tab.slug, options && options.reload); }) : [el('p', { class: 'empty', text: t('agentTabNoReports') })]
   )));
   if (tab.questionsTotal > 0) {
     const rows = tab.questions.map(function (question) {
@@ -111,6 +145,7 @@ export function showAgentTab(scope, slug) {
         asked.set(key, count + PAST_QUESTIONS_STEP);
         return showAgentTab(scope, slug);
       },
+      reload: function () { return showAgentTab(scope, slug); },
     });
     return both[1];
   }).catch(showError);
