@@ -405,6 +405,89 @@ describe('the agent panel: talking to the agent (CMD-SendAgentMessage, ST-169)',
   });
 });
 
+describe('the agent panel: the message input and the conversation under redraws and long texts (ST-169)', () => {
+  const live = { startable: false, claim: { origin: 'board', since: SINCE } };
+  const at = (minute: number) => `2026-12-13T14:0${minute}:00.000Z`;
+  const panel = (extra: Record<string, unknown>, conversation: unknown[] = []) => ({
+    scope: 'project', slug: 'demo-song', questions: [], offer: live, asked: [],
+    session: { state: 'idle', since: at(0), session: 's-1', conversation }, ...extra,
+  });
+  const entry = (kind: string, text: string, minute: number, extra: Record<string, unknown> = {}) => ({ kind, text, at: at(minute), ...extra });
+  const lines = (part: FakeElement) => part.all().filter((e) => e.has('entry')).map((e) => e.text());
+
+  it('puts each board question the agent asked, open or answered, at its place in the conversation', () => {
+    const conversation = [entry('user', 'Pick a voice', 1), entry('tool', '', 2, { tool: 'Bash', text: 'npm run cli -- ask demo-song --key voice' }), entry('assistant', 'Waiting for you.', 4)];
+    const asked = [
+      { key: 'old', title: 'Asked in an earlier session', askedAt: '2026-12-13T13:00:00.000Z' },
+      { key: 'voice', title: 'Which voice?', askedAt: at(3) },
+      { key: 'later', title: 'Which still?', askedAt: at(5) },
+    ];
+    expect(lines(agent.sessionPart(panel({ asked }, conversation)))).toEqual([
+      'You: Pick a voice',
+      'Bash · npm run cli -- ask demo-song --key voice',
+      'Asked on the board: Which voice?',
+      'Waiting for you.',
+      'Asked on the board: Which still?',
+    ]);
+    setLang('de');
+    expect(lines(agent.sessionPart(panel({ asked: [asked[1]] }, conversation)))[2]).toBe('Auf dem Board gefragt: Which voice?');
+    // Without a conversation of entries, the questions still say where the session stands; with older entries left out, so are older questions.
+    setLang('en');
+    expect(lines(agent.sessionPart(panel({ asked: [asked[1]] })))).toEqual(['Asked on the board: Which voice?']);
+    const cut = panel({ asked }, [entry('user', 'x', 4)]);
+    (cut.session as Record<string, unknown>).earlier = 10;
+    expect(lines(agent.sessionPart(cut))).toEqual(['You: x', 'Asked on the board: Which still?']);
+    // A panel from a connection without a session shows no conversation, and so no question lines.
+    expect(agent.sessionPart(panel({ session: null, asked })).all().filter((e) => e.has('entry'))).toEqual([]);
+  });
+
+  it('refuses a text over 20,000 characters on the page, in the rule\'s words, even where the board would refuse the size', async () => {
+    const part = agent.sessionPart(panel({}));
+    const input = part.all().find((e) => e.tagName === 'TEXTAREA')!;
+    input.value = 'x'.repeat(70_000);
+    submit(part.all().find((e) => e.tagName === 'FORM')!);
+    await vi.waitFor(() => expect(part.all().find((e) => e.has('error'))!.hidden).toBe(false));
+    expect(part.all().find((e) => e.has('error'))!.text()).toBe('A message has at most 20,000 characters.');
+    expect(posted).toEqual([]);
+    expect(input.value).toHaveLength(70_000);
+    setLang('de');
+    const german = agent.sessionPart(panel({}));
+    german.all().find((e) => e.tagName === 'TEXTAREA')!.value = ' ' + 'x'.repeat(20_001);
+    submit(german.all().find((e) => e.tagName === 'FORM')!);
+    await vi.waitFor(() => expect(german.all().find((e) => e.has('error'))!.hidden).toBe(false));
+    expect(german.all().find((e) => e.has('error'))!.text()).toBe('Eine Nachricht hat höchstens 20.000 Zeichen.');
+    // The limit counts after trimming: 20,000 characters between spaces go to the board.
+    reply = () => ({ ok: true, body: { text: 'x', queued: false } });
+    german.all().find((e) => e.tagName === 'TEXTAREA')!.value = '  ' + 'x'.repeat(20_000) + ' ';
+    submit(german.all().find((e) => e.tagName === 'FORM')!);
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
+  });
+
+  it('draws the panel again with the unsent text, the focus and the selection the input had', () => {
+    const container = new FakeElement('aside');
+    const doc = document as unknown as { activeElement?: unknown };
+    agent.renderAgentPanel(container, panel({}), Date.now());
+    const first = container.all().find((e) => e.tagName === 'TEXTAREA')!;
+    first.value = 'Make shot 12 warmer, and shot 13';
+    first.fire('input');
+    first.selectionStart = 5;
+    first.selectionEnd = 13;
+    doc.activeElement = first;
+
+    agent.renderAgentPanel(container, panel({ questions: [{ key: 'q', unreadable: 'x' }] }), Date.now());
+
+    const second = container.all().find((e) => e.tagName === 'TEXTAREA' && e.getAttribute('name') === 'agent-message')!;
+    expect(second).not.toBe(first);
+    expect(second.value).toBe('Make shot 12 warmer, and shot 13');
+    expect(doc.activeElement).toBe(second);
+    expect([second.selectionStart, second.selectionEnd]).toEqual([5, 13]);
+    doc.activeElement = undefined;
+    // The draft is forgotten once it is empty.
+    second.value = '';
+    second.fire('input');
+  });
+});
+
 describe('the live channel: a conversation changed (ST-169)', () => {
   let live: { liveConversation(events: unknown[], active: string): boolean; liveReloader(deps: unknown): { change(events: unknown[]): void } };
   beforeAll(async () => {

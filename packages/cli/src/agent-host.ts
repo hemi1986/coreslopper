@@ -194,16 +194,24 @@ interface Hosted {
   apiKeySource: string | undefined;
   /** A write of the claim and conversation is waiting, and will write what is current when it runs. */
   scheduled: boolean;
+  /** The user's messages sent to Claude Code that it has not echoed back yet, oldest first. */
+  pending: ConversationEntry[];
+
 }
 
 /** A session as the panel shows it: the newest `shown` entries of the conversation and how many older ones it leaves out. */
 function newest(view: SessionView, shown: number): SessionView {
-  const copy = structuredClone(view);
-  const earlier = Math.max(0, copy.conversation.length - shown);
-  copy.conversation = copy.conversation.slice(earlier);
+  const earlier = Math.max(0, view.conversation.length - shown);
+  // Only the part that is returned is copied.
+  const copy = structuredClone({ ...view, conversation: view.conversation.slice(earlier) });
   if (earlier > 0) copy.earlier = earlier;
   else delete copy.earlier;
   return copy;
+}
+
+/** Whether two claims say the same. */
+function sameClaim(a: SessionClaim, b: SessionClaim): boolean {
+  return (['project', 'origin', 'session', 'since', 'lastActivity', 'pid', 'pidStart', 'board'] as const).every((field) => a[field] === b[field]);
 }
 
 /** Whether a path is a file the user may run. */
@@ -448,7 +456,8 @@ export function agentHost(options: AgentHostOptions) {
         if (mine) await rm(claimPath(hosted.slug), { force: true });
       } else if (!current || mine || !claimLive(current, now(), otherBoardRuns(current))) {
         // While it runs, the claim is written unless the file holds another session's live claim (a terminal session's).
-        await writeJsonAtomic(claimPath(hosted.slug), claim);
+        // Only a claim that changed is written: a streaming answer must raise `conversation` announcements, not `session` ones.
+        if (!current || !sameClaim(current, claim)) await writeJsonAtomic(claimPath(hosted.slug), claim);
       }
     });
   };
@@ -473,6 +482,7 @@ export function agentHost(options: AgentHostOptions) {
     hosted.view.endReason = reason;
     // A message that never reached the agent is no longer waiting for it.
     for (const entry of hosted.view.conversation) delete entry.queued;
+    hosted.pending.length = 0;
     if (running.get(hosted.slug) === hosted) running.delete(hosted.slug);
     void persist(hosted);
   };
@@ -535,7 +545,8 @@ export function agentHost(options: AgentHostOptions) {
       const entry = hosted.writing.get(index);
       hosted.writing.delete(index);
       // A text block that stayed empty is no line.
-      if (entry && !entry.text.trim()) hosted.view.conversation.splice(hosted.view.conversation.indexOf(entry), 1);
+      const at = entry ? hosted.view.conversation.indexOf(entry) : -1;
+      if (entry && at >= 0 && !entry.text.trim()) hosted.view.conversation.splice(at, 1);
     }
   };
 
@@ -552,8 +563,13 @@ export function agentHost(options: AgentHostOptions) {
         : Array.isArray(content)
           ? (content as Record<string, unknown>[]).map((block) => (block?.type === 'text' && typeof block.text === 'string' ? block.text : '')).join('')
           : '';
-    const queued = hosted.view.conversation.find((entry) => entry.kind === 'user' && entry.queued === true && entry.text === text.trim());
-    if (queued) delete queued.queued;
+    // Claude Code hands the messages over in the order they were sent, so each echo belongs to the oldest one not yet echoed.
+    // The text is only a check: an echo of a message further back means the ones before it were not echoed; an echo that
+    // matches none (a command it worded again) still belongs to the oldest.
+    const at = hosted.pending.findIndex((entry) => entry.text === text.trim());
+    const consumed = hosted.pending.splice(0, at >= 0 ? at + 1 : 1);
+    const reached = consumed.at(-1);
+    if (reached) delete reached.queued;
   };
 
   /** A turn ended: its cost, and the error Claude Code reports with it. Returns false when the session ended with it. */
@@ -669,9 +685,10 @@ export function agentHost(options: AgentHostOptions) {
       lastTotal: 0,
       apiKeySource: undefined,
       scheduled: false,
+      pending: [],
       view: { project: slug, scope, state: message === undefined ? 'idle' : 'running', since, session: null, ...(message === undefined ? {} : { firstMessage: message }), conversation: [] },
     };
-    if (message !== undefined) add(hosted, { kind: 'user', text: message });
+    if (message !== undefined) hosted.pending.push(add(hosted, { kind: 'user', text: message }));
     running.set(slug, hosted);
     child.stdout?.on('data', (chunk) => onStdout(hosted, chunk));
     child.stderr?.on('data', (chunk) => onStderr(hosted, chunk));
@@ -728,9 +745,10 @@ export function agentHost(options: AgentHostOptions) {
     try {
       hosted.child.stdin?.write(userMessageLine(text));
     } catch (error) {
-      throw new AgentMessageRefused(`The message could not be sent to Claude Code: ${(error as Error).message}`, 'no-session');
+      throw new AgentMessageRefused(`The message could not be sent to Claude Code: ${(error as Error).message}`, 'not-sent');
     }
     const sent = add(hosted, { kind: 'user', text, ...(queued ? { queued: true as const } : {}) });
+    hosted.pending.push(sent);
     hosted.view.state = 'running';
     void persist(hosted);
     return { project: slug, session: hosted.view.session, text, sentAt: sent.at, queued };

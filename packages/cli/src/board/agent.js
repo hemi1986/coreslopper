@@ -36,8 +36,10 @@ addStrings({
     agentMessageRefused: {
       'no-session': 'Keine Sitzung läuft. Starte zuerst eine.',
       'too-long': 'Eine Nachricht hat höchstens 20.000 Zeichen.',
-      empty: 'Schreibe zuerst eine Nachricht.'
+      empty: 'Schreibe zuerst eine Nachricht.',
+      'not-sent': 'Die Nachricht konnte nicht an Claude Code gesendet werden.'
     },
+    agentQuestionAsked: function (title) { return 'Auf dem Board gefragt: ' + title; },
     agentYou: 'Du', agentNoSession: 'Keine Sitzung läuft. Starte eine, um den Agenten hier arbeiten zu lassen.',
     agentClaimBoard: function (time) { return 'Eine Sitzung läuft im Board (seit ' + time + ').'; },
     agentClaimTerminal: function (age) { return 'Eine Sitzung ist im Terminal aktiv (zuletzt aktiv vor ' + age + ').'; },
@@ -79,8 +81,10 @@ addStrings({
     agentMessageRefused: {
       'no-session': 'No session is running. Start one first.',
       'too-long': 'A message has at most 20,000 characters.',
-      empty: 'Write a message first.'
+      empty: 'Write a message first.',
+      'not-sent': 'The message could not be sent to Claude Code.'
     },
+    agentQuestionAsked: function (title) { return 'Asked on the board: ' + title; },
     agentYou: 'You', agentNoSession: 'No session is running. Start one to let the agent work here.',
     agentClaimBoard: function (time) { return 'A session is running in the board (since ' + time + ').'; },
     agentClaimTerminal: function (age) { return 'A session is active in the terminal (last active ' + age + ' ago).'; },
@@ -110,6 +114,8 @@ function dollars(usd) {
 /** How many conversation entries the panel shows, and how many more each "Show earlier" adds (the host keeps up to 1000). */
 export const CONVERSATION_SHOWN = 200;
 const CONVERSATION_KEPT = 1000;
+/** The longest message; the page checks it before it sends a text that the board's request limit would refuse in other words. */
+const MESSAGE_MAX = 20000;
 
 /** How many questions the panel shows before "Show all". */
 export const AGENT_PANEL_SHOWN = 5;
@@ -407,6 +413,7 @@ export function renderAgentPanel(container, panel, now, kept) {
   // A message being written keeps the focus across the redraw.
   const focused = typeof document !== 'undefined' ? document.activeElement : null;
   const refocus = Boolean(focused && focused.hasAttribute && focused.hasAttribute('data-message-input') && container.contains && container.contains(focused));
+  const caret = refocus ? { start: focused.selectionStart, end: focused.selectionEnd } : null;
   container.innerHTML = '';
   container.hidden = false;
   container.setAttribute('data-questions', questionsSignature(panel));
@@ -465,13 +472,18 @@ export function renderAgentPanel(container, panel, now, kept) {
   const input = refocus ? session.querySelector('[data-message-input]') : null;
   if (input && input.focus) {
     input.focus();
-    if (input.setSelectionRange) input.setSelectionRange(input.value.length, input.value.length);
+    if (input.setSelectionRange) {
+      // Where the caret and the selection were, as far as the text still reaches.
+      const end = input.value.length;
+      input.setSelectionRange(Math.min(typeof caret.start === 'number' ? caret.start : end, end), Math.min(typeof caret.end === 'number' ? caret.end : end, end));
+    }
   }
 }
 
 /** One line of the conversation: the user's message, the agent's text, a tool call, a turn's cost, or what Claude Code or the board said. */
 function conversationEntry(entry) {
   if (entry.kind === 'tool') return el('li', { class: 'entry tool' }, [el('span', { class: 'text', text: entry.text ? entry.tool + ' · ' + entry.text : entry.tool })]);
+  if (entry.kind === 'question') return el('li', { class: 'entry question' }, [el('span', { class: 'text', text: t('agentQuestionAsked')(entry.text) })]);
   if (entry.kind === 'cost') {
     const words = entry.subscription ? t('agentCostSubscription') : typeof entry.usd === 'number' ? t('agentCostEstimate')(entry.usd) : entry.text;
     return el('li', { class: 'entry cost' }, [el('span', { class: 'text', text: words })]);
@@ -484,8 +496,30 @@ function conversationEntry(entry) {
   ]);
 }
 
+/**
+ * The conversation with the board questions at their place (RM-AgentConversation): each question the agent asked during this
+ * session – open or answered, `asked` as the board lists them – is one line before the first entry that came after its
+ * `askedAt`. A question older than the entries the panel shows is left out.
+ */
+function withQuestions(view, asked) {
+  const first = view.earlier > 0 && view.conversation.length ? Date.parse(view.conversation[0].at) : -Infinity;
+  const since = Date.parse(view.since);
+  const lines = (asked || []).filter(function (question) {
+    const at = Date.parse(question.askedAt);
+    return at >= since && at >= first;
+  }).map(function (question) { return { kind: 'question', text: question.title, at: question.askedAt }; });
+  const merged = [];
+  let next = 0;
+  view.conversation.forEach(function (entry) {
+    while (next < lines.length && Date.parse(lines[next].at) < Date.parse(entry.at)) merged.push(lines[next++]);
+    merged.push(entry);
+  });
+  return merged.concat(lines.slice(next));
+}
+
 /** What the conversation box holds: "Show earlier", the entries – or, while there are none, what to do next. */
-function conversationParts(view) {
+function conversationParts(view, asked) {
+  const entries = withQuestions(view, asked);
   const parts = [];
   if (view.earlier > 0 && entriesAsked < CONVERSATION_KEPT) {
     parts.push(el('button', { type: 'button', class: 'small agent-earlier', text: t('agentShowEarlier')(view.earlier), onclick: function () {
@@ -493,7 +527,7 @@ function conversationParts(view) {
       reloadAgentPanel();
     } }));
   }
-  if (view.conversation.length) parts.push(el('ol', { class: 'conversation' }, view.conversation.map(conversationEntry)));
+  if (entries.length) parts.push(el('ol', { class: 'conversation' }, entries.map(conversationEntry)));
   else if (view.state !== 'ended') parts.push(el('p', { class: 'empty', text: t('agentConversationEmpty') }));
   return parts;
 }
@@ -520,6 +554,12 @@ function messageForm(panel) {
     const text = raw.trim();
     refused.hidden = true;
     if (!text) return;
+    // A text far over the limit would be refused by the board's request limit in other words: say the rule's words.
+    if (text.length > MESSAGE_MAX) {
+      refused.textContent = t('agentMessageRefused')['too-long'];
+      refused.hidden = false;
+      return;
+    }
     return sendMessage(panel.scope, panel.slug, text).then(function () {
       // Whatever the user went on writing meanwhile stays.
       if (input.value === raw) { input.value = ''; drafts.delete(key); }
@@ -551,7 +591,7 @@ export function sessionPart(panel) {
   const part = el('section', { class: 'agent-session' }, [el('h3', { text: t('agentSession') })]);
   if (view) {
     part.appendChild(el('p', { class: 'sub session-state', 'data-session-state': '', text: stateLine(view) }));
-    part.appendChild(el('div', { class: 'conversation-box', 'data-conversation': '' }, conversationParts(view)));
+    part.appendChild(el('div', { class: 'conversation-box', 'data-conversation': '' }, conversationParts(view, panel.asked)));
   }
   if (offer.claim && !(view && view.state !== 'ended' && offer.claim.origin === 'board')) {
     part.appendChild(el('p', { class: 'session-claim', role: 'status', text: claimLine(offer.claim) }));
@@ -599,7 +639,7 @@ function updateConversation(container, panel) {
   const stick = atEnd(box);
   state.textContent = stateLine(view);
   box.innerHTML = '';
-  conversationParts(view).forEach(function (child) { box.appendChild(child); });
+  conversationParts(view, panel.asked).forEach(function (child) { box.appendChild(child); });
   if (stick) box.scrollTop = box.scrollHeight;
   return true;
 }

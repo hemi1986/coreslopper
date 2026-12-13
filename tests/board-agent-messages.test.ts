@@ -2,7 +2,7 @@
 // POST /api/agent/(projects|series)/<slug>/messages puts the user's message into the hosted session – here a fake Claude Code
 // behind the host seam – and the conversation (RM-AgentConversation) shows what the agent writes and does as it
 // does it. The page's own part is in tests/board-agent-session-page.test.ts.
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_MESSAGE_MAX } from '@coreslopper/core';
@@ -51,7 +51,11 @@ describe('sending a message to the hosted session (CMD-SendAgentMessage)', () =>
     expect((await conversation(fixture))[0]).not.toHaveProperty('queued');
 
     // The agent's text appears while the turn runs: after the first piece, then after the second.
-    for (const event of streamText('m-1', ['Warmer', ', as asked'])) child.says(event);
+    const [start, block, first, second] = streamText('m-1', ['Warmer', ', as asked']);
+    for (const event of [start, block, first]) child.says(event);
+    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant', text: 'Warmer' }));
+    expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('running');
+    child.says(second);
     await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant', text: 'Warmer, as asked' }));
     expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('running');
     for (const event of finishText('m-1', 'Warmer, as asked')) child.says(event);
@@ -247,11 +251,126 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     expect(more).not.toHaveProperty('earlier');
     expect((await fixture.get('/api/agent/projects/demo-song?entries=nonsense')).body.session.conversation).toHaveLength(200);
 
-    // The board writes it to the workspace's cache, and a session that ended still shows it.
+    // A session that ended still shows it, all of it on request.
     child.ends(0);
     await vi.waitFor(async () => expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('ended'));
-    const stored = JSON.parse(await readFile(join(fixture.root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8'));
-    expect(stored.conversation).toHaveLength(250);
     expect((await fixture.get('/api/agent/projects/demo-song')).body.session.earlier).toBe(50);
+    expect((await fixture.get('/api/agent/projects/demo-song?entries=1000')).body.session.conversation).toHaveLength(250);
+  });
+});
+
+describe('what the conversation reveals, and what it writes', () => {
+  const claimFile = (fixture: Fixture) => join(fixture.root, '.cache', 'agent-sessions', 'demo-song.json');
+
+  it('gives the conversation only to a connection from the computer the board runs on, whatever Host it sends', async () => {
+    const fixture = await live('Show me the secrets in .env');
+    const folder = join(fixture.root, 'projects', 'demo-song', 'review', 'questions');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 's012-still.json'), JSON.stringify({ key: 's012-still', title: 'Shot 12: which still?', surface: [], asked_at: '2026-12-13T14:01:00.000Z', asked_by: 'board', status: 'open' }));
+
+    const own = await fixture.get('/api/agent/projects/demo-song');
+    expect(own.body.session.conversation[0].text).toBe('Show me the secrets in .env');
+
+    // A client on the network that sends a loopback Host header gets the panel without the conversation, and the waiting questions.
+    const forged = await fixture.call('GET', '/api/agent/projects/demo-song', undefined, { remote: '10.0.0.7', headers: { host: '127.0.0.1:4848' } });
+    expect(forged.status).toBe(200);
+    expect(forged.body.session).toBeNull();
+    expect(forged.body.questions.map((question: { key: string }) => question.key)).toEqual(['s012-still']);
+    expect(JSON.stringify(forged.body)).not.toContain('secrets');
+    expect((await fixture.call('GET', '/api/agent/projects/demo-song?entries=1000', undefined, { remote: '10.0.0.7' })).body.session).toBeNull();
+    // No peer address at all is no loopback either.
+    expect((await fixture.call('GET', '/api/agent/projects/demo-song', undefined, { remote: null })).body.session).toBeNull();
+  });
+
+  it('lists the questions the agent asked, open or answered and not dismissed, for the conversation', async () => {
+    const fixture = await live();
+    const folder = join(fixture.root, 'projects', 'demo-song', 'review', 'questions');
+    await mkdir(folder, { recursive: true });
+    const write = (key: string, title: string, asked: string, extra: Record<string, unknown>) =>
+      writeFile(join(folder, `${key}.json`), JSON.stringify({ key, title, surface: [], asked_at: asked, asked_by: 'board', ...extra }));
+    await write('s-open', 'Which voice?', '2026-12-13T14:03:00.000Z', { status: 'open' });
+    await write('s-answered', 'Which still?', '2026-12-13T14:01:00.000Z', { status: 'answered', answer: { action: 'use' }, answered_at: '2026-12-13T14:02:00.000Z' });
+    await write('s-dismissed', 'Never mind', '2026-12-13T14:02:30.000Z', { status: 'dismissed', dismissed_at: '2026-12-13T14:02:40.000Z' });
+    await writeFile(join(folder, 's-broken.json'), '{ nope');
+    expect((await fixture.get('/api/agent/projects/demo-song')).body.asked).toEqual([
+      { key: 's-answered', title: 'Which still?', askedAt: '2026-12-13T14:01:00.000Z' },
+      { key: 's-open', title: 'Which voice?', askedAt: '2026-12-13T14:03:00.000Z' },
+    ]);
+  });
+
+  it('writes the claim only when it changes, so a streaming answer raises conversation announcements and no session ones', async () => {
+    const fixture = await live('go');
+    const { child } = fixture;
+    await vi.waitFor(async () => expect((await stat(claimFile(fixture))).size).toBeGreaterThan(0));
+    // Claude Code reported its session in `live()`: let that write settle, then stream.
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(claimFile(fixture), 'utf8')).session).toBe('s-1'));
+    const before = await stat(claimFile(fixture));
+    const conversationFile = join(fixture.root, '.cache', 'agent-sessions', 'demo-song.conversation.json');
+    const conversationBefore = (await stat(conversationFile)).mtimeMs;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    for (const event of streamText('w-1', ['one ', 'two ', 'three'])) child.says(event);
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(conversationFile, 'utf8')).conversation.at(-1).text).toBe('one two three'));
+    const after = await stat(claimFile(fixture));
+    expect(after.mtimeMs).toBe(before.mtimeMs);
+    expect(after.ino).toBe(before.ino);
+    expect((await stat(conversationFile)).mtimeMs).toBeGreaterThan(conversationBefore);
+  });
+
+  it('clears the queued mark first in, first out: an echo belongs to the oldest message, whatever words it comes back in', async () => {
+    const fixture = await live();
+    const { child } = fixture;
+    const echo = (text: string) => child.says({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, isReplay: true });
+    const marks = async () => (await conversation(fixture)).map((entry) => entry.queued === true);
+    // "yes" sent idle, then "yes" again during the turn: the first echo is the first message's, not the second one's.
+    await send(fixture, 'yes');
+    await send(fixture, 'yes');
+    await send(fixture, '/video-next demo-song');
+    expect(await marks()).toEqual([false, true, true]);
+    echo('yes');
+    await vi.waitFor(async () => expect(await marks()).toEqual([false, true, true]));
+    echo('yes');
+    await vi.waitFor(async () => expect(await marks()).toEqual([false, false, true]));
+    // A command comes back worded differently: it still clears the oldest pending mark.
+    echo('<command-name>/video-next</command-name> demo-song');
+    await vi.waitFor(async () => expect(await marks()).toEqual([false, false, false]));
+    // An echo with nothing pending changes nothing.
+    echo('stray');
+    expect(await marks()).toEqual([false, false, false]);
+  });
+
+  it('keeps the newest entry when the cap already dropped the text block that stops', async () => {
+    const fixture = await live('go');
+    const { child } = fixture;
+    const [start, block] = streamText('big', []);
+    child.says(start);
+    child.says(block);
+    for (let i = 0; i < 1000; i++) child.says({ type: 'assistant', message: { id: `t-${i}`, role: 'assistant', content: [{ type: 'tool_use', id: `tool-${i}`, name: 'Bash', input: { command: `echo ${i}` } }] }, parent_tool_use_id: null });
+    child.says({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 }, parent_tool_use_id: null, api_message_id: 'big' });
+    child.says(result(0.1));
+    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'cost' }));
+    const kept = (await fixture.get('/api/agent/projects/demo-song?entries=1000')).body.session.conversation;
+    expect(kept).toHaveLength(1000);
+    expect(kept.at(-2)).toMatchObject({ kind: 'tool', text: 'echo 999' });
+  });
+
+  it('refuses with its own reason when Claude Code cannot be written to, and keeps the conversation', async () => {
+    const fixture = await live('go');
+    const { child } = fixture;
+    child.stdin.write = () => {
+      throw new Error('write EPIPE');
+    };
+    const before = await conversation(fixture);
+    const refused = await send(fixture, 'hello?');
+    expect(refused.status).toBe(409);
+    expect(refused.body).toEqual({ error: 'The message could not be sent to Claude Code: write EPIPE', reason: 'not-sent', names: [] });
+    expect(await conversation(fixture)).toEqual(before);
+  });
+
+  it('says that a message is sent from the computer the board runs on, not that a session starts there', async () => {
+    const fixture = await live();
+    const remote = await fixture.call('POST', '/api/agent/projects/demo-song/messages', { message: 'hi' }, { remote: '10.0.0.7' });
+    expect(remote.body).toEqual({ error: 'agent messages are sent from the computer the board runs on only' });
+    const start = await fixture.call('POST', '/api/agent/projects/demo-song/sessions', {}, { remote: '10.0.0.7' });
+    expect(start.body).toEqual({ error: 'agent sessions start from the computer the board runs on only' });
   });
 });

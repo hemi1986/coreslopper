@@ -102,6 +102,8 @@ async function scan(root: string): Promise<Scan> {
     const bySlug = new Map<string, string[]>();
     for (const line of files) {
       const name = line.split(':')[0]!;
+      // An atomic write's temporary file is no change of its own: the renamed file is.
+      if (name.includes('.tmp-')) continue;
       const kind = name.endsWith(CONVERSATION_FILE) ? 'conversation' : 'session';
       const slug = name.split('.')[0]!;
       if (SLUG.test(slug)) bySlug.set(`${kind}\n${slug}`, [...(bySlug.get(`${kind}\n${slug}`) ?? []), line]);

@@ -38,7 +38,8 @@ ADR 0070. `ui: true`; G12, G13.
   - the agent's text, appearing as it is written;
   - one line per tool call with the tool and what it runs or touches, e.g. "Bash · npm run cli -- status
     projects/demo-song", a subagent's work as one line with its name;
-  - board questions and permission requests at their place (they are answered under "Waiting for you");
+  - board questions and permission requests at their place (they are answered under "Waiting for you"); a permission
+    request arrives at its place with ST-172, which builds it;
   - at the end of a turn its cost: "est. $0.42", or "covered by your subscription" under a subscription login
     (`apiKeySource` `none`). Claude Code counts `total_cost_usd` up for its whole process, so a turn's cost is the
     difference to the turn before;

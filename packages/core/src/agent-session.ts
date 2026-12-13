@@ -142,7 +142,7 @@ export function firstMessage(sent: unknown): string | undefined {
 }
 
 /** Why a message to a hosted session was refused (EVT-AgentMessageRefused); the page words each in its own language. */
-export type AgentMessageRefusal = 'no-session' | 'too-long' | 'empty';
+export type AgentMessageRefusal = 'no-session' | 'too-long' | 'empty' | 'not-sent';
 
 /** A refused message (EVT-AgentMessageRefused): nothing was sent, and the page keeps the text in the input. */
 export class AgentMessageRefused extends ValidationError {

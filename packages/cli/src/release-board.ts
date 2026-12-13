@@ -107,9 +107,9 @@ export function trustedRead(req: Pick<IncomingMessage, 'headers'>, what = 'the l
  * because a board that listens beyond the loopback (`--host`) would otherwise start Claude Code for any client that
  * sends the right headers.
  */
-export function loopbackPeer(req: { socket?: { remoteAddress?: string | undefined } }): string | undefined {
+export function loopbackPeer(req: { socket?: { remoteAddress?: string | undefined } }, what = 'agent sessions start'): string | undefined {
   const address = req.socket?.remoteAddress ?? '';
-  return /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/i.test(address) ? undefined : 'agent sessions start from the computer the board runs on only';
+  return /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/i.test(address) ? undefined : `${what} from the computer the board runs on only`;
 }
 
 /**
@@ -613,13 +613,16 @@ export function boardHandler(options: BoardOptions = {}) {
       }
       const agentMatch = /^\/api\/agent\/(projects|series)\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && agentMatch) {
-        const { waitingPanel } = await import('./board-agent.js');
+        const { askedQuestions, waitingPanel } = await import('./board-agent.js');
         const scope = agentMatch[1] === 'series' ? 'series' : 'project';
-        const panel = await waitingPanel(await scopeDir(scope, agentMatch[2]!), scope);
+        const dir = await scopeDir(scope, agentMatch[2]!);
+        const panel = await waitingPanel(dir, scope);
         // The panel shows the newest 200 entries of the conversation; `entries` asks for more ("Show earlier").
         const asked = Number(url.searchParams.get('entries'));
         const shown = Number.isInteger(asked) && asked >= CONVERSATION_SHOWN ? Math.min(asked, CONVERSATION_KEPT) : CONVERSATION_SHOWN;
-        return json(res, { ...panel, offer: await agent.offer(panel.slug), session: await agent.view(panel.slug, shown) });
+        // The conversation holds what the user wrote and what the agent ran: only the computer the board runs on reads it, whatever Host a client sends.
+        const session = loopbackPeer(req) === undefined ? await agent.view(panel.slug, shown) : null;
+        return json(res, { ...panel, offer: await agent.offer(panel.slug), session, asked: await askedQuestions(dir) });
       }
       const sessionMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/sessions$/.exec(path);
       if (req.method === 'POST' && sessionMatch) {
@@ -650,7 +653,7 @@ export function boardHandler(options: BoardOptions = {}) {
           const refused = messageRefusal(noSessionRefusal());
           return json(res, refused.body, refused.status);
         }
-        const remote = loopbackPeer(req);
+        const remote = loopbackPeer(req, 'agent messages are sent');
         if (remote) return json(res, { error: remote }, 403);
         const scope = messageMatch[1] === 'series' ? 'series' : 'project';
         const dir = await scopeDir(scope, messageMatch[2]!);
