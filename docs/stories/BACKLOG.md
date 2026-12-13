@@ -4,11 +4,17 @@
 
 **Progress: 77 of 81 domain stories done** · scenarios 276 of 291
 
-**171 stories** · In Progress: 0 · Ready: 4 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 167 · Superseded: 0
+**171 stories** · In Progress: 1 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 167 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
+
+## In Progress
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
+| [ST-176](ST-176-an-agent-puts-a-report-on-the-projects-agent-tab.md) | An agent puts a report on the project's Agent tab | domain | Agent dialogue | could | – | – | ST-159, ST-162 |
 
 ## Ready
 
@@ -16,5 +22,4 @@ Done and superseded stories: [DONE.md](DONE.md)
 |---|---|---|---|---|---|---|---|
 | [ST-173](ST-173-a-terminal-session-claims-the-project-it-works-on.md) | A terminal session claims the project it works on | domain | Agent dialogue | should | – | – | ST-168 |
 | [ST-175](ST-175-an-answer-nobody-waited-for-reaches-the-session.md) | An answer nobody waited for reaches the session on the project | domain | Agent dialogue | should | – | – | ST-161, ST-163, ST-164, ST-169, ST-173 |
-| [ST-176](ST-176-an-agent-puts-a-report-on-the-projects-agent-tab.md) | An agent puts a report on the project's Agent tab | domain | Agent dialogue | could | – | – | ST-159, ST-162 |
 | [ST-177](ST-177-an-agent-report-is-removed.md) | An agent report is removed | domain | Agent dialogue | could | – | – | ST-176 |
