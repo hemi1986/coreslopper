@@ -111,4 +111,26 @@ describe('ask (CMD-AskBoardQuestion)', () => {
       board: 'not running – start it with npm run cli -- board',
     });
   });
+
+  it('ST-160: A surface with two faults is refused and both are named', async () => {
+    const { root, project } = demoSong();
+    const surface = stillPicker(['a', 'b', 'c'], [
+      { id: 'tabs', component: 'Tabs', tabs: [] },
+      { id: 'image', component: 'Image', url: 'state.json' },
+    ]);
+    const { code, out, err } = await runAsk({
+      dir: project,
+      key: 's012-still',
+      title: 'Shot 12: which still?',
+      surface: surfaceFile(root, surface),
+      wait: '0',
+    });
+
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err.filter((line) => line.startsWith('/0/createSurface/components/2/component: '))).toHaveLength(1);
+    expect(err.filter((line) => line.startsWith('/0/createSurface/components/3/url: '))).toHaveLength(1);
+    expect(err.every((line) => /^(\/[^ ]*)?: \S/.test(line))).toBe(true);
+    expect(questionKeys(project)).toEqual([]);
+  });
 });
