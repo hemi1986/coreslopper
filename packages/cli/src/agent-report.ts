@@ -58,9 +58,15 @@ export async function removeReport(dir: string, scope: BoardFileOwner, key: stri
   return withFileLock(reportLockPath(dir), async () => {
     const removed = removeAgentReport(await reportKeys(dir), key, scope, now);
     const path = reportPath(dir, key);
-    // A file or a link under the report's name goes; a folder is left for the user to move away.
-    if ((await lstat(path)).isDirectory()) throw new ValidationError(`review/reports/${key}.json is a folder, not a report file; move it away.`);
-    await unlink(path);
+    try {
+      // A file or a link under the report's name goes; a folder is left for the user to move away.
+      if ((await lstat(path)).isDirectory()) throw new ValidationError(`review/reports/${key}.json is a folder, not a report file; move it away.`);
+      await unlink(path);
+    } catch (error) {
+      // Deleted by hand since the keys were read: there is no report of that key any more.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new NoAgentReport(key, scope);
+      throw error;
+    }
     return removed;
   });
 }
