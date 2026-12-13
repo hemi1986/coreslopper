@@ -63,7 +63,12 @@ Generate through the series budget: `npm run cli -- generate --series <slug> --b
 - **Plates**: one empty frame per plate, as an `image.edit` of the set's start frame that moves the camera to the plate's `angle` (same room, same light, nobody in it), saved as `sets/<id>/plates/<plate>.png` and recorded in `ref`.
 - **Props**: one reference per prop alone on a neutral ground, saved under `props/<id>/` and recorded in `refs`.
 - **Character states** of the canon: an `image.edit` of the sheet per state, saved as `characters/<id>/states/<state>.png` and recorded in `ref` (see `.claude/skills/character-bible/SKILL.md`).
-- **Reference voices** for every character with speech: a recording by the user (a user reference of kind `voice` whose `subject` names the character), or, with `providers.audio: comfyui`, an `audio.voice_design` take ("(voice description)text"). Save it as `characters/<id>/voice.wav` and record `voice.ref` and the exact `voice.transcript` in `characters.yaml`.
+- **Reference voices** for every character with speech: a recording by the user (a user reference of kind `voice` whose `subject` names the character), or, with `providers.audio: comfyui`, a designed voice the user picks by listening. Design two or three `audio.voice_design` takes ("(voice description)text", one description each, the same text) with `"out": "characters/<id>/voice-takes/v<n>.wav"`, and ask which is the character's voice on the board (`.claude/skills/board-questions/SKILL.md`):
+  - **Question:** the character's designed voices as one question, an audio player each with its voice description as the caption (`examples/voice-choice.json`).
+  - **Key:** `voice-<character id>`, with `-r2` when you design new takes after the user rejected the first.
+  - **Dismissed:** ask in the conversation instead.
+
+  Copy the chosen take to `characters/<id>/voice.wav` (a recording: save it there) and record `voice.ref` and the exact `voice.transcript` in `characters.yaml`.
 
 Record the filed paths in `sheet`, `refs`, and `ref`. Review every sheet, set frame, plate, prop, and state as soon as it exists with `npm run cli -- review-image projects/<slug> --image <png> --ref <kind:id>`; it fails an image only for a blocking defect. Regenerate what fails with its `fix_prompt` (a new seed, the same `out`), or repair one region with `npm run cli -- patch --series <slug> --image <png> --box <x,y,w,h> --prompt "…" --ref <kind:id> --replace`. The generation queue (`queue`) works on projects only; a canon is small enough for this loop by hand.
 

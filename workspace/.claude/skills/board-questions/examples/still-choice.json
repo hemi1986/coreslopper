@@ -1,0 +1,38 @@
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "still-s012",
+      "catalogId": "urn:coreslopper:surface-catalog:1",
+      "components": [
+        { "id": "root", "component": "Column", "children": ["intro", "takes", "note", "keep"] },
+        {
+          "id": "intro",
+          "component": "Text",
+          "text": "Your note on shot s012 asked for options. The art director passed all three; which one stays?"
+        },
+        {
+          "id": "takes",
+          "component": "CandidatePicker",
+          "candidates": [
+            { "id": "a1", "label": "Take 1", "file": "assets/keyframes/attempts/s012-a1.png", "caption": "Low angle, neon from the left" },
+            { "id": "a2", "label": "Take 2", "file": "assets/keyframes/attempts/s012-a2.png", "caption": "Eye level, rain on the glass" },
+            { "id": "a3", "label": "Take 3", "file": "assets/keyframes/attempts/s012-a3.png", "caption": "Wide, the city behind her" }
+          ],
+          "value": { "@path": "/still" }
+        },
+        { "id": "note", "component": "TextField", "label": "Note (optional)", "value": { "@path": "/note" }, "variant": "longText" },
+        {
+          "id": "keep",
+          "component": "Button",
+          "child": "keep-label",
+          "variant": "primary",
+          "action": { "event": { "name": "keep", "context": { "still": { "@path": "/still" }, "note": { "@path": "/note" } } } },
+          "@checks": [{ "condition": { "@call": "required", "args": { "value": { "@path": "/still" } } }, "message": "a take" }]
+        },
+        { "id": "keep-label", "component": "Text", "text": "Keep this take" }
+      ],
+      "dataModel": { "still": "", "note": "" }
+    }
+  }
+]

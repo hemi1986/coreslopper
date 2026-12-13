@@ -10,7 +10,7 @@ depends_on: [ST-160, ST-161, ST-162, ST-163, ST-164]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready
+status: in-progress
 ---
 
 ## Context
@@ -48,13 +48,29 @@ before editing.
 - `docs/board.md`, `docs/pipeline.md` and both board guides name where an agent asks on the board.
 
 ## Acceptance Criteria
-- [ ] The three example surfaces pass `validateSurface` in a test, so the skill's examples cannot drift from the catalog
-- [ ] `tests/runtime-files.test.ts` is green with the new skill classified as shipped
-- [ ] In a sandbox workspace (`npm run dev:workspace`), a demo project gets each example asked with `ask`, answered on the board, and the printed answer matches the click; the three results are pasted into the story's `## Evidence`
-- [ ] Each of `assembly-render`, `new-series`, `character-bible` and `new-meme` names its question, its key form and what holds when the user dismisses
-- [ ] `stage-runner.md` and `ai-clips` name no `ask` call
-- [ ] `npm test` and `npm run typecheck` are green
+- [x] The three example surfaces pass `validateSurface` in a test, so the skill's examples cannot drift from the catalog
+- [x] `tests/runtime-files.test.ts` is green with the new skill classified as shipped
+- [x] In a sandbox workspace (`npm run dev:workspace`), a demo project gets each example asked with `ask`, answered on the board, and the printed answer matches the click; the three results are pasted into the story's `## Evidence`
+- [x] Each of `assembly-render`, `new-series`, `character-bible` and `new-meme` names its question, its key form and what holds when the user dismisses
+- [x] `stage-runner.md` and `ai-clips` name no `ask` call
+- [x] `npm test` and `npm run typecheck` are green
 
 ## Out of Scope
 - Asking from OpenCode-specific wiring: `ask` is a CLI command and needs none
 - New questions in the autonomous stages; a helper that builds a surface from file names
+
+## Evidence
+Sandbox workspace from `npm run dev:workspace` (2026-12-13), project `demo`, the board on port 4949. Each example was
+copied to `.cache/questions/<key>.json`, asked with `npm run cli -- ask demo --key <key> --title "…" --surface … --wait 0`
+(`open`), then waited for with the same command; the stills and voice takes it shows were placeholder files at the
+examples' paths. The answers were given in a headless Chromium on the board's agent panel by mouse clicks and typing;
+before the choice each card's button read "Missing: a take" / "Missing: a framing".
+
+- `still-s012` – clicked Take 2, typed "Keep the rain, a little less blue.", clicked **Keep this take**:
+  `{"status":"answered","key":"still-s012","action":"keep","context":{"still":"a2","note":"Keep the rain, a little less blue."},"data":{"still":"a2","note":"Keep the rain, a little less blue."},"address":"http://127.0.0.1:4848/#/p/demo","board":"running"}`
+- `voice-mara` – clicked Voice 3, clicked **This is her voice**:
+  `{"status":"answered","key":"voice-mara","action":"keep","context":{"voice":"v3"},"data":{"voice":"v3"},"address":"http://127.0.0.1:4848/#/p/demo","board":"running"}`
+- `framing-s014` – clicked "Wide shot (right)", typed "Open on the skyline for the chorus.", clicked **Send**:
+  `{"status":"answered","key":"framing-s014","action":"answer","context":{"framing":["wide"],"why":"Open on the skyline for the chorus."},"data":{"framing":["wide"],"why":"Open on the skyline for the chorus."},"address":"http://127.0.0.1:4848/#/p/demo","board":"running"}`
+
+Each card then read "Answered <time>: <button label>". The `address` names port 4848, the default `ask` assumes.

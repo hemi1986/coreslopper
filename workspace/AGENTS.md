@@ -107,6 +107,8 @@ A music video may end with a **post-credits scene** after the song ([ADR 0063](d
 
 The song always exists already; the workflow never writes lyrics or generates music. ✋ marks the **interactive stages**: the `new-video` skill runs them in the main session with the user (project data, lyrics, song import, grilling). `/video-next` refuses to start while one is open.
 
+A question of the grilling whose options are files to compare – stills, clips, voices, sounds – goes to the board (`board-questions`, `ask`): the user looks or listens there and clicks the answer. Every other question stays in the conversation. The autonomous stages ask nothing; a review round's fix pass asks only where `assembly-render` names the question.
+
 ### Episodes
 
 A project with `kind: episode` is one episode of a series ([ADR 0016](docs/adr/0016-episode-projects.md)). Its style, characters, and sets come from the canon in `projects/<series>/`, and its audio is built from `script.yaml` instead of a song.
@@ -249,7 +251,7 @@ The built-in `Terminal` component plays a project's terminal recording (`termina
 
 ## Skills
 
-Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `style-bible`, `character-bible`, `storyboard`, `remotion-motion`, `ai-clips`, `footage`, `assembly-render`, `video-qa`, and for series and episodes `new-series`, `new-episode`, `voice-track`, `episode-track`, for memes `new-meme`, and for a music video's post-credits scene `post-credits-track`. Outside the pipeline: `model-bench` compares models and servers before a model switch; `release-backfill` brings an existing or already published project into the release board and calendar.
+Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `style-bible`, `character-bible`, `storyboard`, `remotion-motion`, `ai-clips`, `footage`, `assembly-render`, `video-qa`, and for series and episodes `new-series`, `new-episode`, `voice-track`, `episode-track`, for memes `new-meme`, and for a music video's post-credits scene `post-credits-track`. `board-questions` puts a question whose answer needs the user's eyes or ears on the board. Outside the pipeline: `model-bench` compares models and servers before a model switch; `release-backfill` brings an existing or already published project into the release board and calendar.
 
 Vendored from Matt Pocock (MIT, see `docs/THIRD_PARTY.md`): `grill-me`, `grilling`.
 
