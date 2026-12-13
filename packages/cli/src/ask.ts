@@ -2,10 +2,13 @@ import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import {
+  BOARD_QUESTION_PATIENCE_MS,
   BoardQuestionSchema,
   ValidationError,
   askBoardQuestion,
+  boardQuestionLeftOpen,
   checkAskInput,
+  deliverBoardAnswer,
   repoRoot,
   writeJsonAtomic,
   type BoardFileOwner,
@@ -18,12 +21,15 @@ import { printError } from './utils.js';
 
 // ask (CMD-AskBoardQuestion, ADR 0069): an agent session puts a question with a surface on the board. The question
 // is `review/questions/<key>.json` of a project or series, written under the project's question lock; ask needs no
-// running board. Waiting for the answer is ST-161.
+// running board. It then waits for the answer – at most --wait seconds, looking at the file once a second – and
+// prints answered, dismissed, open, or left-open once 30 minutes have passed since the question was asked (HS-282).
 
 /** Where the board listens by default (`board --port`). */
 export const BOARD_URL = 'http://127.0.0.1:4848/';
 /** What the result says when no board answers. */
 export const BOARD_NOT_RUNNING = 'not running – start it with npm run cli -- board';
+/** How often a waiting ask looks at the question, in milliseconds. */
+export const ASK_POLL_MS = 1000;
 /** Set to 1 by the board in the environment of a session it hosts (ST-168): the question is asked by `board`. */
 export const HOSTED_SESSION_ENV = 'CORESLOPPER_HOSTED_SESSION';
 /** The session id Claude Code gives the commands it runs. */
@@ -42,6 +48,8 @@ export interface AskOptions {
 
 export interface AskDeps {
   now: () => Date;
+  /** Wait that many milliseconds. */
+  sleep: (ms: number) => Promise<void>;
   env: NodeJS.ProcessEnv;
   /** The workspace root, whose `projects/` the board lists; `repoRoot()` when left out. */
   root?: string;
@@ -55,11 +63,13 @@ export interface AskDeps {
 
 /** The result ask prints (RM-BoardAnswer). */
 export interface AskResult {
-  status: BoardQuestion['status'];
+  status: BoardQuestion['status'] | 'left-open';
   key: string;
   action?: string;
   context?: Record<string, unknown>;
   data?: unknown;
+  /** Whole seconds since the question was asked; with `open`. */
+  waited_seconds?: number;
   address: string;
   board: string;
 }
@@ -88,8 +98,8 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
     const surface = (read as { value: unknown[] }).value;
     const hosted = io.env[HOSTED_SESSION_ENV] === '1';
     const session = io.env[SESSION_ENV] || undefined;
-    const question = await withFileLock(questionLockPath(dir), async () => {
-      const file = questionPath(dir, input.key);
+    const file = questionPath(dir, input.key);
+    const asked = await withFileLock(questionLockPath(dir), async () => {
       const existing = await readQuestion(file, input.key);
       const outcome = askBoardQuestion(
         existing,
@@ -99,12 +109,15 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
       if (outcome.write) await writeJsonAtomic(file, outcome.question);
       return outcome.question;
     });
+    const outcome = await waitForAnswer(dir, file, asked, input.wait, io);
+    const { question } = outcome;
     const result: AskResult = {
-      status: question.status,
+      status: outcome.status,
       key: question.key,
       ...(question.status === 'answered' && question.answer
         ? { action: question.answer.action, context: question.answer.context, data: question.answer.data }
         : {}),
+      ...(outcome.status === 'open' ? { waited_seconds: Math.floor((io.now().getTime() - Date.parse(question.asked_at)) / 1000) } : {}),
       address: `${BOARD_URL}#/${owner === 'series' ? 's' : 'p'}/${basename(dir)}`,
       board: (await io.boardRunning()) ? 'running' : BOARD_NOT_RUNNING,
     };
@@ -119,9 +132,48 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
   }
 }
 
+/**
+ * Wait for the answer of the question: until it is answered or dismissed – then it is delivered – until `wait`
+ * seconds have passed (`open`), or until 30 minutes have passed since it was asked (`left-open`, at once when they
+ * have already). The file is the question's only state, so a wait that is cut changes nothing.
+ */
+async function waitForAnswer(
+  dir: string,
+  file: string,
+  asked: BoardQuestion,
+  wait: number,
+  io: AskDeps,
+): Promise<{ status: AskResult['status']; question: BoardQuestion }> {
+  const deadline = io.now().getTime() + wait * 1000;
+  let question = asked;
+  for (;;) {
+    if (question.status !== 'open') return { status: question.status, question: await deliver(dir, file, question.key, io.now) };
+    const now = io.now().getTime();
+    if (boardQuestionLeftOpen(question, io.now())) return { status: 'left-open', question };
+    if (now >= deadline) return { status: 'open', question };
+    const leftOpenAt = Date.parse(question.asked_at) + BOARD_QUESTION_PATIENCE_MS;
+    await io.sleep(Math.min(ASK_POLL_MS, deadline - now, leftOpenAt - now));
+    const current = await readQuestion(file, question.key);
+    if (current === undefined) throw new ValidationError(`${file} was removed while ask waited for its answer. Ask again.`);
+    question = current;
+  }
+}
+
+/** Record under the question lock that ask delivered the answer or dismissal, once; returns the question as stored. */
+async function deliver(dir: string, file: string, key: string, now: () => Date): Promise<BoardQuestion> {
+  return withFileLock(questionLockPath(dir), async () => {
+    const stored = await readQuestion(file, key);
+    if (stored === undefined) throw new ValidationError(`${file} was removed while ask waited for its answer. Ask again.`);
+    const delivery = deliverBoardAnswer(stored, 'ask', now());
+    if (delivery.write) await writeJsonAtomic(file, delivery.question);
+    return delivery.question;
+  });
+}
+
 function defaultDeps(): AskDeps {
   return {
     now: () => new Date(),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     env: process.env,
     boardRunning: () => boardAnswers(BOARD_URL),
     out: (line) => console.log(line),

@@ -62,20 +62,50 @@ function surfaceFile(root: string, surface: unknown, name = 'surface.json'): str
   return path;
 }
 
-/** Run ask with a fixed clock, no board, and collected output. */
-async function runAsk(options: Parameters<typeof ask>[0], deps: Partial<AskDeps> = {}) {
+/**
+ * A clock that moves only while ask sleeps, starting at NOW. `at(seconds, run)` runs `run` once the clock has reached
+ * NOW plus that many seconds – the user's click on the board while ask waits.
+ */
+function virtualClock() {
+  let time = NOW.getTime();
+  const events: { at: number; run: () => void }[] = [];
+  const sleeps: number[] = [];
+  return {
+    now: () => new Date(time),
+    sleep: async (ms: number) => {
+      sleeps.push(ms);
+      time += ms;
+      for (const event of events.filter((candidate) => candidate.at <= time)) {
+        events.splice(events.indexOf(event), 1);
+        event.run();
+      }
+    },
+    at: (seconds: number, run: () => void) => events.push({ at: NOW.getTime() + seconds * 1000, run }),
+    /** Seconds since NOW. */
+    seconds: () => (time - NOW.getTime()) / 1000,
+    sleeps,
+  };
+}
+
+/** Run ask on a virtual clock, with no board, and collected output; `printedAt` holds the clock's seconds of each line. */
+async function runAsk(options: Parameters<typeof ask>[0], deps: Partial<AskDeps> = {}, clock = virtualClock()) {
   const out: string[] = [];
+  const printedAt: number[] = [];
   const err: string[] = [];
   const code = await ask(options, {
-    now: () => NOW,
+    now: clock.now,
+    sleep: clock.sleep,
     env: {},
     root: workspace,
     boardRunning: async () => false,
-    out: (line) => out.push(line),
+    out: (line) => {
+      out.push(line);
+      printedAt.push(clock.seconds());
+    },
     err: (line) => err.push(line),
     ...deps,
   });
-  return { code, out, err };
+  return { code, out, err, printedAt };
 }
 
 const questionFile = (project: string, key = 's012-still') => join(project, 'review', 'questions', `${key}.json`);
@@ -112,6 +142,7 @@ describe('ask (CMD-AskBoardQuestion)', () => {
     expect(JSON.parse(out[0]!)).toEqual({
       status: 'open',
       key: 's012-still',
+      waited_seconds: 0,
       address: 'http://127.0.0.1:4848/#/p/demo-song',
       board: 'not running – start it with npm run cli -- board',
     });
@@ -186,7 +217,6 @@ describe('ask (CMD-AskBoardQuestion)', () => {
       answered_at: minutesAgo(5),
     };
     writeFileSync(questionFile(project), JSON.stringify(answered));
-    const before = readFileSync(questionFile(project), 'utf8');
     const { code, out } = await runAsk({
       dir: project,
       key: 's012-still',
@@ -197,7 +227,8 @@ describe('ask (CMD-AskBoardQuestion)', () => {
 
     expect(code).toBe(0);
     expect(JSON.parse(out[0]!)).toMatchObject({ status: 'answered', action: 'use', context: { candidate: 'b' } });
-    expect(readFileSync(questionFile(project), 'utf8')).toBe(before);
+    // Unchanged but for its delivery (ST-161).
+    expect(readQuestion(project)).toEqual({ ...answered, delivered_at: NOW.toISOString(), delivered_to: 'ask' });
   });
 });
 
@@ -234,9 +265,9 @@ describe('ask – input and asking again', () => {
   it('refuses a folder that is no project or series, a missing surface file and one that is not JSON', async () => {
     const { root, project } = demoSong();
     const nowhere = await asked(join(root, 'nowhere'), surfaceFile(root, stillPicker(['a', 'b'])));
-    expect(nowhere).toEqual({ code: 1, out: [], err: [`No project at ${join(root, 'nowhere')}.`] });
+    expect(nowhere).toMatchObject({ code: 1, out: [], err: [`No project at ${join(root, 'nowhere')}.`] });
     const missing = await asked(project, join(root, 'missing.json'));
-    expect(missing).toEqual({ code: 1, out: [], err: [`Surface file not found: ${join(root, 'missing.json')}.`] });
+    expect(missing).toMatchObject({ code: 1, out: [], err: [`Surface file not found: ${join(root, 'missing.json')}.`] });
     expect(questionKeys(project)).toEqual([]);
     const notJson = await asked(project, surfaceFile(root, '[{', 'broken.json'));
     expect(notJson.code).toBe(1);
@@ -281,18 +312,15 @@ describe('ask – input and asking again', () => {
     expect(readQuestion(project)).toMatchObject({ title: 'Shot 12: which still now?', asked_at: new Date(NOW.getTime() + 60_000).toISOString() });
   });
 
-  it('returns a dismissed question as dismissed and changes nothing', async () => {
+  it('returns a dismissed question as dismissed and changes nothing but its delivery', async () => {
     const { root, project } = demoSong();
     mkdirSync(join(project, 'review', 'questions'), { recursive: true });
-    writeFileSync(
-      questionFile(project),
-      JSON.stringify({ key: 's012-still', title: 'Shot 12: which still?', surface: stillPicker(['a', 'b']), asked_at: minutesAgo(9), asked_by: 'terminal', status: 'dismissed', dismissed_at: minutesAgo(1) }),
-    );
-    const before = readFileSync(questionFile(project), 'utf8');
+    const dismissed = { key: 's012-still', title: 'Shot 12: which still?', surface: stillPicker(['a', 'b']), asked_at: minutesAgo(9), asked_by: 'terminal', status: 'dismissed', dismissed_at: minutesAgo(1) };
+    writeFileSync(questionFile(project), JSON.stringify(dismissed));
     const { code, out } = await asked(project, surfaceFile(root, stillPicker(['a', 'c'])));
     expect(code).toBe(0);
     expect(JSON.parse(out[0]!)).toMatchObject({ status: 'dismissed', key: 's012-still' });
-    expect(readFileSync(questionFile(project), 'utf8')).toBe(before);
+    expect(readQuestion(project)).toEqual({ ...dismissed, delivered_at: NOW.toISOString(), delivered_to: 'ask' });
   });
 
   it('refuses to replace a question file that does not read', async () => {
@@ -324,7 +352,7 @@ describe('ask – input and asking again', () => {
       writeFileSync(join(outside, 'project.yaml'), 'slug: demo-song\n');
       for (const still of ['a', 'b']) writeFileSync(join(outside, 'assets', 'shots', 's012', `${still}.png`), still);
       const refused = await asked(outside, surface);
-      expect(refused).toEqual({ code: 1, out: [], err: [`No project at ${outside}.`] });
+      expect(refused).toMatchObject({ code: 1, out: [], err: [`No project at ${outside}.`] });
       expect(questionKeys(outside)).toEqual([]);
     }
     const bySlug = await asked('demo-song', surface);
@@ -359,3 +387,65 @@ describe('ask – input and asking again', () => {
   });
 });
 
+
+/** Store a board question of demo-song's key s012-still as the file the board and ask share. */
+function storeQuestion(project: string, fields: Record<string, unknown>): string {
+  mkdirSync(join(project, 'review', 'questions'), { recursive: true });
+  const text = JSON.stringify({
+    key: 's012-still',
+    title: 'Shot 12: which still?',
+    surface: stillPicker(['a', 'b', 'c']),
+    asked_at: NOW.toISOString(),
+    asked_by: 'terminal',
+    status: 'open',
+    ...fields,
+  });
+  writeFileSync(questionFile(project), text);
+  return text;
+}
+
+describe('ask waits for the answer (RM-BoardAnswer)', () => {
+  const waitFor = (root: string, project: string, wait?: string) => ({
+    dir: project,
+    key: 's012-still',
+    title: 'Shot 12: which still?',
+    surface: surfaceFile(root, stillPicker(['a', 'b', 'c'])),
+    ...(wait === undefined ? {} : { wait }),
+  });
+
+  it('ST-161: The answer arrives while ask waits', async () => {
+    const { root, project } = demoSong();
+    storeQuestion(project, {});
+    const clock = virtualClock();
+    clock.at(10, () =>
+      storeQuestion(project, {
+        status: 'answered',
+        answer: { action: 'use', context: { candidate: 'b' }, data: { candidate: 'b' } },
+        answered_at: clock.now().toISOString(),
+      }),
+    );
+    const { code, out, printedAt, err } = await runAsk(waitFor(root, project, '60'), {}, clock);
+
+    expect(err).toEqual([]);
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    expect(JSON.parse(out[0]!)).toEqual({
+      status: 'answered',
+      key: 's012-still',
+      action: 'use',
+      context: { candidate: 'b' },
+      data: { candidate: 'b' },
+      address: 'http://127.0.0.1:4848/#/p/demo-song',
+      board: 'not running – start it with npm run cli -- board',
+    });
+    expect(printedAt[0]).toBeGreaterThanOrEqual(10);
+    expect(printedAt[0]).toBeLessThanOrEqual(12);
+    expect(clock.sleeps.every((ms) => ms <= 1000)).toBe(true);
+    expect(readQuestion(project)).toMatchObject({
+      status: 'answered',
+      answer: { action: 'use', context: { candidate: 'b' } },
+      delivered_at: new Date(NOW.getTime() + printedAt[0]! * 1000).toISOString(),
+      delivered_to: 'ask',
+    });
+  });
+});
