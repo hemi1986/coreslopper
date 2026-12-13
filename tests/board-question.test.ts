@@ -507,4 +507,53 @@ describe('ask waits for the answer (RM-BoardAnswer)', () => {
     expect(clock.sleeps).toEqual([]);
     expect(readQuestion(project)).toMatchObject({ status: 'dismissed', delivered_at: NOW.toISOString(), delivered_to: 'ask' });
   });
+
+  it('delivers an answer once: a later ask prints the same result and records nothing new', async () => {
+    const { root, project } = demoSong();
+    storeQuestion(project, {
+      status: 'answered',
+      answer: { action: 'use', context: { candidate: 'b' }, data: { candidate: 'b' } },
+      answered_at: NOW.toISOString(),
+    });
+    const first = await runAsk(waitFor(root, project, '0'));
+    const delivered = readFileSync(questionFile(project), 'utf8');
+    const clock = virtualClock();
+    await clock.sleep(60_000);
+    const second = await runAsk(waitFor(root, project, '0'), {}, clock);
+
+    expect(second.out).toEqual(first.out);
+    expect(readFileSync(questionFile(project), 'utf8')).toBe(delivered);
+    expect(readQuestion(project)).toMatchObject({ delivered_at: NOW.toISOString(), delivered_to: 'ask' });
+  });
+
+  it('stops waiting with left-open once 30 minutes have passed since the question was asked', async () => {
+    const { root, project } = demoSong();
+    storeQuestion(project, { asked_at: minutesAgo(25) });
+    const { out, printedAt } = await runAsk(waitFor(root, project, '540'));
+    expect(JSON.parse(out[0]!).status).toBe('left-open');
+    expect(printedAt).toEqual([300]);
+  });
+
+  it('ends with exit code 1 when the question is removed while ask waits', async () => {
+    const { root, project } = demoSong();
+    storeQuestion(project, {});
+    const clock = virtualClock();
+    clock.at(3, () => rmSync(questionFile(project)));
+    const { code, out, err } = await runAsk(waitFor(root, project, '60'), {}, clock);
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual([`${questionFile(project)} was removed while ask waited for its answer. Ask again.`]);
+  });
+
+  it.each([
+    ['an open question that is delivered', { delivered_at: NOW.toISOString(), delivered_to: 'ask' }],
+    ['a delivery without delivered_to', { status: 'dismissed', dismissed_at: NOW.toISOString(), delivered_at: NOW.toISOString() }],
+  ])('refuses %s as no board question', async (_, fields) => {
+    const { root, project } = demoSong();
+    const stored = storeQuestion(project, fields);
+    const { code, err } = await runAsk(waitFor(root, project, '0'));
+    expect(code).toBe(1);
+    expect(err).toEqual([`${questionFile(project)} is not a board question. Dismiss it on the board or remove it, then ask again.`]);
+    expect(readFileSync(questionFile(project), 'utf8')).toBe(stored);
+  });
 });
