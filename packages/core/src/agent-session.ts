@@ -27,11 +27,15 @@ export const SessionClaimSchema = z.object({
   session: z.string().min(1).nullable().default(null),
   since: z.string().datetime({ offset: true }),
   lastActivity: z.string().datetime({ offset: true }).optional(),
+  /** A hosted session: the process id of its Claude Code, so another board can tell whether it still runs. */
+  pid: z.number().int().positive().optional(),
+  /** A hosted session: the process id of the board that started it. */
+  board: z.number().int().positive().optional(),
 });
 export type SessionClaim = z.infer<typeof SessionClaimSchema>;
 
 /** Why a start was refused; the page words each in its own language. */
-export type AgentSessionRefusal = 'hosted-claim' | 'terminal-claim' | 'limit' | 'off' | 'no-claude';
+export type AgentSessionRefusal = 'hosted-claim' | 'terminal-claim' | 'limit' | 'off' | 'no-claude' | 'container' | 'config';
 
 /** A refused start (EVT-AgentSessionRefused): nothing was started. `names` are the values the English text holds. */
 export class AgentSessionRefused extends ValidationError {
@@ -68,8 +72,10 @@ export function claimLive(claim: SessionClaim, now: Date, hostedAlive: boolean):
 
 /** What the start decision reads. */
 export interface StartFacts {
-  /** `board.agent` of the workspace's `config/defaults.yaml`. */
-  enabled: boolean;
+  /** `board.agent` of the workspace's `config/defaults.yaml`: `unreadable` when the file cannot be read or checked. */
+  enabled: boolean | 'unreadable';
+  /** The board runs in its container, which hosts no session. */
+  container?: boolean;
   /** Whether the installed Claude Code was found (`CORESLOPPER_CLAUDE_BIN` or `claude` on the path). */
   claudeFound: boolean;
   /** The project's or series' claim when it is live. */
@@ -80,11 +86,20 @@ export interface StartFacts {
 }
 
 /**
- * Check a start (CMD-StartAgentSession): refused with the first reason that holds – hosted sessions off, no Claude
- * Code, a live claim on the project, three hosted sessions already – and nothing started.
+ * Check a start (CMD-StartAgentSession): refused with the first reason that holds – a configuration the board cannot
+ * read, hosted sessions off, the board container, no Claude Code, a live claim on the project, three hosted sessions
+ * already – and nothing started.
  */
 export function assertStartable(facts: StartFacts): void {
+  if (facts.enabled === 'unreadable') {
+    throw new AgentSessionRefused(
+      'config/defaults.yaml cannot be read, so hosted sessions are not available. Fix the file, or copy the command into a terminal.',
+      'config',
+      ['config/defaults.yaml'],
+    );
+  }
   if (!facts.enabled) throw new AgentSessionRefused('Hosted sessions are switched off (board.agent).', 'off');
+  if (facts.container) throw new AgentSessionRefused('The board container hosts no session; copy the command into a terminal.', 'container');
   if (!facts.claudeFound) {
     throw new AgentSessionRefused(
       'Claude Code was not found. Install it or set CORESLOPPER_CLAUDE_BIN; until then copy the command into a terminal.',
@@ -108,13 +123,15 @@ export function assertStartable(facts: StartFacts): void {
 }
 
 /**
- * The first message of a session: absent, empty or only whitespace means none; otherwise the text as typed, up to
- * 20,000 characters. Anything but text, or a longer one, is refused.
+ * The first message of a session: absent, empty or only whitespace means none; otherwise the trimmed text – a message
+ * that starts with a space is no slash command – of 1 to 20,000 characters after trimming. Anything but text, or a
+ * longer one, is refused.
  */
 export function firstMessage(sent: unknown): string | undefined {
   if (sent === undefined || sent === null) return undefined;
   if (typeof sent !== 'string') throw new ValidationError('The first message is text.');
-  if (sent.trim() === '') return undefined;
-  if (sent.length > AGENT_MESSAGE_MAX) throw new ValidationError(`A message holds at most ${AGENT_MESSAGE_MAX} characters; this one has ${sent.length}.`);
-  return sent;
+  const text = sent.trim();
+  if (text === '') return undefined;
+  if (text.length > AGENT_MESSAGE_MAX) throw new ValidationError(`A message holds at most ${AGENT_MESSAGE_MAX} characters; this one has ${text.length}.`);
+  return text;
 }

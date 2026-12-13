@@ -44,7 +44,12 @@ export async function body(req: IncomingMessage): Promise<unknown> {
     if (size > 64 * 1024) throw new ValidationError('request body too large');
     chunks.push(chunk as Buffer);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    // A body a client cannot make sense of is the client's mistake, never a server error.
+    throw new ValidationError('request body is not valid JSON');
+  }
 }
 
 /** Serve a file of a release folder, with byte ranges so videos seek. */

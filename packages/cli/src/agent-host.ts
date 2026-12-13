@@ -49,17 +49,22 @@ export const LOGIN_HINT = 'Open a terminal, run claude and log in, then start ag
 /** How many entries one conversation keeps and how long one entry's text may be: the oldest entries go first. */
 const CONVERSATION_ENTRIES = 200;
 const ENTRY_TEXT_MAX = 4000;
+/** After `exit`, how long to wait for the process's streams to close before the session ends anyway. */
+const EXIT_GRACE_MS = 2000;
 
 /** The folder of the claims and conversations, relative to the workspace root. */
 export const SESSIONS_FOLDER = join('.cache', 'agent-sessions');
 
 /** The parts of a child process the host uses; `child_process.spawn` returns it, tests pass a fake. */
 export interface HostChild {
-  stdin: { write(chunk: string): unknown; end(): unknown } | null;
+  /** The process id of Claude Code, once it is running. */
+  pid?: number | undefined;
+  stdin: { write(chunk: string): unknown; end(): unknown; on(event: 'error', listener: (error: Error) => void): unknown } | null;
   stdout: { on(event: 'data', listener: (chunk: Buffer | string) => void): unknown } | null;
   stderr: { on(event: 'data', listener: (chunk: Buffer | string) => void): unknown } | null;
   kill(signal?: NodeJS.Signals): boolean;
-  on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
+  /** `exit` when the process ended; `close` when it ended and its streams are drained – the session ends on `close`. */
+  on(event: 'exit' | 'close', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
 }
 
@@ -77,6 +82,10 @@ export interface AgentHostOptions {
   claudeBin?: () => string | undefined;
   /** The board runs in its container, which hosts no session (ADR 0070); the default reads `CORESLOPPER_BOARD_CONTAINER`. */
   container?: boolean;
+  /** This board's process id, written into the claims it holds (tests); the default is `process.pid`. */
+  boardPid?: number;
+  /** Whether a process runs (tests); the default signals it with 0. */
+  processRuns?: (pid: number) => boolean;
 }
 
 /** One line of a session's conversation (RM-AgentConversation): the user's message, or what Claude Code or the board says. */
@@ -168,11 +177,17 @@ export function findClaude(env: NodeJS.ProcessEnv = process.env, executable: (pa
   return undefined;
 }
 
-/** The environment of a hosted session: the board's, minus the variables of a calling Claude Code, with the long Bash wait. */
+/**
+ * The environment of a hosted session: the board's own, with the long Bash wait. A board started from inside a Claude
+ * Code session (`CLAUDECODE` is set) drops that session's variables – `CLAUDECODE` and `CLAUDE_CODE_*` – which are not the
+ * user's setup; otherwise `CLAUDE_CODE_*` stays, because `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) and the
+ * `CLAUDE_CODE_USE_*` switches are how the user set Claude Code up (ADR 0069: it runs under whatever the user set up).
+ */
 export function hostEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const calling = env.CLAUDECODE !== undefined;
   const kept: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(env)) {
-    if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) continue;
+    if (name === 'CLAUDECODE' || (calling && name.startsWith('CLAUDE_CODE_'))) continue;
     kept[name] = value;
   }
   return { ...kept, BASH_DEFAULT_TIMEOUT_MS };
@@ -185,21 +200,40 @@ export function userMessageLine(text: string): string {
 
 /** Whether Claude Code's stderr line says the workspace has not been trusted (S4). */
 const UNTRUSTED = /has not been trusted/i;
-/** Whether a failed turn's text is about the login or the key: such a session cannot go on (S2). */
-const LOGIN_ERROR = /api key|log ?in\b|logged in|authenticat|credential|unauthori[sz]ed|\b401\b|\/login/i;
+/**
+ * Whether a failed turn is about the login or the key: such a session cannot go on (S2). Claude Code marks it with
+ * `api_error_status: 401` and `api_error_type: "authentication_error"` (recorded in tests/fixtures/claude-code/); the words
+ * of the two messages it gives without a login or with a wrong key cover a build that leaves the fields out.
+ */
+function loginError(result: Record<string, unknown>, text: string): boolean {
+  return result.api_error_status === 401 || result.api_error_type === 'authentication_error' || /invalid api key|not logged in|please run \/login/i.test(text);
+}
 
-const clip = (text: string) => (text.length > ENTRY_TEXT_MAX ? text.slice(0, ENTRY_TEXT_MAX) + '…' : text);
+const truncate = (text: string) => (text.length > ENTRY_TEXT_MAX ? text.slice(0, ENTRY_TEXT_MAX) + '…' : text);
+
+/** Whether a session is over (a function, so a check after a call that may end it is not narrowed away). */
+const isEnded = (hosted: Hosted) => hosted.view.state === 'ended';
+
+/** Whether a process runs: signal 0 checks without sending anything; no permission to signal it means it runs. */
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
 
 /**
  * `board.agent` of the workspace's configuration: on unless it says false. A workspace without the file keeps it on; a
- * file that cannot be read or checked leaves the board with the command only, and the other views untouched.
+ * file that cannot be read or checked is `unreadable`: the board offers the command only, and the other views stay.
  */
-async function agentEnabled(root: string): Promise<boolean> {
+async function agentConfig(root: string): Promise<boolean | 'unreadable'> {
   if (!existsSync(join(root, 'config', 'defaults.yaml'))) return true;
   try {
     return (await loadDefaults(root)).board.agent;
   } catch {
-    return false;
+    return 'unreadable';
   }
 }
 
@@ -210,32 +244,19 @@ export function agentHost(options: AgentHostOptions) {
   const spawn: SpawnClaude = options.spawn ?? ((bin, args, spawnOptions) => nodeSpawn(bin, [...args], { ...spawnOptions, stdio: ['pipe', 'pipe', 'pipe'] }) as unknown as HostChild);
   const findBin = options.claudeBin ?? (() => findClaude(env));
   const container = options.container ?? (env.CORESLOPPER_BOARD_CONTAINER === '1');
+  const boardPid = options.boardPid ?? process.pid;
+  const runs = options.processRuns ?? processRuns;
   const folder = join(root, SESSIONS_FOLDER);
   const claimPath = (slug: string) => join(folder, `${slug}.json`);
   const conversationPath = (slug: string) => join(folder, `${slug}.conversation.json`);
 
-  /** The hosted sessions whose Claude Code process runs, by project or series. */
+  /** The hosted sessions whose Claude Code process this board runs, by project or series. */
   const running = new Map<string, Hosted>();
   /** Writes of claims and conversations one after the other, so the last state wins. */
   let writes: Promise<void> = Promise.resolve();
   const later = (work: () => Promise<void>) => {
     writes = writes.then(work, work).catch(() => undefined);
     return writes;
-  };
-
-  const persist = (hosted: Hosted) => {
-    const claim: SessionClaim = { project: hosted.slug, origin: 'board', session: hosted.view.session, since: hosted.view.since };
-    const view = structuredClone(hosted.view);
-    const ended = hosted.view.state === 'ended';
-    return later(async () => {
-      await mkdir(folder, { recursive: true });
-      await writeJsonAtomic(conversationPath(hosted.slug), view);
-      if (ended) {
-        // A later session of the project may hold the claim by now: only this session's claim goes.
-        const current = await readClaim(hosted.slug);
-        if (!current || current.origin !== 'board' || current.since === claim.since) await rm(claimPath(hosted.slug), { force: true });
-      } else await writeJsonAtomic(claimPath(hosted.slug), claim);
-    });
   };
 
   async function readClaim(slug: string): Promise<SessionClaim | undefined> {
@@ -247,21 +268,70 @@ export function agentHost(options: AgentHostOptions) {
     }
   }
 
+  /**
+   * Whether a claim is live: a terminal session's by its last activity; a board session's while this board runs its
+   * Claude Code, or – when another board process wrote it – while that Claude Code process runs.
+   */
+  const claimIsLive = (slug: string, claim: SessionClaim): boolean => {
+    const own = running.has(slug);
+    const other = claim.origin === 'board' && claim.board !== undefined && claim.board !== boardPid && claim.pid !== undefined && runs(claim.pid);
+    return claimLive(claim, now(), own || other);
+  };
+
   /** The project's or series' claim while it is live. */
   async function liveClaim(slug: string): Promise<SessionClaim | undefined> {
     const claim = await readClaim(slug);
-    return claim && claimLive(claim, now(), running.has(slug)) ? claim : undefined;
+    return claim && claimIsLive(slug, claim) ? claim : undefined;
   }
 
-  const available = async () => (await agentEnabled(root)) && !container && findBin() !== undefined;
+  /** The projects and series with a live board session in this workspace: this board's, and those of another board. */
+  async function hostedLive(): Promise<Set<string>> {
+    const live = new Set(running.keys());
+    for (const name of await readdir(folder).catch(() => [] as string[])) {
+      if (!name.endsWith('.json') || name.endsWith('.conversation.json')) continue;
+      const slug = name.slice(0, -'.json'.length);
+      if (!SLUG.test(slug) || live.has(slug)) continue;
+      const claim = await readClaim(slug);
+      if (claim?.origin === 'board' && claimIsLive(slug, claim)) live.add(slug);
+    }
+    return live;
+  }
+
+  const persist = (hosted: Hosted) => {
+    const claim: SessionClaim = {
+      project: hosted.slug,
+      origin: 'board',
+      session: hosted.view.session,
+      since: hosted.view.since,
+      ...(hosted.child.pid === undefined ? {} : { pid: hosted.child.pid }),
+      board: boardPid,
+    };
+    const view = structuredClone(hosted.view);
+    const ended = hosted.view.state === 'ended';
+    return later(async () => {
+      await mkdir(folder, { recursive: true });
+      await writeJsonAtomic(conversationPath(hosted.slug), view);
+      const current = await readClaim(hosted.slug);
+      const mine = current?.origin === 'board' && current.since === claim.since;
+      if (ended) {
+        // Only this session's own claim goes: a terminal session's claim, or a later session's, stays.
+        if (mine) await rm(claimPath(hosted.slug), { force: true });
+      } else if (!current || mine || !claimLive(current, now(), false)) {
+        // While it runs, the claim is written unless the file holds another session's live claim (a terminal session's).
+        await writeJsonAtomic(claimPath(hosted.slug), claim);
+      }
+    });
+  };
+
+  const available = async () => (await agentConfig(root)) === true && !container && findBin() !== undefined;
 
   const add = (hosted: Hosted, entry: Omit<ConversationEntry, 'at'>) => {
-    const text = clip(entry.text);
+    const text = truncate(entry.text);
     hosted.view.conversation.push({ ...entry, text, at: now().toISOString() });
     if (hosted.view.conversation.length > CONVERSATION_ENTRIES) hosted.view.conversation.splice(0, hosted.view.conversation.length - CONVERSATION_ENTRIES);
   };
 
-  /** The session is over (the process exited, or the board ended it): it keeps its conversation and loses its claim. */
+  /** The session is over (the process ended, or the board ended it): it keeps its conversation and loses its claim. */
   const end = (hosted: Hosted, reason: NonNullable<SessionView['endReason']>) => {
     if (hosted.view.state === 'ended') return;
     hosted.view.state = 'ended';
@@ -271,11 +341,18 @@ export function agentHost(options: AgentHostOptions) {
     void persist(hosted);
   };
 
-  const onStdout = (hosted: Hosted, chunk: Buffer | string) => {
-    hosted.out += chunk.toString();
-    const lines = hosted.out.split('\n');
-    hosted.out = lines.pop() ?? '';
-    for (const line of lines) {
+  /** Lines of the process's output: the complete ones of `buffered + chunk`, or all of it when `last`. */
+  const lines = (hosted: Hosted, stream: 'out' | 'err', chunk: Buffer | string, last = false): string[] => {
+    const text = hosted[stream] + chunk.toString();
+    const split = text.split('\n');
+    hosted[stream] = last ? '' : (split.pop() ?? '');
+    return split;
+  };
+
+  const onStdout = (hosted: Hosted, chunk: Buffer | string, last = false) => {
+    if (isEnded(hosted)) return;
+    for (const line of lines(hosted, 'out', chunk, last)) {
+      if (isEnded(hosted)) return;
       if (!line.trim()) continue;
       let event: Record<string, unknown>;
       try {
@@ -292,12 +369,12 @@ export function agentHost(options: AgentHostOptions) {
         const text = typeof event.result === 'string' ? event.result : '';
         if (event.is_error === true) {
           // A login or key error is reported as a turn result and Claude Code keeps running: the board ends it (S2).
-          const login = LOGIN_ERROR.test(text);
+          const login = loginError(event, text);
           add(hosted, { kind: 'error', text: text || 'Claude Code reported an error.', ...(login ? { hint: LOGIN_HINT } : {}) });
           if (login) {
-            hosted.child.kill('SIGTERM');
             end(hosted, 'Claude Code exited');
-            continue;
+            hosted.child.kill('SIGTERM');
+            return;
           }
         }
         void persist(hosted);
@@ -305,12 +382,10 @@ export function agentHost(options: AgentHostOptions) {
     }
   };
 
-  const onStderr = (hosted: Hosted, chunk: Buffer | string) => {
-    hosted.err += chunk.toString();
-    const lines = hosted.err.split('\n');
-    hosted.err = lines.pop() ?? '';
+  const onStderr = (hosted: Hosted, chunk: Buffer | string, last = false) => {
+    if (isEnded(hosted)) return;
     let changed = false;
-    for (const raw of lines) {
+    for (const raw of lines(hosted, 'err', chunk, last)) {
       const line = raw.replace(/\r$/, '').trim();
       if (!line) continue;
       add(hosted, { kind: 'notice', text: line, ...(UNTRUSTED.test(line) ? { hint: TRUST_HINT } : {}) });
@@ -321,17 +396,25 @@ export function agentHost(options: AgentHostOptions) {
 
   /**
    * Start a hosted session for a project or series (CMD-StartAgentSession): refused with an AgentSessionRefused and
-   * nothing started when hosted sessions are off, Claude Code is not found, the project's claim is live or three
-   * sessions run; otherwise Claude Code runs in the workspace root, the claim is written and the first message sent.
+   * nothing started when hosted sessions are off or unavailable, Claude Code is not found, the project's claim is live or
+   * three sessions run; otherwise Claude Code runs in the workspace root, the claim is written and the first message sent.
    */
   async function start(scope: BoardFileOwner, slug: string, sentMessage: unknown): Promise<StartedSession> {
     const message = firstMessage(sentMessage);
-    const enabled = await agentEnabled(root);
+    const enabled = await agentConfig(root);
     const bin = container ? undefined : findBin();
     const claim = await liveClaim(slug);
+    const others = [...(await hostedLive())].filter((live) => !running.has(live));
     // Nothing between this check and the registration waits, so two clicks never both pass it.
-    assertStartable({ enabled, claudeFound: bin !== undefined, liveClaim: claim, hostedLive: running.size, now: now() });
-    if (running.has(slug)) throw new AgentSessionRefused('A session is already running in the board.', 'hosted-claim');
+    const own = running.get(slug);
+    assertStartable({
+      enabled,
+      container,
+      claudeFound: bin !== undefined,
+      liveClaim: own ? { project: slug, origin: 'board', session: own.view.session, since: own.view.since } : claim,
+      hostedLive: running.size + others.length,
+      now: now(),
+    });
     const since = now().toISOString();
     let child: HostChild;
     try {
@@ -351,14 +434,34 @@ export function agentHost(options: AgentHostOptions) {
     running.set(slug, hosted);
     child.stdout?.on('data', (chunk) => onStdout(hosted, chunk));
     child.stderr?.on('data', (chunk) => onStderr(hosted, chunk));
+    // The process may close its input while it runs; a write then fails with EPIPE, which must not stop the board.
+    child.stdin?.on('error', (error) => {
+      if (isEnded(hosted)) return;
+      add(hosted, { kind: 'error', text: `A message could not be sent to Claude Code: ${error.message}` });
+      end(hosted, 'Claude Code exited');
+      child.kill('SIGTERM');
+    });
     child.on('error', (error) => {
+      if (isEnded(hosted)) return;
       add(hosted, { kind: 'error', text: `Claude Code could not be started: ${error.message}` });
       end(hosted, 'Claude Code exited');
     });
-    child.on('exit', (code, signal) => {
-      if (hosted.view.state === 'ended') return;
+    // The session ends on `close`, once everything the process wrote has been read; `exit` alone could leave a last
+    // result or warning unread. A grandchild that keeps the pipes open must not keep the session alive for ever.
+    let finished = false;
+    const finish = (code: number | null, signal: NodeJS.Signals | null) => {
+      if (finished) return;
+      finished = true;
+      onStdout(hosted, '', true);
+      onStderr(hosted, '', true);
+      if (isEnded(hosted)) return;
       if (code !== 0) add(hosted, { kind: 'notice', text: code === null ? `Claude Code stopped (${signal ?? 'signal'}).` : `Claude Code exited with code ${code}.` });
       end(hosted, 'Claude Code exited');
+    };
+    child.on('close', finish);
+    child.on('exit', (code, signal) => {
+      const timer = setTimeout(() => finish(code, signal), EXIT_GRACE_MS);
+      timer.unref();
     });
     if (message !== undefined) {
       try {
@@ -391,6 +494,8 @@ export function agentHost(options: AgentHostOptions) {
   async function view(slug: string): Promise<SessionView | null> {
     const live = running.get(slug);
     if (live) return structuredClone(live.view);
+    // A session that just ended is no longer running and its last write may be on its way: read what it wrote.
+    await writes;
     try {
       const stored = JSON.parse(await readFile(conversationPath(slug), 'utf8')) as SessionView;
       if (stored.state !== 'ended') return { ...stored, state: 'ended', endedAt: stored.endedAt ?? now().toISOString(), endReason: 'board stopped' };
@@ -412,27 +517,13 @@ export function agentHost(options: AgentHostOptions) {
   /** The board stops: its sessions end with it, and their claims go. */
   async function close(): Promise<void> {
     for (const hosted of [...running.values()]) {
-      hosted.child.kill('SIGTERM');
       end(hosted, 'board stopped');
+      hosted.child.kill('SIGTERM');
     }
     await writes;
   }
 
-  /** Every claim file the cache holds, by project or series: for a test and for a view that lists them. */
-  async function claims(): Promise<Map<string, SessionClaim>> {
-    const names = await readdir(folder).catch(() => [] as string[]);
-    const found = new Map<string, SessionClaim>();
-    for (const name of names) {
-      if (!name.endsWith('.json') || name.endsWith('.conversation.json')) continue;
-      const slug = name.slice(0, -'.json'.length);
-      if (!SLUG.test(slug)) continue;
-      const claim = await readClaim(slug);
-      if (claim) found.set(slug, claim);
-    }
-    return found;
-  }
-
-  return { start, offer, offers, view, summary, close, claims, settled: () => writes };
+  return { start, offer, offers, view, summary, close };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;

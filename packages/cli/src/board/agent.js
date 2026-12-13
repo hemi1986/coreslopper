@@ -34,7 +34,9 @@ addStrings({
       'terminal-claim': function (minutes) { return 'Im Terminal ist eine Sitzung aktiv (zuletzt aktiv vor ' + minutes + ' min). Beende sie dort oder warte, bis sie 10 Minuten ruhig war.'; },
       limit: 'Drei Sitzungen laufen schon. Beende zuerst eine.',
       off: 'Gehostete Sitzungen sind abgeschaltet (board.agent).',
-      'no-claude': 'Claude Code wurde nicht gefunden. Installiere es oder setze CORESLOPPER_CLAUDE_BIN; kopiere bis dahin den Befehl in ein Terminal.'
+      'no-claude': 'Claude Code wurde nicht gefunden. Installiere es oder setze CORESLOPPER_CLAUDE_BIN; kopiere bis dahin den Befehl in ein Terminal.',
+      container: 'Der Board-Container hostet keine Sitzung; kopiere den Befehl in ein Terminal.',
+      config: 'config/defaults.yaml kann nicht gelesen werden, daher sind gehostete Sitzungen nicht verfügbar. Repariere die Datei oder kopiere den Befehl in ein Terminal.'
     },
     agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; },
     agentRefusedAnswered: 'Diese Frage wurde schon beantwortet.', agentRefusedDismissed: 'Diese Frage wurde verworfen.',
@@ -66,7 +68,9 @@ addStrings({
       'terminal-claim': function (minutes) { return 'A session is active in the terminal (last active ' + minutes + ' min ago). Finish it there, or wait until it has been quiet for 10 minutes.'; },
       limit: 'Three sessions are already running. End one first.',
       off: 'Hosted sessions are switched off (board.agent).',
-      'no-claude': 'Claude Code was not found. Install it or set CORESLOPPER_CLAUDE_BIN; until then copy the command into a terminal.'
+      'no-claude': 'Claude Code was not found. Install it or set CORESLOPPER_CLAUDE_BIN; until then copy the command into a terminal.',
+      container: 'The board container hosts no session; copy the command into a terminal.',
+      config: 'config/defaults.yaml cannot be read, so hosted sessions are not available. Fix the file, or copy the command into a terminal.'
     },
     agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; },
     agentRefusedAnswered: 'This question was already answered.', agentRefusedDismissed: 'This question was dismissed.',
@@ -174,6 +178,11 @@ export function startSession(scope, slug, message) {
   });
 }
 
+/** The line that says what holds a project's claim: a session in the board since a time, or a terminal session's last activity. */
+function claimLine(claim) {
+  return t(claim.origin === 'board' ? 'agentClaimBoard' : 'agentClaimTerminal')(claim.origin === 'board' ? clock(claim.since) : ago(claim.lastActivity || claim.since));
+}
+
 /**
  * The session part of a next action: "Start in board" beside the command to copy, or – while the project's claim is live –
  * what holds it. `next.session` is what the board offers (`{ startable, claim }`); `slug` and `scope` are the project's or
@@ -182,9 +191,6 @@ export function startSession(scope, slug, message) {
 export function sessionControl(next, scope, slug) {
   const offer = next && next.session;
   if (!offer || !slug) return null;
-  const claimLine = function (claim) {
-    return t(claim.origin === 'board' ? 'agentClaimBoard' : 'agentClaimTerminal')(claim.origin === 'board' ? clock(claim.since) : ago(claim.lastActivity || claim.since));
-  };
   if (offer.claim) return el('span', { class: 'session-claim', role: 'status', text: claimLine(offer.claim) });
   if (!offer.startable || !next.command) return null;
   const refused = el('span', { class: 'error', role: 'alert', hidden: true });
@@ -421,7 +427,7 @@ export function sessionPart(panel) {
     part.appendChild(lines);
   }
   if (offer.claim && !(view && view.state !== 'ended' && offer.claim.origin === 'board')) {
-    part.appendChild(el('p', { class: 'session-claim', role: 'status', text: t(offer.claim.origin === 'board' ? 'agentClaimBoard' : 'agentClaimTerminal')(offer.claim.origin === 'board' ? clock(offer.claim.since) : ago(offer.claim.lastActivity || offer.claim.since)) }));
+    part.appendChild(el('p', { class: 'session-claim', role: 'status', text: claimLine(offer.claim) }));
   }
   if (offer.startable) {
     const input = el('textarea', { rows: '3', maxlength: '20000', placeholder: t('agentFirstMessage'), 'aria-label': t('agentFirstMessage'), name: 'agent-first-message' });

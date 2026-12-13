@@ -41,6 +41,7 @@ release view only. "Page", "screen" and "sidebar" are not terms; "tab" is only t
   - production and activity, review, the library, the wizard, the files, the channel, then the release routes,
     the calendar, `/calendar.ics` and `/media`;
   - 404 for anything else.
+- Hosted agent sessions (ADR 0069, ADR 0070, `agent-host.ts`, ST-168): `POST /api/agent/(projects|series)/<slug>/sessions` starts the installed Claude Code only from a loopback connection (`loopbackPeer`), and the `/api/agent*` reads need a loopback `Host` (`trustedRead`). Claims and conversations live in `.cache/agent-sessions/`, which the live channel announces as the kind `session`. The board command ends the sessions on SIGINT and SIGTERM (`startBoard`'s `stop`).
 - Errors: a `ValidationError` is 400, anything else 500, both as `{ error }` with the message.
 - File serving goes through `serveMedia`: `nosniff`, a sandboxing CSP, and single byte ranges.
   - Whitelists: `PROJECT_FILES`, `SERIES_FILES`, `PAGE_FILE`, `DOC_FILE` (the guide view's top-level docs and
@@ -80,7 +81,7 @@ release view only. "Page", "screen" and "sidebar" are not terms; "tab" is only t
   a field marked `data-edited` (`nav.js` `viewBusy`, `liveBusy`).
 - Reads answer any `Host`, so a rebinding page can read unreleased renders (G-209, medium). Writes are guarded.
 - `/media` serves dot files (G-210).
-- A malformed body or address is a 500, an unknown slug a 400 (G-211). `--watch` is checked after the server listens.
+- A malformed JSON body is a 400 (`body()`, ST-168); a broken `%` escape in the address is a 500, an unknown slug a 400 (G-211). `--watch` is checked after the server listens.
 - `serveMedia`'s read stream has no error handler, and a reversed range is a 416 (G-212).
 - The refresh queue runs one refresh per change (G-213).
 - Routes are half inline, half delegated, and the file is named `release-board` (G-214).

@@ -73,7 +73,7 @@ describe('the Agent chip with hosted sessions', () => {
     const links = chip.all().filter((e) => e.tagName === 'A');
     expect(links.map((link) => [link.text(), link.getAttribute('href'), link.parent!.text()])).toEqual([
       ['demo-song', '#/p/demo-song', `demo-song2`],
-      ['demo-0', '#/p/demo-0', `demo-0running since ${agent.clock(SINCE)}`],
+      ['demo-0', '#/p/demo-0', `demo-0running since 15:02`],
     ]);
   });
 
@@ -98,7 +98,7 @@ describe('the next action: Start in board', () => {
 
     start!.fire('click');
 
-    await vi.waitFor(() => expect(control.text()).toBe(`A session is running in the board (since ${agent.clock(SINCE)}).`));
+    await vi.waitFor(() => expect(control.text()).toBe(`A session is running in the board (since 15:02).`));
     expect(posted[0]).toEqual({ url: '/api/agent/projects/demo-song/sessions', body: { message: '/video-next demo-song' } });
     expect(buttons(control)).toEqual([]);
   });
@@ -122,7 +122,7 @@ describe('the next action: Start in board', () => {
 
   it('shows what holds the claim instead of the start, and nothing where nothing is offered', () => {
     const board = agent.sessionControl(next({ startable: false, claim: { origin: 'board', since: SINCE } }), 'project', 'demo-song')!;
-    expect(board.text()).toBe(`A session is running in the board (since ${agent.clock(SINCE)}).`);
+    expect(board.text()).toBe(`A session is running in the board (since 15:02).`);
     expect(buttons(board)).toEqual([]);
     const terminal = agent.sessionControl(next({ startable: false, claim: { origin: 'terminal', since: SINCE, lastActivity: new Date(Date.now() - 3 * 60_000).toISOString() } }), 'project', 'demo-song')!;
     expect(terminal.text()).toBe('A session is active in the terminal (last active 3 min ago).');
@@ -130,6 +130,23 @@ describe('the next action: Start in board', () => {
     expect(agent.sessionControl(next(none), 'project', 'demo-song')).toBeNull();
     expect(agent.sessionControl(next(undefined), 'project', 'demo-song')).toBeNull();
     expect(agent.sessionControl({ where: 'none', reason: 'running', session: { startable: true, claim: null } }, 'project', 'demo-song')).toBeNull();
+  });
+});
+
+describe('the next action: why a start is refused (the new reasons)', () => {
+  it('words the container and an unreadable configuration in English and German', async () => {
+    const refuse = async (reason: string) => {
+      const control = agent.sessionControl({ where: 'claude', command: '/video-next demo-song', reason: 'pipeline', session: { startable: true, claim: null } }, 'project', 'demo-song')!;
+      reply = () => ({ ok: false, body: { error: 'x', reason, names: [] } });
+      buttons(control)[0]!.fire('click');
+      await vi.waitFor(() => expect(control.all().find((e) => e.has('error'))!.hidden).toBe(false));
+      return control.all().find((e) => e.has('error'))!.text();
+    };
+    expect(await refuse('container')).toBe('The board container hosts no session; copy the command into a terminal.');
+    expect(await refuse('config')).toBe('config/defaults.yaml cannot be read, so hosted sessions are not available. Fix the file, or copy the command into a terminal.');
+    setLang('de');
+    expect(await refuse('container')).toBe('Der Board-Container hostet keine Sitzung; kopiere den Befehl in ein Terminal.');
+    expect(await refuse('config')).toContain('config/defaults.yaml kann nicht gelesen werden');
   });
 });
 
@@ -142,7 +159,7 @@ describe('the agent panel: Session', () => {
 
   it('shows the hosted session\'s state, its first message and what Claude Code said', () => {
     const part = agent.sessionPart(panel({ offer: { startable: false, claim: { origin: 'board', since: SINCE } }, session: { state: 'running', since: SINCE, session: 's-1', conversation } }));
-    expect(part.text()).toContain(`Working · started ${agent.clock(SINCE)}`);
+    expect(part.text()).toContain(`Working · started 15:02`);
     expect(part.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual([
       'You: /video-next demo-song',
       'Ignoring 2 permissions.allow entries: this workspace has not been trusted. Open this workspace once in Claude Code.',

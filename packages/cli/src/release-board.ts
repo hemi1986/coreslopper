@@ -94,11 +94,22 @@ export function trustedWrite(req: Pick<IncomingMessage, 'headers'>, upload = fal
  * Whether a read that opens a stream comes from the board's own page: a loopback Host (no DNS rebinding, ADR 0049),
  * and no other site as its origin. Ordinary reads answer any Host (G-209).
  */
-export function trustedRead(req: Pick<IncomingMessage, 'headers'>): string | undefined {
-  if (!LOOPBACK_HOST.test(req.headers.host ?? '')) return 'the live channel is open to the board on 127.0.0.1 only';
+export function trustedRead(req: Pick<IncomingMessage, 'headers'>, what = 'the live channel'): string | undefined {
+  if (!LOOPBACK_HOST.test(req.headers.host ?? '')) return `${what} is open to the board on 127.0.0.1 only`;
   const site = req.headers['sec-fetch-site'];
-  if (site !== undefined && site !== 'same-origin' && site !== 'none') return 'the live channel is open to the board page only';
+  if (site !== undefined && site !== 'same-origin' && site !== 'none') return `${what} is open to the board page only`;
   return undefined;
+}
+
+/**
+ * Whether the request comes from the computer the board runs on: a loopback address of the connection itself, which no
+ * header can forge. A write that starts a local process (an agent session, ADR 0069) needs it beyond `trustedWrite`,
+ * because a board that listens beyond the loopback (`--host`) would otherwise start Claude Code for any client that
+ * sends the right headers.
+ */
+export function loopbackPeer(req: { socket?: { remoteAddress?: string | undefined } }): string | undefined {
+  const address = req.socket?.remoteAddress ?? '';
+  return /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/i.test(address) ? undefined : 'agent sessions start from the computer the board runs on only';
 }
 
 /**
@@ -588,6 +599,9 @@ export function boardHandler(options: BoardOptions = {}) {
         const detail = await productionDetail(await workspaceDir(projectDirs, productionMatch[2]!, 'project'));
         return json(res, 'error' in detail ? detail : (await withSessions([detail]))[0]);
       }
+      // The agent routes carry what the user typed to an agent and what Claude Code answered: a loopback Host, like the live channel (HS-247).
+      const agentRead = req.method === 'GET' && (path === '/api/agent' || path.startsWith('/api/agent/')) ? trustedRead(req, 'the agent panel') : undefined;
+      if (agentRead) return json(res, { error: agentRead }, 403);
       if (req.method === 'GET' && path === '/api/agent') {
         const { waitingSummary } = await import('./board-agent.js');
         return json(res, { ...(await waitingSummary(root)), hosted: await agent.summary() });
@@ -601,10 +615,13 @@ export function boardHandler(options: BoardOptions = {}) {
       }
       const sessionMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/sessions$/.exec(path);
       if (req.method === 'POST' && sessionMatch) {
+        const remote = loopbackPeer(req);
+        if (remote) return json(res, { error: remote }, 403);
         const scope = sessionMatch[1] === 'series' ? 'series' : 'project';
         const dir = await scopeDir(scope, sessionMatch[2]!);
         const sent = await body(req);
-        const message = typeof sent === 'object' && sent !== null && !Array.isArray(sent) ? (sent as Record<string, unknown>).message : undefined;
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('Starting a session takes a JSON object.');
+        const message = (sent as Record<string, unknown>).message;
         try {
           return json(res, await agent.start(scope, dir.split(sep).at(-1)!, message), 201);
         } catch (error) {
@@ -694,7 +711,7 @@ export function boardHandler(options: BoardOptions = {}) {
 }
 
 /** Start the board; resolves once it listens. */
-export async function startBoard(options: BoardOptions = {}): Promise<{ server: Server; url: string }> {
+export async function startBoard(options: BoardOptions = {}): Promise<{ server: Server; url: string; stop: () => Promise<void> }> {
   const host = options.host ?? '127.0.0.1';
   const port = options.port ?? 4848;
   const handler = boardHandler(options);
@@ -711,5 +728,10 @@ export async function startBoard(options: BoardOptions = {}): Promise<{ server: 
   });
   const address = server.address();
   const actual = typeof address === 'object' && address ? address.port : port;
-  return { server, url: `http://${host}:${actual}/` };
+  // Stopping ends the hosted agent sessions first: their Claude Code processes must not outlive the board (ADR 0069).
+  const stop = async () => {
+    await handler.close();
+    await new Promise<void>((done) => server.close(() => done()));
+  };
+  return { server, url: `http://${host}:${actual}/`, stop };
 }
