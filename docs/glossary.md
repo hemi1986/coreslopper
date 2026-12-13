@@ -411,7 +411,7 @@ The release day the calendar picked from the release schedule because the projec
 _Avoid_: tentative date, draft date
 
 **Board**:
-The workspace's local page (`board`; `release-board` is only an old alias of the command). It hosts the **Board Views** behind the **Board Navigation**: its **production view** shows every project and series as the pipeline leaves them, with the next command for Claude Code; its release view is the release board. The board guards every write with its **Write Guard** and owns no state of its own: every write goes to the context that owns it. The user opens it only on the computer it runs on and refreshes it by hand.
+The workspace's local page (`board`; `release-board` is only an old alias of the command). It hosts the **Board Views** behind the **Board Navigation**: its **production view** shows every project and series as the pipeline leaves them, with the next command for Claude Code; its release view is the release board. The board guards every write with its **Write Guard** and owns no state of its own: every write goes to the context that owns it. The user opens it only on the computer it runs on. It tells its open pages what changed over one server-sent event stream, and they reload what they show; **Refresh** stays.
 _Avoid_: dashboard, studio, release board (one view of it)
 
 **Board View**:

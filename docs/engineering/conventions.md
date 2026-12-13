@@ -186,9 +186,11 @@ Pure functions over loaded files: `stageViews`, `productionPhase`, `projectNextA
 (`packages/core/src/production.ts`); `status` (`packages/cli/src/status.ts`); the board's production view
 (`packages/cli/src/board-production.ts`), which reads files and never writes; the contact sheet tab's `contactSheet`
 (`packages/cli/src/board-contact-sheet.ts`), built on every read from `validateProject(…, { write: false })` and the
-keyframes in `assets/keyframes/`, so a filed keyframe shows after a refresh (ST-058). The page does not poll:
-the user refreshes with the button in the navigation, which keeps a view with a playing video or an edited field
-(ADR 0049, `viewBusy` in `nav.js`).
+keyframes in `assets/keyframes/`, so a filed keyframe shows after a reload (ST-058). The page does not poll: the
+board tells its open pages what changed over one server-sent event stream (`GET /api/events`,
+`packages/cli/src/board-live.ts`, `board/live.js`; ADR 0069, ST-166), and the page reloads what it shows – but keeps a
+view with a playing video, an open dialog or an edited field (`liveBusy` in `nav.js`) and shows "New data · Refresh"
+instead. The Refresh button stays and keeps such a view too (`viewBusy`).
 The release board's view is `boardProject` (`packages/cli/src/release-board-data.ts`), a pure read of the release
 folder's manifest, `upload.yaml`, the calendar and the status; whether an approval holds is `approvalHolds`
 (`packages/core/src/autopilot.ts`) wherever it is read (G-159).

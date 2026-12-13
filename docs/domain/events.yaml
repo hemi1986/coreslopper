@@ -2875,7 +2875,7 @@ commands:
     produces: [EVT-BoardRefreshed]
     description: "The user refreshes the board by hand when they want to see the pipeline's progress (user, 2026-11-22, HS-244); the Refresh button in the navigation reloads it (app.js refresh)"
     rules:
-      - "Target (user, 2026-12-13, feature a2ui-board, Q8, Q21; ADR 0069, accepted): the board also refreshes by itself when something it shows changed (POL-AnnounceBoardChanges), and the Refresh button stays. As-is the board does not refresh by itself; the user refreshes it (user, 2026-11-22, HS-244; the code does this, app.js)"
+      - "Target (user, 2026-12-13, feature a2ui-board, Q8, Q21; ADR 0069, accepted): the board also refreshes by itself when something it shows changed (POL-AnnounceBoardChanges), and the Refresh button stays. The code does this (ST-166: board-live.ts, board/live.js, app.js); the user's hand refresh alone was the as-is before it (user, 2026-11-22, HS-244)"
       - "A page that lost the live channel says so, keeps working with Refresh, and reconnects by itself (recommendation, not reviewed by the user – delegated, 2026-12-13)"
       - A refresh never restarts a playing video and never discards what the user is typing – it keeps a view with a playing video or an edited field and reloads only the navigation (decided 2026-11-22, HS-244; the code does this, app.js busy)
   - id: CMD-OpenBoardFile
