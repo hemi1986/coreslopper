@@ -200,9 +200,9 @@ export function setPanelOpen(open) {
 
 /** The project or series of a route's view key, or null: a project's views (production, release, review) and a series. */
 export function agentOwner(active) {
-  const match = /^(project|document|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
+  const match = /^(project|document|release|review|series|agent|series-agent):([a-z0-9-]+)$/.exec(String(active || ''));
   if (!match) return null;
-  return { scope: match[1] === 'series' ? 'series' : 'projects', slug: match[2] };
+  return { scope: match[1] === 'series' || match[1] === 'series-agent' ? 'series' : 'projects', slug: match[2] };
 }
 
 /** The address of a project's or series' page. */
@@ -420,7 +420,7 @@ export function sessionControl(next, scope, slug) {
 }
 
 /** A file of the panel's project or series on the board's file route. */
-function fileUrl(scope, slug) {
+export function fileUrl(scope, slug) {
   const route = scope === 'series' ? '/series-files/' : '/files/';
   return function (path) { return route + encodeURIComponent(slug) + '/' + String(path).split('/').map(encodeURIComponent).join('/'); };
 }
@@ -966,13 +966,16 @@ function resumeControl(panel, view, offer) {
   ]);
 }
 
+/** Why an ended session of the project's history ended, in the board's language. */
+export function sessionEndReason(entry) {
+  const words = t('agentEndReasons');
+  if (entry.endReason === 'Claude Code exited') return entry.endLogin ? words.login : typeof entry.endCode === 'number' ? words.exitedCode(entry.endCode) : entry.endSignal ? words.exitedSignal(entry.endSignal) : words.exited;
+  return words[entry.endReason] || entry.endText || '';
+}
+
 /** "Earlier sessions": the project's last hosted sessions with when and why they ended; each opens its conversation. */
 function earlierSessions(panel, sessions) {
-  const words = t('agentEndReasons');
-  const reasonOf = function (entry) {
-    if (entry.endReason === 'Claude Code exited') return entry.endLogin ? words.login : typeof entry.endCode === 'number' ? words.exitedCode(entry.endCode) : entry.endSignal ? words.exitedSignal(entry.endSignal) : words.exited;
-    return words[entry.endReason] || entry.endText || '';
-  };
+  const reasonOf = sessionEndReason;
   const rows = sessions.map(function (entry) {
     const open = el('button', { type: 'button', class: 'small agent-open-session', 'data-open-session': entry.session, text: t('agentOpenSession'), onclick: function () {
       sessionOpened = entry.session;

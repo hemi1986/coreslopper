@@ -1,6 +1,5 @@
-import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   BoardQuestionSchema,
   ValidationError,
@@ -10,12 +9,13 @@ import {
   deliverBoardAnswer,
   repoRoot,
   writeJsonAtomic,
-  type BoardFileOwner,
   type BoardQuestion,
 } from '@coreslopper/core';
-import { SURFACE_LIMITS, validateSurface, type SurfaceFault } from '@coreslopper/core/surface';
+import { validateSurface } from '@coreslopper/core/surface';
 import { withFileLock } from './file-lock.js';
-import { projectDirs, seriesDirs } from './workspace-dirs.js';
+import { BOARD_URL, isFile, projectOrSeries, readSurface } from './surface-file.js';
+
+export { BOARD_URL };
 import { printError } from './utils.js';
 
 // ask (CMD-AskBoardQuestion, ADR 0069): an agent session puts a question with a surface on the board. The question
@@ -23,8 +23,6 @@ import { printError } from './utils.js';
 // running board. It then waits for the answer – at most --wait seconds, looking at the file once a second – and
 // prints answered, dismissed, open, or left-open once 30 minutes have passed since the question was asked (HS-282).
 
-/** Where the board listens by default (`board --port`). */
-export const BOARD_URL = 'http://127.0.0.1:4848/';
 /** What the result says when no board answers. */
 export const BOARD_NOT_RUNNING = 'not running – start it with npm run cli -- board';
 /** How often a waiting ask looks at the question, in milliseconds. */
@@ -86,7 +84,7 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
   const io: AskDeps = { ...defaultDeps(), ...deps };
   try {
     const input = checkAskInput(options);
-    const { dir, owner } = await questionOwner(options.dir, io.root ?? repoRoot());
+    const { dir, owner } = await projectOrSeries(options.dir, io.root ?? repoRoot());
     const read = await readSurface(options.surface);
     const faults = 'faults' in read ? read.faults : validateSurface(read.text, 'question', { owner, exists: (path) => isFile(join(dir, path)) });
     if (faults.length > 0) {
@@ -184,35 +182,6 @@ function defaultDeps(): AskDeps {
 }
 
 /**
- * The project or series of ask's argument, as the board lists them: a folder `projects/<slug>/` of the workspace with
- * a project.yaml or series.yaml, named by its path or its slug. Anything else is no project the board shows.
- */
-async function questionOwner(arg: string, root: string): Promise<{ dir: string; owner: BoardFileOwner }> {
-  const wanted = [resolve(arg), resolve(root, 'projects', arg)];
-  const [projects, series] = await Promise.all([projectDirs(root), seriesDirs(root)]);
-  const dir = wanted.find((path) => projects.includes(path) || series.includes(path));
-  if (dir === undefined) throw new ValidationError(`No project at ${arg}.`);
-  return { dir, owner: projects.includes(dir) ? 'project' : 'series' };
-}
-
-/**
- * Read the surface file: its text and parsed value, or the fault of a file over the size limit (which is not read).
- */
-async function readSurface(path: string): Promise<{ text: string; value: unknown } | { faults: SurfaceFault[] }> {
-  const size = fileSize(resolve(path));
-  if (size === undefined) throw new ValidationError(`Surface file not found: ${path}.`);
-  if (size > SURFACE_LIMITS.bytes) {
-    return { faults: [{ pointer: '', message: `The document has ${size} bytes; a surface holds at most ${SURFACE_LIMITS.bytes / 1024} KB.` }] };
-  }
-  const text = await readFile(resolve(path), 'utf8');
-  try {
-    return { text, value: JSON.parse(text) as unknown };
-  } catch (error) {
-    throw new ValidationError(`Surface is not JSON: ${(error as Error).message}.`);
-  }
-}
-
-/**
  * The stored question of a key; a file that does not read, is no board question or holds another key is refused
  * rather than replaced.
  */
@@ -236,20 +205,6 @@ async function readQuestion(file: string, key: string): Promise<BoardQuestion | 
     throw new ValidationError(`${file} is not a board question. Dismiss it on the board or remove it, then ask again.`);
   }
   return question.data;
-}
-
-function isFile(path: string): boolean {
-  return fileSize(path) !== undefined;
-}
-
-/** The size of a file in bytes; `undefined` when there is no file. */
-function fileSize(path: string): number | undefined {
-  try {
-    const info = statSync(path);
-    return info.isFile() ? info.size : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Whether the board answers at `url`: its channel route, within a second. */

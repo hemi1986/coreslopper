@@ -627,6 +627,16 @@ export function boardHandler(options: BoardOptions = {}) {
         const earlierSessions = local ? await agent.sessions(panel.slug, session?.session) : [];
         return json(res, { ...panel, offer: await agent.offer(panel.slug), session, earlierSessions, asked: await askedQuestions(dir) });
       }
+      const tabMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/tab$/.exec(path);
+      if (req.method === 'GET' && tabMatch) {
+        const { agentTab } = await import('./board-agent-tab.js');
+        const scope = tabMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, tabMatch[2]!);
+        // The last sessions name what the user wrote to the agent: only the computer the board runs on reads them, whatever Host a client sends.
+        const local = loopbackPeer(req) === undefined;
+        const asked = Number(url.searchParams.get('questions'));
+        return json(res, await agentTab(dir, scope, local ? await agent.sessions(dir.split(sep).at(-1)!) : [], Number.isInteger(asked) ? asked : undefined));
+      }
       const sessionMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/sessions$/.exec(path);
       if (req.method === 'POST' && sessionMatch) {
         // The container hosts no session whoever asks: that refusal comes before the peer check (docs/board.md).
