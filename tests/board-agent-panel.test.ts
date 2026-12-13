@@ -379,6 +379,42 @@ describe('the surface renderer', () => {
     expect(view.text()).toContain('Missing: Moods');
   });
 
+  it('never writes through __proto__, constructor or prototype: not by a data update, not by an input', () => {
+    const view = render(
+      [
+        { id: 'root', component: 'Column', children: ['a', 'b', 'c'] },
+        { id: 'a', component: 'TextField', label: 'A', value: { '@path': '/__proto__/typed' } },
+        { id: 'b', component: 'CheckBox', label: 'B', value: { '@path': '/constructor/prototype/ticked' } },
+        { id: 'c', component: 'TextField', label: 'C', value: { '@path': '/note' } },
+      ],
+      {},
+      [
+        { version: '1.0', updateDataModel: { surfaceId: 'x', path: '/__proto__/polluted', value: 'yes' } },
+        { version: '1.0', updateDataModel: { surfaceId: 'x', path: '/constructor/prototype/polluted', value: 'yes' } },
+        { version: '1.0', updateDataModel: { surfaceId: 'x', path: '/a/__proto__/polluted', value: 'yes' } },
+      ],
+    );
+    const [typed, note] = view.all().filter((e) => e.tagName === 'INPUT' && e.getAttribute('type') === 'text');
+    typed!.value = 'yes';
+    typed!.fire('input');
+    const box = view.all().find((e) => e.getAttribute('type') === 'checkbox')!;
+    box.checked = true;
+    box.fire('change');
+    note!.value = 'fine';
+    note!.fire('input');
+    const plain: Record<string, unknown> = {};
+    expect(plain.polluted).toBeUndefined();
+    expect(plain.typed).toBeUndefined();
+    expect(plain.ticked).toBeUndefined();
+    expect((Object.prototype as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it('takes a component id such as "constructor" as an id only', () => {
+    const view = render([{ id: 'root', component: 'Column', children: ['constructor'] }, { id: 'constructor', component: 'Text', text: 'shown' }]);
+    expect(view.text()).toBe('shown');
+    expect(render([{ id: 'root', component: 'Column', children: ['toString'] }]).text()).toBe('');
+  });
+
   it('builds DOM nodes and never HTML', async () => {
     const source = await readFile(new URL('../packages/cli/src/board/surface.js', import.meta.url), 'utf8');
     expect(source).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/);

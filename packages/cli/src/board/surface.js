@@ -28,14 +28,22 @@ export function valueAt(data, pointer) {
   }, data);
 }
 
-/** `data` with `value` at the pointer, creating objects on the way; null removes the key. Returns the new root. */
+/** Keys a write never goes through: they reach an object's prototype instead of the data. */
+const UNSAFE_KEYS = ['__proto__', 'constructor', 'prototype'];
+
+/**
+ * `data` with `value` at the pointer, creating objects on the way; null removes the key. Returns the new root. A
+ * pointer through `__proto__`, `constructor` or `prototype` writes nothing, and only the data's own properties are
+ * walked, so an agent's surface never reaches a prototype of the page.
+ */
 export function setValueAt(data, pointer, value) {
   const path = keys(pointer);
   if (path.length === 0) return isObject(value) ? value : {};
   const root = isObject(data) ? data : {};
+  if (path.some(function (key) { return UNSAFE_KEYS.indexOf(key) >= 0; })) return root;
   let node = root;
   path.slice(0, -1).forEach(function (key) {
-    if (node[key] === null || typeof node[key] !== 'object') node[key] = {};
+    if (!Object.prototype.hasOwnProperty.call(node, key) || node[key] === null || typeof node[key] !== 'object') node[key] = {};
     node = node[key];
   });
   const last = path[path.length - 1];
@@ -46,7 +54,8 @@ export function setValueAt(data, pointer, value) {
 
 /** The surface's components by id and its data, after every message in order; a later component replaces one with its id. */
 export function surfaceModel(messages) {
-  const components = {};
+  // No prototype: a component id such as "constructor" or "__proto__" is only an id.
+  const components = Object.create(null);
   let data = {};
   (Array.isArray(messages) ? messages : []).forEach(function (message) {
     if (!isObject(message)) return;
@@ -75,7 +84,7 @@ export function resolve(value, data) {
 
 /** The ids of the components root reaches, in drawing order. */
 function reachable(components) {
-  const order = [], seen = {};
+  const order = [], seen = Object.create(null);
   const visit = function (id) {
     if (seen[id] || !components[id]) return;
     seen[id] = true;
@@ -175,7 +184,7 @@ export function renderSurface(messages, options) {
     if (isBinding(value)) updates.push(draw);
     return node;
   };
-  const drawn = {};
+  const drawn = Object.create(null);
   const weighted = function (attrs, component) {
     if (typeof component.weight === 'number') attrs.style = 'flex-grow:' + component.weight;
     return attrs;
