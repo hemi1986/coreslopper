@@ -5,6 +5,7 @@ import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
+import { liveChannel, type LiveOptions } from './board-live.js';
 import { releaseRoutes } from './release-board-routes.js';
 import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
 import type { StillsDeps } from './contact-sheet-stills.js';
@@ -50,6 +51,8 @@ export interface BoardOptions {
   gpu?: Omit<GpuRoutesOptions, 'root'>;
   /** The contact sheet's still renderer (tests); the default bundles the project's composition. */
   stills?: StillsDeps;
+  /** The live channel's timing and file watcher (tests); the defaults compare change times every second. */
+  live?: Omit<LiveOptions, 'root'>;
 }
 
 /** The page's own files in ./board/. */
@@ -83,6 +86,24 @@ export function trustedWrite(req: Pick<IncomingMessage, 'headers'>, upload = fal
   if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return 'writes need content-type application/json';
   return undefined;
 }
+
+/**
+ * Whether a read that opens a stream comes from the board's own page: a loopback Host (no DNS rebinding, ADR 0049),
+ * and no other site as its origin. Ordinary reads answer any Host (G-209).
+ */
+export function trustedRead(req: Pick<IncomingMessage, 'headers'>): string | undefined {
+  if (!LOOPBACK_HOST.test(req.headers.host ?? '')) return 'the live channel is open to the board on 127.0.0.1 only';
+  const site = req.headers['sec-fetch-site'];
+  if (site !== undefined && site !== 'same-origin' && site !== 'none') return 'the live channel is open to the board page only';
+  return undefined;
+}
+
+/**
+ * The page's own content security policy (G-215): its scripts and styles, the board's files, and its one request
+ * origin, which is the board – so the live channel reaches only the board it came from.
+ */
+export const PAGE_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /** What the board's library routes need from a kind's lifecycle descriptor. */
 interface LibraryRouteKind {
@@ -221,6 +242,7 @@ export function boardHandler(options: BoardOptions = {}) {
   const now = options.now ?? (() => new Date());
   const release = releaseRoutes({ root, now, ...(options.refresh ? { refresh: options.refresh } : {}) });
   const gpu = gpuRoutes({ root, ...options.gpu });
+  const live = liveChannel({ root, ...options.live });
   const workspaceDir = async (list: (root: string) => Promise<string[]>, slug: string, what: string) => {
     const dir = SLUG.test(slug) ? (await list(root)).find((entry) => entry.split(sep).at(-1) === slug) : undefined;
     if (!dir) throw new ValidationError(`unknown ${what} ${slug}`);
@@ -461,7 +483,7 @@ export function boardHandler(options: BoardOptions = {}) {
   /** Both bible libraries, in dispatch order; one factory, two kind descriptors. */
   const libraryKindRoutes = [libraryRoutes(CHARACTER_LIBRARY_ROUTES), libraryRoutes(SET_LIBRARY_ROUTES)];
 
-  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       let url: URL;
       let path: string;
@@ -477,8 +499,10 @@ export function boardHandler(options: BoardOptions = {}) {
         if (refused) return json(res, { error: refused }, 403);
       }
       if (req.method === 'GET' && path === '/') {
+        res.setHeader('content-security-policy', PAGE_CSP);
         return send(res, 200, await readFile(join(pageDir, 'index.html'), 'utf8'), MIME['.html']);
       }
+      if (req.method === 'GET' && live.matches(path)) return live.handle(res, trustedRead(req));
       const pageMatch = /^\/board\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && pageMatch) {
         if (!PAGE_FILE.test(pageMatch[1]!)) return send(res, 404, 'not found', 'text/plain');
@@ -619,6 +643,8 @@ export function boardHandler(options: BoardOptions = {}) {
       return json(res, { error: (error as Error).message }, status);
     }
   };
+  // The live channel holds streams open: whoever stops the board ends them.
+  return Object.assign(handler, { close: () => live.close() });
 }
 
 /** Start the board; resolves once it listens. */
@@ -627,6 +653,12 @@ export async function startBoard(options: BoardOptions = {}): Promise<{ server: 
   const port = options.port ?? 4848;
   const handler = boardHandler(options);
   const server = createServer((req, res) => void handler(req, res));
+  // Open streams would keep `close` waiting for ever: end them first.
+  const closeServer = server.close.bind(server);
+  server.close = (done) => {
+    handler.close();
+    return closeServer(done);
+  };
   await new Promise<void>((done, fail) => {
     server.once('error', fail);
     server.listen(port, host, () => done());
