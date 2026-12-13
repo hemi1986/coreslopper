@@ -4,17 +4,22 @@
 
 **Progress: 73 of 81 domain stories done** · scenarios 262 of 291
 
-**171 stories** · In Progress: 0 · Ready: 8 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 163 · Superseded: 0
+**171 stories** · In Progress: 1 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 163 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-170](ST-170-the-user-stops-the-agents-turn.md) | The user stops the agent's turn | domain | Agent dialogue | should | – | – | ST-169 |
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
 | [ST-171](ST-171-an-agent-session-ends.md) | An agent session ends and frees its project | domain | Agent dialogue | should | – | – | ST-169 |
 | [ST-172](ST-172-the-user-decides-a-permission-request.md) | The user decides a permission request | domain | Agent dialogue | should | – | – | ST-169 |
 | [ST-173](ST-173-a-terminal-session-claims-the-project-it-works-on.md) | A terminal session claims the project it works on | domain | Agent dialogue | should | – | – | ST-168 |

@@ -503,3 +503,5 @@ table.sd-table td.sd-use { max-width: 360px; white-space: nowrap; overflow: hidd
 .agent-session .entry .queued { color: var(--muted); font-style: italic; font-weight: 400; }
 .agent-session .agent-earlier { display: block; margin: 0 auto var(--space-2); }
 .agent-session .message-form textarea { resize: vertical; }
+.agent-session .message-form .question-actions { gap: var(--space-2); }
+.agent-session .agent-stop[hidden] { display: none; }

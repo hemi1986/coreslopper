@@ -33,6 +33,8 @@ export const SessionClaimSchema = z.object({
   pidStart: z.string().min(1).optional(),
   /** A hosted session: the process id of the board that started it. */
   board: z.number().int().positive().optional(),
+  /** A hosted session: how many permission requests of its turn wait for the user; absent when none does. */
+  waiting: z.number().int().positive().optional(),
 });
 export type SessionClaim = z.infer<typeof SessionClaimSchema>;
 
@@ -171,6 +173,24 @@ export function agentMessage(sent: unknown): string {
   if (text.length > AGENT_MESSAGE_MAX) throw new AgentMessageRefused(`A message has at most ${AGENT_MESSAGE_MAX.toLocaleString('en-US')} characters.`, 'too-long');
   return text;
 }
+
+/** Why a stop was refused (a stop that finds no turn is no event: nothing happens); the page words each in its own language. */
+export type AgentStopRefusal = 'nothing-running' | 'not-sent';
+
+/** A refused stop: nothing was interrupted and the session is as it was. */
+export class AgentStopRefused extends ValidationError {
+  constructor(
+    message: string,
+    readonly reason: AgentStopRefusal,
+    readonly names: string[] = [],
+  ) {
+    super(message);
+    this.name = 'AgentStopRefused';
+  }
+}
+
+/** The refusal of a stop while no turn runs: no session, an idle or an ended one, or the board container, which hosts none. */
+export const nothingRunningRefusal = () => new AgentStopRefused('Nothing is running.', 'nothing-running');
 
 /**
  * What one turn cost: Claude Code counts `total_cost_usd` up for its whole process, so the turn's cost is the difference

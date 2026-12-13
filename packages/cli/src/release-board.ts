@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentMessageRefused, AgentSessionRefused, containerRefusal, noSessionRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { AgentMessageRefused, AgentSessionRefused, AgentStopRefused, containerRefusal, noSessionRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
 import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
@@ -260,6 +260,11 @@ function sessionRefusal(refused: AgentSessionRefused): { status: number; body: {
 
 /** A refused message to a hosted session (EVT-AgentMessageRefused) as the board answers it: the reason, so the page can say it in its own language. */
 function messageRefusal(refused: AgentMessageRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
+  return { status: 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
+}
+
+/** A refused stop of an agent's turn: the reason, so the page can say it in its own language. */
+function stopRefusal(refused: AgentStopRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
   return { status: 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
 }
 
@@ -664,6 +669,24 @@ export function boardHandler(options: BoardOptions = {}) {
         } catch (error) {
           if (!(error instanceof AgentMessageRefused)) throw error;
           const refused = messageRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
+      const stopMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/stop$/.exec(path);
+      if (req.method === 'POST' && stopMatch) {
+        // The container hosts no session, so no turn runs there: that answer comes before the peer check, as for a message.
+        if (agent.container) {
+          const refused = stopRefusal(nothingRunningRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req, 'agent turns are stopped');
+        if (remote) return json(res, { error: remote }, 403);
+        const dir = await scopeDir(stopMatch[1] === 'series' ? 'series' : 'project', stopMatch[2]!);
+        try {
+          return json(res, await agent.stop(dir.split(sep).at(-1)!), 201);
+        } catch (error) {
+          if (!(error instanceof AgentStopRefused)) throw error;
+          const refused = stopRefusal(error);
           return json(res, refused.body, refused.status);
         }
       }
