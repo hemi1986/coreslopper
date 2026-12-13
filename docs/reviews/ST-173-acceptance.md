@@ -48,3 +48,52 @@ Merge-blocker checks (security, privacy, authorization, injection, server error,
 **not accepted** – one scenario (An art-director run claims nothing) is only checked on the hook side; the code that must set the variable in the real run is untested, so a regression leaves all tests green and makes the review runs warn the user's session. Add the shim test (finding 1); everything else is in order, and the verdict becomes `accepted with remarks` then.
 
 Findings: blocker 0, major 1, minor 1, question 1. Merge blockers: 0.
+
+---
+
+# Round 2 – 2026-12-13
+Fix pass: commit f9e9b42e. Tests run: `npx vitest run tests/session-claim-hook.test.ts` → 37 passed, 0 failed (4 scenario tests plus 33 supporting tests). `check-scenarios.ts ST-173`: 4/4 covered, titles exact. Preview: none.
+
+## Round 1 findings
+| # | Finding | Status |
+|---|---|---|
+| 1 (major) | No test that `claudeRunner` sets `CORESLOPPER_HEADLESS_REVIEW` | **Fixed.** The new test "the real runner of the review agents starts claude with the variable the hook reads" points `CORESLOPPER_CLAUDE_BIN` at a shell shim, deletes the variable from the test process, runs the real `claudeRunner(ws, [], { agent: 'art-director' })`, and the shim records its environment (`1`) and feeds a `Read` of `projects/demo-song/...` and a `Bash cat projects/other/state.json` (a live hosted claim) to the real hook process. It asserts the recorded value `"1"`, empty hook output, no claim file and no warning marker. Removing the `env:` line in `claude-agent.ts` makes it fail, since the test process no longer has the variable. |
+| 2 (minor) | Scenario 2 checks the field, not the words "Start in board" | no fix – decided; ST-168 owns the page text. |
+| 3 (question) | A hosted session touching a second project claims it as `terminal` | Decided: keep. Now documented in `docs/board.md` ("its steps on another project count as terminal activity there"). OK. |
+
+## Scenarios (still real?)
+| Scenario | Result |
+|---|---|
+| A terminal session's edit claims the project | OK – unchanged and passing; the claim literal and refresh/keep-`since` checks stand. |
+| A terminal claim lapses after 10 quiet minutes | OK – unchanged; the board's `next.session` is `{startable: true, claim: null}` at 11 minutes. The new "same liveness as the board" table (18 rows, board answer vs `hook.liveClaim`) also pins the boundary: 10 min is not live, 9:59 is live. |
+| A second session on a claimed project is warned once | OK – unchanged; the literal sentence, the empty second warning and the unchanged hosted claim are asserted. The warning marker now treats an empty or unreadable marker as fresh (no repeat warning in a race), tested. |
+| An art-director run claims nothing | OK – both sides are now tested: the hook's silence with the variable set, and the real runner setting it (finding 1). |
+
+## Did the fix pass break a rule?
+| Change in f9e9b42e | Rule check | OK? |
+|---|---|---|
+| Hook found through a symlinked workspace | Tested through the registered command from a symlinked folder, exit 0, claim written. | OK |
+| Project found by any spelling (case-insensitive disk), claimed under the folder's name | A slug pattern still guards the folder name (`Mixed_Case` names nothing), two folders differing only in case name nothing, `projects/DEMO-SO` names nothing. Other case or spacing of a slug cannot create a second claim: one file `demo-song.json`. | OK |
+| A command's working directory counts as touching the project | Story Context was updated in the same commit ("or runs in a folder under it"); a file tool's cwd does not count, `ws` root names nothing; tested. This adds a sentence to the story, not a scenario, so the four scenarios are unchanged. | OK |
+| Claim written by temp file and rename, not over a claim the board took meanwhile; no leftover temp file when the rename fails | Tested (`beforeRename` hook; folder at the claim's place leaves only the folder). The failure still ends in exit 0 at the process level (checked: `null`, `{}`, `[]`, `{"tool_input":null}`, wrongly typed `session_id`/`cwd`/`command`, garbage, `session_id: "../x"` all exit 0 with no output and no file). | OK |
+| The hook uses the board's liveness | Parity table above, including a reused pid, no board id, no pid and a session not known yet. | OK |
+| A subagent's step is never warned (`agent_id` in the payload) | Tested (line 245), consistent with the aggregate rule "cannot tell a second session from a helper of the first". Still claims. It is stated only in the hook's header, not in `workspace/CLAUDE.md` or `docs/board.md`. | OK (see finding 4) |
+
+Merge-blocker checks: none found. No personal data is logged, the hook never throws to the tool, the slug and session id patterns keep input out of paths, and case variants cannot bypass the claim's uniqueness.
+
+## Definition of done
+| Item | Applies | Evidence | OK? |
+|---|---|---|---|
+| Headless review wiring tested | yes | New runner shim test (see finding 1). | OK |
+| Docs match behaviour | yes | `docs/board.md`, `workspace/CLAUDE.md` and the story Context carry the cwd rule, the spelling rule and the hosted-session-on-another-project note. The "a subagent is not warned" behaviour is missing from both docs. | minor |
+| Others (timeout, journal, catalogs, logs, security, payload classification) | as in round 1 | Unchanged; hook still registered with `timeout: 5`, free of imports and logging. | OK |
+
+## New findings
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 4 | minor | The hook does not warn a subagent's steps (a helper cannot stop the user), but `workspace/CLAUDE.md` and `docs/board.md` do not say so, unlike for `announce-rounds`. | Optional: add "a subagent's step is not warned" to the hook paragraph of `workspace/CLAUDE.md`. no fix required – the header comment and a test state it. |
+
+## Verdict (round 2)
+**accepted with remarks** – the round-1 major is fixed with a test that fails when `claudeRunner` stops setting the variable; the four scenarios have real, passing tests; the fix pass broke no rule; no merge blocker.
+
+Round-2 findings: blocker 0, major 0, minor 1, question 0. Merge blockers: 0.
