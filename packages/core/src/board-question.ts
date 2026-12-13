@@ -19,7 +19,7 @@ export type BoardQuestionOrigin = z.infer<typeof BoardQuestionOriginSchema>;
 /** The answer of a question (EVT-BoardQuestionAnswered): the action the user clicked, its context and the surface's data. */
 export const BoardAnswerSchema = z.object({
   action: z.string(),
-  context: z.record(z.unknown()).default({}),
+  context: z.record(z.string(), z.unknown()).default({}),
   data: z.unknown().optional(),
 });
 
