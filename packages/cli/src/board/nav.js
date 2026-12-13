@@ -6,8 +6,8 @@ import { gpuChip } from './gpu.js';
 import { agentChip } from './agent.js';
 
 addStrings({
-  de: { board: 'Board', navWork: 'Arbeit', navLibrary: 'Bibliothek', navProduction: 'Produktion', navProjects: 'Projekte', navCalendar: 'Release-Kalender', navCharacters: 'Figuren', navSets: 'Sets', navSounds: 'Sounds', navNew: '+ Neu', navGuide: 'Anleitung', refresh: 'Aktualisieren', refreshKept: 'Ansicht behalten: ein Video läuft oder eine Eingabe ist nicht gespeichert.' },
-  en: { board: 'Board', navWork: 'Work', navLibrary: 'Library', navProduction: 'Production', navProjects: 'Projects', navCalendar: 'Release calendar', navCharacters: 'Characters', navSets: 'Sets', navSounds: 'Sounds', navNew: '+ New', navGuide: 'Guide', refresh: 'Refresh', refreshKept: 'View kept: a video is playing or an input is not saved.' },
+  de: { board: 'Board', navWork: 'Arbeit', navLibrary: 'Bibliothek', navProduction: 'Produktion', navProjects: 'Projekte', navCalendar: 'Release-Kalender', navCharacters: 'Figuren', navSets: 'Sets', navSounds: 'Sounds', navNew: '+ Neu', navGuide: 'Anleitung', refresh: 'Aktualisieren', refreshKept: 'Ansicht behalten: ein Video läuft oder eine Eingabe ist nicht gespeichert.', livePaused: 'Live-Updates pausiert · verbindet neu …' },
+  en: { board: 'Board', navWork: 'Work', navLibrary: 'Library', navProduction: 'Production', navProjects: 'Projects', navCalendar: 'Release calendar', navCharacters: 'Characters', navSets: 'Sets', navSounds: 'Sounds', navNew: '+ New', navGuide: 'Guide', refresh: 'Refresh', refreshKept: 'View kept: a video is playing or an input is not saved.', livePaused: 'Live updates paused · reconnecting…' },
 });
 
 /** The fixed entries, in order: [key, string, hash]. */
@@ -19,7 +19,7 @@ export const NAV_GROUPS = [
 /** The entry a route marks: a project's views and a series mark Projects. */
 export function activeEntry(active) {
   const kind = String(active || 'overview').split(':')[0];
-  return kind === 'project' || kind === 'release' || kind === 'review' || kind === 'series' ? 'projects' : kind;
+  return kind === 'project' || kind === 'document' || kind === 'release' || kind === 'review' || kind === 'series' ? 'projects' : kind;
 }
 
 function entry(text, hash, selected, className) {
@@ -29,9 +29,10 @@ function entry(text, hash, selected, className) {
 /**
  * Draw the bar into `container`: `active` is the route's view key, `kept` whether the last refresh kept the view,
  * `gpu` the vast GPU status the last load or Refresh read (its chip sits right of Refresh, G11), `agent` what waits for
- * the user in every project (the Agent chip beside it, shown only while anything waits; G11 amended).
+ * the user in every project (the Agent chip beside it, shown only while anything waits; G11 amended), `liveLost`
+ * whether the live channel is lost (the bar then says so, G12).
  */
-export function renderNav(container, active, kept, onRefresh, gpu, agent) {
+export function renderNav(container, active, kept, onRefresh, gpu, agent, liveLost) {
   const current = activeEntry(active);
   container.innerHTML = '';
   container.appendChild(el('span', { class: 'brand', text: t('board') }));
@@ -51,10 +52,30 @@ export function renderNav(container, active, kept, onRefresh, gpu, agent) {
     ])
   ]));
   if (kept) container.appendChild(el('p', { class: 'refresh-kept', role: 'status', text: t('refreshKept') }));
+  if (liveLost) container.appendChild(el('p', { class: 'live-paused', role: 'status', text: t('livePaused') }));
 }
 
 /** Whether a refresh keeps the view in `main`: a video or audio plays, or a field holds unsaved input (ADR 0049). */
 export function viewBusy(main) {
   const playing = Array.prototype.some.call(main.querySelectorAll('video, audio'), function (media) { return !media.paused && !media.ended; });
   return playing || main.querySelector('[data-edited]') !== null;
+}
+
+/**
+ * Whether a live update leaves the view in `main` alone (G12): what a refresh keeps (a playing medium, an edited field),
+ * and also a medium paused mid-way, a dialog or an enlarged image over the page, and a field the user is in right now.
+ */
+export function liveBusy(main) {
+  if (viewBusy(main)) return true;
+  // A medium paused mid-way is a frame or a moment the user is studying; a redraw would start it again.
+  if (Array.prototype.some.call(main.querySelectorAll('video, audio'), function (media) { return media.currentTime > 0 && !media.ended; })) return true;
+  if (typeof document === 'undefined') return false;
+  if (document.querySelector && document.querySelector('dialog[open], [aria-modal="true"]') !== null) return true;
+  const focused = document.activeElement;
+  return Boolean(focused && focused.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(focused.tagName) && main.contains && main.contains(focused));
+}
+
+/** Mark a field the user typed in, so neither Refresh nor a live update redraws its view under their hands. */
+export function watchEdits(container) {
+  container.addEventListener('input', function (event) { if (event.target && event.target.setAttribute) event.target.setAttribute('data-edited', ''); });
 }

@@ -3,7 +3,7 @@
 // of the project as its surface, oldest first; the Agent chip in the top bar counts what waits in every project and
 // lists it. A click on an action of a question's surface sends the answer (ST-163); the card then reads the answer and
 // the Agent chip is read again. Dismiss (ST-164) takes the card out of the panel and reads the Agent chip again.
-// Otherwise the panel changes on Refresh.
+// Otherwise the panel changes on Refresh and, live, when the board announces a change (live.js, ST-166).
 import { addStrings, ago, api, el, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
@@ -57,7 +57,7 @@ export function setPanelOpen(open) {
 
 /** The project or series of a route's view key, or null: a project's views (production, release, review) and a series. */
 export function agentOwner(active) {
-  const match = /^(project|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
+  const match = /^(project|document|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
   if (!match) return null;
   return { scope: match[1] === 'series' ? 'series' : 'projects', slug: match[2] };
 }
@@ -66,6 +66,8 @@ export function agentOwner(active) {
 function ownerHash(scope, slug) { return (scope === 'series' ? '#/s/' : '#/p/') + slug; }
 
 let summary = null;
+/** What the user typed into the questions of the panel on screen; forgotten when another project's panel replaces it. */
+let keptInputs = new Map();
 
 let agentChanged = function () {};
 /** Who draws the Agent chip again once what waits changed on the page (an answer). */
@@ -106,9 +108,10 @@ function fileUrl(scope, slug) {
 
 /**
  * One question card (G15): title, "asked <n> min ago · <session>", the surface and Dismiss; or the reason it cannot be
- * shown, with Dismiss only. `onGone(card)` takes a dismissed card out of the panel.
+ * shown, with Dismiss only. `onGone(card)` takes a dismissed card out of the panel; `keep` (see renderSurface) carries
+ * what the user typed and chose into the card drawn next for the same question.
  */
-export function questionCard(question, scope, slug, now, onGone) {
+export function questionCard(question, scope, slug, now, onGone, keep) {
   const refused = el('p', { class: 'error', role: 'alert', hidden: true });
   let card = null;
   const dismiss = el('button', { type: 'button', class: 'small agent-dismiss', text: t('agentDismiss'), onclick: pending(function () {
@@ -129,6 +132,7 @@ export function questionCard(question, scope, slug, now, onGone) {
       file: fileUrl(scope, slug),
       shot: function (shot) { return scope === 'series' ? null : '#/p/' + slug + '/contact-sheet/' + encodeURIComponent(shot); },
       name: 'question-' + question.key,
+      keep: keep,
       onAction: function (action, click) {
         return pending(function () { return answer(card, refused, question, scope, slug, action); })(click);
       },
@@ -197,6 +201,19 @@ function refusalText(error, scope) {
   return error.message;
 }
 
+/**
+ * What the last drawing of a question's surface ended with, for the next one: the same question (its key and the time
+ * it was asked) keeps the user's input, one the agent asked again starts empty.
+ */
+function keptSurface(kept, question) {
+  if (!kept || question.unreadable !== undefined) return undefined;
+  const known = kept.get(question.key);
+  if (known && known.askedAt === question.askedAt) return known.keep;
+  const entry = { askedAt: question.askedAt, keep: {} };
+  kept.set(question.key, entry);
+  return entry.keep;
+}
+
 /** The drawn panel's switch: collapse or expand it in place, keeping what the user picked and typed. */
 let expandDrawn = null;
 
@@ -212,9 +229,10 @@ export function openAgentPanel() {
 /**
  * Draw the panel into `container` from a panel answer of /api/agent/…: the switch, and "Waiting for you" with the
  * oldest five questions and "Show all (<n>)" for more. Collapsed, only the switch shows; collapsing and expanding
- * change the drawn panel and never draw it again.
+ * change the drawn panel and never draw it again. `kept` (a Map, per project) holds what the user typed into a question
+ * and chose in it, so a panel drawn again for a live update shows the same question as the user left it (G12).
  */
-export function renderAgentPanel(container, panel, now) {
+export function renderAgentPanel(container, panel, now, kept) {
   container.innerHTML = '';
   container.hidden = false;
   const toggle = el('button', { type: 'button', class: 'small agent-toggle' });
@@ -234,7 +252,7 @@ export function renderAgentPanel(container, panel, now) {
     if (!cards.length) { shown.remove(); content.appendChild(empty()); }
     setExpanded(toggle.getAttribute('aria-expanded') === 'true');
   };
-  const cards = panel.questions.map(function (question) { return questionCard(question, panel.scope, panel.slug, now, gone); });
+  const cards = panel.questions.map(function (question) { return questionCard(question, panel.scope, panel.slug, now, gone, keptSurface(kept, question)); });
   const shown = el('div', { class: 'agent-questions' }, cards.slice(0, AGENT_PANEL_SHOWN));
   const more = cards.length > AGENT_PANEL_SHOWN ? el('button', { type: 'button', class: 'small agent-more', text: t('agentShowAll')(cards.length), onclick: function () {
     cards.slice(AGENT_PANEL_SHOWN).forEach(function (card) { shown.appendChild(card); });
@@ -276,14 +294,16 @@ export function showAgentPanel(container, active, reload) {
     container.hidden = true;
     container.removeAttribute('data-owner');
     expandDrawn = null;
+    keptInputs = new Map();
     return Promise.resolve();
   }
   const key = owner.scope + '/' + owner.slug;
   if (!reload && container.getAttribute('data-owner') === key) return Promise.resolve();
+  if (container.getAttribute('data-owner') !== key) keptInputs = new Map();
   container.setAttribute('data-owner', key);
   return api('/api/agent/' + owner.scope + '/' + encodeURIComponent(owner.slug)).then(function (panel) {
     if (container.getAttribute('data-owner') !== key) return;
-    renderAgentPanel(container, panel, Date.now());
+    renderAgentPanel(container, panel, Date.now(), keptInputs);
   }, function (error) {
     if (container.getAttribute('data-owner') !== key) return;
     container.innerHTML = '';

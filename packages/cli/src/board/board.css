@@ -61,6 +61,12 @@ a { color: var(--accent); }
 .gpu-log li { padding: 2px 0; }
 .gpu-notice { border-left: 3px solid var(--warn); margin: 0 0 var(--space-3); }
 .topbar .refresh-kept { flex-basis: 100%; margin: 0; font-size: var(--fs-xs); color: var(--muted); text-align: right; }
+.topbar .live-paused { flex-basis: 100%; margin: 0; font-size: var(--fs-xs); color: var(--warn); text-align: right; }
+/* "New data · Refresh" (G12): above the view while the view is kept, and at the top of the agent panel while it is. */
+.live-notice-bar { margin: var(--space-2) 28px 0; text-align: right; }
+.live-notice-bar[hidden] { display: none; }
+.live-notice { border-color: var(--warn); background: var(--tint-warn); }
+.agent-panel > .live-notice { display: block; width: 100%; margin-bottom: var(--space-2); }
 .sub { color: var(--muted); font-size: var(--fs-xs); display: block; }
 .bar { height: 3px; background: var(--line); border-radius: var(--radius-sm); margin-top: 5px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--ok); }

@@ -39,6 +39,23 @@ export class FakeElement {
     this.children.push(child);
     return child;
   }
+  get firstChild(): FakeElement | FakeText | null { return this.children[0] ?? null; }
+  insertBefore(child: FakeElement | FakeText, reference: FakeElement | FakeText | null) {
+    if (child instanceof FakeElement) {
+      child.parent?.children.splice(child.parent.children.indexOf(child), 1);
+      child.parent = this;
+    }
+    const at = reference ? this.children.indexOf(reference) : -1;
+    this.children.splice(at < 0 ? this.children.length : at, 0, child);
+    return child;
+  }
+  /** The selectors the board's busy checks use: tag names (`video, audio`) and attributes (`[data-edited]`). */
+  querySelectorAll(selector: string): FakeElement[] {
+    const wanted = selector.split(',').map((part) => part.trim());
+    return this.all().filter((e) => wanted.some((part) => (part.startsWith('[') ? e.hasAttribute(part.slice(1, -1)) : e.tagName === part.toUpperCase())));
+  }
+  querySelector(selector: string): FakeElement | null { return this.querySelectorAll(selector)[0] ?? null; }
+  contains(node: unknown): boolean { return node === this || this.all().includes(node as FakeElement); }
   remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
   elements(): FakeElement[] { return this.children.filter((c): c is FakeElement => c instanceof FakeElement); }
   all(): FakeElement[] { return this.elements().flatMap((c) => [c, ...c.all()]); }
