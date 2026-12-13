@@ -566,7 +566,7 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
     for (const chunk of chunks) child[chunk.stream].emit('data', Buffer.from(chunk.text));
   };
 
-  it('a turn that is answered: the session id from system/init, the turn ending in idle, nothing else said', async () => {
+  it('a turn that is answered: the session id from system/init, the answer, the turn ending in idle with its cost', async () => {
     const { spawned, start, get, claim } = await board(['demo-song']);
     await start('projects', 'demo-song', 'Reply with the single word OK. Do not use any tool.');
     // The chunks end inside a line, as a pipe delivers them: the board puts the lines together.
@@ -574,7 +574,12 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
     await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('idle'));
     const { session } = (await get('/api/agent/projects/demo-song')).body;
     expect(session.session).toBe('e2ab28e0-0a2b-4bd6-87bc-5f62fb2f8640');
-    expect(session.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user']);
+    // The user's message is shown once (its replayed echo is no second copy), then the answer and, the login being a subscription, what it cost.
+    expect(session.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text])).toEqual([
+      ['user', 'Reply with the single word OK. Do not use any tool.'],
+      ['assistant', 'OK'],
+      ['cost', 'covered by your subscription'],
+    ]);
     await vi.waitFor(async () => expect((await claim('demo-song')).session).toBe('e2ab28e0-0a2b-4bd6-87bc-5f62fb2f8640'));
     expect(spawned[0]!.child.killed).toEqual([]);
   });

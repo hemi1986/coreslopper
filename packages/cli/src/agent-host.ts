@@ -1,14 +1,19 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { delimiter, isAbsolute, join, relative } from 'node:path';
 import {
+  AGENT_MESSAGE_MAX,
+  AgentMessageRefused,
   AgentSessionRefused,
   SessionClaimSchema,
+  agentMessage,
   assertStartable,
   claimLive,
   firstMessage,
   loadDefaults,
+  noSessionRefusal,
+  turnCost,
   writeJsonAtomic,
   type BoardFileOwner,
   type SessionClaim,
@@ -46,8 +51,13 @@ export const TRUST_HINT =
 /** What the conversation says after Claude Code's own login or key error (ST-171). */
 export const LOGIN_HINT = 'Open a terminal, run claude and log in, then start again.';
 
-/** How many entries one conversation keeps and how long one entry's text may be: the oldest entries go first. */
-const CONVERSATION_ENTRIES = 200;
+/**
+ * How many entries a conversation keeps (the oldest go first), how many of them the panel shows until the user asks for
+ * "Show earlier", and how long one entry's text may be: a message and the agent's text up to a message's length, the
+ * board's own notices and the tool lines shorter.
+ */
+export const CONVERSATION_KEPT = 1000;
+export const CONVERSATION_SHOWN = 200;
 const ENTRY_TEXT_MAX = 4000;
 /** After `exit`, how long to wait for the process's streams to close before the session ends anyway. */
 const EXIT_GRACE_MS = 2000;
@@ -90,12 +100,23 @@ export interface AgentHostOptions {
   processStart?: (pid: number) => string | undefined;
 }
 
-/** One line of a session's conversation (RM-AgentConversation): the user's message, or what Claude Code or the board says. */
+/**
+ * One line of a session's conversation (RM-AgentConversation): the user's message, the agent's text, a tool call, a turn's
+ * cost, or what Claude Code or the board says.
+ */
 export interface ConversationEntry {
-  kind: 'user' | 'notice' | 'error';
+  kind: 'user' | 'assistant' | 'tool' | 'cost' | 'notice' | 'error';
   text: string;
   /** What the user can do about it, shown after the text. */
   hint?: string;
+  /** A user message sent during a running turn that has not reached the agent yet. */
+  queued?: true;
+  /** A tool call: the tool's name; `text` is what it runs or touches. */
+  tool?: string;
+  /** A turn's cost: Claude Code's estimate in US dollars for this turn, `text` words it in English. */
+  usd?: number;
+  /** A turn's cost under a subscription login: nothing is billed, the subscription covers it. */
+  subscription?: true;
   at: string;
 }
 
@@ -112,7 +133,19 @@ export interface SessionView {
   firstMessage?: string;
   endedAt?: string;
   endReason?: 'user' | 'idle 60 min' | 'Claude Code exited' | 'board stopped';
+  /** The newest entries (the host keeps up to `CONVERSATION_KEPT`); how many older ones the panel does not show is `earlier`. */
   conversation: ConversationEntry[];
+  earlier?: number;
+}
+
+/** What a sent message answers (EVT-AgentMessageSent). */
+export interface SentMessage {
+  project: string;
+  session: string | null;
+  text: string;
+  sentAt: string;
+  /** Sent during a running turn: it reaches the agent after the tool calls in flight. */
+  queued: boolean;
 }
 
 /** What a started session answers the click with. */
@@ -149,6 +182,28 @@ interface Hosted {
   /** The unterminated part of the last stdout and stderr chunk. */
   out: string;
   err: string;
+  /** The text blocks of the message Claude Code is writing, by index: the entries the deltas append to. */
+  writing: Map<number, ConversationEntry>;
+  /** The messages whose text arrived as it was written (no second copy when the whole message follows). */
+  streamed: Set<string>;
+  /** The tool calls already shown, by id. */
+  tools: Set<string>;
+  /** `total_cost_usd` of the last result: Claude Code counts it up for its whole process. */
+  lastTotal: number;
+  /** How Claude Code is signed in (`none`: a subscription login), as its `system/init` event says. */
+  apiKeySource: string | undefined;
+  /** A write of the claim and conversation is waiting, and will write what is current when it runs. */
+  scheduled: boolean;
+}
+
+/** A session as the panel shows it: the newest `shown` entries of the conversation and how many older ones it leaves out. */
+function newest(view: SessionView, shown: number): SessionView {
+  const copy = structuredClone(view);
+  const earlier = Math.max(0, copy.conversation.length - shown);
+  copy.conversation = copy.conversation.slice(earlier);
+  if (earlier > 0) copy.earlier = earlier;
+  else delete copy.earlier;
+  return copy;
 }
 
 /** Whether a path is a file the user may run. */
@@ -211,7 +266,44 @@ function loginError(result: Record<string, unknown>, text: string): boolean {
   return result.api_error_status === 401 || result.api_error_type === 'authentication_error' || /invalid api key|not logged in|please run \/login/i.test(text);
 }
 
-const truncate = (text: string) => (text.length > ENTRY_TEXT_MAX ? text.slice(0, ENTRY_TEXT_MAX) + '…' : text);
+const truncate = (text: string, max: number) => (text.length > max ? text.slice(0, max) + '…' : text);
+
+/** What a tool call runs or touches, for its line in the conversation; a path inside the workspace is shown relative to it. */
+export function toolTarget(tool: string, input: Record<string, unknown>, root: string): string {
+  const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : undefined);
+  const path = (key: string) => {
+    const value = text(key);
+    if (value === undefined || !isAbsolute(value)) return value;
+    const inside = relative(root, value);
+    return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside) ? inside : value;
+  };
+  switch (tool) {
+    case 'Bash':
+    case 'SlashCommand':
+      return text('command') ?? '';
+    case 'Read':
+    case 'Edit':
+    case 'Write':
+    case 'MultiEdit':
+      return path('file_path') ?? '';
+    case 'NotebookEdit':
+      return path('notebook_path') ?? '';
+    case 'Glob':
+    case 'Grep':
+      return text('pattern') ?? '';
+    case 'WebFetch':
+      return text('url') ?? '';
+    case 'WebSearch':
+      return text('query') ?? '';
+    case 'Task':
+    case 'Agent':
+      return text('subagent_type') ?? text('description') ?? '';
+    case 'Skill':
+      return text('skill') ?? '';
+    default:
+      return ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'description'].map((key) => path(key)).find((value) => value !== undefined) ?? '';
+  }
+}
 
 /** Whether a session is over (a function, so a check after a call that may end it is not narrowed away). */
 const isEnded = (hosted: Hosted) => hosted.view.state === 'ended';
@@ -326,20 +418,27 @@ export function agentHost(options: AgentHostOptions) {
     return live;
   }
 
+  /**
+   * Write the claim and the conversation. A burst of changes (the agent's text arrives piece by piece) is one write of what
+   * is current when it runs, so the live channel announces it once and the file is not rewritten per piece.
+   */
   const persist = (hosted: Hosted) => {
-    const pidStart = hosted.child.pid === undefined ? undefined : startOf(hosted.child.pid);
-    const claim: SessionClaim = {
-      project: hosted.slug,
-      origin: 'board',
-      session: hosted.view.session,
-      since: hosted.view.since,
-      ...(hosted.child.pid === undefined ? {} : { pid: hosted.child.pid }),
-      ...(pidStart === undefined ? {} : { pidStart }),
-      board: boardPid,
-    };
-    const view = structuredClone(hosted.view);
-    const ended = hosted.view.state === 'ended';
+    if (hosted.scheduled) return writes;
+    hosted.scheduled = true;
     return later(async () => {
+      hosted.scheduled = false;
+      const pidStart = hosted.child.pid === undefined ? undefined : startOf(hosted.child.pid);
+      const claim: SessionClaim = {
+        project: hosted.slug,
+        origin: 'board',
+        session: hosted.view.session,
+        since: hosted.view.since,
+        ...(hosted.child.pid === undefined ? {} : { pid: hosted.child.pid }),
+        ...(pidStart === undefined ? {} : { pidStart }),
+        board: boardPid,
+      };
+      const view = structuredClone(hosted.view);
+      const ended = hosted.view.state === 'ended';
       await mkdir(folder, { recursive: true });
       await writeJsonAtomic(conversationPath(hosted.slug), view);
       const current = await readClaim(hosted.slug);
@@ -356,10 +455,14 @@ export function agentHost(options: AgentHostOptions) {
 
   const available = async () => (await agentConfig(root)) === true && !container && findBin() !== undefined;
 
-  const add = (hosted: Hosted, entry: Omit<ConversationEntry, 'at'>) => {
-    const text = truncate(entry.text);
-    hosted.view.conversation.push({ ...entry, text, at: now().toISOString() });
-    if (hosted.view.conversation.length > CONVERSATION_ENTRIES) hosted.view.conversation.splice(0, hosted.view.conversation.length - CONVERSATION_ENTRIES);
+  /** The longest text an entry of this kind keeps. */
+  const textMax = (kind: ConversationEntry['kind']) => (kind === 'user' || kind === 'assistant' ? AGENT_MESSAGE_MAX : ENTRY_TEXT_MAX);
+
+  const add = (hosted: Hosted, entry: Omit<ConversationEntry, 'at'>): ConversationEntry => {
+    const added: ConversationEntry = { ...entry, text: truncate(entry.text, textMax(entry.kind)), at: now().toISOString() };
+    hosted.view.conversation.push(added);
+    if (hosted.view.conversation.length > CONVERSATION_KEPT) hosted.view.conversation.splice(0, hosted.view.conversation.length - CONVERSATION_KEPT);
+    return added;
   };
 
   /** The session is over (the process ended, or the board ended it): it keeps its conversation and loses its claim. */
@@ -368,6 +471,8 @@ export function agentHost(options: AgentHostOptions) {
     hosted.view.state = 'ended';
     hosted.view.endedAt = now().toISOString();
     hosted.view.endReason = reason;
+    // A message that never reached the agent is no longer waiting for it.
+    for (const entry of hosted.view.conversation) delete entry.queued;
     if (running.get(hosted.slug) === hosted) running.delete(hosted.slug);
     void persist(hosted);
   };
@@ -380,8 +485,105 @@ export function agentHost(options: AgentHostOptions) {
     return split;
   };
 
+  /** A turn is running: any sign of the agent at work, also one the user did not start (a background task that finished). */
+  const working = (hosted: Hosted) => {
+    if (hosted.view.state === 'idle') hosted.view.state = 'running';
+  };
+
+  /** Show a tool call as one line: the tool and what it runs or touches (a subagent: its name). */
+  const showTool = (hosted: Hosted, block: Record<string, unknown>) => {
+    const id = typeof block.id === 'string' ? block.id : undefined;
+    if (id !== undefined) {
+      if (hosted.tools.has(id)) return;
+      hosted.tools.add(id);
+    }
+    const tool = typeof block.name === 'string' && block.name ? block.name : 'Tool';
+    const input = typeof block.input === 'object' && block.input !== null ? (block.input as Record<string, unknown>) : {};
+    add(hosted, { kind: 'tool', tool, text: toolTarget(tool, input, root) });
+  };
+
+  /** The whole message of the agent, or its tool calls: what a text that was not streamed, and every tool call, arrive as. */
+  const onAssistant = (hosted: Hosted, event: Record<string, unknown>) => {
+    const message = typeof event.message === 'object' && event.message !== null ? (event.message as Record<string, unknown>) : {};
+    working(hosted);
+    // Claude Code's own messages (`<synthetic>`: an API error, an interrupt) are said once, by the turn's result.
+    const streamed = message.model === '<synthetic>' || (typeof message.id === 'string' && hosted.streamed.has(message.id));
+    for (const block of Array.isArray(message.content) ? (message.content as Record<string, unknown>[]) : []) {
+      if (typeof block !== 'object' || block === null) continue;
+      if (block.type === 'text' && typeof block.text === 'string' && block.text.trim() && !streamed) add(hosted, { kind: 'assistant', text: block.text });
+      else if (block.type === 'tool_use') showTool(hosted, block);
+    }
+  };
+
+  /** The agent's text as it is written (`--include-partial-messages`): a block starts, pieces follow, the block stops. */
+  const onStream = (hosted: Hosted, event: Record<string, unknown>) => {
+    const inner = typeof event.event === 'object' && event.event !== null ? (event.event as Record<string, unknown>) : {};
+    const index = typeof inner.index === 'number' ? inner.index : 0;
+    if (inner.type === 'message_start') {
+      working(hosted);
+    } else if (inner.type === 'content_block_start') {
+      const block = typeof inner.content_block === 'object' && inner.content_block !== null ? (inner.content_block as Record<string, unknown>) : {};
+      if (block.type !== 'text') return;
+      working(hosted);
+      if (typeof event.api_message_id === 'string') hosted.streamed.add(event.api_message_id);
+      hosted.writing.set(index, add(hosted, { kind: 'assistant', text: typeof block.text === 'string' ? block.text : '' }));
+    } else if (inner.type === 'content_block_delta') {
+      const delta = typeof inner.delta === 'object' && inner.delta !== null ? (inner.delta as Record<string, unknown>) : {};
+      const entry = hosted.writing.get(index);
+      if (entry && delta.type === 'text_delta' && typeof delta.text === 'string') entry.text = truncate(entry.text + delta.text, textMax('assistant'));
+    } else if (inner.type === 'content_block_stop') {
+      const entry = hosted.writing.get(index);
+      hosted.writing.delete(index);
+      // A text block that stayed empty is no line.
+      if (entry && !entry.text.trim()) hosted.view.conversation.splice(hosted.view.conversation.indexOf(entry), 1);
+    }
+  };
+
+  /**
+   * Claude Code echoes each user message at the moment it reaches the agent (`--replay-user-messages`, S7): the message
+   * sent during a running turn loses its "queued" mark then.
+   */
+  const onReplay = (hosted: Hosted, event: Record<string, unknown>) => {
+    const message = typeof event.message === 'object' && event.message !== null ? (event.message as Record<string, unknown>) : {};
+    const content = message.content;
+    const text =
+      typeof content === 'string'
+        ? content
+        : Array.isArray(content)
+          ? (content as Record<string, unknown>[]).map((block) => (block?.type === 'text' && typeof block.text === 'string' ? block.text : '')).join('')
+          : '';
+    const queued = hosted.view.conversation.find((entry) => entry.kind === 'user' && entry.queued === true && entry.text === text.trim());
+    if (queued) delete queued.queued;
+  };
+
+  /** A turn ended: its cost, and the error Claude Code reports with it. Returns false when the session ended with it. */
+  const onResult = (hosted: Hosted, event: Record<string, unknown>): boolean => {
+    hosted.view.state = 'idle';
+    hosted.writing.clear();
+    const text = typeof event.result === 'string' ? event.result : '';
+    if (event.is_error === true) {
+      // A login or key error is reported as a turn result and Claude Code keeps running: the board ends it (S2).
+      const login = loginError(event, text);
+      add(hosted, { kind: 'error', text: text || 'Claude Code reported an error.', ...(login ? { hint: LOGIN_HINT } : {}) });
+      if (login) {
+        end(hosted, 'Claude Code exited');
+        hosted.child.kill('SIGTERM');
+        return false;
+      }
+    }
+    if (typeof event.total_cost_usd === 'number' && Number.isFinite(event.total_cost_usd)) {
+      const usd = turnCost(event.total_cost_usd, hosted.lastTotal);
+      hosted.lastTotal = event.total_cost_usd;
+      // Under a subscription login (`apiKeySource` none) the figure is a list price, not a charge.
+      const subscription = hosted.apiKeySource === 'none';
+      add(hosted, { kind: 'cost', text: subscription ? 'covered by your subscription' : `est. $${usd.toFixed(2)}`, usd, ...(subscription ? { subscription: true as const } : {}) });
+    }
+    return true;
+  };
+
   const onStdout = (hosted: Hosted, chunk: Buffer | string, last = false) => {
     if (isEnded(hosted)) return;
+    let changed = false;
     for (const line of lines(hosted, 'out', chunk, last)) {
       if (isEnded(hosted)) return;
       if (!line.trim()) continue;
@@ -392,25 +594,27 @@ export function agentHost(options: AgentHostOptions) {
         continue;
       }
       if (typeof event !== 'object' || event === null) continue;
+      // What a subagent does inside is shown as the one line of its call.
+      const inside = event.parent_tool_use_id !== null && event.parent_tool_use_id !== undefined;
       if (event.type === 'system' && event.subtype === 'init' && typeof event.session_id === 'string' && event.session_id) {
         hosted.view.session = event.session_id;
-        void persist(hosted);
+        if (typeof event.apiKeySource === 'string') hosted.apiKeySource = event.apiKeySource;
+        changed = true;
       } else if (event.type === 'result') {
-        hosted.view.state = 'idle';
-        const text = typeof event.result === 'string' ? event.result : '';
-        if (event.is_error === true) {
-          // A login or key error is reported as a turn result and Claude Code keeps running: the board ends it (S2).
-          const login = loginError(event, text);
-          add(hosted, { kind: 'error', text: text || 'Claude Code reported an error.', ...(login ? { hint: LOGIN_HINT } : {}) });
-          if (login) {
-            end(hosted, 'Claude Code exited');
-            hosted.child.kill('SIGTERM');
-            return;
-          }
-        }
-        void persist(hosted);
+        if (!onResult(hosted, event)) return;
+        changed = true;
+      } else if (event.type === 'stream_event' && !inside) {
+        onStream(hosted, event);
+        changed = true;
+      } else if (event.type === 'assistant' && !inside) {
+        onAssistant(hosted, event);
+        changed = true;
+      } else if (event.type === 'user' && event.isReplay === true && !inside) {
+        onReplay(hosted, event);
+        changed = true;
       }
     }
+    if (changed) void persist(hosted);
   };
 
   const onStderr = (hosted: Hosted, chunk: Buffer | string, last = false) => {
@@ -459,6 +663,12 @@ export function agentHost(options: AgentHostOptions) {
       child,
       out: '',
       err: '',
+      writing: new Map(),
+      streamed: new Set(),
+      tools: new Set(),
+      lastTotal: 0,
+      apiKeySource: undefined,
+      scheduled: false,
       view: { project: slug, scope, state: message === undefined ? 'idle' : 'running', since, session: null, ...(message === undefined ? {} : { firstMessage: message }), conversation: [] },
     };
     if (message !== undefined) add(hosted, { kind: 'user', text: message });
@@ -505,6 +715,27 @@ export function agentHost(options: AgentHostOptions) {
     return { project: slug, scope, origin: 'board', since, ...(message === undefined ? {} : { firstMessage: message }), state: hosted.view.state };
   }
 
+  /**
+   * Send a message to a project's or series' hosted session (CMD-SendAgentMessage): refused with an AgentMessageRefused and
+   * nothing sent when no hosted session is live there or the text is empty or longer than 20,000 characters. During a
+   * running turn the message goes to Claude Code at once and is marked queued until Claude Code echoes it back.
+   */
+  async function send(slug: string, sentText: unknown): Promise<SentMessage> {
+    const hosted = running.get(slug);
+    if (!hosted || isEnded(hosted)) throw noSessionRefusal();
+    const text = agentMessage(sentText);
+    const queued = hosted.view.state === 'running';
+    try {
+      hosted.child.stdin?.write(userMessageLine(text));
+    } catch (error) {
+      throw new AgentMessageRefused(`The message could not be sent to Claude Code: ${(error as Error).message}`, 'no-session');
+    }
+    const sent = add(hosted, { kind: 'user', text, ...(queued ? { queued: true as const } : {}) });
+    hosted.view.state = 'running';
+    void persist(hosted);
+    return { project: slug, session: hosted.view.session, text, sentAt: sent.at, queued };
+  }
+
   /** What the next action and the agent panel offer for a project or series (RM-SessionClaim). */
   async function offer(slug: string, enabledAndFound?: boolean): Promise<SessionOffer> {
     const claim = await liveClaim(slug);
@@ -522,15 +753,15 @@ export function agentHost(options: AgentHostOptions) {
   }
 
   /** The last hosted session of a project or series as the panel shows it; one the board no longer runs reads as ended. */
-  async function view(slug: string): Promise<SessionView | null> {
+  async function view(slug: string, shown: number = CONVERSATION_SHOWN): Promise<SessionView | null> {
     const live = running.get(slug);
-    if (live) return structuredClone(live.view);
+    if (live) return newest(live.view, shown);
     // A session that just ended is no longer running and its last write may be on its way: read what it wrote.
     await writes;
     try {
       const stored = JSON.parse(await readFile(conversationPath(slug), 'utf8')) as SessionView;
-      if (stored.state !== 'ended') return { ...stored, state: 'ended', endedAt: stored.endedAt ?? now().toISOString(), endReason: 'board stopped' };
-      return stored;
+      if (stored.state !== 'ended') return newest({ ...stored, state: 'ended', endedAt: stored.endedAt ?? now().toISOString(), endReason: 'board stopped' }, shown);
+      return newest(stored, shown);
     } catch {
       return null;
     }
@@ -554,7 +785,7 @@ export function agentHost(options: AgentHostOptions) {
     await writes;
   }
 
-  return { container, start, offer, offers, view, summary, close };
+  return { container, start, send, offer, offers, view, summary, close };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;

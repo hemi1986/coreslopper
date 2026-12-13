@@ -3,10 +3,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentSessionRefused, containerRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { AgentMessageRefused, AgentSessionRefused, containerRefusal, noSessionRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
-import { agentHost, type AgentHostOptions } from './agent-host.js';
+import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
 import { releaseRoutes } from './release-board-routes.js';
 import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
 import type { StillsDeps } from './contact-sheet-stills.js';
@@ -256,6 +256,11 @@ async function clickOnQuestion(res: ServerResponse, run: () => Promise<unknown>)
  */
 function sessionRefusal(refused: AgentSessionRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
   return { status: refused.reason === 'off' ? 403 : 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
+}
+
+/** A refused message to a hosted session (EVT-AgentMessageRefused) as the board answers it: the reason, so the page can say it in its own language. */
+function messageRefusal(refused: AgentMessageRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
+  return { status: 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
 }
 
 /** The request handler, separate from the server so tests call it directly. */
@@ -611,7 +616,10 @@ export function boardHandler(options: BoardOptions = {}) {
         const { waitingPanel } = await import('./board-agent.js');
         const scope = agentMatch[1] === 'series' ? 'series' : 'project';
         const panel = await waitingPanel(await scopeDir(scope, agentMatch[2]!), scope);
-        return json(res, { ...panel, offer: await agent.offer(panel.slug), session: await agent.view(panel.slug) });
+        // The panel shows the newest 200 entries of the conversation; `entries` asks for more ("Show earlier").
+        const asked = Number(url.searchParams.get('entries'));
+        const shown = Number.isInteger(asked) && asked >= CONVERSATION_SHOWN ? Math.min(asked, CONVERSATION_KEPT) : CONVERSATION_SHOWN;
+        return json(res, { ...panel, offer: await agent.offer(panel.slug), session: await agent.view(panel.slug, shown) });
       }
       const sessionMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/sessions$/.exec(path);
       if (req.method === 'POST' && sessionMatch) {
@@ -632,6 +640,27 @@ export function boardHandler(options: BoardOptions = {}) {
         } catch (error) {
           if (!(error instanceof AgentSessionRefused)) throw error;
           const refused = sessionRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
+      const messageMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/messages$/.exec(path);
+      if (req.method === 'POST' && messageMatch) {
+        // The container hosts no session, so there is none to send to: that answer comes before the peer check, as for a start.
+        if (agent.container) {
+          const refused = messageRefusal(noSessionRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req);
+        if (remote) return json(res, { error: remote }, 403);
+        const scope = messageMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, messageMatch[2]!);
+        const sent = await body(req);
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('Sending a message takes a JSON object.');
+        try {
+          return json(res, await agent.send(dir.split(sep).at(-1)!, (sent as Record<string, unknown>).message), 201);
+        } catch (error) {
+          if (!(error instanceof AgentMessageRefused)) throw error;
+          const refused = messageRefusal(error);
           return json(res, refused.body, refused.status);
         }
       }
