@@ -214,15 +214,8 @@ export function liveChannel(options: LiveOptions) {
     /** Answer `GET /api/events` with the stream; a request the board does not trust gets 403 and no stream. */
     async handle(res: ServerResponse, refused: string | undefined): Promise<void> {
       if (refused) return json(res, { error: refused }, 403);
-      await start();
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
-        'cache-control': 'no-store',
-        connection: 'keep-alive',
-        'x-accel-buffering': 'no',
-      });
-      res.write(': connected\n\n');
-      clients.add(res);
+      // The page may go away while the first scan runs: the listener is there before the first await, and the
+      // response is counted at once, so a second page that joins meanwhile is not left without watching.
       let left = false;
       const leave = () => {
         if (left) return;
@@ -232,6 +225,16 @@ export function liveChannel(options: LiveOptions) {
       };
       // The response closes when the page goes away; the request's own 'close' does not mean that on current Node.
       res.on('close', leave);
+      clients.add(res);
+      await start();
+      if (left || res.destroyed || res.writableEnded) return leave();
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+      });
+      res.write(': connected\n\n');
     },
     /** End every stream and stop watching (the board is stopping). */
     close(): void {

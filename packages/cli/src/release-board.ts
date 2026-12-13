@@ -502,7 +502,7 @@ export function boardHandler(options: BoardOptions = {}) {
         res.setHeader('content-security-policy', PAGE_CSP);
         return send(res, 200, await readFile(join(pageDir, 'index.html'), 'utf8'), MIME['.html']);
       }
-      if (req.method === 'GET' && live.matches(path)) return live.handle(res, trustedRead(req));
+      if (req.method === 'GET' && live.matches(path)) return await live.handle(res, trustedRead(req));
       const pageMatch = /^\/board\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && pageMatch) {
         if (!PAGE_FILE.test(pageMatch[1]!)) return send(res, 404, 'not found', 'text/plain');

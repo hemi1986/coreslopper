@@ -66,6 +66,20 @@ const until = async (check: () => boolean, ms: number) => {
   return check();
 };
 
+/** A file watcher that counts how many handles were opened and closed. */
+function fakeWatch() {
+  const counts = { opened: 0, closed: 0 };
+  return {
+    get opened() { return counts.opened; },
+    get closed() { return counts.closed; },
+    watch: () => {
+      counts.opened++;
+      let closed = false;
+      return { close: () => { if (!closed) counts.closed++; closed = true; } };
+    },
+  };
+}
+
 /** A change time that cannot equal the one a test wrote a moment ago. */
 function touch(path: string, text: string) {
   writeFileSync(path, text);
@@ -173,18 +187,72 @@ describe('the live channel of the board', () => {
   it('stops watching when the last page leaves and starts again for the next one', async () => {
     const root = workspace();
     const dir = project(root, 'demo-song');
-    const handler = boardHandler({ root, refresh: async () => undefined, live: { watch: false, pollMs: 50, debounceMs: 20 } });
+    const watching = fakeWatch();
+    const handler = boardHandler({ root, refresh: async () => undefined, live: { watch: watching.watch, pollMs: 50, debounceMs: 20 } });
     closers.push(() => handler.close());
     const first = open(handler);
     await first.done;
+    const second = open(handler);
+    await second.done;
+    expect(watching.opened).toBeGreaterThan(0);
+    expect(watching.closed).toBe(0);
+    // One page leaves, one stays: the watching goes on.
     first.res.emit('close');
+    expect(watching.closed).toBe(0);
+    touch(join(dir, 'state.json'), '{"one":"left"}');
+    expect(await until(() => second.res.events.length > 0, 2000)).toBe(true);
+    // The last page leaves: every watcher is closed, and nothing is announced to the page that left.
+    second.res.emit('close');
+    expect(watching.closed).toBe(watching.opened);
+    const opened = watching.opened;
     touch(join(dir, 'state.json'), '{"while":"nobody listens"}');
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(first.res.events).toEqual([]);
-    const second = open(handler);
-    await second.done;
+    expect(watching.opened).toBe(opened);
+    // The next page starts it again.
+    const third = open(handler);
+    await third.done;
+    expect(watching.opened).toBeGreaterThan(opened);
     touch(join(dir, 'state.json'), '{"later":true}');
-    expect(await until(() => second.res.events.length > 0, 2000)).toBe(true);
+    expect(await until(() => third.res.events.length > 0, 2000)).toBe(true);
+    third.res.emit('close');
+    expect(watching.closed).toBe(watching.opened);
+  });
+
+  it('opens nothing for a page that goes away while the first scan runs, and leaves the next page its watching', async () => {
+    const root = workspace();
+    project(root, 'demo-song');
+    const watching = fakeWatch();
+    const handler = boardHandler({ root, refresh: async () => undefined, live: { watch: watching.watch } });
+    closers.push(() => handler.close());
+    // The page is reloaded (F5) before the board's first scan has answered.
+    const gone = open(handler);
+    gone.res.emit('close');
+    await gone.done;
+    expect(gone.res.status).toBe(0);
+    expect(gone.res.text).toBe('');
+    expect(watching.closed).toBe(watching.opened);
+    // Two pages arrive together and the first leaves at once: the second still gets its stream and its watching.
+    const first = open(handler);
+    const second = open(handler);
+    first.res.emit('close');
+    await Promise.all([first.done, second.done]);
+    expect(second.res.status).toBe(200);
+    expect(watching.opened).toBeGreaterThan(watching.closed);
+    second.res.emit('close');
+    expect(watching.closed).toBe(watching.opened);
+  });
+
+  it('carries on with the comparison of change times when no file watcher can be opened', async () => {
+    const root = workspace();
+    const dir = project(root, 'demo-song');
+    const handler = boardHandler({ root, refresh: async () => undefined, live: { watch: () => { throw new Error('no watches left'); }, pollMs: 50, debounceMs: 20 } });
+    closers.push(() => handler.close());
+    const { res, done } = open(handler);
+    await done;
+    expect(res.status).toBe(200);
+    touch(join(dir, 'state.json'), '{"changed":true}');
+    expect(await until(() => res.events.length > 0, 2000)).toBe(true);
   });
 
   it('refuses a request whose Host is not the loopback, and one from another site, without a stream', async () => {
