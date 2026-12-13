@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "214 changed files in recent history",
+        "220 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -341,6 +341,7 @@
         "demo",
         "detail",
         "dismiss",
+        "end",
         "feedback",
         "file",
         "gpu",
@@ -388,6 +389,7 @@
         "packages/cli/src/board-wizard.ts",
         "packages/core/src/board-files.ts",
         "packages/core/src/board-question.ts",
+        "tests/board-agent-end.test.ts",
         "tests/board-agent-messages.test.ts",
         "tests/board-agent-panel.test.ts",
         "tests/board-agent-session-page.test.ts",
@@ -440,7 +442,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "52 files"
+        "53 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
