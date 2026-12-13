@@ -37,9 +37,11 @@ release view only. "Page", "screen" and "sidebar" are not terms; "tab" is only t
   call it directly. The order is:
   - `trustedWrite` for every request that is not a GET;
   - the page (`/`, `/board/<lower-case>.js|css`) and the guide view's docs (`/docs/…`);
+  - the live stream `GET /api/events` (`board-live.ts`, loopback `Host` required);
   - production and activity, review, the library, the wizard, the files, the channel, then the release routes,
     the calendar, `/calendar.ics` and `/media`;
   - 404 for anything else.
+- Hosted agent sessions (ADR 0069, ADR 0070, `agent-host.ts`, ST-168): `POST /api/agent/(projects|series)/<slug>/sessions` starts the installed Claude Code only from a loopback connection (`loopbackPeer`), and the `/api/agent*` reads need a loopback `Host` (`trustedRead`). `POST …/messages` (ST-169) sends the user's message from the loopback too. `POST …/stop` (ST-170) interrupts the running turn, likewise. `POST …/end` (ST-171) ends the session, likewise (during a running turn only with `{ confirmed: true }`); `POST …/permissions/<request>/decide` (ST-172) answers Claude Code's `can_use_tool` request with allow once, always allow (only the suggested `addRules`) or deny with a note, likewise; the board checks its sessions every minute (`checkSessions`) and ends one idle for 60 minutes. Claims and conversations live in `.cache/agent-sessions/`; the live channel announces the claim as the kind `session` and the conversation as `conversation`, which the page draws in place (`refreshConversation`), never under the message input. The board command ends the sessions on SIGINT and SIGTERM (`startBoard`'s `stop`).
 - Errors: a `ValidationError` is 400, anything else 500, both as `{ error }` with the message.
 - File serving goes through `serveMedia`: `nosniff`, a sandboxing CSP, and single byte ranges.
   - Whitelists: `PROJECT_FILES`, `SERIES_FILES`, `PAGE_FILE`, `DOC_FILE` (the guide view's top-level docs and
@@ -49,7 +51,7 @@ release view only. "Page", "screen" and "sidebar" are not terms; "tab" is only t
   the wizard. `releaseProjectDirs` (a release folder or a calendar, in `release-facts.ts`) serves the release routes
   and `/media`, and the autopilot reads it too.
 - The page (`packages/cli/src/board/`) is static ES modules with no build step:
-  - `app.js` holds the hash routes and the user's refresh (no poll, ADR 0049); `nav.js` the board navigation, a
+  - `app.js` holds the hash routes, the user's refresh and the live reload (`live.js`, one server-sent event stream, no poll, ADR 0069); `nav.js` the board navigation, a
     bar across the top with fixed entries only (ADR 0058), and `viewBusy`; `projects.js` the project list;
   - `markdown.js` renders the markdown subset of the docs and the project documents as DOM nodes, never as HTML;
     `guide.js` shows a page of the workspace's `docs/` with it, and `production.js` a project document
@@ -74,15 +76,16 @@ release view only. "Page", "screen" and "sidebar" are not terms; "tab" is only t
 
 ## Typical pitfalls
 
-- Do not bring back a poll or a timer that redraws a view: the user refreshes by hand. A refresh keeps a view with a
-  playing video or a field marked `data-edited` (`app.js` `busy`).
+- Do not bring back a poll or a timer that redraws a view: the board announces changes over `GET /api/events`
+  (`board-live.ts`) and the page reloads what it shows. A refresh and a live update keep a view with a playing video or
+  a field marked `data-edited` (`nav.js` `viewBusy`, `liveBusy`).
 - Reads answer any `Host`, so a rebinding page can read unreleased renders (G-209, medium). Writes are guarded.
 - `/media` serves dot files (G-210).
-- A malformed body or address is a 500, an unknown slug a 400 (G-211). `--watch` is checked after the server listens.
+- A malformed JSON body is a 400 (`body()`, ST-168); a broken `%` escape in the address is a 500, an unknown slug a 400 (G-211). `--watch` is checked after the server listens.
 - `serveMedia`'s read stream has no error handler, and a reversed range is a 416 (G-212).
 - The refresh queue runs one refresh per change (G-213).
 - Routes are half inline, half delegated, and the file is named `release-board` (G-214).
-- The page has no CSP of its own (G-215). Server errors are English only (G-216).
+- The page carries its own CSP (`PAGE_CSP`, ST-166), so a new origin the page talks to needs it widened. Server errors are English only (G-216).
 - A route placed after the 404 fallthrough never answers. A new page file must match `PAGE_FILE`.
 
 ## Read next

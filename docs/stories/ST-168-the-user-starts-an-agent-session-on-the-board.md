@@ -14,7 +14,7 @@ depends_on: [ST-162, ST-166, ST-167]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: done
 ---
 ## Story
 As a user, I want to start the agent for a project's next step with a click on the board, so that I run the workflow

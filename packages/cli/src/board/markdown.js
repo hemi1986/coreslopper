@@ -15,7 +15,9 @@ function inline(text, resolve) {
     if (match[1] !== undefined) nodes.push(el('code', { text: match[1] }));
     else if (match[3] !== undefined) {
       const image = resolve(match[3], true);
-      nodes.push(image ? el('img', { src: image.href, alt: match[2], loading: 'lazy' }) : match[2]);
+      // The page's content security policy lets it load the board's own files only: an image from elsewhere is a link.
+      if (image && image.external) nodes.push(el('a', { href: image.href, target: '_blank', rel: 'noopener', text: match[2] || image.href }));
+      else nodes.push(image ? el('img', { src: image.href, alt: match[2], loading: 'lazy' }) : match[2]);
     } else if (match[5] !== undefined) {
       const link = resolve(match[5], false);
       const label = inline(match[4], resolve);

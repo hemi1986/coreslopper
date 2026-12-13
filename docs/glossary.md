@@ -411,7 +411,7 @@ The release day the calendar picked from the release schedule because the projec
 _Avoid_: tentative date, draft date
 
 **Board**:
-The workspace's local page (`board`; `release-board` is only an old alias of the command). It hosts the **Board Views** behind the **Board Navigation**: its **production view** shows every project and series as the pipeline leaves them, with the next command for Claude Code; its release view is the release board. The board guards every write with its **Write Guard** and owns no state of its own: every write goes to the context that owns it. The user opens it only on the computer it runs on and refreshes it by hand.
+The workspace's local page (`board`; `release-board` is only an old alias of the command). It hosts the **Board Views** behind the **Board Navigation**: its **production view** shows every project and series as the pipeline leaves them, with the next command for Claude Code; its release view is the release board. The board guards every write with its **Write Guard** and owns no state of its own: every write goes to the context that owns it. The user opens it only on the computer it runs on. It tells its open pages what changed over one server-sent event stream, and they reload what they show; **Refresh** stays.
 _Avoid_: dashboard, studio, release board (one view of it)
 
 **Board View**:
@@ -421,6 +421,10 @@ _Avoid_: page, screen, tab (only the switch between a project's views)
 **Board Navigation**:
 The bar across the top of the board with its fixed entries in two groups – work (production, the **Project List**, the release calendar) and library (characters, sets, sounds) – and **+ New**, the guide and the refresh set apart. It lists no project and no series; those are in the project list.
 _Avoid_: sidebar, menu
+
+**Live Channel**:
+The one server-sent event stream (`GET /api/events`) over which the board tells its open pages what changed – a kind (state, queue, review, renders) and a project, nothing else. A page reloads what it shows, never under the user's hands; a page that loses the channel says so and reconnects by itself. The board watches only while a page holds it.
+_Avoid_: websocket, polling, push
 
 **Project List**:
 The board view that lists every music video, meme, episode and series, newest activity first, to find one and open it: searchable by title and slug, filterable by kind, state and series, and groupable by series, where a series shows its episodes with the planned ones. A project whose files do not load shows its error instead of disappearing.

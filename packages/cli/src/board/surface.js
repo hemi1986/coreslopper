@@ -167,10 +167,16 @@ function mediaNode(url, label, options) {
  * address of a shot on the contact sheet (or null), `options.name` keeps the radio groups of two surfaces apart, and
  * `options.openLarge(src, alt)` shows an image large (default: openLarge). `options.onAction({ name, data, label }, click)`
  * gets a click on a Button that sends an event to the agent: its name, a copy of the surface's data and its label.
+ * `options.keep` (an object, one per question) carries what the user typed and chose into the next drawing of the same
+ * surface: a drawing starts from the data the last one ended with (G12, ST-166).
  */
 export function renderSurface(messages, options) {
   const opts = Object.assign({ shot: function () { return null; }, name: 'surface', openLarge: openLarge }, options);
   const model = surfaceModel(messages);
+  if (opts.keep) {
+    if (opts.keep.read) model.data = opts.keep.read();
+    opts.keep.read = function () { return model.data; };
+  }
   const updates = [];
   const changed = function () { updates.forEach(function (update) { update(); }); };
   const set = function (binding, value) {

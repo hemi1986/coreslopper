@@ -166,13 +166,7 @@ export async function editShotNote(projectDir: string, shot: string, edit: ShotN
  * that is not a JSON object is refused with a 400 here, as every refusal of the note is.
  */
 export async function shotNotesRoute(projectDir: string, shot: string, read: () => Promise<unknown>, now = new Date()): Promise<ShotNote[]> {
-  let payload: unknown;
-  try {
-    payload = await read();
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new ValidationError('the request body is not JSON');
-    throw error;
-  }
+  const payload = await read();
   if (!isObject(payload)) throw new ValidationError('the request body must be a JSON object');
   const action = payload.action;
   if (action !== 'add' && action !== 'update' && action !== 'delete') throw new ValidationError('action must be add, update, or delete');

@@ -186,9 +186,11 @@ Pure functions over loaded files: `stageViews`, `productionPhase`, `projectNextA
 (`packages/core/src/production.ts`); `status` (`packages/cli/src/status.ts`); the board's production view
 (`packages/cli/src/board-production.ts`), which reads files and never writes; the contact sheet tab's `contactSheet`
 (`packages/cli/src/board-contact-sheet.ts`), built on every read from `validateProject(…, { write: false })` and the
-keyframes in `assets/keyframes/`, so a filed keyframe shows after a refresh (ST-058). The page does not poll:
-the user refreshes with the button in the navigation, which keeps a view with a playing video or an edited field
-(ADR 0049, `viewBusy` in `nav.js`).
+keyframes in `assets/keyframes/`, so a filed keyframe shows after a reload (ST-058). The page does not poll: the
+board tells its open pages what changed over one server-sent event stream (`GET /api/events`,
+`packages/cli/src/board-live.ts`, `board/live.js`; ADR 0069, ST-166), and the page reloads what it shows – but keeps a
+view with a playing video, an open dialog or an edited field (`liveBusy` in `nav.js`) and shows "New data · Refresh"
+instead. The Refresh button stays and keeps such a view too (`viewBusy`).
 The release board's view is `boardProject` (`packages/cli/src/release-board-data.ts`), a pure read of the release
 folder's manifest, `upload.yaml`, the calendar and the status; whether an approval holds is `approvalHolds`
 (`packages/core/src/autopilot.ts`) wherever it is read (G-159).
@@ -239,6 +241,7 @@ directory. `tests/helpers/release-fixture.ts` builds release projects.
 | Board page view (a module of `packages/cli/src/board/`) | its exported pure functions, then the module with a fake `document`, `location`, `history` and `fetch` stubbed through `vi.stubGlobal` (no DOM library is installed) | unit | `tests/board-nav.test.ts`, `tests/board-projects.test.ts` |
 | Queue run | `runQueue(dir, { deps })` with injected `generate`, `review`, `restart`, `log` (`QueueDeps`) | integration | `tests/queue.test.ts` |
 | Headless agent | `reviewImage(dir, { runner })` with a fake runner returning the JSON | unit | `tests/review-image.test.ts` |
+| Hosted agent session | `boardHandler({ root, now, agent: { spawn, claudeBin, env, container, boardPid, processRuns, processStart } })` with a fake `HostChild` (`EventEmitter` streams, `pid`) that the test makes speak, warn and end; what Claude Code really sends is replayed from `tests/fixtures/claude-code/` through the same fake child; the real binary is opt-in with `CORESLOPPER_CLAUDE_LIVE_TESTS=1` | integration (fake child, fixture); opt-in live | `tests/board-agent-start.test.ts`, `tests/claude-live.test.ts` |
 | Python helper | the helper's functions | unit (pytest, `npm run python:test`) | `scripts/audio-analysis/tests/test_timing_core.py` |
 | Song analysis | `analyze.py --no-separate --skip-asr --schema …` on a fixture project; no model loads | integration (pytest) | `scripts/audio-analysis/tests/test_analyze_integration.py` |
 | Pose track rule | tracking, gap filling, smoothing, cuts and quality in `scripts/pose/pose_core.py` on synthetic arrays, no models; the schema contract against `schema/pose-track.schema.json` | unit (pytest) | `scripts/pose/tests/test_pose_core.py` |

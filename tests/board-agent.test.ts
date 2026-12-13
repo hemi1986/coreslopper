@@ -93,7 +93,7 @@ function question(dir: string, asked: Asked): void {
 }
 
 async function request(root: string, url: string) {
-  const handler = boardHandler({ root, refresh: async () => undefined });
+  const handler = boardHandler({ root, refresh: async () => undefined, agent: { claudeBin: () => undefined } });
   const req = Object.assign(Readable.from([]), { method: 'GET', url, headers: { host: '127.0.0.1:4848' } });
   return new Promise<{ status: number; body: any }>((done) => {
     const chunks: Buffer[] = [];
@@ -120,7 +120,8 @@ describe('the agent panel: waiting for you (RM-WaitingForUser)', () => {
     question(dir, { key: 's012-still', minutes: 2 });
     const { status, body } = await request(root, '/api/agent/projects/demo-song');
     expect(status).toBe(200);
-    expect(body).toEqual({
+    // The panel also carries what a session offers (ST-168); this test is about what waits.
+    expect(body).toMatchObject({
       scope: 'project',
       slug: 'demo-song',
       questions: [{ key: 's012-still', title: 'Shot 12: which still?', askedAt: minutesAgo(2), askedBy: 'terminal', surface: stillSurface() }],
@@ -135,7 +136,7 @@ describe('the agent panel: waiting for you (RM-WaitingForUser)', () => {
     question(dir, { key: 's013-still', status: 'dismissed' });
     expect((await request(root, '/api/agent/projects/demo-song')).body.questions).toEqual([]);
     expect((await request(root, '/api/agent/projects/demo-meme')).body.questions).toEqual([]);
-    expect((await request(root, '/api/agent')).body).toEqual({ total: 0, owners: [] });
+    expect((await request(root, '/api/agent')).body).toMatchObject({ total: 0, owners: [] });
   });
 
   it('orders the open questions oldest first', async () => {
@@ -167,7 +168,7 @@ describe('the agent panel: waiting for you (RM-WaitingForUser)', () => {
     expect(body.questions[2].unreadable).toBe('review/questions/s015-still.json holds the key "other", not "s015-still".');
     expect(body.questions[0]).not.toHaveProperty('surface');
     // What cannot be shown still waits for the user to dismiss it.
-    expect((await request(root, '/api/agent')).body).toEqual({ total: 3, owners: [{ scope: 'project', slug: 'demo-song', count: 3 }] });
+    expect((await request(root, '/api/agent')).body).toMatchObject({ total: 3, owners: [{ scope: 'project', slug: 'demo-song', count: 3 }] });
   });
 
   it('names a question whose surface is no longer valid: a still it shows was removed', async () => {

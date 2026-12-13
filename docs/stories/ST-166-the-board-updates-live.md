@@ -10,7 +10,7 @@ depends_on: [ST-162]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: done
 ---
 ## Task
 Build `POL-AnnounceBoardChanges`: the board tells its open pages what changed, and they reload what they show (ADR

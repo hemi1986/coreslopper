@@ -484,6 +484,8 @@ export const DefaultsSchema = z.object({
         .default({ min: 10, max: 20 }),
     })
     .default({ target_seconds: { min: 10, max: 20 } }),
+  /** The board's hosted agent sessions (ADR 0069): `agent: false` leaves the board with the command to copy only. */
+  board: z.object({ agent: z.boolean().default(true) }).default({ agent: true }),
   asset_batch_size: z.number().int().positive().default(5),
   retries: z.object({
     max_attempts: z.number().int().positive().default(4),

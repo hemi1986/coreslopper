@@ -16,6 +16,7 @@
 // Every project and series view has the agent panel (agent.js) at its right edge.
 import { api, decodedHash, go, loading } from './lib.js';
 import { renderNav, viewBusy } from './nav.js';
+import { wireLive } from './live.js';
 import { gpuStatus, loadGpu } from './gpu.js';
 import { agentSummary, loadAgentSummary, onAgentChange, showAgentPanel } from './agent.js';
 import { PROJECTS_ROUTE, showProjects } from './projects.js';
@@ -35,12 +36,16 @@ import { showGuide } from './guide.js';
 const SHEET_ROUTE = /^#\/p\/([a-z0-9-]+)\/contact-sheet(?:\/([^/]+))?\/?$/;
 let active = 'overview';
 let kept = false;
+// Whether the live channel is lost; the top bar says so (G12).
+let liveLost = false;
 
 // The navigation's entries are fixed (ADR 0058), so reloading it redraws the bar; the views load their own data.
-// The vast GPU chip's status and what waits for the user (the Agent chip) are read on the first load and on Refresh
-// only (G9, G11), never on a route change; a route change draws the bar from what they read.
+// The vast GPU chip's status is read on the first load and on Refresh only (G11), never on a route change; what waits
+// for the user (the Agent chip) is read there too, and again when the live channel says a question came or went
+// (`'agent'`, G12). A route change draws the bar from what they read.
 function loadNav(withStatus) {
-  const draw = function () { renderNav(document.getElementById('nav'), active, kept, refresh, gpuStatus(), agentSummary()); };
+  const draw = function () { renderNav(document.getElementById('nav'), active, kept, refresh, gpuStatus(), agentSummary(), liveLost); };
+  if (withStatus === 'agent') return loadAgentSummary().then(draw);
   if (!withStatus) { draw(); return Promise.resolve(); }
   return Promise.all([loadGpu(), loadAgentSummary()]).then(draw);
 }
@@ -49,11 +54,12 @@ function loadNav(withStatus) {
 // never clear it, and a refresh keeps it like a view while a medium in it plays or a field in it is edited.
 const panel = document.getElementById('agent');
 
-// `navigated`: the address changed under a drawn view; a shot's modal then opens and closes over the contact sheet on
+// `quiet`: a live update draws the view again (ADR 0069): no spinner and no "loading" announcement, the old view stays
+// until the new one replaces it. `navigated`: the address changed under a drawn view; a shot's modal then opens and closes over the contact sheet on
 // screen instead of drawing the tab again, and the agent panel of the same project stays as it is. The first load and
 // a refresh draw the view and the panel; `keepPanel` keeps a busy panel on a refresh. "View kept" is about the main
 // view only.
-function route(navigated, keepPanel) {
+function route(navigated, keepPanel, quiet) {
   kept = false;
   const hash = decodedHash(location.hash || '#/');
   let match, view;
@@ -75,15 +81,17 @@ function route(navigated, keepPanel) {
   else if (SOUNDS_ROUTE.test(hash)) { active = 'sounds'; view = showSounds(); }
   else if ((match = /^#\/sounds\/([a-z0-9][a-z0-9_-]*)\/?$/.exec(hash))) { active = 'sounds'; view = showSounds(match[1]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/release(?:\/([a-z]+))?(?:\/(.+))?$/.exec(hash))) { active = 'release:' + match[1]; view = showRelease(match[1], match[2], match[3]); }
-  else if ((match = /^#\/p\/([a-z0-9-]+)\/doc\/(.+)$/.exec(hash))) { active = 'project:' + match[1]; view = showDocument(match[1], match[2]); }
+  else if ((match = /^#\/p\/([a-z0-9-]+)\/doc\/(.+)$/.exec(hash))) { active = 'document:' + match[1]; view = showDocument(match[1], match[2]); }
   else if ((match = SHEET_ROUTE.exec(hash))) { active = 'project:' + match[1]; view = showContactSheet(match[1], match[2]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/review(?:\/(.+))?$/.exec(hash))) { active = 'review:' + match[1]; view = showReview(match[1], match[2]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/([a-z]+)$/.exec(hash))) { go('#/p/' + match[1] + '/release/' + match[2]); return; } // the release board's old links
   else if ((match = /^#\/p\/([a-z0-9-]+)\/?$/.exec(hash))) { active = 'project:' + match[1]; view = showProduction(active); }
   else if ((match = /^#\/s\/([a-z0-9-]+)\/?$/.exec(hash))) { active = 'series:' + match[1]; view = showProduction(active); }
   else { active = 'overview'; view = showProduction('overview'); }
-  loading(view);
-  showAgentPanel(panel, active, !(navigated === true || keepPanel === true));
+  if (quiet !== true) loading(view);
+  const redrawPanel = !(navigated === true || keepPanel === true);
+  live.routed(redrawPanel);
+  showAgentPanel(panel, active, redrawPanel);
   loadNav();
 }
 
@@ -94,13 +102,21 @@ api('/api/channel').then(function (channel) {
   if (channel.motto) { document.getElementById('motto').textContent = channel.motto; document.body.classList.add('has-motto'); }
 }).catch(function () {});
 
-// The pipeline runs elsewhere (Claude Code, the queue, renders), and the page does not poll (ADR 0049): the user
-// refreshes. A refresh reloads the navigation and the current view, but keeps a view with a playing video or audio or
-// an edited field, so it never restarts the media or discards what the user typed.
+// The pipeline runs elsewhere (Claude Code, the queue, renders). The board tells the page what changed over one live
+// channel and the page reloads what it shows (live.js, G12); it never polls. Refresh stays: it reloads the navigation
+// and the current view, but keeps a view with a playing video or audio or an edited field, so it never restarts the
+// media or discards what the user typed. A live update treats a view the same way: it leaves it alone, and the notice
+// "New data · Refresh" reloads it on a click or once the user is done.
 const main = document.getElementById('main');
-function markEdited(event) { if (event.target && event.target.setAttribute) event.target.setAttribute('data-edited', ''); }
-main.addEventListener('input', markEdited);
-panel.addEventListener('input', markEdited);
+const live = wireLive({
+  active: function () { return active; },
+  main: main,
+  panel: panel,
+  mainNotice: document.getElementById('live-notice'),
+  reloadMain: function () { return route(false, true, true); },
+  reloadNav: function () { return loadNav('agent'); },
+  lost: function (isLost) { liveLost = isLost; loadNav(); },
+});
 
 function refresh() {
   const panelBusy = viewBusy(panel);

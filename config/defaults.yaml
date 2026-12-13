@@ -24,6 +24,10 @@ render:
   true_peak_dbtp: -1
   video_bitrate: "12M"
 
+# The board starts the installed Claude Code on a click (ADR 0069). false: the board shows only the command to copy.
+board:
+  agent: true
+
 asset_batch_size: 5
 
 retries:

@@ -3,8 +3,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
+import { liveChannel, type LiveOptions } from './board-live.js';
+import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
 import { releaseRoutes } from './release-board-routes.js';
 import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
 import type { StillsDeps } from './contact-sheet-stills.js';
@@ -50,6 +52,10 @@ export interface BoardOptions {
   gpu?: Omit<GpuRoutesOptions, 'root'>;
   /** The contact sheet's still renderer (tests); the default bundles the project's composition. */
   stills?: StillsDeps;
+  /** The live channel's timing and file watcher (tests); the defaults compare change times every second. */
+  live?: Omit<LiveOptions, 'root'>;
+  /** The hosted agent sessions' process start, binary lookup and environment (tests); the defaults start the installed Claude Code. */
+  agent?: Omit<AgentHostOptions, 'root' | 'now'>;
 }
 
 /** The page's own files in ./board/. */
@@ -83,6 +89,35 @@ export function trustedWrite(req: Pick<IncomingMessage, 'headers'>, upload = fal
   if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return 'writes need content-type application/json';
   return undefined;
 }
+
+/**
+ * Whether a read that opens a stream comes from the board's own page: a loopback Host (no DNS rebinding, ADR 0049),
+ * and no other site as its origin. Ordinary reads answer any Host (G-209).
+ */
+export function trustedRead(req: Pick<IncomingMessage, 'headers'>, what = 'the live channel'): string | undefined {
+  if (!LOOPBACK_HOST.test(req.headers.host ?? '')) return `${what} is open to the board on 127.0.0.1 only`;
+  const site = req.headers['sec-fetch-site'];
+  if (site !== undefined && site !== 'same-origin' && site !== 'none') return `${what} is open to the board page only`;
+  return undefined;
+}
+
+/**
+ * Whether the request comes from the computer the board runs on: a loopback address of the connection itself, which no
+ * header can forge. A write that starts a local process (an agent session, ADR 0069) needs it beyond `trustedWrite`,
+ * because a board that listens beyond the loopback (`--host`) would otherwise start Claude Code for any client that
+ * sends the right headers.
+ */
+export function loopbackPeer(req: { socket?: { remoteAddress?: string | undefined } }, what = 'agent sessions start'): string | undefined {
+  const address = req.socket?.remoteAddress ?? '';
+  return /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/i.test(address) ? undefined : `${what} from the computer the board runs on only`;
+}
+
+/**
+ * The page's own content security policy (G-215): its scripts and styles, the board's files, and its one request
+ * origin, which is the board – so the live channel reaches only the board it came from.
+ */
+export const PAGE_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /** What the board's library routes need from a kind's lifecycle descriptor. */
 interface LibraryRouteKind {
@@ -215,12 +250,41 @@ async function clickOnQuestion(res: ServerResponse, run: () => Promise<unknown>)
   }
 }
 
+/**
+ * A refused start, message, stop or end of an agent session (EVT-AgentSessionRefused and the like) as the board answers it:
+ * the reason and the names in its text, so the page can say it in its own language; 403 when hosted sessions are off
+ * (`off`, a start only), 409 for the others.
+ */
+function agentRefusal(refused: { message: string; reason: string; names: string[] }): { status: number; body: { error: string; reason: string; names: string[] } } {
+  return { status: refused.reason === 'off' ? 403 : 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
+}
+
+/** How often the board checks its hosted sessions for one that has sat idle for 60 minutes. */
+const SESSION_CHECK_MS = 60_000;
+
 /** The request handler, separate from the server so tests call it directly. */
 export function boardHandler(options: BoardOptions = {}) {
   const root = options.root ?? repoRoot();
   const now = options.now ?? (() => new Date());
   const release = releaseRoutes({ root, now, ...(options.refresh ? { refresh: options.refresh } : {}) });
   const gpu = gpuRoutes({ root, ...options.gpu });
+  const live = liveChannel({ root, ...options.live });
+  const agent = agentHost({ root, now, ...options.agent });
+  /**
+   * Put the session offer (`next.session`, a SessionOffer) on the next action of every project and series that has one: a start only where the next
+   * action is a command for Claude Code, and the live claim wherever there is one.
+   */
+  const withSessions = async <T extends { slug: string }>(items: T[]): Promise<T[]> => {
+    const entries = items.filter((item): item is T & { next: { where: string; command?: string } } => !('error' in item) && 'next' in item);
+    const offers = await agent.offers(entries.map((item) => item.slug));
+    return items.map((item) => {
+      const found = entries.find((entry) => entry === item);
+      if (!found) return item;
+      const offer = offers.get(item.slug)!;
+      const startable = offer.startable && found.next.where === 'claude' && found.next.command !== undefined;
+      return { ...item, next: { ...found.next, session: { ...offer, startable } } } as unknown as T;
+    });
+  };
   const workspaceDir = async (list: (root: string) => Promise<string[]>, slug: string, what: string) => {
     const dir = SLUG.test(slug) ? (await list(root)).find((entry) => entry.split(sep).at(-1) === slug) : undefined;
     if (!dir) throw new ValidationError(`unknown ${what} ${slug}`);
@@ -461,7 +525,7 @@ export function boardHandler(options: BoardOptions = {}) {
   /** Both bible libraries, in dispatch order; one factory, two kind descriptors. */
   const libraryKindRoutes = [libraryRoutes(CHARACTER_LIBRARY_ROUTES), libraryRoutes(SET_LIBRARY_ROUTES)];
 
-  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       let url: URL;
       let path: string;
@@ -477,8 +541,10 @@ export function boardHandler(options: BoardOptions = {}) {
         if (refused) return json(res, { error: refused }, 403);
       }
       if (req.method === 'GET' && path === '/') {
+        res.setHeader('content-security-policy', PAGE_CSP);
         return send(res, 200, await readFile(join(pageDir, 'index.html'), 'utf8'), MIME['.html']);
       }
+      if (req.method === 'GET' && live.matches(path)) return await live.handle(res, trustedRead(req));
       const pageMatch = /^\/board\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && pageMatch) {
         if (!PAGE_FILE.test(pageMatch[1]!)) return send(res, 404, 'not found', 'text/plain');
@@ -490,7 +556,10 @@ export function boardHandler(options: BoardOptions = {}) {
         if (!DOC_FILE.test(docMatch[1]!)) return send(res, 404, 'not found', 'text/plain');
         return serveMedia(req, res, join(root, 'docs'), docMatch[1]!);
       }
-      if (req.method === 'GET' && path === '/api/production') return json(res, await productionOverview(root));
+      if (req.method === 'GET' && path === '/api/production') {
+        const overview = await productionOverview(root);
+        return json(res, { projects: await withSessions(overview.projects), series: await withSessions(overview.series) });
+      }
       if (req.method === 'GET' && path === '/api/activity') {
         const snapshot = await loadSnapshot(root);
         return json(res, {
@@ -529,19 +598,132 @@ export function boardHandler(options: BoardOptions = {}) {
       if (req.method === 'GET' && productionMatch) {
         if (productionMatch[1] === 'series') {
           const detail = await productionSeries(await workspaceDir(seriesDirs, productionMatch[2]!, 'series'));
-          return 'error' in detail ? json(res, detail, 500) : json(res, detail);
+          return 'error' in detail ? json(res, detail, 500) : json(res, (await withSessions([detail]))[0]);
         }
-        return json(res, await productionDetail(await workspaceDir(projectDirs, productionMatch[2]!, 'project')));
+        const detail = await productionDetail(await workspaceDir(projectDirs, productionMatch[2]!, 'project'));
+        return json(res, 'error' in detail ? detail : (await withSessions([detail]))[0]);
       }
+      // The agent routes carry what the user typed to an agent and what Claude Code answered: a loopback Host, like the live channel (HS-247).
+      const agentRead = req.method === 'GET' && (path === '/api/agent' || path.startsWith('/api/agent/')) ? trustedRead(req, 'the agent panel') : undefined;
+      if (agentRead) return json(res, { error: agentRead }, 403);
       if (req.method === 'GET' && path === '/api/agent') {
         const { waitingSummary } = await import('./board-agent.js');
-        return json(res, await waitingSummary(root));
+        return json(res, { ...(await waitingSummary(root)), hosted: await agent.summary() });
       }
       const agentMatch = /^\/api\/agent\/(projects|series)\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && agentMatch) {
-        const { waitingPanel } = await import('./board-agent.js');
+        const { askedQuestions, waitingPanel } = await import('./board-agent.js');
         const scope = agentMatch[1] === 'series' ? 'series' : 'project';
-        return json(res, await waitingPanel(await scopeDir(scope, agentMatch[2]!), scope));
+        const dir = await scopeDir(scope, agentMatch[2]!);
+        const panel = await waitingPanel(dir, scope);
+        // The panel shows the newest 200 entries of the conversation; `entries` asks for more ("Show earlier").
+        const asked = Number(url.searchParams.get('entries'));
+        const shown = Number.isInteger(asked) && asked >= CONVERSATION_SHOWN ? Math.min(asked, CONVERSATION_KEPT) : CONVERSATION_SHOWN;
+        // The conversation holds what the user wrote and what the agent ran: only the computer the board runs on reads it, whatever Host a client sends.
+        const session = loopbackPeer(req) === undefined ? await agent.view(panel.slug, shown) : null;
+        return json(res, { ...panel, offer: await agent.offer(panel.slug), session, asked: await askedQuestions(dir) });
+      }
+      const sessionMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/sessions$/.exec(path);
+      if (req.method === 'POST' && sessionMatch) {
+        // The container hosts no session whoever asks: that refusal comes before the peer check (docs/board.md).
+        if (agent.container) {
+          const refused = agentRefusal(containerRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req);
+        if (remote) return json(res, { error: remote }, 403);
+        const scope = sessionMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, sessionMatch[2]!);
+        const sent = await body(req);
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('Starting a session takes a JSON object.');
+        const message = (sent as Record<string, unknown>).message;
+        try {
+          return json(res, await agent.start(scope, dir.split(sep).at(-1)!, message), 201);
+        } catch (error) {
+          if (!(error instanceof AgentSessionRefused)) throw error;
+          const refused = agentRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
+      const messageMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/messages$/.exec(path);
+      if (req.method === 'POST' && messageMatch) {
+        // The container hosts no session, so there is none to send to: that answer comes before the peer check, as for a start.
+        if (agent.container) {
+          const refused = agentRefusal(noSessionRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req, 'agent messages are sent');
+        if (remote) return json(res, { error: remote }, 403);
+        const scope = messageMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, messageMatch[2]!);
+        const sent = await body(req);
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('Sending a message takes a JSON object.');
+        try {
+          return json(res, await agent.send(dir.split(sep).at(-1)!, (sent as Record<string, unknown>).message), 201);
+        } catch (error) {
+          if (!(error instanceof AgentMessageRefused)) throw error;
+          const refused = agentRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
+      const stopMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/stop$/.exec(path);
+      if (req.method === 'POST' && stopMatch) {
+        // The container hosts no session, so no turn runs there: that answer comes before the peer check, as for a message.
+        if (agent.container) {
+          const refused = agentRefusal(nothingRunningRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req, 'agent turns are stopped');
+        if (remote) return json(res, { error: remote }, 403);
+        const dir = await scopeDir(stopMatch[1] === 'series' ? 'series' : 'project', stopMatch[2]!);
+        try {
+          return json(res, await agent.stop(dir.split(sep).at(-1)!), 201);
+        } catch (error) {
+          if (!(error instanceof AgentStopRefused)) throw error;
+          const refused = agentRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
+      const endMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/end$/.exec(path);
+      if (req.method === 'POST' && endMatch) {
+        // The container hosts no session, so none is live there: that answer comes before the peer check, as for a stop.
+        if (agent.container) {
+          const refused = agentRefusal(noLiveSessionRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req, 'agent sessions are ended');
+        if (remote) return json(res, { error: remote }, 403);
+        const dir = await scopeDir(endMatch[1] === 'series' ? 'series' : 'project', endMatch[2]!);
+        const sent = await body(req);
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('Ending a session takes a JSON object.');
+        try {
+          return json(res, await agent.endSession(dir.split(sep).at(-1)!, (sent as Record<string, unknown>).confirmed), 201);
+        } catch (error) {
+          if (!(error instanceof AgentEndRefused)) throw error;
+          const refused = agentRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
+      const decideMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/permissions\/([^/]+)\/decide$/.exec(path);
+      if (req.method === 'POST' && decideMatch) {
+        // The container hosts no session, so no request waits there: that answer comes before the peer check, as for a stop.
+        if (agent.container) {
+          const refused = agentRefusal(notWaitingRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req, 'permission requests are decided');
+        if (remote) return json(res, { error: remote }, 403);
+        const dir = await scopeDir(decideMatch[1] === 'series' ? 'series' : 'project', decideMatch[2]!);
+        const sent = await body(req);
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('A decision takes a JSON object.');
+        const { decision, note } = sent as Record<string, unknown>;
+        try {
+          return json(res, await agent.decide(dir.split(sep).at(-1)!, decideMatch[3]!, decision, note), 201);
+        } catch (error) {
+          if (!(error instanceof PermissionDecisionRefused)) throw error;
+          const refused = agentRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
       }
       const answerMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
       if (req.method === 'POST' && answerMatch) {
@@ -619,19 +801,36 @@ export function boardHandler(options: BoardOptions = {}) {
       return json(res, { error: (error as Error).message }, status);
     }
   };
+  // The live channel holds streams open: whoever stops the board ends them.
+  return Object.assign(handler, { close: () => (live.close(), agent.close()), checkSessions: () => agent.checkSessions() });
 }
 
 /** Start the board; resolves once it listens. */
-export async function startBoard(options: BoardOptions = {}): Promise<{ server: Server; url: string }> {
+export async function startBoard(options: BoardOptions = {}): Promise<{ server: Server; url: string; stop: () => Promise<void> }> {
   const host = options.host ?? '127.0.0.1';
   const port = options.port ?? 4848;
   const handler = boardHandler(options);
   const server = createServer((req, res) => void handler(req, res));
+  // Open streams would keep `close` waiting for ever: end them first.
+  const closeServer = server.close.bind(server);
+  server.close = (done) => {
+    handler.close();
+    return closeServer(done);
+  };
   await new Promise<void>((done, fail) => {
     server.once('error', fail);
     server.listen(port, host, () => done());
   });
   const address = server.address();
   const actual = typeof address === 'object' && address ? address.port : port;
-  return { server, url: `http://${host}:${actual}/` };
+  // The board checks its sessions every minute: one without a running turn for 60 minutes is ended.
+  const checking = setInterval(() => void handler.checkSessions().catch(() => undefined), SESSION_CHECK_MS);
+  checking.unref();
+  // Stopping ends the hosted agent sessions first: their Claude Code processes must not outlive the board (ADR 0069).
+  const stop = async () => {
+    clearInterval(checking);
+    await handler.close();
+    await new Promise<void>((done) => server.close(() => done()));
+  };
+  return { server, url: `http://${host}:${actual}/`, stop };
 }

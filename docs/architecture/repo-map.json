@@ -50,8 +50,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "44 concept stems in this package",
-        "30 shared with other packages"
+        "46 concept stems in this package",
+        "31 shared with other packages"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "174 changed files in recent history",
+        "226 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,18 +160,17 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.14,
+      "score": 0.06,
       "reasons": [
-        "25 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/core",
-      "score": 0.07,
+      "score": 0.05,
       "reasons": [
-        "123 changed files in recent history",
+        "115 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -342,17 +341,21 @@
         "demo",
         "detail",
         "dismiss",
+        "end",
         "feedback",
         "file",
         "gpu",
         "http",
+        "live",
         "look",
         "manifest",
+        "message",
         "nav",
         "note",
         "number",
         "panel",
         "payload",
+        "permission",
         "production",
         "project",
         "question",
@@ -360,6 +363,7 @@
         "review",
         "round",
         "selection",
+        "session",
         "set",
         "sheet",
         "shell",
@@ -375,6 +379,7 @@
         "packages/cli/src/board-contact-sheet.ts",
         "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
+        "packages/cli/src/board-live.ts",
         "packages/cli/src/board-manifest.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
@@ -385,7 +390,14 @@
         "packages/cli/src/board-wizard.ts",
         "packages/core/src/board-files.ts",
         "packages/core/src/board-question.ts",
+        "tests/board-agent-end.test.ts",
+        "tests/board-agent-messages.test.ts",
         "tests/board-agent-panel.test.ts",
+        "tests/board-agent-permission-page.test.ts",
+        "tests/board-agent-permission.test.ts",
+        "tests/board-agent-session-page.test.ts",
+        "tests/board-agent-start.test.ts",
+        "tests/board-agent-stop.test.ts",
         "tests/board-agent.test.ts",
         "tests/board-answer.test.ts",
         "tests/board-character-wizard.test.ts",
@@ -396,6 +408,8 @@
         "tests/board-feedback.test.ts",
         "tests/board-gpu.test.ts",
         "tests/board-library-selection.test.ts",
+        "tests/board-live-page.test.ts",
+        "tests/board-live.test.ts",
         "tests/board-look.test.ts",
         "tests/board-nav.test.ts",
         "tests/board-production.test.ts",
@@ -431,7 +445,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "45 files"
+        "55 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -824,6 +838,39 @@
       "adoptedAt": "2026-11-22"
     },
     {
+      "name": "agent",
+      "terms": [
+        "agent",
+        "board",
+        "host",
+        "session"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/agent-host.ts",
+        "packages/cli/src/board/agent.js",
+        "packages/core/src/agent-session.ts",
+        "tests/agent-session.test.ts",
+        "tests/helpers/agent-board.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "5 files"
+      ]
+    },
+    {
       "name": "bench",
       "terms": [
         "bench",
@@ -1026,36 +1073,6 @@
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
-    },
-    {
-      "name": "prodkit",
-      "terms": [
-        "prodkit",
-        "render"
-      ],
-      "tables": [],
-      "files": [
-        "packages/core/src/prodkit.ts",
-        "packages/remotion/src/lib/prodkit.ts",
-        "tests/prodkit-render.test.ts",
-        "tests/prodkit.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/core",
-        "packages/remotion"
-      ],
-      "layers": [
-        "core",
-        "remotion",
-        "tests"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: core, remotion, tests",
-        "3 packages",
-        "4 files"
-      ]
     },
     {
       "name": "publish",
