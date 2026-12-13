@@ -20,7 +20,7 @@ import { PROJECTS_ROUTE, showProjects } from './projects.js';
 import { showDocument, showProduction } from './production.js';
 import { onReleaseChange, showCalendar, showRelease } from './release.js';
 import { showReview } from './review.js';
-import { showContactSheet } from './contact-sheet.js';
+import { openShot, sheetShown, showContactSheet } from './contact-sheet.js';
 import { showWizard } from './wizard.js';
 import { showCharacterWizard } from './character-wizard.js';
 import { showSetWizard } from './set-wizard.js';
@@ -30,6 +30,7 @@ import { SETS_ROUTE, showSets } from './sets.js';
 import { SOUNDS_ROUTE, showSounds } from './sounds.js';
 import { showGuide } from './guide.js';
 
+const SHEET_ROUTE = /^#\/p\/([a-z0-9-]+)\/contact-sheet(?:\/([^/]+))?\/?$/;
 let active = 'overview';
 let kept = false;
 
@@ -41,10 +42,16 @@ function loadNav(withGpu) {
   return loadGpu().then(draw);
 }
 
-function route() {
+// `navigated`: the address changed under a drawn view; a shot's modal then opens and closes over the contact sheet on
+// screen instead of drawing the tab again. The first load and a refresh draw the view.
+function route(navigated) {
   kept = false;
   const hash = decodedHash(location.hash || '#/');
   let match, view;
+  if (navigated === true && (match = SHEET_ROUTE.exec(hash)) && sheetShown(match[1])) {
+    openShot(match[1], match[2]);
+    return;
+  }
   if ((match = /^#\/new\/character(?:\/([a-z0-9][a-z0-9_-]*))?\/?$/.exec(hash))) { active = 'new'; view = showCharacterWizard(match[1]); }
   else if ((match = /^#\/new\/set(?:\/([a-z0-9][a-z0-9_-]*))?\/?$/.exec(hash))) { active = 'new'; view = showSetWizard(match[1]); }
   else if ((match = /^#\/new\/sound(?:\/([a-z0-9][a-z0-9_-]*))?\/?$/.exec(hash))) { active = 'new'; view = showSoundWizard(match[1]); }
@@ -60,7 +67,7 @@ function route() {
   else if ((match = /^#\/sounds\/([a-z0-9][a-z0-9_-]*)\/?$/.exec(hash))) { active = 'sounds'; view = showSounds(match[1]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/release(?:\/([a-z]+))?(?:\/(.+))?$/.exec(hash))) { active = 'release:' + match[1]; view = showRelease(match[1], match[2], match[3]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/doc\/(.+)$/.exec(hash))) { active = 'project:' + match[1]; view = showDocument(match[1], match[2]); }
-  else if ((match = /^#\/p\/([a-z0-9-]+)\/contact-sheet(?:\/([^/]+))?\/?$/.exec(hash))) { active = 'project:' + match[1]; view = showContactSheet(match[1], match[2]); }
+  else if ((match = SHEET_ROUTE.exec(hash))) { active = 'project:' + match[1]; view = showContactSheet(match[1], match[2]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/review(?:\/(.+))?$/.exec(hash))) { active = 'review:' + match[1]; view = showReview(match[1], match[2]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/([a-z]+)$/.exec(hash))) { go('#/p/' + match[1] + '/release/' + match[2]); return; } // the release board's old links
   else if ((match = /^#\/p\/([a-z0-9-]+)\/?$/.exec(hash))) { active = 'project:' + match[1]; view = showProduction(active); }
@@ -71,7 +78,7 @@ function route() {
 }
 
 onReleaseChange(loadNav);
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', function () { route(true); });
 api('/api/channel').then(function (channel) {
   if (channel.motto) { document.getElementById('motto').textContent = channel.motto; document.body.classList.add('has-motto'); }
 }).catch(function () {});
