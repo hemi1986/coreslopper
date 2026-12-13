@@ -14,7 +14,7 @@ depends_on: [ST-169]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user, I want to end a session and have a dead or forgotten one end by itself, so that the project is free for

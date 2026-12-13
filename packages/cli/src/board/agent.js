@@ -10,7 +10,9 @@
 // written, one line per tool call, a turn's cost) with the message input under it. The live channel announces a changed
 // conversation on its own (kind `conversation`), and the page draws it in place – the message input, its text and its
 // focus stay untouched – so the agent's text arrives while the user writes the next message. "Stop" (ST-170) sits beside the
-// input while a turn runs: one click interrupts the turn, and the session stays.
+// input while a turn runs: one click interrupts the turn, and the session stays. "End session" (ST-171) ends it: during a running
+// turn the board first asks "The agent is still working. End anyway?"; an ended session keeps its conversation and says when
+// and why it ended, with its total cost estimate.
 import { addStrings, ago, api, el, getLang, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
@@ -33,6 +35,15 @@ addStrings({
     agentMessagePlaceholder: 'Schreibe dem Agenten oder tippe / für einen Befehl.', agentMessage: 'Nachricht an den Agenten', agentSend: 'Senden',
     agentStopped: 'Von dir gestoppt', agentStop: 'Stopp', agentStopRefused: { 'nothing-running': 'Nichts läuft.', 'not-sent': 'Der Stopp konnte nicht an Claude Code gesendet werden.' },
     agentSessionWaiting: function (n) { return n + ' wartend'; },
+    agentEnd: 'Sitzung beenden', agentEndConfirm: 'Der Agent arbeitet noch. Trotzdem beenden?',
+    agentEndRefused: { 'no-session': 'Es läuft keine Sitzung.', confirm: 'Der Agent arbeitet noch. Trotzdem beenden?' },
+    agentEndedAt: function (time) { return 'Sitzung beendet ' + time; },
+    agentEndReasons: {
+      user: 'Von dir beendet.', 'idle 60 min': 'Nach 60 Minuten ohne Aktivität beendet.', 'board stopped': 'Beendet, weil das Board gestoppt wurde.',
+      login: 'Claude Code konnte sich nicht anmelden.', exited: 'Claude Code wurde beendet.',
+      exitedCode: function (code) { return 'Claude Code wurde beendet (Code ' + code + ').'; }, exitedSignal: function (signal) { return 'Claude Code wurde beendet (Signal ' + signal + ').'; }
+    },
+    agentEndedCost: function (usd) { return 'Gesamt geschätzt ' + dollars(usd); }, agentEndedSubscription: 'Gesamt von deinem Abo gedeckt',
     agentQueued: 'in der Warteschlange', agentConversationEmpty: 'Sitzung gestartet. Schreibe dem Agenten oder tippe / für einen Befehl.',
     agentShowEarlier: function (n) { return 'Frühere zeigen (' + n + ')'; },
     agentCostEstimate: function (usd) { return 'geschätzt ' + dollars(usd); }, agentCostSubscription: 'von deinem Abo gedeckt',
@@ -80,6 +91,15 @@ addStrings({
     agentMessagePlaceholder: 'Write to the agent, or type / for a command.', agentMessage: 'Message to the agent', agentSend: 'Send',
     agentStopped: 'Stopped by you', agentStop: 'Stop', agentStopRefused: { 'nothing-running': 'Nothing is running.', 'not-sent': 'The stop could not be sent to Claude Code.' },
     agentSessionWaiting: function (n) { return n + ' waiting'; },
+    agentEnd: 'End session', agentEndConfirm: 'The agent is still working. End anyway?',
+    agentEndRefused: { 'no-session': 'No session is running.', confirm: 'The agent is still working. End anyway?' },
+    agentEndedAt: function (time) { return 'Session ended ' + time; },
+    agentEndReasons: {
+      user: 'Ended by you.', 'idle 60 min': 'Ended after 60 minutes without activity.', 'board stopped': 'Ended because the board stopped.',
+      login: 'Claude Code could not log in.', exited: 'Claude Code exited.',
+      exitedCode: function (code) { return 'Claude Code exited (code ' + code + ').'; }, exitedSignal: function (signal) { return 'Claude Code exited (signal ' + signal + ').'; }
+    },
+    agentEndedCost: function (usd) { return 'Total est. ' + dollars(usd); }, agentEndedSubscription: 'Total covered by your subscription',
     agentQueued: 'queued', agentConversationEmpty: 'Session started. Write to the agent, or type / for a command.',
     agentShowEarlier: function (n) { return 'Show earlier (' + n + ')'; },
     agentCostEstimate: function (usd) { return 'est. ' + dollars(usd); }, agentCostSubscription: 'covered by your subscription',
@@ -256,6 +276,27 @@ export function stopTurn(scope, slug) {
   const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/stop';
   return post(url, {}).then(function (stopped) { return stopped; }, function (error) {
     throw new Error(stopRefusalText(error));
+  });
+}
+
+/** A refused end in the board's language, by the reason the board names; the board's own text for any other. */
+function endRefusalError(error) {
+  const reason = (error.body || {}).reason;
+  const words = t('agentEndRefused')[reason];
+  const refused = new Error(words === undefined ? error.message : words);
+  refused.reason = reason;
+  return refused;
+}
+
+/**
+ * End the hosted session of a project or series (CMD-EndAgentSession). `confirmed` says the user agreed to end it during a
+ * running turn. Resolves with what the board ended (`{ project, session, endedAt, reason }`), or rejects with the refusal's text
+ * as the error's message and its reason (`confirm`: the turn runs and the user must agree first) as the error's `reason`.
+ */
+export function endSession(scope, slug, confirmed) {
+  const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/end';
+  return post(url, confirmed ? { confirmed: true } : {}).then(function (ended) { return ended; }, function (error) {
+    throw endRefusalError(error);
   });
 }
 
@@ -559,6 +600,27 @@ function conversationParts(view, asked) {
   return parts;
 }
 
+/** Why a session ended, in the board's language: the reason, then the last error line Claude Code gave. */
+function endReasonLine(view) {
+  const words = t('agentEndReasons');
+  let text = view.endText;
+  if (view.endReason === 'Claude Code exited') {
+    text = view.endLogin ? words.login : typeof view.endCode === 'number' ? words.exitedCode(view.endCode) : view.endSignal ? words.exitedSignal(view.endSignal) : words.exited;
+  } else if (view.endReason === 'user' || view.endReason === 'idle 60 min' || view.endReason === 'board stopped') {
+    text = words[view.endReason];
+  }
+  return text || '';
+}
+
+/** The note of an ended session: when and why it ended, and the session's total cost estimate. */
+function endedNote(view) {
+  const parts = [t('agentEndedAt')(clock(view.endedAt || view.since)), endReasonLine(view)];
+  if (view.endDetail) parts.push(view.endDetail);
+  if (view.subscription) parts.push(t('agentEndedSubscription'));
+  else if (typeof view.totalUsd === 'number') parts.push(t('agentEndedCost')(view.totalUsd));
+  return el('p', { class: 'session-ended', role: 'status', 'data-session-ended': '', text: parts.filter(Boolean).join(' · ') });
+}
+
 /** The state line of a hosted session: "Working · started 14:02". */
 function stateLine(view) { return t('agentStates')[view.state] + ' · ' + t('agentStartedAt')(clock(view.since)); }
 
@@ -583,9 +645,26 @@ function messageForm(panel) {
       refused.hidden = false;
     });
   }));
+  // End session is always there while the session is live: during a running turn the board asks first (the server decides which).
+  const endButton = el('button', { type: 'button', class: 'small agent-end', 'data-end': '', text: t('agentEnd') });
+  const ended = function () { return Promise.all([reloadAgentPanel(), loadAgentSummary().then(function () { agentChanged(); })]); };
+  const refuse = function (error) {
+    refused.textContent = error.message;
+    refused.hidden = false;
+    // A session that is no longer there: the panel says so.
+    if (error.reason === 'no-session') return reloadAgentPanel();
+  };
+  endButton.addEventListener('click', pending(function () {
+    refused.hidden = true;
+    return endSession(panel.scope, panel.slug, false).then(ended, function (error) {
+      if (error.reason !== 'confirm') return refuse(error);
+      if (!window.confirm(t('agentEndConfirm'))) return;
+      return endSession(panel.scope, panel.slug, true).then(ended, refuse);
+    });
+  }));
   const form = el('form', { class: 'message-form' }, [
     input,
-    el('div', { class: 'question-actions' }, [el('button', { type: 'submit', class: 'small primary agent-send', text: t('agentSend') }), stop]),
+    el('div', { class: 'question-actions' }, [el('button', { type: 'submit', class: 'small primary agent-send', text: t('agentSend') }), stop, endButton]),
     refused,
   ]);
   const send = pending(function () {
@@ -630,6 +709,7 @@ export function sessionPart(panel) {
   const part = el('section', { class: 'agent-session' }, [el('h3', { text: t('agentSession') })]);
   if (view) {
     part.appendChild(el('p', { class: 'sub session-state', 'data-session-state': '', text: stateLine(view) }));
+    if (view.state === 'ended') part.appendChild(endedNote(view));
     part.appendChild(el('div', { class: 'conversation-box', 'data-conversation': '' }, conversationParts(view, panel.asked)));
   }
   if (offer.claim && !(view && view.state !== 'ended' && offer.claim.origin === 'board')) {

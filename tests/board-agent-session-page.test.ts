@@ -2,7 +2,7 @@
 // command on the next action, the Agent chip with the hosted sessions, and the session part of the agent panel –
 // packages/cli/src/board/agent.js. The board's side is in tests/board-agent-start.test.ts. No DOM library is installed,
 // so a small fake document stands in.
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeElement, FakeText } from './helpers/fake-dom.ts';
 
 interface Offer { startable: boolean; claim: { origin: string; since: string; lastActivity?: string } | null }
@@ -10,6 +10,7 @@ interface Agent {
   agentChip(waiting: unknown): FakeElement | null;
   agentSummary(): unknown;
   stopTurn(scope: string, slug: string): Promise<unknown>;
+  endSession(scope: string, slug: string, confirmed: boolean): Promise<unknown>;
   sessionControl(next: unknown, scope: string, slug: string): FakeElement | null;
   sessionPart(panel: unknown): FakeElement;
   renderAgentPanel(container: FakeElement, panel: unknown, now: number): void;
@@ -635,5 +636,127 @@ describe('the agent panel: stopping the agent\'s turn (CMD-StopAgentTurn, ST-170
     expect(after.all().find((e) => e.tagName === 'BUTTON')!.has('waiting')).toBe(false);
     // Questions and requests add up.
     expect(agent.agentChip({ total: 2, owners: [{ scope: 'project', slug: 'demo-song', count: 2 }], hosted: hosted(1) })!.all().find((e) => e.tagName === 'BUTTON')!.text()).toBe('Agent: 1 session · 3 waiting');
+  });
+});
+
+describe('the agent panel: ending a session (CMD-EndAgentSession, ST-171)', () => {
+  const live = { startable: false, claim: { origin: 'board', since: SINCE } };
+  const panel = (state: string, extra: Record<string, unknown> = {}, offer: unknown = live) => ({
+    scope: 'project', slug: 'demo-song', questions: [], offer, asked: [],
+    session: { state, since: SINCE, session: 's-1', conversation: [{ kind: 'user', text: 'Render', at: SINCE }], ...extra },
+  });
+  const endButton = (part: FakeElement) => part.all().find((e) => e.tagName === 'BUTTON' && e.has('agent-end'));
+  const confirms: string[] = [];
+  const confirming = (answer: boolean) => vi.stubGlobal('window', { confirm: (text: string) => (confirms.push(text), answer) });
+  const endUrl = '/api/agent/projects/demo-song/end';
+  const ended = { project: 'demo-song', session: 's-1', endedAt: SINCE, reason: 'user' };
+  const refusedConfirm = { error: 'The agent is still working. End anyway?', reason: 'confirm', names: [] };
+
+  beforeEach(() => {
+    confirms.length = 0;
+  });
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  it('shows End session beside Send and Stop while the session is live, with no turn running too', () => {
+    for (const state of ['idle', 'running']) {
+      const part = agent.sessionPart(panel(state));
+      const end = endButton(part)!;
+      expect(end.text()).toBe('End session');
+      expect(end.getAttribute('type')).toBe('button');
+      expect(end.hidden).toBeFalsy();
+      expect(part.all().find((e) => e.tagName === 'FORM')!.all()).toContain(end);
+    }
+    setLang('de');
+    expect(endButton(agent.sessionPart(panel('idle')))!.text()).toBe('Sitzung beenden');
+  });
+
+  it('ends an idle session with one click and no question', async () => {
+    const part = agent.sessionPart(panel('idle'));
+    confirming(true);
+    reply = (url) => (url === endUrl ? { ok: true, body: ended } : url === '/api/agent' ? { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: 0, waiting: 0, sessions: [] } } } : { ok: true, body: panel('ended', {}, { startable: true, claim: null }) });
+
+    endButton(part)!.fire('click');
+
+    await vi.waitFor(() => expect(posted).toEqual([{ url: endUrl, body: {} }]));
+    await vi.waitFor(() => expect(agent.agentSummary()).toMatchObject({ hosted: { live: 0 } }));
+    expect(confirms).toEqual([]);
+  });
+
+  it('asks "The agent is still working. End anyway?" when the board says the turn runs, and ends once the user confirms', async () => {
+    const part = agent.sessionPart(panel('running'));
+    confirming(true);
+    reply = (url) => (url === endUrl ? (posted.length === 1 ? { ok: false, body: refusedConfirm } : { ok: true, body: ended }) : url === '/api/agent' ? { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: 0, waiting: 0, sessions: [] } } } : { ok: true, body: panel('ended', {}, { startable: true, claim: null }) });
+
+    endButton(part)!.fire('click');
+
+    await vi.waitFor(() => expect(posted.map((entry) => entry.body)).toEqual([{}, { confirmed: true }]));
+    expect(posted.map((entry) => entry.url)).toEqual([endUrl, endUrl]);
+    expect(confirms).toEqual(['The agent is still working. End anyway?']);
+  });
+
+  it('ends nothing when the user does not confirm, and says the question in German on a German board', async () => {
+    confirming(false);
+    reply = (url) => (url === endUrl ? { ok: false, body: refusedConfirm } : { ok: true, body: {} });
+    const part = agent.sessionPart(panel('running'));
+    endButton(part)!.fire('click');
+    await vi.waitFor(() => expect(confirms).toEqual(['The agent is still working. End anyway?']));
+    await new Promise((done) => setTimeout(done, 10));
+    expect(posted).toEqual([{ url: endUrl, body: {} }]);
+    expect(part.all().find((e) => e.has('error'))!.hidden).toBe(true);
+
+    setLang('de');
+    posted.length = 0;
+    confirms.length = 0;
+    const german = agent.sessionPart(panel('running'));
+    endButton(german)!.fire('click');
+    await vi.waitFor(() => expect(confirms).toEqual(['Der Agent arbeitet noch. Trotzdem beenden?']));
+  });
+
+  it('says why an end was refused, in the board\'s language: the session was gone already', async () => {
+    const part = agent.sessionPart(panel('idle'));
+    reply = (url) => (url === endUrl ? { ok: false, body: { error: 'No session is running.', reason: 'no-session', names: [] } } : { ok: true, body: panel('ended') });
+    endButton(part)!.fire('click');
+    await vi.waitFor(() => expect(part.all().find((e) => e.has('error'))!.hidden).toBe(false));
+    expect(part.all().find((e) => e.has('error'))!.text()).toBe('No session is running.');
+    setLang('de');
+    await expect(agent.endSession('project', 'demo-song', false)).rejects.toThrow('Es läuft keine Sitzung.');
+  });
+
+  describe('an ended session', () => {
+    const startable = { startable: true, claim: null };
+    const note = (part: FakeElement) => part.all().find((e) => e.has('session-ended'))?.text();
+
+    it('keeps the conversation, reads when and why it ended with the total cost estimate, has no End session and no Stop, and offers Start session again', () => {
+      const part = agent.sessionPart(panel('ended', { endedAt: '2026-12-13T14:40:00.000Z', endReason: 'user', endText: 'Ended by you.', totalUsd: 0.12 }, startable));
+      expect(note(part)).toBe('Session ended 15:40 · Ended by you. · Total est. $0.12');
+      expect(part.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual(['You: Render']);
+      expect(endButton(part)).toBeUndefined();
+      expect(part.all().find((e) => e.has('agent-stop'))).toBeUndefined();
+      expect(part.all().find((e) => e.getAttribute('name') === 'agent-message')).toBeUndefined();
+      expect(part.all().filter((e) => e.tagName === 'BUTTON').map((e) => e.text())).toEqual(['Start session']);
+    });
+
+    it('words every reason in its own text', () => {
+      const text = (extra: Record<string, unknown>) => note(agent.sessionPart(panel('ended', { endedAt: SINCE, ...extra }, startable)));
+      expect(text({ endReason: 'idle 60 min' })).toBe('Session ended 15:02 · Ended after 60 minutes without activity.');
+      expect(text({ endReason: 'board stopped' })).toBe('Session ended 15:02 · Ended because the board stopped.');
+      expect(text({ endReason: 'Claude Code exited', endCode: 1, endDetail: 'Error: the API was lost' })).toBe('Session ended 15:02 · Claude Code exited (code 1). · Error: the API was lost');
+      expect(text({ endReason: 'Claude Code exited', endSignal: 'SIGKILL' })).toBe('Session ended 15:02 · Claude Code exited (signal SIGKILL).');
+      expect(text({ endReason: 'Claude Code exited', endLogin: true, endDetail: 'Invalid API key' })).toBe('Session ended 15:02 · Claude Code could not log in. · Invalid API key');
+      expect(text({ endReason: 'Claude Code exited', subscription: true, totalUsd: 3.4 })).toBe('Session ended 15:02 · Claude Code exited. · Total covered by your subscription');
+      // A reason this page does not know is said as the board worded it; no figure, no cost part.
+      expect(text({ endReason: 'something new', endText: 'Ended for a new reason.' })).toBe('Session ended 15:02 · Ended for a new reason.');
+    });
+
+    it('words the reasons in German', () => {
+      setLang('de');
+      // The currency format of German has a no-break space before the sign.
+      const text = (extra: Record<string, unknown>) => note(agent.sessionPart(panel('ended', { endedAt: SINCE, ...extra }, startable)))?.replace(/\s/g, ' ');
+      expect(text({ endReason: 'user', totalUsd: 0.5 })).toBe('Sitzung beendet 15:02 · Von dir beendet. · Gesamt geschätzt 0,50 $');
+      expect(text({ endReason: 'idle 60 min' })).toBe('Sitzung beendet 15:02 · Nach 60 Minuten ohne Aktivität beendet.');
+      expect(text({ endReason: 'Claude Code exited', endCode: 1 })).toBe('Sitzung beendet 15:02 · Claude Code wurde beendet (Code 1).');
+    });
   });
 });

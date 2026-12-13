@@ -1,7 +1,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
-import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join, relative } from 'node:path';
 import {
   AGENT_MESSAGE_MAX,
@@ -12,12 +12,17 @@ import {
   agentMessage,
   assertStartable,
   claimLive,
+  confirmEndRefusal,
+  endReasonText,
   firstMessage,
+  idleExpired,
   loadDefaults,
+  noLiveSessionRefusal,
   noSessionRefusal,
   nothingRunningRefusal,
   turnCost,
   writeJsonAtomic,
+  type AgentEndReason,
   type BoardFileOwner,
   type SessionClaim,
 } from '@coreslopper/core';
@@ -66,6 +71,10 @@ export const CONVERSATION_SHOWN = 200;
 const ENTRY_TEXT_MAX = 4000;
 /** After `exit`, how long to wait for the process's streams to close before the session ends anyway. */
 const EXIT_GRACE_MS = 2000;
+/** After the board asked Claude Code to leave (SIGTERM), how long until it makes it (SIGKILL). */
+const KILL_GRACE_MS = 5000;
+/** The longest last error line an ended session keeps. */
+const END_DETAIL_MAX = 500;
 
 /** The folder of the claims and conversations, relative to the workspace root. */
 export const SESSIONS_FOLDER = join('.cache', 'agent-sessions');
@@ -139,7 +148,17 @@ export interface SessionView {
   session: string | null;
   firstMessage?: string;
   endedAt?: string;
-  endReason?: 'user' | 'idle 60 min' | 'Claude Code exited' | 'board stopped';
+  endReason?: AgentEndReason;
+  /** What ended it beyond the reason: the exit code (or the signal), a failed login, the last error line, the reason in English. */
+  endCode?: number;
+  endSignal?: string;
+  endLogin?: true;
+  endDetail?: string;
+  endText?: string;
+  /** The session's total cost estimate: the turns' estimates added up, as Claude Code gave them; shown only. */
+  totalUsd?: number;
+  /** Signed in with a subscription: the estimate is a list price, not a charge. */
+  subscription?: true;
   /** The newest entries (the host keeps up to `CONVERSATION_KEPT`); how many older ones the panel does not show is `earlier`. */
   conversation: ConversationEntry[];
   earlier?: number;
@@ -153,6 +172,14 @@ export interface SentMessage {
   sentAt: string;
   /** Sent during a running turn: it reaches the agent after the tool calls in flight. */
   queued: boolean;
+}
+
+/** What an ended session answers the click with (EVT-AgentSessionEnded). */
+export interface EndedSession {
+  project: string;
+  session: string | null;
+  endedAt: string;
+  reason: AgentEndReason;
 }
 
 /** What a stopped turn answers the click with (EVT-AgentTurnStopped). */
@@ -223,6 +250,17 @@ interface Hosted {
   permissions: Map<string, PermissionRequest>;
   /** The user stopped the turn and Claude Code has not ended it yet: what the turn still says is not a new turn. */
   stopped: boolean;
+  /** When the session last had no running turn: it is ended once that is 60 minutes ago. */
+  idleSince: string;
+  /** The last error line Claude Code gave (stderr, or a failed turn's result), for the end note. */
+  lastError: string | undefined;
+  /** The timer that makes Claude Code leave when it did not after SIGTERM. */
+  killTimer: NodeJS.Timeout | undefined;
+  /** The process has closed: only then the session leaves `running` and its claim is released (an ended session reads ended before). */
+  closed: boolean;
+  /** Resolves once the process has closed. */
+  gone: Promise<void>;
+  leave: () => void;
 }
 
 /** A session as the panel shows it: the newest `shown` entries of the conversation and how many older ones it leaves out. */
@@ -306,6 +344,9 @@ function loginError(result: Record<string, unknown>, text: string): boolean {
 }
 
 const truncate = (text: string, max: number) => (text.length > max ? text.slice(0, max) + '…' : text);
+
+/** The last non-empty line of a text, cut to what the end note shows. */
+const lastLine = (text: string) => truncate(text.split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? '', END_DETAIL_MAX);
 
 /** What a tool call runs or touches, for its line in the conversation; a path inside the workspace is shown relative to it. */
 export function toolTarget(tool: string, input: Record<string, unknown>, root: string): string {
@@ -488,8 +529,9 @@ export function agentHost(options: AgentHostOptions) {
       const current = await readClaim(hosted.slug);
       const mine = current?.origin === 'board' && current.since === claim.since;
       if (ended) {
-        // Only this session's own claim goes: a terminal session's claim, or a later session's, stays.
-        if (mine) await rm(claimPath(hosted.slug), { force: true });
+        // Only this session's own claim goes, and only once its process has closed: a terminal session's claim, or a later
+        // session's, stays.
+        if (mine && hosted.closed) await rm(claimPath(hosted.slug), { force: true });
       } else if (!current || mine || !claimLive(current, now(), otherBoardRuns(current))) {
         // While it runs, the claim is written unless the file holds another session's live claim (a terminal session's).
         // Only a claim that changed is written: a streaming answer must raise `conversation` announcements, not `session` ones.
@@ -510,18 +552,52 @@ export function agentHost(options: AgentHostOptions) {
     return added;
   };
 
-  /** The session is over (the process ended, or the board ended it): it keeps its conversation and loses its claim. */
-  const end = (hosted: Hosted, reason: NonNullable<SessionView['endReason']>) => {
+  /** A turn starts or ends; the time the session last went idle is what the 60 minutes count from. */
+  const setState = (hosted: Hosted, state: 'running' | 'idle') => {
+    if (state === 'idle' && hosted.view.state !== 'idle') hosted.idleSince = now().toISOString();
+    hosted.view.state = state;
+  };
+
+  /**
+   * The session is over (the process ended, or the board ended it): it keeps its conversation and loses its claim, and says
+   * why – the reason, the exit code or signal, a failed login and the last error line Claude Code gave.
+   */
+  const end = (hosted: Hosted, reason: AgentEndReason, facts: { code?: number | null; signal?: string | null; login?: boolean } = {}) => {
     if (hosted.view.state === 'ended') return;
     hosted.view.state = 'ended';
     hosted.view.endedAt = now().toISOString();
     hosted.view.endReason = reason;
+    hosted.view.endText = endReasonText({ reason, ...facts });
+    if (reason === 'Claude Code exited') {
+      if (typeof facts.code === 'number') hosted.view.endCode = facts.code;
+      else if (facts.signal) hosted.view.endSignal = facts.signal;
+      if (facts.login) hosted.view.endLogin = true;
+      if (hosted.lastError) hosted.view.endDetail = hosted.lastError;
+    }
     // A message that never reached the agent is no longer waiting for it.
     for (const entry of hosted.view.conversation) delete entry.queued;
     hosted.pending.length = 0;
     hosted.permissions.clear();
-    if (running.get(hosted.slug) === hosted) running.delete(hosted.slug);
     void persist(hosted);
+  };
+
+  /**
+   * Claude Code's process has closed: the session leaves `running`, so a start on the project is no longer refused, and the
+   * claim is released. Until then an ended session still holds both – at most one live Claude Code per project.
+   */
+  const release = (hosted: Hosted) => {
+    hosted.closed = true;
+    if (running.get(hosted.slug) === hosted) running.delete(hosted.slug);
+    hosted.leave();
+    void persist(hosted);
+  };
+
+  /** Ask Claude Code to leave; one that is still there after a while is killed, so the project is not freed with a process left behind. */
+  const terminate = (hosted: Hosted) => {
+    hosted.child.kill('SIGTERM');
+    if (hosted.killTimer) return;
+    hosted.killTimer = setTimeout(() => hosted.child.kill('SIGKILL'), KILL_GRACE_MS);
+    hosted.killTimer.unref();
   };
 
   /** Lines of the process's output: the complete ones of `buffered + chunk`, or all of it when `last`. */
@@ -535,7 +611,7 @@ export function agentHost(options: AgentHostOptions) {
   /** A turn is running: any sign of the agent at work, also one the user did not start (a background task that finished). */
   const working = (hosted: Hosted) => {
     // What a stopped turn still says until its result is no new turn.
-    if (hosted.view.state === 'idle' && !hosted.stopped) hosted.view.state = 'running';
+    if (hosted.view.state === 'idle' && !hosted.stopped) setState(hosted, 'running');
   };
 
   /** Show a tool call as one line: the tool and what it runs or touches (a subagent: its name). */
@@ -599,7 +675,7 @@ export function agentHost(options: AgentHostOptions) {
     const message = typeof event.message === 'object' && event.message !== null ? (event.message as Record<string, unknown>) : {};
     // A message reached the agent: a new turn starts, so a stop that met no running turn no longer hides what this one says.
     hosted.stopped = false;
-    if (hosted.view.state === 'idle') hosted.view.state = 'running';
+    if (hosted.view.state === 'idle') setState(hosted, 'running');
     const content = message.content;
     const text =
       typeof content === 'string'
@@ -622,17 +698,21 @@ export function agentHost(options: AgentHostOptions) {
     // still queued reach the agent now, so the session works on.
     const stopped = hosted.stopped;
     hosted.stopped = false;
-    hosted.view.state = stopped && queuedLeft(hosted) ? 'running' : 'idle';
+    // What went wrong in an earlier turn is not what a later exit reports.
+    hosted.lastError = undefined;
+    setState(hosted, stopped && queuedLeft(hosted) ? 'running' : 'idle');
     hosted.writing.clear();
     hosted.permissions.clear();
     const text = typeof event.result === 'string' ? event.result : '';
     if (event.is_error === true && !(stopped && event.subtype === 'error_during_execution')) {
       // A login or key error is reported as a turn result and Claude Code keeps running: the board ends it (S2).
       const login = loginError(event, text);
-      add(hosted, { kind: 'error', text: text || 'Claude Code reported an error.', ...(login ? { hint: LOGIN_HINT } : {}) });
+      const said = text || 'Claude Code reported an error.';
+      add(hosted, { kind: 'error', text: said, ...(login ? { hint: LOGIN_HINT } : {}) });
+      hosted.lastError = lastLine(said);
       if (login) {
-        end(hosted, 'Claude Code exited');
-        hosted.child.kill('SIGTERM');
+        end(hosted, 'Claude Code exited', { login: true });
+        terminate(hosted);
         return false;
       }
     }
@@ -641,6 +721,8 @@ export function agentHost(options: AgentHostOptions) {
       hosted.lastTotal = event.total_cost_usd;
       // Under a subscription login (`apiKeySource` none) the figure is a list price, not a charge.
       const subscription = hosted.apiKeySource === 'none';
+      hosted.view.totalUsd = Math.round(((hosted.view.totalUsd ?? 0) + usd) * 1_000_000) / 1_000_000;
+      if (subscription) hosted.view.subscription = true;
       add(hosted, { kind: 'cost', text: subscription ? 'covered by your subscription' : `est. $${usd.toFixed(2)}`, usd, ...(subscription ? { subscription: true as const } : {}) });
     }
     return true;
@@ -706,6 +788,8 @@ export function agentHost(options: AgentHostOptions) {
       const line = raw.replace(/\r$/, '').trim();
       if (!line) continue;
       add(hosted, { kind: 'notice', text: line, ...(UNTRUSTED.test(line) ? { hint: TRUST_HINT } : {}) });
+      // The trust warning is advice, not what ended the process.
+      if (!UNTRUSTED.test(line)) hosted.lastError = lastLine(line);
       changed = true;
     }
     if (changed) void persist(hosted);
@@ -739,6 +823,8 @@ export function agentHost(options: AgentHostOptions) {
     } catch (error) {
       throw new AgentSessionRefused(`Claude Code could not be started: ${(error as Error).message}`, 'no-claude');
     }
+    let leave = () => {};
+    const gone = new Promise<void>((done) => (leave = done));
     const hosted: Hosted = {
       slug,
       scope,
@@ -754,6 +840,12 @@ export function agentHost(options: AgentHostOptions) {
       pending: [],
       permissions: new Map(),
       stopped: false,
+      idleSince: since,
+      lastError: undefined,
+      killTimer: undefined,
+      closed: false,
+      gone,
+      leave,
       view: { project: slug, scope, state: message === undefined ? 'idle' : 'running', since, session: null, ...(message === undefined ? {} : { firstMessage: message }), conversation: [] },
     };
     if (message !== undefined) hosted.pending.push(add(hosted, { kind: 'user', text: message }));
@@ -765,12 +857,15 @@ export function agentHost(options: AgentHostOptions) {
       if (isEnded(hosted)) return;
       add(hosted, { kind: 'error', text: `A message could not be sent to Claude Code: ${error.message}` });
       end(hosted, 'Claude Code exited');
-      child.kill('SIGTERM');
+      terminate(hosted);
     });
     child.on('error', (error) => {
-      if (isEnded(hosted)) return;
-      add(hosted, { kind: 'error', text: `Claude Code could not be started: ${error.message}` });
-      end(hosted, 'Claude Code exited');
+      // The process could not be started (or signalled: it is gone): nothing is left to wait for.
+      if (!isEnded(hosted)) {
+        add(hosted, { kind: 'error', text: `Claude Code could not be started: ${error.message}` });
+        end(hosted, 'Claude Code exited');
+      }
+      release(hosted);
     });
     // The session ends on `close`, once everything the process wrote has been read; `exit` alone could leave a last
     // result or warning unread. A grandchild that keeps the pipes open must not keep the session alive for ever.
@@ -778,11 +873,14 @@ export function agentHost(options: AgentHostOptions) {
     const finish = (code: number | null, signal: NodeJS.Signals | null) => {
       if (finished) return;
       finished = true;
+      if (hosted.killTimer) clearTimeout(hosted.killTimer);
       onStdout(hosted, '', true);
       onStderr(hosted, '', true);
-      if (isEnded(hosted)) return;
-      if (code !== 0) add(hosted, { kind: 'notice', text: code === null ? `Claude Code stopped (${signal ?? 'signal'}).` : `Claude Code exited with code ${code}.` });
-      end(hosted, 'Claude Code exited');
+      if (!isEnded(hosted)) {
+        if (code !== 0) add(hosted, { kind: 'notice', text: code === null ? `Claude Code stopped (${signal ?? 'signal'}).` : `Claude Code exited with code ${code}.` });
+        end(hosted, 'Claude Code exited', { code, signal });
+      }
+      release(hosted);
     };
     child.on('close', finish);
     child.on('exit', (code, signal) => {
@@ -818,7 +916,7 @@ export function agentHost(options: AgentHostOptions) {
     }
     const sent = add(hosted, { kind: 'user', text, ...(queued ? { queued: true as const } : {}) });
     hosted.pending.push(sent);
-    hosted.view.state = 'running';
+    setState(hosted, 'running');
     void persist(hosted);
     return { project: slug, session: hosted.view.session, text, sentAt: sent.at, queued };
   }
@@ -851,9 +949,47 @@ export function agentHost(options: AgentHostOptions) {
     // The turn has ended for the user; a message marked queued has not reached the agent yet and starts the next turn once
     // Claude Code ended this one. (The interrupt's answer lists `still_queued` empty even then – recorded in
     // tests/fixtures/claude-code/interrupt-queued.json – so the marks decide, not the answer.)
-    hosted.view.state = queuedLeft(hosted) ? 'running' : 'idle';
+    setState(hosted, queuedLeft(hosted) ? 'running' : 'idle');
     void persist(hosted);
     return { project: slug, session: hosted.view.session, stoppedAt };
+  }
+
+  /**
+   * End a project's or series' hosted session on the user's click (CMD-EndAgentSession): refused with an AgentEndRefused and
+   * nothing changed when no hosted session of the project is live – an ended one included, so ending twice changes nothing –
+   * or when its turn runs and the user has not confirmed (`confirmed` is exactly `true`). A running turn is interrupted, then
+   * Claude Code is asked to leave; the claim is released and the conversation stays. A waiting permission request is gone with
+   * the session, an open board question stays open.
+   */
+  async function endSession(slug: string, confirmed: unknown = false): Promise<EndedSession> {
+    const hosted = running.get(slug);
+    if (!hosted || isEnded(hosted)) throw noLiveSessionRefusal();
+    const turnRuns = hosted.view.state === 'running';
+    if (turnRuns && confirmed !== true) throw confirmEndRefusal();
+    if (turnRuns) {
+      try {
+        hosted.child.stdin?.write(interruptLine(randomUUID()));
+      } catch {
+        // The process is going away either way.
+      }
+    }
+    end(hosted, 'user');
+    terminate(hosted);
+    await writes;
+    return { project: slug, session: hosted.view.session, endedAt: hosted.view.endedAt!, reason: 'user' };
+  }
+
+  /**
+   * The board's check of its sessions: a hosted session that has had no running turn for 60 minutes is ended
+   * (CMD-EndAgentSession, the idle reason). The board runs it every minute; a running turn is never idle.
+   */
+  async function checkSessions(): Promise<void> {
+    for (const hosted of [...running.values()]) {
+      if (isEnded(hosted) || hosted.view.state !== 'idle' || !idleExpired(hosted.idleSince, now())) continue;
+      end(hosted, 'idle 60 min');
+      terminate(hosted);
+    }
+    await writes;
   }
 
   /** What the next action and the agent panel offer for a project or series (RM-SessionClaim). */
@@ -880,7 +1016,11 @@ export function agentHost(options: AgentHostOptions) {
     await writes;
     try {
       const stored = JSON.parse(await readFile(conversationPath(slug), 'utf8')) as SessionView;
-      if (stored.state !== 'ended') return newest({ ...stored, state: 'ended', endedAt: stored.endedAt ?? now().toISOString(), endReason: 'board stopped' }, shown);
+      if (stored.state !== 'ended') {
+        // The board that ran it died: the session ended when its conversation was last written.
+        const endedAt = (await stat(conversationPath(slug))).mtime.toISOString();
+        return newest({ ...stored, state: 'ended', endedAt, endReason: 'board stopped', endText: endReasonText({ reason: 'board stopped' }) }, shown);
+      }
       return newest(stored, shown);
     } catch {
       return null;
@@ -889,24 +1029,31 @@ export function agentHost(options: AgentHostOptions) {
 
   /** What the Agent chip reads: whether sessions can be hosted, and which run. */
   async function summary(): Promise<HostedSummary> {
+    // A session that ended and whose process has not closed yet reads ended: it is no live session on the chip.
+    const live = [...running.values()].filter((hosted) => !isEnded(hosted));
     return {
       available: await available(),
-      live: running.size,
-      waiting: [...running.values()].reduce((sum, hosted) => sum + hosted.permissions.size, 0),
-      sessions: [...running.values()].map((hosted) => ({ scope: hosted.scope, slug: hosted.slug, since: hosted.view.since, waiting: hosted.permissions.size })).sort((a, b) => a.slug.localeCompare(b.slug)),
+      live: live.length,
+      waiting: live.reduce((sum, hosted) => sum + hosted.permissions.size, 0),
+      sessions: live.map((hosted) => ({ scope: hosted.scope, slug: hosted.slug, since: hosted.view.since, waiting: hosted.permissions.size })).sort((a, b) => a.slug.localeCompare(b.slug)),
     };
   }
 
   /** The board stops: its sessions end with it, and their claims go. */
   async function close(): Promise<void> {
-    for (const hosted of [...running.values()]) {
+    const all = [...running.values()];
+    for (const hosted of all) {
       end(hosted, 'board stopped');
-      hosted.child.kill('SIGTERM');
+      terminate(hosted);
     }
+    // The processes must not outlive the board: wait until they have closed – SIGKILL follows after 5 seconds – and release the claims.
+    let giveUp: NodeJS.Timeout | undefined;
+    await Promise.race([Promise.all(all.map((hosted) => hosted.gone)), new Promise((done) => (giveUp = setTimeout(done, KILL_GRACE_MS + 1000)))]);
+    clearTimeout(giveUp);
     await writes;
   }
 
-  return { container, start, send, stop, offer, offers, view, summary, close };
+  return { container, start, send, stop, endSession, checkSessions, offer, offers, view, summary, close };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;
