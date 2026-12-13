@@ -518,6 +518,10 @@ export function boardHandler(options: BoardOptions = {}) {
         }
         return json(res, await productionDetail(await workspaceDir(projectDirs, productionMatch[2]!, 'project')));
       }
+      if (path === '/api/agent' || path.startsWith('/api/agent/')) {
+        const { agentRoute } = await import('./board-agent.js');
+        if (await agentRoute(req, res, path, root)) return;
+      }
       const reviewMatch = /^\/api\/review\/([^/]+)(?:\/(notes|submit))?$/.exec(path);
       if (reviewMatch) {
         const dir = await workspaceDir(projectDirs, reviewMatch[1]!, 'project');

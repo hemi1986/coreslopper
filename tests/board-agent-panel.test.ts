@@ -1,0 +1,386 @@
+// The agent panel and the Agent chip on the page (ST-162, G13, G15): packages/cli/src/board/agent.js and the surface
+// renderer packages/cli/src/board/surface.js. No DOM library is installed, so a small fake document stands in.
+import { readFile } from 'node:fs/promises';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+class FakeText {
+  constructor(public data: string) {}
+  text() { return this.data; }
+}
+
+class FakeElement {
+  tagName: string;
+  children: (FakeElement | FakeText)[] = [];
+  parent: FakeElement | null = null;
+  attributes = new Map<string, string>();
+  className = '';
+  hidden = false;
+  disabled = false;
+  checked = false;
+  value = '';
+  listeners = new Map<string, ((event: unknown) => unknown)[]>();
+  constructor(tag: string) { this.tagName = tag.toUpperCase(); }
+  set innerHTML(_value: string) { this.children = []; }
+  set textContent(value: string) { this.children = value ? [new FakeText(value)] : []; }
+  get textContent() { return this.text(); }
+  setAttribute(name: string, value: string) {
+    this.attributes.set(name, String(value));
+    if (name === 'checked') this.checked = true;
+    if (name === 'hidden') this.hidden = true;
+    if (name === 'value') this.value = String(value);
+  }
+  getAttribute(name: string) { return this.attributes.get(name) ?? null; }
+  removeAttribute(name: string) { this.attributes.delete(name); }
+  addEventListener(type: string, fn: (event: unknown) => unknown) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
+  fire(type: string) { for (const fn of this.listeners.get(type) ?? []) fn({ currentTarget: this, target: this }); }
+  appendChild(child: FakeElement | FakeText) {
+    if (child instanceof FakeElement) {
+      child.parent?.children.splice(child.parent.children.indexOf(child), 1);
+      child.parent = this;
+    }
+    this.children.push(child);
+    return child;
+  }
+  remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
+  elements(): FakeElement[] { return this.children.filter((c): c is FakeElement => c instanceof FakeElement); }
+  all(): FakeElement[] { return this.elements().flatMap((c) => [c, ...c.all()]); }
+  text(): string { return this.children.map((c) => c.text()).join(''); }
+  has(name: string) { return this.className.split(' ').includes(name); }
+}
+
+interface Waiting { total: number; owners: { scope: string; slug: string; count: number }[] }
+interface Agent {
+  AGENT_PANEL_KEY: string;
+  agentOwner(active: string): { scope: string; slug: string } | null;
+  agentChip(waiting: Waiting | null): FakeElement | null;
+  renderAgentPanel(container: FakeElement, panel: unknown, now: number): void;
+  showAgentPanel(container: FakeElement, active: string, reload: boolean): Promise<void>;
+}
+interface Surface {
+  renderSurface(messages: unknown[], options: unknown): FakeElement;
+  failingChecks(model: unknown): { id: string; name: string }[];
+  surfaceModel(messages: unknown[]): unknown;
+}
+let agent: Agent;
+let surface: Surface;
+const storage = new Map<string, string>();
+const fetched: string[] = [];
+let answers: Record<string, unknown> = {};
+
+beforeAll(async () => {
+  vi.stubGlobal('navigator', { language: 'en-US' });
+  vi.stubGlobal('document', {
+    createElement: (tag: string) => new FakeElement(tag),
+    createTextNode: (data: string) => new FakeText(data),
+    getElementById: () => null,
+    documentElement: new FakeElement('html'),
+  });
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  });
+  vi.stubGlobal('fetch', async (url: string) => {
+    fetched.push(url);
+    const body = answers[url];
+    return { ok: body !== undefined, statusText: 'not found', json: async () => body ?? { error: 'not found' } };
+  });
+  // @ts-expect-error the board's page modules are plain JS without type declarations
+  agent = (await import('../packages/cli/src/board/agent.js')) as Agent;
+  // @ts-expect-error the board's page modules are plain JS without type declarations
+  surface = (await import('../packages/cli/src/board/surface.js')) as Surface;
+});
+
+beforeEach(() => {
+  storage.clear();
+  fetched.length = 0;
+  answers = {};
+});
+
+const NOW = Date.parse('2026-12-13T10:00:00.000Z');
+const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+/** The surface of the scenario: a candidate picker over three stills and "Use this still", disabled until one is chosen. */
+function stillSurface(): unknown[] {
+  return [
+    {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 's012-still',
+        catalogId: 'urn:coreslopper:surface-catalog:1',
+        components: [
+          { id: 'root', component: 'Column', children: ['picker', 'use'] },
+          {
+            id: 'picker',
+            component: 'CandidatePicker',
+            candidates: ['a', 'b', 'c'].map((still) => ({ id: still, label: `Still ${still}`, file: `assets/shots/s012/${still}.png` })),
+            value: { '@path': '/candidate' },
+          },
+          {
+            id: 'use',
+            component: 'Button',
+            child: 'use-label',
+            '@checks': [{ condition: { '@call': 'required', args: { value: { '@path': '/candidate' } } } }],
+            action: { event: { name: 'use', context: { candidate: { '@path': '/candidate' } } } },
+          },
+          { id: 'use-label', component: 'Text', text: 'Use this still' },
+        ],
+        dataModel: { candidate: '' },
+      },
+    },
+  ];
+}
+
+const openQuestion = (key: string, minutes: number, by = 'terminal') => ({
+  key, title: 'Shot 12: which still?', askedAt: minutesAgo(minutes), askedBy: by, surface: stillSurface(),
+});
+
+function panel(questions: unknown[], scope = 'project', slug = 'demo-song') {
+  const container = new FakeElement('aside');
+  agent.renderAgentPanel(container, { scope, slug, questions }, NOW);
+  return container;
+}
+const buttons = (node: FakeElement) => node.all().filter((e) => e.tagName === 'BUTTON');
+const cards = (node: FakeElement) => node.all().filter((e) => e.has('question-card'));
+
+describe('the agent panel (G13, G15)', () => {
+  it('shows an open question as a card: title, when and by whom, the stills, the action disabled until a still is chosen, and Dismiss', () => {
+    const view = panel([openQuestion('s012-still', 2)]);
+    expect(view.text()).toContain('Waiting for you');
+    const [card] = cards(view);
+    expect(card!.elements()[0]!.text()).toBe('Shot 12: which still?');
+    expect(card!.text()).toContain('asked 2 min ago · terminal session');
+    const images = card!.all().filter((e) => e.tagName === 'IMG');
+    expect(images.map((image) => image.getAttribute('src'))).toEqual([
+      '/files/demo-song/assets/shots/s012/a.png', '/files/demo-song/assets/shots/s012/b.png', '/files/demo-song/assets/shots/s012/c.png',
+    ]);
+    expect(card!.all().filter((e) => e.tagName === 'LABEL').map((label) => label.text().trim())).toEqual(['Still a', 'Still b', 'Still c']);
+    const [use, dismiss] = buttons(card!).filter((b) => !b.has('agent-toggle'));
+    expect(use!.text()).toBe('Use this still');
+    expect(dismiss!.text()).toBe('Dismiss');
+    expect(use!.disabled).toBe(true);
+    // The disabled action names the input it waits for.
+    expect(card!.text()).toContain('Missing: candidate');
+
+    const radios = card!.all().filter((e) => e.getAttribute('type') === 'radio');
+    expect(radios).toHaveLength(3);
+    expect(new Set(radios.map((radio) => radio.getAttribute('name'))).size).toBe(1);
+    radios[1]!.checked = true;
+    radios[1]!.fire('change');
+    expect(use!.disabled).toBe(false);
+    expect(card!.text()).not.toContain('Missing');
+  });
+
+  it('says a board session asked, and links a shot to the contact sheet', () => {
+    const question = openQuestion('s012-still', 125, 'board');
+    (question.surface[0] as any).createSurface.components.push({ id: 'shot', component: 'ShotRef', shot: 's012' });
+    (question.surface[0] as any).createSurface.components[0].children.unshift('shot');
+    const view = panel([question]);
+    expect(view.text()).toContain('asked 2 h ago · board session');
+    const link = view.all().find((e) => e.has('surface-shot'))!;
+    expect(link.getAttribute('href')).toBe('#/p/demo-song/contact-sheet/s012');
+    expect(link.text()).toBe('Shot s012');
+  });
+
+  it('says so when nothing waits', () => {
+    const view = panel([]);
+    expect(view.text()).toContain('Nothing is waiting for you. An agent asks here when you need to look or listen.');
+    expect(cards(view)).toEqual([]);
+  });
+
+  it('shows a question it cannot show with its reason and only Dismiss', () => {
+    const view = panel([{ key: 's013-still', unreadable: 'review/questions/s013-still.json is not valid JSON: Unexpected end of JSON input.' }]);
+    const [card] = cards(view);
+    expect(card!.text()).toMatch(/^This question cannot be shown: review\/questions\/s013-still\.json is not valid JSON/);
+    expect(buttons(card!).map((b) => b.text())).toEqual(['Dismiss']);
+  });
+
+  it('shows the oldest five of more questions and "Show all (<n>)" for the rest', () => {
+    const view = panel([1, 2, 3, 4, 5, 6, 7].map((n) => openQuestion(`q${n}`, 10 - n)));
+    expect(cards(view).map((card) => card.getAttribute('data-key'))).toEqual(['q1', 'q2', 'q3', 'q4', 'q5']);
+    const more = buttons(view).find((b) => b.text() === 'Show all (7)')!;
+    more.fire('click');
+    expect(cards(view)).toHaveLength(7);
+    expect(buttons(view).some((b) => b.text().startsWith('Show all'))).toBe(false);
+  });
+
+  it('collapses and expands, and keeps that in the browser', () => {
+    const view = panel([openQuestion('s012-still', 2)]);
+    const toggle = () => buttons(view).find((b) => b.has('agent-toggle'))!;
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    toggle().fire('click');
+    expect(storage.get(agent.AGENT_PANEL_KEY)).toBe('closed');
+    expect(view.has('collapsed')).toBe(true);
+    expect(cards(view)).toEqual([]);
+    expect(toggle().text()).toBe('‹ Agent · 1');
+    // A new panel opens as the browser last left it.
+    expect(panel([openQuestion('s012-still', 2)]).has('collapsed')).toBe(true);
+    toggle().fire('click');
+    expect(storage.get(agent.AGENT_PANEL_KEY)).toBe('open');
+    expect(cards(view)).toHaveLength(1);
+  });
+
+  it('uses the series files for a series and links no shot', () => {
+    const question = openQuestion('s012-still', 2);
+    (question.surface[0] as any).createSurface.components.push({ id: 'shot', component: 'ShotRef', shot: 's012' });
+    (question.surface[0] as any).createSurface.components[0].children.unshift('shot');
+    const view = panel([question], 'series', 'night-shift');
+    expect(view.all().find((e) => e.tagName === 'IMG')!.getAttribute('src')).toBe('/series-files/night-shift/assets/shots/s012/a.png');
+    expect(view.all().find((e) => e.has('surface-shot'))!.tagName).toBe('SPAN');
+  });
+
+  it('belongs to a project\'s views and a series, and loads once per project unless reloaded', async () => {
+    expect(agent.agentOwner('project:demo-song')).toEqual({ scope: 'projects', slug: 'demo-song' });
+    expect(agent.agentOwner('release:demo-song')).toEqual({ scope: 'projects', slug: 'demo-song' });
+    expect(agent.agentOwner('review:demo-song')).toEqual({ scope: 'projects', slug: 'demo-song' });
+    expect(agent.agentOwner('series:night-shift')).toEqual({ scope: 'series', slug: 'night-shift' });
+    expect(agent.agentOwner('overview')).toBeNull();
+    expect(agent.agentOwner('characters')).toBeNull();
+
+    answers['/api/agent/projects/demo-song'] = { scope: 'project', slug: 'demo-song', questions: [] };
+    const container = new FakeElement('aside');
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    expect(container.hidden).toBe(false);
+    expect(container.text()).toContain('Nothing is waiting for you.');
+    await agent.showAgentPanel(container, 'review:demo-song', false);
+    expect(fetched).toEqual(['/api/agent/projects/demo-song']);
+    await agent.showAgentPanel(container, 'review:demo-song', true);
+    expect(fetched).toHaveLength(2);
+    await agent.showAgentPanel(container, 'overview', false);
+    expect(container.hidden).toBe(true);
+    expect(container.children).toEqual([]);
+  });
+});
+
+describe('the Agent chip (G11 amended)', () => {
+  it('counts what waits and lists each project with its count, linking to its agent panel', () => {
+    const chip = agent.agentChip({ total: 3, owners: [{ scope: 'project', slug: 'demo-meme', count: 1 }, { scope: 'project', slug: 'demo-song', count: 2 }] })!;
+    const button = chip.all().find((e) => e.tagName === 'BUTTON')!;
+    expect(button.text()).toBe('Agent: 3 waiting');
+    const list = chip.all().find((e) => e.has('agent-list'))!;
+    expect(list.hidden).toBe(true);
+    button.fire('click');
+    expect(list.hidden).toBe(false);
+    const links = list.all().filter((e) => e.tagName === 'A');
+    expect(links.map((link) => [link.text(), link.getAttribute('href'), link.parent!.text()])).toEqual([
+      ['demo-meme', '#/p/demo-meme', 'demo-meme1'],
+      ['demo-song', '#/p/demo-song', 'demo-song2'],
+    ]);
+    // A link opens that project's panel, even one the user collapsed.
+    storage.set(agent.AGENT_PANEL_KEY, 'closed');
+    links[1]!.fire('click');
+    expect(storage.get(agent.AGENT_PANEL_KEY)).toBe('open');
+  });
+
+  it('links a series to its page', () => {
+    const chip = agent.agentChip({ total: 1, owners: [{ scope: 'series', slug: 'night-shift', count: 1 }] })!;
+    expect(chip.all().find((e) => e.tagName === 'A')!.getAttribute('href')).toBe('#/s/night-shift');
+  });
+
+  it('is not shown while nothing waits', () => {
+    expect(agent.agentChip({ total: 0, owners: [] })).toBeNull();
+    expect(agent.agentChip(null)).toBeNull();
+  });
+
+  it('sits in the top bar beside the GPU chip, and the panel beside main on the page', async () => {
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    const nav = await import('../packages/cli/src/board/nav.js');
+    const bar = new FakeElement('header');
+    nav.renderNav(bar, 'overview', false, () => undefined, null, { total: 3, owners: [{ scope: 'project', slug: 'demo-song', count: 3 }] });
+    expect(bar.all().filter((e) => e.tagName === 'BUTTON').map((b) => b.text()).slice(-2)).toEqual(['↻ Refresh', 'Agent: 3 waiting']);
+    const empty = new FakeElement('header');
+    nav.renderNav(empty, 'overview', false, () => undefined, null, { total: 0, owners: [] });
+    expect(empty.text()).not.toContain('Agent');
+    const page = await readFile(new URL('../packages/cli/src/board/index.html', import.meta.url), 'utf8');
+    expect(page).toMatch(/<main id="main"><\/main>\s*<aside class="agent-panel" id="agent"/);
+  });
+});
+
+describe('the surface renderer', () => {
+  const render = (components: unknown[], dataModel: unknown = {}, more: unknown[] = []) =>
+    surface.renderSurface(
+      [{ version: '1.0', createSurface: { surfaceId: 'x', catalogId: 'urn:coreslopper:surface-catalog:1', components, dataModel } }, ...more],
+      { file: (path: string) => `/files/p/${path}`, name: 'q' },
+    );
+  const button = (id: string, checks: unknown[] = []) => [
+    { id, component: 'Button', child: `${id}-label`, ...(checks.length ? { '@checks': checks } : {}), action: { event: { name: id } } },
+    { id: `${id}-label`, component: 'Text', text: id },
+  ];
+  const required = (path: string, message?: string) => ({ condition: { '@call': 'required', args: { value: { '@path': path } } }, ...(message ? { message } : {}) });
+
+  it('binds a text field to the data and disables every Button while a required input is empty, naming it by its label', () => {
+    const view = render([
+      { id: 'root', component: 'Column', children: ['note', 'go', 'skip'] },
+      { id: 'note', component: 'TextField', label: 'Note', value: { '@path': '/note' }, '@checks': [required('/note')] },
+      ...button('go'),
+      ...button('skip'),
+    ], { note: '' });
+    const actions = buttons(view);
+    expect(actions.map((b) => [b.text(), b.disabled])).toEqual([['go', true], ['skip', true]]);
+    expect(view.text()).toContain('Missing: Note');
+    const input = view.all().find((e) => e.tagName === 'INPUT')!;
+    input.value = 'warmer light';
+    input.fire('input');
+    expect(actions.map((b) => b.disabled)).toEqual([false, false]);
+  });
+
+  it('names the input by the check\'s message, or by the label of the input bound to the checked value', () => {
+    const model = surface.surfaceModel([{ version: '1.0', createSurface: { surfaceId: 'x', components: [
+      { id: 'root', component: 'Column', children: ['pick', 'go', 'other'] },
+      { id: 'pick', component: 'ChoicePicker', label: 'Voice', options: [{ label: 'A', value: 'a' }], value: { '@path': '/voice' } },
+      ...button('go', [required('/voice')]),
+      ...button('other', [required('/mood', 'Pick a mood')]),
+    ], dataModel: {} } }]);
+    expect(surface.failingChecks(model)).toEqual([{ id: 'go', name: 'Voice' }, { id: 'other', name: 'Pick a mood' }]);
+  });
+
+  it('applies updateComponents and updateDataModel in order, and shows bound texts as written', () => {
+    const view = render(
+      [{ id: 'root', component: 'Column', children: ['a'] }, { id: 'a', component: 'Text', text: 'old' }],
+      { mood: 'calm' },
+      [
+        { version: '1.0', updateComponents: { surfaceId: 'x', components: [{ id: 'a', component: 'Text', text: { '@path': '/mood' } }] } },
+        { version: '1.0', updateDataModel: { surfaceId: 'x', path: '/mood', value: '<b>dark</b>' } },
+      ],
+    );
+    expect(view.text()).toBe('<b>dark</b>');
+    expect(view.all().some((e) => e.tagName === 'B')).toBe(false);
+  });
+
+  it('draws the media in the board\'s players: an image that opens large, a video, an audio player', () => {
+    const large: string[] = [];
+    const view = surface.renderSurface([{ version: '1.0', createSurface: { surfaceId: 'x', components: [
+      { id: 'root', component: 'Row', children: ['img', 'vid', 'aud'] },
+      { id: 'img', component: 'Image', url: 'assets/a.png', description: 'A still' },
+      { id: 'vid', component: 'Video', url: 'renders/cut.mp4', posterUrl: 'assets/a.png' },
+      { id: 'aud', component: 'AudioPlayer', url: 'assets/take.wav', description: 'Take 2' },
+    ] } }], { file: (path: string) => `/files/p/${path}`, openLarge: (src: string) => large.push(src) });
+    const image = view.all().find((e) => e.tagName === 'IMG')!;
+    expect(image.getAttribute('alt')).toBe('A still');
+    image.fire('click');
+    expect(large).toEqual(['/files/p/assets/a.png']);
+    expect(view.all().find((e) => e.tagName === 'VIDEO')!.getAttribute('poster')).toBe('/files/p/assets/a.png');
+    expect(view.all().find((e) => e.tagName === 'AUDIO')!.getAttribute('src')).toBe('/files/p/assets/take.wav');
+    expect(view.text()).toContain('Take 2');
+  });
+
+  it('writes a multiple choice and a multiple candidate pick as lists', () => {
+    const view = render([
+      { id: 'root', component: 'Column', children: ['moods', 'takes', 'go'] },
+      { id: 'moods', component: 'ChoicePicker', variant: 'multipleSelection', options: [{ label: 'Calm', value: 'calm' }, { label: 'Dark', value: 'dark' }], value: { '@path': '/moods' } },
+      { id: 'takes', component: 'CandidatePicker', multiple: true, candidates: [{ id: 't1', label: 'Take 1', file: 'assets/t1.wav' }, { id: 't2', label: 'Take 2', file: 'assets/t2.wav' }], value: { '@path': '/takes' } },
+      ...button('go', [required('/moods', 'Moods'), required('/takes', 'Takes')]),
+    ], { moods: [], takes: [] });
+    const boxes = view.all().filter((e) => e.getAttribute('type') === 'checkbox');
+    expect(view.text()).toContain('Missing: Moods, Takes');
+    for (const index of [1, 3]) { boxes[index]!.checked = true; boxes[index]!.fire('change'); }
+    expect(buttons(view)[0]!.disabled).toBe(false);
+    boxes[1]!.checked = false;
+    boxes[1]!.fire('change');
+    expect(view.text()).toContain('Missing: Moods');
+  });
+
+  it('builds DOM nodes and never HTML', async () => {
+    const source = await readFile(new URL('../packages/cli/src/board/surface.js', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/);
+  });
+});

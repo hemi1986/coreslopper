@@ -68,6 +68,10 @@ Click a project's card on **Production**, or open **Projects** and click its row
 
 The **Production** tab lists every stage with its status, attempts, and time, then the budget, the documents (brief, treatment, storyboard, QA report), and the renders. A document opens formatted on the board; the file name at its top right opens the file itself. The box at the top always names the next step.
 
+## Questions from the agent
+
+An agent asks on the board when you need to look or listen – which of three stills to keep, which take sounds right. Such a question waits in the **agent panel** at the right edge of the project's page, under **Waiting for you**: its title, when it was asked and from where (a terminal session or a board session), the stills, clips or takes with the agent's buttons, and **Dismiss**. A click on a still opens it large. A button stays disabled until you have chosen what it needs; it says what is missing. The switch at the top of the panel collapses it; the board remembers that in your browser. While anything waits, the chip **Agent: <n> waiting** at the right of the navigation counts it on every page; click it to see which project waits and jump there. Press **Refresh** to see new questions.
+
 ## Review a render
 
 The **Review** tab plays the project's renders.
