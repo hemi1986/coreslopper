@@ -48,6 +48,14 @@ describe('runtimePath', () => {
     expect(runtimePath('docs/adr/0001-example.md')).toBe('docs/adr/0001-example.md');
   });
 
+  it('ships the vendored A2UI schemas and the surface catalog the surface validator reads', () => {
+    for (const file of ['agent_to_renderer.json', 'common_types.json', 'catalog_definition.json', 'basic_catalog.json', 'LICENSE', 'SOURCE.md']) {
+      const path = `packages/core/src/surface/a2ui/${file}`;
+      expect(runtimePath(path), path).toBe(path);
+    }
+    expect(runtimePath('packages/core/src/surface/surface-catalog.json')).toBe('packages/core/src/surface/surface-catalog.json');
+  });
+
   // Characterization from the adoption of the workspace slice (2026-11-22): it pins what ships today, not what
   // should ship – the upstream CI runs a build the workspace does not have.
   it('ships the upstream CI and the issue templates into a workspace, but not the release workflow', () => {

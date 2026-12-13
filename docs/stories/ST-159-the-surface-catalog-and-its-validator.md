@@ -49,15 +49,41 @@ known: a message is an object with `"version": "1.0"` and exactly one of `create
   file) moves to where both the route and the validator import it; the route's tests pass unedited.
 
 ## Acceptance Criteria
-- [ ] The vendored schema files name their source commit, `docs/THIRD_PARTY.md` lists them under Apache-2.0, and `tests/runtime-files.test.ts` is green
-- [ ] The surface catalog validates against the vendored `catalog_definition.json`
-- [ ] Valid fixtures pass with no fault: a candidate choice of 3 images with a note field and one Button; a ChoicePicker question; a text with two Buttons; a report with a Video and no Button
-- [ ] Each invalid fixture returns its fault with the JSON pointer of the place: the component `Tabs`; version `0.9`; two components with the id `root`; a child id that does not exist; 201 components; 25 media; a document of 257 KB; the file `https://example.com/a.png`; the file `state.json`; the file `../other/a.png`; a file that does not exist; a `functionCall` other than `required`; a `question` without an `event` action; a `report` with one
-- [ ] A document with two faults returns both
-- [ ] The file property names of `Image`, `Video` and `AudioPlayer` are the vendored Basic Catalog's (the research did not read them), and are listed in the story's `## Open Points` with anything else the schema settled differently from this story
-- [ ] `npm test` and `npm run typecheck` are green
+- [x] The vendored schema files name their source commit, `docs/THIRD_PARTY.md` lists them under Apache-2.0, and `tests/runtime-files.test.ts` is green
+- [x] The surface catalog validates against the vendored `catalog_definition.json`
+- [x] Valid fixtures pass with no fault: a candidate choice of 3 images with a note field and one Button; a ChoicePicker question; a text with two Buttons; a report with a Video and no Button
+- [x] Each invalid fixture returns its fault with the JSON pointer of the place: the component `Tabs`; version `0.9`; two components with the id `root`; a child id that does not exist; 201 components; 25 media; a document of 257 KB; the file `https://example.com/a.png`; the file `state.json`; the file `../other/a.png`; a file that does not exist; a `functionCall` other than `required`; a `question` without an `event` action; a `report` with one
+- [x] A document with two faults returns both
+- [x] The file property names of `Image`, `Video` and `AudioPlayer` are the vendored Basic Catalog's (the research did not read them), and are listed in the story's `## Open Points` with anything else the schema settled differently from this story
+- [x] `npm test` and `npm run typecheck` are green
 
 ## Out of Scope
 - Rendering a surface (ST-162), `ask` (ST-160), `agent-report` (ST-176)
 - `List`, `Tabs`, `Modal`, `Icon`, `DateTimeInput`, templates over a data list, and every function but `required`
 - Files of a series canon or of the libraries as media: a surface shows its own project's or series' files only
+
+## Open Points
+What the vendored schemas (commit `0ceb6de7`, `packages/core/src/surface/a2ui/SOURCE.md`) settled differently from,
+or beyond, this story:
+- **File properties.** `Image`, `Video` and `AudioPlayer` hold their file in `url`; `Video` has a second file,
+  `posterUrl`, which the validator checks like `url`. All three are a `DynamicString`, so the schema would accept a
+  data binding or a function there; the validator accepts only a literal path, which it can check.
+- **Button label.** A `Button` has no text of its own: its `child` (required) names a component, usually a `Text`,
+  and `action` is required.
+- **ChoicePicker value.** `value` is a list of strings (`DynamicStringList`) for both variants, also for one choice
+  (`mutuallyExclusive`).
+- **Catalog ids.** `createSurface.catalogId`, a component's `@catalogId` and a function call's `catalogId` are
+  optional. The validator accepts them absent or equal to `urn:coreslopper:surface-catalog:1` and refuses any other.
+- **`@index`.** `common_types.json` defines a system function `@index` for list templates; it is not in the surface
+  catalog and is refused like any function but `required`.
+- **Templates.** A `Row` or `Column` may take its children from a data list (`{componentId, path}`); the catalog keeps
+  the Basic Catalog's schema unchanged, and the validator refuses that form (templates are out of scope).
+- **Updates.** A component sent again with the same id in a later message replaces the earlier one (A2UI's
+  `updateComponents`), so the limits, `root` and the references count the surface as it ends up; two components with
+  one id in one message are a fault.
+- **Own components.** `CandidatePicker`: `candidates` (2–12 of `id`, `label`, `file`, optional `caption`), `value`
+  (a data binding), `multiple` (default `false`), `weight`; candidate ids are unique. `ShotRef`: `shot` (a shot id),
+  `weight`. Both carry `weight` like every Basic Catalog component; neither takes `@checks`.
+- **Media.** The 24-media limit counts each `Image`, `Video` and `AudioPlayer` and each candidate of a
+  `CandidatePicker`.
+- **Size.** 256 KB is 262 144 bytes of the document's UTF-8 text.
