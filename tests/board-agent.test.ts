@@ -1,6 +1,6 @@
 // What waits for the user (RM-WaitingForUser, ST-162): the agent panel's part "Waiting for you" and the Agent chip's
 // count, read by packages/cli/src/board-agent.ts and served by the board's routes /api/agent….
-import { mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -200,6 +200,35 @@ describe('the agent panel: waiting for you (RM-WaitingForUser)', () => {
     const { body } = await request(root, '/api/agent/series/night-shift');
     expect(body).toMatchObject({ scope: 'series', slug: 'night-shift', questions: [{ key: 's012-still', title: 'Shot 12: which still?' }] });
     expect((await request(root, '/api/agent/projects/night-shift')).status).toBe(400);
+  });
+
+  it('shows a deeply nested question file as a question that cannot be shown, and every other question still', async () => {
+    const root = workspace();
+    const dir = project(root, 'demo-song');
+    question(dir, { key: 's012-still', minutes: 2 });
+    // 5000 levels: the file is written as text, since serialising it would overflow the stack here too.
+    question(dir, { key: 'deep', minutes: 5, surface: ['NESTED'] });
+    const deep = join(dir, 'review', 'questions', 'deep.json');
+    writeFileSync(deep, readFileSync(deep, 'utf8').replace('"NESTED"', '['.repeat(5000) + ']'.repeat(5000)));
+    const { status, body } = await request(root, '/api/agent/projects/demo-song');
+    expect(status).toBe(200);
+    expect(body.questions.map((entry: { key: string }) => entry.key)).toEqual(['deep', 's012-still']);
+    expect(body.questions[0].unreadable).toMatch(/^review\/questions\/deep\.json: its surface is no longer valid: The document nests deeper than 32 levels here\./);
+    expect(body.questions[1]).toMatchObject({ title: 'Shot 12: which still?', surface: stillSurface() });
+    expect((await request(root, '/api/agent')).body.total).toBe(2);
+  });
+
+  it('does not read a question file over 512 KB', async () => {
+    const root = workspace();
+    const dir = project(root, 'demo-song');
+    question(dir, { key: 's012-still' });
+    mkdirSync(join(dir, 'review', 'questions'), { recursive: true });
+    writeFileSync(join(dir, 'review', 'questions', 'huge.json'), `{"padding":"${'x'.repeat(512 * 1024)}"}`);
+    const { status, body } = await request(root, '/api/agent/projects/demo-song');
+    expect(status).toBe(200);
+    const huge = body.questions.find((entry: { key: string }) => entry.key === 'huge');
+    expect(huge.unreadable).toBe(`review/questions/huge.json has ${512 * 1024 + 14} bytes; a question file holds at most 512 KB.`);
+    expect(body.questions.find((entry: { key: string }) => entry.key === 's012-still')).toHaveProperty('surface');
   });
 
   it('refuses a project the board does not list', async () => {

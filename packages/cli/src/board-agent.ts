@@ -1,15 +1,14 @@
 import { statSync } from 'node:fs';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { BOARD_QUESTION_KEY, BoardQuestionSchema, ValidationError, type BoardFileOwner, type BoardQuestion } from '@coreslopper/core';
-import { SURFACE_LIMITS, validateSurface } from '@coreslopper/core/surface';
-import { json } from './board-http.js';
-import { SLUG, projectDirs, seriesDirs } from './workspace-dirs.js';
+import { BOARD_QUESTION_KEY, BoardQuestionSchema, type BoardFileOwner, type BoardQuestion } from '@coreslopper/core';
+import { SURFACE_LIMITS, surfaceTooLarge, validateSurface } from '@coreslopper/core/surface';
+import { projectDirs, seriesDirs } from './workspace-dirs.js';
 
 // What waits for the user (RM-WaitingForUser, ADR 0069, ST-162): the top of a project's or series' agent panel – every
 // open board question as its surface, oldest first – and the count of them over every project and series for the
-// Agent chip in the top bar. Both only read `review/questions/*.json`; answering and dismissing are other routes.
+// Agent chip in the top bar. Both only read `review/questions/*.json`; the board's routes `/api/agent` and
+// `/api/agent/(projects|series)/<slug>` serve them, and answering and dismissing are other routes.
 
 /** A question file larger than this is not read: a surface holds at most 256 KB, the rest of the file is small. */
 const QUESTION_FILE_MAX = 2 * SURFACE_LIMITS.bytes;
@@ -64,7 +63,16 @@ async function readQuestions(dir: string): Promise<ReadQuestion[]> {
   return Promise.all(keys.map((name) => readQuestion(join(folder, name), name.slice(0, -'.json'.length))));
 }
 
+/** Read one question file; whatever goes wrong with it makes that question one that cannot be shown, never the read. */
 async function readQuestion(path: string, key: string): Promise<ReadQuestion> {
+  try {
+    return await readQuestionFile(path, key);
+  } catch (error) {
+    return { key, file: `review/questions/${key}.json`, modified: 0, unreadable: `review/questions/${key}.json cannot be read: ${(error as Error).message}.` };
+  }
+}
+
+async function readQuestionFile(path: string, key: string): Promise<ReadQuestion> {
   const file = `review/questions/${key}.json`;
   const unreadable = (modified: number, reason: string): ReadQuestion => ({ key, file, modified, unreadable: `${file} ${reason}` });
   let info;
@@ -113,16 +121,28 @@ export async function waitingPanel(dir: string, scope: BoardFileOwner): Promise<
   reads.sort((a, b) => orderTime(a) - orderTime(b) || a.key.localeCompare(b.key));
   const questions = reads.map((read): WaitingQuestion => {
     if (read.unreadable !== undefined || read.question === undefined) return { key: read.key, unreadable: read.unreadable ?? read.file };
-    const question = read.question;
-    const faults = validateSurface(JSON.stringify(question.surface), 'question', { owner: scope, exists: (path) => isFile(join(dir, path)) });
-    if (faults.length > 0) {
-      const first = faults[0]!;
-      const more = faults.length > 1 ? ` (and ${faults.length - 1} more)` : '';
-      return { key: read.key, unreadable: `${read.file}: its surface is no longer valid: ${first.message}${first.pointer ? ` at ${first.pointer}` : ''}${more}` };
+    try {
+      return shownQuestion(read.question, read.file, dir, scope);
+    } catch (error) {
+      // One question that fails to check is that question's card; the others still show.
+      return { key: read.key, unreadable: `${read.file} cannot be shown: ${(error as Error).message}.` };
     }
-    return { key: question.key, title: question.title, askedAt: question.asked_at, askedBy: question.asked_by, surface: question.surface };
   });
   return { scope, slug: basename(dir), questions };
+}
+
+/** A stored open question as the panel shows it, or the reason its surface is no longer valid. */
+function shownQuestion(question: BoardQuestion, file: string, dir: string, scope: BoardFileOwner): WaitingQuestion {
+  const invalid = (message: string, pointer: string, more = 0): UnreadableQuestion => ({
+    key: question.key,
+    unreadable: `${file}: its surface is no longer valid: ${message}${pointer ? ` at ${pointer}` : ''}${more > 0 ? ` (and ${more} more)` : ''}`,
+  });
+  // The parsed surface is checked for its depth and lengths without recursion before it is serialised again.
+  const large = surfaceTooLarge(question.surface);
+  if (large !== undefined) return invalid(large.message, large.pointer);
+  const faults = validateSurface(JSON.stringify(question.surface), 'question', { owner: scope, exists: (path) => isFile(join(dir, path)) });
+  if (faults.length > 0) return invalid(faults[0]!.message, faults[0]!.pointer, faults.length - 1);
+  return { key: question.key, title: question.title, askedAt: question.asked_at, askedBy: question.asked_by, surface: question.surface };
 }
 
 /** How many questions wait in each project and series of the workspace, for the Agent chip. */
@@ -137,27 +157,6 @@ export async function waitingSummary(root: string): Promise<WaitingSummary> {
   );
   const waiting = owners.filter((owner) => owner.count > 0).sort((a, b) => a.slug.localeCompare(b.slug));
   return { total: waiting.reduce((sum, owner) => sum + owner.count, 0), owners: waiting };
-}
-
-/**
- * The agent routes: `GET /api/agent` (the chip) and `GET /api/agent/(projects|series)/<slug>` (the panel); true when
- * it answered the request.
- */
-export async function agentRoute(req: IncomingMessage, res: ServerResponse, path: string, root: string): Promise<boolean> {
-  if (req.method !== 'GET') return false;
-  if (path === '/api/agent') {
-    json(res, await waitingSummary(root));
-    return true;
-  }
-  const match = /^\/api\/agent\/(projects|series)\/([^/]+)$/.exec(path);
-  if (!match) return false;
-  const scope: BoardFileOwner = match[1] === 'series' ? 'series' : 'project';
-  const slug = match[2]!;
-  const dirs = SLUG.test(slug) ? await (scope === 'series' ? seriesDirs(root) : projectDirs(root)) : [];
-  const dir = dirs.find((entry) => basename(entry) === slug);
-  if (!dir) throw new ValidationError(`unknown ${scope} ${slug}`);
-  json(res, await waitingPanel(dir, scope));
-  return true;
 }
 
 function isFile(path: string): boolean {
