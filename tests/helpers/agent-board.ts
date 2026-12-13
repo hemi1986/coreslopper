@@ -72,7 +72,7 @@ export interface Fixture {
 /** A workspace with the given projects, each at its first stage, and a board over it. */
 export async function board(
   slugs: string[],
-  options: { found?: boolean; defaults?: string; container?: boolean; env?: NodeJS.ProcessEnv; boardPid?: number; processRuns?: (pid: number) => boolean; processStart?: (pid: number) => string | undefined } = {},
+  options: { now?: () => Date; found?: boolean; defaults?: string; container?: boolean; env?: NodeJS.ProcessEnv; boardPid?: number; processRuns?: (pid: number) => boolean; processStart?: (pid: number) => string | undefined } = {},
 ): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), 'coreslopper-agent-'));
   temporary.push(root);
@@ -83,7 +83,7 @@ export async function board(
   const spawned: Fixture['spawned'] = [];
   const handler = boardHandler({
     root,
-    now: () => NOW,
+    now: options.now ?? (() => NOW),
     refresh: async () => undefined,
     agent: {
       env: { PATH: '/usr/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', ANTHROPIC_API_KEY: 'sk-test', ...options.env },

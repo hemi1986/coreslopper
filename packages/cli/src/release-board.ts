@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentMessageRefused, AgentSessionRefused, AgentStopRefused, containerRefusal, noSessionRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
 import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
@@ -267,6 +267,14 @@ function messageRefusal(refused: AgentMessageRefused): { status: number; body: {
 function stopRefusal(refused: AgentStopRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
   return { status: 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
 }
+
+/** A refused end of an agent session: the reason, so the page can say it in its own language. */
+function endRefusal(refused: AgentEndRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
+  return { status: 409, body: { error: refused.message, reason: refused.reason, names: refused.names } };
+}
+
+/** How often the board checks its hosted sessions for one that has sat idle for 60 minutes. */
+const SESSION_CHECK_MS = 60_000;
 
 /** The request handler, separate from the server so tests call it directly. */
 export function boardHandler(options: BoardOptions = {}) {
@@ -690,6 +698,26 @@ export function boardHandler(options: BoardOptions = {}) {
           return json(res, refused.body, refused.status);
         }
       }
+      const endMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/end$/.exec(path);
+      if (req.method === 'POST' && endMatch) {
+        // The container hosts no session, so none is live there: that answer comes before the peer check, as for a stop.
+        if (agent.container) {
+          const refused = endRefusal(noLiveSessionRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req, 'agent sessions are ended');
+        if (remote) return json(res, { error: remote }, 403);
+        const dir = await scopeDir(endMatch[1] === 'series' ? 'series' : 'project', endMatch[2]!);
+        const sent = await body(req);
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('Ending a session takes a JSON object.');
+        try {
+          return json(res, await agent.endSession(dir.split(sep).at(-1)!, (sent as Record<string, unknown>).confirmed), 201);
+        } catch (error) {
+          if (!(error instanceof AgentEndRefused)) throw error;
+          const refused = endRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
       const answerMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
       if (req.method === 'POST' && answerMatch) {
         const { answerQuestion, readSentAnswer } = await import('./board-agent.js');
@@ -767,7 +795,7 @@ export function boardHandler(options: BoardOptions = {}) {
     }
   };
   // The live channel holds streams open: whoever stops the board ends them.
-  return Object.assign(handler, { close: () => (live.close(), agent.close()) });
+  return Object.assign(handler, { close: () => (live.close(), agent.close()), checkSessions: () => agent.checkSessions() });
 }
 
 /** Start the board; resolves once it listens. */
@@ -788,8 +816,12 @@ export async function startBoard(options: BoardOptions = {}): Promise<{ server: 
   });
   const address = server.address();
   const actual = typeof address === 'object' && address ? address.port : port;
+  // The board checks its sessions every minute: one without a running turn for 60 minutes is ended.
+  const checking = setInterval(() => void handler.checkSessions().catch(() => undefined), SESSION_CHECK_MS);
+  checking.unref();
   // Stopping ends the hosted agent sessions first: their Claude Code processes must not outlive the board (ADR 0069).
   const stop = async () => {
+    clearInterval(checking);
     await handler.close();
     await new Promise<void>((done) => server.close(() => done()));
   };

@@ -8,7 +8,9 @@ import {
   assertStartable,
   claimLive,
   clockTime,
+  endReasonText,
   firstMessage,
+  idleExpired,
   minutesSince,
   nothingRunningRefusal,
   type SessionClaim,
@@ -107,5 +109,26 @@ describe('a stop that finds no turn', () => {
     expect(refused).toBeInstanceOf(AgentStopRefused);
     expect(refused).toBeInstanceOf(ValidationError);
     expect([refused.message, refused.reason, refused.names]).toEqual(['Nothing is running.', 'nothing-running', []]);
+  });
+});
+
+describe('ending a session (CMD-EndAgentSession, ST-171)', () => {
+  it('ends a session that has been idle for 60 minutes, not one that has been idle for 59', () => {
+    expect(idleExpired(ago(59), NOW)).toBe(false);
+    expect(idleExpired(ago(60), NOW)).toBe(true);
+    expect(idleExpired(ago(600), NOW)).toBe(true);
+    // A clock that went back never ends a session.
+    expect(idleExpired(ago(-5), NOW)).toBe(false);
+  });
+
+  it('words every reason', () => {
+    expect(endReasonText({ reason: 'user' })).toBe('Ended by you.');
+    expect(endReasonText({ reason: 'idle 60 min' })).toBe('Ended after 60 minutes without activity.');
+    expect(endReasonText({ reason: 'board stopped' })).toBe('Ended because the board stopped.');
+    expect(endReasonText({ reason: 'Claude Code exited', code: 1 })).toBe('Claude Code exited (code 1).');
+    expect(endReasonText({ reason: 'Claude Code exited', code: 0 })).toBe('Claude Code exited (code 0).');
+    expect(endReasonText({ reason: 'Claude Code exited', code: null, signal: 'SIGKILL' })).toBe('Claude Code exited (signal SIGKILL).');
+    expect(endReasonText({ reason: 'Claude Code exited' })).toBe('Claude Code exited.');
+    expect(endReasonText({ reason: 'Claude Code exited', code: 1, login: true })).toBe('Claude Code could not log in.');
   });
 });

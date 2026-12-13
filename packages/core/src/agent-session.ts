@@ -200,3 +200,63 @@ export const nothingRunningRefusal = () => new AgentStopRefused('Nothing is runn
 export function turnCost(total: number, previousTotal: number): number {
   return Math.max(0, Math.round((total - previousTotal) * 1_000_000) / 1_000_000);
 }
+
+/** A hosted session without a running turn for this many minutes is ended (recommendation, delegated 2026-12-13). */
+export const IDLE_END_MINUTES = 60;
+
+/** Why a hosted session ended (EVT-AgentSessionEnded): the user, 60 idle minutes, Claude Code itself, or the board stopping. */
+export type AgentEndReason = 'user' | 'idle 60 min' | 'Claude Code exited' | 'board stopped';
+
+/** Whether a session that has had no running turn since `idleSince` has sat idle long enough to end. */
+export function idleExpired(idleSince: string, now: Date): boolean {
+  return minutesSince(idleSince, now) >= IDLE_END_MINUTES;
+}
+
+/** What ended a session beyond the reason: the exit of its process, a failed login, and the last error line it gave. */
+export interface AgentEndFacts {
+  reason: AgentEndReason;
+  /** Claude Code's exit code, when it ended with one. */
+  code?: number | null | undefined;
+  /** The signal that ended it, when there was no code. */
+  signal?: string | null | undefined;
+  /** Claude Code could not log in (a failed turn it reports and keeps running; the board ends the process). */
+  login?: boolean | undefined;
+}
+
+/** The sentence that says why a session ended, in English; the page words each reason in its own language (the last error line follows it). */
+export function endReasonText(facts: AgentEndFacts): string {
+  switch (facts.reason) {
+    case 'user':
+      return 'Ended by you.';
+    case 'idle 60 min':
+      return `Ended after ${IDLE_END_MINUTES} minutes without activity.`;
+    case 'board stopped':
+      return 'Ended because the board stopped.';
+    case 'Claude Code exited': {
+      if (facts.login) return 'Claude Code could not log in.';
+      if (typeof facts.code === 'number') return `Claude Code exited (code ${facts.code}).`;
+      return facts.signal ? `Claude Code exited (signal ${facts.signal}).` : 'Claude Code exited.';
+    }
+  }
+}
+
+/** Why an end was refused (nothing was ended); the page words each in its own language. */
+export type AgentEndRefusal = 'no-session' | 'confirm';
+
+/** A refused end: the session is as it was. `confirm` asks the user first, because a turn is still running. */
+export class AgentEndRefused extends ValidationError {
+  constructor(
+    message: string,
+    readonly reason: AgentEndRefusal,
+    readonly names: string[] = [],
+  ) {
+    super(message);
+    this.name = 'AgentEndRefused';
+  }
+}
+
+/** The refusal of an end that finds no live hosted session: none, one that ended already, or the board container, which hosts none. */
+export const noLiveSessionRefusal = () => new AgentEndRefused('No session is running.', 'no-session');
+
+/** The refusal of an end during a running turn that the user has not confirmed. */
+export const confirmEndRefusal = () => new AgentEndRefused('The agent is still working. End anyway?', 'confirm');
