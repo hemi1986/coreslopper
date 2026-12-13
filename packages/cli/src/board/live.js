@@ -6,10 +6,12 @@
 //   liveReloader  reloads them, but never under the user's hands: a part with a field the user typed in, a dialog or a
 //                 playing medium is left as it is and shows "New data · Refresh" until the user clicks it or is done.
 import { addStrings, el, t } from './lib.js';
+import { liveBusy, watchEdits } from './nav.js';
+import { agentOwner, showAgentPanel } from './agent.js';
 
 addStrings({
-  de: { livePaused: 'Live-Updates pausiert · verbindet neu …', liveNew: 'Neue Daten · Aktualisieren' },
-  en: { livePaused: 'Live updates paused · reconnecting…', liveNew: 'New data · Refresh' },
+  de: { liveNew: 'Neue Daten · Aktualisieren' },
+  en: { liveNew: 'New data · Refresh' },
 });
 
 /** The stream's address. */
@@ -83,9 +85,12 @@ export function openLive(on, deps) {
   };
 }
 
-/** The slug and kind of a project's or series' view key ("project:demo-song"), or null for any other view. */
+/**
+ * The slug and kind of a project's or series' view key ("project:demo-song"), or null for any other view. A project
+ * document (`document:<slug>`) belongs to its project, but its text depends on no announced file.
+ */
 function viewOwner(active) {
-  const match = /^(project|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
+  const match = /^(project|document|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
   return match ? { kind: match[1], slug: match[2] } : null;
 }
 
@@ -97,12 +102,13 @@ function viewOwner(active) {
  */
 export function liveReloads(events, active) {
   const owner = viewOwner(active);
-  if (events === null) return { nav: true, panel: owner !== null, main: owner !== null || active === 'overview' || active === 'projects' };
+  const isDocument = owner !== null && owner.kind === 'document';
+  if (events === null) return { nav: true, panel: owner !== null, main: !isDocument && (owner !== null || active === 'overview' || active === 'projects') };
   const mine = function (event) { return owner !== null && event.project === owner.slug; };
   return {
     nav: events.some(function (event) { return event.kind === 'review'; }),
     panel: owner !== null && events.some(function (event) { return event.kind === 'review' && mine(event); }),
-    main: events.length > 0 && (active === 'overview' || active === 'projects' || (owner !== null && (owner.kind === 'series' || events.some(mine)))),
+    main: !isDocument && events.length > 0 && (active === 'overview' || active === 'projects' || (owner !== null && (owner.kind === 'series' || events.some(mine)))),
   };
 }
 
@@ -146,4 +152,73 @@ export function liveReloader(deps) {
 /** The notice's button: "New data · Refresh". */
 export function noticeButton(onclick) {
   return el('button', { type: 'button', class: 'small live-notice', text: t('liveNew'), onclick: onclick });
+}
+
+/**
+ * The page's live wiring (app.js calls it once): the reloader over the page's containers, the notices, the check for
+ * "the user is done" and the stream itself. `o`: { active() the view key, main, panel, mainNotice (the notice's host),
+ * reloadMain() draws the view again without a spinner, reloadNav() reads what waits and draws the bar, lost(isLost) }.
+ * `o.deps` is for tests: { EventSource, setTimeout, clearTimeout, document, MutationObserver }.
+ * Returns { reloader, channel, routed(redrawPanel) } – `routed` is called by the router after it drew a view.
+ */
+export function wireLive(o) {
+  const d = Object.assign({
+    document: typeof document === 'undefined' ? undefined : document,
+    MutationObserver: typeof MutationObserver === 'undefined' ? undefined : MutationObserver,
+    setTimeout: function (fn, ms) { return setTimeout(fn, ms); },
+    clearTimeout: function (id) { clearTimeout(id); },
+  }, o.deps);
+  watchEdits(o.main);
+  watchEdits(o.panel);
+
+  let panelNotice = null;
+  const reloader = liveReloader({
+    active: o.active,
+    busy: function (area) { return liveBusy(area === 'main' ? o.main : o.panel); },
+    reload: function (area) {
+      if (area === 'nav') return o.reloadNav();
+      if (area === 'panel') return showAgentPanel(o.panel, o.active(), true);
+      return o.reloadMain();
+    },
+    notice: function (area, shown) {
+      if (area === 'main') {
+        o.mainNotice.innerHTML = '';
+        o.mainNotice.hidden = !shown;
+        if (shown) o.mainNotice.appendChild(noticeButton(function () { reloader.now('main'); }));
+        return;
+      }
+      if (panelNotice) { panelNotice.remove(); panelNotice = null; }
+      if (shown) { panelNotice = noticeButton(function () { reloader.now('panel'); }); o.panel.insertBefore(panelNotice, o.panel.firstChild); }
+    },
+  });
+
+  // Once the user is done – a medium stopped, a dialog closed, a field left or saved – a view that waited is reloaded.
+  let doneTimer = null;
+  const maybeDone = function () {
+    if (doneTimer !== null) d.clearTimeout(doneTimer);
+    doneTimer = d.setTimeout(function () { doneTimer = null; reloader.retry(); }, 300);
+  };
+  if (d.document) ['pause', 'ended', 'focusout', 'change', 'click', 'keyup'].forEach(function (type) { d.document.addEventListener(type, maybeDone, true); });
+  if (d.MutationObserver) {
+    const observer = new d.MutationObserver(maybeDone);
+    observer.observe(o.main, { childList: true, subtree: true });
+    observer.observe(o.panel, { childList: true, subtree: true });
+  }
+
+  const channel = openLive({
+    change: function (events) { reloader.change(events); },
+    lost: o.lost,
+    back: function () { reloader.back(); },
+  }, d);
+
+  return {
+    reloader: reloader,
+    channel: channel,
+    /** The router drew a view: what waited for the old one is gone, and so is the notice of a panel drawn again. */
+    routed: function (redrawPanel) {
+      reloader.forget('main');
+      const owner = agentOwner(o.active());
+      if (redrawPanel || o.panel.getAttribute('data-owner') !== (owner ? owner.scope + '/' + owner.slug : null)) reloader.forget('panel');
+    },
+  };
 }

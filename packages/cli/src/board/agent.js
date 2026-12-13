@@ -57,7 +57,7 @@ export function setPanelOpen(open) {
 
 /** The project or series of a route's view key, or null: a project's views (production, release, review) and a series. */
 export function agentOwner(active) {
-  const match = /^(project|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
+  const match = /^(project|document|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
   if (!match) return null;
   return { scope: match[1] === 'series' ? 'series' : 'projects', slug: match[2] };
 }

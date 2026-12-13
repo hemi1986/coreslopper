@@ -32,6 +32,7 @@ interface Live {
   openLive(on: { change(events: Event[]): void; lost(lost: boolean): void; back(): void }, deps: unknown): { close(): void } | null;
   liveReloads(events: Event[] | null, active: string): { nav: boolean; panel: boolean; main: boolean };
   liveReloader(deps: ReloaderDeps): Reloader;
+  wireLive(options: unknown): { reloader: Reloader; channel: unknown; routed(redrawPanel: boolean): void };
 }
 interface Agent {
   showAgentPanel(container: FakeElement, active: string, reload: boolean): Promise<void>;
@@ -39,6 +40,7 @@ interface Agent {
   agentSummary(): unknown;
 }
 interface Nav {
+  viewBusy(main: unknown): boolean;
   renderNav(container: FakeElement, active: string, kept: boolean, onRefresh: () => void, gpu?: unknown, agent?: unknown, liveLost?: boolean): void;
   liveBusy(main: unknown): boolean;
   watchEdits(container: FakeElement): void;
@@ -145,211 +147,6 @@ function demoSong() {
   return { root, dir, ask };
 }
 
-/** A view of a fake container for the page's busy checks. */
-function viewOf(container: FakeElement) {
-  return {
-    querySelectorAll: (selector: string) => (selector === 'video, audio' ? container.all().filter((e) => e.tagName === 'VIDEO' || e.tagName === 'AUDIO') : []),
-    querySelector: (selector: string) => (selector === '[data-edited]' ? container.all().find((e) => e.hasAttribute('data-edited')) ?? null : null),
-  };
-}
-
-/** The user types into a field: its value, the input event, and the page's listener on the container. */
-function type(container: FakeElement, field: FakeElement, text: string) {
-  field.value = text;
-  field.fire('input');
-  for (const listener of container.listeners.get('input') ?? []) listener({ target: field });
-}
-
-const cards = (node: FakeElement) => node.all().filter((e) => e.has('question-card'));
-const noteField = (card: FakeElement) => card.all().find((e) => e.tagName === 'INPUT' && e.getAttribute('type') === 'text')!;
-
-/** The page's wiring of the live reloader (app.js): the panel, the Agent chip and the notices, over fake containers. */
-function page(active: string) {
-  const panel = new FakeElement('aside');
-  const bar = new FakeElement('header');
-  const notices: string[] = [];
-  let lost = false;
-  const drawBar = () => nav.renderNav(bar, active, false, () => undefined, undefined, agent.agentSummary(), lost);
-  nav.watchEdits(panel);
-  const reloader = live.liveReloader({
-    active: () => active,
-    busy: (area) => nav.liveBusy(area === 'panel' ? viewOf(panel) : viewOf(new FakeElement('main'))),
-    reload: (area) => {
-      if (area === 'nav') return agent.loadAgentSummary().then(drawBar);
-      if (area === 'panel') return agent.showAgentPanel(panel, active, true);
-      return undefined;
-    },
-    notice: (area, shown) => {
-      notices.push(`${area}:${shown ? 'on' : 'off'}`);
-      if (area !== 'panel') return;
-      for (const old of panel.elements().filter((e) => e.has('live-notice'))) old.remove();
-      if (shown) {
-        const button = new FakeElement('button');
-        button.className = 'small live-notice';
-        button.textContent = 'New data · Refresh';
-        button.addEventListener('click', () => reloader.now('panel'));
-        panel.children.unshift(button);
-        button.parent = panel;
-      }
-    },
-  });
-  return { panel, bar, reloader, notices, drawBar, setLost: (value: boolean) => { lost = value; drawBar(); } };
-}
-
-describe('which part of the page an announcement concerns', () => {
-  it('reloads the overview and the project list for any project, a project\'s views for that project only, and a series for any', () => {
-    const state = [{ kind: 'state', project: 'demo-song' }];
-    expect(live.liveReloads(state, 'overview')).toEqual({ nav: false, panel: false, main: true });
-    expect(live.liveReloads(state, 'projects')).toEqual({ nav: false, panel: false, main: true });
-    expect(live.liveReloads(state, 'project:demo-song')).toEqual({ nav: false, panel: false, main: true });
-    expect(live.liveReloads(state, 'review:demo-song').main).toBe(true);
-    expect(live.liveReloads(state, 'project:other-song').main).toBe(false);
-    expect(live.liveReloads(state, 'series:night-shift').main).toBe(true);
-    expect(live.liveReloads(state, 'characters').main).toBe(false);
-    expect(live.liveReloads(state, 'calendar').main).toBe(false);
-  });
-
-  it('reloads the Agent chip for any question or report, and the panel for those of its own project', () => {
-    const asked = [{ kind: 'review', project: 'demo-song' }];
-    expect(live.liveReloads(asked, 'project:demo-song')).toEqual({ nav: true, panel: true, main: true });
-    expect(live.liveReloads(asked, 'project:other-song')).toEqual({ nav: true, panel: false, main: false });
-    expect(live.liveReloads(asked, 'overview')).toEqual({ nav: true, panel: false, main: true });
-    expect(live.liveReloads([{ kind: 'renders', project: 'demo-song' }], 'project:demo-song').nav).toBe(false);
-    expect(live.liveReloads([], 'overview')).toEqual({ nav: false, panel: false, main: false });
-  });
-
-  it('reloads everything the view shows when the channel is back', () => {
-    expect(live.liveReloads(null, 'project:demo-song')).toEqual({ nav: true, panel: true, main: true });
-    expect(live.liveReloads(null, 'overview')).toEqual({ nav: true, panel: false, main: true });
-    expect(live.liveReloads(null, 'characters')).toEqual({ nav: true, panel: false, main: false });
-  });
-});
-
-describe('a new question appears without a click', () => {
-  it('shows the question\'s card in the panel and the chip "Agent: 1 waiting" when the board announces it', async () => {
-    const { ask } = demoSong();
-    const view = page('project:demo-song');
-    await agent.showAgentPanel(view.panel, 'project:demo-song', true);
-    await agent.loadAgentSummary().then(view.drawBar);
-    expect(cards(view.panel)).toEqual([]);
-    expect(view.bar.text()).not.toContain('waiting');
-
-    ask('s012-still', 1);
-    view.reloader.change([{ kind: 'review', project: 'demo-song' }]);
-    await vi.waitFor(() => expect(cards(view.panel)).toHaveLength(1));
-    await vi.waitFor(() => expect(view.bar.text()).toContain('Agent: 1 waiting'));
-    expect(cards(view.panel)[0]!.getAttribute('data-key')).toBe('s012-still');
-  });
-});
-
-describe('a view the user is typing in is not redrawn', () => {
-  it('leaves the panel as it is, shows "New data · Refresh", and shows both questions with the note kept after the click', async () => {
-    const { ask } = demoSong();
-    ask('s012-still', 3);
-    const view = page('project:demo-song');
-    await agent.showAgentPanel(view.panel, 'project:demo-song', true);
-    const [first] = cards(view.panel);
-    type(view.panel, noteField(first!), 'warmer light');
-    const radio = first!.all().filter((e) => e.getAttribute('type') === 'radio')[1]!;
-    radio.checked = true;
-    radio.fire('change');
-
-    ask('s013-still', 1);
-    view.reloader.change([{ kind: 'review', project: 'demo-song' }]);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    // Not redrawn: the same card, one of them, and the notice.
-    expect(cards(view.panel)).toEqual([first]);
-    expect(view.panel.text()).toContain('New data · Refresh');
-    expect(view.reloader.stale('panel')).toBe(true);
-
-    const notice = view.panel.elements().find((e) => e.has('live-notice'))!;
-    notice.fire('click');
-    await vi.waitFor(() => expect(cards(view.panel)).toHaveLength(2));
-    expect(cards(view.panel).map((card) => card.getAttribute('data-key'))).toEqual(['s012-still', 's013-still']);
-    expect(view.panel.text()).not.toContain('New data · Refresh');
-    const [again, second] = cards(view.panel);
-    expect(noteField(again!).getAttribute('value')).toBe('warmer light');
-    // What the user chose in it is kept too, and the new question starts empty.
-    expect(again!.all().filter((e) => e.getAttribute('type') === 'radio')[1]!.getAttribute('checked')).not.toBeNull();
-    expect(noteField(second!).getAttribute('value') ?? '').toBe('');
-    expect(view.reloader.stale('panel')).toBe(false);
-  });
-
-  it('forgets what the user typed for a question the agent asked again', async () => {
-    const { ask } = demoSong();
-    ask('s012-still', 3);
-    const view = page('project:demo-song');
-    await agent.showAgentPanel(view.panel, 'project:demo-song', true);
-    const old = cards(view.panel)[0]!;
-    type(view.panel, noteField(old), 'warmer light');
-    ask('s012-still', 1);
-    view.reloader.change([{ kind: 'review', project: 'demo-song' }]);
-    await vi.waitFor(() => expect(view.reloader.stale('panel')).toBe(true));
-    // The notice's click reloads at once, whatever the user is doing there; the question is a new one.
-    view.reloader.now('panel');
-    await vi.waitFor(() => expect(view.reloader.stale('panel')).toBe(false));
-    await vi.waitFor(() => expect(cards(view.panel)[0]).not.toBe(old));
-    expect(noteField(cards(view.panel)[0]!).getAttribute('value') ?? '').toBe('');
-  });
-
-  it('reloads on its own once the user is done', () => {
-    let busy = true;
-    const reloaded: string[] = [];
-    const shown: string[] = [];
-    const reloader = live.liveReloader({
-      active: () => 'project:demo-song',
-      busy: () => busy,
-      reload: (area) => reloaded.push(area),
-      notice: (area, on) => shown.push(`${area}:${on}`),
-    });
-    reloader.change([{ kind: 'state', project: 'demo-song' }]);
-    expect(reloaded).toEqual([]);
-    expect(shown).toEqual(['main:true']);
-    reloader.retry();
-    expect(reloaded).toEqual([]);
-    busy = false;
-    reloader.retry();
-    expect(reloaded).toEqual(['main']);
-    expect(shown).toEqual(['main:true', 'main:false']);
-    reloader.retry();
-    expect(reloaded).toEqual(['main']);
-  });
-
-  it('forgets the notice of a view the user left', () => {
-    const shown: string[] = [];
-    const reloader = live.liveReloader({ active: () => 'overview', busy: () => true, reload: () => undefined, notice: (area, on) => shown.push(`${area}:${on}`) });
-    reloader.change([{ kind: 'state', project: 'demo-song' }]);
-    reloader.forget('main');
-    reloader.forget();
-    expect(shown).toEqual(['main:true', 'main:false']);
-    expect(reloader.stale('main')).toBe(false);
-  });
-
-  it('counts a field with typed text, a playing medium, an open dialog and a field in use as busy', () => {
-    const view = (media: { paused: boolean; ended: boolean }[], edited: boolean) => ({
-      querySelectorAll: (selector: string) => (selector === 'video, audio' ? media : []),
-      querySelector: (selector: string) => (selector === '[data-edited]' && edited ? {} : null),
-      contains: () => true,
-    });
-    expect(nav.liveBusy(view([], false))).toBe(false);
-    expect(nav.liveBusy(view([], true))).toBe(true);
-    expect(nav.liveBusy(view([{ paused: false, ended: false }], false))).toBe(true);
-    expect(nav.liveBusy(view([{ paused: true, ended: false }], false))).toBe(false);
-    vi.stubGlobal('document', { querySelector: (selector: string) => (selector.includes('aria-modal') ? {} : null) });
-    expect(nav.liveBusy(view([], false))).toBe(true);
-    vi.stubGlobal('document', { querySelector: () => null, activeElement: { tagName: 'TEXTAREA' } });
-    expect(nav.liveBusy(view([], false))).toBe(true);
-    vi.stubGlobal('document', { querySelector: () => null, activeElement: { tagName: 'BUTTON' } });
-    expect(nav.liveBusy(view([], false))).toBe(false);
-    vi.stubGlobal('document', {
-      createElement: (tag: string) => new FakeElement(tag),
-      createTextNode: (data: string) => new FakeText(data),
-      getElementById: () => null,
-      documentElement: new FakeElement('html'),
-    });
-  });
-});
-
 /** An EventSource the test drives, and timers it advances. */
 class FakeEventSource {
   static all: FakeEventSource[] = [];
@@ -388,26 +185,272 @@ function clock() {
   };
 }
 
+/** The user types into a field: its value, the input event, and the page's listener on the container. */
+function type(container: FakeElement, field: FakeElement, text: string) {
+  field.value = text;
+  field.fire('input');
+  for (const listener of container.listeners.get('input') ?? []) listener({ target: field });
+}
+
+const cards = (node: FakeElement) => node.all().filter((e) => e.has('question-card'));
+const noteField = (card: FakeElement) => card.all().find((e) => e.tagName === 'INPUT' && e.getAttribute('type') === 'text')!;
+
+/** The page's live wiring (live.js `wireLive`, as app.js calls it) over fake containers, a fake stream and a clock. */
+function page(active: string) {
+  FakeEventSource.all = [];
+  const time = clock();
+  const main = new FakeElement('main');
+  const panel = new FakeElement('aside');
+  const bar = new FakeElement('header');
+  const mainNotice = new FakeElement('div');
+  mainNotice.hidden = true;
+  const reloads: string[] = [];
+  const doc = { listeners: new Map<string, (() => void)[]>(), addEventListener(type: string, fn: () => void) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }, fire(type: string) { for (const fn of this.listeners.get(type) ?? []) fn(); } };
+  class Observer { constructor(public callback: () => void) { observers.push(this); } observe() {} }
+  const observers: Observer[] = [];
+  let lost = false;
+  let key = active;
+  const drawBar = () => nav.renderNav(bar, key, false, () => undefined, undefined, agent.agentSummary(), lost);
+  const wired = live.wireLive({
+    active: () => key,
+    main,
+    panel,
+    mainNotice,
+    reloadMain: () => { reloads.push('main'); },
+    reloadNav: () => agent.loadAgentSummary().then(drawBar),
+    lost: (value: boolean) => { lost = value; drawBar(); },
+    deps: { EventSource: FakeEventSource, setTimeout: time.setTimeout, clearTimeout: time.clearTimeout, document: doc, MutationObserver: Observer },
+  });
+  const source = () => FakeEventSource.all.at(-1)!;
+  return {
+    main, panel, bar, mainNotice, reloads, wired, time, doc, observers, drawBar,
+    source,
+    /** The board announces: the events arrive on the stream and are handled once the gathering window has passed. */
+    announce(...events: Event[]) { source().open(); for (const event of events) source().send(event); time.advance(live.GATHER); },
+    go(next: string) { key = next; },
+    panelNotice: () => panel.elements().find((e) => e.has('live-notice')),
+  };
+}
+
+describe('which part of the page an announcement concerns', () => {
+  it('reloads the overview and the project list for any project, a project\'s views for that project only, and a series for any', () => {
+    const state = [{ kind: 'state', project: 'demo-song' }];
+    expect(live.liveReloads(state, 'overview')).toEqual({ nav: false, panel: false, main: true });
+    expect(live.liveReloads(state, 'projects')).toEqual({ nav: false, panel: false, main: true });
+    expect(live.liveReloads(state, 'project:demo-song')).toEqual({ nav: false, panel: false, main: true });
+    expect(live.liveReloads(state, 'review:demo-song').main).toBe(true);
+    expect(live.liveReloads(state, 'project:other-song').main).toBe(false);
+    expect(live.liveReloads(state, 'series:night-shift').main).toBe(true);
+    expect(live.liveReloads(state, 'characters').main).toBe(false);
+    expect(live.liveReloads(state, 'calendar').main).toBe(false);
+  });
+
+  it('reloads the Agent chip for any question or report, and the panel for those of its own project', () => {
+    const asked = [{ kind: 'review', project: 'demo-song' }];
+    expect(live.liveReloads(asked, 'project:demo-song')).toEqual({ nav: true, panel: true, main: true });
+    expect(live.liveReloads(asked, 'project:other-song')).toEqual({ nav: true, panel: false, main: false });
+    expect(live.liveReloads(asked, 'overview')).toEqual({ nav: true, panel: false, main: true });
+    expect(live.liveReloads([{ kind: 'renders', project: 'demo-song' }], 'project:demo-song').nav).toBe(false);
+    expect(live.liveReloads([], 'overview')).toEqual({ nav: false, panel: false, main: false });
+  });
+
+  it('reloads everything the view shows when the channel is back', () => {
+    expect(live.liveReloads(null, 'project:demo-song')).toEqual({ nav: true, panel: true, main: true });
+    expect(live.liveReloads(null, 'overview')).toEqual({ nav: true, panel: false, main: true });
+    expect(live.liveReloads(null, 'characters')).toEqual({ nav: true, panel: false, main: false });
+  });
+});
+
+describe('a new question appears without a click', () => {
+  it('ST-166: A new question appears without a click', async () => {
+    const { ask } = demoSong();
+    const view = page('project:demo-song');
+    await agent.showAgentPanel(view.panel, 'project:demo-song', true);
+    await agent.loadAgentSummary().then(view.drawBar);
+    expect(cards(view.panel)).toEqual([]);
+    expect(view.bar.text()).not.toContain('waiting');
+
+    // The agent asks; the board announces it on the stream; nobody clicks.
+    ask('s012-still', 1);
+    view.announce({ kind: 'review', project: 'demo-song' });
+    await vi.waitFor(() => expect(cards(view.panel)).toHaveLength(1));
+    await vi.waitFor(() => expect(view.bar.text()).toContain('Agent: 1 waiting'));
+    expect(cards(view.panel)[0]!.getAttribute('data-key')).toBe('s012-still');
+    expect(view.reloads).toEqual(['main']);
+  });
+});
+
+describe('a view the user is typing in is not redrawn', () => {
+  it('ST-166: A view the user is typing in is not redrawn', async () => {
+    const { ask } = demoSong();
+    ask('s012-still', 3);
+    const view = page('project:demo-song');
+    await agent.showAgentPanel(view.panel, 'project:demo-song', true);
+    const [first] = cards(view.panel);
+    type(view.panel, noteField(first!), 'warmer light');
+    const radio = first!.all().filter((e) => e.getAttribute('type') === 'radio')[1]!;
+    radio.checked = true;
+    radio.fire('change');
+
+    ask('s013-still', 1);
+    view.announce({ kind: 'review', project: 'demo-song' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Not redrawn: the same card, one of them, and the notice.
+    expect(cards(view.panel)).toEqual([first]);
+    expect(view.panelNotice()!.text()).toBe('New data · Refresh');
+    expect(view.wired.reloader.stale('panel')).toBe(true);
+
+    view.panelNotice()!.fire('click');
+    await vi.waitFor(() => expect(cards(view.panel)).toHaveLength(2));
+    expect(cards(view.panel).map((card) => card.getAttribute('data-key'))).toEqual(['s012-still', 's013-still']);
+    expect(view.panelNotice()).toBeUndefined();
+    const [again, second] = cards(view.panel);
+    expect(noteField(again!).getAttribute('value')).toBe('warmer light');
+    // What the user chose in it is kept too, and the new question starts empty.
+    expect(again!.all().filter((e) => e.getAttribute('type') === 'radio')[1]!.getAttribute('checked')).not.toBeNull();
+    expect(noteField(second!).getAttribute('value') ?? '').toBe('');
+    expect(view.wired.reloader.stale('panel')).toBe(false);
+  });
+
+  it('forgets what the user typed for a question the agent asked again', async () => {
+    const { ask } = demoSong();
+    ask('s012-still', 3);
+    const view = page('project:demo-song');
+    await agent.showAgentPanel(view.panel, 'project:demo-song', true);
+    const old = cards(view.panel)[0]!;
+    type(view.panel, noteField(old), 'warmer light');
+    ask('s012-still', 1);
+    view.announce({ kind: 'review', project: 'demo-song' });
+    await vi.waitFor(() => expect(view.wired.reloader.stale('panel')).toBe(true));
+    // The notice's click reloads at once, whatever the user is doing there; the question is a new one.
+    view.panelNotice()!.fire('click');
+    await vi.waitFor(() => expect(cards(view.panel)[0]).not.toBe(old));
+    expect(noteField(cards(view.panel)[0]!).getAttribute('value') ?? '').toBe('');
+  });
+
+  it('keeps a view with typed text and shows the notice in the main area, which reloads on its click', () => {
+    const view = page('project:demo-song');
+    const field = new FakeElement('textarea');
+    view.main.appendChild(field);
+    type(view.main, field, 'a note not saved yet');
+    view.announce({ kind: 'state', project: 'demo-song' });
+    expect(view.reloads).toEqual([]);
+    expect(view.mainNotice.hidden).toBe(false);
+    expect(view.mainNotice.text()).toBe('New data · Refresh');
+    view.mainNotice.elements()[0]!.fire('click');
+    expect(view.reloads).toEqual(['main']);
+    expect(view.mainNotice.hidden).toBe(true);
+  });
+
+  it('reloads on its own once the user is done, after a medium stopped or a field was saved', () => {
+    const view = page('review:demo-song');
+    const video = new FakeElement('video') as FakeElement & { paused: boolean; ended: boolean; currentTime: number };
+    Object.assign(video, { paused: false, ended: false, currentTime: 12 });
+    view.main.appendChild(video);
+    view.announce({ kind: 'renders', project: 'demo-song' });
+    expect(view.reloads).toEqual([]);
+    // Paused mid-way is still a frame the user studies; a pause event alone changes nothing.
+    video.paused = true;
+    view.doc.fire('pause');
+    view.time.advance(300);
+    expect(view.reloads).toEqual([]);
+    // The user rewinds to the start and stops: done.
+    video.currentTime = 0;
+    view.doc.fire('pause');
+    view.time.advance(300);
+    expect(view.reloads).toEqual(['main']);
+    expect(view.mainNotice.hidden).toBe(true);
+    // A change of the view's own nodes is a time to look as well.
+    const field = new FakeElement('input');
+    view.main.appendChild(field);
+    type(view.main, field, 'x');
+    view.announce({ kind: 'renders', project: 'demo-song' });
+    field.remove();
+    view.observers[0]!.callback();
+    view.time.advance(300);
+    expect(view.reloads).toEqual(['main', 'main']);
+  });
+
+  it('forgets the notice of a view the user left, or of a panel drawn again', async () => {
+    const view = page('project:demo-song');
+    const field = new FakeElement('input');
+    view.main.appendChild(field);
+    type(view.main, field, 'x');
+    view.announce({ kind: 'state', project: 'demo-song' });
+    expect(view.mainNotice.hidden).toBe(false);
+    view.wired.routed(false);
+    expect(view.mainNotice.hidden).toBe(true);
+    expect(view.wired.reloader.stale('main')).toBe(false);
+
+    const { ask } = demoSong();
+    ask('s012-still', 1);
+    await agent.showAgentPanel(view.panel, 'project:demo-song', true);
+    type(view.panel, noteField(cards(view.panel)[0]!), 'x');
+    view.announce({ kind: 'review', project: 'demo-song' });
+    expect(view.panelNotice()).toBeDefined();
+    // Same project, panel kept: the notice stays; drawn again (Refresh): it goes.
+    view.wired.routed(false);
+    expect(view.panelNotice()).toBeDefined();
+    view.wired.routed(true);
+    expect(view.panelNotice()).toBeUndefined();
+  });
+
+  it('does not reload a project document on an announcement, but still its panel and the chip', () => {
+    const view = page('document:demo-song');
+    view.announce({ kind: 'state', project: 'demo-song' }, { kind: 'renders', project: 'demo-song' });
+    expect(view.reloads).toEqual([]);
+    view.announce({ kind: 'review', project: 'demo-song' });
+    expect(view.reloads).toEqual([]);
+    expect(live.liveReloads([{ kind: 'review', project: 'demo-song' }], 'document:demo-song')).toEqual({ nav: true, panel: true, main: false });
+    expect(live.liveReloads(null, 'document:demo-song')).toEqual({ nav: true, panel: true, main: false });
+    expect(live.liveReloads([{ kind: 'state', project: 'demo-song' }], 'project:demo-song').main).toBe(true);
+  });
+
+  it('counts a field with typed text, a playing medium, an open dialog and a field in use as busy', () => {
+    const view = (media: { paused: boolean; ended: boolean }[], edited: boolean) => ({
+      querySelectorAll: (selector: string) => (selector === 'video, audio' ? media : []),
+      querySelector: (selector: string) => (selector === '[data-edited]' && edited ? {} : null),
+      contains: () => true,
+    });
+    expect(nav.liveBusy(view([], false))).toBe(false);
+    expect(nav.liveBusy(view([], true))).toBe(true);
+    expect(nav.liveBusy(view([{ paused: false, ended: false }], false))).toBe(true);
+    expect(nav.liveBusy(view([{ paused: true, ended: false }], false))).toBe(false);
+    // Paused mid-way is busy for a live update (a frame the user studies), a finished or unstarted medium is not;
+    // the Refresh button's own check stays as it was.
+    expect(nav.liveBusy(view([{ paused: true, ended: false, currentTime: 12 }], false))).toBe(true);
+    expect(nav.liveBusy(view([{ paused: true, ended: true, currentTime: 90 }], false))).toBe(false);
+    expect(nav.liveBusy(view([{ paused: true, ended: false, currentTime: 0 }], false))).toBe(false);
+    expect(nav.viewBusy(view([{ paused: true, ended: false, currentTime: 12 }], false))).toBe(false);
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector.includes('aria-modal') ? {} : null) });
+    expect(nav.liveBusy(view([], false))).toBe(true);
+    vi.stubGlobal('document', { querySelector: () => null, activeElement: { tagName: 'TEXTAREA' } });
+    expect(nav.liveBusy(view([], false))).toBe(true);
+    vi.stubGlobal('document', { querySelector: () => null, activeElement: { tagName: 'BUTTON' } });
+    expect(nav.liveBusy(view([], false))).toBe(false);
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => new FakeElement(tag),
+      createTextNode: (data: string) => new FakeText(data),
+      getElementById: () => null,
+      documentElement: new FakeElement('html'),
+    });
+  });
+});
+
 describe('a lost live channel is named and comes back by itself', () => {
   beforeEach(() => { FakeEventSource.all = []; });
 
-  it('says "Live updates paused · reconnecting…" in the top bar and reloads once the channel is back', () => {
-    const time = clock();
-    const log: string[] = [];
+  it('ST-166: A lost live channel is named and comes back by itself', () => {
     const view = page('overview');
-    live.openLive({
-      change: () => log.push('change'),
-      lost: (lost) => { log.push(lost ? 'lost' : 'found'); view.setLost(lost); },
-      back: () => log.push('back'),
-    }, { EventSource: FakeEventSource, setTimeout: time.setTimeout, clearTimeout: time.clearTimeout });
-    const source = () => FakeEventSource.all.at(-1)!;
+    const source = view.source;
+    const time = view.time;
     source().open();
     expect(FakeEventSource.all).toHaveLength(1);
     expect(view.bar.text()).not.toContain('paused');
 
     // The server stops: the bar says so, and the page tries again after 1 s, 2 s, 4 s, 8 s and then every 10 s at most.
     source().fail();
-    expect(log).toEqual(['lost']);
+    view.drawBar();
     expect(view.bar.text()).toContain('Live updates paused · reconnecting…');
     expect(source().closed).toBe(true);
     const attempts: number[] = [];
@@ -420,16 +463,15 @@ describe('a lost live channel is named and comes back by itself', () => {
       attempts.push(time.now);
       source().fail();
     }
-    expect(log).toEqual(['lost']);
     expect(view.bar.text()).toContain('Live updates paused');
 
-    // The server is back: the text is gone and the view is reloaded, once.
+    // The server is back (20 s after it stopped it is the 25 s try that finds it): the text is gone and the view reloaded once.
     time.advance(10000);
     source().open();
-    expect(log).toEqual(['lost', 'found', 'back']);
     expect(view.bar.text()).not.toContain('paused');
+    expect(view.reloads).toEqual(['main']);
     source().open();
-    expect(log).toEqual(['lost', 'found', 'back']);
+    expect(view.reloads).toEqual(['main']);
     expect(attempts).toEqual([1000, 3000, 7000, 15000, 25000, 35000]);
   });
 
@@ -479,15 +521,30 @@ describe('a lost live channel is named and comes back by itself', () => {
   });
 });
 
+describe('markdown under the page\'s content security policy', () => {
+  it('shows an image of the board as an image and an image from elsewhere as a link with its alt text', async () => {
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    const { renderMarkdown } = (await import('../packages/cli/src/board/markdown.js')) as { renderMarkdown(source: string, resolve: (href: string, image: boolean) => unknown): FakeElement[] };
+    const resolve = (href: string) => (/^https?:\/\//.test(href) ? { href, external: true } : { href: '/files/demo/' + href, external: false });
+    const [own, elsewhere, bare] = renderMarkdown('![cover](assets/cover.png)\n\n![a still](https://example.com/still.png)\n\n![](https://example.com/x.png)', resolve);
+    expect(own!.all().find((e) => e.tagName === 'IMG')!.getAttribute('src')).toBe('/files/demo/assets/cover.png');
+    expect(elsewhere!.all().some((e) => e.tagName === 'IMG')).toBe(false);
+    const link = elsewhere!.all().find((e) => e.tagName === 'A')!;
+    expect(link.getAttribute('href')).toBe('https://example.com/still.png');
+    expect(link.text()).toBe('a still');
+    expect(bare!.all().find((e) => e.tagName === 'A')!.text()).toBe('https://example.com/x.png');
+  });
+});
+
 describe('a stage finished in a terminal shows on the production view', () => {
-  it('reloads the production view of the project when its state changes, unless the user is busy there', () => {
-    const reloaded: string[] = [];
-    const reloader = live.liveReloader({ active: () => 'project:demo-song', busy: () => false, reload: (area) => reloaded.push(area), notice: () => undefined });
-    reloader.change([{ kind: 'state', project: 'demo-song' }]);
-    expect(reloaded).toEqual(['main']);
-    reloader.change([{ kind: 'state', project: 'other-song' }]);
-    expect(reloaded).toEqual(['main']);
-    reloader.back();
-    expect(reloaded).toEqual(['main', 'nav', 'panel', 'main']);
+  it('ST-166: A stage finished in a terminal shows on the production view', () => {
+    const view = page('project:demo-song');
+    view.announce({ kind: 'state', project: 'demo-song' });
+    expect(view.reloads).toEqual(['main']);
+    view.announce({ kind: 'state', project: 'other-song' });
+    expect(view.reloads).toEqual(['main']);
+    // The channel came back: everything the view shows is read again.
+    view.wired.reloader.back();
+    expect(view.reloads).toEqual(['main', 'main']);
   });
 });

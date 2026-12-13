@@ -144,8 +144,9 @@ addStrings({
   en: { failed: 'Error', copy: 'Copy', copied: 'Copied', loading: 'loading …' },
 });
 
-// Feedback while the board waits for the server (ST-022). The board does not poll (ADR 0049), so a spinner only
-// follows something the person did: opening a view, or a button that sends a request.
+// Feedback while the board waits for the server (ST-022). A spinner follows only the person's own action: opening a
+// view, Refresh, or a button that sends a request. A live update (ADR 0069, ST-166) shows none: the old view stays
+// until the new one replaces it.
 
 /** How long a view may load before its spinner shows, so a fast answer does not flicker. */
 export const LOADING_DELAY = 200;
