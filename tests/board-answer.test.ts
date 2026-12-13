@@ -108,7 +108,7 @@ describe('answering a board question (CMD-AnswerBoardQuestion)', () => {
   it('ST-163: A second answer is refused', async () => {
     const { root, file } = demoSong('answered');
     const before = readFileSync(file, 'utf8');
-    const { status, body } = await post(root, ANSWER, { action: 'use', data: { candidate: 'c' } });
+    const { status, body } = await post(root, ANSWER, { action: 'use', data: { candidate: 'c' }, askedAt: ASKED });
     expect(status).toBe(400);
     expect(body).toEqual({ error: 'This question was already answered.', reason: 'answered', names: [] });
     expect(stored(file).answer).toEqual({ action: 'use', context: { candidate: 'b' }, data: { candidate: 'b' } });
@@ -121,7 +121,7 @@ describe('answering a board question: the answer is checked against the surface 
     const { root, file } = demoSong();
     const before = readFileSync(file, 'utf8');
     for (const data of [{}, { candidate: '' }, { candidate: null }]) {
-      const { status, body } = await post(root, ANSWER, { action: 'use', data });
+      const { status, body } = await post(root, ANSWER, { action: 'use', data, askedAt: ASKED });
       expect(status).toBe(400);
       expect(body).toEqual({ error: 'Still is required.', reason: 'required', names: ['Still'] });
     }
@@ -132,7 +132,7 @@ describe('answering a board question: the answer is checked against the surface 
   it('ST-163: An action the surface does not offer is refused', async () => {
     const { root, file } = demoSong();
     const before = readFileSync(file, 'utf8');
-    const { status, body } = await post(root, ANSWER, { action: 'delete', data: { candidate: 'b' } });
+    const { status, body } = await post(root, ANSWER, { action: 'delete', data: { candidate: 'b' }, askedAt: ASKED });
     expect(status).toBe(400);
     expect(body).toEqual({ error: 'This question has no action "delete".', reason: 'no-action', names: ['delete'] });
     expect(stored(file).status).toBe('open');
@@ -143,21 +143,21 @@ describe('answering a board question: the answer is checked against the surface 
 describe('answering a board question: refusals and the guard', () => {
   it('refuses a dismissed question, and a question that does not exist with 404', async () => {
     const dismissed = demoSong('dismissed');
-    expect(await post(dismissed.root, ANSWER, { action: 'use', data: { candidate: 'b' } })).toEqual({ status: 400, body: { error: 'This question was dismissed.', reason: 'dismissed', names: [] } });
+    expect(await post(dismissed.root, ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED })).toEqual({ status: 400, body: { error: 'This question was dismissed.', reason: 'dismissed', names: [] } });
     expect(stored(dismissed.file).status).toBe('dismissed');
     const { root } = demoSong();
-    expect(await post(root, '/api/agent/projects/demo-song/questions/s013-still/answer', { action: 'use', data: { candidate: 'b' } })).toEqual({
+    expect(await post(root, '/api/agent/projects/demo-song/questions/s013-still/answer', { action: 'use', data: { candidate: 'b' }, askedAt: ASKED })).toEqual({
       status: 404,
       body: { error: 'No question "s013-still" in this project.', reason: 'no-question', names: ['s013-still'] },
     });
-    expect((await post(root, '/api/agent/projects/demo-song/questions/Not%20a%20key/answer', { action: 'use', data: {} })).status).toBe(404);
+    expect((await post(root, '/api/agent/projects/demo-song/questions/Not%20a%20key/answer', { action: 'use', data: {}, askedAt: ASKED })).status).toBe(404);
   });
 
   it('refuses a body that is not JSON or not an answer with 400, and writes nothing', async () => {
     const { root, file } = demoSong();
     const before = readFileSync(file, 'utf8');
-    const deep = `{"action":"use","data":{"a":${'['.repeat(20_000)}${']'.repeat(20_000)}}}`;
-    for (const payload of ['{"action": "use", ', 'null', '[]', { action: 'use' }, { action: 'use', data: ['b'] }, { action: 7, data: {} }, deep]) {
+    const deep = `{"action":"use","askedAt":"${ASKED}","data":{"a":${'['.repeat(20_000)}${']'.repeat(20_000)}}}`;
+    for (const payload of ['{"action": "use", ', 'null', '[]', { action: 'use' }, { action: 'use', data: ['b'], askedAt: ASKED }, { action: 7, data: {}, askedAt: ASKED }, { action: 'use', data: { candidate: 'b' } }, deep]) {
       const { status, body } = await post(root, ANSWER, payload);
       expect(status).toBe(400);
       expect(typeof body.error).toBe('string');
@@ -165,18 +165,32 @@ describe('answering a board question: refusals and the guard', () => {
     expect(readFileSync(file, 'utf8')).toBe(before);
   });
 
+  it('refuses an answer to a question the agent asked again since the page drew it, with 409', async () => {
+    const { root, file } = demoSong();
+    // ask replaced the surface: new candidates, asked now.
+    const replaced = { ...stored(file), asked_at: '2026-12-13T09:59:30.000Z' };
+    writeFileSync(file, JSON.stringify(replaced));
+    const before = readFileSync(file, 'utf8');
+    const { status, body } = await post(root, ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED });
+    expect(status).toBe(409);
+    expect(body).toEqual({ error: 'The question changed since it was shown. Refresh and answer again.', reason: 'changed', names: [] });
+    expect(readFileSync(file, 'utf8')).toBe(before);
+    // The page that drew the new question answers it.
+    expect((await post(root, ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: replaced.asked_at })).status).toBe(200);
+  });
+
   it('refuses an answer the board page did not send', async () => {
     const { root, file } = demoSong();
     const before = readFileSync(file, 'utf8');
-    expect((await post(root, ANSWER, { action: 'use', data: { candidate: 'b' } }, { origin: 'http://evil.example' })).status).toBe(403);
-    expect((await post(root, ANSWER, { action: 'use', data: { candidate: 'b' } }, { 'content-type': 'text/plain' })).status).toBe(403);
+    expect((await post(root, ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED }, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await post(root, ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED }, { 'content-type': 'text/plain' })).status).toBe(403);
     expect(readFileSync(file, 'utf8')).toBe(before);
   });
 
   it('refuses an answer to a question whose surface is no longer valid, naming why', async () => {
     const { root, file } = demoSong();
     rmSync(join(root, 'projects', 'demo-song', 'assets', 'shots', 's012', 'c.png'));
-    const { status, body } = await post(root, ANSWER, { action: 'use', data: { candidate: 'b' } });
+    const { status, body } = await post(root, ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED });
     expect(status).toBe(400);
     expect(body.error).toMatch(/^review\/questions\/s012-still\.json: its surface is no longer valid: .*"assets\/shots\/s012\/c\.png" does not exist\.$/);
     expect(stored(file).status).toBe('open');
@@ -197,11 +211,11 @@ describe('answering a board question: refusals and the guard', () => {
     mkdirSync(join(series, 'review', 'questions'), { recursive: true });
     const seriesFile = join(series, 'review', 'questions', 's012-still.json');
     writeFileSync(seriesFile, JSON.stringify(question));
-    const { status, body } = await post(root, '/api/agent/series/night-shift/questions/s012-still/answer', { action: 'use', data: { candidate: 'a', extra: 1 } });
+    const { status, body } = await post(root, '/api/agent/series/night-shift/questions/s012-still/answer', { action: 'use', data: { candidate: 'a', extra: 1 }, askedAt: ASKED });
     expect(status).toBe(200);
     expect(body).toEqual({ key: 's012-still', status: 'answered', action: 'use', context: { candidate: 'a', shot: 's012' }, answeredAt: NOW.toISOString() });
     expect(stored(seriesFile).answer).toEqual({ action: 'use', context: { candidate: 'a', shot: 's012' }, data: { candidate: 'a', extra: 1 } });
-    expect((await post(root, '/api/agent/series/night-shift/questions/nope/answer', { action: 'use', data: {} })).body).toEqual({ error: 'No question "nope" in this series.', reason: 'no-question', names: ['nope'] });
+    expect((await post(root, '/api/agent/series/night-shift/questions/nope/answer', { action: 'use', data: {}, askedAt: ASKED })).body).toEqual({ error: 'No question "nope" in this series.', reason: 'no-question', names: ['nope'] });
   });
 });
 
@@ -226,16 +240,16 @@ describe('the answer rule (answerBoardQuestion)', () => {
   ];
 
   it('names every input whose required check fails, as the page does: by its label, or by the input bound to the checked value', () => {
-    expect(() => answerBoardQuestion(question(components), { action: 'go', data: {} }, NOW)).toThrow('Note is required. Voice is required.');
-    expect(() => answerBoardQuestion(question(components), { action: 'go', data: { voice: ['a'] } }, NOW)).toThrow(/^Note is required\.$/);
+    expect(() => answerBoardQuestion(question(components), { action: 'go', data: {}, askedAt: ASKED }, NOW)).toThrow('Note is required. Voice is required.');
+    expect(() => answerBoardQuestion(question(components), { action: 'go', data: { voice: ['a'] }, askedAt: ASKED }, NOW)).toThrow(/^Note is required\.$/);
   });
 
   it('resolves the context at the click, a function call too, and offers only the actions of Buttons the surface shows', () => {
-    const answered = answerBoardQuestion(question(components), { action: 'go', data: { voice: ['a'], note: 'soft' } }, NOW);
+    const answered = answerBoardQuestion(question(components), { action: 'go', data: { voice: ['a'], note: 'soft' }, askedAt: ASKED }, NOW);
     const answer = { action: 'go', context: { voice: ['a'], picked: true }, data: { voice: ['a'], note: 'soft' } };
     expect(answered).toEqual({ question: expect.objectContaining({ status: 'answered', answer, answered_at: NOW.toISOString() }), answer, answeredAt: NOW.toISOString() });
     // A Button no component shows is no action of the surface.
     const hidden = [...components, { ...go, id: 'hidden', action: { event: { name: 'hidden' } } }];
-    expect(() => answerBoardQuestion(question(hidden), { action: 'hidden', data: { voice: ['a'], note: 'soft' } }, NOW)).toThrow('This question has no action "hidden".');
+    expect(() => answerBoardQuestion(question(hidden), { action: 'hidden', data: { voice: ['a'], note: 'soft' }, askedAt: ASKED }, NOW)).toThrow('This question has no action "hidden".');
   });
 });

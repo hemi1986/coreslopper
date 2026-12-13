@@ -18,6 +18,7 @@ addStrings({
     agentChip: function (n) { return 'Agent: ' + n + ' wartend'; }, agentChipList: 'Was wartet',
     agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; },
     agentRefusedAnswered: 'Diese Frage wurde schon beantwortet.', agentRefusedDismissed: 'Diese Frage wurde verworfen.',
+    agentRefusedChanged: 'Die Frage hat sich geändert, seit sie angezeigt wurde. Aktualisieren und erneut antworten.',
     agentRefusedRequired: function (name) { return name + ' ist erforderlich.'; },
     agentRefusedNoAction: function (name) { return 'Diese Frage hat keine Aktion „' + name + '“.'; },
     agentRefusedNoQuestion: function (key, series) { return 'Keine Frage „' + key + '“ in ' + (series ? 'dieser Serie.' : 'diesem Projekt.'); }
@@ -33,6 +34,7 @@ addStrings({
     agentChip: function (n) { return 'Agent: ' + n + ' waiting'; }, agentChipList: 'What waits',
     agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; },
     agentRefusedAnswered: 'This question was already answered.', agentRefusedDismissed: 'This question was dismissed.',
+    agentRefusedChanged: 'The question changed since it was shown. Refresh and answer again.',
     agentRefusedRequired: function (name) { return name + ' is required.'; },
     agentRefusedNoAction: function (name) { return 'This question has no action "' + name + '".'; },
     agentRefusedNoQuestion: function (key, series) { return 'No question "' + key + '" in this ' + (series ? 'series.' : 'project.'); }
@@ -139,7 +141,8 @@ function answerUrl(scope, slug, key) {
  */
 function answer(card, refused, question, scope, slug, action) {
   refused.hidden = true;
-  return post(answerUrl(scope, slug, question.key), { action: action.name, data: action.data }).then(function (answered) {
+  // askedAt names the surface the user saw: the board refuses the answer when the agent asked again since.
+  return post(answerUrl(scope, slug, question.key), { action: action.name, data: action.data, askedAt: question.askedAt }).then(function (answered) {
     card.className = 'question-card answered';
     card.innerHTML = '';
     card.appendChild(el('h4', { text: question.title }));
@@ -158,6 +161,7 @@ function refusalText(error, scope) {
   switch (body.reason) {
     case 'answered': return t('agentRefusedAnswered');
     case 'dismissed': return t('agentRefusedDismissed');
+    case 'changed': return t('agentRefusedChanged');
     case 'required': if (names.length) return names.map(t('agentRefusedRequired')).join(' '); break;
     case 'no-action': if (names.length) return t('agentRefusedNoAction')(names[0]); break;
     case 'no-question': if (names.length) return t('agentRefusedNoQuestion')(names[0], scope === 'series'); break;

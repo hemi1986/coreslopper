@@ -534,7 +534,7 @@ describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () 
 
   it('says why an answer was refused and keeps what the user chose and typed', async () => {
     answers['/api/agent/series/night-shift/questions/s012-still/answer'] = async (_url: string, options: { body: string }) => {
-      expect(JSON.parse(options.body)).toEqual({ action: 'use', data: { candidate: 'c' } });
+      expect(JSON.parse(options.body)).toEqual({ action: 'use', data: { candidate: 'c' }, askedAt: minutesAgo(2) });
       return { ok: false, statusText: '400', json: async () => ({ error: 'This question was dismissed.' }) };
     };
     const view = panel([openQuestion('s012-still', 2)], 'series', 'night-shift');
@@ -573,6 +573,8 @@ describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () 
       expect(await refusal()).toBe('Still ist erforderlich. Note ist erforderlich.');
       refuse({ error: 'This question was already answered.', reason: 'answered', names: [] });
       expect(await refusal()).toBe('Diese Frage wurde schon beantwortet.');
+      refuse({ error: 'The question changed since it was shown. Refresh and answer again.', reason: 'changed', names: [] });
+      expect(await refusal()).toBe('Die Frage hat sich geändert, seit sie angezeigt wurde. Aktualisieren und erneut antworten.');
       refuse({ error: 'No question "s012-still" in this project.', reason: 'no-question', names: ['s012-still'] });
       expect(await refusal()).toBe('Keine Frage „s012-still“ in diesem Projekt.');
       // No reason the page knows: the board's own text.

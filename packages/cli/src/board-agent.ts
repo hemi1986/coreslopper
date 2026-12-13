@@ -193,9 +193,9 @@ function isFile(path: string): boolean {
   }
 }
 
-/** The HTTP status of a refused answer: 404 for no question, 400 for the others. */
+/** The HTTP status of a refused answer: 404 for no question, 409 for a question asked again since, 400 for the others. */
 export function refusalStatus(refused: BoardAnswerRefused): number {
-  return refused.reason === 'no-question' ? 404 : 400;
+  return refused.reason === 'no-question' ? 404 : refused.reason === 'changed' ? 409 : 400;
 }
 
 /** What the board answers after an answer was written. */
@@ -208,8 +208,8 @@ export interface AnsweredQuestion {
 }
 
 /**
- * Check what the page sent as an answer: a JSON object with the action's name and the surface's data, an object, within
- * a surface's limits. `read` reads the request body; anything that is not JSON is refused, never a server error.
+ * Check what the page sent as an answer: a JSON object with the action's name, the surface's data – an object, within
+ * a surface's limits – and the askedAt of the question the page drew. `read` reads the request body; anything that is not JSON is refused, never a server error.
  */
 export async function readSentAnswer(read: () => Promise<unknown>): Promise<SentBoardAnswer> {
   let sent: unknown;
@@ -224,9 +224,10 @@ export async function readSentAnswer(read: () => Promise<unknown>): Promise<Sent
   if (typeof answer.action !== 'string' || typeof data !== 'object' || data === null || Array.isArray(data)) {
     throw new ValidationError('An answer names its action and holds the surface\'s data as an object.');
   }
+  if (typeof answer.askedAt !== 'string') throw new ValidationError('An answer names the askedAt of the question it answers.');
   const large = surfaceTooLarge(data);
   if (large !== undefined) throw new ValidationError(`The answer's data is too large: ${large.message}`);
-  return { action: answer.action, data: data as Record<string, unknown> };
+  return { action: answer.action, data: data as Record<string, unknown>, askedAt: answer.askedAt };
 }
 
 /**
