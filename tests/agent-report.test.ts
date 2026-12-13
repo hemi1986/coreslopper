@@ -1,9 +1,49 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { Readable } from 'node:stream';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { boardHandler } from '../packages/cli/src/release-board.ts';
+import { FakeElement, FakeText } from './helpers/fake-dom.ts';
 import { SURFACE_CATALOG_ID } from '@coreslopper/core/surface';
 import { agentReport, type AgentReportDeps } from '../packages/cli/src/agent-report.ts';
+
+interface AgentTabPage {
+  renderAgentTab(container: FakeElement, tab: unknown, now: number): void;
+}
+let page: AgentTabPage;
+beforeAll(async () => {
+  vi.stubGlobal('navigator', { language: 'en-US' });
+  vi.stubGlobal('document', {
+    createElement: (tag: string) => new FakeElement(tag),
+    createTextNode: (data: string) => new FakeText(data),
+    getElementById: () => null,
+    documentElement: new FakeElement('html'),
+  });
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
+  // @ts-expect-error the board's page modules are plain JS without type declarations
+  page = (await import('../packages/cli/src/board/agent-tab.js')) as AgentTabPage;
+});
+
+/** One GET to the board's handler over the workspace, as from the board's own page. */
+function boardGet(root: string, url: string): Promise<{ status: number; body: any }> {
+  return new Promise((done) => {
+    const handler = boardHandler({ root, now: () => NOW, refresh: async () => undefined, agent: { claudeBin: () => undefined } });
+    const req = Object.assign(Readable.from([]), { method: 'GET', url, headers: { host: '127.0.0.1:4848' } });
+    const chunks: Buffer[] = [];
+    const res = {
+      statusCode: 200,
+      setHeader() {},
+      writeHead(status: number) { this.statusCode = status; return this; },
+      write(chunk: Buffer | string) { chunks.push(Buffer.from(chunk)); return true; },
+      end(chunk?: Buffer | string) {
+        if (chunk) chunks.push(Buffer.from(chunk));
+        done({ status: this.statusCode, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+      },
+    };
+    void handler(req as never, res as never);
+  });
+}
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -82,6 +122,19 @@ describe('agent-report (CMD-ShowAgentReport)', () => {
     expect(code).toBe(0);
     expect(readReport(project, 'qa-summary')).toEqual({ key: 'qa-summary', title: 'QA summary', surface, shown_at: NOW.toISOString() });
     expect(JSON.parse(out[0]!)).toMatchObject({ status: 'shown', key: 'qa-summary' });
+
+    // The project's Agent tab shows it: the board's answer, and the page drawn from it.
+    const { status, body } = await boardGet(root, '/api/agent/projects/demo-song/tab');
+    expect(status).toBe(200);
+    expect(body.reports).toEqual([{ key: 'qa-summary', title: 'QA summary', shownAt: NOW.toISOString(), surface }]);
+    const view = new FakeElement('main');
+    page.renderAgentTab(view, body, NOW.getTime());
+    expect(view.text()).toContain('QA summary');
+    expect(view.text()).toContain('2 shots need a second look.');
+    expect(view.all().filter((e) => e.tagName === 'IMG').map((image) => image.getAttribute('src'))).toEqual([
+      '/files/demo-song/review/qa/s004.png',
+      '/files/demo-song/review/qa/s019.png',
+    ]);
   });
 
   it('ST-176: A report with an action that goes to the agent is refused', async () => {

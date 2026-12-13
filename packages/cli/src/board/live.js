@@ -90,7 +90,7 @@ export function openLive(on, deps) {
  * document (`document:<slug>`) belongs to its project, but its text depends on no announced file.
  */
 function viewOwner(active) {
-  const match = /^(project|document|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
+  const match = /^(project|document|release|review|series|agent|series-agent):([a-z0-9-]+)$/.exec(String(active || ''));
   return match ? { kind: match[1], slug: match[2] } : null;
 }
 

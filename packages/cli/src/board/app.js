@@ -5,6 +5,7 @@
 //   #/p/<slug>/review[/<render>]             the review player
 //   #/p/<slug>/contact-sheet[/<shot>]        the contact sheet, with a shot's modal
 //   #/p/<slug>/doc/<path>                    a project document (brief, treatment, …)
+//   #/p/<slug>/agent  #/s/<slug>/agent       the Agent tab: reports, past questions, sessions
 //   #/s/<slug>       a series                #/new[/video|series|episode|meme[/<slug>]]  the wizard
 //   #/new/character[/<id>]                   the wizard for a library character
 //   #/new/set[/<id>]                         the wizard for a library set
@@ -23,6 +24,7 @@ import { PROJECTS_ROUTE, showProjects } from './projects.js';
 import { showDocument, showProduction } from './production.js';
 import { onReleaseChange, showCalendar, showRelease } from './release.js';
 import { showReview } from './review.js';
+import { showAgentTab } from './agent-tab.js';
 import { openShot, sheetShown, showContactSheet } from './contact-sheet.js';
 import { showWizard } from './wizard.js';
 import { showCharacterWizard } from './character-wizard.js';
@@ -84,6 +86,8 @@ function route(navigated, keepPanel, quiet) {
   else if ((match = /^#\/p\/([a-z0-9-]+)\/doc\/(.+)$/.exec(hash))) { active = 'document:' + match[1]; view = showDocument(match[1], match[2]); }
   else if ((match = SHEET_ROUTE.exec(hash))) { active = 'project:' + match[1]; view = showContactSheet(match[1], match[2]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/review(?:\/(.+))?$/.exec(hash))) { active = 'review:' + match[1]; view = showReview(match[1], match[2]); }
+  else if ((match = /^#\/p\/([a-z0-9-]+)\/agent\/?$/.exec(hash))) { active = 'agent:' + match[1]; view = showAgentTab('project', match[1]); }
+  else if ((match = /^#\/s\/([a-z0-9-]+)\/agent\/?$/.exec(hash))) { active = 'series-agent:' + match[1]; view = showAgentTab('series', match[1]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/([a-z]+)$/.exec(hash))) { go('#/p/' + match[1] + '/release/' + match[2]); return; } // the release board's old links
   else if ((match = /^#\/p\/([a-z0-9-]+)\/?$/.exec(hash))) { active = 'project:' + match[1]; view = showProduction(active); }
   else if ((match = /^#\/s\/([a-z0-9-]+)\/?$/.exec(hash))) { active = 'series:' + match[1]; view = showProduction(active); }
