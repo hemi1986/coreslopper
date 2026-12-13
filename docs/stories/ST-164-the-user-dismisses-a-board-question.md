@@ -14,7 +14,7 @@ depends_on: [ST-162]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: in-progress
+status: done
 ---
 ## Story
 As a user, I want to dismiss a question I do not want to answer, so that it stops waiting for me and the agent knows

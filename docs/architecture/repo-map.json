@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.07,
       "reasons": [
-        "128 changed files in recent history",
+        "123 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -341,6 +341,7 @@
         "contact",
         "demo",
         "detail",
+        "dismiss",
         "feedback",
         "file",
         "gpu",
@@ -390,6 +391,7 @@
         "tests/board-characters.test.ts",
         "tests/board-contact-sheet.test.ts",
         "tests/board-demos.test.ts",
+        "tests/board-dismiss.test.ts",
         "tests/board-feedback.test.ts",
         "tests/board-gpu.test.ts",
         "tests/board-library-selection.test.ts",
@@ -427,7 +429,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "43 files"
+        "44 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"

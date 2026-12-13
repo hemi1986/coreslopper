@@ -2,17 +2,11 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 70 of 81 domain stories done** · scenarios 251 of 291
+**Progress: 71 of 81 domain stories done** · scenarios 254 of 291
 
-**171 stories** · In Progress: 1 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 158 · Superseded: 0
+**171 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 159 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-164](ST-164-the-user-dismisses-a-board-question.md) | The user dismisses a board question | domain | Agent dialogue | must | – | – | ST-162 |
 
 ## Ready
 
@@ -100,6 +94,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-161](ST-161-ask-waits-for-the-answer-and-hands-it-to-the-agent.md) | ask waits for the answer and hands it to the agent | domain | Agent dialogue | must | – | – | ST-160 |
 | [ST-162](ST-162-the-agent-panel-shows-what-waits-for-the-user.md) | The agent panel shows what waits for the user | task | – | must | – | – | ST-159, ST-160 |
 | [ST-163](ST-163-the-user-answers-a-board-question.md) | The user answers a board question | domain | Agent dialogue | must | – | – | ST-162 |
+| [ST-164](ST-164-the-user-dismisses-a-board-question.md) | The user dismisses a board question | domain | Agent dialogue | must | – | – | ST-162 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |
