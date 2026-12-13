@@ -14,7 +14,7 @@ depends_on: [ST-169]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user, I want the board to ask me before the agent runs something my workspace's rules do not allow, so that a

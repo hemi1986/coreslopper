@@ -260,3 +260,92 @@ export const noLiveSessionRefusal = () => new AgentEndRefused('No session is run
 
 /** The refusal of an end during a running turn that the user has not confirmed. */
 export const confirmEndRefusal = () => new AgentEndRefused('The agent is still working. End anyway?', 'confirm');
+
+/** A denial's note to the agent has at most this many characters (recommendation, delegated 2026-12-13). */
+export const PERMISSION_NOTE_MAX = 500;
+
+/** What the user decides on a permission request (CMD-DecidePermissionRequest, EVT-PermissionDecided). */
+export type PermissionDecision = 'allow once' | 'always allow' | 'deny';
+const DECISIONS: readonly PermissionDecision[] = ['allow once', 'always allow', 'deny'];
+
+/** Why a decision was refused (EVT-PermissionDecisionRefused); the page words each in its own language. */
+export type PermissionRefusal = 'not-waiting' | 'too-long' | 'no-rule' | 'not-sent';
+
+/** A refused decision: nothing was answered, and the request is as it was (or no longer there). */
+export class PermissionDecisionRefused extends ValidationError {
+  constructor(
+    message: string,
+    readonly reason: PermissionRefusal,
+    readonly names: string[] = [],
+  ) {
+    super(message);
+    this.name = 'PermissionDecisionRefused';
+  }
+}
+
+/** The refusal of a decision on a request that is no longer waiting: decided, its turn stopped, its session ended, or none such at all. */
+export const notWaitingRefusal = () => new PermissionDecisionRefused('This request is no longer waiting.', 'not-waiting');
+
+/** The decision the page sent: one of the three, else a bad request. */
+export function permissionDecision(sent: unknown): PermissionDecision {
+  if (typeof sent === 'string' && (DECISIONS as readonly string[]).includes(sent)) return sent as PermissionDecision;
+  throw new ValidationError('A decision is "allow once", "always allow" or "deny".');
+}
+
+/**
+ * The note that goes with a denial: absent, empty or only whitespace means none; otherwise the trimmed text of at most 500
+ * characters. Anything but text, or a note with an allowance, is a bad request; a longer note is refused.
+ */
+export function permissionNote(decision: PermissionDecision, sent: unknown): string | undefined {
+  if (sent === undefined || sent === null) return undefined;
+  if (typeof sent !== 'string') throw new ValidationError('A note is text.');
+  const note = sent.trim();
+  if (note === '') return undefined;
+  if (decision !== 'deny') throw new ValidationError('A note goes with a denial only.');
+  if (note.length > PERMISSION_NOTE_MAX) throw new PermissionDecisionRefused(`A note has at most ${PERMISSION_NOTE_MAX} characters.`, 'too-long');
+  return note;
+}
+
+/** The rule Claude Code suggests for "Always allow": its words, and the suggestions the board hands back unchanged. */
+export interface SuggestedRule {
+  /** The rule as the page labels the button, e.g. `Bash(ffmpeg:*)`; several rules of one suggestion are joined with a comma. */
+  label: string;
+  /** The `addRules` suggestions that allow into `localSettings`, rebuilt from the rules the label names. A suggested mode or directory is never among them. */
+  updates: Record<string, unknown>[];
+}
+
+/**
+ * The rule a permission request suggests: only an `addRules` suggestion that allows and is written to `localSettings`
+ * (`.claude/settings.local.json`, ADR 0070) – a suggestion for the committed `.claude/settings.json` or the user's own settings is
+ * not offered, nor is a mode change or a directory, which would let later calls through unasked (S6). What is handed back is
+ * rebuilt from the well-formed rules, so the label names exactly the rules that are written. None when Claude Code suggests no
+ * such rule, so "Always allow" is not offered.
+ */
+export function suggestedRule(suggestions: unknown): SuggestedRule | undefined {
+  if (!Array.isArray(suggestions)) return undefined;
+  const updates: Record<string, unknown>[] = [];
+  const labels: string[] = [];
+  for (const suggestion of suggestions) {
+    if (typeof suggestion !== 'object' || suggestion === null) continue;
+    const update = suggestion as Record<string, unknown>;
+    if (update.type !== 'addRules' || update.behavior !== 'allow' || update.destination !== 'localSettings' || !Array.isArray(update.rules)) continue;
+    const rules: Record<string, string>[] = [];
+    for (const rule of update.rules) {
+      const { toolName, ruleContent } = (typeof rule === 'object' && rule !== null ? rule : {}) as Record<string, unknown>;
+      if (typeof toolName !== 'string' || toolName === '') continue;
+      const content = typeof ruleContent === 'string' && ruleContent !== '' ? ruleContent : undefined;
+      rules.push(content === undefined ? { toolName } : { toolName, ruleContent: content });
+      labels.push(content === undefined ? toolName : `${toolName}(${content})`);
+    }
+    if (rules.length > 0) updates.push({ type: 'addRules', rules, behavior: 'allow', destination: 'localSettings' });
+  }
+  return updates.length > 0 ? { label: labels.join(', '), updates } : undefined;
+}
+
+/** What the agent is told when the user denies a call: that the user did, and why when they said. */
+export function denialMessage(note: string | undefined): string {
+  return note === undefined ? 'The user denied this tool call.' : `The user denied this tool call: ${note}`;
+}
+
+/** What Claude Code's own question tool is denied with in a hosted session: the agent asks on the board or in plain text. */
+export const QUESTION_TOOL_DENIAL = 'Ask on the board with ask, or in plain text.';

@@ -8,23 +8,32 @@ import {
   AgentMessageRefused,
   AgentSessionRefused,
   AgentStopRefused,
+  PermissionDecisionRefused,
+  QUESTION_TOOL_DENIAL,
   SessionClaimSchema,
   agentMessage,
   assertStartable,
   claimLive,
   confirmEndRefusal,
+  denialMessage,
   endReasonText,
   firstMessage,
   idleExpired,
   loadDefaults,
   noLiveSessionRefusal,
   noSessionRefusal,
+  notWaitingRefusal,
   nothingRunningRefusal,
+  permissionDecision,
+  permissionNote,
+  suggestedRule,
   turnCost,
   writeJsonAtomic,
   type AgentEndReason,
   type BoardFileOwner,
+  type PermissionDecision,
   type SessionClaim,
+  type SuggestedRule,
 } from '@coreslopper/core';
 import { SLUG } from './workspace-dirs.js';
 
@@ -119,7 +128,7 @@ export interface AgentHostOptions {
  * cost, or what Claude Code or the board says.
  */
 export interface ConversationEntry {
-  kind: 'user' | 'assistant' | 'tool' | 'cost' | 'notice' | 'error';
+  kind: 'user' | 'assistant' | 'tool' | 'cost' | 'notice' | 'error' | 'permission';
   text: string;
   /** What the user can do about it, shown after the text. */
   hint?: string;
@@ -133,6 +142,19 @@ export interface ConversationEntry {
   usd?: number;
   /** A turn's cost under a subscription login: nothing is billed, the subscription covers it. */
   subscription?: true;
+  /**
+   * A permission request (ST-172): Claude Code's id of it, the tool (`tool`) and what it runs or touches (`text`), the rest of the
+   * input as JSON when the tool takes more than that (`detail`), and the rule Claude Code suggests (`rule`, which "Always allow" writes).
+   * `waiting` while the turn waits for the user; then `decision` with its time (and a denial's `note`). One that has neither was
+   * withdrawn: its turn was stopped or ended, Claude Code cancelled it, or its session ended.
+   */
+  request?: string;
+  detail?: string;
+  rule?: string;
+  waiting?: true;
+  decision?: PermissionDecision;
+  note?: string;
+  decidedAt?: string;
   at: string;
 }
 
@@ -162,6 +184,8 @@ export interface SessionView {
   /** The newest entries (the host keeps up to `CONVERSATION_KEPT`); how many older ones the panel does not show is `earlier`. */
   conversation: ConversationEntry[];
   earlier?: number;
+  /** The permission requests that wait for the user, oldest first, whatever the newest entries are (the panel's "Waiting for you"). */
+  waiting?: ConversationEntry[];
 }
 
 /** What a sent message answers (EVT-AgentMessageSent). */
@@ -189,11 +213,24 @@ export interface StoppedTurn {
   stoppedAt: string;
 }
 
+/** What a decided permission request answers the click with (EVT-PermissionDecided). */
+export interface DecidedPermission {
+  project: string;
+  session: string | null;
+  request: string;
+  decision: PermissionDecision;
+  note?: string;
+  decidedAt: string;
+}
+
 /** A tool call that the workspace's rules do not allow, which Claude Code asks the board about: its turn waits (ST-170, ST-172). */
 interface PermissionRequest {
-  tool: string;
+  /** Its line in the conversation: `waiting` until it is decided or withdrawn. */
+  entry: ConversationEntry;
+  /** The call's input, which an allowance hands back unchanged. */
   input: Record<string, unknown>;
-  at: string;
+  /** The rule Claude Code suggests; none, and "Always allow" is refused. */
+  rule: SuggestedRule | undefined;
 }
 
 /** What a started session answers the click with. */
@@ -266,10 +303,13 @@ interface Hosted {
 /** A session as the panel shows it: the newest `shown` entries of the conversation and how many older ones it leaves out. */
 function newest(view: SessionView, shown: number): SessionView {
   const earlier = Math.max(0, view.conversation.length - shown);
-  // Only the part that is returned is copied.
+  // Only the part that is returned is copied. What waits for the user is listed whole, however old its line is.
+  const waiting = view.conversation.filter((entry) => entry.waiting === true);
   const copy = structuredClone({ ...view, conversation: view.conversation.slice(earlier) });
   if (earlier > 0) copy.earlier = earlier;
   else delete copy.earlier;
+  if (waiting.length > 0) copy.waiting = structuredClone(waiting);
+  else delete copy.waiting;
   return copy;
 }
 
@@ -433,6 +473,19 @@ async function agentConfig(root: string): Promise<boolean | 'unreadable'> {
   }
 }
 
+/**
+ * What a permission request shows of its input beyond the line: the user allows the whole call, so every field counts. A Bash call's
+ * line is its command and its `description` is Claude Code's own words for it; any other field (`dangerouslyDisableSandbox`,
+ * `run_in_background`, `timeout`, …) is shown as JSON. Another tool's call shows its whole input, unless that is only what the line says.
+ */
+export function permissionDetail(tool: string, input: Record<string, unknown>, target: string, whole: string): string | undefined {
+  if (tool === 'Bash') {
+    const { command: _command, description: _description, ...rest } = input;
+    return Object.keys(rest).length > 0 ? truncate(JSON.stringify(rest, null, 2), AGENT_MESSAGE_MAX) : undefined;
+  }
+  return target && whole !== '{}' ? truncate(whole, AGENT_MESSAGE_MAX) : undefined;
+}
+
 export function agentHost(options: AgentHostOptions) {
   const { root } = options;
   const now = options.now ?? (() => new Date());
@@ -543,12 +596,17 @@ export function agentHost(options: AgentHostOptions) {
   const available = async () => (await agentConfig(root)) === true && !container && findBin() !== undefined;
 
   /** The longest text an entry of this kind keeps. */
-  const textMax = (kind: ConversationEntry['kind']) => (kind === 'user' || kind === 'assistant' ? AGENT_MESSAGE_MAX : ENTRY_TEXT_MAX);
+  const textMax = (kind: ConversationEntry['kind']) => (kind === 'user' || kind === 'assistant' || kind === 'permission' ? AGENT_MESSAGE_MAX : ENTRY_TEXT_MAX);
 
   const add = (hosted: Hosted, entry: Omit<ConversationEntry, 'at'>): ConversationEntry => {
     const added: ConversationEntry = { ...entry, text: truncate(entry.text, textMax(entry.kind)), at: now().toISOString() };
     hosted.view.conversation.push(added);
-    if (hosted.view.conversation.length > CONVERSATION_KEPT) hosted.view.conversation.splice(0, hosted.view.conversation.length - CONVERSATION_KEPT);
+    // The oldest entries go first, but never one that still waits for the user.
+    while (hosted.view.conversation.length > CONVERSATION_KEPT) {
+      const oldest = hosted.view.conversation.findIndex((entry) => entry.waiting !== true);
+      if (oldest < 0) break;
+      hosted.view.conversation.splice(oldest, 1);
+    }
     return added;
   };
 
@@ -577,8 +635,18 @@ export function agentHost(options: AgentHostOptions) {
     // A message that never reached the agent is no longer waiting for it.
     for (const entry of hosted.view.conversation) delete entry.queued;
     hosted.pending.length = 0;
-    hosted.permissions.clear();
+    withdraw(hosted);
     void persist(hosted);
+  };
+
+  /** Permission requests that no longer wait – all of the session's, or the one named: their lines stay in the conversation, without `waiting`. */
+  const withdraw = (hosted: Hosted, request?: string): boolean => {
+    const ids = request === undefined ? [...hosted.permissions.keys()] : hosted.permissions.has(request) ? [request] : [];
+    for (const id of ids) {
+      delete hosted.permissions.get(id)!.entry.waiting;
+      hosted.permissions.delete(id);
+    }
+    return ids.length > 0;
   };
 
   /**
@@ -702,7 +770,6 @@ export function agentHost(options: AgentHostOptions) {
     hosted.lastError = undefined;
     setState(hosted, stopped && queuedLeft(hosted) ? 'running' : 'idle');
     hosted.writing.clear();
-    hosted.permissions.clear();
     const text = typeof event.result === 'string' ? event.result : '';
     if (event.is_error === true && !(stopped && event.subtype === 'error_during_execution')) {
       // A login or key error is reported as a turn result and Claude Code keeps running: the board ends it (S2).
@@ -737,8 +804,36 @@ export function agentHost(options: AgentHostOptions) {
     const request = typeof event.request === 'object' && event.request !== null ? (event.request as Record<string, unknown>) : {};
     if (request.subtype !== 'can_use_tool' || typeof event.request_id !== 'string') return false;
     const input = typeof request.input === 'object' && request.input !== null ? (request.input as Record<string, unknown>) : {};
-    hosted.permissions.set(event.request_id, { tool: typeof request.tool_name === 'string' && request.tool_name ? request.tool_name : 'Tool', input, at: now().toISOString() });
+    const tool = typeof request.tool_name === 'string' && request.tool_name ? request.tool_name : 'Tool';
+    // Claude Code's own question tool is answered by the board without the user (ST-172): the agent asks with `ask`, or in plain text.
+    if (tool === 'AskUserQuestion') {
+      try {
+        answer(hosted, event.request_id, { behavior: 'deny', message: QUESTION_TOOL_DENIAL });
+      } catch {
+        // The process is going away either way.
+      }
+      return false;
+    }
+    const target = toolTarget(tool, input, root);
+    const whole = JSON.stringify(input, null, 2);
+    const detail = permissionDetail(tool, input, target, whole);
+    const rule = suggestedRule(request.permission_suggestions);
+    const entry = add(hosted, {
+      kind: 'permission',
+      tool,
+      request: event.request_id,
+      text: target || (whole === '{}' ? '' : whole),
+      ...(detail === undefined ? {} : { detail }),
+      ...(rule ? { rule: rule.label } : {}),
+      waiting: true,
+    });
+    hosted.permissions.set(event.request_id, { entry, input, rule });
     return true;
+  };
+
+  /** Answer one of Claude Code's `can_use_tool` requests: the `control_response` line on its stdin. Throws when it cannot be written. */
+  const answer = (hosted: Hosted, request: string, response: Record<string, unknown>) => {
+    hosted.child.stdin?.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: request, response } }) + '\n');
   };
 
   const onStdout = (hosted: Hosted, chunk: Buffer | string, last = false) => {
@@ -775,7 +870,7 @@ export function agentHost(options: AgentHostOptions) {
       } else if (event.type === 'control_request') {
         if (onControlRequest(hosted, event)) changed = true;
       } else if (event.type === 'control_cancel_request' && typeof event.request_id === 'string') {
-        if (hosted.permissions.delete(event.request_id)) changed = true;
+        if (withdraw(hosted, event.request_id)) changed = true;
       }
     }
     if (changed) void persist(hosted);
@@ -938,7 +1033,7 @@ export function agentHost(options: AgentHostOptions) {
     }
     const stoppedAt = now().toISOString();
     hosted.stopped = true;
-    hosted.permissions.clear();
+    withdraw(hosted);
     // A text block that is still empty is no line before "Stopped by you"; the others stay as far as they were written.
     for (const entry of hosted.writing.values()) {
       const at = hosted.view.conversation.indexOf(entry);
@@ -952,6 +1047,39 @@ export function agentHost(options: AgentHostOptions) {
     setState(hosted, queuedLeft(hosted) ? 'running' : 'idle');
     void persist(hosted);
     return { project: slug, session: hosted.view.session, stoppedAt };
+  }
+
+  /**
+   * Decide a waiting permission request of a project's or series' hosted session (CMD-DecidePermissionRequest): refused with a
+   * PermissionDecisionRefused and nothing answered when the request is no longer waiting – decided, its turn stopped, its session
+   * ended, or none of that id – when a note is longer than 500 characters, or when "Always allow" finds no rule Claude Code
+   * suggested. Allow once lets the call run and remembers nothing. Always allow hands back the suggested `addRules` and nothing else
+   * (never a mode change or a directory), which Claude Code writes where it writes them for a terminal session. Deny tells the agent
+   * the user denied the call, with the note. The turn goes on either way.
+   */
+  async function decide(slug: string, request: string, sentDecision: unknown, sentNote?: unknown): Promise<DecidedPermission> {
+    const decision = permissionDecision(sentDecision);
+    const hosted = running.get(slug);
+    const waiting = hosted && !isEnded(hosted) ? hosted.permissions.get(request) : undefined;
+    if (!hosted || !waiting) throw notWaitingRefusal();
+    const note = permissionNote(decision, sentNote);
+    let response: Record<string, unknown>;
+    if (decision === 'deny') response = { behavior: 'deny', message: denialMessage(note) };
+    else if (decision === 'allow once') response = { behavior: 'allow', updatedInput: waiting.input };
+    else {
+      if (!waiting.rule) throw new PermissionDecisionRefused('Claude Code suggests no rule for this call.', 'no-rule');
+      response = { behavior: 'allow', updatedInput: waiting.input, updatedPermissions: waiting.rule.updates };
+    }
+    try {
+      answer(hosted, request, response);
+    } catch (error) {
+      throw new PermissionDecisionRefused(`The decision could not be sent to Claude Code: ${(error as Error).message}`, 'not-sent');
+    }
+    const decidedAt = now().toISOString();
+    withdraw(hosted, request);
+    Object.assign(waiting.entry, { decision, decidedAt, ...(note === undefined ? {} : { note }) });
+    void persist(hosted);
+    return { project: slug, session: hosted.view.session, request, decision, ...(note === undefined ? {} : { note }), decidedAt };
   }
 
   /**
@@ -1019,6 +1147,8 @@ export function agentHost(options: AgentHostOptions) {
       if (stored.state !== 'ended') {
         // The board that ran it died: the session ended when its conversation was last written.
         const endedAt = (await stat(conversationPath(slug))).mtime.toISOString();
+        // A request that waited when the board died waits no longer.
+        for (const entry of stored.conversation) delete entry.waiting;
         return newest({ ...stored, state: 'ended', endedAt, endReason: 'board stopped', endText: endReasonText({ reason: 'board stopped' }) }, shown);
       }
       return newest(stored, shown);
@@ -1053,7 +1183,7 @@ export function agentHost(options: AgentHostOptions) {
     await writes;
   }
 
-  return { container, start, send, stop, endSession, checkSessions, offer, offers, view, summary, close };
+  return { container, start, send, stop, decide, endSession, checkSessions, offer, offers, view, summary, close };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;

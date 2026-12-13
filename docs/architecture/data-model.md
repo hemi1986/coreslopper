@@ -989,7 +989,7 @@ a running turn) – EVT-AgentMessageSent.
 
 **Permission request** (entity): Request (id), Tool, Input, Suggested rule (optional) – EVT-PermissionRequested;
 Decision (`allow once` \| `always allow` \| `deny`), Note (up to 500 characters, with a denial), Decided at –
-EVT-PermissionDecided. A request waits until it is decided or its turn or session ends.
+EVT-PermissionDecided. A request waits until it is decided, Claude Code cancels it, the user stops the turn, or the session ends.
 
 **Conversation** (read model RM-AgentConversation, kept so an ended session still shows it): User message, Agent
 text, Tool call, Board question, Permission request, Turn cost estimate.
