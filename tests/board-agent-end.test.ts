@@ -58,7 +58,7 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
     expect(again.status).toBe(201);
   });
 
-  it('ST-171: Ending during a running turn needs the user\'s confirmation', async () => {
+  it("ST-171: Ending during a running turn needs the user's confirmation", async () => {
     const fixture = await idle();
     const { child } = fixture;
     const folder = join(fixture.root, 'projects', 'demo-song', 'review', 'questions');

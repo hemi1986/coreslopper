@@ -10,6 +10,7 @@ interface Agent {
   agentChip(waiting: unknown): FakeElement | null;
   agentSummary(): unknown;
   stopTurn(scope: string, slug: string): Promise<unknown>;
+  endSession(scope: string, slug: string, confirmed: boolean): Promise<unknown>;
   sessionControl(next: unknown, scope: string, slug: string): FakeElement | null;
   sessionPart(panel: unknown): FakeElement;
   renderAgentPanel(container: FakeElement, panel: unknown, now: number): void;
