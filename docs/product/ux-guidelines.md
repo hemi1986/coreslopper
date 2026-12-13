@@ -59,6 +59,8 @@ The user refreshes; the board does not poll or reload on its own. (2026-11-27 �
 
 Amended 2026-11-28 (feature `vast-gpu`): an action the user started may show its own progress live as the answer to that click until it ends (e.g. renting a GPU: rented, booting, ready, or the error). This is not background polling; everything else on the page still changes only on Refresh. (2026-11-28 – renting takes minutes and the user must see that it works and when it is ready)
 
+Replaced 2026-12-13 by G12 (feature `a2ui-board`): the board now updates live. The text above stays as history.
+
 ## G11 – Workspace-wide machine state is a chip in the top bar
 State that concerns the whole workspace and costs money while it runs (the rented vast GPU) is a status chip at the right of the top bar next to Refresh, not a navigation entry (G3 stays). The chip reads `vast GPU: off`, `vast GPU: starting…`, `vast GPU: ready · $1.23/h · 0:42 · $0.86` (hourly price, running time, cost so far) or `vast GPU: stopping…`. A click opens a panel with the details (GPU, price, running time, cost so far, idle time left) and the one action, Rent GPU or Shut down. Shut down asks for confirmation when vast items are generating or pending. A page that needs the GPU (the production page of a project whose video provider is vast, when no GPU is ready) shows a notice with its own Rent GPU button. (2026-11-28 – a running cost must stay visible from every page without becoming navigation; feature `vast-gpu`)
 
@@ -69,6 +71,20 @@ Rejection texts for Rent GPU (UI language English), worded exactly:
 - "The GPU did not become ready within 20 min and was shut down; cost so far $<x>."
 
 While a GPU rental is active, Rent GPU is not offered. (2026-11-28 – each rejection names its cause and the way out; feature `vast-gpu`)
+
+Amended 2026-12-13 (feature `a2ui-board`): a second chip, **Agent**, sits beside the vast GPU chip. It reads `Agent: idle`, `Agent: 1 session`, `Agent: 2 sessions · 3 waiting` or `Agent: 3 waiting`; "waiting" counts the open board questions and the waiting permission requests of all projects. A click opens a panel that lists the live sessions and what waits, per project, each a link to that project's agent panel. The chip is not shown when hosted sessions are off and nothing waits. (2026-12-13 – what waits for the user must be visible from every page without becoming navigation; G3 stays)
+
+## G12 – The board updates live and never redraws under the user's hands
+The board reloads what it shows when the files behind it change: a finished stage, a new board question, a session's messages. The page does not poll; the server pushes. A view is never redrawn while the user types in one of its fields, has a form or dialog open, or while a video or sound in it plays; it then shows the notice "New data · Refresh" and reloads on that click or when the user is done. When the live channel is lost the top bar says "Live updates paused · reconnecting…", Refresh keeps working, and the page reconnects by itself. The Refresh button stays. (2026-12-13 – the user wants to see an agent work live; what G9 protected stays: nothing jumps away while typing or watching; feature `a2ui-board`, ADR 0069 proposed)
+
+## G13 – The agent panel sits beside a project's views
+Every project and series page has a collapsible agent panel at the right edge, about 420 px wide at the design size (G1); whether it is open is kept per browser. From top to bottom: **Waiting for you** (the open board questions as their surfaces, oldest first, and the waiting permission requests), the conversation of the hosted session, and the message input with Start session, Stop and End session. A project's history – agent reports in full width (G2), answered and dismissed questions, past sessions – is its **Agent** tab, not the panel. (2026-12-13 – the user looks at stills and renders while talking to the agent; a separate chat page would split them; feature `a2ui-board`)
+
+## G14 – Every agent action offers both ways
+Where the board names a project's next step, it offers "Start in board" and the command to copy into a terminal side by side; there is no global mode switch. With hosted sessions switched off (`board.agent: false`) or without an installed Claude Code, only the command is shown. While a session is live on the project, the start is replaced by "A session is running in the board (since <time>)" or "A session is active in the terminal (last active <n> min ago)". (2026-12-13 – the user decides per step, and a creator without Claude Code keeps the old way; feature `a2ui-board`)
+
+## G15 – A question on the board is the agent's surface in the board's frame
+A board question is a card with its title, "asked <n> min ago · terminal session" or "· board session", the surface, and the board's own "Dismiss". The surface's buttons are its answers; an action with an unmet required input is disabled and says which input is missing. An answered question reads "Answered <time>: <action label>" and has no buttons. A question the board cannot show reads "This question cannot be shown: <reason>" and offers only Dismiss. Media in a surface use the board's players and open large on a click, like stills elsewhere. (2026-12-13 – the agent decides the content; the board keeps the frame and the way out the same for every question; feature `a2ui-board`)
 
 ## Look
 

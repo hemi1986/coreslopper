@@ -6,7 +6,8 @@
 
 Contexts and aggregates are those of `docs/domain/events.yaml`. The cut is a documentation cut: several contexts
 share a package today (`packages/cli`), and nothing here asks the code to move. Scripted audio (HS-258) and the
-sound library (feature `meme`, ADR 0051, proposed) are the newest; their edges are the ones drawn with care.
+sound library (feature `meme`, ADR 0051, proposed) were drawn with care; Agent dialogue (feature `a2ui-board`,
+2026-12-13, ADR 0069, proposed) is the newest.
 
 ```mermaid
 flowchart LR
@@ -27,6 +28,7 @@ flowchart LR
   Release[BC-Release]
   Publish[BC-Publish]
   Bench[BC-Bench]
+  Dialogue[BC-Dialogue]
 
   Series -->|Customer/Supplier: creates episode projects| Pipeline
   Pipeline -->|Customer/Supplier: voice-track, episode-track stages| Scripted
@@ -54,6 +56,9 @@ flowchart LR
   Generation -->|Customer/Supplier: funnel and cache| Bench
   Board -->|Conformist: hosts every view, writes through the owner| Pipeline
   Workspace -->|Published Language: runtime snapshot| Board
+  Board -->|Conformist: hosts the agent panel and Agent tab, writes through Dialogue| Dialogue
+  Board -->|Conformist: served-file rule for a surface's media| Dialogue
+  Pipeline -->|Conformist: next action's command as the first message| Dialogue
 ```
 
 ## Contexts
@@ -182,6 +187,30 @@ Purpose: replays fixed scenes on several targets before a model switch, with its
 project assets. Core terms: Bench Case, Bench Target, Bench Run. Owner role: the user, with the model-bench skill.
 
 ### BC-Board – Board
-Purpose: the workspace's local page hosting every context's views – including the wizard that creates a meme –
-behind one navigation; it owns no state and writes only through the owning context.
+Purpose: the workspace's local page hosting every context's views – including the wizard that creates a meme and
+Agent dialogue's agent panel and Agent tab – behind one navigation; it owns no state and writes only through the
+owning context. Target (ADR 0069, proposed; HS-285): it updates its open pages live when what they show changes
+(`POL-AnnounceBoardChanges`), never while the user types or a medium plays, and keeps the Refresh button; on the
+user's click it starts an agent session, whose state stays with Agent dialogue.
 Core terms: Board. Owner role: the user starts it.
+
+### BC-Dialogue – Agent dialogue
+Purpose: carries what passes between an agent session and the user beside the pipeline's files – board questions
+with their answers, agent reports, and the agent sessions the board hosts with their messages and permission
+requests – and keeps one live agent session per project or series. The board hosts its views; the CLI (`ask`,
+`agent-report`) and the session hook are the agent's side, so a terminal session takes part too.
+Aggregates: `AGG-BoardQuestion`, `AGG-AgentSession`, `AGG-AgentReport` (all target; feature `a2ui-board`).
+Core terms: Board Question, Surface, Surface Catalog, Agent Session, Session Claim, Permission Request, Agent Report.
+Owner role: the user answers questions, decides permission requests and starts, stops, ends and resumes hosted
+sessions; the agent session asks questions and shows reports. A hosted session is the installed, unmodified Claude
+Code (`EXT-ClaudeCode`); its cost is only shown, never recorded as project spend.
+Relationships:
+- Hosted by the Board as a Conformist, like every other context: the agent panel and the Agent tab are Dialogue's
+  read models (`RM-WaitingForUser`, `RM-AgentConversation`, `RM-AgentTab`, `RM-SessionClaim`), and every click writes
+  through Dialogue's commands.
+- Conformist to the Board's served-file rule (`CMD-OpenBoardFile`): every medium of a surface must be a file the
+  board may serve for the question's or report's own project or series; Dialogue keeps no list of its own
+  (recommendation, not reviewed by the user – delegated, 2026-12-13).
+- Conformist to Pipeline's next action (`RM-NextAction`): Start in board sends the action's command unchanged as the
+  hosted session's first message; Pipeline neither knows nor adapts to the session that runs it (recommendation, not
+  reviewed by the user – delegated, 2026-12-13).

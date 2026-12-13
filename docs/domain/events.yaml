@@ -49,6 +49,12 @@ actors:
   - id: ACT-BenchSkill
     name: Model bench skill
     description: The model-bench skill in Claude Code – maps the user's comparison to targets and cases, imports fixtures, estimates, runs, dispatches one art director per case, rebuilds the report and ends with a recommendation per operation (workspace/.claude/skills/model-bench/SKILL.md)
+  - id: ACT-AgentSession
+    name: Agent session
+    description: "The Claude Code session that works on one project or series – its main agent and its subagents – started by the user in a terminal or hosted by the board; it asks board questions and shows agent reports with the CLI (user, 2026-12-13, feature a2ui-board)"
+  - id: ACT-SessionHook
+    name: Session hook
+    description: "The workspace hook that runs after every tool use of a Claude Code session; it records a terminal session's activity on a project and prints what the session has to know (open review rounds, an answer nobody waited for, another live session) (recommendation, not reviewed by the user – delegated, 2026-12-13)"
 external_systems:
   - id: EXT-Provider
     name: Generation provider
@@ -104,6 +110,9 @@ external_systems:
   - id: EXT-Docker
     name: Docker
     description: "Builds the board image from docker/ and runs the board container with the workspace mounted at /app (docker/Dockerfile; compose.yaml; ADR 0031)"
+  - id: EXT-ClaudeCode
+    name: Claude Code
+    description: "The Claude Code the user installed and logged in to; the board starts it unmodified as a hosted agent session and never reads, stores or forwards its credentials – a login or an API key is Claude Code's own business (user, 2026-12-13, feature a2ui-board, Q11; F6–F8 in docs/research/claude-agent-hosting.md; ADR 0069, proposed)"
 
 bounded_contexts:
   - id: BC-Pipeline
@@ -162,6 +171,9 @@ bounded_contexts:
   - id: BC-SoundLibrary
     name: Sound library
     purpose: Keeps the workspace's recurring meme sounds – the user adds, describes, corrects and removes library sounds; the meme skill picks from them by what they are used for, and the voice track copies a chosen sound into a meme as a take
+  - id: BC-Dialogue
+    name: Agent dialogue
+    purpose: Carries what passes between an agent session and the user beside the pipeline's files – board questions with their answers, agent reports, and the agent sessions the board hosts with their messages and permission requests – and keeps one live agent session per project or series; the board hosts its views, the CLI is the agent's side
 
 aggregates:
   - id: AGG-Project
@@ -692,6 +704,43 @@ aggregates:
       - One sound, one entry – the same file content is never stored under a second id (user, 2026-11-22)
       - The library belongs to the user – update and init never overwrite it; its audio files are gitignored and sound.yaml stays tracked (user, 2026-11-22)
       - The credit is optional; a licence that asks for attribution without a credit is allowed and becomes a release TODO (user, 2026-11-22, HS-265)
+  - id: AGG-BoardQuestion
+    name: Board question
+    context: BC-Dialogue
+    status: target
+    invariants:
+      - "A board question belongs to one project or series and has a key that is unique there: lowercase letters, digits and hyphens, 1 to 64 characters, starting with a letter or digit; and a title of 1 to 120 characters after trimming (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A board question is open, answered or dismissed; answered and dismissed are final, and a question is answered at most once (user, 2026-12-13, feature a2ui-board, Q15)"
+      - "Its surface is valid against the surface catalog: A2UI version 1.0, one surface with one root, only components and functions of the catalog, at most 200 components, at most 24 media and at most 256 KB of JSON (user, 2026-12-13, feature a2ui-board, Q3, Q18, Q22; F2, F6 in docs/research/a2ui.md)"
+      - "Every medium of a surface is a file of the question's own project or series that the board may serve (CMD-OpenBoardFile) and that exists; a surface holds no URL, no HTML and no script (user, 2026-12-13, feature a2ui-board, Q18)"
+      - "A question's surface offers at least one action that goes to the agent (user, 2026-12-13, feature a2ui-board, Q1; a surface without one is an agent report)"
+      - "An answer names one action the surface offers and holds that action's context and the surface's data as they stood at the click; an answer is never changed (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A question is a file of its project – review/questions/<key>.json – and stays there when a session or the board ends; nothing but the file holds its state (user, 2026-12-13, feature a2ui-board, Q4, Q15)"
+      - "Every change of a question takes the project's question lock, so an answer and a replaced surface never interleave (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: AGG-AgentSession
+    name: Agent session
+    context: BC-Dialogue
+    status: target
+    invariants:
+      - "At most one agent session is live per project or series, whether the board hosts it or it runs in a terminal (user, 2026-12-13, feature a2ui-board, Q7)"
+      - "A hosted session is live while its Claude Code process runs; a terminal session is live while its last recorded activity on the project is younger than 10 minutes (the number by recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A hosted session starts and resumes only on the user's click; no watchdog round, policy, finished stage or answered question starts one (user, 2026-12-13, feature a2ui-board, Q6)"
+      - "At most 3 hosted sessions are live in a workspace at once (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A hosted session is the installed Claude Code, unmodified, started in the workspace root with the workspace's own skills, commands, hooks and permission rules; the board holds no credential (user, 2026-12-13, feature a2ui-board, Q5, Q11, Q16)"
+      - "A tool call the workspace's permission rules do not allow waits for the user's decision; the board offers no mode that skips the rules (user, 2026-12-13, feature a2ui-board, Q16)"
+      - "A session's cost is Claude Code's estimate and is only shown; it is never recorded as project spend (user, 2026-12-13, feature a2ui-board, Q17)"
+      - "A hosted session without a running turn for 60 minutes is ended; an ended session keeps its conversation and can be resumed (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A session's claim and the conversation the board keeps of it live in the workspace's cache, outside the project's files, and are never committed; no event ends a terminal session's claim – it lapses with the time (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "The headless review runs – art director and opening judge – are no agent sessions: they claim nothing and are never refused or warned (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: AGG-AgentReport
+    name: Agent report
+    context: BC-Dialogue
+    status: target
+    invariants:
+      - "An agent report belongs to one project or series and has a key and a title under the rules of a board question's (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "Its surface is valid against the surface catalog and its media are the project's own served files, like a board question's; it offers no action that goes to the agent (user, 2026-12-13, feature a2ui-board, Q1, Q18)"
+      - "Showing a report again under its key replaces it; a project keeps at most 20 agent reports (the number by recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A report is a file of its project – review/reports/<key>.json (recommendation, not reviewed by the user – delegated, 2026-12-13)"
 
 events:
   - id: EVT-ProjectCreated
@@ -1605,6 +1654,122 @@ events:
     aggregate: AGG-TakeRegistry
     data: [Script line, Library sound, Duration, File hash]
     description: "voice-track copies the trimmed library sound of a sound line into audio/lines/<line-id>.wav as a take of source library:<id>; nothing is generated or billed"
+  - id: EVT-BoardQuestionAsked
+    name: Board question asked
+    aggregate: AGG-BoardQuestion
+    pivotal: true
+    data: [Project, Key, Title, Surface, Asked at, Asked by, Session]
+    description: "ask wrote review/questions/<key>.json with a valid surface, or replaced the surface of the open question of that key; asked by names the origin of the session, terminal or board, and the session is named when ask can tell it (user, 2026-12-13, feature a2ui-board)"
+  - id: EVT-BoardQuestionRefused
+    name: Board question refused
+    context: BC-Dialogue
+    data: [Project, Key, Reasons]
+    description: "The key or title is malformed, the surface is not valid against the surface catalog, a medium is not a served file of the project, or a limit is exceeded; nothing is written and every reason names the place in the surface as a JSON pointer (user, 2026-12-13, feature a2ui-board, Q18, Q22)"
+  - id: EVT-BoardAnswerDelivered
+    name: Board answer delivered
+    aggregate: AGG-BoardQuestion
+    data: [Project, Key, Delivered at, Delivered to]
+    description: "An agent session got the answer or the dismissal of a question – ask returned it, the session hook printed it, or the board sent it into its hosted session; a question is delivered once (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-BoardQuestionAnswered
+    name: Board question answered
+    aggregate: AGG-BoardQuestion
+    pivotal: true
+    data: [Project, Key, Action, Context, Data, Answered at]
+    description: "The user clicked an action of the question's surface on the board; the answer is in the question's file (user, 2026-12-13, feature a2ui-board)"
+  - id: EVT-BoardAnswerRefused
+    name: Board answer refused
+    context: BC-Dialogue
+    data: [Project, Key, Reason]
+    description: "The question is not open, the action is not one of the surface's, or a required input has no value; nothing is written (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-BoardQuestionDismissed
+    name: Board question dismissed
+    aggregate: AGG-BoardQuestion
+    data: [Project, Key, Dismissed at]
+    description: "The user dismissed an open question without answering it (user, 2026-12-13, feature a2ui-board, Q15)"
+  - id: EVT-AgentSessionStarted
+    name: Agent session started
+    aggregate: AGG-AgentSession
+    pivotal: true
+    data: [Project, Session, Origin, First message, Started at]
+    description: "The board started Claude Code for a project on the user's click and holds the project's session claim (user, 2026-12-13, feature a2ui-board, Q6)"
+  - id: EVT-AgentSessionRefused
+    name: Agent session refused
+    context: BC-Dialogue
+    data: [Project, Reason]
+    description: "A start or resume was refused: another session is live on the project, three hosted sessions already run, Claude Code was not found, hosted sessions are switched off, or Claude Code no longer has the session; nothing is started (user, 2026-12-13, feature a2ui-board, Q7, Q12)"
+  - id: EVT-AgentMessageSent
+    name: Agent message sent
+    aggregate: AGG-AgentSession
+    data: [Project, Session, Text, Sent at, Queued]
+    description: "The user's message went into the hosted session; during a running turn it is queued and reaches the agent after the tool calls in flight (user, 2026-12-13, feature a2ui-board, Q9; F1 in docs/research/claude-agent-hosting.md)"
+  - id: EVT-AgentMessageRefused
+    name: Agent message refused
+    context: BC-Dialogue
+    data: [Project, Reason]
+    description: "No hosted session is live on the project, or the message is empty or longer than 20,000 characters (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-AgentTurnStopped
+    name: Agent turn stopped
+    aggregate: AGG-AgentSession
+    data: [Project, Session, Stopped at]
+    description: "The user interrupted the running turn; the session stays live (user, 2026-12-13, feature a2ui-board, Q19)"
+  - id: EVT-AgentTurnEnded
+    name: Agent turn ended
+    aggregate: AGG-AgentSession
+    origin: external
+    data: [Project, Session, Ended at, Turn cost estimate, Error]
+    description: "Claude Code finished a turn of a hosted session – with its answer or with an error – and reported the turn's cost estimate; the 60 idle minutes count from here (F9 in docs/research/claude-agent-hosting.md; recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-AgentSessionEnded
+    name: Agent session ended
+    aggregate: AGG-AgentSession
+    pivotal: true
+    data: [Project, Session, Reason, Ended at, Cost estimate]
+    description: "The hosted session's process ended and its claim is released: the user ended it, it sat 60 minutes without a turn, Claude Code exited, or the board stopped (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-AgentSessionResumed
+    name: Agent session resumed
+    aggregate: AGG-AgentSession
+    data: [Project, Session, Resumed at]
+    description: "The board started Claude Code again on an ended session's conversation, on the user's click (recommendation, not reviewed by the user – delegated, 2026-12-13; F5 in docs/research/claude-agent-hosting.md)"
+  - id: EVT-PermissionRequested
+    name: Permission requested
+    aggregate: AGG-AgentSession
+    origin: external
+    data: [Project, Session, Request, Tool, Input, Suggested rule]
+    description: "Claude Code asks whether a tool call the workspace's permission rules do not allow may run; the turn waits (user, 2026-12-13, feature a2ui-board, Q16; F4 in docs/research/claude-agent-hosting.md)"
+  - id: EVT-PermissionDecided
+    name: Permission decided
+    aggregate: AGG-AgentSession
+    data: [Project, Session, Request, Decision, Note, Decided at]
+    description: "The user allowed the tool call once, allowed it always, or denied it with an optional note to the agent (user, 2026-12-13, feature a2ui-board, Q16)"
+  - id: EVT-PermissionDecisionRefused
+    name: Permission decision refused
+    context: BC-Dialogue
+    data: [Project, Request, Reason]
+    description: "The request is no longer waiting – it was decided, its turn was stopped or its session ended – or the note is longer than 500 characters (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-TerminalSessionSeen
+    name: Terminal session seen
+    aggregate: AGG-AgentSession
+    data: [Project, Session, Last activity]
+    description: "The session hook recorded that a terminal session used a tool on a project's files or commands; the session holds the project's claim while that activity is younger than 10 minutes (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-SecondSessionWarned
+    name: Second session warned
+    aggregate: AGG-AgentSession
+    data: [Project, Session, Claim holder, Warned at]
+    description: "The session hook told a session that another live session holds the project's claim, so the agent stops and tells the user (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-AgentReportShown
+    name: Agent report shown
+    aggregate: AGG-AgentReport
+    data: [Project, Key, Title, Surface, Shown at]
+    description: "agent-report wrote review/reports/<key>.json with a valid surface, new or in place of the report of that key (user, 2026-12-13, feature a2ui-board, Q1)"
+  - id: EVT-AgentReportRefused
+    name: Agent report refused
+    context: BC-Dialogue
+    data: [Project, Key, Reasons]
+    description: "The key, title or surface is not valid, the surface offers an action that goes to the agent, or the project already has 20 reports; nothing is written (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-AgentReportRemoved
+    name: Agent report removed
+    aggregate: AGG-AgentReport
+    data: [Project, Key, Removed at]
+    description: "The user removed an agent report on the board, or the agent removed it with agent-report --remove (recommendation, not reviewed by the user – delegated, 2026-12-13)"
 
 commands:
   - id: CMD-CreateProject
@@ -2710,7 +2875,8 @@ commands:
     produces: [EVT-BoardRefreshed]
     description: "The user refreshes the board by hand when they want to see the pipeline's progress (user, 2026-11-22, HS-244); the Refresh button in the navigation reloads it (app.js refresh)"
     rules:
-      - The board does not refresh by itself; the user refreshes it (user, 2026-11-22, HS-244; the code does this, app.js)
+      - "Target (user, 2026-12-13, feature a2ui-board, Q8, Q21; ADR 0069, proposed): the board also refreshes by itself when something it shows changed (POL-AnnounceBoardChanges), and the Refresh button stays. As-is the board does not refresh by itself; the user refreshes it (user, 2026-11-22, HS-244; the code does this, app.js)"
+      - "A page that lost the live channel says so, keeps working with Refresh, and reconnects by itself (recommendation, not reviewed by the user – delegated, 2026-12-13)"
       - A refresh never restarts a playing video and never discards what the user is typing – it keeps a view with a playing video or an edited field and reloads only the navigation (decided 2026-11-22, HS-244; the code does this, app.js busy)
   - id: CMD-OpenBoardFile
     name: Open a file on the board
@@ -2779,6 +2945,126 @@ commands:
       - Per moment the skill proposes one to three library sounds by use when, tags, length and cue; the user picks; with none fitting it writes a generated sound line and notes it as a candidate for the library (user, 2026-11-22)
       - The track it implies lasts at most 30 seconds, about 15 as the aim (user, 2026-11-22)
       - Speakers are characters of the meme's own character bible or the library characters it uses (user, 2026-11-22)
+  - id: CMD-AskBoardQuestion
+    name: Ask a board question
+    actor: ACT-AgentSession
+    aggregate: AGG-BoardQuestion
+    produces: [EVT-BoardQuestionAsked, EVT-BoardQuestionRefused, EVT-BoardAnswerDelivered]
+    description: "npm run cli -- ask <project> --key <key> --title <title> --surface <file> [--wait <seconds>]: stores the question, waits for the user's answer on the board and prints the result as JSON (user, 2026-12-13, feature a2ui-board, Q4)"
+    rules:
+      - "Asking with the key of an open question and the same title and surface changes nothing and waits again; with another title or surface it replaces them and the 30 minutes start again; with the key of an answered or dismissed question it changes nothing and returns that answer or dismissal at once – so a resumed step runs the same command again, and a new question needs a new key (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "One call waits at most --wait seconds, 0 to 540, 540 by default – below the 10 minutes a tool call of Claude Code may take – and returns answered, dismissed, open or left-open (recommendation, not reviewed by the user – delegated, 2026-12-13, HS-282)"
+      - "A question is left open once 30 minutes have passed since it was asked: the agent stops asking, tells the user that the question waits on the board, and ends its step; the answer is read by the next ask of that key (user, 2026-12-13, feature a2ui-board, Q15, Q20)"
+      - "A refused question writes nothing, prints every reason with the JSON pointer of the place in the surface, and ends with exit code 1, so the agent corrects the surface itself (user, 2026-12-13, feature a2ui-board, Q22)"
+      - "The result names the question's address on the board, and says how to start the board when none is running; ask needs no running board to store the question (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "Any agent of a session may ask; a stage runner of an autonomous stage asks only where its skill says so (recommendation, not reviewed by the user – delegated, 2026-12-13, HS-283)"
+  - id: CMD-AnswerBoardQuestion
+    name: Answer a board question
+    actor: ACT-User
+    aggregate: AGG-BoardQuestion
+    produces: [EVT-BoardQuestionAnswered, EVT-BoardAnswerRefused]
+    description: "A click on an action of the question's surface in the board's agent panel (user, 2026-12-13, feature a2ui-board)"
+    rules:
+      - "An action whose surface has an input with a failing required check is not offered, and the board refuses it when it is sent anyway, naming the input (recommendation, not reviewed by the user – delegated, 2026-12-13; the checks of A2UI 1.0)"
+      - "What the user typed or chose in a question stays in the page until it is answered or dismissed; a live update never discards it (user, 2026-12-13, feature a2ui-board, Q21)"
+      - "An answered question shows its answer and offers no action; it leaves the list of what waits for the user (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-DismissBoardQuestion
+    name: Dismiss a board question
+    actor: ACT-User
+    aggregate: AGG-BoardQuestion
+    produces: [EVT-BoardQuestionDismissed, EVT-BoardAnswerRefused]
+    description: "Dismiss on an open question in the board's agent panel; the agent learns that the user does not want to answer it (user, 2026-12-13, feature a2ui-board, Q15)"
+    rules:
+      - "Only an open question is dismissed; a question the board cannot show – a broken file – is dismissed the same way (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-AnnounceBoardAnswer
+    name: Announce a board answer
+    actor: ACT-SessionHook
+    aggregate: AGG-BoardQuestion
+    produces: [EVT-BoardAnswerDelivered]
+    description: "An answer or dismissal that no ask call was waiting for reaches the session working on the project: the board sends it as a message into its live hosted session, and the session hook prints it at the next tool use of a terminal session (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    rules:
+      - "Only an undelivered answer is announced, once; without a live session on the project nothing is announced and the next ask of the key returns it (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "The announcement into a hosted session is a message, not a start: it reaches only a session that is already live (user, 2026-12-13, feature a2ui-board, Q6)"
+  - id: CMD-StartAgentSession
+    name: Start an agent session
+    actor: ACT-User
+    aggregate: AGG-AgentSession
+    produces: [EVT-AgentSessionStarted, EVT-AgentSessionRefused]
+    description: "Start in board on a project's next action, or Start session in the agent panel with a first message of the user's own (user, 2026-12-13, feature a2ui-board, Q6, Q12)"
+    rules:
+      - "The next action offers both ways side by side: Start in board, which sends the action's command as the first message, and the command to copy into a terminal (user, 2026-12-13, feature a2ui-board, Q12)"
+      - "With board.agent off in the workspace's configuration, or without an installed Claude Code, the board offers only the command to copy; board.agent is on by default (user, 2026-12-13, feature a2ui-board, Q12)"
+      - "The first message is optional; when given it follows the rules of a message (CMD-SendAgentMessage)"
+      - "The board container hosts no session: it has no Claude Code, so it offers only the command (recommendation, not reviewed by the user – delegated, 2026-12-13, HS-280)"
+  - id: CMD-SendAgentMessage
+    name: Send an agent message
+    actor: ACT-User
+    aggregate: AGG-AgentSession
+    produces: [EVT-AgentMessageSent, EVT-AgentMessageRefused]
+    description: "The input of the board's agent panel; the conversation shows the user's messages, the agent's text as it arrives, one line per tool call, and the cost estimate of each turn (user, 2026-12-13, feature a2ui-board, Q9, Q17)"
+    rules:
+      - "A message is 1 to 20,000 characters after trimming (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A message that starts with / runs the workspace's command or skill of that name, as in a terminal (F2 in docs/research/claude-agent-hosting.md)"
+      - "A refused message stays in the input (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-StopAgentTurn
+    name: Stop the agent's turn
+    actor: ACT-User
+    aggregate: AGG-AgentSession
+    produces: [EVT-AgentTurnStopped]
+    description: "Stop in the agent panel while a turn runs (user, 2026-12-13, feature a2ui-board, Q19)"
+    rules:
+      - "Stopping answers no board question and decides no permission request: an open question stays open, a waiting permission request is gone with its turn (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "Messages still queued reach the agent after the stop (F9 in docs/research/claude-agent-hosting.md)"
+  - id: CMD-EndAgentSession
+    name: End an agent session
+    actor: ACT-User
+    aggregate: AGG-AgentSession
+    produces: [EVT-AgentSessionEnded]
+    description: "End session in the agent panel; the same event closes a session that sat idle, whose Claude Code exited, or whose board stopped (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    rules:
+      - "Ending during a running turn asks the user to confirm (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A stopping board ends its hosted sessions; a claim whose board process is gone counts as ended (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-ResumeAgentSession
+    name: Resume an agent session
+    actor: ACT-User
+    aggregate: AGG-AgentSession
+    produces: [EVT-AgentSessionResumed, EVT-AgentSessionRefused]
+    description: "Resume on an ended session in the agent panel; the panel also shows claude --resume <id> to continue it in a terminal (recommendation, not reviewed by the user – delegated, 2026-12-13; F5 in docs/research/claude-agent-hosting.md)"
+    rules:
+      - "A project lists its last 10 hosted sessions (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-DecidePermissionRequest
+    name: Decide a permission request
+    actor: ACT-User
+    aggregate: AGG-AgentSession
+    produces: [EVT-PermissionDecided, EVT-PermissionDecisionRefused]
+    description: "Allow once, Always allow or Deny on a permission request in the agent panel (user, 2026-12-13, feature a2ui-board, Q16)"
+    rules:
+      - "Always allow is offered only when Claude Code suggests a rule, and the rule is written where Claude Code writes it for a terminal session (F4 in docs/research/claude-agent-hosting.md)"
+      - "A denial may carry a note to the agent of up to 500 characters (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "Claude Code's own question tool is denied in a hosted session with the advice to ask on the board or in plain text (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-RecordTerminalActivity
+    name: Record a terminal session's activity
+    actor: ACT-SessionHook
+    aggregate: AGG-AgentSession
+    produces: [EVT-TerminalSessionSeen, EVT-SecondSessionWarned]
+    description: "After every tool use of a Claude Code session the workspace hook reads which project or series the tool touched – a path under it or a command naming it – and refreshes that session's claim (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    rules:
+      - "A session that touches a project whose live claim another session holds is warned, at most once in 5 minutes, and its activity does not take the claim (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "The hook never blocks a tool: it cannot tell a second session from a helper of the first in every case, so it warns (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-ShowAgentReport
+    name: Show an agent report
+    actor: ACT-AgentSession
+    aggregate: AGG-AgentReport
+    produces: [EVT-AgentReportShown, EVT-AgentReportRefused]
+    description: "npm run cli -- agent-report <project> --key <key> --title <title> --surface <file>: puts a surface without a question on the project's Agent tab, e.g. a QA summary with its stills (user, 2026-12-13, feature a2ui-board, Q1)"
+    rules:
+      - "A refused report prints every reason with its JSON pointer and ends with exit code 1, like a refused question (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-RemoveAgentReport
+    name: Remove an agent report
+    actor: ACT-User
+    aggregate: AGG-AgentReport
+    produces: [EVT-AgentReportRemoved]
+    description: "Remove on a report of the project's Agent tab, or npm run cli -- agent-report <project> --key <key> --remove (recommendation, not reviewed by the user – delegated, 2026-12-13)"
 
 policies:
   - id: POL-RunNextStage
@@ -2908,6 +3194,16 @@ policies:
     when: [EVT-ShortOpeningJudged]
     then: [CMD-CutShort]
     description: "A skill rule of video-qa: on SWIPE the agent cuts the Short on another window or hook line, at most twice; when none holds it deletes the Short and writes shorts_note. A Short judged SWIPE is never released (user, 2026-12-06, feature short-hooks, Q6)"
+  - id: POL-AnnounceUnawaitedAnswer
+    name: An answer nobody waited for is announced to the session on the project
+    when: [EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed]
+    then: [CMD-AnnounceBoardAnswer]
+    description: "When the ask call of a question has returned open or left-open and the user answers later, the session that works on the project learns it without the user typing it over (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: POL-AnnounceBoardChanges
+    name: The board tells its open pages what changed
+    when: [EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed, EVT-AgentReportShown, EVT-AgentReportRemoved, EVT-AgentSessionStarted, EVT-AgentSessionEnded, EVT-PermissionRequested, EVT-StageStarted, EVT-StageCompleted, EVT-StageFailed]
+    then: [CMD-RefreshBoard]
+    description: "The board watches the files its views are derived from and pushes a change to the open pages, which reload what they show unless the user is typing or a video or sound is playing (user, 2026-12-13, feature a2ui-board, Q8, Q21; replaces the hand refresh of HS-244 as the only way)"
 read_models:
   - id: RM-Status
     name: Status
@@ -3161,7 +3457,7 @@ read_models:
     name: Board navigation
     fed_by: [EVT-ProjectCreated, EVT-StageStarted, EVT-StageCompleted, EVT-StageFailed, EVT-ReleaseCalendarPlanned, EVT-CalendarEventMarkedDone, EVT-BoardRefreshed]
     used_by: [ACT-User]
-    fields: [Production, Projects, Release calendar, Characters, Sets, Sounds, New, Guide, Refresh, Motto]
+    fields: [Production, Projects, Release calendar, Characters, Sets, Sounds, New, Guide, Refresh, Motto, Agent chip]
     description: "Target (user, 2026-11-27, feature board-redesign): a bar across the top with the fixed entries in two groups – work and library – and New, Guide and Refresh set apart; no project and no series. As-is the left column lists every project and series below the entries (app.js:24-58,76-79; release-board.ts:412-433)"
   - id: RM-ProjectCatalogue
     name: Project list
@@ -3181,6 +3477,36 @@ read_models:
     used_by: [ACT-User, ACT-SetupSkill]
     fields: [Library sound, Title, Use when, Tags, Length, Loudness, Sound cue, Trim, Licence, Used in]
     description: "sound list [--tag] [--json]; the new-meme skill reads it to propose one to three candidates per moment of the script; used in lists the memes whose takes came from the sound. The board's Sounds view (#/sounds) is a table like the project list with a play button per row, searchable by title, use-when and tags, filterable by tag, unused and licence, sortable by its column headers, title first by default; search, filters and sort live in the address (user, 2026-11-28, feature asset-library)"
+  - id: RM-WaitingForUser
+    name: Waiting for the user
+    fed_by: [EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed, EVT-PermissionRequested, EVT-PermissionDecided, EVT-AgentTurnStopped, EVT-AgentSessionEnded]
+    used_by: [ACT-User]
+    fields: [Project, Board question, Title, Asked at, Asked by, Surface, Permission request, Tool, Input, Count]
+    description: "The top of a project's agent panel: every open board question as its rendered surface, oldest first, and every waiting permission request of the hosted session; the count of both over all projects is in the Agent chip of the top bar (user, 2026-12-13, feature a2ui-board, Q15, Q19)"
+  - id: RM-BoardAnswer
+    name: Board answer
+    fed_by: [EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed]
+    used_by: [ACT-AgentSession]
+    fields: [Status, Action, Context, Data, Board address, Waited seconds]
+    description: "What ask prints: answered with the action, its context and the surface's data; dismissed; open while the 30 minutes since the question run; left-open after them (user, 2026-12-13, feature a2ui-board, Q20)"
+  - id: RM-AgentConversation
+    name: Agent conversation
+    fed_by: [EVT-AgentSessionStarted, EVT-AgentMessageSent, EVT-AgentTurnEnded, EVT-AgentTurnStopped, EVT-PermissionRequested, EVT-PermissionDecided, EVT-AgentSessionEnded, EVT-AgentSessionResumed, EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered]
+    used_by: [ACT-User]
+    fields: [Project, Session, User message, Agent text, Tool call, Board question, Permission request, Turn cost estimate, Session state]
+    description: "The agent panel's conversation of a project's hosted session: the user's messages, the agent's text as it arrives, one line per tool call, questions and permission requests at their place, and per turn the cost estimate or, under a subscription login, that the subscription pays; kept by the board so an ended session still shows it (user, 2026-12-13, feature a2ui-board, Q9, Q17)"
+  - id: RM-SessionClaim
+    name: Session claim
+    fed_by: [EVT-AgentSessionStarted, EVT-AgentSessionEnded, EVT-AgentSessionResumed, EVT-TerminalSessionSeen]
+    used_by: [ACT-User, ACT-SessionHook]
+    fields: [Project, Session, Origin, Since, Last activity, Live]
+    description: "Which session works on a project: the board shows it on the next action (a session runs in the board, a session is active in the terminal) and in the Agent chip, and the start of a second session reads it (user, 2026-12-13, feature a2ui-board, Q7)"
+  - id: RM-AgentTab
+    name: Agent tab
+    fed_by: [EVT-AgentReportShown, EVT-AgentReportRemoved, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed, EVT-AgentSessionEnded]
+    used_by: [ACT-User]
+    fields: [Project, Agent report, Title, Shown at, Past question, Answer, Past session, Ended at]
+    description: "A project's Agent tab: its agent reports in full width, newest first, then the answered and dismissed questions and the last 10 hosted sessions (recommendation, not reviewed by the user – delegated, 2026-12-13)"
 
 hotspots:
   - id: HS-1
@@ -4580,6 +4906,45 @@ hotspots:
     refs: [CMD-PullShortMeasurements, CMD-AuthorizePlatform]
     status: resolved
     resolution: "yt-analytics.readonly, as the scope table and every example say; publish-auth youtube asks for it from then on. When Google refuses a call for its scope, the pull stops and prints Google's message, so the missing scope is named by Google and not guessed (recommendation, not reviewed by the user – delegated, 2026-12-06)"
+  - id: HS-280
+    question: "How does the board drive the installed Claude Code – the Agent SDK pointed at the installed binary, or the binary's own stream-json mode – and does it work under the user's login, with the workspace's skills and hooks, with permission requests, interrupt and resume? What would the board container need?"
+    refs: [AGG-AgentSession, CMD-StartAgentSession, EXT-ClaudeCode]
+    status: open
+  - id: HS-281
+    question: "Anthropic's SDK overview tells builders of agents on the Agent SDK to use API keys, and its legal page lets an end user sign in to the unmodified Claude Code binary with their own subscription, also where a platform hosts it (F7 in docs/research/claude-agent-hosting.md). Neither names a local tool for one user. Which login does a hosted session use?"
+    refs: [AGG-AgentSession, EXT-ClaudeCode]
+    status: resolved
+    resolution: "The installed, unmodified Claude Code under whatever the user set up: their own login by default, and an API key in the environment takes precedence by Claude Code's own rules. coreslopper never touches a credential. The unclear reading of the terms is recorded as a risk in ADR 0069 and said in docs/board.md, with the API key as the way out (user, 2026-12-13, Q11)"
+  - id: HS-282
+    question: "The user wants a terminal agent to wait 30 minutes for an answer (Q20), and a tool call of Claude Code ends after at most 10 minutes. How does ask wait?"
+    refs: [CMD-AskBoardQuestion, RM-BoardAnswer]
+    status: resolved
+    resolution: "One ask call waits at most 540 seconds and returns open; the agent calls it again with the same key, which waits again without asking twice. Once 30 minutes have passed since the question was asked, ask returns left-open and the agent ends its step. The 30 minutes count from the question, not from the call (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: HS-283
+    question: "Who may ask a board question – only the main agent of a session, or a stage runner of an autonomous stage too?"
+    refs: [CMD-AskBoardQuestion]
+    status: resolved
+    resolution: "Any agent may call ask. The skills decide where: the interactive stages and the fix pass of a review round ask; an autonomous stage keeps deciding with the art director and asks only where its skill names a question, so no stage waits half an hour per shot by accident (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: HS-284
+    question: "A terminal session has no process the board can watch. When does it hold a project's claim, and what happens when two sessions meet?"
+    refs: [AGG-AgentSession, CMD-RecordTerminalActivity, RM-SessionClaim]
+    status: resolved
+    resolution: "The workspace hook records each tool use that touches a project; the claim is live for 10 minutes after the last one. The board refuses to start a session on a project with a live terminal claim. A terminal session that touches a project a hosted session holds is warned by the hook and told to stop; the hook does not block, because it cannot tell a second session from a helper in every case (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: HS-285
+    question: "ADR 0030 says the board never starts Claude Code, and ADR 0049 and guideline G9 say the board never refreshes by itself. The feature needs both. Which holds?"
+    refs: [BC-Board, CMD-RefreshBoard, CMD-StartAgentSession]
+    status: resolved
+    resolution: "The board becomes the place where the user runs the whole workflow: it starts an agent session on the user's click and updates live. The terminal stays a full second way, and files stay the truth. ADR 0069 (proposed) replaces these two points of ADR 0030 and ADR 0049; a live update never redraws while the user types or a medium plays (user, 2026-12-13, Q1, Q5, Q8, Q21)"
+  - id: HS-286
+    question: "The vision names OpenCode beside Claude Code. Does the board host OpenCode sessions?"
+    refs: [AGG-AgentSession]
+    status: resolved
+    resolution: "Not now: hosted sessions are Claude Code first, behind one host seam so OpenCode can follow; ask and agent-report work from an OpenCode terminal session at once, because they are CLI commands (user, 2026-12-13, Q10; F10 in docs/research/claude-agent-hosting.md)"
+  - id: HS-287
+    question: "A2UI's web renderers need a bundler and their packages are 0.x (F5 in docs/research/a2ui.md), while the board is build-free (ADR 0030). Whose renderer, and which version?"
+    refs: [AGG-BoardQuestion, AGG-AgentReport]
+    status: resolved
+    resolution: "The board's own renderer for a subset of the A2UI 1.0 Basic Catalog plus coreslopper's own components, as static modules like the rest of the board. A surface names version 1.0; any other version is refused. The price is that the subset is ours to keep in step with the spec (user, 2026-12-13, Q3)"
 
 flows:
   - id: FLOW-AutonomousStage
@@ -4689,3 +5054,14 @@ flows:
     name: From a storyboard with planned components to assets built package by package
     description: "The storyboard names the components still to build, assets-plan cuts the assets stage into packages, and each package runs in a fresh stage runner that is judged by the art director instead of looking at its own frames, so no runner's context grows with the whole stage (user, 2026-12-12, feature stage-context-budget)"
     sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, ACT-Orchestrator, CMD-StartStage, EVT-StageStarted, RM-AssetPackages, POL-RunNextAssetPackage, CMD-LoadMotionRegistry, EVT-MotionRegistryLoaded, CMD-GiveVerdict, ACT-ArtDirector, EVT-VerdictGiven, CMD-CompleteStage, EVT-StageCompleted]
+  - id: FLOW-BoardQuestion
+    name: From an agent's question to the user's answer on the board
+    description: "An agent session – in a terminal or hosted by the board – asks with a surface, the user answers on the board, and the answer goes back into the session or waits in the project's files for the next run (user, 2026-12-13, feature a2ui-board)"
+    sequence: [ACT-AgentSession, CMD-AskBoardQuestion, EVT-BoardQuestionAsked, POL-AnnounceBoardChanges, RM-WaitingForUser, ACT-User, CMD-AnswerBoardQuestion, EVT-BoardQuestionAnswered, RM-BoardAnswer, EVT-BoardAnswerDelivered, CMD-DismissBoardQuestion, EVT-BoardQuestionDismissed, POL-AnnounceUnawaitedAnswer, CMD-AnnounceBoardAnswer]
+  - id: FLOW-HostedAgentSession
+    name: From Start in board to an ended agent session
+    description: "The user starts Claude Code on a project from the board, talks to it in the agent panel, decides its permission requests, stops a turn and ends or resumes the session; a terminal session claims a project the same way through the hook (user, 2026-12-13, feature a2ui-board)"
+    sequence: [ACT-User, RM-NextAction, RM-SessionClaim, CMD-StartAgentSession, EVT-AgentSessionStarted, RM-AgentConversation, CMD-SendAgentMessage, EVT-AgentMessageSent, EVT-PermissionRequested, CMD-DecidePermissionRequest, EVT-PermissionDecided, EVT-AgentTurnEnded, CMD-StopAgentTurn, EVT-AgentTurnStopped, CMD-EndAgentSession, EVT-AgentSessionEnded, CMD-ResumeAgentSession, EVT-AgentSessionResumed, ACT-SessionHook, CMD-RecordTerminalActivity, EVT-TerminalSessionSeen, EVT-SecondSessionWarned]
+  - id: FLOW-AgentReport
+    name: From an agent's report to the project's Agent tab
+    sequence: [ACT-AgentSession, CMD-ShowAgentReport, EVT-AgentReportShown, RM-AgentTab, ACT-User, CMD-RemoveAgentReport, EVT-AgentReportRemoved]
