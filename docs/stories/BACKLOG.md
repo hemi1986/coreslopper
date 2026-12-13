@@ -19,7 +19,6 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-164](ST-164-the-user-dismisses-a-board-question.md) | The user dismisses a board question | domain | Agent dialogue | must | – | – | ST-162 |
 | [ST-165](ST-165-the-skills-ask-on-the-board-where-the-user-has-to-look-or-listen.md) | The skills ask on the board where the user has to look or listen | task | – | must | – | – | ST-160, ST-161, ST-162, ST-163, ST-164 |
 | [ST-166](ST-166-the-board-updates-live.md) | The board updates live | task | – | should | – | – | ST-162 |
-| [ST-167](ST-167-spike-hosting-claude-code-from-the-board.md) | Spike: hosting the installed Claude Code from the board's server | spike | – | should | – | – | – |
 | [ST-168](ST-168-the-user-starts-an-agent-session-on-the-board.md) | The user starts an agent session on the board | domain | Agent dialogue | should | – | – | ST-162, ST-166, ST-167 |
 | [ST-169](ST-169-the-user-talks-to-the-agent-in-the-agent-panel.md) | The user talks to the agent in the agent panel | domain | Agent dialogue | should | – | – | ST-168 |
 | [ST-170](ST-170-the-user-stops-the-agents-turn.md) | The user stops the agent's turn | domain | Agent dialogue | should | – | – | ST-169 |
@@ -178,6 +177,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-154](ST-154-assets-plan-cuts-the-assets-stage-into-packages.md) | assets-plan cuts the assets stage into asset packages and says which are done | task | – | should | – | – | ST-153, ST-155 |
 | [ST-156](ST-156-storyboard-excerpts-for-stage-runners.md) | A stage runner reads the storyboard in excerpts | task | – | should | – | – | – |
 | [ST-157](ST-157-video-next-runs-one-runner-per-asset-package.md) | /video-next runs one stage runner per asset package | task | – | should | – | – | ST-153, ST-154, ST-155, ST-156 |
+| [ST-167](ST-167-spike-hosting-claude-code-from-the-board.md) | Spike: hosting the installed Claude Code from the board's server | spike | – | should | – | – | – |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
