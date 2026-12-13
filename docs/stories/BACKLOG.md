@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 73 of 81 domain stories done** · scenarios 262 of 291
+**Progress: 74 of 81 domain stories done** · scenarios 265 of 291
 
-**171 stories** · In Progress: 1 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 163 · Superseded: 0
+**171 stories** · In Progress: 0 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 164 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-170](ST-170-the-user-stops-the-agents-turn.md) | The user stops the agent's turn | domain | Agent dialogue | should | – | – | ST-169 |
 
 ## Ready
 
