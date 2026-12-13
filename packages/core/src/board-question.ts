@@ -77,14 +77,18 @@ export interface AskInput {
   wait: number;
 }
 
+/** Check a key as typed (`--key`): the rules of a board question's key. */
+export function checkKey(key: string): string {
+  if (!BOARD_QUESTION_KEY.test(key)) throw new ValidationError('--key takes lowercase letters, digits and hyphens, at most 64 characters.');
+  return key;
+}
+
 /**
  * Check a key and a title as typed, for a board question and for an agent report alike (EVT-BoardQuestionRefused,
  * EVT-AgentReportRefused). The key is taken as typed, the title trimmed.
  */
 export function checkKeyAndTitle(input: { key: string; title: string }): { key: string; title: string } {
-  if (!BOARD_QUESTION_KEY.test(input.key)) {
-    throw new ValidationError('--key takes lowercase letters, digits and hyphens, at most 64 characters.');
-  }
+  checkKey(input.key);
   const title = input.title.trim();
   const length = [...title].length;
   if (length < 1 || length > BOARD_QUESTION_TITLE_MAX) throw new ValidationError('--title takes 1 to 120 characters.');

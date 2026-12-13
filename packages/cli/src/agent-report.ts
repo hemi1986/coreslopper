@@ -1,6 +1,6 @@
-import { readdir } from 'node:fs/promises';
+import { lstat, readdir, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { BOARD_QUESTION_KEY, ValidationError, checkKeyAndTitle, repoRoot, showAgentReport, writeJsonAtomic } from '@coreslopper/core';
+import { BOARD_QUESTION_KEY, NoAgentReport, ValidationError, checkKey, checkKeyAndTitle, removeAgentReport, repoRoot, showAgentReport, writeJsonAtomic, type BoardFileOwner, type RemovedReport } from '@coreslopper/core';
 import { validateSurface } from '@coreslopper/core/surface';
 import { withFileLock } from './file-lock.js';
 import { BOARD_URL, isFile, projectOrSeries, readSurface } from './surface-file.js';
@@ -8,15 +8,19 @@ import { printError } from './utils.js';
 
 // agent-report (CMD-ShowAgentReport, ADR 0069): an agent session puts a surface without a question on the project's
 // Agent tab. The report is `review/reports/<key>.json` of a project or series, written under the project's report
-// lock; agent-report needs no running board and does not wait: the board shows the file when it reads it.
+// lock; agent-report needs no running board and does not wait: the board shows the file when it reads it. With
+// `--remove` (CMD-RemoveAgentReport, ST-177) it deletes the report of that key, as the board's Remove does.
 
 export interface AgentReportOptions {
   /** The project or series folder, or the slug of one in `projects/`. */
   dir: string;
   key: string;
-  title: string;
-  /** The surface file: a JSON array of A2UI messages. */
-  surface: string;
+  /** Required to show a report, refused with `remove`. */
+  title?: string;
+  /** The surface file, a JSON array of A2UI messages: required to show a report, refused with `remove`. */
+  surface?: string;
+  /** Remove the report of `key` instead of showing one. */
+  remove?: boolean;
 }
 
 export interface AgentReportDeps {
@@ -43,13 +47,47 @@ export async function reportKeys(dir: string): Promise<string[]> {
 }
 
 /**
+ * Remove the report of a key from a project or series (CMD-RemoveAgentReport): under the report lock, delete its file.
+ * Refused with NoAgentReport when there is none; a name that is no file (a folder) is refused and left as it is.
+ */
+export async function removeReport(dir: string, scope: BoardFileOwner, key: string, now: Date): Promise<RemovedReport> {
+  // A key that cannot name a report is no report, whatever the caller sent.
+  if (!BOARD_QUESTION_KEY.test(key)) throw new NoAgentReport(key, scope);
+  // No report: refused before the lock, so a refusal leaves no lock file or folder behind.
+  removeAgentReport(await reportKeys(dir), key, scope, now);
+  return withFileLock(reportLockPath(dir), async () => {
+    const removed = removeAgentReport(await reportKeys(dir), key, scope, now);
+    const path = reportPath(dir, key);
+    try {
+      // A file or a link under the report's name goes; a folder is left for the user to move away.
+      if ((await lstat(path)).isDirectory()) throw new ValidationError(`review/reports/${key}.json is a folder, not a report file; move it away.`);
+      await unlink(path);
+    } catch (error) {
+      // Deleted by hand since the keys were read: there is no report of that key any more.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new NoAgentReport(key, scope);
+      throw error;
+    }
+    return removed;
+  });
+}
+
+/**
  * Run agent-report: check the input and the surface as a report, store it, print the result as one line of JSON.
  * Returns the exit code: 0 with a result, 1 when the report is refused (every reason on stderr, nothing written).
  */
 export async function agentReport(options: AgentReportOptions, deps: Partial<AgentReportDeps> = {}): Promise<number> {
   const io: AgentReportDeps = { now: () => new Date(), out: (line) => console.log(line), err: (line) => console.error(line), ...deps };
   try {
-    const input = checkKeyAndTitle(options);
+    if (options.remove) {
+      if (options.title !== undefined || options.surface !== undefined) throw new ValidationError('--remove takes no --title or --surface.');
+      const key = checkKey(options.key);
+      const { dir, owner } = await projectOrSeries(options.dir, io.root ?? repoRoot());
+      await removeReport(dir, owner, key, io.now());
+      io.out(JSON.stringify({ status: 'removed', key }));
+      return 0;
+    }
+    if (options.title === undefined || options.surface === undefined) throw new ValidationError('agent-report needs --title and --surface, or --remove.');
+    const input = checkKeyAndTitle({ key: options.key, title: options.title });
     const { dir, owner } = await projectOrSeries(options.dir, io.root ?? repoRoot());
     const read = await readSurface(options.surface);
     const faults = 'faults' in read ? read.faults : validateSurface(read.text, 'report', { owner, exists: (path) => isFile(join(dir, path)) });

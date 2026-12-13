@@ -55,7 +55,7 @@ export interface AgentTab {
   sessions: SessionSummary[];
 }
 
-/** One report file as read. */
+/** One report file as read; neither a report nor a reason when the file is gone (removed while the tab was read). */
 interface ReadReport {
   key: string;
   report?: AgentReport;
@@ -70,6 +70,8 @@ async function readReport(dir: string, key: string): Promise<ReadReport> {
   try {
     info = await stat(path);
   } catch (error) {
+    // A report removed since the folder was listed is no report any more, not one that cannot be shown.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { key };
     return unreadable(`cannot be read: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}.`);
   }
   if (!info.isFile()) return unreadable('is not a file.');
@@ -78,6 +80,7 @@ async function readReport(dir: string, key: string): Promise<ReadReport> {
   try {
     parsed = JSON.parse(await readFile(path, 'utf8'));
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { key };
     return unreadable(`cannot be read: ${(error as Error).message}.`);
   }
   const report = AgentReportSchema.safeParse(parsed);
@@ -107,7 +110,8 @@ function shownReport(read: ReadReport, dir: string, scope: BoardFileOwner): Show
 
 /** The agent reports of a project or series, newest shown first; a file that cannot be shown follows as its reason. */
 async function reports(dir: string, scope: BoardFileOwner): Promise<AgentTab['reports']> {
-  const reads = await Promise.all((await reportKeys(dir)).map((key) => readReport(dir, key)));
+  // A report removed while the tab is read (neither a report nor a reason) is left out.
+  const reads = (await Promise.all((await reportKeys(dir)).map((key) => readReport(dir, key)))).filter((read) => read.report !== undefined || read.unreadable !== undefined);
   // The reports that can be read come first, newest shown first; a file that cannot be shown follows, by key.
   return reads
     .sort((a, b) => Number(a.report === undefined) - Number(b.report === undefined) || (a.report && b.report ? Date.parse(b.report.shown_at) - Date.parse(a.report.shown_at) : 0) || a.key.localeCompare(b.key))

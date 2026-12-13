@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -9,7 +9,7 @@ import { SURFACE_CATALOG_ID } from '@coreslopper/core/surface';
 import { agentReport, type AgentReportDeps } from '../packages/cli/src/agent-report.ts';
 
 interface AgentTabPage {
-  renderAgentTab(container: FakeElement, tab: unknown): void;
+  renderAgentTab(container: FakeElement, tab: unknown, options?: { reload?: () => unknown }): void;
 }
 let page: AgentTabPage;
 beforeAll(async () => {
@@ -21,15 +21,21 @@ beforeAll(async () => {
     documentElement: new FakeElement('html'),
   });
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
+  // The page's requests go to the board's handler over the current test's workspace.
+  vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+    const answer = await boardRequest(workspace, init?.method === 'POST' ? 'POST' : 'GET', url, init?.body === undefined ? undefined : JSON.parse(init.body));
+    return { ok: answer.status < 400, statusText: String(answer.status), json: async () => answer.body };
+  });
   // @ts-expect-error the board's page modules are plain JS without type declarations
   page = (await import('../packages/cli/src/board/agent-tab.js')) as AgentTabPage;
 });
 
-/** One GET to the board's handler over the workspace, as from the board's own page. */
-function boardGet(root: string, url: string): Promise<{ status: number; body: any }> {
+/** One request to the board's handler over the workspace, as from the board's own page. */
+function boardRequest(root: string, method: 'GET' | 'POST', url: string, sent?: unknown): Promise<{ status: number; body: any }> {
   return new Promise((done) => {
     const handler = boardHandler({ root, now: () => NOW, refresh: async () => undefined, agent: { claudeBin: () => undefined } });
-    const req = Object.assign(Readable.from([]), { method: 'GET', url, headers: { host: '127.0.0.1:4848' } });
+    const headers = method === 'POST' ? { host: '127.0.0.1:4848', 'content-type': 'application/json' } : { host: '127.0.0.1:4848' };
+    const req = Object.assign(Readable.from(method === 'POST' ? [Buffer.from(JSON.stringify(sent ?? {}))] : []), { method, url, headers });
     const chunks: Buffer[] = [];
     const res = {
       statusCode: 200,
@@ -44,6 +50,7 @@ function boardGet(root: string, url: string): Promise<{ status: number; body: an
     void handler(req as never, res as never);
   });
 }
+const boardGet = (root: string, url: string) => boardRequest(root, 'GET', url);
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -178,5 +185,141 @@ describe('agent-report (CMD-ShowAgentReport)', () => {
     expect(err).toEqual(['This project already has 20 reports. Remove one first.']);
     expect(reportKeys(project)).toHaveLength(20);
     expect(reportKeys(project)).not.toContain('report-21.json');
+  });
+
+  it('ST-177: The user removes a report on the Agent tab', async () => {
+    const { root, project } = demoSong();
+    const qa = qaSurface(['s004', 's019']);
+    const comparison = qaSurface(['s019']);
+    await run({ dir: project, key: 'qa-summary', title: 'QA summary', surface: surfaceFile(root, qa) });
+    await run({ dir: project, key: 'clip-comparison', title: 'Clip comparison', surface: surfaceFile(root, comparison, 'comparison.json') }, { now: () => new Date(NOW.getTime() + 60_000) });
+
+    const confirms: string[] = [];
+    let answer = false;
+    vi.stubGlobal('window', { confirm: (text: string) => (confirms.push(text), answer) });
+    const view = new FakeElement('main');
+    const draw = async (): Promise<void> => {
+      view.children = [];
+      page.renderAgentTab(view, (await boardGet(root, '/api/agent/projects/demo-song/tab')).body, { reload: draw });
+    };
+    await draw();
+    const removeOn = (key: string) => view.all().find((e) => e.getAttribute('data-key') === key)!.all().find((e) => e.tagName === 'BUTTON' && e.text() === 'Remove')!;
+
+    // A click the user does not confirm removes nothing.
+    removeOn('qa-summary').fire('click');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(confirms).toEqual(['Remove the report "QA summary"?']);
+    expect(reportKeys(project).sort()).toEqual(['clip-comparison.json', 'qa-summary.json']);
+
+    answer = true;
+    removeOn('qa-summary').fire('click');
+    await vi.waitFor(() => expect(reportKeys(project)).toEqual(['clip-comparison.json']));
+    expect(confirms).toEqual(['Remove the report "QA summary"?', 'Remove the report "QA summary"?']);
+
+    // The tab lists the one report, and the stills the removed one showed are untouched.
+    await vi.waitFor(() => expect(view.all().filter((e) => e.tagName === 'SECTION' && e.has('report-card')).map((card) => card.getAttribute('data-key'))).toEqual(['clip-comparison']));
+    expect(view.text()).not.toContain('QA summary');
+    expect(existsSync(join(project, 'review', 'qa', 's004.png'))).toBe(true);
+    expect(existsSync(join(project, 'review', 'qa', 's019.png'))).toBe(true);
+    expect((await boardGet(root, '/api/agent/projects/demo-song/tab')).body.reports.map((report: { key: string }) => report.key)).toEqual(['clip-comparison']);
+  });
+
+  it('ST-177: The agent removes its report', async () => {
+    const { root, project } = demoSong();
+    await run({ dir: project, key: 'qa-summary', title: 'QA summary', surface: surfaceFile(root, qaSurface(['s004'])) });
+
+    const { code, out, err } = await run({ dir: project, key: 'qa-summary', remove: true });
+
+    expect(err).toEqual([]);
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toEqual({ status: 'removed', key: 'qa-summary' });
+    expect(reportKeys(project)).toEqual([]);
+    expect(existsSync(join(project, 'review', 'qa', 's004.png'))).toBe(true);
+
+    // The Agent tab reads that there is none.
+    const { body } = await boardGet(root, '/api/agent/projects/demo-song/tab');
+    expect(body.reports).toEqual([]);
+    const view = new FakeElement('main');
+    page.renderAgentTab(view, body);
+    expect(view.text()).toContain('No reports yet. An agent puts a summary here when it has one.');
+  });
+
+  it('ST-177: Removing a report that does not exist is refused', async () => {
+    const { root, project } = demoSong();
+    const { code, out, err } = await run({ dir: project, key: 'qa-summary', remove: true });
+
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual(['No report "qa-summary" in this project.']);
+
+    // The board refuses the click the same way: 404, and the reason the page says in its own language.
+    const refused = await boardRequest(root, 'POST', '/api/agent/projects/demo-song/reports/qa-summary/remove');
+    expect(refused.status).toBe(404);
+    expect(refused.body).toEqual({ error: 'No report "qa-summary" in this project.', reason: 'no-report', names: ['qa-summary'] });
+    expect(reportKeys(project)).toEqual([]);
+
+    // --remove names a key and nothing else: a title or a surface with it is refused, and so is a missing one without it.
+    const withTitle = await run({ dir: project, key: 'qa-summary', remove: true, title: 'QA summary' });
+    expect(withTitle.code).toBe(1);
+    expect(withTitle.err).toEqual(['--remove takes no --title or --surface.']);
+    const without = await run({ dir: project, key: 'qa-summary' });
+    expect(without.code).toBe(1);
+    expect(without.err).toEqual(['agent-report needs --title and --surface, or --remove.']);
+  });
+
+  it('removes a report file the board cannot read by its key, and leaves a folder under a report name alone', async () => {
+    const { root, project } = demoSong();
+    mkdirSync(join(project, 'review', 'reports', 'folder.json'), { recursive: true });
+    writeFileSync(reportFile(project, 'broken'), 'not json');
+
+    const removed = await boardRequest(root, 'POST', '/api/agent/projects/demo-song/reports/broken/remove');
+    expect(removed.status).toBe(200);
+    expect(removed.body).toEqual({ status: 'removed', key: 'broken', removedAt: NOW.toISOString() });
+    expect(existsSync(reportFile(project, 'broken'))).toBe(false);
+
+    const folder = await run({ dir: project, key: 'folder', remove: true });
+    expect(folder.code).toBe(1);
+    expect(folder.err).toEqual(['review/reports/folder.json is a folder, not a report file; move it away.']);
+    expect(existsSync(reportFile(project, 'folder'))).toBe(true);
+
+    // A key that cannot name a report is no report, and nothing is removed.
+    const odd = await boardRequest(root, 'POST', '/api/agent/projects/demo-song/reports/Not-A-Key/remove');
+    expect(odd.status).toBe(404);
+    expect(existsSync(join(project, 'project.yaml'))).toBe(true);
+  });
+
+  it('says so on the card when the agent removed the report first, in place of Remove, and not twice', async () => {
+    const { root, project } = demoSong();
+    const series = join(root, 'projects', 'demo-series');
+    mkdirSync(series, { recursive: true });
+    writeFileSync(join(series, 'series.yaml'), 'slug: demo-series\n');
+    vi.stubGlobal('window', { confirm: () => true });
+    await run({ dir: project, key: 'qa-summary', title: 'QA summary', surface: surfaceFile(root, qaSurface(['s004'])) });
+    await run({ dir: series, key: 'canon-check', title: 'Canon check', surface: surfaceFile(root, qaSurface([]), 'canon.json') });
+
+    for (const [scope, path, dir, key, said] of [
+      ['projects', 'projects/demo-song', project, 'qa-summary', 'No report "qa-summary" in this project.'],
+      ['series', 'series/demo-series', series, 'canon-check', 'No report "canon-check" in this series.'],
+    ] as const) {
+      const view = new FakeElement('main');
+      page.renderAgentTab(view, (await boardGet(root, `/api/agent/${scope}/${path.split('/')[1]}/tab`)).body);
+      // The agent removes the report after the page drew it; the click is refused with a 404.
+      expect((await run({ dir, key, remove: true })).code).toBe(0);
+      const card = view.all().find((e) => e.getAttribute('data-key') === key)!;
+      const remove = card.all().find((e) => e.tagName === 'BUTTON')!;
+      remove.fire('click');
+      await vi.waitFor(() => expect(card.all().filter((e) => e.has('error')).map((e) => e.text())).toEqual([said]));
+      expect(card.all().some((e) => e.tagName === 'BUTTON' && e.text() === 'Remove')).toBe(false);
+    }
+  });
+
+  it('leaves out a report that is gone when the tab reads it', async () => {
+    const { root, project } = demoSong();
+    await run({ dir: project, key: 'qa-summary', title: 'QA summary', surface: surfaceFile(root, qaSurface(['s004'])) });
+    // A name that lists but no longer opens, as a file removed between the listing and the read: no card, not a "cannot be shown".
+    symlinkSync(join(project, 'review', 'reports', 'gone.json'), reportFile(project, 'ghost'));
+
+    const { body } = await boardGet(root, '/api/agent/projects/demo-song/tab');
+    expect(body.reports.map((report: { key: string }) => report.key)).toEqual(['qa-summary']);
   });
 });

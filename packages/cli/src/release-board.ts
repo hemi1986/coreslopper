@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, sessionId, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, NoAgentReport, ValidationError, sessionId, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
 import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
@@ -777,6 +777,19 @@ export function boardHandler(options: BoardOptions = {}) {
         const sent = await readSentDismissal(() => body(req));
         // Awaited, so an error that is not a refusal reaches the handler's catch.
         return await clickOnQuestion(res, () => dismissQuestion(dir, scope, dismissMatch[3]!, sent, now()));
+      }
+      const removeReportMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/reports\/([^/]+)\/remove$/.exec(path);
+      if (req.method === 'POST' && removeReportMatch) {
+        // CMD-RemoveAgentReport: the report file of that key goes; a key with no report is a 404 the page says in its own language.
+        const { removeReport } = await import('./agent-report.js');
+        const scope = removeReportMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, removeReportMatch[2]!);
+        try {
+          return json(res, { status: 'removed', ...(await removeReport(dir, scope, removeReportMatch[3]!, now())) });
+        } catch (error) {
+          if (!(error instanceof NoAgentReport)) throw error;
+          return json(res, { error: error.message, reason: error.reason, names: error.names }, 404);
+        }
       }
       const reviewMatch = /^\/api\/review\/([^/]+)(?:\/(notes|submit))?$/.exec(path);
       if (reviewMatch) {
