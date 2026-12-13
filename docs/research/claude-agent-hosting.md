@@ -261,7 +261,7 @@ shell would. The sandbox was never opened interactively, so it was an **untruste
 - **Statement:** The hosted session's id continued in a terminal: `claude -p --resume <id>` (same folder) recalled
   the file written in the hosted session. A new host process with `resume: <id>` (SDK; `--resume <id>` on the
   binary) continued the ended session under the same id with its history. An unknown id fails with "No conversation
-  found with session ID: <id>". The interactive `claude --resume <id>` showed the trust dialog in the untrusted
+  found with session ID: <id>" (`claude -p --resume`, seen in the terminal output, not kept in a log). The interactive `claude --resume <id>` showed the trust dialog in the untrusted
   sandbox; past the dialog it was not tried.
 - **Confidence:** high for `-p` and the host; the interactive picker path is the user's to try
 
