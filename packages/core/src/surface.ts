@@ -26,7 +26,8 @@ export interface SurfaceFault {
 
 /**
  * How large a surface may be; `depth` counts nested arrays and objects, the document's array included, and `items` is
- * the length of any one array (the schema check's cost grows with the square of a long failing array).
+ * the length of any one array and the number of properties of any one object (the schema check's cost grows with the
+ * square of a long failing list).
  */
 export const SURFACE_LIMITS = { components: 200, media: 24, bytes: 256 * 1024, depth: 32, items: 256 } as const;
 
@@ -67,6 +68,8 @@ export function surfaceCatalog(): Record<string, unknown> {
 interface Schemas {
   message(kind: SurfaceMessage): ValidateFunction;
   component(type: string): ValidateFunction;
+  /** The one alternative of a `oneOf` an object names by its marker property, or `undefined` when it names none. */
+  alternative(value: Json): ValidateFunction | undefined;
   types: Set<string>;
 }
 
@@ -82,8 +85,26 @@ function loadSchemas(): Schemas {
   ajv.addSchema(fromHere('./surface/a2ui/agent_to_renderer.json'));
   const types = new Set(Object.keys(catalog.components as object));
   const components = new Map<string, ValidateFunction>();
+  const common = `${SPEC}common_types.json#/$defs`;
+  const alternatives = {
+    binding: ajv.compile({ $ref: `${common}/DataBinding` }),
+    // `required` is the surface catalog's one function; the catalog check reports any other.
+    required: ajv.compile({
+      allOf: [{ $ref: `${common}/FunctionCommon` }, { $ref: `${SPEC}catalog.json#/functions/required` }],
+      unevaluatedProperties: false,
+    }),
+    event: ajv.compile({ $ref: `${common}/Action/oneOf/0` }),
+    functionCall: ajv.compile({ $ref: `${common}/Action/oneOf/1` }),
+  };
   schemas = {
     types,
+    alternative(value) {
+      const marks = (['@path', '@call', 'event', 'functionCall'] as const).filter((key) => Object.hasOwn(value, key));
+      if (marks.length !== 1) return undefined;
+      if (marks[0] === '@path') return alternatives.binding;
+      if (marks[0] === '@call') return value['@call'] === 'required' ? alternatives.required : undefined;
+      return marks[0] === 'event' ? alternatives.event : alternatives.functionCall;
+    },
     message: (kind) => ajv.getSchema(`${SPEC}agent_to_renderer.json#/$defs/${MESSAGE_DEF[kind]}`)!,
     // agent_to_renderer.json's Component, with the catalog entry the component names picked out of anyComponent.
     component(type) {
@@ -115,39 +136,80 @@ export const SURFACE_FAULT_LIMIT = 100;
 
 const COMBINATORS = new Set(['oneOf', 'anyOf', 'allOf', 'not', 'if', 'then', 'else']);
 
+/** The value at a JSON pointer inside `root`; `undefined` when there is none. */
+function valueAt(root: unknown, pointer: string): unknown {
+  let value = root;
+  for (const part of pointer.split('/').slice(1)) {
+    const key = part.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (typeof value !== 'object' || value === null || !Object.hasOwn(value, key)) return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
+
+/**
+ * The errors of `validate` on `data`, with each failed `oneOf` whose object names its alternative by a marker
+ * (`@path`, `@call`, `event`, `functionCall`) checked against that alternative alone: the errors of the alternatives
+ * the object does not name would point at properties that are right.
+ */
+function errorsOf(validate: ValidateFunction, data: unknown, schemas: Schemas): ErrorObject[] {
+  if (validate(data)) return [];
+  let errors = validate.errors ?? [];
+  const narrowed: string[] = [];
+  const failed = errors.filter((error) => error.keyword === 'oneOf').map((error) => error.instancePath);
+  for (const place of [...new Set(failed)].sort((a, b) => a.length - b.length)) {
+    if (narrowed.some((done) => place === done || place.startsWith(`${done}/`))) continue;
+    const value = valueAt(data, place);
+    if (!isObject(value)) continue;
+    const alternative = schemas.alternative(value);
+    if (!alternative) continue;
+    narrowed.push(place);
+    const inner = errorsOf(alternative, value, schemas).map((error) => ({ ...error, instancePath: `${place}${error.instancePath}` }));
+    errors = errors.filter((error) => error.instancePath !== place && !error.instancePath.startsWith(`${place}/`)).concat(inner);
+  }
+  return errors;
+}
+
 /**
  * Turn the schema's errors into faults: the deepest error of each place, without the errors of the alternatives a
  * `oneOf` tried, and without function names, which the catalog check reports.
  */
 function schemaFaults(errors: ErrorObject[], prefix: string, skip: (path: string) => boolean = () => false): SurfaceFault[] {
-  // A missing property is a place of its own, unless a oneOf or anyOf failed at that object: then it is one of the
-  // alternatives the schema tried.
-  const alternatives = new Set(errors.filter((error) => error.keyword === 'oneOf' || error.keyword === 'anyOf').map((error) => error.instancePath));
-  const kept = errors
-    .filter(
-      (error) => !COMBINATORS.has(error.keyword) && !(error.keyword === 'const' && error.instancePath.endsWith('/@call')) && !skip(error.instancePath),
-    )
-    .map((error) => {
-      const missing = (error.params as { missingProperty?: string }).missingProperty;
-      return error.keyword === 'required' && missing !== undefined && !alternatives.has(error.instancePath)
-        ? { ...error, instancePath: `${error.instancePath}/${token(missing)}` }
-        : error;
-    });
+  // A missing or a surplus property is a place of its own. Where a oneOf or anyOf failed at the object, it belongs to
+  // an alternative the object did not name (errorsOf checked a named one alone), so it says nothing about the object.
+  const tried = new Set(
+    errors.filter((error) => (error.keyword === 'oneOf' || error.keyword === 'anyOf') && !skip(error.instancePath)).map((error) => error.instancePath),
+  );
+  const kept: { path: string; message: string }[] = [];
+  for (const error of errors) {
+    if (COMBINATORS.has(error.keyword) || (error.keyword === 'const' && error.instancePath.endsWith('/@call')) || skip(error.instancePath)) continue;
+    const params = error.params as { missingProperty?: string; additionalProperty?: string; unevaluatedProperty?: string };
+    const property = error.keyword === 'required' ? params.missingProperty : (params.additionalProperty ?? params.unevaluatedProperty);
+    if (property === undefined) {
+      kept.push({ path: error.instancePath, message: `Does not match the A2UI 1.0 schema: ${error.message ?? error.keyword}.` });
+    } else if (!tried.has(error.instancePath)) {
+      kept.push({
+        path: `${error.instancePath}/${token(property)}`,
+        message:
+          error.keyword === 'required'
+            ? `Does not match the A2UI 1.0 schema: ${error.message ?? error.keyword}.`
+            : `"${property}" is not a property here in A2UI 1.0 or the surface catalog.`,
+      });
+    }
+  }
   // The depth limit keeps every pointer short, so collecting each error's ancestors is linear in the errors.
-  const above = new Set(kept.flatMap((error) => ancestors(error.instancePath)));
-  const deepest = kept.filter((error) => !above.has(error.instancePath));
+  const above = new Set(kept.flatMap(({ path }) => ancestors(path)));
   const faults = new Map<string, string>();
-  for (const error of deepest) {
-    const extra = (error.params as { additionalProperty?: string; unevaluatedProperty?: string }).additionalProperty ??
-      (error.params as { unevaluatedProperty?: string }).unevaluatedProperty;
-    const pointer = `${prefix}${error.instancePath}${extra === undefined ? '' : `/${token(extra)}`}`;
-    if (faults.has(pointer)) continue;
-    faults.set(
-      pointer,
-      extra === undefined
-        ? `Does not match the A2UI 1.0 schema: ${error.message ?? error.keyword}.`
-        : `"${extra}" is not a property here in A2UI 1.0 or the surface catalog.`,
-    );
+  for (const { path, message } of kept) {
+    if (!above.has(path) && !faults.has(`${prefix}${path}`)) faults.set(`${prefix}${path}`, message);
+  }
+  // A place where no alternative fits and no error of its own is left gets one fault, and the places inside it none.
+  const reported = new Set(kept.flatMap(({ path }) => [path, ...ancestors(path)]));
+  const unfit = new Set<string>();
+  for (const place of [...tried].sort((a, b) => a.length - b.length)) {
+    if (reported.has(place) || ancestors(place).some((outer) => unfit.has(outer))) continue;
+    unfit.add(place);
+    faults.set(`${prefix}${place}`, 'Does not match the A2UI 1.0 schema: none of the forms allowed here fits.');
   }
   return [...faults].map(([pointer, message]) => ({ pointer, message }));
 }
@@ -171,6 +233,10 @@ function tooLarge(value: unknown): SurfaceFault | undefined {
     }
     if (Array.isArray(item.value) && item.value.length > SURFACE_LIMITS.items) {
       return { pointer: item.pointer, message: `The list has ${item.value.length} items; a surface's lists hold at most ${SURFACE_LIMITS.items}.` };
+    }
+    const keys = Array.isArray(item.value) ? 0 : Object.keys(item.value).length;
+    if (keys > SURFACE_LIMITS.items) {
+      return { pointer: item.pointer, message: `The object has ${keys} properties; a surface's objects hold at most ${SURFACE_LIMITS.items}.` };
     }
     const entries = Array.isArray(item.value)
       ? item.value.map((inner, index) => [String(index), inner] as const)
@@ -241,7 +307,8 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     return faults;
   }
 
-  const { types, message: messageSchema, component: componentSchema } = loadSchemas();
+  const loaded = loadSchemas();
+  const { types, message: messageSchema, component: componentSchema } = loaded;
   const final = new Map<string, Placed>();
   let surfaceId: string | undefined;
   let tooMany = false;
@@ -329,11 +396,8 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     const components = `/${kindOfMessage}/components`;
     const replaced = isObject(body) && Array.isArray(body.components) && body.components.length > 0;
     const shape = replaced ? { ...message, [kindOfMessage]: { ...body, components: [{}] } } : message;
-    const validate = messageSchema(kindOfMessage);
-    if (!validate(shape)) {
-      const skip = (path: string) => replaced && path.startsWith(`${components}/`);
-      for (const item of schemaFaults(validate.errors ?? [], at, skip)) schemaErrors.push(item);
-    }
+    const skip = (path: string) => replaced && path.startsWith(`${components}/`);
+    for (const item of schemaFaults(errorsOf(messageSchema(kindOfMessage), shape, loaded), at, skip)) schemaErrors.push(item);
     if (!isObject(body)) return;
     if (typeof body.surfaceId === 'string') {
       if (surfaceId === undefined && kindOfMessage === 'createSurface') surfaceId = body.surfaceId;
@@ -356,8 +420,7 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
       ids.add(component.id);
       checkComponent(component, pointer);
       if (types.has(component.component)) {
-        const validateComponent = componentSchema(component.component);
-        if (!validateComponent(component)) for (const item of schemaFaults(validateComponent.errors ?? [], pointer)) schemaErrors.push(item);
+        for (const item of schemaFaults(errorsOf(componentSchema(component.component), component, loaded), pointer)) schemaErrors.push(item);
       }
       // A later message replaces the component with the same id.
       if (!final.has(component.id) && final.size >= SURFACE_LIMITS.components && !tooMany) {

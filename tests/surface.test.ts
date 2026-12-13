@@ -437,6 +437,45 @@ describe('validateSurface – review round 3', () => {
   });
 });
 
+describe('validateSurface – review round 4', () => {
+  const field = (extra: Component) => ({ id: 'name', component: 'TextField', label: 'Name', value: { '@path': '/name' }, ...extra });
+  const askWith = (action: unknown) => {
+    const document = textWithTwoButtons();
+    componentsOf(document)[3]!.action = action;
+    return document;
+  };
+
+  it('refuses an event context with 19 000 keys with one fault at the object, within a second', () => {
+    const context = Object.fromEntries(Array.from({ length: 19_000 }, (_, index) => [`k${index}`, null]));
+    const started = performance.now();
+    const faults = check(askWith({ event: { name: 'yes', context } }));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(faults).toEqual([{ pointer: `${at(3)}/action/event/context`, message: "The object has 19000 properties; a surface's objects hold at most 256." }]);
+  });
+
+  it('reports a data binding, a function call and its args against the alternative they name', () => {
+    expect(pointers(addToRoot(textWithTwoButtons(), field({ value: { '@path': '/name', evil: 1 } })))).toEqual([`${at(7)}/value/evil`]);
+    const condition = (value: Component) => field({ '@checks': [{ condition: value }] });
+    expect(pointers(addToRoot(textWithTwoButtons(), condition({ '@call': 'required', args: { value: { '@path': '/name' } }, evil: 1 })))).toEqual([
+      `${at(7)}/@checks/0/condition/evil`,
+    ]);
+    expect(pointers(addToRoot(textWithTwoButtons(), condition({ '@call': 'required', args: { value: 1, evil: 1 } })))).toEqual([
+      `${at(7)}/@checks/0/condition/args/evil`,
+    ]);
+  });
+
+  it('reports an action that names no alternative, or two, with one fault at the action', () => {
+    const fault = { pointer: `${at(3)}/action`, message: 'Does not match the A2UI 1.0 schema: none of the forms allowed here fits.' };
+    expect(check(askWith({ evil: 1 }))).toEqual([fault]);
+    expect(check(askWith({ event: { name: 'yes' }, functionCall: {} }))).toEqual([fault]);
+  });
+
+  it('reports a surplus property beside a deeper fault of the same component', () => {
+    const document = addToRoot(textWithTwoButtons(), { id: 'odd', component: 'Text', text: 5, evil: 1 });
+    expect(pointers(document)).toEqual([`${at(7)}/text`, `${at(7)}/evil`]);
+  });
+});
+
 describe('boardServesFile', () => {
   it('serves the media folders and documents of a project, never project.yaml, state.json, a dot file or ..', () => {
     for (const path of ['renders/a.mp4', 'review/notes.md', 'assets/x.png', 'characters/a/sheet.png', 'brief.md', 'script.yaml']) {

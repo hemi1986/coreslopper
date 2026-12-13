@@ -103,7 +103,12 @@ or beyond, this story:
   document or a whole component (no root, no answering Button, not reachable, over a limit) hides no schema fault;
   only the file and function checks replace the schema fault at their own place. An unknown `owner` throws a
   `ValidationError`, like an unknown `kind`.
-- **List limit (review round 3).** Any one array in the document holds at most 256 items (`SURFACE_LIMITS.items`);
-  a longer one gets one fault at the list and no further checks. The schema validator's cost grows with the square of
+- **List limit (review rounds 3 and 4).** Any one array in the document holds at most 256 items, and any one object
+  at most 256 properties (`SURFACE_LIMITS.items`); a longer one gets one fault at the list or object and no further
+  checks. The schema validator's cost grows with the square of
   a long failing list, and no list of a surface needs more (200 components, 12 candidates). Each component is checked
   against its own catalog type only, never against all of them inside its message's schema.
+- **Alternatives (review round 4).** Where the schema offers alternatives (`oneOf`), an object that names one by its
+  marker – `@path` a data binding, `@call` a function call, `event` or `functionCall` an action – is checked against
+  that one alone, so no fault points at a property that is right. An object that names none, or two, gets one fault at
+  its place: none of the forms allowed there fits.
