@@ -114,3 +114,27 @@ describe('answering a board question (CMD-AnswerBoardQuestion)', () => {
     expect(readFileSync(file, 'utf8')).toBe(before);
   });
 });
+
+describe('answering a board question: the answer is checked against the surface (CMD-AnswerBoardQuestion)', () => {
+  it('ST-163: An answer without a required choice is refused', async () => {
+    const { root, file } = demoSong();
+    const before = readFileSync(file, 'utf8');
+    for (const data of [{}, { candidate: '' }, { candidate: null }]) {
+      const { status, body } = await post(root, ANSWER, { action: 'use', data });
+      expect(status).toBe(400);
+      expect(body).toEqual({ error: 'Still is required.' });
+    }
+    expect(stored(file).status).toBe('open');
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('ST-163: An action the surface does not offer is refused', async () => {
+    const { root, file } = demoSong();
+    const before = readFileSync(file, 'utf8');
+    const { status, body } = await post(root, ANSWER, { action: 'delete', data: { candidate: 'b' } });
+    expect(status).toBe(400);
+    expect(body).toEqual({ error: 'This question has no action "delete".' });
+    expect(stored(file).status).toBe('open');
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+});
