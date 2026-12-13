@@ -14,7 +14,7 @@ depends_on: [ST-168]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: in-progress
+status: done
 ---
 ## Story
 As a user, I want to write to the agent in the board and read what it does as it does it, so that the grilling and

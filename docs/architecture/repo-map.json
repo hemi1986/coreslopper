@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "200 changed files in recent history",
+        "209 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,18 +160,18 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.11,
+      "score": 0.1,
       "reasons": [
-        "17 changed files in recent history",
+        "15 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/core",
-      "score": 0.06,
+      "score": 0.05,
       "reasons": [
-        "119 changed files in recent history",
+        "112 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -349,6 +349,7 @@
         "live",
         "look",
         "manifest",
+        "message",
         "nav",
         "note",
         "number",
@@ -388,6 +389,7 @@
         "packages/cli/src/board-wizard.ts",
         "packages/core/src/board-files.ts",
         "packages/core/src/board-question.ts",
+        "tests/board-agent-messages.test.ts",
         "tests/board-agent-panel.test.ts",
         "tests/board-agent-session-page.test.ts",
         "tests/board-agent-start.test.ts",
@@ -438,7 +440,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "50 files"
+        "51 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -831,6 +833,39 @@
       "adoptedAt": "2026-11-22"
     },
     {
+      "name": "agent",
+      "terms": [
+        "agent",
+        "board",
+        "host",
+        "session"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/agent-host.ts",
+        "packages/cli/src/board/agent.js",
+        "packages/core/src/agent-session.ts",
+        "tests/agent-session.test.ts",
+        "tests/helpers/agent-board.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "5 files"
+      ]
+    },
+    {
       "name": "bench",
       "terms": [
         "bench",
@@ -968,37 +1003,6 @@
         "3 layers: cli, core, tests",
         "3 packages",
         "5 files"
-      ]
-    },
-    {
-      "name": "agent",
-      "terms": [
-        "agent",
-        "host",
-        "session"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/agent-host.ts",
-        "packages/cli/src/board/agent.js",
-        "packages/core/src/agent-session.ts",
-        "tests/agent-session.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/core"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "tests"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: cli, core, tests",
-        "3 packages",
-        "4 files"
       ]
     },
     {
