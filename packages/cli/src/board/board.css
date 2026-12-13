@@ -506,3 +506,14 @@ table.sd-table td.sd-use { max-width: 360px; white-space: nowrap; overflow: hidd
 .agent-session .message-form .question-actions { gap: var(--space-2); }
 .agent-session .agent-stop[hidden] { display: none; }
 .agent-session .session-ended { margin: var(--space-2) 0; }
+.permission-card { border: var(--border); border-radius: var(--radius); padding: var(--space-3); margin-bottom: var(--space-3); background: var(--bg); }
+.permission-card h4 { margin: 0 0 var(--space-1); font-size: var(--fs); }
+.permission-card .permission-call { margin: 0 0 var(--space-2); font-family: monospace; font-size: var(--fs-sm); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 12em; overflow-y: auto; }
+.permission-card .permission-detail { margin: 0 0 var(--space-2); font-size: var(--fs-xs); max-height: 10em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.permission-card textarea { width: 100%; box-sizing: border-box; resize: vertical; margin-bottom: var(--space-2); }
+.permission-card > .error { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
+.permission-card.decided .permission-call { margin-bottom: var(--space-1); }
+.permission-card.decided .answered-with { margin: 0; }
+.agent-session .entry.permission { color: var(--muted); font-family: monospace; font-size: var(--fs-xs); }
+.agent-session .entry.permission.waiting { color: inherit; font-weight: 600; }
+.agent-session .entry.permission .hint { font-family: inherit; font-weight: 400; }

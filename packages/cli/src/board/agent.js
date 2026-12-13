@@ -13,6 +13,9 @@
 // input while a turn runs: one click interrupts the turn, and the session stays. "End session" (ST-171) ends it: during a running
 // turn the board first asks "The agent is still working. End anyway?"; an ended session keeps its conversation and says when
 // and why it ended, with its total cost estimate.
+// A tool call the workspace's rules do not allow waits for the user (ST-172): its card sits under "Waiting for you" with "Allow once",
+// "Always allow" (only when Claude Code suggests a rule, labelled with it) and "Deny" with an optional note, and its line sits at its
+// place in the conversation, which then reads the decision. The cards are drawn again only when the set of waiting requests changes.
 import { addStrings, ago, api, el, getLang, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
@@ -67,6 +70,17 @@ addStrings({
       config: 'config/defaults.yaml kann nicht gelesen werden, daher sind gehostete Sitzungen nicht verfügbar. Repariere die Datei oder kopiere den Befehl in ein Terminal.'
     },
     agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; },
+    agentPermissionWants: 'Der Agent möchte ausführen:', agentAllowOnce: 'Einmal erlauben', agentAlwaysAllow: 'Immer erlauben', agentDeny: 'Ablehnen',
+    agentDenyNote: 'Hinweis an den Agenten (optional)',
+    agentPermissionDecided: {
+      'allow once': function (time) { return 'Einmal erlaubt ' + time; },
+      'always allow': function (time, rule) { return 'Immer erlaubt ' + time + (rule ? ': ' + rule : ''); },
+      deny: function (time, note) { return 'Abgelehnt ' + time + (note ? ': ' + note : ''); }
+    },
+    agentPermissionRefused: {
+      'not-waiting': 'Diese Anfrage wartet nicht mehr.', 'too-long': 'Ein Hinweis hat höchstens 500 Zeichen.',
+      'no-rule': 'Claude Code schlägt für diesen Aufruf keine Regel vor.', 'not-sent': 'Die Entscheidung konnte nicht an Claude Code gesendet werden.'
+    },
     agentRefusedAnswered: 'Diese Frage wurde schon beantwortet.', agentRefusedDismissed: 'Diese Frage wurde verworfen.',
     agentRefusedChanged: 'Die Frage hat sich geändert, seit sie angezeigt wurde. Aktualisieren und erneut antworten.',
     agentRefusedRequired: function (name) { return name + ' ist erforderlich.'; },
@@ -123,6 +137,17 @@ addStrings({
       config: 'config/defaults.yaml cannot be read, so hosted sessions are not available. Fix the file, or copy the command into a terminal.'
     },
     agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; },
+    agentPermissionWants: 'The agent wants to run:', agentAllowOnce: 'Allow once', agentAlwaysAllow: 'Always allow', agentDeny: 'Deny',
+    agentDenyNote: 'Note to the agent (optional)',
+    agentPermissionDecided: {
+      'allow once': function (time) { return 'Allowed once ' + time; },
+      'always allow': function (time, rule) { return 'Always allowed ' + time + (rule ? ': ' + rule : ''); },
+      deny: function (time, note) { return 'Denied ' + time + (note ? ': ' + note : ''); }
+    },
+    agentPermissionRefused: {
+      'not-waiting': 'This request is no longer waiting.', 'too-long': 'A note has at most 500 characters.',
+      'no-rule': 'Claude Code suggests no rule for this call.', 'not-sent': 'The decision could not be sent to Claude Code.'
+    },
     agentRefusedAnswered: 'This question was already answered.', agentRefusedDismissed: 'This question was dismissed.',
     agentRefusedChanged: 'The question changed since it was shown. Refresh and answer again.',
     agentRefusedRequired: function (name) { return name + ' is required.'; },
@@ -141,6 +166,8 @@ export const CONVERSATION_SHOWN = 200;
 const CONVERSATION_KEPT = 1000;
 /** The longest message; the page checks it before it sends a text that the board's request limit would refuse in other words. */
 const MESSAGE_MAX = 20000;
+/** The longest note a denial carries to the agent. */
+const NOTE_MAX = 500;
 
 /** How many questions the panel shows before "Show all". */
 export const AGENT_PANEL_SHOWN = 5;
@@ -172,6 +199,8 @@ const drafts = new Map();
 let entriesAsked = CONVERSATION_SHOWN;
 /** What the user typed into the questions of the panel on screen; forgotten when another project's panel replaces it. */
 let keptInputs = new Map();
+/** The notes the user is writing to a denial, by request id; they survive a redraw of the panel. */
+const notes = new Map();
 
 let agentChanged = function () {};
 /** Who draws the Agent chip again once what waits changed on the page (an answer). */
@@ -300,6 +329,27 @@ export function endSession(scope, slug, confirmed) {
   });
 }
 
+/** A refused decision in the board's language, by the reason the board names; the board's own text for any other. */
+function permissionRefusalError(error) {
+  const reason = (error.body || {}).reason;
+  const words = t('agentPermissionRefused')[reason];
+  const refused = new Error(words === undefined ? error.message : words);
+  refused.reason = reason;
+  return refused;
+}
+
+/**
+ * Decide a waiting permission request of the hosted session of a project or series (CMD-DecidePermissionRequest): `decision` is
+ * `allow once`, `always allow` or `deny`, `note` goes with a denial. Resolves with what the board decided (`{ request, decision, note?,
+ * decidedAt }`), or rejects with the refusal's text as the error's message and its reason as the error's `reason`.
+ */
+export function decidePermission(scope, slug, request, decision, note) {
+  const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/permissions/' + encodeURIComponent(request) + '/decide';
+  return post(url, note ? { decision: decision, note: note } : { decision: decision }).then(function (decided) { return decided; }, function (error) {
+    throw permissionRefusalError(error);
+  });
+}
+
 /** The line that says what holds a project's claim: a session in the board since a time, or a terminal session's last activity. */
 function claimLine(claim) {
   return t(claim.origin === 'board' ? 'agentClaimBoard' : 'agentClaimTerminal')(claim.origin === 'board' ? clock(claim.since) : ago(claim.lastActivity || claim.since));
@@ -377,6 +427,66 @@ export function questionCard(question, scope, slug, now, onGone, keep) {
   ]);
   return card;
 }
+
+/** What a permission request runs, as one line: the tool and what it runs or touches. */
+function permissionCall(entry) { return entry.text ? entry.tool + ' · ' + entry.text : entry.tool; }
+
+/** A decision as the card and the conversation word it: "Allowed once 14:03", "Denied 14:03: use the cached still". */
+function decidedText(entry) {
+  const words = t('agentPermissionDecided')[entry.decision];
+  return words ? words(clock(entry.decidedAt), entry.decision === 'always allow' ? entry.rule : entry.note) : '';
+}
+
+/**
+ * The card of a permission request that waits (ST-172): "The agent wants to run:" with the tool and its input in full, a note field
+ * for a denial, and "Allow once", "Always allow" – only when Claude Code suggests a rule, labelled with it – and "Deny". A decision turns
+ * the card into its reading; a refusal says why and – for a request that no longer waits – draws the panel again.
+ */
+export function permissionCard(entry, scope, slug) {
+  const refused = el('p', { class: 'error', role: 'alert', hidden: true });
+  const note = el('textarea', { rows: '1', maxlength: String(NOTE_MAX), placeholder: t('agentDenyNote'), 'aria-label': t('agentDenyNote'), name: 'permission-note', 'data-note-for': entry.request, 'data-live-safe': '' });
+  note.value = notes.get(entry.request) || '';
+  note.addEventListener('input', function () { if (note.value) notes.set(entry.request, note.value); else notes.delete(entry.request); });
+  let card = null;
+  const decide = function (decision) {
+    return pending(function () {
+      refused.hidden = true;
+      const text = note.value.trim();
+      if (decision === 'deny' && text.length > NOTE_MAX) {
+        refused.textContent = t('agentPermissionRefused')['too-long'];
+        refused.hidden = false;
+        return;
+      }
+      return decidePermission(scope, slug, entry.request, decision, decision === 'deny' ? text : '').then(function (decided) {
+        notes.delete(entry.request);
+        card.className = 'permission-card decided';
+        card.innerHTML = '';
+        card.appendChild(el('p', { class: 'permission-call', text: permissionCall(entry) }));
+        card.appendChild(el('p', { class: 'answered-with', role: 'status', text: decidedText({ decision: decided.decision, decidedAt: decided.decidedAt, rule: entry.rule, note: decided.note }) }));
+        return Promise.all([loadAgentSummary().then(function () { agentChanged(); }), refreshConversation(lastPanel && lastPanel.container, lastPanel && lastPanel.active)]);
+      }, function (error) {
+        refused.textContent = error.message;
+        refused.hidden = false;
+        if (error.reason === 'not-waiting') return reloadAgentPanel();
+      });
+    });
+  };
+  const actions = [el('button', { type: 'button', class: 'small primary agent-allow', 'data-allow': 'once', text: t('agentAllowOnce'), onclick: decide('allow once') })];
+  if (entry.rule) actions.push(el('button', { type: 'button', class: 'small agent-allow-always', 'data-allow': 'always', title: entry.rule, text: t('agentAlwaysAllow') + ' · ' + entry.rule, onclick: decide('always allow') }));
+  actions.push(el('button', { type: 'button', class: 'small agent-deny', 'data-deny': '', text: t('agentDeny'), onclick: decide('deny') }));
+  card = el('section', { class: 'permission-card', 'data-request': entry.request }, [
+    el('h4', { text: t('agentPermissionWants') }),
+    el('p', { class: 'permission-call', text: permissionCall(entry) }),
+    entry.detail ? el('pre', { class: 'permission-detail', text: entry.detail }) : null,
+    note,
+    el('div', { class: 'question-actions' }, actions),
+    refused,
+  ]);
+  return card;
+}
+
+/** The permission requests that wait in a panel, oldest first. */
+function waitingPermissions(panel) { return (panel.session && panel.session.state !== 'ended' && panel.session.waiting) || []; }
 
 /** A route of a question: `answer` or `dismiss`. */
 function questionUrl(scope, slug, key, what) {
@@ -477,11 +587,15 @@ export function openAgentPanel() {
 export function renderAgentPanel(container, panel, now, kept) {
   // A message being written keeps the focus across the redraw.
   const focused = typeof document !== 'undefined' ? document.activeElement : null;
-  const refocus = Boolean(focused && focused.hasAttribute && focused.hasAttribute('data-message-input') && container.contains && container.contains(focused));
-  const caret = refocus ? { start: focused.selectionStart, end: focused.selectionEnd } : null;
+  const inContainer = Boolean(focused && focused.hasAttribute && container.contains && container.contains(focused));
+  const refocus = inContainer && focused.hasAttribute('data-message-input');
+  // A note being written to a denial keeps its focus too (it is the request's own field).
+  const refocusNote = inContainer && focused.hasAttribute('data-note-for') ? focused.getAttribute('data-note-for') : null;
+  const caret = refocus || refocusNote ? { start: focused.selectionStart, end: focused.selectionEnd } : null;
   container.innerHTML = '';
   container.hidden = false;
   container.setAttribute('data-questions', questionsSignature(panel));
+  container.setAttribute('data-requests', requestsSignature(panel));
   const toggle = el('button', { type: 'button', class: 'small agent-toggle' });
   container.appendChild(el('div', { class: 'agent-head' }, [toggle]));
   const empty = function () { return el('p', { class: 'empty', text: t('agentEmpty') }); };
@@ -496,10 +610,12 @@ export function renderAgentPanel(container, panel, now, kept) {
       if (cards.length > AGENT_PANEL_SHOWN) more.textContent = t('agentShowAll')(cards.length);
       else { more.remove(); folded = false; }
     }
-    if (!cards.length) { shown.remove(); content.appendChild(empty()); }
+    if (!cards.length) { shown.remove(); if (!permissions.length) content.appendChild(empty()); }
     setExpanded(toggle.getAttribute('aria-expanded') === 'true');
   };
   const cards = panel.questions.map(function (question) { return questionCard(question, panel.scope, panel.slug, now, gone, keptSurface(kept, question)); });
+  const permissions = waitingPermissions(panel).map(function (entry) { return permissionCard(entry, panel.scope, panel.slug); });
+  const requests = el('div', { class: 'agent-permissions' }, permissions);
   const shown = el('div', { class: 'agent-questions' }, cards.slice(0, AGENT_PANEL_SHOWN));
   const more = cards.length > AGENT_PANEL_SHOWN ? el('button', { type: 'button', class: 'small agent-more', text: t('agentShowAll')(cards.length), onclick: function () {
     cards.slice(AGENT_PANEL_SHOWN).forEach(function (card) { shown.appendChild(card); });
@@ -510,7 +626,8 @@ export function renderAgentPanel(container, panel, now, kept) {
   let folded = more !== null;
   const content = el('section', { class: 'agent-waiting' }, [
     el('h3', { text: t('agentWaiting') }),
-    cards.length ? shown : empty(),
+    requests,
+    cards.length ? shown : permissions.length ? null : empty(),
     more,
   ]);
   container.appendChild(content);
@@ -522,7 +639,7 @@ export function renderAgentPanel(container, panel, now, kept) {
     session.hidden = !open;
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('title', open ? t('agentHide') : t('agentShowPanel'));
-    toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (cards.length ? ' · ' + cards.length : '');
+    toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (cards.length + permissions.length ? ' · ' + (cards.length + permissions.length) : '');
   };
   toggle.addEventListener('click', function () {
     const open = toggle.getAttribute('aria-expanded') !== 'true';
@@ -534,7 +651,9 @@ export function renderAgentPanel(container, panel, now, kept) {
   // The newest entry is in view, and the message being written has the focus it had.
   const box = session.querySelector('[data-conversation]');
   if (box) box.scrollTop = box.scrollHeight;
-  const input = refocus ? session.querySelector('[data-message-input]') : null;
+  const input = refocus
+    ? session.querySelector('[data-message-input]')
+    : refocusNote ? Array.from(requests.querySelectorAll('[data-note-for]')).find(function (node) { return node.getAttribute('data-note-for') === refocusNote; }) : null;
   if (input && input.focus) {
     input.focus();
     if (input.setSelectionRange) {
@@ -552,6 +671,14 @@ function conversationEntry(entry) {
   if (entry.kind === 'cost') {
     const words = entry.subscription ? t('agentCostSubscription') : typeof entry.usd === 'number' ? t('agentCostEstimate')(entry.usd) : entry.text;
     return el('li', { class: 'entry cost' }, [el('span', { class: 'text', text: words })]);
+  }
+  if (entry.kind === 'permission') {
+    // At its place in the conversation: the call, then what became of it. The buttons are on the card under "Waiting for you".
+    const fate = entry.waiting ? '' : entry.decision ? decidedText(entry) : t('agentPermissionRefused')['not-waiting'];
+    return el('li', { class: 'entry permission' + (entry.waiting ? ' waiting' : ''), 'data-request': entry.request }, [
+      el('span', { class: 'text', text: t('agentPermissionWants') + ' ' + permissionCall(entry) }),
+      fate ? el('span', { class: 'hint', text: ' · ' + fate }) : null,
+    ]);
   }
   if (entry.stopped) return el('li', { class: 'entry notice stopped' }, [el('span', { class: 'text', text: t('agentStopped') })]);
   const label = entry.kind === 'user' ? t('agentYou') + ': ' : '';
@@ -744,6 +871,11 @@ function questionsSignature(panel) {
   return panel.questions.map(function (question) { return question.key + '@' + (question.askedAt || question.unreadable || ''); }).join('|');
 }
 
+/** What identifies the permission requests a panel shows as cards. */
+function requestsSignature(panel) {
+  return waitingPermissions(panel).map(function (entry) { return entry.request; }).join('|');
+}
+
 /**
  * Draw a changed conversation into the panel on screen without drawing the panel again, so the message input – its text, its
  * focus, a word being composed – and the questions the user is answering stay as they are. Only for a panel that already
@@ -754,7 +886,7 @@ function updateConversation(container, panel) {
   const state = container.querySelector('[data-session-state]');
   const view = panel.session;
   if (!box || !state || !container.querySelector('[data-message-input]') || !view || view.state === 'ended') return false;
-  if (container.getAttribute('data-questions') !== questionsSignature(panel)) return false;
+  if (container.getAttribute('data-questions') !== questionsSignature(panel) || container.getAttribute('data-requests') !== requestsSignature(panel)) return false;
   const stick = atEnd(box);
   state.textContent = stateLine(view);
   const stop = container.querySelector('[data-stop]');
@@ -777,7 +909,10 @@ export function refreshConversation(container, active) {
   const key = owner.scope + '/' + owner.slug;
   if (container.getAttribute('data-owner') !== key) return Promise.resolve();
   return api(panelUrl(owner)).then(function (panel) {
-    if (container.getAttribute('data-owner') === key) updateConversation(container, panel);
+    if (container.getAttribute('data-owner') !== key || updateConversation(container, panel)) return;
+    // A permission request came or went and the questions are the same: its card is what the user must see, so the panel is drawn
+    // again – the message being written, the notes and what was typed into the questions are kept.
+    if (panel.session && panel.session.state !== 'ended' && container.getAttribute('data-questions') === questionsSignature(panel) && container.querySelector('[data-conversation]')) renderAgentPanel(container, panel, Date.now(), keptInputs);
   }, function () {});
 }
 

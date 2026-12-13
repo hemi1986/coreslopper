@@ -180,6 +180,8 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     expect(view.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text])).toEqual([
       ['user', 'Render the preview'],
       ['tool', 'npm run cli -- render projects/demo-song'],
+      // The request stays at its place in the conversation, no longer waiting (ST-172).
+      ['permission', 'ffmpeg -i renders/master.mp4 -frames:v 1 /tmp/f.png'],
       ['notice', 'Stopped by you'],
       ['cost', expect.any(String)],
     ]);
@@ -227,8 +229,8 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     child.says({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'The render failed', total_cost_usd: 0.1 });
     await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
     view = await session(fixture);
-    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'notice', 'assistant', 'error', 'cost']);
-    expect(view.conversation[3]).toMatchObject({ text: 'The render failed' });
+    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'notice', 'permission', 'assistant', 'error', 'cost']);
+    expect(view.conversation[4]).toMatchObject({ text: 'The render failed' });
   });
 
   it('keeps a message sent while the turn is still ending as queued until Claude Code echoes it', async () => {
@@ -291,8 +293,11 @@ describe('what Claude Code really sent around an interrupt (recorded 2026-12-13 
     await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' }));
     const view = await session(fixture);
     expect(view.state).toBe('idle');
-    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'notice', 'cost']);
-    expect(view.conversation[2]).toMatchObject({ stopped: true, text: 'Stopped by you' });
+    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'permission', 'notice', 'cost']);
+    expect(view.conversation[3]).toMatchObject({ stopped: true, text: 'Stopped by you' });
+    // The request Claude Code withdrew is still in the conversation, and no longer waiting.
+    expect(view.conversation[2]).toMatchObject({ kind: 'permission', tool: 'Bash', text: 'touch stop-probe.txt', rule: 'Bash(touch stop-probe.txt)' });
+    expect(view.conversation[2]).not.toHaveProperty('waiting');
     expect(written(child).map((line) => line.request.subtype)).toEqual(['interrupt']);
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 1, waiting: 0 });
     expect(child.killed).toEqual([]);
@@ -318,15 +323,15 @@ describe('what Claude Code really sent around an interrupt (recorded 2026-12-13 
     await vi.waitFor(async () => expect((await session(fixture)).conversation.some((entry: { kind: string }) => entry.kind === 'cost')).toBe(true));
     let view = await session(fixture);
     expect(view.state).toBe('running');
-    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'user', 'notice', 'cost']);
-    expect(view.conversation[2]).toMatchObject({ text: 'Then reply with the single word DONE.', queued: true });
+    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'permission', 'user', 'notice', 'cost']);
+    expect(view.conversation[3]).toMatchObject({ text: 'Then reply with the single word DONE.', queued: true });
 
     // Claude Code echoes the message and answers it: the mark goes, the answer shows, the session is idle.
     replay(child, chunks.slice(ended + 1));
     await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
     view = await session(fixture);
-    expect(view.conversation[2]).not.toHaveProperty('queued');
-    expect(view.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text]).slice(3)).toEqual([
+    expect(view.conversation[3]).not.toHaveProperty('queued');
+    expect(view.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text]).slice(4)).toEqual([
       ['notice', 'Stopped by you'],
       ['cost', expect.any(String)],
       ['assistant', 'DONE'],
