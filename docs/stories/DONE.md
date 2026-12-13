@@ -175,3 +175,4 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-144](ST-144-publish-auth-youtube-asks-for-analytics.md) | publish-auth youtube asks for the analytics scope | task | – | could | – | – | – |
 | [ST-145](ST-145-pull-a-youtube-shorts-7-day-numbers.md) | The user pulls the 7-day numbers of YouTube Shorts by API | domain | Release | could | – | – | ST-138, ST-139, ST-144 |
 | [ST-158](ST-158-quiet-render-and-build-output.md) | render and the build commands print a summary and write the full log to a file | chore | – | could | – | – | – |
+| [ST-176](ST-176-an-agent-puts-a-report-on-the-projects-agent-tab.md) | An agent puts a report on the project's Agent tab | domain | Agent dialogue | could | – | – | ST-159, ST-162 |
