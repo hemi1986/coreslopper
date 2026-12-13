@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "174 changed files in recent history",
+        "186 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,18 +160,18 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.14,
+      "score": 0.12,
       "reasons": [
-        "25 changed files in recent history",
+        "21 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/core",
-      "score": 0.07,
+      "score": 0.06,
       "reasons": [
-        "123 changed files in recent history",
+        "119 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -346,6 +346,7 @@
         "file",
         "gpu",
         "http",
+        "live",
         "look",
         "manifest",
         "nav",
@@ -375,6 +376,7 @@
         "packages/cli/src/board-contact-sheet.ts",
         "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
+        "packages/cli/src/board-live.ts",
         "packages/cli/src/board-manifest.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
@@ -396,6 +398,8 @@
         "tests/board-feedback.test.ts",
         "tests/board-gpu.test.ts",
         "tests/board-library-selection.test.ts",
+        "tests/board-live-page.test.ts",
+        "tests/board-live.test.ts",
         "tests/board-look.test.ts",
         "tests/board-nav.test.ts",
         "tests/board-production.test.ts",
@@ -431,7 +435,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "45 files"
+        "48 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"

@@ -4,17 +4,11 @@
 
 **Progress: 71 of 81 domain stories done** · scenarios 254 of 291
 
-**171 stories** · In Progress: 1 · Ready: 10 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 160 · Superseded: 0
+**171 stories** · In Progress: 0 · Ready: 10 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 161 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-166](ST-166-the-board-updates-live.md) | The board updates live | task | – | should | – | – | ST-162 |
 
 ## Ready
 
