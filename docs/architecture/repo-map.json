@@ -51,7 +51,7 @@
       "roleReasons": [
         "generic package name (@coreslopper/core)",
         "44 concept stems in this package",
-        "29 shared with other packages"
+        "30 shared with other packages"
       ]
     },
     {
@@ -139,16 +139,16 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "151 changed files in recent history",
+        "161 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.19,
+      "score": 0.15,
       "reasons": [
-        "35 changed files in recent history",
+        "27 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.08,
       "reasons": [
-        "135 changed files in recent history",
+        "131 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -333,6 +333,7 @@
     {
       "name": "board",
       "terms": [
+        "agent",
         "board",
         "character",
         "characterization",
@@ -348,6 +349,7 @@
         "nav",
         "note",
         "number",
+        "panel",
         "production",
         "project",
         "question",
@@ -366,6 +368,7 @@
       ],
       "tables": [],
       "files": [
+        "packages/cli/src/board-agent.ts",
         "packages/cli/src/board-contact-sheet.ts",
         "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
@@ -379,6 +382,8 @@
         "packages/cli/src/board-wizard.ts",
         "packages/core/src/board-files.ts",
         "packages/core/src/board-question.ts",
+        "tests/board-agent-panel.test.ts",
+        "tests/board-agent.test.ts",
         "tests/board-character-wizard.test.ts",
         "tests/board-characters.test.ts",
         "tests/board-contact-sheet.test.ts",
@@ -420,7 +425,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "39 files"
+        "42 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
