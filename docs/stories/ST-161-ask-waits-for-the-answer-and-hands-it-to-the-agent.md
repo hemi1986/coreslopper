@@ -14,7 +14,7 @@ depends_on: [ST-160]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md, docs/research/claude-agent-hosting.md]
-status: in-progress
+status: done
 ---
 ## Story
 As an agent session, I want ask to wait for the user's answer and give it to me, so that I go on with what they
