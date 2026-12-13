@@ -128,13 +128,14 @@ describe('the permission card', () => {
     const container = await shown(panel([request()]));
     reply = afterDecision(decidedBody('always allow'), { decision: 'always allow', decidedAt: DECIDED });
 
+    const clicked = card(container)!;
     // "Always allow" is the button labelled with the rule Claude Code suggested.
     container.all().find((e) => e.tagName === 'BUTTON' && e.getAttribute('data-allow') === 'always')!.fire('click');
 
     await vi.waitFor(() => expect(card(container)!.has('decided')).toBe(true));
     expect(posted[0]).toEqual({ url: '/api/agent/projects/demo-song/permissions/r-1/decide', body: { decision: 'always allow' } });
     expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Always allowed 15:03: Bash(ffmpeg:*)');
-    await new Promise((done) => setTimeout(done, 20));
+    await vi.waitFor(() => expect(card(container)).not.toBe(clicked));
     expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Always allowed 15:03: Bash(ffmpeg:*)');
   });
 
@@ -144,13 +145,14 @@ describe('the permission card', () => {
     note.value = '  use the cached still ';
     note.fire('input');
     reply = afterDecision(decidedBody('deny', { note: 'use the cached still' }), { decision: 'deny', note: 'use the cached still', decidedAt: DECIDED });
+    const clicked = card(container)!;
 
     button(card(container)!, 'data-deny').fire('click');
 
     await vi.waitFor(() => expect(card(container)!.has('decided')).toBe(true));
     expect(posted[0]!.body).toEqual({ decision: 'deny', note: 'use the cached still' });
     expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Denied 15:03: use the cached still');
-    await new Promise((done) => setTimeout(done, 20));
+    await vi.waitFor(() => expect(card(container)).not.toBe(clicked));
     expect(card(container)!.all().find((e) => e.has('answered-with'))!.text()).toBe('Denied 15:03: use the cached still');
     // A denial without a note sends none.
     const quiet = drawn(panel([request()]));
