@@ -125,9 +125,18 @@ export function askBoardQuestion(existing: BoardQuestion | undefined, asked: Ask
   return { question, write: true };
 }
 
-/** Whether an open question is left open: 30 minutes or more have passed since it was asked (HS-282). */
-export function boardQuestionLeftOpen(question: BoardQuestion, now: Date): boolean {
-  return question.status === 'open' && now.getTime() - Date.parse(question.asked_at) >= BOARD_QUESTION_PATIENCE_MS;
+/** How old a question is at `now` (RM-BoardAnswer, HS-282). */
+export interface BoardQuestionAge {
+  /** Whole seconds since it was asked. */
+  waitedSeconds: number;
+  /** Milliseconds until it is left open; 0 once 30 minutes or more have passed since it was asked. */
+  leftOpenInMs: number;
+}
+
+/** The age of a question: the one place that counts the 30 minutes since it was asked. */
+export function boardQuestionAge(question: BoardQuestion, now: Date): BoardQuestionAge {
+  const age = now.getTime() - Date.parse(question.asked_at);
+  return { waitedSeconds: Math.floor(age / 1000), leftOpenInMs: Math.max(0, BOARD_QUESTION_PATIENCE_MS - age) };
 }
 
 /**

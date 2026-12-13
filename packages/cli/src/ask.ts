@@ -2,11 +2,10 @@ import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import {
-  BOARD_QUESTION_PATIENCE_MS,
   BoardQuestionSchema,
   ValidationError,
   askBoardQuestion,
-  boardQuestionLeftOpen,
+  boardQuestionAge,
   checkAskInput,
   deliverBoardAnswer,
   repoRoot,
@@ -117,7 +116,7 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
       ...(question.status === 'answered' && question.answer
         ? { action: question.answer.action, context: question.answer.context, data: question.answer.data }
         : {}),
-      ...(outcome.status === 'open' ? { waited_seconds: Math.floor((io.now().getTime() - Date.parse(question.asked_at)) / 1000) } : {}),
+      ...(outcome.waitedSeconds !== undefined ? { waited_seconds: outcome.waitedSeconds } : {}),
       address: `${BOARD_URL}#/${owner === 'series' ? 's' : 'p'}/${basename(dir)}`,
       board: (await io.boardRunning()) ? 'running' : BOARD_NOT_RUNNING,
     };
@@ -143,16 +142,17 @@ async function waitForAnswer(
   asked: BoardQuestion,
   wait: number,
   io: AskDeps,
-): Promise<{ status: AskResult['status']; question: BoardQuestion }> {
+): Promise<{ status: AskResult['status']; question: BoardQuestion; waitedSeconds?: number }> {
   const deadline = io.now().getTime() + wait * 1000;
   let question = asked;
   for (;;) {
     if (question.status !== 'open') return { status: question.status, question: await deliver(dir, file, question.key, io.now) };
-    const now = io.now().getTime();
-    if (boardQuestionLeftOpen(question, io.now())) return { status: 'left-open', question };
-    if (now >= deadline) return { status: 'open', question };
-    const leftOpenAt = Date.parse(question.asked_at) + BOARD_QUESTION_PATIENCE_MS;
-    await io.sleep(Math.min(ASK_POLL_MS, deadline - now, leftOpenAt - now));
+    const now = io.now();
+    const age = boardQuestionAge(question, now);
+    if (age.leftOpenInMs === 0) return { status: 'left-open', question };
+    const remaining = deadline - now.getTime();
+    if (remaining <= 0) return { status: 'open', question, waitedSeconds: age.waitedSeconds };
+    await io.sleep(Math.min(ASK_POLL_MS, remaining, age.leftOpenInMs));
     const current = await readQuestion(file, question.key);
     if (current === undefined) throw new ValidationError(`${file} was removed while ask waited for its answer. Ask again.`);
     question = current;
