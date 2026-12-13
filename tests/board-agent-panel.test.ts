@@ -203,20 +203,31 @@ describe('the agent panel (G13, G15)', () => {
     expect(buttons(view).some((b) => b.text().startsWith('Show all'))).toBe(false);
   });
 
-  it('collapses and expands, and keeps that in the browser', () => {
+  it('collapses and expands in place, keeps that in the browser, and keeps what the user picked', () => {
     const view = panel([openQuestion('s012-still', 2)]);
     const toggle = () => buttons(view).find((b) => b.has('agent-toggle'))!;
+    const content = () => view.all().find((e) => e.has('agent-waiting'))!;
+    const radio = view.all().filter((e) => e.getAttribute('type') === 'radio')[1]!;
+    radio.checked = true;
+    radio.fire('change');
+    const card = cards(view)[0];
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
     toggle().fire('click');
     expect(storage.get(agent.AGENT_PANEL_KEY)).toBe('closed');
     expect(view.has('collapsed')).toBe(true);
-    expect(cards(view)).toEqual([]);
+    expect(content().hidden).toBe(true);
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
     expect(toggle().text()).toBe('‹ Agent · 1');
     // A new panel opens as the browser last left it.
     expect(panel([openQuestion('s012-still', 2)]).has('collapsed')).toBe(true);
     toggle().fire('click');
     expect(storage.get(agent.AGENT_PANEL_KEY)).toBe('open');
-    expect(cards(view)).toHaveLength(1);
+    expect(view.has('collapsed')).toBe(false);
+    expect(content().hidden).toBe(false);
+    // Nothing was drawn again: the same card, with the still the user chose.
+    expect(cards(view)[0]).toBe(card);
+    expect(radio.checked).toBe(true);
+    expect(buttons(card!).find((b) => b.text() === 'Use this still')!.disabled).toBe(false);
   });
 
   it('uses the series files for a series and links no shot', () => {
@@ -265,10 +276,15 @@ describe('the Agent chip (G11 amended)', () => {
       ['demo-meme', '#/p/demo-meme', 'demo-meme1'],
       ['demo-song', '#/p/demo-song', 'demo-song2'],
     ]);
-    // A link opens that project's panel, even one the user collapsed.
+    // A link opens that project's panel, even one the user collapsed – also the panel on screen, without a new address.
     storage.set(agent.AGENT_PANEL_KEY, 'closed');
+    const onScreen = panel([openQuestion('s012-still', 2)]);
+    expect(onScreen.has('collapsed')).toBe(true);
     links[1]!.fire('click');
     expect(storage.get(agent.AGENT_PANEL_KEY)).toBe('open');
+    expect(onScreen.has('collapsed')).toBe(false);
+    expect(onScreen.all().find((e) => e.has('agent-waiting'))!.hidden).toBe(false);
+    expect(list.hidden).toBe(true);
   });
 
   it('links a series to its page', () => {

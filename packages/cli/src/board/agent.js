@@ -66,7 +66,7 @@ export function agentChip(waiting) {
   const list = el('div', { class: 'agent-list', id: 'agent-list', role: 'region', 'aria-label': t('agentChipList'), hidden: true }, [
     el('ul', {}, waiting.owners.map(function (owner) {
       return el('li', {}, [
-        el('a', { href: ownerHash(owner.scope, owner.slug), onclick: function () { setPanelOpen(true); list.hidden = true; chip.setAttribute('aria-expanded', 'false'); } }, [owner.slug]),
+        el('a', { href: ownerHash(owner.scope, owner.slug), onclick: function () { openAgentPanel(); list.hidden = true; chip.setAttribute('aria-expanded', 'false'); } }, [owner.slug]),
         el('span', { class: 'count', text: String(owner.count) }),
       ]);
     })),
@@ -107,33 +107,55 @@ export function questionCard(question, scope, slug, now) {
   ]);
 }
 
+/** The drawn panel's switch: collapse or expand it in place, keeping what the user picked and typed. */
+let expandDrawn = null;
+
 /**
- * Draw the panel into `container` from a panel answer of /api/agent/…: collapsed, only the switch; open, the switch
- * and "Waiting for you" with the oldest five questions and "Show all (<n>)" for more.
+ * Open the agent panel (a link of the Agent chip): stored for this browser, and the drawn panel expanded in place –
+ * a link to the project on screen changes no address, and a tab of the same project keeps its panel.
+ */
+export function openAgentPanel() {
+  setPanelOpen(true);
+  if (expandDrawn) expandDrawn(true);
+}
+
+/**
+ * Draw the panel into `container` from a panel answer of /api/agent/…: the switch, and "Waiting for you" with the
+ * oldest five questions and "Show all (<n>)" for more. Collapsed, only the switch shows; collapsing and expanding
+ * change the drawn panel and never draw it again.
  */
 export function renderAgentPanel(container, panel, now) {
-  const open = panelOpen();
   const count = panel.questions.length;
   container.innerHTML = '';
   container.hidden = false;
-  container.className = 'agent-panel' + (open ? '' : ' collapsed');
-  const toggle = el('button', {
-    type: 'button', class: 'small agent-toggle', 'aria-expanded': open ? 'true' : 'false', title: open ? t('agentHide') : t('agentShowPanel'),
-    onclick: function () { setPanelOpen(!open); renderAgentPanel(container, panel, now); },
-  }, [open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (count ? ' · ' + count : '')]);
+  const toggle = el('button', { type: 'button', class: 'small agent-toggle' });
   container.appendChild(el('div', { class: 'agent-head' }, [toggle]));
-  if (!open) return;
   const cards = panel.questions.map(function (question) { return questionCard(question, panel.scope, panel.slug, now); });
   const shown = el('div', { class: 'agent-questions' }, cards.slice(0, AGENT_PANEL_SHOWN));
   const more = cards.length > AGENT_PANEL_SHOWN ? el('button', { type: 'button', class: 'small agent-more', text: t('agentShowAll')(cards.length), onclick: function () {
     cards.slice(AGENT_PANEL_SHOWN).forEach(function (card) { shown.appendChild(card); });
     more.remove();
   } }) : null;
-  container.appendChild(el('section', { class: 'agent-waiting' }, [
+  const content = el('section', { class: 'agent-waiting' }, [
     el('h3', { text: t('agentWaiting') }),
     count ? shown : el('p', { class: 'empty', text: t('agentEmpty') }),
     more,
-  ]));
+  ]);
+  container.appendChild(content);
+  const setExpanded = function (open) {
+    container.className = 'agent-panel' + (open ? '' : ' collapsed');
+    content.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.setAttribute('title', open ? t('agentHide') : t('agentShowPanel'));
+    toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (count ? ' · ' + count : '');
+  };
+  toggle.addEventListener('click', function () {
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    setPanelOpen(open);
+    setExpanded(open);
+  });
+  setExpanded(panelOpen());
+  expandDrawn = setExpanded;
 }
 
 /**
@@ -146,6 +168,7 @@ export function showAgentPanel(container, active, reload) {
     container.innerHTML = '';
     container.hidden = true;
     container.removeAttribute('data-owner');
+    expandDrawn = null;
     return Promise.resolve();
   }
   const key = owner.scope + '/' + owner.slug;
