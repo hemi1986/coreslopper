@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { releaseRoutes } from './release-board-routes.js';
 import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
@@ -199,6 +199,21 @@ const SET_LIBRARY_ROUTES: LibraryRouteSpec = {
     }
   },
 };
+
+/**
+ * A click on a board question (answer or dismissal): its result as JSON, or a refusal with its status and reason
+ * (EVT-BoardAnswerRefused) so the page can say it in its own language.
+ */
+async function clickOnQuestion(res: ServerResponse, run: () => Promise<unknown>): Promise<void> {
+  try {
+    return json(res, await run());
+  } catch (error) {
+    if (!(error instanceof BoardAnswerRefused)) throw error;
+    const { refusalResponse } = await import('./board-agent.js');
+    const refused = refusalResponse(error);
+    return json(res, refused.body, refused.status);
+  }
+}
 
 /** The request handler, separate from the server so tests call it directly. */
 export function boardHandler(options: BoardOptions = {}) {
@@ -517,6 +532,34 @@ export function boardHandler(options: BoardOptions = {}) {
           return 'error' in detail ? json(res, detail, 500) : json(res, detail);
         }
         return json(res, await productionDetail(await workspaceDir(projectDirs, productionMatch[2]!, 'project')));
+      }
+      if (req.method === 'GET' && path === '/api/agent') {
+        const { waitingSummary } = await import('./board-agent.js');
+        return json(res, await waitingSummary(root));
+      }
+      const agentMatch = /^\/api\/agent\/(projects|series)\/([^/]+)$/.exec(path);
+      if (req.method === 'GET' && agentMatch) {
+        const { waitingPanel } = await import('./board-agent.js');
+        const scope = agentMatch[1] === 'series' ? 'series' : 'project';
+        return json(res, await waitingPanel(await scopeDir(scope, agentMatch[2]!), scope));
+      }
+      const answerMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
+      if (req.method === 'POST' && answerMatch) {
+        const { answerQuestion, readSentAnswer } = await import('./board-agent.js');
+        const scope = answerMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, answerMatch[2]!);
+        const sent = await readSentAnswer(() => body(req));
+        // Awaited, so an error that is not a refusal reaches the handler's catch.
+        return await clickOnQuestion(res, () => answerQuestion(dir, scope, answerMatch[3]!, sent, now()));
+      }
+      const dismissMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/questions\/([^/]+)\/dismiss$/.exec(path);
+      if (req.method === 'POST' && dismissMatch) {
+        const { dismissQuestion, readSentDismissal } = await import('./board-agent.js');
+        const scope = dismissMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, dismissMatch[2]!);
+        const sent = await readSentDismissal(() => body(req));
+        // Awaited, so an error that is not a refusal reaches the handler's catch.
+        return await clickOnQuestion(res, () => dismissQuestion(dir, scope, dismissMatch[3]!, sent, now()));
       }
       const reviewMatch = /^\/api\/review\/([^/]+)(?:\/(notes|submit))?$/.exec(path);
       if (reviewMatch) {

@@ -10,7 +10,7 @@ depends_on: [ST-159, ST-160]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready
+status: done
 ---
 ## Task
 Build the read model `RM-WaitingForUser` on the board: the **agent panel** of a project's and a series' views with

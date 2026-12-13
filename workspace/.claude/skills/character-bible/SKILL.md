@@ -55,6 +55,16 @@ A music video whose `script.yaml` exists has a post-credits scene after the song
 
 Done when `npm run cli -- validate-file projects/<slug>/script.yaml` passes after the stage started.
 
+## Finding a voice
+
+With the user in the main session – a series canon (`new-series`), or the user asks for a character's voice – the user picks a designed voice by listening. Design two or three `audio.voice_design` takes ("(voice description)Text", one description each, the same text) with `"out": "characters/<id>/voice-takes/v<n>.wav"`, and ask on the board (`.claude/skills/board-questions/SKILL.md`):
+
+- **Question:** the character's designed voices as one question, an audio player each with its voice description as the caption (`examples/voice-choice.json`).
+- **Key:** `voice-<character id>`, with `-r2` when you design new takes after the user rejected the first.
+- **Dismissed:** ask in the conversation instead.
+
+Copy the chosen take to `characters/<id>/voice.wav` and record `voice.ref` and the exact `voice.transcript`. The `style-character` stage runs without the user: it designs one take and records it (**A meme**, **A music video's post-credits scene**).
+
 ## Character states
 
 A **character state** is a named look the story puts a character in from some shot on: a hatch open, a cable plugged in, headphones on (`docs/glossary.md`, ADR 0025). Every later keyframe derives from the state's reference, so one wrong state reference spreads into every shot after it. Make each one right before anything uses it.

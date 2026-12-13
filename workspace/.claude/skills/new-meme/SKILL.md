@@ -54,7 +54,13 @@ Done when you can name the pitch's joke, every reference's bearing, the characte
 
 Use the `grilling` skill until the meme is fully decided: **setup → twist → payoff**. Who speaks which line in which kind (`dialogue`, `voiceover`, `announcement`, `chat`, `sfx`, `pause`), what is seen in each moment, the set each scene plays in, and where each sound lands. Push past the pitch: the payoff must be sharp enough to land in one viewing.
 
-For every moment that wants a sound, propose one to three library sounds and name why each fits, from its `use_when`, `tags`, length, and `cue`; the user picks. When none fits, search Openverse for the SFX or sting first (see "Sounds from Openverse" below); only when that finds nothing either, propose a generated sound (`prompt` with a `duration`) and say that it is a candidate for the library.
+For every moment that wants a sound, propose one to three library sounds and name why each fits, from its `use_when`, `tags`, length, and `cue`; the user picks by listening, on the board (`.claude/skills/board-questions/SKILL.md`):
+
+- **Question:** which sound lands this moment. Copy each sound's `library/sounds/<id>/sound.wav` to `projects/<slug>/review/ask/<key>/<id>.wav` and show it with an audio player and the reason from its `use_when`: a `CandidatePicker` for two or three (`examples/voice-choice.json`), an `AudioPlayer` with a `use` and an `other` button for one.
+- **Key:** `sound-<moment>`, the moment as a short slug (`sound-payoff`, `sound-door-slam`), with `-r2` when you propose again for the same moment.
+- **Dismissed:** ask in the conversation instead, naming each sound and its reason.
+
+When none fits, search Openverse for the SFX or sting first (see "Sounds from Openverse" below); only when that finds nothing either, propose a generated sound (`prompt` with a `duration`) and say that it is a candidate for the library.
 
 Speakers are the chosen library characters or new characters by id (lowercase, digits, `_` and `-`); `style-character` writes the new ones later. Sets are ids the same way.
 

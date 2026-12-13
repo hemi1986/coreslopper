@@ -455,6 +455,27 @@ program
   );
 
 program
+  .command('ask <dir>')
+  .description(
+    'Put a question on the board (ADR 0069): a surface – a JSON array of A2UI 1.0 messages from the surface catalog – ' +
+      'stored as review/questions/<key>.json of the project or series – then waits for the answer and prints one ' +
+      'line of JSON: answered (with action, context and data), dismissed (do not ask this key again), open (run the ' +
+      'same command again), or left-open once 30 minutes have passed since the question was asked (tell the user it ' +
+      'waits on the board and end the step). A refused surface prints one line per fault (JSON pointer: reason) on ' +
+      'stderr and exits 1. Call it with a Bash timeout of 600000 ms: one call waits up to 540 seconds.',
+  )
+  .requiredOption('--key <key>', 'Lowercase letters, digits and hyphens, at most 64 characters; asking the same key again does not ask twice')
+  .requiredOption('--title <title>', '1 to 120 characters')
+  .requiredOption('--surface <file>', 'The surface file')
+  .option('--wait <seconds>', 'Whole seconds to wait for the answer, 0 to 540', '540')
+  .action((dir: string, options: { key: string; title: string; surface: string; wait: string }) =>
+    run(async () => {
+      const { ask } = await import('./ask.js');
+      process.exitCode = await ask({ dir, ...options });
+    }),
+  );
+
+program
   .command('watch')
   .description(
     'One watchdog round: the release autopilot (release-run) and the production scan, which records stage, render, queue, and budget ' +

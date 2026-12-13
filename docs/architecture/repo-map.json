@@ -50,8 +50,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "43 concept stems in this package",
-        "29 shared with other packages"
+        "44 concept stems in this package",
+        "30 shared with other packages"
       ]
     },
     {
@@ -139,16 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "154 changed files in recent history",
-        "shared library",
-        "shared infrastructure – not a domain slice"
-      ]
-    },
-    {
-      "path": "packages/remotion",
-      "score": 0.25,
-      "reasons": [
-        "53 changed files in recent history",
+        "174 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -168,10 +159,19 @@
       ]
     },
     {
-      "path": "packages/core",
-      "score": 0.09,
+      "path": "packages/remotion",
+      "score": 0.14,
       "reasons": [
-        "146 changed files in recent history",
+        "25 changed files in recent history",
+        "shared library",
+        "shared infrastructure – not a domain slice"
+      ]
+    },
+    {
+      "path": "packages/core",
+      "score": 0.07,
+      "reasons": [
+        "123 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -333,12 +333,15 @@
     {
       "name": "board",
       "terms": [
+        "agent",
+        "answer",
         "board",
         "character",
         "characterization",
         "contact",
         "demo",
         "detail",
+        "dismiss",
         "feedback",
         "file",
         "gpu",
@@ -348,8 +351,11 @@
         "nav",
         "note",
         "number",
+        "panel",
+        "payload",
         "production",
         "project",
+        "question",
         "release",
         "review",
         "round",
@@ -365,6 +371,7 @@
       ],
       "tables": [],
       "files": [
+        "packages/cli/src/board-agent.ts",
         "packages/cli/src/board-contact-sheet.ts",
         "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
@@ -377,10 +384,15 @@
         "packages/cli/src/board-shot-round.ts",
         "packages/cli/src/board-wizard.ts",
         "packages/core/src/board-files.ts",
+        "packages/core/src/board-question.ts",
+        "tests/board-agent-panel.test.ts",
+        "tests/board-agent.test.ts",
+        "tests/board-answer.test.ts",
         "tests/board-character-wizard.test.ts",
         "tests/board-characters.test.ts",
         "tests/board-contact-sheet.test.ts",
         "tests/board-demos.test.ts",
+        "tests/board-dismiss.test.ts",
         "tests/board-feedback.test.ts",
         "tests/board-gpu.test.ts",
         "tests/board-library-selection.test.ts",
@@ -388,6 +400,8 @@
         "tests/board-nav.test.ts",
         "tests/board-production.test.ts",
         "tests/board-projects.test.ts",
+        "tests/board-question.test.ts",
+        "tests/board-questions-payload.test.ts",
         "tests/board-release.test.ts",
         "tests/board-review.test.ts",
         "tests/board-set-wizard.test.ts",
@@ -417,7 +431,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "37 files"
+        "45 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -919,6 +933,37 @@
       "adoptedAt": "2026-11-22"
     },
     {
+      "name": "surface",
+      "terms": [
+        "parity",
+        "surface"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/board/surface.js",
+        "packages/core/src/surface-model.ts",
+        "packages/core/src/surface.ts",
+        "tests/surface-parity.test.ts",
+        "tests/surface.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "5 files"
+      ]
+    },
+    {
       "name": "lottie",
       "terms": [
         "file",
@@ -1008,40 +1053,6 @@
       "score": 16,
       "reasons": [
         "3 layers: core, remotion, tests",
-        "3 packages",
-        "4 files"
-      ]
-    },
-    {
-      "name": "shot",
-      "terms": [
-        "characterization",
-        "chime",
-        "image",
-        "mark",
-        "renderer",
-        "shot"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/shot-marks-image.ts",
-        "packages/remotion/src/components/ShotChimes.tsx",
-        "packages/remotion/src/components/ShotRenderer.tsx",
-        "tests/shot-renderer-characterization.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/remotion"
-      ],
-      "layers": [
-        "cli",
-        "remotion",
-        "tests"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: cli, remotion, tests",
         "3 packages",
         "4 files"
       ]

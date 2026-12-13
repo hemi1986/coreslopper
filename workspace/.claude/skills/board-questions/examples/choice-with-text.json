@@ -1,0 +1,37 @@
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "framing-s014",
+      "catalogId": "urn:coreslopper:surface-catalog:1",
+      "components": [
+        { "id": "root", "component": "Column", "children": ["intro", "stills", "framing", "why", "send"] },
+        { "id": "intro", "component": "Text", "text": "Shot s014 can open close or wide. Which framing carries the chorus?" },
+        { "id": "stills", "component": "Row", "children": ["close", "wide"] },
+        { "id": "close", "component": "Image", "url": "assets/keyframes/attempts/s014-a1.png", "description": "Close-up", "weight": 1 },
+        { "id": "wide", "component": "Image", "url": "assets/keyframes/attempts/s014-a2.png", "description": "Wide shot", "weight": 1 },
+        {
+          "id": "framing",
+          "component": "ChoicePicker",
+          "label": "Framing",
+          "options": [
+            { "label": "Close-up (left)", "value": "close" },
+            { "label": "Wide shot (right)", "value": "wide" }
+          ],
+          "value": { "@path": "/framing" },
+          "@checks": [{ "condition": { "@call": "required", "args": { "value": { "@path": "/framing" } } }, "message": "a framing" }]
+        },
+        { "id": "why", "component": "TextField", "label": "What should the shot do?", "value": { "@path": "/why" }, "variant": "longText" },
+        {
+          "id": "send",
+          "component": "Button",
+          "child": "send-label",
+          "variant": "primary",
+          "action": { "event": { "name": "answer", "context": { "framing": { "@path": "/framing" }, "why": { "@path": "/why" } } } }
+        },
+        { "id": "send-label", "component": "Text", "text": "Send" }
+      ],
+      "dataModel": { "framing": [], "why": "" }
+    }
+  }
+]

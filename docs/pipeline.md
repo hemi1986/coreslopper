@@ -20,6 +20,8 @@ The wizard installs dependencies and stores optional `FAL_KEY` and Higgsfield cr
 
 The first three are **interactive**: the `new-video` skill runs them in the main session with the user. `/video-next` refuses to start while one of them is open and points back to `/new-video <slug>`. Every later stage runs autonomously in a fresh `stage-runner`.
 
+A question whose answer needs the user's eyes or ears – which voice, which sound, which of several takes – goes to the board's agent panel (`ask`, skill `board-questions`, [board.md](board.md#the-agent-panel)). The interactive skills ask there (`new-series` and `character-bible` for a voice, `new-meme` for a sound), and so does a `review-fix` runner when a note asks for options or a fix left several passed candidates; every other question stays in the conversation. The autonomous stages decide with the art director and ask nothing.
+
 The song always exists already. There is no lyric-writing or song-generation stage.
 
 ## 1. Setup

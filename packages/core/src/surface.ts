@@ -250,9 +250,10 @@ interface Placed {
 
 /**
  * The first place nested deeper than the depth limit or holding a longer array than the item limit, found without
- * recursion; `undefined` when there is none.
+ * recursion; `undefined` when there is none. A reader of a parsed surface (the board's agent panel) checks it before
+ * any recursive step, such as serialising the surface again.
  */
-function tooLarge(value: unknown): SurfaceFault | undefined {
+export function surfaceTooLarge(value: unknown): SurfaceFault | undefined {
   const stack: { value: unknown; pointer: string; depth: number }[] = [{ value, pointer: '', depth: 1 }];
   while (stack.length > 0) {
     const item = stack.pop()!;
@@ -330,7 +331,7 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     fault('', 'The document holds no message; it starts with createSurface.');
     return faults;
   }
-  const large = tooLarge(messages);
+  const large = surfaceTooLarge(messages);
   if (large !== undefined) {
     fault(large.pointer, large.message);
     return faults;
