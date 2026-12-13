@@ -4,15 +4,9 @@
 
 **Progress: 67 of 81 domain stories done** · scenarios 239 of 291
 
-**171 stories** · In Progress: 1 · Ready: 18 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 152 · Superseded: 0
+**171 stories** · In Progress: 0 · Ready: 18 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 153 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-159](ST-159-the-surface-catalog-and-its-validator.md) | The surface catalog and its validator | tech-task | – | must | – | – | – |
 
 ## Ready
 
@@ -101,6 +95,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-129](ST-129-the-upload-data-names-each-shorts-hook.md) | The upload data names each Short's hook | domain | Release | must | – | – | – |
 | [ST-130](ST-130-qa-fails-a-short-without-stay-or-hook.md) | QA fails a Short whose opening is SWIPE or whose hook is missing | task | – | must | – | – | ST-125, ST-127, ST-129 |
 | [ST-131](ST-131-the-release-skill-picks-hook-windows.md) | The release skill picks hook windows and checks every opening | task | – | must | – | – | ST-125, ST-126, ST-127, ST-128, ST-129, ST-130 |
+| [ST-159](ST-159-the-surface-catalog-and-its-validator.md) | The surface catalog and its validator | tech-task | – | must | – | – | – |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |

@@ -219,3 +219,5 @@ Fix status, as probed:
 
 **Verdict:** ready to merge
 **Most important:** #20 and #21 are fixed – no document that 81ef7f7e refused is accepted (25 920 enumerated and 100 000 random documents), and the round-5 stall drops from 2.0 s to under 400 ms; #23 (a Button's `functionCall` with a fault inside it gets only the generic fault) is a small fix in this story.
+
+**After round 6:** #23 fixed in 949e5113 – `@call` also narrows where the catalog's functions (`anyFunction`) are offered; both suggested cases are in the round-5 test group. The fix pass for a minor is not reviewed again; the round-6 enumeration (25 920 documents) and fuzzing (20 000) were re-run against 81ef7f7e with no difference in what is accepted.

@@ -39,7 +39,8 @@
       "scripts": {},
       "entryPoints": [
         "src/index.ts",
-        "src/browser.ts"
+        "src/browser.ts",
+        "src/surface.ts"
       ],
       "internalDeps": [],
       "externalDeps": 0,
@@ -49,8 +50,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "41 concept stems in this package",
-        "28 shared with other packages"
+        "43 concept stems in this package",
+        "29 shared with other packages"
       ]
     },
     {
@@ -138,14 +139,14 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "175 changed files in recent history",
+        "154 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/remotion",
-      "score": 0.23,
+      "score": 0.25,
       "reasons": [
         "53 changed files in recent history",
         "shared library",
@@ -168,9 +169,9 @@
     },
     {
       "path": "packages/core",
-      "score": 0.07,
+      "score": 0.09,
       "reasons": [
-        "135 changed files in recent history",
+        "146 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -328,6 +329,98 @@
         "4 packages",
         "4 files"
       ]
+    },
+    {
+      "name": "board",
+      "terms": [
+        "board",
+        "character",
+        "characterization",
+        "contact",
+        "demo",
+        "detail",
+        "feedback",
+        "file",
+        "gpu",
+        "http",
+        "look",
+        "manifest",
+        "nav",
+        "note",
+        "number",
+        "production",
+        "project",
+        "release",
+        "review",
+        "round",
+        "selection",
+        "set",
+        "sheet",
+        "shell",
+        "short",
+        "shot",
+        "sound",
+        "watch",
+        "wizard"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/board-contact-sheet.ts",
+        "packages/cli/src/board-gpu.ts",
+        "packages/cli/src/board-http.ts",
+        "packages/cli/src/board-manifest.ts",
+        "packages/cli/src/board-production.ts",
+        "packages/cli/src/board-review.ts",
+        "packages/cli/src/board-shot-detail.ts",
+        "packages/cli/src/board-shot-notes-file.ts",
+        "packages/cli/src/board-shot-notes.ts",
+        "packages/cli/src/board-shot-round.ts",
+        "packages/cli/src/board-wizard.ts",
+        "packages/core/src/board-files.ts",
+        "tests/board-character-wizard.test.ts",
+        "tests/board-characters.test.ts",
+        "tests/board-contact-sheet.test.ts",
+        "tests/board-demos.test.ts",
+        "tests/board-feedback.test.ts",
+        "tests/board-gpu.test.ts",
+        "tests/board-library-selection.test.ts",
+        "tests/board-look.test.ts",
+        "tests/board-nav.test.ts",
+        "tests/board-production.test.ts",
+        "tests/board-projects.test.ts",
+        "tests/board-release.test.ts",
+        "tests/board-review.test.ts",
+        "tests/board-set-wizard.test.ts",
+        "tests/board-sets.test.ts",
+        "tests/board-shell-characterization.test.ts",
+        "tests/board-short-numbers.test.ts",
+        "tests/board-shot-detail.test.ts",
+        "tests/board-shot-notes.test.ts",
+        "tests/board-shot-round.test.ts",
+        "tests/board-sound-list.test.ts",
+        "tests/board-sound-wizard.test.ts",
+        "tests/board-sounds.test.ts",
+        "tests/board-watch.test.ts",
+        "tests/board-wizard.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "37 files"
+      ],
+      "adopted": true,
+      "adoptedAt": "2026-11-22"
     },
     {
       "name": "episode",
@@ -952,122 +1045,6 @@
         "3 packages",
         "4 files"
       ]
-    },
-    {
-      "name": "state",
-      "terms": [
-        "characterization",
-        "state"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/board/list-state.js",
-        "packages/core/src/state.ts",
-        "tests/state-characterization.test.ts",
-        "tests/state.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/core"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "tests"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: cli, core, tests",
-        "3 packages",
-        "4 files"
-      ]
-    },
-    {
-      "name": "board",
-      "terms": [
-        "board",
-        "character",
-        "characterization",
-        "contact",
-        "demo",
-        "detail",
-        "feedback",
-        "file",
-        "gpu",
-        "http",
-        "look",
-        "manifest",
-        "nav",
-        "note",
-        "production",
-        "project",
-        "release",
-        "review",
-        "round",
-        "selection",
-        "set",
-        "sheet",
-        "shell",
-        "shot",
-        "sound",
-        "watch",
-        "wizard"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/board-contact-sheet.ts",
-        "packages/cli/src/board-gpu.ts",
-        "packages/cli/src/board-http.ts",
-        "packages/cli/src/board-manifest.ts",
-        "packages/cli/src/board-production.ts",
-        "packages/cli/src/board-review.ts",
-        "packages/cli/src/board-shot-detail.ts",
-        "packages/cli/src/board-shot-notes-file.ts",
-        "packages/cli/src/board-shot-notes.ts",
-        "packages/cli/src/board-shot-round.ts",
-        "packages/cli/src/board-wizard.ts",
-        "tests/board-character-wizard.test.ts",
-        "tests/board-characters.test.ts",
-        "tests/board-contact-sheet.test.ts",
-        "tests/board-demos.test.ts",
-        "tests/board-feedback.test.ts",
-        "tests/board-gpu.test.ts",
-        "tests/board-library-selection.test.ts",
-        "tests/board-look.test.ts",
-        "tests/board-nav.test.ts",
-        "tests/board-production.test.ts",
-        "tests/board-projects.test.ts",
-        "tests/board-release.test.ts",
-        "tests/board-review.test.ts",
-        "tests/board-set-wizard.test.ts",
-        "tests/board-sets.test.ts",
-        "tests/board-shell-characterization.test.ts",
-        "tests/board-shot-detail.test.ts",
-        "tests/board-shot-notes.test.ts",
-        "tests/board-shot-round.test.ts",
-        "tests/board-sound-list.test.ts",
-        "tests/board-sound-wizard.test.ts",
-        "tests/board-sounds.test.ts",
-        "tests/board-watch.test.ts",
-        "tests/board-wizard.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli"
-      ],
-      "layers": [
-        "cli",
-        "tests"
-      ],
-      "score": 14,
-      "reasons": [
-        "2 layers: cli, tests",
-        "2 packages",
-        "35 files"
-      ],
-      "adopted": true,
-      "adoptedAt": "2026-11-22"
     },
     {
       "name": "publish",
