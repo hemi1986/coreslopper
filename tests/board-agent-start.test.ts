@@ -43,7 +43,7 @@ describe('starting an agent session (CMD-StartAgentSession)', () => {
     const running = await get('/api/production/projects/demo-song');
     expect(running.body.next.session).toEqual({ startable: false, claim: { origin: 'board', since: NOW.toISOString() } });
     const summary = await get('/api/agent');
-    expect(summary.body.hosted).toEqual({ available: true, live: 1, sessions: [{ scope: 'project', slug: 'demo-song', since: NOW.toISOString() }] });
+    expect(summary.body.hosted).toEqual({ available: true, live: 1, waiting: 0, sessions: [{ scope: 'project', slug: 'demo-song', since: NOW.toISOString(), waiting: 0 }] });
     // The agent panel opens with the first message and the session's state.
     const panel = await get('/api/agent/projects/demo-song');
     expect(panel.body.offer.startable).toBe(false);
