@@ -625,4 +625,21 @@ describe('dismissing a board question on the page (CMD-DismissBoardQuestion)', (
     await vi.waitFor(() => expect(agent.agentSummary()).toEqual({ total: 0, owners: [] }));
     expect(await topBar()).not.toContain('Agent');
   });
+
+  it('ST-164: A question file the board cannot read is moved aside', async () => {
+    const { questions } = demoSong();
+    writeFileSync(join(questions, 's013-still.json'), '{"key": "s013-still", ');
+    const view = await page();
+    const [card] = cards(view);
+    expect(card!.has('unreadable')).toBe(true);
+
+    dismissOf(card!).fire('click');
+
+    await vi.waitFor(() => expect(cards(view)).toEqual([]));
+    expect(existsSync(join(questions, 's013-still.json'))).toBe(false);
+    expect(readFileSync(join(questions, 'unreadable', 's013-still.json'), 'utf8')).toBe('{"key": "s013-still", ');
+    // The project has no open board question: the board's panel reads empty, and nothing waits for the chip.
+    expect((await page()).text()).toContain(EMPTY);
+    expect(agent.agentSummary()).toEqual({ total: 0, owners: [] });
+  });
 });
