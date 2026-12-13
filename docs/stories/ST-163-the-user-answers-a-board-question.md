@@ -39,6 +39,8 @@ ADR 0069 (accepted); user, 2026-12-13, Q1, Q15, Q21; the refusal texts by recomm
   - a required input has no value: "<label of the input> is required."
   - the action is not one of the surface's: "This question has no action \"<name>\"."
   - no such question: "No question \"<key>\" in this project." (404)
+  - the agent asked the question again since the card was drawn: "The question changed since it was shown. Refresh
+    and answer again." (409; the page sends the `asked_at` it drew – decided in review, code review #1)
 - The board's own texts exist in English and German.
 
 ## Acceptance Criteria
