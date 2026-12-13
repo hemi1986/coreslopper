@@ -7,52 +7,8 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
+import { FakeElement, FakeText } from './helpers/fake-dom.ts';
 
-class FakeText {
-  constructor(public data: string) {}
-  text() { return this.data; }
-}
-
-class FakeElement {
-  tagName: string;
-  children: (FakeElement | FakeText)[] = [];
-  parent: FakeElement | null = null;
-  attributes = new Map<string, string>();
-  className = '';
-  hidden = false;
-  disabled = false;
-  checked = false;
-  value = '';
-  listeners = new Map<string, ((event: unknown) => unknown)[]>();
-  constructor(tag: string) { this.tagName = tag.toUpperCase(); }
-  set innerHTML(_value: string) { this.children = []; }
-  set textContent(value: string) { this.children = value ? [new FakeText(value)] : []; }
-  get textContent() { return this.text(); }
-  setAttribute(name: string, value: string) {
-    this.attributes.set(name, String(value));
-    if (name === 'checked') this.checked = true;
-    if (name === 'hidden') this.hidden = true;
-    if (name === 'value') this.value = String(value);
-  }
-  getAttribute(name: string) { return this.attributes.get(name) ?? null; }
-  removeAttribute(name: string) { this.attributes.delete(name); }
-  hasAttribute(name: string) { return this.attributes.has(name); }
-  addEventListener(type: string, fn: (event: unknown) => unknown) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
-  fire(type: string) { for (const fn of this.listeners.get(type) ?? []) fn({ currentTarget: this, target: this }); }
-  appendChild(child: FakeElement | FakeText) {
-    if (child instanceof FakeElement) {
-      child.parent?.children.splice(child.parent.children.indexOf(child), 1);
-      child.parent = this;
-    }
-    this.children.push(child);
-    return child;
-  }
-  remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
-  elements(): FakeElement[] { return this.children.filter((c): c is FakeElement => c instanceof FakeElement); }
-  all(): FakeElement[] { return this.elements().flatMap((c) => [c, ...c.all()]); }
-  text(): string { return this.children.map((c) => c.text()).join(''); }
-  has(name: string) { return this.className.split(' ').includes(name); }
-}
 
 interface Waiting { total: number; owners: { scope: string; slug: string; count: number }[] }
 interface Agent {
