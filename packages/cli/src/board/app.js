@@ -17,7 +17,7 @@
 import { api, decodedHash, go, loading } from './lib.js';
 import { renderNav, viewBusy } from './nav.js';
 import { gpuStatus, loadGpu } from './gpu.js';
-import { agentSummary, loadAgentSummary, showAgentPanel } from './agent.js';
+import { agentSummary, loadAgentSummary, onAgentChange, showAgentPanel } from './agent.js';
 import { PROJECTS_ROUTE, showProjects } from './projects.js';
 import { showDocument, showProduction } from './production.js';
 import { onReleaseChange, showCalendar, showRelease } from './release.js';
@@ -88,6 +88,7 @@ function route(navigated, keepPanel) {
 }
 
 onReleaseChange(loadNav);
+onAgentChange(loadNav);
 window.addEventListener('hashchange', function () { route(true); });
 api('/api/channel').then(function (channel) {
   if (channel.motto) { document.getElementById('motto').textContent = channel.motto; document.body.classList.add('has-motto'); }

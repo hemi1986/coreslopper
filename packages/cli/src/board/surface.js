@@ -2,7 +2,7 @@
 // updateComponents and updateDataModel – from the surface catalog (packages/core/src/surface/surface-catalog.json).
 // It builds DOM nodes, never HTML: the surface's texts are the agent's and are shown as written. Inputs are bound to
 // the surface's data in the page; a Button is disabled while a `required` check of its surface fails and names the
-// input. Media are the project's files on the board's file routes and players; a click on an image opens it large.
+// input; a click on a Button with an event action hands it to `options.onAction`. Media are the project's files on the board's file routes and players; a click on an image opens it large.
 // The server checked the surface with validateSurface before the page gets it.
 import { addStrings, el, t } from './lib.js';
 
@@ -165,7 +165,8 @@ function mediaNode(url, label, options) {
 /**
  * Draw a surface document. `options.file(path)` is the board's address of a project file, `options.shot(id)` the
  * address of a shot on the contact sheet (or null), `options.name` keeps the radio groups of two surfaces apart, and
- * `options.openLarge(src, alt)` shows an image large (default: openLarge).
+ * `options.openLarge(src, alt)` shows an image large (default: openLarge). `options.onAction({ name, data, label }, click)`
+ * gets a click on a Button that sends an event to the agent: its name, a copy of the surface's data and its label.
  */
 export function renderSurface(messages, options) {
   const opts = Object.assign({ shot: function () { return null; }, name: 'surface', openLarge: openLarge }, options);
@@ -310,6 +311,14 @@ export function renderSurface(messages, options) {
 
   function button(component) {
     const node = el('button', { type: 'button', class: component.variant === 'primary' ? 'primary' : component.variant === 'borderless' ? 'borderless' : '' }, [draw(component.child)]);
+    const event = isObject(component.action) && isObject(component.action.event) ? component.action.event : null;
+    // A click sends the action to the agent with the data as it stands, and the Button's label as the user read it.
+    if (event && typeof event.name === 'string' && opts.onAction) {
+      node.addEventListener('click', function (click) {
+        if (node.disabled) return;
+        return opts.onAction({ name: event.name, data: JSON.parse(JSON.stringify(model.data)), label: node.textContent }, click);
+      });
+    }
     const missing = el('span', { class: 'surface-missing', role: 'status' });
     const update = function () {
       const names = failingChecks(model).map(function (check) { return check.name; }).filter(function (name, index, all) { return all.indexOf(name) === index; });

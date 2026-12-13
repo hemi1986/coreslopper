@@ -1,14 +1,25 @@
 import { statSync } from 'node:fs';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { BOARD_QUESTION_KEY, BoardQuestionSchema, type BoardFileOwner, type BoardQuestion } from '@coreslopper/core';
+import {
+  BOARD_QUESTION_KEY,
+  BoardQuestionSchema,
+  ValidationError,
+  answerBoardQuestion,
+  writeJsonAtomic,
+  type BoardFileOwner,
+  type BoardQuestion,
+} from '@coreslopper/core';
 import { SURFACE_FAULT_LIMIT, SURFACE_LIMITS, surfaceTooLarge, validateSurface, type SurfaceFault } from '@coreslopper/core/surface';
+import { questionLockPath, questionPath } from './ask.js';
+import { withFileLock } from './file-lock.js';
 import { projectDirs, seriesDirs } from './workspace-dirs.js';
 
 // What waits for the user (RM-WaitingForUser, ADR 0069, ST-162): the top of a project's or series' agent panel – every
 // open board question as its surface, oldest first – and the count of them over every project and series for the
 // Agent chip in the top bar. Both only read `review/questions/*.json`; the board's routes `/api/agent` and
-// `/api/agent/(projects|series)/<slug>` serve them, and answering and dismissing are other routes.
+// `/api/agent/(projects|series)/<slug>` serve them. Answering (CMD-AnswerBoardQuestion, ST-163) writes the question's
+// file under the project's question lock, through `/api/agent/(projects|series)/<slug>/questions/<key>/answer`.
 
 /** A question file larger than this is not read: a surface holds at most 256 KB, the rest of the file is small. */
 const QUESTION_FILE_MAX = 2 * SURFACE_LIMITS.bytes;
@@ -178,4 +189,69 @@ function isFile(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** No question of that key in the project or series: the board answers 404. */
+export class NoSuchQuestion extends ValidationError {}
+
+/** What the board answers after an answer was written. */
+export interface AnsweredQuestion {
+  key: string;
+  status: 'answered';
+  action: string;
+  context: Record<string, unknown>;
+  answeredAt: string;
+}
+
+/**
+ * Check what the page sent as an answer: a JSON object with the action's name and the surface's data, an object, within
+ * a surface's limits. `read` reads the request body; anything that is not JSON is refused, never a server error.
+ */
+export async function readSentAnswer(read: () => Promise<unknown>): Promise<{ action: string; data: Record<string, unknown> }> {
+  let sent: unknown;
+  try {
+    sent = await read();
+  } catch (error) {
+    if (error instanceof ValidationError) throw error;
+    throw new ValidationError('The answer is not JSON.');
+  }
+  const answer = typeof sent === 'object' && sent !== null && !Array.isArray(sent) ? (sent as Record<string, unknown>) : {};
+  const data = answer.data;
+  if (typeof answer.action !== 'string' || typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new ValidationError('An answer names its action and holds the surface\'s data as an object.');
+  }
+  const large = surfaceTooLarge(data);
+  if (large !== undefined) throw new ValidationError(`The answer's data is too large: ${large.message}`);
+  return { action: answer.action, data: data as Record<string, unknown> };
+}
+
+/**
+ * Answer the question `key` of a project or series (CMD-AnswerBoardQuestion): under the question lock, read it, check
+ * the answer and write it. Refused with nothing written – a ValidationError, NoSuchQuestion when there is no question
+ * of that key – when the question is not open, its surface is no longer valid, the action is not one of the surface's,
+ * or a required input has no value.
+ */
+export async function answerQuestion(
+  dir: string,
+  scope: BoardFileOwner,
+  key: string,
+  sent: { action: string; data: Record<string, unknown> },
+  now: Date,
+): Promise<AnsweredQuestion> {
+  const none = () => new NoSuchQuestion(`No question "${key}" in this ${scope}.`);
+  if (!BOARD_QUESTION_KEY.test(key)) throw none();
+  return withFileLock(questionLockPath(dir), async () => {
+    const path = questionPath(dir, key);
+    if (!isFile(path)) throw none();
+    const read = await readQuestion(path, key);
+    if (read.question === undefined) throw new ValidationError(read.unreadable ?? `${read.file} cannot be read.`);
+    if (read.question.status === 'open') {
+      // A surface the board can no longer show offers no action: its card has Dismiss only.
+      const shown = shownQuestion(read.question, read.file, dir, scope);
+      if ('unreadable' in shown) throw new ValidationError(shown.unreadable);
+    }
+    const answered = answerBoardQuestion(read.question, sent, now);
+    await writeJsonAtomic(path, answered);
+    return { key, status: 'answered', action: answered.answer!.action, context: answered.answer!.context, answeredAt: answered.answered_at! };
+  });
 }

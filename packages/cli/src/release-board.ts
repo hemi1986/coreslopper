@@ -528,6 +528,19 @@ export function boardHandler(options: BoardOptions = {}) {
         const scope = agentMatch[1] === 'series' ? 'series' : 'project';
         return json(res, await waitingPanel(await scopeDir(scope, agentMatch[2]!), scope));
       }
+      const answerMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
+      if (req.method === 'POST' && answerMatch) {
+        const { NoSuchQuestion, answerQuestion, readSentAnswer } = await import('./board-agent.js');
+        const scope = answerMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, answerMatch[2]!);
+        const sent = await readSentAnswer(() => body(req));
+        try {
+          return json(res, await answerQuestion(dir, scope, answerMatch[3]!, sent, now()));
+        } catch (error) {
+          if (error instanceof NoSuchQuestion) return json(res, { error: error.message }, 404);
+          throw error;
+        }
+      }
       const reviewMatch = /^\/api\/review\/([^/]+)(?:\/(notes|submit))?$/.exec(path);
       if (reviewMatch) {
         const dir = await workspaceDir(projectDirs, reviewMatch[1]!, 'project');

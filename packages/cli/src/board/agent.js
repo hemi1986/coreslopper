@@ -1,8 +1,9 @@
 // The agent panel (RM-WaitingForUser, ADR 0069, ST-162, G13, G15): at the right edge of every project and series view,
 // collapsible, open or closed as this browser last left it. Its part "Waiting for you" shows every open board question
 // of the project as its surface, oldest first; the Agent chip in the top bar counts what waits in every project and
-// lists it. The panel shows and sends nothing; it changes on Refresh.
-import { addStrings, ago, api, el, t } from './lib.js';
+// lists it. A click on an action of a question's surface sends the answer (ST-163); the card then reads the answer and
+// the Agent chip is read again. Otherwise the panel changes on Refresh.
+import { addStrings, ago, api, el, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
 addStrings({
@@ -14,7 +15,8 @@ addStrings({
     agentTerminal: 'Terminal-Session', agentBoard: 'Board-Session',
     agentDismiss: 'Verwerfen', agentCannotShow: 'Diese Frage kann nicht angezeigt werden: ',
     agentShowAll: function (n) { return 'Alle zeigen (' + n + ')'; },
-    agentChip: function (n) { return 'Agent: ' + n + ' wartend'; }, agentChipList: 'Was wartet'
+    agentChip: function (n) { return 'Agent: ' + n + ' wartend'; }, agentChipList: 'Was wartet',
+    agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; }
   },
   en: {
     agentPanel: 'Agent', agentHide: 'Collapse the agent panel', agentShowPanel: 'Expand the agent panel',
@@ -24,7 +26,8 @@ addStrings({
     agentTerminal: 'terminal session', agentBoard: 'board session',
     agentDismiss: 'Dismiss', agentCannotShow: 'This question cannot be shown: ',
     agentShowAll: function (n) { return 'Show all (' + n + ')'; },
-    agentChip: function (n) { return 'Agent: ' + n + ' waiting'; }, agentChipList: 'What waits'
+    agentChip: function (n) { return 'Agent: ' + n + ' waiting'; }, agentChipList: 'What waits',
+    agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; }
   },
 });
 
@@ -52,6 +55,10 @@ export function agentOwner(active) {
 function ownerHash(scope, slug) { return (scope === 'series' ? '#/s/' : '#/p/') + slug; }
 
 let summary = null;
+
+let agentChanged = function () {};
+/** Who draws the Agent chip again once what waits changed on the page (an answer). */
+export function onAgentChange(fn) { agentChanged = fn; }
 
 /** Load what waits in every project, for the chip; a failed request shows no chip. */
 export function loadAgentSummary() {
@@ -95,16 +102,45 @@ export function questionCard(question, scope, slug, now) {
       el('div', { class: 'question-actions' }, [dismiss]),
     ]);
   }
-  return el('section', { class: 'question-card', 'data-key': question.key }, [
+  const refused = el('p', { class: 'error', role: 'alert', hidden: true });
+  const card = el('section', { class: 'question-card', 'data-key': question.key }, [
     el('h4', { text: question.title }),
     el('p', { class: 'sub', text: t('agentAsked')(ago(question.askedAt, now), question.askedBy === 'board' ? t('agentBoard') : t('agentTerminal')) }),
     renderSurface(question.surface, {
       file: fileUrl(scope, slug),
       shot: function (shot) { return scope === 'series' ? null : '#/p/' + slug + '/contact-sheet/' + encodeURIComponent(shot); },
       name: 'question-' + question.key,
+      onAction: function (action, click) {
+        return pending(function () { return answer(card, refused, question, scope, slug, action); })(click);
+      },
     }),
+    refused,
     el('div', { class: 'question-actions' }, [dismiss]),
   ]);
+  return card;
+}
+
+/** The answer route of a question. */
+function answerUrl(scope, slug, key) {
+  return '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/questions/' + encodeURIComponent(key) + '/answer';
+}
+
+/**
+ * Send the answer (CMD-AnswerBoardQuestion). Answered, the card reads "Answered <time>: <label>" and offers nothing
+ * more, and the Agent chip is read again; refused, the card says why and keeps what the user chose and typed.
+ */
+function answer(card, refused, question, scope, slug, action) {
+  refused.hidden = true;
+  return post(answerUrl(scope, slug, question.key), { action: action.name, data: action.data }).then(function (answered) {
+    card.className = 'question-card answered';
+    card.innerHTML = '';
+    card.appendChild(el('h4', { text: question.title }));
+    card.appendChild(el('p', { class: 'answered-with', role: 'status', text: t('agentAnswered')(local(answered.answeredAt), action.label) }));
+    return loadAgentSummary().then(function () { agentChanged(); });
+  }, function (error) {
+    refused.textContent = error.message;
+    refused.hidden = false;
+  });
 }
 
 /** The drawn panel's switch: collapse or expand it in place, keeping what the user picked and typed. */

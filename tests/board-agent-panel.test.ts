@@ -1,7 +1,12 @@
 // The agent panel and the Agent chip on the page (ST-162, G13, G15): packages/cli/src/board/agent.js and the surface
 // renderer packages/cli/src/board/surface.js. No DOM library is installed, so a small fake document stands in.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardHandler } from '../packages/cli/src/release-board.ts';
 
 class FakeText {
   constructor(public data: string) {}
@@ -31,6 +36,7 @@ class FakeElement {
   }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
   removeAttribute(name: string) { this.attributes.delete(name); }
+  hasAttribute(name: string) { return this.attributes.has(name); }
   addEventListener(type: string, fn: (event: unknown) => unknown) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
   fire(type: string) { for (const fn of this.listeners.get(type) ?? []) fn({ currentTarget: this, target: this }); }
   appendChild(child: FakeElement | FakeText) {
@@ -63,6 +69,7 @@ interface Surface {
 }
 let agent: Agent;
 let surface: Surface;
+let local: (iso: string) => string;
 const storage = new Map<string, string>();
 const fetched: string[] = [];
 let answers: Record<string, unknown> = {};
@@ -79,15 +86,18 @@ beforeAll(async () => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
   });
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, options?: unknown) => {
     fetched.push(url);
     const body = answers[url];
+    if (typeof body === 'function') return body(url, options);
     return { ok: body !== undefined, statusText: 'not found', json: async () => body ?? { error: 'not found' } };
   });
   // @ts-expect-error the board's page modules are plain JS without type declarations
   agent = (await import('../packages/cli/src/board/agent.js')) as Agent;
   // @ts-expect-error the board's page modules are plain JS without type declarations
   surface = (await import('../packages/cli/src/board/surface.js')) as Surface;
+  // @ts-expect-error the board's page modules are plain JS without type declarations
+  ({ local } = await import('../packages/cli/src/board/lib.js'));
 });
 
 beforeEach(() => {
@@ -434,5 +444,90 @@ describe('the surface renderer', () => {
   it('builds DOM nodes and never HTML', async () => {
     const source = await readFile(new URL('../packages/cli/src/board/surface.js', import.meta.url), 'utf8');
     expect(source).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/);
+  });
+});
+
+describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () => {
+  const temporary: string[] = [];
+  afterEach(() => {
+    for (const directory of temporary.splice(0)) rmSync(directory, { recursive: true, force: true });
+  });
+
+  /** "demo-song" with the stills of shot 12 and the open question "s012-still": a required still, a note, "Use this still". */
+  function demoSong(): { root: string; dir: string; question: Record<string, unknown> } {
+    const root = mkdtempSync(join(tmpdir(), 'coreslopper-answer-page-'));
+    temporary.push(root);
+    const dir = join(root, 'projects', 'demo-song');
+    mkdirSync(join(dir, 'assets', 'shots', 's012'), { recursive: true });
+    mkdirSync(join(dir, 'review', 'questions'), { recursive: true });
+    writeFileSync(join(dir, 'project.yaml'), 'slug: demo-song\n');
+    for (const still of ['a', 'b', 'c']) writeFileSync(join(dir, 'assets', 'shots', 's012', `${still}.png`), still);
+    const surface = stillSurface() as { createSurface: { components: Record<string, any>[]; dataModel: Record<string, unknown> } }[];
+    const { components } = surface[0]!.createSurface;
+    components[0]!.children = ['picker', 'note', 'use'];
+    components.splice(2, 0, { id: 'note', component: 'TextField', label: 'Note', value: { '@path': '/note' } });
+    components[3]!['@checks'][0].message = 'Still';
+    components[3]!.action.event.context.note = { '@path': '/note' };
+    surface[0]!.createSurface.dataModel = { candidate: '', note: '' };
+    const question = { key: 's012-still', title: 'Shot 12: which still?', surface, asked_at: minutesAgo(2), asked_by: 'terminal', status: 'open' };
+    writeFileSync(join(dir, 'review', 'questions', 's012-still.json'), JSON.stringify(question));
+    return { root, dir, question };
+  }
+
+  /** The page's requests go to the board's handler over the workspace, as from the board's own page. */
+  function board(root: string, url: string) {
+    answers[url] = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
+      new Promise((done) => {
+        const handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined });
+        const req = Object.assign(Readable.from(options.body ? [Buffer.from(options.body)] : []), {
+          method: options.method ?? 'GET',
+          url: path,
+          headers: { host: '127.0.0.1:4848', origin: 'http://127.0.0.1:4848', ...options.headers },
+        });
+        const chunks: Buffer[] = [];
+        const res = {
+          statusCode: 200,
+          setHeader() {},
+          writeHead(status: number) { this.statusCode = status; return this; },
+          write(chunk: Buffer | string) { chunks.push(Buffer.from(chunk)); return true; },
+          end(chunk?: Buffer | string) {
+            if (chunk) chunks.push(Buffer.from(chunk));
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            done({ ok: this.statusCode < 400, statusText: String(this.statusCode), json: async () => body });
+          },
+        };
+        void handler(req as never, res as never);
+      });
+  }
+
+  it('ST-163: The user chooses a still and adds a note', async () => {
+    const { root, dir, question } = demoSong();
+    board(root, '/api/agent/projects/demo-song/questions/s012-still/answer');
+    answers['/api/agent'] = { total: 0, owners: [] };
+    const view = panel([{ key: 's012-still', title: question.title, askedAt: question.asked_at, askedBy: 'terminal', surface: question.surface }]);
+    const [card] = cards(view);
+    const radios = card!.all().filter((e) => e.getAttribute('type') === 'radio');
+    radios[1]!.checked = true;
+    radios[1]!.fire('change');
+    const note = card!.all().find((e) => e.tagName === 'INPUT' && e.getAttribute('type') === 'text')!;
+    note.value = 'warmer light';
+    note.fire('input');
+    const use = buttons(card!).find((b) => b.text() === 'Use this still')!;
+    expect(use.disabled).toBe(false);
+    use.fire('click');
+    await vi.waitFor(() => expect(card!.has('answered')).toBe(true));
+
+    const stored = JSON.parse(readFileSync(join(dir, 'review', 'questions', 's012-still.json'), 'utf8'));
+    expect(stored).toMatchObject({
+      status: 'answered',
+      answer: { action: 'use', context: { candidate: 'b', note: 'warmer light' }, data: { candidate: 'b', note: 'warmer light' } },
+      answered_at: new Date(NOW).toISOString(),
+    });
+    expect(stored.surface).toEqual(question.surface);
+    // The card reads what was answered, and when, and offers nothing more.
+    expect(card!.text()).toContain(`Answered ${local(new Date(NOW).toISOString())}: Use this still`);
+    expect(buttons(card!)).toEqual([]);
+    // The question no longer waits: the Agent chip reads what waits again.
+    await vi.waitFor(() => expect(fetched).toContain('/api/agent'));
   });
 });

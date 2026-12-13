@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
+import { failingSurfaceChecks, resolveActionContext, surfaceActions, surfaceComponents } from './surface-model.js';
 
 /** A key: lowercase letters, digits and hyphens, 1 to 64 characters, starting with a letter or digit. */
 export const BOARD_QUESTION_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -146,6 +147,34 @@ export function boardQuestionAge(question: BoardQuestion, now: Date): BoardQuest
 export function deliverBoardAnswer(question: BoardQuestion, to: BoardAnswerDelivery, now: Date): { question: BoardQuestion; write: boolean } {
   if (question.status === 'open' || question.delivered_at !== undefined) return { question, write: false };
   return { question: { ...question, delivered_at: now.toISOString(), delivered_to: to }, write: true };
+}
+
+/** What the user sent from the board: the action they clicked and the surface's data at the click. */
+export interface SentBoardAnswer {
+  action: string;
+  data: Record<string, unknown>;
+}
+
+/**
+ * Answer a board question (CMD-AnswerBoardQuestion): the question answered with the action, its context resolved
+ * against the data, the data, and when (EVT-BoardQuestionAnswered). Refused with a ValidationError, and nothing to
+ * write (EVT-BoardAnswerRefused), when the question is not open, the action is not one of its surface's, or a
+ * `required` check of the surface fails on the data – each failing input named.
+ */
+export function answerBoardQuestion(question: BoardQuestion, sent: SentBoardAnswer, now: Date): BoardQuestion {
+  if (question.status === 'answered') throw new ValidationError('This question was already answered.');
+  if (question.status === 'dismissed') throw new ValidationError('This question was dismissed.');
+  const components = surfaceComponents(question.surface);
+  const action = surfaceActions(components).find((offered) => offered.name === sent.action);
+  if (action === undefined) throw new ValidationError(`This question has no action "${sent.action}".`);
+  const missing = [...new Set(failingSurfaceChecks(components, sent.data).map((check) => check.name))];
+  if (missing.length > 0) throw new ValidationError(missing.map((name) => `${name} is required.`).join(' '));
+  return {
+    ...question,
+    status: 'answered',
+    answer: { action: action.name, context: resolveActionContext(action.context, sent.data), data: sent.data },
+    answered_at: now.toISOString(),
+  };
 }
 
 /** Two JSON values are the same when they serialize alike with sorted keys. */
