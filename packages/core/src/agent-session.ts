@@ -33,6 +33,8 @@ export const SessionClaimSchema = z.object({
   pidStart: z.string().min(1).optional(),
   /** A hosted session: the process id of the board that started it. */
   board: z.number().int().positive().optional(),
+  /** A hosted session: how many permission requests of its turn wait for the user; absent when none does. */
+  waiting: z.number().int().positive().optional(),
 });
 export type SessionClaim = z.infer<typeof SessionClaimSchema>;
 

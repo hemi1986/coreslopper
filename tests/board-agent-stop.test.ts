@@ -4,7 +4,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { board, cleanup, NOW, type Fixture } from './helpers/agent-board.ts';
+import { board, cleanup, NOW, repo, type Fixture } from './helpers/agent-board.ts';
 
 afterEach(cleanup);
 
@@ -88,6 +88,8 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     child.says(permissionRequest('r-1'));
     await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 1, waiting: 1, sessions: [{ slug: 'demo-song', waiting: 1 }] });
+    // The count is part of the claim: its change reaches the open pages as a `session` announcement and reloads their chip.
+    await vi.waitFor(async () => expect((await fixture.claim('demo-song')).waiting).toBe(1));
 
     const stopped = await stop(fixture);
 
@@ -97,6 +99,7 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     expect(hosted).toMatchObject({ live: 1, waiting: 0, sessions: [{ slug: 'demo-song', waiting: 0 }] });
     expect(written(child).map((line) => line.type)).toEqual(['control_request']);
     expect((await session(fixture)).state).toBe('idle');
+    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).not.toHaveProperty('waiting'));
   });
 
   it('ST-170: A stop with nothing running changes nothing', async () => {
@@ -157,15 +160,92 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     expect((await session(fixture)).state).toBe('running');
   });
 
-  it('ignores what the stopped turn still says until its result, and a request it had open is not counted again', async () => {
+  it('ignores what the stopped turn still says until its result: no line after "Stopped by you", no empty line before it', async () => {
     const fixture = await running();
     const { child } = fixture;
     child.says(permissionRequest('r-1'));
+    // A text block has started and is still empty when the user clicks.
+    child.says({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, parent_tool_use_id: null, api_message_id: 'm-2' });
     await stop(fixture);
     child.says({ type: 'control_cancel_request', request_id: 'r-1' });
     child.says({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm-2' } }, parent_tool_use_id: null, api_message_id: 'm-2' });
-    expect((await session(fixture)).state).toBe('idle');
+    child.says({ type: 'stream_event', event: { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } }, parent_tool_use_id: null, api_message_id: 'm-2' });
+    child.says({ type: 'stream_event', event: { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Too late' } }, parent_tool_use_id: null, api_message_id: 'm-2' });
+    child.says({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 }, parent_tool_use_id: null, api_message_id: 'm-2' });
+    child.says({ type: 'assistant', message: { id: 'm-3', role: 'assistant', content: [{ type: 'text', text: 'Also too late' }, { type: 'tool_use', id: 't-2', name: 'Bash', input: { command: 'echo late' } }] }, parent_tool_use_id: null });
+    child.says({ type: 'result', subtype: 'success', is_error: false, result: '', total_cost_usd: 0.1 });
+    await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' }));
+    const view = await session(fixture);
+    expect(view.state).toBe('idle');
+    expect(view.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text])).toEqual([
+      ['user', 'Render the preview'],
+      ['tool', 'npm run cli -- render projects/demo-song'],
+      ['notice', 'Stopped by you'],
+      ['cost', expect.any(String)],
+    ]);
     expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(0);
+  });
+
+  it('ST-170: a second click while the turn is being stopped sends no second interrupt and says nothing twice', async () => {
+    const fixture = await running();
+    const { child } = fixture;
+    expect((await fixture.call('POST', '/api/agent/projects/demo-song/messages', { message: 'Keep the old framing' })).body.queued).toBe(true);
+    child.written.length = 0;
+    expect((await stop(fixture)).status).toBe(201);
+    // A message is queued, so the session reads "running" – but the turn is already being stopped.
+    expect((await session(fixture)).state).toBe('running');
+
+    const again = await stop(fixture);
+
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ reason: 'nothing-running' });
+    expect(written(child).map((line) => line.request?.subtype)).toEqual(['interrupt']);
+    expect((await session(fixture)).conversation.filter((entry: { stopped?: boolean }) => entry.stopped)).toHaveLength(1);
+  });
+
+  it('stops before Claude Code echoed the turn\'s own message: no queued message is waiting, so the session is idle and the next turn is not hidden', async () => {
+    // The first message is in Claude Code's input while it starts up: it has not been echoed, and it is no queued message.
+    const fixture = await board(['demo-song']);
+    await fixture.start('projects', 'demo-song', 'Render the preview');
+    const child = fixture.spawned[0]!.child;
+    child.says({ type: 'system', subtype: 'init', session_id: 's-1', apiKeySource: 'ANTHROPIC_API_KEY' });
+    child.written.length = 0;
+
+    expect((await stop(fixture)).status).toBe(201);
+
+    let view = await session(fixture);
+    expect(view.state).toBe('idle');
+    expect(view.conversation.at(-1)).toMatchObject({ stopped: true });
+    expect((await stop(fixture)).status).toBe(409);
+    expect(written(child)).toHaveLength(1);
+    // The interrupt met no turn, so no result comes for it. The message then reaches the agent: a new turn, which is not hidden.
+    child.says({ type: 'user', message: { role: 'user', content: 'Render the preview' }, parent_tool_use_id: null, isReplay: true });
+    child.says(permissionRequest('r-7'));
+    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+    expect((await session(fixture)).state).toBe('running');
+    child.says({ type: 'assistant', message: { id: 'm-9', role: 'assistant', content: [{ type: 'text', text: 'Rendering.' }] }, parent_tool_use_id: null });
+    child.says({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'The render failed', total_cost_usd: 0.1 });
+    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    view = await session(fixture);
+    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'notice', 'assistant', 'error', 'cost']);
+    expect(view.conversation[3]).toMatchObject({ text: 'The render failed' });
+  });
+
+  it('keeps a message sent while the turn is still ending as queued until Claude Code echoes it', async () => {
+    const fixture = await running();
+    const { child } = fixture;
+    await stop(fixture);
+
+    const sent = await fixture.call('POST', '/api/agent/projects/demo-song/messages', { message: 'Use the cached still' });
+
+    expect(sent.body.queued).toBe(true);
+    for (const event of interrupted('x')) child.says(event);
+    await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' }));
+    // Not idle: the message waits for its turn.
+    expect((await session(fixture)).state).toBe('running');
+    child.says({ type: 'user', message: { role: 'user', content: 'Use the cached still' }, parent_tool_use_id: null, isReplay: true });
+    await vi.waitFor(async () => expect((await session(fixture)).conversation.find((entry: { text: string }) => entry.text === 'Use the cached still')).not.toHaveProperty('queued'));
+    expect((await session(fixture)).state).toBe('running');
   });
 
   it('a permission request is counted while its turn waits, and goes when the turn ends or Claude Code cancels it', async () => {
@@ -178,5 +258,81 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.1 });
     await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(0));
+  });
+});
+
+describe('what Claude Code really sent around an interrupt (recorded 2026-12-13 with claude 2.1.346, tests/fixtures/claude-code/)', () => {
+  type Chunk = { stream: 'stdout' | 'stderr'; text: string };
+  const recorded = async (name: string): Promise<Chunk[]> => JSON.parse(await readFile(join(repo, 'tests', 'fixtures', 'claude-code', `${name}.json`), 'utf8')).chunks;
+  const lines = (chunks: Chunk[]) => chunks.map((chunk) => JSON.parse(chunk.text) as { type: string });
+  const replay = (child: { stdout: { emit(event: 'data', chunk: Buffer): unknown } }, chunks: Chunk[]) => {
+    for (const chunk of chunks) child.stdout.emit('data', Buffer.from(chunk.text));
+  };
+  /** The index of the first recorded line of this type. */
+  const at = (chunks: Chunk[], type: string) => lines(chunks).findIndex((line) => line.type === type);
+
+  it('an interrupt while a permission request waits: Claude Code withdraws the request and ends the turn', async () => {
+    const chunks = await recorded('interrupt-permission');
+    const fixture = await board(['demo-song']);
+    await fixture.start('projects', 'demo-song', 'Run this exact command with the Bash tool and nothing else: touch stop-probe.txt');
+    const child = fixture.spawned[0]!.child;
+    const cancel = at(chunks, 'control_cancel_request');
+
+    // The turn waits on the request.
+    replay(child, chunks.slice(0, cancel));
+    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+    expect((await session(fixture)).state).toBe('running');
+    child.written.length = 0;
+    expect((await stop(fixture)).status).toBe(201);
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(0);
+
+    // What Claude Code sends afterwards ends the turn without a second word: no error line, the cost, a live session.
+    replay(child, chunks.slice(cancel));
+    await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' }));
+    const view = await session(fixture);
+    expect(view.state).toBe('idle');
+    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'notice', 'cost']);
+    expect(view.conversation[2]).toMatchObject({ stopped: true, text: 'Stopped by you' });
+    expect(written(child).map((line) => line.request.subtype)).toEqual(['interrupt']);
+    expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 1, waiting: 0 });
+    expect(child.killed).toEqual([]);
+  });
+
+  it('an interrupt with a message queued: it is not taken back, and Claude Code answers it in a turn of its own', async () => {
+    const chunks = await recorded('interrupt-queued');
+    const fixture = await board(['demo-song']);
+    await fixture.start('projects', 'demo-song', 'Run this exact command with the Bash tool and nothing else: node -e "setTimeout(()=>{},40000)"');
+    const child = fixture.spawned[0]!.child;
+    const ended = at(chunks, 'result');
+    const interruptAnswer = lines(chunks).findIndex((line, i) => line.type === 'control_response' && i > at(chunks, 'control_request') + 1);
+
+    // The command runs; the user sends a message and stops the turn.
+    replay(child, chunks.slice(0, interruptAnswer));
+    expect((await fixture.call('POST', '/api/agent/projects/demo-song/messages', { message: 'Then reply with the single word DONE.' })).body.queued).toBe(true);
+    expect((await stop(fixture)).status).toBe(201);
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(0);
+    expect((await session(fixture)).state).toBe('running');
+
+    // The stopped turn ends: no error line, and the session waits for the queued message's turn.
+    replay(child, chunks.slice(interruptAnswer, ended + 1));
+    await vi.waitFor(async () => expect((await session(fixture)).conversation.some((entry: { kind: string }) => entry.kind === 'cost')).toBe(true));
+    let view = await session(fixture);
+    expect(view.state).toBe('running');
+    expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'user', 'notice', 'cost']);
+    expect(view.conversation[2]).toMatchObject({ text: 'Then reply with the single word DONE.', queued: true });
+
+    // Claude Code echoes the message and answers it: the mark goes, the answer shows, the session is idle.
+    replay(child, chunks.slice(ended + 1));
+    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    view = await session(fixture);
+    expect(view.conversation[2]).not.toHaveProperty('queued');
+    expect(view.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text]).slice(3)).toEqual([
+      ['notice', 'Stopped by you'],
+      ['cost', expect.any(String)],
+      ['assistant', 'DONE'],
+      ['cost', expect.any(String)],
+    ]);
+    expect(view.conversation.filter((entry: { kind: string }) => entry.kind === 'error')).toEqual([]);
+    expect(child.killed).toEqual([]);
   });
 });

@@ -31,7 +31,7 @@ addStrings({
     agentFirstMessage: 'Erste Nachricht (optional)',
     agentStates: { running: 'Arbeitet', idle: 'Bereit', ended: 'Beendet' }, agentStartedAt: function (time) { return 'gestartet ' + time; },
     agentMessagePlaceholder: 'Schreibe dem Agenten oder tippe / für einen Befehl.', agentMessage: 'Nachricht an den Agenten', agentSend: 'Senden',
-    agentStop: 'Stopp', agentStopRefused: { 'nothing-running': 'Nichts läuft.', 'not-sent': 'Der Stopp konnte nicht an Claude Code gesendet werden.' },
+    agentStopped: 'Von dir gestoppt', agentStop: 'Stopp', agentStopRefused: { 'nothing-running': 'Nichts läuft.', 'not-sent': 'Der Stopp konnte nicht an Claude Code gesendet werden.' },
     agentSessionWaiting: function (n) { return n + ' wartend'; },
     agentQueued: 'in der Warteschlange', agentConversationEmpty: 'Sitzung gestartet. Schreibe dem Agenten oder tippe / für einen Befehl.',
     agentShowEarlier: function (n) { return 'Frühere zeigen (' + n + ')'; },
@@ -78,7 +78,7 @@ addStrings({
     agentFirstMessage: 'First message (optional)',
     agentStates: { running: 'Working', idle: 'Idle', ended: 'Ended' }, agentStartedAt: function (time) { return 'started ' + time; },
     agentMessagePlaceholder: 'Write to the agent, or type / for a command.', agentMessage: 'Message to the agent', agentSend: 'Send',
-    agentStop: 'Stop', agentStopRefused: { 'nothing-running': 'Nothing is running.', 'not-sent': 'The stop could not be sent to Claude Code.' },
+    agentStopped: 'Stopped by you', agentStop: 'Stop', agentStopRefused: { 'nothing-running': 'Nothing is running.', 'not-sent': 'The stop could not be sent to Claude Code.' },
     agentSessionWaiting: function (n) { return n + ' waiting'; },
     agentQueued: 'queued', agentConversationEmpty: 'Session started. Write to the agent, or type / for a command.',
     agentShowEarlier: function (n) { return 'Show earlier (' + n + ')'; },
@@ -512,6 +512,7 @@ function conversationEntry(entry) {
     const words = entry.subscription ? t('agentCostSubscription') : typeof entry.usd === 'number' ? t('agentCostEstimate')(entry.usd) : entry.text;
     return el('li', { class: 'entry cost' }, [el('span', { class: 'text', text: words })]);
   }
+  if (entry.stopped) return el('li', { class: 'entry notice stopped' }, [el('span', { class: 'text', text: t('agentStopped') })]);
   const label = entry.kind === 'user' ? t('agentYou') + ': ' : '';
   return el('li', { class: 'entry ' + entry.kind }, [
     el('span', { class: 'text', text: label + entry.text }),

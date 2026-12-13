@@ -9,6 +9,7 @@ interface Offer { startable: boolean; claim: { origin: string; since: string; la
 interface Agent {
   agentChip(waiting: unknown): FakeElement | null;
   agentSummary(): unknown;
+  stopTurn(scope: string, slug: string): Promise<unknown>;
   sessionControl(next: unknown, scope: string, slug: string): FakeElement | null;
   sessionPart(panel: unknown): FakeElement;
   renderAgentPanel(container: FakeElement, panel: unknown, now: number): void;
@@ -542,7 +543,7 @@ describe('the agent panel: stopping the agent\'s turn (CMD-StopAgentTurn, ST-170
     expect(stop.getAttribute('type')).toBe('button');
     const form = part.all().find((e) => e.tagName === 'FORM')!;
     expect(form.all()).toContain(stop);
-    reply = (url) => (url === '/api/agent' ? { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: 1, waiting: 0, sessions: [] } } } : { ok: true, body: { project: 'demo-song', session: 's-1', stoppedAt: SINCE } });
+    reply = (url) => (url === '/api/agent' ? { ok: true, body: { total: 0, owners: [], hosted: { available: true, live: 1, waiting: 0, sessions: [] } } } : url.endsWith('/stop') ? { ok: true, body: { project: 'demo-song', session: 's-1', stoppedAt: SINCE } } : { ok: true, body: panel('idle') });
 
     stop.fire('click');
     await vi.waitFor(() => expect(posted).toEqual([{ url: '/api/agent/projects/demo-song/stop', body: {} }]));
@@ -569,6 +570,25 @@ describe('the agent panel: stopping the agent\'s turn (CMD-StopAgentTurn, ST-170
   });
 
   it('ST-170: A stop with nothing running changes nothing', async () => {
+    // An idle session: Stop is not shown, so the stop is sent without the button.
+    const part = agent.sessionPart(panel('idle', [{ kind: 'user', text: 'Render', at: SINCE }, { kind: 'cost', text: 'est. $0.10', usd: 0.1, at: SINCE }]));
+    expect(stopButton(part)!.hidden).toBe(true);
+    reply = () => ({ ok: false, body: { error: 'Nothing is running.', reason: 'nothing-running', names: [] } });
+
+    await expect(agent.stopTurn('project', 'demo-song')).rejects.toThrow('Nothing is running.');
+
+    expect(posted).toEqual([{ url: '/api/agent/projects/demo-song/stop', body: {} }]);
+    // The conversation and the state are as they were, and the button stays away.
+    expect(part.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual(['You: Render', 'est. $0.10']);
+    expect(part.all().find((e) => e.has('session-state'))!.text()).toBe('Idle · started 15:02');
+    expect(stopButton(part)!.hidden).toBe(true);
+
+    // Worded in the board's language by its reason.
+    setLang('de');
+    await expect(agent.stopTurn('project', 'demo-song')).rejects.toThrow('Nichts läuft.');
+  });
+
+  it('says why a click on Stop was refused (the turn ended just before), and keeps the conversation', async () => {
     const part = agent.sessionPart(panel('running', [{ kind: 'user', text: 'Render', at: SINCE }]));
     reply = () => ({ ok: false, body: { error: 'Nothing is running.', reason: 'nothing-running', names: [] } });
 
@@ -576,15 +596,30 @@ describe('the agent panel: stopping the agent\'s turn (CMD-StopAgentTurn, ST-170
 
     await vi.waitFor(() => expect(part.all().find((e) => e.has('error') && e.text() !== '')!.hidden).toBe(false));
     expect(part.all().find((e) => e.has('error') && e.text() !== '')!.text()).toBe('Nothing is running.');
-    // The conversation is as it was.
     expect(part.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual(['You: Render']);
+  });
 
-    // Worded in the board's language by its reason.
+  it('words "Stopped by you" in the board\'s language, whatever text the host stored', () => {
+    const view = panel('idle', [{ kind: 'notice', text: 'Stopped by you', stopped: true, at: SINCE }]);
+    expect(agent.sessionPart(view).all().find((e) => e.has('stopped'))!.text()).toBe('Stopped by you');
     setLang('de');
-    const german = agent.sessionPart(panel('running'));
-    expect(stopButton(german)!.text()).toBe('Stopp');
-    stopButton(german)!.fire('click');
-    await vi.waitFor(() => expect(german.all().find((e) => e.has('error') && e.text() !== '')!.text()).toBe('Nichts läuft.'));
+    expect(agent.sessionPart(view).all().find((e) => e.has('stopped'))!.text()).toBe('Von dir gestoppt');
+    // An ordinary notice is shown as Claude Code or the board worded it.
+    expect(agent.sessionPart(panel('idle', [{ kind: 'notice', text: 'Claude Code started.', at: SINCE }])).all().find((e) => e.has('notice'))!.text()).toBe('Claude Code started.');
+  });
+
+  it('ST-170: A waiting permission request goes with its turn', async () => {
+    const hosted = (waiting: number) => ({ available: true, live: 1, waiting, sessions: [{ scope: 'project', slug: 'demo-song', since: SINCE, waiting }] });
+    const chipText = (summary: unknown) => agent.agentChip(summary)!.all().find((e) => e.tagName === 'BUTTON')!.text();
+    // The chip shows the waiting request, the turn runs, and a click on Stop reads the summary again.
+    expect(chipText({ total: 0, owners: [], hosted: hosted(1) })).toBe('Agent: 1 session · 1 waiting');
+    const part = agent.sessionPart(panel('running'));
+    reply = (url) => (url === '/api/agent' ? { ok: true, body: { total: 0, owners: [], hosted: hosted(0) } } : url.endsWith('/stop') ? { ok: true, body: { project: 'demo-song', session: 's-1', stoppedAt: SINCE } } : { ok: true, body: panel('idle') });
+
+    stopButton(part)!.fire('click');
+
+    await vi.waitFor(() => expect(agent.agentSummary()).toMatchObject({ hosted: { waiting: 0 } }));
+    expect(chipText(agent.agentSummary())).toBe('Agent: 1 session');
   });
 
   it('counts a waiting permission request in the Agent chip, with the session that holds it', () => {
