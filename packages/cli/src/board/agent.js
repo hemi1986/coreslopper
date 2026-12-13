@@ -13,10 +13,12 @@
 // input while a turn runs: one click interrupts the turn, and the session stays. "End session" (ST-171) ends it: during a running
 // turn the board first asks "The agent is still working. End anyway?"; an ended session keeps its conversation and says when
 // and why it ended, with its total cost estimate.
+// An ended session offers "Resume" and `claude --resume <id>` to copy (ST-174); "Earlier sessions" lists the project's last hosted sessions
+// with when and why they ended, each opens its conversation and offers the same two. A resume is only ever the user's click.
 // A tool call the workspace's rules do not allow waits for the user (ST-172): its card sits under "Waiting for you" with "Allow once",
 // "Always allow" (only when Claude Code suggests a rule, labelled with it) and "Deny" with an optional note, and its line sits at its
 // place in the conversation, which then reads the decision. The cards are drawn again only when the set of waiting requests changes.
-import { addStrings, ago, api, el, getLang, local, pending, post, t } from './lib.js';
+import { addStrings, ago, api, copyButton, el, getLang, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
 addStrings({
@@ -67,8 +69,15 @@ addStrings({
       off: 'Gehostete Sitzungen sind abgeschaltet (board.agent).',
       'no-claude': 'Claude Code wurde nicht gefunden. Installiere es oder setze CORESLOPPER_CLAUDE_BIN; kopiere bis dahin den Befehl in ein Terminal.',
       container: 'Der Board-Container hostet keine Sitzung; kopiere den Befehl in ein Terminal.',
-      config: 'config/defaults.yaml kann nicht gelesen werden, daher sind gehostete Sitzungen nicht verfügbar. Repariere die Datei oder kopiere den Befehl in ein Terminal.'
+      config: 'config/defaults.yaml kann nicht gelesen werden, daher sind gehostete Sitzungen nicht verfügbar. Repariere die Datei oder kopiere den Befehl in ein Terminal.',
+      'no-session': 'Es gibt keine beendete Sitzung zum Fortsetzen.',
+      gone: 'Claude Code hat diese Sitzung nicht mehr. Starte eine neue.',
+      'not-started': function (detail) { return 'Claude Code konnte diese Sitzung nicht fortsetzen' + (detail ? ': ' + detail : '.'); }
     },
+    agentResume: 'Fortsetzen', agentResumeTerminal: 'Im Terminal fortsetzen:', agentResumedAt: function (time) { return 'Fortgesetzt ' + time; },
+    agentResumedSince: function (time) { return 'fortgesetzt ' + time; },
+    agentEarlierSessions: 'Frühere Sitzungen', agentOpenSession: 'Öffnen',
+    agentEarlierEnded: function (time, reason) { return 'beendet ' + time + ' · ' + reason; },
     agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; },
     agentPermissionWants: 'Der Agent möchte ausführen:', agentAllowOnce: 'Einmal erlauben', agentAlwaysAllow: 'Immer erlauben', agentDeny: 'Ablehnen',
     agentDenyNote: 'Hinweis an den Agenten (optional)',
@@ -134,8 +143,15 @@ addStrings({
       off: 'Hosted sessions are switched off (board.agent).',
       'no-claude': 'Claude Code was not found. Install it or set CORESLOPPER_CLAUDE_BIN; until then copy the command into a terminal.',
       container: 'The board container hosts no session; copy the command into a terminal.',
-      config: 'config/defaults.yaml cannot be read, so hosted sessions are not available. Fix the file, or copy the command into a terminal.'
+      config: 'config/defaults.yaml cannot be read, so hosted sessions are not available. Fix the file, or copy the command into a terminal.',
+      'no-session': 'There is no ended session to resume.',
+      gone: 'Claude Code no longer has this session. Start a new one.',
+      'not-started': function (detail) { return 'Claude Code could not resume this session' + (detail ? ': ' + detail : '.'); }
     },
+    agentResume: 'Resume', agentResumeTerminal: 'Continue in a terminal:', agentResumedAt: function (time) { return 'Resumed ' + time; },
+    agentResumedSince: function (time) { return 'resumed ' + time; },
+    agentEarlierSessions: 'Earlier sessions', agentOpenSession: 'Open',
+    agentEarlierEnded: function (time, reason) { return 'ended ' + time + ' · ' + reason; },
     agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; },
     agentPermissionWants: 'The agent wants to run:', agentAllowOnce: 'Allow once', agentAlwaysAllow: 'Always allow', agentDeny: 'Deny',
     agentDenyNote: 'Note to the agent (optional)',
@@ -197,6 +213,8 @@ let summary = null;
 const drafts = new Map();
 /** How many conversation entries the panel on screen asked for ("Show earlier" asks for 200 more). */
 let entriesAsked = CONVERSATION_SHOWN;
+/** The earlier session the panel on screen opened from "Earlier sessions"; null shows the last one. */
+let sessionOpened = null;
 /** What the user typed into the questions of the panel on screen; forgotten when another project's panel replaces it. */
 let keptInputs = new Map();
 /** The notes the user is writing to a denial, by request id; they survive a redraw of the panel. */
@@ -269,6 +287,19 @@ export function startSession(scope, slug, message) {
   const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/sessions';
   return post(url, message === undefined || message === '' ? {} : { message: message }).then(function (started) {
     return loadAgentSummary().then(function () { agentChanged(); return started; });
+  }, function (error) {
+    throw new Error(startRefusalText(error));
+  });
+}
+
+/**
+ * Resume an ended hosted session of a project or series (CMD-ResumeAgentSession): `session` is its id, absent for the last one. Resolves with
+ * what the board resumed (`{ project, session, resumedAt, state }`), or rejects with the refusal's text as the error's message.
+ */
+export function resumeSession(scope, slug, session) {
+  const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/resume';
+  return post(url, session ? { session: session } : {}).then(function (resumed) {
+    return loadAgentSummary().then(function () { agentChanged(); return resumed; });
   }, function (error) {
     throw new Error(startRefusalText(error));
   });
@@ -708,6 +739,7 @@ function conversationEntry(entry) {
     ]);
   }
   if (entry.stopped) return el('li', { class: 'entry notice stopped' }, [el('span', { class: 'text', text: t('agentStopped') })]);
+  if (entry.resumed) return el('li', { class: 'entry notice resumed' }, [el('span', { class: 'text', text: t('agentResumedAt')(clock(entry.at)) })]);
   const label = entry.kind === 'user' ? t('agentYou') + ': ' : '';
   return el('li', { class: 'entry ' + entry.kind }, [
     el('span', { class: 'text', text: label + entry.text }),
@@ -776,7 +808,9 @@ function endedNote(view) {
 }
 
 /** The state line of a hosted session: "Working · started 14:02". */
-function stateLine(view) { return t('agentStates')[view.state] + ' · ' + t('agentStartedAt')(clock(view.since)); }
+function stateLine(view) {
+  return t('agentStates')[view.state] + ' · ' + (view.resumedAt ? t('agentResumedSince')(clock(view.resumedAt)) : t('agentStartedAt')(clock(view.since)));
+}
 
 /** Whether the conversation box is scrolled to its end (or cannot scroll), so a new entry should stay in view. */
 function atEnd(box) { return !(box.scrollHeight > 0) || box.scrollTop + box.clientHeight >= box.scrollHeight - 24; }
@@ -865,6 +899,7 @@ export function sessionPart(panel) {
     part.appendChild(el('p', { class: 'sub session-state', 'data-session-state': '', text: stateLine(view) }));
     if (view.state === 'ended') part.appendChild(endedNote(view));
     part.appendChild(el('div', { class: 'conversation-box', 'data-conversation': '' }, conversationParts(view, panel.asked)));
+    if (view.state === 'ended' && view.session && (offer.startable || offer.claim)) part.appendChild(resumeControl(panel, view));
   }
   if (offer.claim && !(view && view.state !== 'ended' && offer.claim.origin === 'board')) {
     part.appendChild(el('p', { class: 'session-claim', role: 'status', text: claimLine(offer.claim) }));
@@ -890,7 +925,54 @@ export function sessionPart(panel) {
   } else if (!view && !offer.claim) {
     part.appendChild(el('p', { class: 'empty', text: t('agentNoSession') }));
   }
+  const earlier = panel.earlierSessions || [];
+  if (earlier.length) part.appendChild(earlierSessions(panel, earlier));
   return part;
+}
+
+/**
+ * An ended session's way on (CMD-ResumeAgentSession): "Resume" continues it in the board, and `claude --resume <id>` to copy continues
+ * it in a terminal. Resume is offered while the project is free or held – the board then refuses with what holds it, and says so here;
+ * only a click resumes. A resumed session is the project's last one, so the list of earlier sessions is closed again.
+ */
+function resumeControl(panel, view) {
+  const refused = el('p', { class: 'error', role: 'alert', hidden: true });
+  const command = 'claude --resume ' + view.session;
+  const button = el('button', { type: 'button', class: 'small primary agent-resume', 'data-resume': view.session, text: t('agentResume'), onclick: pending(function () {
+    refused.hidden = true;
+    return resumeSession(panel.scope, panel.slug, view.session).then(function () {
+      sessionOpened = null;
+      return reloadAgentPanel();
+    }, function (error) {
+      refused.textContent = error.message;
+      refused.hidden = false;
+    });
+  }) });
+  return el('div', { class: 'session-resume' }, [
+    el('div', { class: 'question-actions' }, [button]),
+    el('p', { class: 'sub' }, [el('span', { text: t('agentResumeTerminal') + ' ' }), el('code', { class: 'resume-command', text: command }), copyButton(command, { copy: t('copy'), copied: t('copied') })]),
+    refused,
+  ]);
+}
+
+/** "Earlier sessions": the project's last hosted sessions with when and why they ended; each opens its conversation. */
+function earlierSessions(panel, sessions) {
+  const words = t('agentEndReasons');
+  const reasonOf = function (entry) {
+    if (entry.endReason === 'Claude Code exited') return entry.endLogin ? words.login : typeof entry.endCode === 'number' ? words.exitedCode(entry.endCode) : entry.endSignal ? words.exitedSignal(entry.endSignal) : words.exited;
+    return words[entry.endReason] || entry.endText || '';
+  };
+  const rows = sessions.map(function (entry) {
+    const open = el('button', { type: 'button', class: 'small agent-open-session', 'data-open-session': entry.session, text: t('agentOpenSession'), onclick: function () {
+      sessionOpened = entry.session;
+      reloadAgentPanel();
+    } });
+    return el('li', { 'data-session': entry.session }, [
+      el('span', { class: 'text', text: t('agentEarlierEnded')(clock(entry.endedAt), reasonOf(entry)) + (entry.firstMessage ? ' · ' + entry.firstMessage : '') }),
+      open,
+    ]);
+  });
+  return el('div', { class: 'agent-earlier-sessions' }, [el('h4', { text: t('agentEarlierSessions') }), el('ul', {}, rows)]);
 }
 
 /** What identifies the questions a panel shows: when it is the same, a conversation update need not draw the panel again. */
@@ -926,7 +1008,10 @@ function updateConversation(container, panel) {
 
 /** The address of a panel's data; `entries` asks for more than the newest 200 conversation entries. */
 function panelUrl(owner) {
-  return '/api/agent/' + owner.scope + '/' + encodeURIComponent(owner.slug) + (entriesAsked > CONVERSATION_SHOWN ? '?entries=' + entriesAsked : '');
+  const query = [];
+  if (entriesAsked > CONVERSATION_SHOWN) query.push('entries=' + entriesAsked);
+  if (sessionOpened) query.push('session=' + encodeURIComponent(sessionOpened));
+  return '/api/agent/' + owner.scope + '/' + encodeURIComponent(owner.slug) + (query.length ? '?' + query.join('&') : '');
 }
 
 /** Read the conversation of the panel on screen again and draw it in place; nothing when the panel cannot take it in place. */
@@ -957,11 +1042,12 @@ export function showAgentPanel(container, active, reload) {
     expandDrawn = null;
     keptInputs = new Map();
     entriesAsked = CONVERSATION_SHOWN;
+    sessionOpened = null;
     return Promise.resolve();
   }
   const key = owner.scope + '/' + owner.slug;
   if (!reload && container.getAttribute('data-owner') === key) return Promise.resolve();
-  if (container.getAttribute('data-owner') !== key) { keptInputs = new Map(); entriesAsked = CONVERSATION_SHOWN; }
+  if (container.getAttribute('data-owner') !== key) { keptInputs = new Map(); entriesAsked = CONVERSATION_SHOWN; sessionOpened = null; }
   container.setAttribute('data-owner', key);
   return api(panelUrl(owner)).then(function (panel) {
     if (container.getAttribute('data-owner') !== key) return;

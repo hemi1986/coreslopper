@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, sessionId, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
 import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
@@ -620,8 +620,12 @@ export function boardHandler(options: BoardOptions = {}) {
         const asked = Number(url.searchParams.get('entries'));
         const shown = Number.isInteger(asked) && asked >= CONVERSATION_SHOWN ? Math.min(asked, CONVERSATION_KEPT) : CONVERSATION_SHOWN;
         // The conversation holds what the user wrote and what the agent ran: only the computer the board runs on reads it, whatever Host a client sends.
-        const session = loopbackPeer(req) === undefined ? await agent.view(panel.slug, shown) : null;
-        return json(res, { ...panel, offer: await agent.offer(panel.slug), session, asked: await askedQuestions(dir) });
+        // `session` names an earlier one of the project's last hosted sessions (a bad id is a 400); the last one is shown otherwise.
+        const wanted = sessionId(url.searchParams.get('session') ?? undefined);
+        const local = loopbackPeer(req) === undefined;
+        const session = local ? await agent.view(panel.slug, shown, wanted) : null;
+        const earlierSessions = local ? await agent.sessions(panel.slug, session?.session) : [];
+        return json(res, { ...panel, offer: await agent.offer(panel.slug), session, earlierSessions, asked: await askedQuestions(dir) });
       }
       const sessionMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/sessions$/.exec(path);
       if (req.method === 'POST' && sessionMatch) {
@@ -639,6 +643,27 @@ export function boardHandler(options: BoardOptions = {}) {
         const message = (sent as Record<string, unknown>).message;
         try {
           return json(res, await agent.start(scope, dir.split(sep).at(-1)!, message), 201);
+        } catch (error) {
+          if (!(error instanceof AgentSessionRefused)) throw error;
+          const refused = agentRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
+      const resumeMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/resume$/.exec(path);
+      if (req.method === 'POST' && resumeMatch) {
+        // The container hosts no session whoever asks, like a start.
+        if (agent.container) {
+          const refused = agentRefusal(containerRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req, 'agent sessions are resumed');
+        if (remote) return json(res, { error: remote }, 403);
+        const scope = resumeMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, resumeMatch[2]!);
+        const sent = await body(req);
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('Resuming a session takes a JSON object.');
+        try {
+          return json(res, await agent.resume(scope, dir.split(sep).at(-1)!, (sent as Record<string, unknown>).session), 201);
         } catch (error) {
           if (!(error instanceof AgentSessionRefused)) throw error;
           const refused = agentRefusal(error);

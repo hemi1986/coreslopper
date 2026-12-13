@@ -1,0 +1,11 @@
+{
+ "recorded": "2026-12-13",
+ "binary": "claude 2.1.346",
+ "note": "The answer to the board's `initialize` control request (request_id echoed), with nothing else on stdin and no message sent: Claude Code writes it before any system/init, which comes only with the first message. A resume waits for it, or for any other line that is no startup failure. Cut to the fields the board could read; the commands, agents, models and account of the full answer are left out.",
+ "chunks": [
+  {
+   "stream": "stdout",
+   "text": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"req-1\",\"response\":{\"claude_code_version\":\"2.1.346\",\"current_permission_mode\":\"default\",\"session_state\":\"idle\",\"work_in_flight\":{\"background_tasks\":0,\"session_crons\":0,\"busy\":false}},\"pending_permission_requests\":[],\"pending_user_dialog_requests\":[]}}\n"
+  }
+ ]
+}

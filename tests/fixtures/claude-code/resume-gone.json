@@ -1,0 +1,16 @@
+{
+ "recorded": "2026-12-13",
+ "binary": "claude 2.1.346",
+ "note": "claude --output-format stream-json --verbose --input-format stream-json --permission-prompt-tool stdio --include-partial-messages --replay-user-messages --include-hook-events --resume 11111111-2222-4333-8444-555555555555, an id Claude Code does not have: before any system/init it writes one result with is_error true, subtype error_during_execution, errors naming the id and startup_failure_reason resume_target_not_found, prints the same words on stderr and exits with code 1. Recorded without a message or a request on stdin.",
+ "exitCode": 1,
+ "chunks": [
+  {
+   "stream": "stdout",
+   "text": "{\"type\":\"result\",\"subtype\":\"error_during_execution\",\"duration_ms\":0,\"duration_api_ms\":0,\"is_error\":true,\"num_turns\":0,\"stop_reason\":null,\"session_id\":\"11111111-2222-4333-8444-555555555555\",\"total_cost_usd\":0,\"usage\":{\"output_tokens_details\":{\"thinking_tokens\":0},\"input_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":0,\"server_tool_use\":{\"web_search_requests\":0,\"web_fetch_requests\":0},\"service_tier\":\"standard\",\"cache_creation\":{\"ephemeral_1h_input_tokens\":0,\"ephemeral_5m_input_tokens\":0},\"inference_geo\":\"\",\"iterations\":[],\"speed\":\"standard\",\"fallback_credit\":null},\"modelUsage\":{},\"permission_denials\":[],\"uuid\":\"6f19516a-d5f0-4106-8802-739d3e317453\",\"errors\":[\"No conversation found with session ID: 11111111-2222-4333-8444-555555555555\"],\"startup_failure_reason\":\"resume_target_not_found\",\"result_index\":0}\n"
+  },
+  {
+   "stream": "stderr",
+   "text": "No conversation found with session ID: 11111111-2222-4333-8444-555555555555\n"
+  }
+ ]
+}

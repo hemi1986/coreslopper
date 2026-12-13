@@ -2,7 +2,7 @@
 // binary under the user's own login or key and spends one short turn. Run it with
 // `CORESLOPPER_CLAUDE_LIVE_TESTS=1 npx vitest run tests/claude-live.test.ts`. What the binary sends is also recorded in
 // tests/fixtures/claude-code/, which tests/board-agent-start.test.ts replays on every run.
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -84,4 +84,56 @@ describe.skipIf(!LIVE)('the installed Claude Code behind the host seam', () => {
       await host.close();
     }
   }, 240_000);
+
+  it('resumes an ended session under its id with its history (ST-174)', async () => {
+    expect(findClaude(), 'Claude Code is not installed: set CORESLOPPER_CLAUDE_BIN or put claude on the path').toBeDefined();
+    const root = await mkdtemp(join(tmpdir(), 'coreslopper-claude-live-'));
+    roots.push(root);
+    const host = agentHost({ root });
+    try {
+      await host.start('project', 'demo-song', 'Remember the word PELICAN. Reply with the single word OK. Do not use any tool.');
+      await vi.waitFor(async () => expect((await host.view('demo-song'))?.state).toBe('idle'), { timeout: 90_000, interval: 500 });
+      const id = (await host.view('demo-song'))!.session!;
+      await host.endSession('demo-song');
+      await vi.waitFor(async () => expect((await host.offer('demo-song')).claim).toBeNull(), { timeout: 10_000, interval: 250 });
+
+      // Claude Code takes the session up again: live under the same id, its earlier conversation first, then "Resumed".
+      const resumed = await host.resume('project', 'demo-song');
+      expect(resumed.session).toBe(id);
+      const view = (await host.view('demo-song'))!;
+      expect(view).toMatchObject({ state: 'idle', session: id });
+      expect(view.conversation.at(-1)).toMatchObject({ resumed: true });
+      // And it remembers: the resumed process has the conversation.
+      await host.send('demo-song', 'Which word did I ask you to remember? Reply with that word only. Do not use any tool.');
+      await vi.waitFor(async () => expect((await host.view('demo-song'))?.state).toBe('idle'), { timeout: 90_000, interval: 500 });
+      expect((await host.view('demo-song'))?.conversation.some((entry) => entry.kind === 'assistant' && /pelican/i.test(entry.text))).toBe(true);
+      await host.endSession('demo-song');
+      await vi.waitFor(async () => expect((await host.offer('demo-song')).claim).toBeNull(), { timeout: 10_000, interval: 250 });
+
+      // An id the board never kept is refused before Claude Code is asked, and the project stays free.
+      await expect(host.resume('project', 'demo-song', '11111111-2222-4333-8444-555555555555')).rejects.toMatchObject({ reason: 'no-session' });
+      expect((await host.summary()).live).toBe(0);
+    } finally {
+      await host.close();
+    }
+  }, 300_000);
+
+  it('refuses a resume of a session Claude Code no longer has, and leaves the conversation as it was (ST-174)', async () => {
+    expect(findClaude(), 'Claude Code is not installed: set CORESLOPPER_CLAUDE_BIN or put claude on the path').toBeDefined();
+    // A session the board kept but Claude Code does not have: its conversation file says ended, under an id Claude Code never saw.
+    const root = await mkdtemp(join(tmpdir(), 'coreslopper-claude-live-'));
+    roots.push(root);
+    const folder = join(root, '.cache', 'agent-sessions');
+    await mkdir(folder, { recursive: true });
+    const view = { project: 'demo-song', scope: 'project', state: 'ended', since: '2026-12-13T14:02:00.000Z', session: '11111111-2222-4333-8444-555555555555', endedAt: '2026-12-13T14:31:00.000Z', endReason: 'user', endText: 'Ended by you.', conversation: [{ kind: 'user', text: 'Hello', at: '2026-12-13T14:02:00.000Z' }] };
+    await writeFile(join(folder, 'demo-song.conversation.json'), JSON.stringify(view));
+    const host = agentHost({ root });
+    try {
+      await expect(host.resume('project', 'demo-song')).rejects.toMatchObject({ reason: 'gone', message: 'Claude Code no longer has this session. Start a new one.' });
+      expect(await host.view('demo-song')).toMatchObject({ state: 'ended', conversation: view.conversation });
+      expect((await host.summary()).live).toBe(0);
+    } finally {
+      await host.close();
+    }
+  }, 60_000);
 });

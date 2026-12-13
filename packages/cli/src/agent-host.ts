@@ -10,22 +10,29 @@ import {
   AgentStopRefused,
   PermissionDecisionRefused,
   QUESTION_TOOL_DENIAL,
+  SESSIONS_LISTED,
+  SESSION_GONE_TEXT,
   SessionClaimSchema,
   agentMessage,
   assertStartable,
   claimLive,
+  clockTime,
   confirmEndRefusal,
   denialMessage,
   endReasonText,
   firstMessage,
   idleExpired,
   loadDefaults,
+  noEndedSessionRefusal,
   noLiveSessionRefusal,
   noSessionRefusal,
+  notResumedRefusal,
   notWaitingRefusal,
   nothingRunningRefusal,
   permissionDecision,
   permissionNote,
+  sessionGoneRefusal,
+  sessionId,
   suggestedRule,
   turnCost,
   writeJsonAtomic,
@@ -45,7 +52,7 @@ import { SLUG } from './workspace-dirs.js';
 // project's files: `.cache/agent-sessions/<slug>.json` and `<slug>.conversation.json`; the live channel watches the
 // folder, so every change reaches the open pages (POL-AnnounceBoardChanges).
 
-/** The arguments of a hosted session (ADR 0070). `--resume <id>` is added by the resume command (ST-174). */
+/** The arguments of a hosted session (ADR 0070); a resume adds `--resume <id>` (ST-174). */
 export const CLAUDE_HOST_ARGS = [
   '--output-format',
   'stream-json',
@@ -84,9 +91,13 @@ const EXIT_GRACE_MS = 2000;
 const KILL_GRACE_MS = 5000;
 /** The longest last error line an ended session keeps. */
 const END_DETAIL_MAX = 500;
+/** How long a resume waits for Claude Code to take the session up before it gives up and refuses. */
+const RESUME_WAIT_MS = 30_000;
 
 /** The folder of the claims and conversations, relative to the workspace root. */
 export const SESSIONS_FOLDER = join('.cache', 'agent-sessions');
+/** Where the board keeps its last hosted sessions beyond the one the panel shows (ST-174): `history/<slug>.json` lists them, `history/<slug>/<session>.json` holds each conversation. The live channel does not watch it. */
+const HISTORY_FOLDER = 'history';
 
 /** The parts of a child process the host uses; `child_process.spawn` returns it, tests pass a fake. */
 export interface HostChild {
@@ -138,6 +149,8 @@ export interface ConversationEntry {
   tool?: string;
   /** The notice that the user stopped the turn: the page words it in its own language, `text` is the fallback. */
   stopped?: true;
+  /** The notice that the session was resumed (ST-174): the page words it in its own language ("Resumed 14:02"), `text` is the fallback. */
+  resumed?: true;
   /** A turn's cost: Claude Code's estimate in US dollars for this turn, `text` words it in English. */
   usd?: number;
   /** A turn's cost under a subscription login: nothing is billed, the subscription covers it. */
@@ -171,6 +184,8 @@ export interface SessionView {
   firstMessage?: string;
   endedAt?: string;
   endReason?: AgentEndReason;
+  /** When the user resumed it, for a session that was (EVT-AgentSessionResumed); `since` stays when it first started. */
+  resumedAt?: string;
   /** What ended it beyond the reason: the exit code (or the signal), a failed login, the last error line, the reason in English. */
   endCode?: number;
   endSignal?: string;
@@ -204,6 +219,30 @@ export interface EndedSession {
   session: string | null;
   endedAt: string;
   reason: AgentEndReason;
+}
+
+/** What a resumed session answers the click with (EVT-AgentSessionResumed). */
+export interface ResumedSession {
+  project: string;
+  scope: BoardFileOwner;
+  origin: 'board';
+  session: string;
+  /** When the session was resumed; its claim holds since then. */
+  resumedAt: string;
+  state: SessionState;
+}
+
+/** One of a project's last hosted sessions, as "Earlier sessions" lists it: when and why it ended, and how it began. */
+export interface SessionSummary {
+  session: string;
+  since: string;
+  endedAt: string;
+  endReason: AgentEndReason;
+  endText: string;
+  endCode?: number;
+  endSignal?: string;
+  endLogin?: true;
+  firstMessage?: string;
 }
 
 /** What a stopped turn answers the click with (EVT-AgentTurnStopped). */
@@ -298,6 +337,10 @@ interface Hosted {
   /** Resolves once the process has closed. */
   gone: Promise<void>;
   leave: () => void;
+  /** A resume that waits for Claude Code to take the session up (ST-174): its claim and conversation are written only once it did. */
+  starting: { id: string; settle: (outcome: 'alive' | { failed: string }) => void } | undefined;
+  /** The resume failed: nothing of this process is written, and the project's claim and conversation stay as they were. */
+  discarded: boolean;
 }
 
 /** A session as the panel shows it: the newest `shown` entries of the conversation and how many older ones it leaves out. */
@@ -367,6 +410,11 @@ export function interruptLine(requestId: string): string {
   return JSON.stringify({ type: 'control_request', request_id: requestId, request: { subtype: 'interrupt' } }) + '\n';
 }
 
+/** The control request that opens the control protocol (S1): Claude Code answers it once it is up, which is how a resume learns it was taken up. */
+export function initializeLine(requestId: string): string {
+  return JSON.stringify({ type: 'control_request', request_id: requestId, request: { subtype: 'initialize' } }) + '\n';
+}
+
 /** The user message that goes to the binary's stdin: one JSON line. */
 export function userMessageLine(text: string): string {
   return JSON.stringify({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null }) + '\n';
@@ -430,6 +478,9 @@ const queuedLeft = (hosted: Hosted) => hosted.view.conversation.some((entry) => 
 
 /** Whether a session is over (a function, so a check after a call that may end it is not narrowed away). */
 const isEnded = (hosted: Hosted) => hosted.view.state === 'ended';
+
+/** Whether a session takes no command: over, or a resume Claude Code has not taken up yet. */
+const notLive = (hosted: Hosted) => isEnded(hosted) || hosted.starting !== undefined;
 
 /** Whether a process runs: signal 0 checks without sending anything; no permission to signal it means it runs. */
 function processRuns(pid: number): boolean {
@@ -554,6 +605,89 @@ export function agentHost(options: AgentHostOptions) {
     return live;
   }
 
+  const historyIndexPath = (slug: string) => join(folder, HISTORY_FOLDER, `${slug}.json`);
+  const historyPath = (slug: string, session: string) => join(folder, HISTORY_FOLDER, slug, `${session}.json`);
+
+  /** Whether Claude Code's session id is safe to name a file with (it is a UUID; anything else is not kept). */
+  const nameable = (session: string | null | undefined): session is string => {
+    try {
+      return typeof session === 'string' && sessionId(session) === session;
+    } catch {
+      return false;
+    }
+  };
+
+  async function readIndex(slug: string): Promise<SessionSummary[]> {
+    try {
+      const parsed = JSON.parse(await readFile(historyIndexPath(slug), 'utf8')) as { sessions?: unknown };
+      return (Array.isArray(parsed.sessions) ? parsed.sessions : []).filter(
+        (entry): entry is SessionSummary => typeof entry === 'object' && entry !== null && nameable((entry as SessionSummary).session) && typeof (entry as SessionSummary).endedAt === 'string',
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Keep an ended session among the project's last hosted sessions (`SESSIONS_LISTED`, newest end first): its conversation and a line
+   * for "Earlier sessions". The same session ended again replaces its earlier entry; the oldest beyond the limit goes.
+   */
+  async function archive(view: SessionView): Promise<void> {
+    const { session, endedAt, endReason } = view;
+    if (!nameable(session) || view.state !== 'ended' || !endedAt || !endReason) return;
+    const summary: SessionSummary = {
+      session,
+      since: view.since,
+      endedAt,
+      endReason,
+      endText: view.endText ?? endReasonText({ reason: endReason }),
+      ...(view.endCode === undefined ? {} : { endCode: view.endCode }),
+      ...(view.endSignal === undefined ? {} : { endSignal: view.endSignal }),
+      ...(view.endLogin ? { endLogin: true as const } : {}),
+      ...(view.firstMessage === undefined ? {} : { firstMessage: view.firstMessage }),
+    };
+    const all = [summary, ...(await readIndex(view.project)).filter((entry) => entry.session !== session)].sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
+    const kept = all.slice(0, SESSIONS_LISTED);
+    if (kept.includes(summary)) {
+      await mkdir(join(folder, HISTORY_FOLDER, view.project), { recursive: true });
+      await writeJsonAtomic(historyPath(view.project, session), view);
+    }
+    await writeJsonAtomic(historyIndexPath(view.project), { sessions: kept });
+    for (const gone of all.slice(SESSIONS_LISTED)) await rm(historyPath(view.project, gone.session), { force: true });
+  }
+
+  /** The project's last hosted session as the conversation file holds it; one the board that ran it did not end reads as ended, when its file was last written. */
+  async function readLast(slug: string): Promise<{ view: SessionView; stale: boolean } | null> {
+    try {
+      const stored = JSON.parse(await readFile(conversationPath(slug), 'utf8')) as SessionView;
+      if (stored.state === 'ended') return { view: stored, stale: false };
+      // The board that ran it died: the session ended when its conversation was last written.
+      const endedAt = (await stat(conversationPath(slug))).mtime.toISOString();
+      // A request that waited when the board died waits no longer.
+      for (const entry of stored.conversation) delete entry.waiting;
+      return { view: { ...stored, state: 'ended', endedAt, endReason: 'board stopped', endText: endReasonText({ reason: 'board stopped' }) }, stale: true };
+    } catch {
+      return null;
+    }
+  }
+
+  /** A session of the project's history, by its id. */
+  async function readHistory(slug: string, session: string): Promise<SessionView | null> {
+    try {
+      return JSON.parse(await readFile(historyPath(slug, session), 'utf8')) as SessionView;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A session that a board that died left unended joins the history before a new session replaces its conversation file. */
+  async function archiveStale(slug: string): Promise<void> {
+    if (running.has(slug) || (await liveClaim(slug))) return;
+    await writes;
+    const last = await readLast(slug);
+    if (last?.stale) await archive(last.view);
+  }
+
   /**
    * Write the claim and the conversation. A burst of changes (the agent's text arrives piece by piece) is one write of what
    * is current when it runs, so the live channel announces it once and the file is not rewritten per piece.
@@ -563,12 +697,15 @@ export function agentHost(options: AgentHostOptions) {
     hosted.scheduled = true;
     return later(async () => {
       hosted.scheduled = false;
+      // A resume that Claude Code has not taken up yet, or did not, writes nothing: the project's claim and conversation stay as they were.
+      if (hosted.discarded || hosted.starting) return;
       const pidStart = hosted.child.pid === undefined ? undefined : startOf(hosted.child.pid);
       const claim: SessionClaim = {
         project: hosted.slug,
         origin: 'board',
         session: hosted.view.session,
-        since: hosted.view.since,
+        // A resumed session holds the claim from its resume (RM-SessionClaim: since when this session works on the project).
+        since: hosted.view.resumedAt ?? hosted.view.since,
         ...(hosted.child.pid === undefined ? {} : { pid: hosted.child.pid }),
         ...(pidStart === undefined ? {} : { pidStart }),
         board: boardPid,
@@ -585,6 +722,8 @@ export function agentHost(options: AgentHostOptions) {
         // Only this session's own claim goes, and only once its process has closed: a terminal session's claim, or a later
         // session's, stays.
         if (mine && hosted.closed) await rm(claimPath(hosted.slug), { force: true });
+        // The session joins the project's last hosted sessions once its process has closed ("Earlier sessions", ST-174).
+        if (hosted.closed) await archive(view);
       } else if (!current || mine || !claimLive(current, now(), otherBoardRuns(current))) {
         // While it runs, the claim is written unless the file holds another session's live claim (a terminal session's).
         // Only a claim that changed is written: a streaming answer must raise `conversation` announcements, not `session` ones.
@@ -836,11 +975,31 @@ export function agentHost(options: AgentHostOptions) {
     hosted.child.stdin?.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: request, response } }) + '\n');
   };
 
+  /**
+   * What Claude Code says first to a resume decides it (ST-174): a result that is an error – for a session it no longer has, the
+   * recorded `startup_failure_reason` `resume_target_not_found`, in `tests/fixtures/claude-code/resume-gone.json`, before any
+   * `system/init` – fails it; anything else, the answer to the `initialize` request first, means the session was taken up.
+   * True when the event ended the wait with a failure: nothing after it counts.
+   */
+  const judgeStartup = (hosted: Hosted, event: Record<string, unknown>): boolean => {
+    const waiting = hosted.starting;
+    if (!waiting) return false;
+    const reason = typeof event.startup_failure_reason === 'string' ? event.startup_failure_reason : undefined;
+    if (event.type === 'result' && (event.is_error === true || reason !== undefined)) {
+      const errors = Array.isArray(event.errors) ? event.errors.filter((error): error is string => typeof error === 'string') : [];
+      const text = errors[0] ?? (typeof event.result === 'string' ? event.result : '');
+      waiting.settle({ failed: text || reason || 'Claude Code reported an error.', ...(reason === 'resume_target_not_found' ? { gone: true } : {}) });
+      return true;
+    }
+    waiting.settle('alive');
+    return false;
+  };
+
   const onStdout = (hosted: Hosted, chunk: Buffer | string, last = false) => {
-    if (isEnded(hosted)) return;
+    if (isEnded(hosted) || hosted.discarded) return;
     let changed = false;
     for (const line of lines(hosted, 'out', chunk, last)) {
-      if (isEnded(hosted)) return;
+      if (isEnded(hosted) || hosted.discarded) return;
       if (!line.trim()) continue;
       let event: Record<string, unknown>;
       try {
@@ -849,6 +1008,7 @@ export function agentHost(options: AgentHostOptions) {
         continue;
       }
       if (typeof event !== 'object' || event === null) continue;
+      if (judgeStartup(hosted, event)) return;
       // What a subagent does inside is shown as the one line of its call.
       const inside = event.parent_tool_use_id !== null && event.parent_tool_use_id !== undefined;
       if (event.type === 'system' && event.subtype === 'init' && typeof event.session_id === 'string' && event.session_id) {
@@ -877,7 +1037,7 @@ export function agentHost(options: AgentHostOptions) {
   };
 
   const onStderr = (hosted: Hosted, chunk: Buffer | string, last = false) => {
-    if (isEnded(hosted)) return;
+    if (isEnded(hosted) || hosted.discarded) return;
     let changed = false;
     for (const raw of lines(hosted, 'err', chunk, last)) {
       const line = raw.replace(/\r$/, '').trim();
@@ -891,30 +1051,13 @@ export function agentHost(options: AgentHostOptions) {
   };
 
   /**
-   * Start a hosted session for a project or series (CMD-StartAgentSession): refused with an AgentSessionRefused and
-   * nothing started when hosted sessions are off or unavailable, Claude Code is not found, the project's claim is live or
-   * three sessions run; otherwise Claude Code runs in the workspace root, the claim is written and the first message sent.
+   * Run Claude Code for a project or series and wire its streams to a new hosted session that starts as `view`: registered under the
+   * project at once, so two clicks never both pass the check of a start. Throws an AgentSessionRefused when the binary cannot be started.
    */
-  async function start(scope: BoardFileOwner, slug: string, sentMessage: unknown): Promise<StartedSession> {
-    const message = firstMessage(sentMessage);
-    const enabled = await agentConfig(root);
-    const bin = container ? undefined : findBin();
-    const claim = await liveClaim(slug);
-    const others = [...(await hostedLive())].filter((live) => !running.has(live));
-    // Nothing between this check and the registration waits, so two clicks never both pass it.
-    const own = running.get(slug);
-    assertStartable({
-      enabled,
-      container,
-      claudeFound: bin !== undefined,
-      liveClaim: own ? { project: slug, origin: 'board', session: own.view.session, since: own.view.since } : claim,
-      hostedLive: running.size + others.length,
-      now: now(),
-    });
-    const since = now().toISOString();
+  function launch(scope: BoardFileOwner, slug: string, bin: string, args: readonly string[], view: SessionView, idleSince: string): Hosted {
     let child: HostChild;
     try {
-      child = spawn(bin!, CLAUDE_HOST_ARGS, { cwd: root, env: hostEnv(env) });
+      child = spawn(bin, args, { cwd: root, env: hostEnv(env) });
     } catch (error) {
       throw new AgentSessionRefused(`Claude Code could not be started: ${(error as Error).message}`, 'no-claude');
     }
@@ -935,26 +1078,29 @@ export function agentHost(options: AgentHostOptions) {
       pending: [],
       permissions: new Map(),
       stopped: false,
-      idleSince: since,
+      idleSince,
       lastError: undefined,
       killTimer: undefined,
       closed: false,
       gone,
       leave,
-      view: { project: slug, scope, state: message === undefined ? 'idle' : 'running', since, session: null, ...(message === undefined ? {} : { firstMessage: message }), conversation: [] },
+      starting: undefined,
+      discarded: false,
+      view,
     };
-    if (message !== undefined) hosted.pending.push(add(hosted, { kind: 'user', text: message }));
     running.set(slug, hosted);
     child.stdout?.on('data', (chunk) => onStdout(hosted, chunk));
     child.stderr?.on('data', (chunk) => onStderr(hosted, chunk));
     // The process may close its input while it runs; a write then fails with EPIPE, which must not stop the board.
     child.stdin?.on('error', (error) => {
+      hosted.starting?.settle({ failed: error.message });
       if (isEnded(hosted)) return;
       add(hosted, { kind: 'error', text: `A message could not be sent to Claude Code: ${error.message}` });
       end(hosted, 'Claude Code exited');
       terminate(hosted);
     });
     child.on('error', (error) => {
+      hosted.starting?.settle({ failed: error.message });
       // The process could not be started (or signalled: it is gone): nothing is left to wait for.
       if (!isEnded(hosted)) {
         add(hosted, { kind: 'error', text: `Claude Code could not be started: ${error.message}` });
@@ -971,6 +1117,8 @@ export function agentHost(options: AgentHostOptions) {
       if (hosted.killTimer) clearTimeout(hosted.killTimer);
       onStdout(hosted, '', true);
       onStderr(hosted, '', true);
+      // A resume whose process is gone before Claude Code took the session up has failed, with the last thing Claude Code said.
+      hosted.starting?.settle({ failed: hosted.lastError ?? (code === null ? `Claude Code stopped (${signal ?? 'signal'}).` : `Claude Code exited with code ${code}.`) });
       if (!isEnded(hosted)) {
         if (code !== 0) add(hosted, { kind: 'notice', text: code === null ? `Claude Code stopped (${signal ?? 'signal'}).` : `Claude Code exited with code ${code}.` });
         end(hosted, 'Claude Code exited', { code, signal });
@@ -982,15 +1130,118 @@ export function agentHost(options: AgentHostOptions) {
       const timer = setTimeout(() => finish(code, signal), EXIT_GRACE_MS);
       timer.unref();
     });
+    return hosted;
+  }
+
+  /**
+   * Start a hosted session for a project or series (CMD-StartAgentSession): refused with an AgentSessionRefused and
+   * nothing started when hosted sessions are off or unavailable, Claude Code is not found, the project's claim is live or
+   * three sessions run; otherwise Claude Code runs in the workspace root, the claim is written and the first message sent.
+   */
+  async function start(scope: BoardFileOwner, slug: string, sentMessage: unknown): Promise<StartedSession> {
+    const message = firstMessage(sentMessage);
+    await archiveStale(slug);
+    const enabled = await agentConfig(root);
+    const bin = container ? undefined : findBin();
+    const claim = await liveClaim(slug);
+    const others = [...(await hostedLive())].filter((live) => !running.has(live));
+    // Nothing between this check and the registration waits, so two clicks never both pass it.
+    const own = running.get(slug);
+    assertStartable({
+      enabled,
+      container,
+      claudeFound: bin !== undefined,
+      liveClaim: own ? { project: slug, origin: 'board', session: own.view.session, since: own.view.since } : claim,
+      hostedLive: running.size + others.length,
+      now: now(),
+    });
+    const since = now().toISOString();
+    const hosted = launch(scope, slug, bin!, CLAUDE_HOST_ARGS, { project: slug, scope, state: message === undefined ? 'idle' : 'running', since, session: null, ...(message === undefined ? {} : { firstMessage: message }), conversation: [] }, since);
     if (message !== undefined) {
+      hosted.pending.push(add(hosted, { kind: 'user', text: message }));
       try {
-        child.stdin?.write(userMessageLine(message));
+        hosted.child.stdin?.write(userMessageLine(message));
       } catch (error) {
         add(hosted, { kind: 'error', text: `The first message could not be sent: ${(error as Error).message}` });
       }
     }
     await persist(hosted);
     return { project: slug, scope, origin: 'board', since, ...(message === undefined ? {} : { firstMessage: message }), state: hosted.view.state };
+  }
+
+  /** The ended hosted session a resume names – the project's last one when none is named – with the id Claude Code keeps it under. */
+  async function resumable(slug: string, wanted: string | undefined): Promise<SessionView | undefined> {
+    await writes;
+    const last = (await readLast(slug))?.view;
+    const found = wanted === undefined || last?.session === wanted ? last : ((await readHistory(slug, wanted)) ?? undefined);
+    return found && found.state === 'ended' && nameable(found.session) ? found : undefined;
+  }
+
+  /**
+   * Resume an ended hosted session of a project or series on the user's click (CMD-ResumeAgentSession): Claude Code runs again on the
+   * session's conversation (`--resume <id>`), the session is live under the same id, holds the project's claim and shows its earlier
+   * conversation followed by "Resumed <time>". Refused with an AgentSessionRefused and nothing started – the claim and the conversation as
+   * they were – for every reason a start is refused, when the project has no such ended session, and when Claude Code no longer has the
+   * session (it keeps sessions for a limited time). Only Claude Code's own answer tells: the board waits until it has taken the session up.
+   */
+  async function resume(scope: BoardFileOwner, slug: string, sentSession?: unknown): Promise<ResumedSession> {
+    const wanted = sessionId(sentSession);
+    await archiveStale(slug);
+    const enabled = await agentConfig(root);
+    const bin = container ? undefined : findBin();
+    const claim = await liveClaim(slug);
+    const others = [...(await hostedLive())].filter((live) => !running.has(live));
+    const target = await resumable(slug, wanted);
+    // Nothing between this check and the registration waits, so two clicks never both pass it.
+    const own = running.get(slug);
+    assertStartable({
+      enabled,
+      container,
+      claudeFound: bin !== undefined,
+      liveClaim: own ? { project: slug, origin: 'board', session: own.view.session, since: own.view.since } : claim,
+      hostedLive: running.size + others.length,
+      now: now(),
+    });
+    if (!target || !nameable(target.session)) throw noEndedSessionRefusal();
+    const session = target.session;
+    const resumedAt = now().toISOString();
+    // The session as it ended, live again: its conversation and total cost stay, what ended it is gone.
+    const { endedAt: _endedAt, endReason: _endReason, endText: _endText, endCode: _endCode, endSignal: _endSignal, endLogin: _endLogin, endDetail: _endDetail, ...kept } = structuredClone(target);
+    const hosted = launch(scope, slug, bin!, [...CLAUDE_HOST_ARGS, '--resume', session], { ...kept, scope, state: 'idle', session, resumedAt }, resumedAt);
+    const outcome = await new Promise<'alive' | { failed: string; gone?: boolean }>((resolve) => {
+      const timer = setTimeout(() => settle({ failed: `Claude Code did not answer within ${RESUME_WAIT_MS / 1000} seconds.` }), RESUME_WAIT_MS);
+      timer.unref();
+      const id = randomUUID();
+      const settle = (result: 'alive' | { failed: string; gone?: boolean }) => {
+        if (!hosted.starting) return;
+        clearTimeout(timer);
+        // A failed resume writes nothing, from this moment on.
+        if (result !== 'alive') hosted.discarded = true;
+        hosted.starting = undefined;
+        resolve(result);
+      };
+      hosted.starting = { id, settle };
+      try {
+        hosted.child.stdin?.write(initializeLine(id));
+      } catch (error) {
+        settle({ failed: (error as Error).message });
+      }
+    });
+    if (outcome !== 'alive') {
+      // The process is gone before the click is answered, so the project is free for the next start.
+      hosted.view.state = 'ended';
+      if (!hosted.closed) {
+        terminate(hosted);
+        let giveUp: NodeJS.Timeout | undefined;
+        await Promise.race([hosted.gone, new Promise((done) => (giveUp = setTimeout(done, KILL_GRACE_MS + 1000)))]);
+        clearTimeout(giveUp);
+      }
+      if (outcome.gone || SESSION_GONE_TEXT.test(outcome.failed)) throw sessionGoneRefusal();
+      throw notResumedRefusal(outcome.failed ? lastLine(outcome.failed) : undefined);
+    }
+    add(hosted, { kind: 'notice', text: `Resumed ${clockTime(resumedAt)}`, resumed: true });
+    await persist(hosted);
+    return { project: slug, scope, origin: 'board', session, resumedAt, state: hosted.view.state };
   }
 
   /**
@@ -1000,7 +1251,7 @@ export function agentHost(options: AgentHostOptions) {
    */
   async function send(slug: string, sentText: unknown): Promise<SentMessage> {
     const hosted = running.get(slug);
-    if (!hosted || isEnded(hosted)) throw noSessionRefusal();
+    if (!hosted || notLive(hosted)) throw noSessionRefusal();
     const text = agentMessage(sentText);
     // A message sent while the stopped turn is still ending waits like one sent during a turn: Claude Code echoes it when it starts the next.
     const queued = hosted.view.state === 'running' || hosted.stopped;
@@ -1025,7 +1276,7 @@ export function agentHost(options: AgentHostOptions) {
   async function stop(slug: string): Promise<StoppedTurn> {
     const hosted = running.get(slug);
     // A turn that is already being stopped is not stopped twice.
-    if (!hosted || isEnded(hosted) || hosted.view.state !== 'running' || hosted.stopped) throw nothingRunningRefusal();
+    if (!hosted || notLive(hosted) || hosted.view.state !== 'running' || hosted.stopped) throw nothingRunningRefusal();
     try {
       hosted.child.stdin?.write(interruptLine(randomUUID()));
     } catch (error) {
@@ -1060,7 +1311,7 @@ export function agentHost(options: AgentHostOptions) {
   async function decide(slug: string, request: string, sentDecision: unknown, sentNote?: unknown): Promise<DecidedPermission> {
     const decision = permissionDecision(sentDecision);
     const hosted = running.get(slug);
-    const waiting = hosted && !isEnded(hosted) ? hosted.permissions.get(request) : undefined;
+    const waiting = hosted && !notLive(hosted) ? hosted.permissions.get(request) : undefined;
     if (!hosted || !waiting) throw notWaitingRefusal();
     const note = permissionNote(decision, sentNote);
     let response: Record<string, unknown>;
@@ -1091,7 +1342,7 @@ export function agentHost(options: AgentHostOptions) {
    */
   async function endSession(slug: string, confirmed: unknown = false): Promise<EndedSession> {
     const hosted = running.get(slug);
-    if (!hosted || isEnded(hosted)) throw noLiveSessionRefusal();
+    if (!hosted || notLive(hosted)) throw noLiveSessionRefusal();
     const turnRuns = hosted.view.state === 'running';
     if (turnRuns && confirmed !== true) throw confirmEndRefusal();
     if (turnRuns) {
@@ -1113,7 +1364,7 @@ export function agentHost(options: AgentHostOptions) {
    */
   async function checkSessions(): Promise<void> {
     for (const hosted of [...running.values()]) {
-      if (isEnded(hosted) || hosted.view.state !== 'idle' || !idleExpired(hosted.idleSince, now())) continue;
+      if (notLive(hosted) || hosted.view.state !== 'idle' || !idleExpired(hosted.idleSince, now())) continue;
       end(hosted, 'idle 60 min');
       terminate(hosted);
     }
@@ -1136,36 +1387,40 @@ export function agentHost(options: AgentHostOptions) {
     return new Map(await Promise.all(slugs.map(async (slug) => [slug, await offer(slug, ready)] as const)));
   }
 
-  /** The last hosted session of a project or series as the panel shows it; one the board no longer runs reads as ended. */
-  async function view(slug: string, shown: number = CONVERSATION_SHOWN): Promise<SessionView | null> {
+  /**
+   * A hosted session of a project or series as the panel shows it: the last one, or – `wanted` is the id of an earlier one – that one,
+   * from the project's last hosted sessions. One the board no longer runs reads as ended; a resume that Claude Code has not taken up
+   * yet is not shown.
+   */
+  async function view(slug: string, shown: number = CONVERSATION_SHOWN, wanted?: string): Promise<SessionView | null> {
     const live = running.get(slug);
-    if (live) return newest(live.view, shown);
+    const current = live && !live.discarded && !live.starting ? live : undefined;
+    if (current && (wanted === undefined || wanted === current.view.session)) return newest(current.view, shown);
     // A session that just ended is no longer running and its last write may be on its way: read what it wrote.
     await writes;
-    try {
-      const stored = JSON.parse(await readFile(conversationPath(slug), 'utf8')) as SessionView;
-      if (stored.state !== 'ended') {
-        // The board that ran it died: the session ended when its conversation was last written.
-        const endedAt = (await stat(conversationPath(slug))).mtime.toISOString();
-        // A request that waited when the board died waits no longer.
-        for (const entry of stored.conversation) delete entry.waiting;
-        return newest({ ...stored, state: 'ended', endedAt, endReason: 'board stopped', endText: endReasonText({ reason: 'board stopped' }) }, shown);
-      }
-      return newest(stored, shown);
-    } catch {
-      return null;
+    if (!current) {
+      const last = (await readLast(slug))?.view;
+      if (wanted === undefined || last?.session === wanted) return last ? newest(last, shown) : null;
     }
+    const earlier = wanted !== undefined && nameable(wanted) ? await readHistory(slug, wanted) : null;
+    return earlier ? newest(earlier, shown) : null;
+  }
+
+  /** The project's last hosted sessions, newest end first, "Earlier sessions" of the panel; `shown` – the session the panel shows – is left out. */
+  async function sessions(slug: string, shown?: string | null): Promise<SessionSummary[]> {
+    await writes;
+    return (await readIndex(slug)).filter((entry) => entry.session !== shown);
   }
 
   /** What the Agent chip reads: whether sessions can be hosted, and which run. */
   async function summary(): Promise<HostedSummary> {
     // A session that ended and whose process has not closed yet reads ended: it is no live session on the chip.
-    const live = [...running.values()].filter((hosted) => !isEnded(hosted));
+    const live = [...running.values()].filter((hosted) => !notLive(hosted) && !hosted.discarded);
     return {
       available: await available(),
       live: live.length,
       waiting: live.reduce((sum, hosted) => sum + hosted.permissions.size, 0),
-      sessions: live.map((hosted) => ({ scope: hosted.scope, slug: hosted.slug, since: hosted.view.since, waiting: hosted.permissions.size })).sort((a, b) => a.slug.localeCompare(b.slug)),
+      sessions: live.map((hosted) => ({ scope: hosted.scope, slug: hosted.slug, since: hosted.view.resumedAt ?? hosted.view.since, waiting: hosted.permissions.size })).sort((a, b) => a.slug.localeCompare(b.slug)),
     };
   }
 
@@ -1183,7 +1438,7 @@ export function agentHost(options: AgentHostOptions) {
     await writes;
   }
 
-  return { container, start, send, stop, decide, endSession, checkSessions, offer, offers, view, summary, close };
+  return { container, start, resume, send, stop, decide, endSession, checkSessions, offer, offers, view, sessions, summary, close };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;
