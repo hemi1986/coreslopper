@@ -366,14 +366,15 @@ describe('validateSurface – review round 1', () => {
 });
 
 describe('validateSurface – review round 2', () => {
-  it('returns 100 000 wrong children entries within a second, as 100 faults and a count of the rest', () => {
-    const document = surface([{ id: 'root', component: 'Column', children: Array.from({ length: 100_000 }, (_, index) => index % 10) }]);
+  it('returns 50 944 wrong children entries within a second, as 100 faults and a count of the rest', () => {
+    const ids = Array.from({ length: 199 }, (_, index) => `c${index}`);
+    const columns = ids.map((id) => ({ id, component: 'Column', children: Array.from({ length: 256 }, () => 0) }));
     const started = performance.now();
-    const faults = check(document, 'report');
+    const faults = check(surface([{ id: 'root', component: 'Column', children: ids }, ...columns]), 'report');
     expect(performance.now() - started).toBeLessThan(1000);
     expect(faults).toHaveLength(SURFACE_FAULT_LIMIT + 1);
-    expect(faults[0]!.pointer).toBe(`${at(0)}/children/0`);
-    expect(faults.at(-1)).toEqual({ pointer: '', message: `And ${100_000 - SURFACE_FAULT_LIMIT} more faults.` });
+    expect(faults[0]!.pointer).toBe(`${at(1)}/children/0`);
+    expect(faults.at(-1)).toEqual({ pointer: '', message: `And ${199 * 256 - SURFACE_FAULT_LIMIT} more faults.` });
   });
 
   it('returns a document fault and a schema fault side by side', () => {
@@ -396,6 +397,43 @@ describe('validateSurface – review round 2', () => {
     const document = textWithTwoButtons();
     (componentsOf(document)[2]!.children as string[]).push('root');
     expect(check(document)).toEqual([{ pointer: `${at(2)}/children/2`, message: 'root is the top of the surface; it cannot be a child.' }]);
+  });
+});
+
+describe('validateSurface – review round 3', () => {
+  it('refuses 100 000 numbers as components with one fault at the list, within a second', () => {
+    const started = performance.now();
+    const faults = check(surface(Array.from({ length: 100_000 }, () => 1 as unknown as Component)));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(faults).toEqual([{ pointer: '/0/createSurface/components', message: "The list has 100000 items; a surface's lists hold at most 256." }]);
+  });
+
+  it('refuses a TextField with 8 000 failing checks with one fault at the list, within a second', () => {
+    const field = { id: 'name', component: 'TextField', label: 'Name', value: { '@path': '/name' }, '@checks': Array.from({ length: 8000 }, () => 5) };
+    const started = performance.now();
+    const faults = check(addToRoot(textWithTwoButtons(), field));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(pointers(addToRoot(textWithTwoButtons(), field))).toEqual([`${at(7)}/@checks`]);
+    expect(faults[0]!.message).toBe("The list has 8000 items; a surface's lists hold at most 256.");
+  });
+
+  it('checks 199 TextFields with 256 failing checks each within a second', () => {
+    const ids = Array.from({ length: 199 }, (_, index) => `t${index}`);
+    const fields = ids.map((id) => ({ id, component: 'TextField', label: 'x', value: { '@path': '/x' }, '@checks': Array.from({ length: 256 }, () => 5) }));
+    const started = performance.now();
+    const faults = check(surface([{ id: 'root', component: 'Column', children: ids }, ...fields]), 'report');
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(faults).toHaveLength(SURFACE_FAULT_LIMIT + 1);
+  });
+
+  it("returns a report Button's fault beside its event's schema faults", () => {
+    const document = surface([{ id: 'root', component: 'Button', child: 'label', action: { event: { context: 5 } } }, text('label', 'OK')]);
+    expect(pointers(document, 'report')).toEqual([`${at(0)}/action/event`, `${at(0)}/action/event/name`, `${at(0)}/action/event/context`]);
+  });
+
+  it("returns a second createSurface's fault beside its schema faults", () => {
+    const document = [...textWithTwoButtons(), { version: '1.0', createSurface: { surfaceId: 'q-look', evil: 1 } }];
+    expect(pointers(document)).toEqual(['/1/createSurface', '/1/createSurface/evil']);
   });
 });
 

@@ -103,3 +103,7 @@ or beyond, this story:
   document or a whole component (no root, no answering Button, not reachable, over a limit) hides no schema fault;
   only the file and function checks replace the schema fault at their own place. An unknown `owner` throws a
   `ValidationError`, like an unknown `kind`.
+- **List limit (review round 3).** Any one array in the document holds at most 256 items (`SURFACE_LIMITS.items`);
+  a longer one gets one fault at the list and no further checks. The schema validator's cost grows with the square of
+  a long failing list, and no list of a surface needs more (200 components, 12 candidates). Each component is checked
+  against its own catalog type only, never against all of them inside its message's schema.

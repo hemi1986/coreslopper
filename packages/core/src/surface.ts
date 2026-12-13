@@ -24,8 +24,11 @@ export interface SurfaceFault {
   message: string;
 }
 
-/** How large a surface may be; `depth` counts nested arrays and objects, the document's array included. */
-export const SURFACE_LIMITS = { components: 200, media: 24, bytes: 256 * 1024, depth: 32 } as const;
+/**
+ * How large a surface may be; `depth` counts nested arrays and objects, the document's array included, and `items` is
+ * the length of any one array (the schema check's cost grows with the square of a long failing array).
+ */
+export const SURFACE_LIMITS = { components: 200, media: 24, bytes: 256 * 1024, depth: 32, items: 256 } as const;
 
 /** Where a surface's files come from, and whether a file exists. */
 export interface SurfaceFiles {
@@ -154,13 +157,21 @@ interface Placed {
   component: Json;
 }
 
-/** The first place nested deeper than the depth limit, found without recursion; `undefined` when there is none. */
-function tooDeep(value: unknown): string | undefined {
+/**
+ * The first place nested deeper than the depth limit or holding a longer array than the item limit, found without
+ * recursion; `undefined` when there is none.
+ */
+function tooLarge(value: unknown): SurfaceFault | undefined {
   const stack: { value: unknown; pointer: string; depth: number }[] = [{ value, pointer: '', depth: 1 }];
   while (stack.length > 0) {
     const item = stack.pop()!;
     if (typeof item.value !== 'object' || item.value === null) continue;
-    if (item.depth > SURFACE_LIMITS.depth) return item.pointer;
+    if (item.depth > SURFACE_LIMITS.depth) {
+      return { pointer: item.pointer, message: `The document nests deeper than ${SURFACE_LIMITS.depth} levels here.` };
+    }
+    if (Array.isArray(item.value) && item.value.length > SURFACE_LIMITS.items) {
+      return { pointer: item.pointer, message: `The list has ${item.value.length} items; a surface's lists hold at most ${SURFACE_LIMITS.items}.` };
+    }
     const entries = Array.isArray(item.value)
       ? item.value.map((inner, index) => [String(index), inner] as const)
       : Object.entries(item.value).map(([key, inner]) => [token(key), inner] as const);
@@ -224,9 +235,9 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     fault('', 'The document holds no message; it starts with createSurface.');
     return faults;
   }
-  const deep = tooDeep(messages);
-  if (deep !== undefined) {
-    fault(deep, `The document nests deeper than ${SURFACE_LIMITS.depth} levels here.`);
+  const large = tooLarge(messages);
+  if (large !== undefined) {
+    fault(large.pointer, large.message);
     return faults;
   }
 
@@ -310,14 +321,19 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     }
     const kindOfMessage = name as SurfaceMessage;
     if (index === 0 && kindOfMessage !== 'createSurface') fault(at, 'The document starts with createSurface.', null);
-    if (index > 0 && kindOfMessage === 'createSurface') fault(`${at}/createSurface`, 'A surface document creates one surface only.');
+    if (index > 0 && kindOfMessage === 'createSurface') fault(`${at}/createSurface`, 'A surface document creates one surface only.', null);
 
-    const validate = messageSchema(kindOfMessage);
-    if (!validate(message)) {
-      const inComponents = `/${kindOfMessage}/components/`;
-      for (const item of schemaFaults(validate.errors ?? [], at, (path) => path.startsWith(inComponents))) schemaErrors.push(item);
-    }
     const body = message[kindOfMessage];
+    // Each component is checked on its own below; the message's schema checks a placeholder in its place, as checking
+    // every component against every catalog type here would only make errors that are thrown away.
+    const components = `/${kindOfMessage}/components`;
+    const replaced = isObject(body) && Array.isArray(body.components) && body.components.length > 0;
+    const shape = replaced ? { ...message, [kindOfMessage]: { ...body, components: [{}] } } : message;
+    const validate = messageSchema(kindOfMessage);
+    if (!validate(shape)) {
+      const skip = (path: string) => replaced && path.startsWith(`${components}/`);
+      for (const item of schemaFaults(validate.errors ?? [], at, skip)) schemaErrors.push(item);
+    }
     if (!isObject(body)) return;
     if (typeof body.surfaceId === 'string') {
       if (surfaceId === undefined && kindOfMessage === 'createSurface') surfaceId = body.surfaceId;
@@ -422,7 +438,7 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     fault('', 'A question needs at least one Button with an event action, so the user can answer.', null);
   }
   if (kind === 'report') {
-    for (const pointer of buttons) fault(pointer, 'A report asks nothing: a Button with an event action belongs in a question.');
+    for (const pointer of buttons) fault(pointer, 'A report asks nothing: a Button with an event action belongs in a question.', null);
   }
 
   return result();
