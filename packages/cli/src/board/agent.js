@@ -9,7 +9,8 @@
 // is also where the user talks to the agent (ST-169): the conversation (the user's messages, the agent's text as it is
 // written, one line per tool call, a turn's cost) with the message input under it. The live channel announces a changed
 // conversation on its own (kind `conversation`), and the page draws it in place – the message input, its text and its
-// focus stay untouched – so the agent's text arrives while the user writes the next message.
+// focus stay untouched – so the agent's text arrives while the user writes the next message. "Stop" (ST-170) sits beside the
+// input while a turn runs: one click interrupts the turn, and the session stays.
 import { addStrings, ago, api, el, getLang, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
@@ -30,6 +31,8 @@ addStrings({
     agentFirstMessage: 'Erste Nachricht (optional)',
     agentStates: { running: 'Arbeitet', idle: 'Bereit', ended: 'Beendet' }, agentStartedAt: function (time) { return 'gestartet ' + time; },
     agentMessagePlaceholder: 'Schreibe dem Agenten oder tippe / für einen Befehl.', agentMessage: 'Nachricht an den Agenten', agentSend: 'Senden',
+    agentStop: 'Stopp', agentStopRefused: { 'nothing-running': 'Nichts läuft.', 'not-sent': 'Der Stopp konnte nicht an Claude Code gesendet werden.' },
+    agentSessionWaiting: function (n) { return n + ' wartend'; },
     agentQueued: 'in der Warteschlange', agentConversationEmpty: 'Sitzung gestartet. Schreibe dem Agenten oder tippe / für einen Befehl.',
     agentShowEarlier: function (n) { return 'Frühere zeigen (' + n + ')'; },
     agentCostEstimate: function (usd) { return 'geschätzt ' + dollars(usd); }, agentCostSubscription: 'von deinem Abo gedeckt',
@@ -75,6 +78,8 @@ addStrings({
     agentFirstMessage: 'First message (optional)',
     agentStates: { running: 'Working', idle: 'Idle', ended: 'Ended' }, agentStartedAt: function (time) { return 'started ' + time; },
     agentMessagePlaceholder: 'Write to the agent, or type / for a command.', agentMessage: 'Message to the agent', agentSend: 'Send',
+    agentStop: 'Stop', agentStopRefused: { 'nothing-running': 'Nothing is running.', 'not-sent': 'The stop could not be sent to Claude Code.' },
+    agentSessionWaiting: function (n) { return n + ' waiting'; },
     agentQueued: 'queued', agentConversationEmpty: 'Session started. Write to the agent, or type / for a command.',
     agentShowEarlier: function (n) { return 'Show earlier (' + n + ')'; },
     agentCostEstimate: function (usd) { return 'est. ' + dollars(usd); }, agentCostSubscription: 'covered by your subscription',
@@ -173,8 +178,10 @@ export function agentChip(waiting) {
   if (!waiting) return null;
   const hosted = waiting.hosted || { available: false, live: 0, sessions: [] };
   const sessions = hosted.live || 0;
-  if (!waiting.total && !sessions) return hosted.available ? el('span', { class: 'agent' }, [el('span', { class: 'small agent-chip idle', text: t('agentChipIdle') })]) : null;
-  const label = !sessions ? t('agentChip')(waiting.total) : waiting.total ? t('agentChipBoth')(sessions, waiting.total) : t('agentChipSessions')(sessions);
+  if (!waiting.total && !hosted.waiting && !sessions) return hosted.available ? el('span', { class: 'agent' }, [el('span', { class: 'small agent-chip idle', text: t('agentChipIdle') })]) : null;
+  // What waits for the user: the open questions and the permission requests of the hosted sessions' turns (ST-170).
+  const total = (waiting.total || 0) + (hosted.waiting || 0);
+  const label = !sessions ? t('agentChip')(total) : total ? t('agentChipBoth')(sessions, total) : t('agentChipSessions')(sessions);
   const open = function () { openAgentPanel(); list.hidden = true; chip.setAttribute('aria-expanded', 'false'); };
   const rows = waiting.owners.map(function (owner) {
     return el('li', {}, [
@@ -184,11 +191,11 @@ export function agentChip(waiting) {
   }).concat((hosted.sessions || []).map(function (session) {
     return el('li', {}, [
       el('a', { href: ownerHash(session.scope, session.slug), onclick: open }, [session.slug]),
-      el('span', { class: 'count', text: t('agentSessionRunning')(clock(session.since)) }),
+      el('span', { class: 'count', text: t('agentSessionRunning')(clock(session.since)) + (session.waiting ? ' · ' + t('agentSessionWaiting')(session.waiting) : '') }),
     ]);
   }));
   const list = el('div', { class: 'agent-list', id: 'agent-list', role: 'region', 'aria-label': t('agentChipList'), hidden: true }, [el('ul', {}, rows)]);
-  const chip = el('button', { class: 'small agent-chip' + (waiting.total ? ' waiting' : ''), 'aria-expanded': 'false', 'aria-controls': 'agent-list', text: label });
+  const chip = el('button', { class: 'small agent-chip' + (total ? ' waiting' : ''), 'aria-expanded': 'false', 'aria-controls': 'agent-list', text: label });
   chip.addEventListener('click', function () {
     const shown = list.hidden;
     list.hidden = !shown;
@@ -232,6 +239,23 @@ export function sendMessage(scope, slug, text) {
   const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/messages';
   return post(url, { message: text }).then(function (sent) { return sent; }, function (error) {
     throw new Error(messageRefusalText(error));
+  });
+}
+
+/** A refused stop in the board's language, by the reason the board names; the board's own text for any other. */
+function stopRefusalText(error) {
+  const words = t('agentStopRefused')[(error.body || {}).reason];
+  return words === undefined ? error.message : words;
+}
+
+/**
+ * Stop the running turn of the hosted session of a project or series (CMD-StopAgentTurn). Resolves with what the board
+ * stopped (`{ project, session, stoppedAt }`), or rejects with the refusal's text as the error's message.
+ */
+export function stopTurn(scope, slug) {
+  const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/stop';
+  return post(url, {}).then(function (stopped) { return stopped; }, function (error) {
+    throw new Error(stopRefusalText(error));
   });
 }
 
@@ -546,9 +570,21 @@ function messageForm(panel) {
   const input = el('textarea', { rows: '2', placeholder: t('agentMessagePlaceholder'), 'aria-label': t('agentMessage'), name: 'agent-message', 'data-message-input': '', 'data-live-safe': '' });
   input.value = drafts.get(key) || '';
   const refused = el('p', { class: 'error', role: 'alert', hidden: true });
+  // Stop is there while a turn runs; the page shows and hides it with the session's state, in place (`updateConversation`).
+  const stop = el('button', { type: 'button', class: 'small agent-stop', 'data-stop': '', text: t('agentStop'), hidden: !panel.session || panel.session.state !== 'running' });
+  stop.addEventListener('click', pending(function () {
+    refused.hidden = true;
+    return stopTurn(panel.scope, panel.slug).then(function () {
+      // The turn ended: the conversation says so, and a request that waited no longer counts in the Agent chip.
+      return Promise.all([refreshConversation(lastPanel && lastPanel.container, lastPanel && lastPanel.active), loadAgentSummary().then(function () { agentChanged(); })]);
+    }, function (error) {
+      refused.textContent = error.message;
+      refused.hidden = false;
+    });
+  }));
   const form = el('form', { class: 'message-form' }, [
     input,
-    el('div', { class: 'question-actions' }, [el('button', { type: 'submit', class: 'small primary agent-send', text: t('agentSend') })]),
+    el('div', { class: 'question-actions' }, [el('button', { type: 'submit', class: 'small primary agent-send', text: t('agentSend') }), stop]),
     refused,
   ]);
   const send = pending(function () {
@@ -640,6 +676,8 @@ function updateConversation(container, panel) {
   if (container.getAttribute('data-questions') !== questionsSignature(panel)) return false;
   const stick = atEnd(box);
   state.textContent = stateLine(view);
+  const stop = container.querySelector('[data-stop]');
+  if (stop) stop.hidden = view.state !== 'running';
   box.innerHTML = '';
   conversationParts(view, panel.asked).forEach(function (child) { box.appendChild(child); });
   if (stick) box.scrollTop = box.scrollHeight;

@@ -1,4 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { delimiter, isAbsolute, join, relative } from 'node:path';
@@ -6,6 +7,7 @@ import {
   AGENT_MESSAGE_MAX,
   AgentMessageRefused,
   AgentSessionRefused,
+  AgentStopRefused,
   SessionClaimSchema,
   agentMessage,
   assertStartable,
@@ -13,6 +15,7 @@ import {
   firstMessage,
   loadDefaults,
   noSessionRefusal,
+  nothingRunningRefusal,
   turnCost,
   writeJsonAtomic,
   type BoardFileOwner,
@@ -48,6 +51,8 @@ export const BASH_DEFAULT_TIMEOUT_MS = '600000';
 /** What the conversation says after the warning that the workspace has not been trusted (ST-167, S4). */
 export const TRUST_HINT =
   'Open this workspace once in Claude Code (run claude here) and accept the trust dialog. Until then its CLAUDE.md and the allow rules of .claude/settings.json do not apply.';
+/** What the conversation says after the user stopped a turn (CMD-StopAgentTurn). */
+export const STOPPED_TEXT = 'Stopped by you';
 /** What the conversation says after Claude Code's own login or key error (ST-171). */
 export const LOGIN_HINT = 'Open a terminal, run claude and log in, then start again.';
 
@@ -148,6 +153,20 @@ export interface SentMessage {
   queued: boolean;
 }
 
+/** What a stopped turn answers the click with (EVT-AgentTurnStopped). */
+export interface StoppedTurn {
+  project: string;
+  session: string | null;
+  stoppedAt: string;
+}
+
+/** A tool call that the workspace's rules do not allow, which Claude Code asks the board about: its turn waits (ST-170, ST-172). */
+interface PermissionRequest {
+  tool: string;
+  input: Record<string, unknown>;
+  at: string;
+}
+
 /** What a started session answers the click with. */
 export interface StartedSession {
   project: string;
@@ -171,7 +190,9 @@ export interface HostedSummary {
   /** Whether hosted sessions are available: switched on, Claude Code found, not in the container. */
   available: boolean;
   live: number;
-  sessions: { scope: BoardFileOwner; slug: string; since: string }[];
+  /** How many permission requests wait for the user in the hosted sessions. */
+  waiting: number;
+  sessions: { scope: BoardFileOwner; slug: string; since: string; waiting: number }[];
 }
 
 interface Hosted {
@@ -196,7 +217,10 @@ interface Hosted {
   scheduled: boolean;
   /** The user's messages sent to Claude Code that it has not echoed back yet, oldest first. */
   pending: ConversationEntry[];
-
+  /** The permission requests whose turn waits for the user's decision, by Claude Code's request id. */
+  permissions: Map<string, PermissionRequest>;
+  /** The user stopped the turn and Claude Code has not ended it yet: what the turn still says is not a new turn. */
+  stopped: boolean;
 }
 
 /** A session as the panel shows it: the newest `shown` entries of the conversation and how many older ones it leaves out. */
@@ -256,6 +280,11 @@ export function hostEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     kept[name] = value;
   }
   return { ...kept, BASH_DEFAULT_TIMEOUT_MS };
+}
+
+/** The control request that interrupts the running turn (S7), as one JSON line for the binary's stdin. */
+export function interruptLine(requestId: string): string {
+  return JSON.stringify({ type: 'control_request', request_id: requestId, request: { subtype: 'interrupt' } }) + '\n';
 }
 
 /** The user message that goes to the binary's stdin: one JSON line. */
@@ -483,6 +512,7 @@ export function agentHost(options: AgentHostOptions) {
     // A message that never reached the agent is no longer waiting for it.
     for (const entry of hosted.view.conversation) delete entry.queued;
     hosted.pending.length = 0;
+    hosted.permissions.clear();
     if (running.get(hosted.slug) === hosted) running.delete(hosted.slug);
     void persist(hosted);
   };
@@ -497,7 +527,8 @@ export function agentHost(options: AgentHostOptions) {
 
   /** A turn is running: any sign of the agent at work, also one the user did not start (a background task that finished). */
   const working = (hosted: Hosted) => {
-    if (hosted.view.state === 'idle') hosted.view.state = 'running';
+    // What a stopped turn still says until its result is no new turn.
+    if (hosted.view.state === 'idle' && !hosted.stopped) hosted.view.state = 'running';
   };
 
   /** Show a tool call as one line: the tool and what it runs or touches (a subagent: its name). */
@@ -574,10 +605,15 @@ export function agentHost(options: AgentHostOptions) {
 
   /** A turn ended: its cost, and the error Claude Code reports with it. Returns false when the session ended with it. */
   const onResult = (hosted: Hosted, event: Record<string, unknown>): boolean => {
-    hosted.view.state = 'idle';
+    // The turn the user stopped ends with `error_during_execution` (S7): "Stopped by you" said it already. Messages that were
+    // still queued reach the agent now, so the session works on.
+    const stopped = hosted.stopped;
+    hosted.stopped = false;
+    hosted.view.state = stopped && hosted.pending.length > 0 ? 'running' : 'idle';
     hosted.writing.clear();
+    hosted.permissions.clear();
     const text = typeof event.result === 'string' ? event.result : '';
-    if (event.is_error === true) {
+    if (event.is_error === true && !(stopped && event.subtype === 'error_during_execution')) {
       // A login or key error is reported as a turn result and Claude Code keeps running: the board ends it (S2).
       const login = loginError(event, text);
       add(hosted, { kind: 'error', text: text || 'Claude Code reported an error.', ...(login ? { hint: LOGIN_HINT } : {}) });
@@ -595,6 +631,17 @@ export function agentHost(options: AgentHostOptions) {
       add(hosted, { kind: 'cost', text: subscription ? 'covered by your subscription' : `est. $${usd.toFixed(2)}`, usd, ...(subscription ? { subscription: true as const } : {}) });
     }
     return true;
+  };
+
+  /**
+   * Claude Code asks about a tool call the workspace's rules do not allow (`can_use_tool`, S6): the turn waits and the request
+   * counts as waiting for the user until its turn ends, is stopped, or Claude Code cancels it. A stopped turn asks no more.
+   */
+  const onControlRequest = (hosted: Hosted, event: Record<string, unknown>) => {
+    const request = typeof event.request === 'object' && event.request !== null ? (event.request as Record<string, unknown>) : {};
+    if (request.subtype !== 'can_use_tool' || typeof event.request_id !== 'string' || hosted.stopped) return;
+    const input = typeof request.input === 'object' && request.input !== null ? (request.input as Record<string, unknown>) : {};
+    hosted.permissions.set(event.request_id, { tool: typeof request.tool_name === 'string' && request.tool_name ? request.tool_name : 'Tool', input, at: now().toISOString() });
   };
 
   const onStdout = (hosted: Hosted, chunk: Buffer | string, last = false) => {
@@ -628,6 +675,10 @@ export function agentHost(options: AgentHostOptions) {
       } else if (event.type === 'user' && event.isReplay === true && !inside) {
         onReplay(hosted, event);
         changed = true;
+      } else if (event.type === 'control_request') {
+        onControlRequest(hosted, event);
+      } else if (event.type === 'control_cancel_request' && typeof event.request_id === 'string') {
+        hosted.permissions.delete(event.request_id);
       }
     }
     if (changed) void persist(hosted);
@@ -686,6 +737,8 @@ export function agentHost(options: AgentHostOptions) {
       apiKeySource: undefined,
       scheduled: false,
       pending: [],
+      permissions: new Map(),
+      stopped: false,
       view: { project: slug, scope, state: message === undefined ? 'idle' : 'running', since, session: null, ...(message === undefined ? {} : { firstMessage: message }), conversation: [] },
     };
     if (message !== undefined) hosted.pending.push(add(hosted, { kind: 'user', text: message }));
@@ -754,6 +807,31 @@ export function agentHost(options: AgentHostOptions) {
     return { project: slug, session: hosted.view.session, text, sentAt: sent.at, queued };
   }
 
+  /**
+   * Stop a project's or series' running turn (CMD-StopAgentTurn): Claude Code gets its `interrupt` control request, which kills
+   * a running command and ends the turn. Refused with an AgentStopRefused and nothing sent when no hosted session of the
+   * project is live or its turn does not run. The session stays live; a permission request that waited goes with the turn,
+   * an open board question stays, and the messages still queued reach the agent after the stop.
+   */
+  async function stop(slug: string): Promise<StoppedTurn> {
+    const hosted = running.get(slug);
+    if (!hosted || isEnded(hosted) || hosted.view.state !== 'running') throw nothingRunningRefusal();
+    try {
+      hosted.child.stdin?.write(interruptLine(randomUUID()));
+    } catch (error) {
+      throw new AgentStopRefused(`The stop could not be sent to Claude Code: ${(error as Error).message}`, 'not-sent');
+    }
+    const stoppedAt = now().toISOString();
+    hosted.stopped = true;
+    hosted.permissions.clear();
+    hosted.writing.clear();
+    add(hosted, { kind: 'notice', text: STOPPED_TEXT });
+    // The turn has ended for the user; messages that have not reached the agent yet start the next one.
+    hosted.view.state = hosted.pending.length > 0 ? 'running' : 'idle';
+    void persist(hosted);
+    return { project: slug, session: hosted.view.session, stoppedAt };
+  }
+
   /** What the next action and the agent panel offer for a project or series (RM-SessionClaim). */
   async function offer(slug: string, enabledAndFound?: boolean): Promise<SessionOffer> {
     const claim = await liveClaim(slug);
@@ -790,7 +868,8 @@ export function agentHost(options: AgentHostOptions) {
     return {
       available: await available(),
       live: running.size,
-      sessions: [...running.values()].map((hosted) => ({ scope: hosted.scope, slug: hosted.slug, since: hosted.view.since })).sort((a, b) => a.slug.localeCompare(b.slug)),
+      waiting: [...running.values()].reduce((sum, hosted) => sum + hosted.permissions.size, 0),
+      sessions: [...running.values()].map((hosted) => ({ scope: hosted.scope, slug: hosted.slug, since: hosted.view.since, waiting: hosted.permissions.size })).sort((a, b) => a.slug.localeCompare(b.slug)),
     };
   }
 
@@ -803,7 +882,7 @@ export function agentHost(options: AgentHostOptions) {
     await writes;
   }
 
-  return { container, start, send, offer, offers, view, summary, close };
+  return { container, start, send, stop, offer, offers, view, summary, close };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;

@@ -172,6 +172,24 @@ export function agentMessage(sent: unknown): string {
   return text;
 }
 
+/** Why a stop was refused (a stop that finds no turn is no event: nothing happens); the page words each in its own language. */
+export type AgentStopRefusal = 'nothing-running' | 'not-sent';
+
+/** A refused stop: nothing was interrupted and the session is as it was. */
+export class AgentStopRefused extends ValidationError {
+  constructor(
+    message: string,
+    readonly reason: AgentStopRefusal,
+    readonly names: string[] = [],
+  ) {
+    super(message);
+    this.name = 'AgentStopRefused';
+  }
+}
+
+/** The refusal of a stop while no turn runs: no session, an idle or an ended one, or the board container, which hosts none. */
+export const nothingRunningRefusal = () => new AgentStopRefused('Nothing is running.', 'nothing-running');
+
 /**
  * What one turn cost: Claude Code counts `total_cost_usd` up for its whole process, so the turn's cost is the difference
  * to the turn before (0 for the first, and a resumed process starts again from zero). Rounded to a millionth of a dollar,

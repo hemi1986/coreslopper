@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_MESSAGE_MAX,
   AgentSessionRefused,
+  AgentStopRefused,
   ValidationError,
   assertStartable,
   claimLive,
   clockTime,
   firstMessage,
   minutesSince,
+  nothingRunningRefusal,
   type SessionClaim,
 } from '@coreslopper/core';
 
@@ -96,5 +98,14 @@ describe('the first message', () => {
 
   it('is refused when it is not text or longer than 20,000 characters', () => {
     for (const bad of [1, true, {}, [], 'x'.repeat(AGENT_MESSAGE_MAX + 1), ` ${'x'.repeat(AGENT_MESSAGE_MAX + 1)} `]) expect(() => firstMessage(bad)).toThrow(ValidationError);
+  });
+});
+
+describe('a stop that finds no turn', () => {
+  it('is refused with the words the page shows, and carries a reason', () => {
+    const refused = nothingRunningRefusal();
+    expect(refused).toBeInstanceOf(AgentStopRefused);
+    expect(refused).toBeInstanceOf(ValidationError);
+    expect([refused.message, refused.reason, refused.names]).toEqual(['Nothing is running.', 'nothing-running', []]);
   });
 });
