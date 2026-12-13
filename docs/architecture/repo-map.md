@@ -39,7 +39,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | timing | core, remotion, scripts, tests | 6 | – | 4 layers: core, remotion, scripts, tests; 4 packages; 6 files | yes |
 | pose | cli, core, scripts, tests | 5 | – | 4 layers: cli, core, scripts, tests; 4 packages; 5 files | – |
 | openverse | cli, core, providers, tests | 4 | – | 4 layers: cli, core, providers, tests; 4 packages; 4 files | – |
-| board | cli, core, tests | 44 | – | 3 layers: cli, core, tests; 3 packages; 44 files | yes |
+| board | cli, core, tests | 45 | – | 3 layers: cli, core, tests; 3 packages; 45 files | yes |
 | episode | cli, core, tests | 6 | – | 3 layers: cli, core, tests; 3 packages; 6 files | – |
 | gpu | cli, core, tests | 11 | – | 3 layers: cli, core, tests; 3 packages; 11 files | – |
 | local | cli, remotion, tests | 12 | – | 3 layers: cli, remotion, tests; 3 packages; 12 files | – |

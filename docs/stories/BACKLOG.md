@@ -4,15 +4,9 @@
 
 **Progress: 71 of 81 domain stories done** · scenarios 254 of 291
 
-**171 stories** · In Progress: 1 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 159 · Superseded: 0
+**171 stories** · In Progress: 0 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 160 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-165](ST-165-the-skills-ask-on-the-board-where-the-user-has-to-look-or-listen.md) | The skills ask on the board where the user has to look or listen | task | – | must | – | – | ST-160, ST-161, ST-162, ST-163, ST-164 |
 
 ## Ready
 
@@ -100,6 +94,7 @@ Within each section: by priority, then by story ID, with dependencies pulled in 
 | [ST-162](ST-162-the-agent-panel-shows-what-waits-for-the-user.md) | The agent panel shows what waits for the user | task | – | must | – | – | ST-159, ST-160 |
 | [ST-163](ST-163-the-user-answers-a-board-question.md) | The user answers a board question | domain | Agent dialogue | must | – | – | ST-162 |
 | [ST-164](ST-164-the-user-dismisses-a-board-question.md) | The user dismisses a board question | domain | Agent dialogue | must | – | – | ST-162 |
+| [ST-165](ST-165-the-skills-ask-on-the-board-where-the-user-has-to-look-or-listen.md) | The skills ask on the board where the user has to look or listen | task | – | must | – | – | ST-160, ST-161, ST-162, ST-163, ST-164 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |

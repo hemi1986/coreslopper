@@ -352,6 +352,7 @@
         "note",
         "number",
         "panel",
+        "payload",
         "production",
         "project",
         "question",
@@ -400,6 +401,7 @@
         "tests/board-production.test.ts",
         "tests/board-projects.test.ts",
         "tests/board-question.test.ts",
+        "tests/board-questions-payload.test.ts",
         "tests/board-release.test.ts",
         "tests/board-review.test.ts",
         "tests/board-set-wizard.test.ts",
@@ -429,7 +431,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "44 files"
+        "45 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
