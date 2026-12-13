@@ -19,7 +19,8 @@ RUN chmod 0755 /usr/local/bin/coreslopper-entrypoint
 
 WORKDIR /app
 ENV HOME=/tmp/coreslopper-home \
-    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    CORESLOPPER_BOARD_CONTAINER=1
 EXPOSE 4848
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/coreslopper-entrypoint"]
 CMD ["npm", "run", "--silent", "cli", "--", "board", "--host", "0.0.0.0", "--port", "4848", "--watch", "5"]

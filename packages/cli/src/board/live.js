@@ -1,5 +1,5 @@
 // The live channel on the page (POL-AnnounceBoardChanges, ADR 0069, ST-166, G12): one server-sent event stream to the
-// board, never a poll. The server names what changed – a kind (state, queue, review, renders) and the project – and the
+// board, never a poll. The server names what changed – a kind (state, queue, review, renders, session) and the project – and the
 // page fetches through the routes it already uses. Three parts, each a plain function so a test can drive it:
 //   openLive      the stream, its loss ("Live updates paused · reconnecting…") and its return, 1 s then at most every 10 s;
 //   liveReloads   which parts of the page an announcement concerns;
@@ -95,8 +95,8 @@ function viewOwner(active) {
 }
 
 /**
- * What announcements concern, for the view `active` (its key, as in app.js): `nav` the Agent chip (a question or a
- * report came or went), `panel` the agent panel of the project on screen, `main` the view itself – the overview and the
+ * What announcements concern, for the view `active` (its key, as in app.js): `nav` the Agent chip (a question, a
+ * report or a session came or went), `panel` the agent panel of the project on screen, `main` the view itself – the overview and the
  * project list show every project, a project's views and a series' only that one (a series shows its episodes, so any).
  * `events` null means everything: the channel came back and any of it may have changed.
  */
@@ -106,8 +106,9 @@ export function liveReloads(events, active) {
   if (events === null) return { nav: true, panel: owner !== null, main: !isDocument && (owner !== null || active === 'overview' || active === 'projects') };
   const mine = function (event) { return owner !== null && event.project === owner.slug; };
   return {
-    nav: events.some(function (event) { return event.kind === 'review'; }),
-    panel: owner !== null && events.some(function (event) { return event.kind === 'review' && mine(event); }),
+    // A question or report came or went, or a hosted session started, changed or ended (the chip counts them).
+    nav: events.some(function (event) { return event.kind === 'review' || event.kind === 'session'; }),
+    panel: owner !== null && events.some(function (event) { return (event.kind === 'review' || event.kind === 'session') && mine(event); }),
     main: !isDocument && events.length > 0 && (active === 'overview' || active === 'projects' || (owner !== null && (owner.kind === 'series' || events.some(mine)))),
   };
 }

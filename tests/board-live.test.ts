@@ -106,6 +106,25 @@ describe('the live channel of the board', () => {
     expect(res.events).toEqual([{ kind: 'review', project: 'demo-song' }]);
   });
 
+  it('announces a hosted agent session that starts, changes and ends: the claim and conversation files of the cache (ST-168)', async () => {
+    const root = workspace();
+    project(root, 'demo-song');
+    const handler = boardHandler({ root, refresh: async () => undefined, live: { watch: false, pollMs: 50, debounceMs: 50 } });
+    closers.push(() => handler.close());
+    const { res, done } = open(handler);
+    await done;
+
+    const sessions = join(root, '.cache', 'agent-sessions');
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(join(sessions, 'demo-song.json'), '{}');
+    expect(await until(() => res.events.length > 0, 2000)).toBe(true);
+    expect(res.events).toEqual([{ kind: 'session', project: 'demo-song' }]);
+
+    rmSync(join(sessions, 'demo-song.json'));
+    expect(await until(() => res.events.length > 1, 2000)).toBe(true);
+    expect(res.events.at(-1)).toEqual({ kind: 'session', project: 'demo-song' });
+  });
+
   it('notices a change by its change time alone when the mount sends no file events', async () => {
     const root = workspace();
     const dir = project(root, 'demo-song');

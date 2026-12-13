@@ -112,7 +112,7 @@ function demoSong() {
   mkdirSync(join(dir, 'review', 'questions'), { recursive: true });
   writeFileSync(join(dir, 'project.yaml'), 'slug: demo-song\n');
   for (const still of ['a', 'b', 'c']) writeFileSync(join(dir, 'assets', 'shots', 's012', `${still}.png`), still);
-  handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined });
+  handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined, agent: { claudeBin: () => undefined } });
   const ask = (key: string, minutes: number) => {
     const surface = [{
       version: '1.0',
