@@ -4,17 +4,22 @@
 
 **Progress: 75 of 81 domain stories done** · scenarios 269 of 291
 
-**171 stories** · In Progress: 0 · Ready: 6 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 165 · Superseded: 0
+**171 stories** · In Progress: 1 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 165 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-172](ST-172-the-user-decides-a-permission-request.md) | The user decides a permission request | domain | Agent dialogue | should | – | – | ST-169 |
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
 | [ST-173](ST-173-a-terminal-session-claims-the-project-it-works-on.md) | A terminal session claims the project it works on | domain | Agent dialogue | should | – | – | ST-168 |
 | [ST-174](ST-174-the-user-resumes-an-ended-agent-session.md) | The user resumes an ended agent session | domain | Agent dialogue | should | – | – | ST-171 |
 | [ST-175](ST-175-an-answer-nobody-waited-for-reaches-the-session.md) | An answer nobody waited for reaches the session on the project | domain | Agent dialogue | should | – | – | ST-161, ST-163, ST-164, ST-169, ST-173 |

@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
 import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
@@ -700,6 +700,27 @@ export function boardHandler(options: BoardOptions = {}) {
           return json(res, await agent.endSession(dir.split(sep).at(-1)!, (sent as Record<string, unknown>).confirmed), 201);
         } catch (error) {
           if (!(error instanceof AgentEndRefused)) throw error;
+          const refused = agentRefusal(error);
+          return json(res, refused.body, refused.status);
+        }
+      }
+      const decideMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/permissions\/([^/]+)\/decide$/.exec(path);
+      if (req.method === 'POST' && decideMatch) {
+        // The container hosts no session, so no request waits there: that answer comes before the peer check, as for a stop.
+        if (agent.container) {
+          const refused = agentRefusal(notWaitingRefusal());
+          return json(res, refused.body, refused.status);
+        }
+        const remote = loopbackPeer(req, 'permission requests are decided');
+        if (remote) return json(res, { error: remote }, 403);
+        const dir = await scopeDir(decideMatch[1] === 'series' ? 'series' : 'project', decideMatch[2]!);
+        const sent = await body(req);
+        if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('A decision takes a JSON object.');
+        const { decision, note } = sent as Record<string, unknown>;
+        try {
+          return json(res, await agent.decide(dir.split(sep).at(-1)!, decideMatch[3]!, decision, note), 201);
+        } catch (error) {
+          if (!(error instanceof PermissionDecisionRefused)) throw error;
           const refused = agentRefusal(error);
           return json(res, refused.body, refused.status);
         }
