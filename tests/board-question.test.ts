@@ -133,4 +133,65 @@ describe('ask (CMD-AskBoardQuestion)', () => {
     expect(err.every((line) => /^(\/[^ ]*)?: \S/.test(line))).toBe(true);
     expect(questionKeys(project)).toEqual([]);
   });
+
+  it('ST-160: Asking an open question with another surface replaces it', async () => {
+    const { root, project } = demoSong();
+    mkdirSync(join(project, 'review', 'questions'), { recursive: true });
+    writeFileSync(
+      questionFile(project),
+      JSON.stringify({
+        key: 's012-still',
+        title: 'Shot 12: which still?',
+        surface: stillPicker(['a', 'b', 'c']),
+        asked_at: minutesAgo(20),
+        asked_by: 'terminal',
+        status: 'open',
+      }),
+    );
+    const two = stillPicker(['a', 'c']);
+    const { code, out } = await runAsk({
+      dir: project,
+      key: 's012-still',
+      title: 'Shot 12: which still?',
+      surface: surfaceFile(root, two),
+      wait: '0',
+    });
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toMatchObject({ status: 'open', key: 's012-still' });
+    const question = readQuestion(project);
+    expect(question.status).toBe('open');
+    expect(question.surface).toEqual(two);
+    expect(question.surface[0].createSurface.components[1].candidates.map((candidate: { id: string }) => candidate.id)).toEqual(['a', 'c']);
+    expect(question.asked_at).toBe(NOW.toISOString());
+    expect(questionKeys(project)).toEqual(['s012-still.json']);
+  });
+
+  it('ST-160: Asking an answered question returns its answer and asks nothing', async () => {
+    const { root, project } = demoSong();
+    mkdirSync(join(project, 'review', 'questions'), { recursive: true });
+    const answered = {
+      key: 's012-still',
+      title: 'Shot 12: which still?',
+      surface: stillPicker(['a', 'b', 'c']),
+      asked_at: minutesAgo(20),
+      asked_by: 'terminal',
+      status: 'answered',
+      answer: { action: 'use', context: { candidate: 'b' }, data: { candidate: 'b' } },
+      answered_at: minutesAgo(5),
+    };
+    writeFileSync(questionFile(project), JSON.stringify(answered));
+    const before = readFileSync(questionFile(project), 'utf8');
+    const { code, out } = await runAsk({
+      dir: project,
+      key: 's012-still',
+      title: 'Shot 12: which still?',
+      surface: surfaceFile(root, stillPicker(['a', 'c'])),
+      wait: '0',
+    });
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toMatchObject({ status: 'answered', action: 'use', context: { candidate: 'b' } });
+    expect(readFileSync(questionFile(project), 'utf8')).toBe(before);
+  });
 });
