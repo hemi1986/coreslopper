@@ -66,6 +66,16 @@ A round with `source: contact-sheet` has no `video`: each note names its `shot` 
 4. When `renders` lists a render and a shot changed, re-render it as for a render round (step 4 above); otherwise the round needs no render and the replies carry no `render`.
 5. Answer every note in `review/rounds/<NNN>.replies.json` as in step 5 above.
 
+### Options go to the user
+
+In either fix pass, the user picks between options; you never choose for them. When a note asks for options ("show me two versions"), or a fix left two or more candidates the art director passed (attempts of a keyframe or clip), ask which one stays on the board (`.claude/skills/board-questions/SKILL.md`) before you file one:
+
+- **Question:** which of the candidates stays, each in its player with what sets it apart, and a note field (`examples/still-choice.json`).
+- **Key:** `still-<shot>` or `clip-<shot>`, with `-r<round>` from the second round on the same shot (`still-s012-r2`).
+- **Answered:** file the chosen attempt with `npm run cli -- queue accept projects/<slug> <id> --attempt <n> --note "user approved"`, and act on the note the user typed.
+- **Dismissed:** the art director's best stays; say so in the note's reply.
+- **Left open:** the note's reply is `question`, naming the question that waits on the board.
+
 ## Episodes
 
 - The master format is `formats.master` in `project.yaml` (usually 9:16 for a series); `render` without `--format` renders it, as `renders/<format>.mp4`. Every step above applies with that format in place of 16x9.

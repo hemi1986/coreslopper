@@ -1,0 +1,37 @@
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "voice-mara",
+      "catalogId": "urn:coreslopper:surface-catalog:1",
+      "components": [
+        { "id": "root", "component": "Column", "children": ["intro", "voices", "keep"] },
+        {
+          "id": "intro",
+          "component": "Text",
+          "text": "Three designed voices for Mara, each speaking her reference line. Which one is her voice?"
+        },
+        {
+          "id": "voices",
+          "component": "CandidatePicker",
+          "candidates": [
+            { "id": "v1", "label": "Voice 1", "file": "characters/mara/voice-takes/v1.wav", "caption": "Low, dry, a little hoarse" },
+            { "id": "v2", "label": "Voice 2", "file": "characters/mara/voice-takes/v2.wav", "caption": "Warm, slow, close to the microphone" },
+            { "id": "v3", "label": "Voice 3", "file": "characters/mara/voice-takes/v3.wav", "caption": "Bright, quick, amused" }
+          ],
+          "value": { "@path": "/voice" }
+        },
+        {
+          "id": "keep",
+          "component": "Button",
+          "child": "keep-label",
+          "variant": "primary",
+          "action": { "event": { "name": "keep", "context": { "voice": { "@path": "/voice" } } } },
+          "@checks": [{ "condition": { "@call": "required", "args": { "value": { "@path": "/voice" } } }, "message": "a voice" }]
+        },
+        { "id": "keep-label", "component": "Text", "text": "This is her voice" }
+      ],
+      "dataModel": { "voice": "" }
+    }
+  }
+]
