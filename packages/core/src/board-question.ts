@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
+import { failingSurfaceChecks, resolveActionContext, surfaceActions, surfaceComponents } from './surface-model.js';
 
 /** A key: lowercase letters, digits and hyphens, 1 to 64 characters, starting with a letter or digit. */
 export const BOARD_QUESTION_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -28,6 +29,7 @@ export const BoardAnswerSchema = z.object({
   context: z.record(z.string(), z.unknown()).default({}),
   data: z.unknown().optional(),
 });
+export type BoardAnswer = z.infer<typeof BoardAnswerSchema>;
 
 /** `review/questions/<key>.json`. */
 export const BoardQuestionSchema = z
@@ -146,6 +148,60 @@ export function boardQuestionAge(question: BoardQuestion, now: Date): BoardQuest
 export function deliverBoardAnswer(question: BoardQuestion, to: BoardAnswerDelivery, now: Date): { question: BoardQuestion; write: boolean } {
   if (question.status === 'open' || question.delivered_at !== undefined) return { question, write: false };
   return { question: { ...question, delivered_at: now.toISOString(), delivered_to: to }, write: true };
+}
+
+/** Why the board refused an answer (EVT-BoardAnswerRefused); the page shows its own text for each. */
+export type BoardAnswerRefusalReason = 'answered' | 'dismissed' | 'changed' | 'no-action' | 'required' | 'no-question';
+
+/**
+ * A refused answer: the English text, the reason, and the names the text holds – the inputs that are required, the
+ * action that is not offered, or the key of no question – so the board's page can say it in its own language.
+ */
+export class BoardAnswerRefused extends ValidationError {
+  constructor(
+    message: string,
+    readonly reason: BoardAnswerRefusalReason,
+    readonly names: string[] = [],
+  ) {
+    super(message);
+    this.name = 'BoardAnswerRefused';
+  }
+}
+
+/** What the user sent from the board: the action they clicked, the surface's data at the click, and when the question they saw was asked. */
+export interface SentBoardAnswer {
+  action: string;
+  data: Record<string, unknown>;
+  /** The `asked_at` of the question as the page drew it; another one means the agent asked again since. */
+  askedAt: string;
+}
+
+/**
+ * Answer a board question (CMD-AnswerBoardQuestion): the question answered – with the answer and its time beside it –
+ * with the action, its context resolved
+ * against the data, the data, and when (EVT-BoardQuestionAnswered). Refused with BoardAnswerRefused, and nothing to
+ * write (EVT-BoardAnswerRefused), when the question is not open, was asked again since the page drew it, the action is not one of its surface's, or a
+ * `required` check of the surface fails on the data – each failing input named.
+ */
+export function answerBoardQuestion(
+  question: BoardQuestion,
+  sent: SentBoardAnswer,
+  now: Date,
+): { question: BoardQuestion; answer: BoardAnswer; answeredAt: string } {
+  if (question.status === 'answered') throw new BoardAnswerRefused('This question was already answered.', 'answered');
+  if (question.status === 'dismissed') throw new BoardAnswerRefused('This question was dismissed.', 'dismissed');
+  // The agent replaced the surface since the page drew it: the answer would land on a surface the user never saw.
+  if (sent.askedAt !== question.asked_at) {
+    throw new BoardAnswerRefused('The question changed since it was shown. Refresh and answer again.', 'changed');
+  }
+  const components = surfaceComponents(question.surface);
+  const action = surfaceActions(components).find((offered) => offered.name === sent.action);
+  if (action === undefined) throw new BoardAnswerRefused(`This question has no action "${sent.action}".`, 'no-action', [sent.action]);
+  const missing = [...new Set(failingSurfaceChecks(components, sent.data).map((check) => check.name))];
+  if (missing.length > 0) throw new BoardAnswerRefused(missing.map((name) => `${name} is required.`).join(' '), 'required', missing);
+  const answer: BoardAnswer = { action: action.name, context: resolveActionContext(action.context, sent.data), data: sent.data };
+  const answeredAt = now.toISOString();
+  return { question: { ...question, status: 'answered', answer, answered_at: answeredAt }, answer, answeredAt };
 }
 
 /** Two JSON values are the same when they serialize alike with sorted keys. */

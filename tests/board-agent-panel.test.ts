@@ -1,52 +1,14 @@
 // The agent panel and the Agent chip on the page (ST-162, G13, G15): packages/cli/src/board/agent.js and the surface
 // renderer packages/cli/src/board/surface.js. No DOM library is installed, so a small fake document stands in.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardHandler } from '../packages/cli/src/release-board.ts';
+import { FakeElement, FakeText } from './helpers/fake-dom.ts';
 
-class FakeText {
-  constructor(public data: string) {}
-  text() { return this.data; }
-}
-
-class FakeElement {
-  tagName: string;
-  children: (FakeElement | FakeText)[] = [];
-  parent: FakeElement | null = null;
-  attributes = new Map<string, string>();
-  className = '';
-  hidden = false;
-  disabled = false;
-  checked = false;
-  value = '';
-  listeners = new Map<string, ((event: unknown) => unknown)[]>();
-  constructor(tag: string) { this.tagName = tag.toUpperCase(); }
-  set innerHTML(_value: string) { this.children = []; }
-  set textContent(value: string) { this.children = value ? [new FakeText(value)] : []; }
-  get textContent() { return this.text(); }
-  setAttribute(name: string, value: string) {
-    this.attributes.set(name, String(value));
-    if (name === 'checked') this.checked = true;
-    if (name === 'hidden') this.hidden = true;
-    if (name === 'value') this.value = String(value);
-  }
-  getAttribute(name: string) { return this.attributes.get(name) ?? null; }
-  removeAttribute(name: string) { this.attributes.delete(name); }
-  addEventListener(type: string, fn: (event: unknown) => unknown) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
-  fire(type: string) { for (const fn of this.listeners.get(type) ?? []) fn({ currentTarget: this, target: this }); }
-  appendChild(child: FakeElement | FakeText) {
-    if (child instanceof FakeElement) {
-      child.parent?.children.splice(child.parent.children.indexOf(child), 1);
-      child.parent = this;
-    }
-    this.children.push(child);
-    return child;
-  }
-  remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
-  elements(): FakeElement[] { return this.children.filter((c): c is FakeElement => c instanceof FakeElement); }
-  all(): FakeElement[] { return this.elements().flatMap((c) => [c, ...c.all()]); }
-  text(): string { return this.children.map((c) => c.text()).join(''); }
-  has(name: string) { return this.className.split(' ').includes(name); }
-}
 
 interface Waiting { total: number; owners: { scope: string; slug: string; count: number }[] }
 interface Agent {
@@ -63,6 +25,8 @@ interface Surface {
 }
 let agent: Agent;
 let surface: Surface;
+let local: (iso: string) => string;
+let setLang: (code: string) => void;
 const storage = new Map<string, string>();
 const fetched: string[] = [];
 let answers: Record<string, unknown> = {};
@@ -79,15 +43,18 @@ beforeAll(async () => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
   });
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, options?: unknown) => {
     fetched.push(url);
     const body = answers[url];
+    if (typeof body === 'function') return body(url, options);
     return { ok: body !== undefined, statusText: 'not found', json: async () => body ?? { error: 'not found' } };
   });
   // @ts-expect-error the board's page modules are plain JS without type declarations
   agent = (await import('../packages/cli/src/board/agent.js')) as Agent;
   // @ts-expect-error the board's page modules are plain JS without type declarations
   surface = (await import('../packages/cli/src/board/surface.js')) as Surface;
+  // @ts-expect-error the board's page modules are plain JS without type declarations
+  ({ local, setLang } = await import('../packages/cli/src/board/lib.js'));
 });
 
 beforeEach(() => {
@@ -434,5 +401,170 @@ describe('the surface renderer', () => {
   it('builds DOM nodes and never HTML', async () => {
     const source = await readFile(new URL('../packages/cli/src/board/surface.js', import.meta.url), 'utf8');
     expect(source).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/);
+  });
+});
+
+describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () => {
+  const temporary: string[] = [];
+  afterEach(() => {
+    for (const directory of temporary.splice(0)) rmSync(directory, { recursive: true, force: true });
+  });
+
+  /** "demo-song" with the stills of shot 12 and the open question "s012-still": a required still, a note, "Use this still". */
+  function demoSong(): { root: string; dir: string; question: Record<string, unknown> } {
+    const root = mkdtempSync(join(tmpdir(), 'coreslopper-answer-page-'));
+    temporary.push(root);
+    const dir = join(root, 'projects', 'demo-song');
+    mkdirSync(join(dir, 'assets', 'shots', 's012'), { recursive: true });
+    mkdirSync(join(dir, 'review', 'questions'), { recursive: true });
+    writeFileSync(join(dir, 'project.yaml'), 'slug: demo-song\n');
+    for (const still of ['a', 'b', 'c']) writeFileSync(join(dir, 'assets', 'shots', 's012', `${still}.png`), still);
+    const surface = stillSurface() as { createSurface: { components: Record<string, any>[]; dataModel: Record<string, unknown> } }[];
+    const { components } = surface[0]!.createSurface;
+    components[0]!.children = ['picker', 'note', 'use'];
+    components.splice(2, 0, { id: 'note', component: 'TextField', label: 'Note', value: { '@path': '/note' } });
+    components[3]!['@checks'][0].message = 'Still';
+    components[3]!.action.event.context.note = { '@path': '/note' };
+    surface[0]!.createSurface.dataModel = { candidate: '', note: '' };
+    const question = { key: 's012-still', title: 'Shot 12: which still?', surface, asked_at: minutesAgo(2), asked_by: 'terminal', status: 'open' };
+    writeFileSync(join(dir, 'review', 'questions', 's012-still.json'), JSON.stringify(question));
+    return { root, dir, question };
+  }
+
+  /** The page's requests go to the board's handler over the workspace, as from the board's own page. */
+  function board(root: string, url: string) {
+    answers[url] = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
+      new Promise((done) => {
+        const handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined });
+        const req = Object.assign(Readable.from(options.body ? [Buffer.from(options.body)] : []), {
+          method: options.method ?? 'GET',
+          url: path,
+          headers: { host: '127.0.0.1:4848', origin: 'http://127.0.0.1:4848', ...options.headers },
+        });
+        const chunks: Buffer[] = [];
+        const res = {
+          statusCode: 200,
+          setHeader() {},
+          writeHead(status: number) { this.statusCode = status; return this; },
+          write(chunk: Buffer | string) { chunks.push(Buffer.from(chunk)); return true; },
+          end(chunk?: Buffer | string) {
+            if (chunk) chunks.push(Buffer.from(chunk));
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            done({ ok: this.statusCode < 400, statusText: String(this.statusCode), json: async () => body });
+          },
+        };
+        void handler(req as never, res as never);
+      });
+  }
+
+  it('ST-163: The user chooses a still and adds a note', async () => {
+    const { root, dir, question } = demoSong();
+    board(root, '/api/agent/projects/demo-song/questions/s012-still/answer');
+    answers['/api/agent'] = { total: 0, owners: [] };
+    const view = panel([{ key: 's012-still', title: question.title, askedAt: question.asked_at, askedBy: 'terminal', surface: question.surface }]);
+    const [card] = cards(view);
+    const radios = card!.all().filter((e) => e.getAttribute('type') === 'radio');
+    radios[1]!.checked = true;
+    radios[1]!.fire('change');
+    const note = card!.all().find((e) => e.tagName === 'INPUT' && e.getAttribute('type') === 'text')!;
+    note.value = 'warmer light';
+    note.fire('input');
+    const use = buttons(card!).find((b) => b.text() === 'Use this still')!;
+    expect(use.disabled).toBe(false);
+    use.fire('click');
+    await vi.waitFor(() => expect(card!.has('answered')).toBe(true));
+
+    const stored = JSON.parse(readFileSync(join(dir, 'review', 'questions', 's012-still.json'), 'utf8'));
+    expect(stored).toMatchObject({
+      status: 'answered',
+      answer: { action: 'use', context: { candidate: 'b', note: 'warmer light' }, data: { candidate: 'b', note: 'warmer light' } },
+      answered_at: new Date(NOW).toISOString(),
+    });
+    expect(stored.surface).toEqual(question.surface);
+    // The card reads what was answered, and when, and offers nothing more.
+    expect(card!.text()).toContain(`Answered ${local(new Date(NOW).toISOString())}: Use this still`);
+    expect(buttons(card!)).toEqual([]);
+    // The question no longer waits: the Agent chip reads what waits again.
+    await vi.waitFor(() => expect(fetched).toContain('/api/agent'));
+  });
+
+  it('says why an answer was refused and keeps what the user chose and typed', async () => {
+    answers['/api/agent/series/night-shift/questions/s012-still/answer'] = async (_url: string, options: { body: string }) => {
+      expect(JSON.parse(options.body)).toEqual({ action: 'use', data: { candidate: 'c' }, askedAt: minutesAgo(2) });
+      return { ok: false, statusText: '400', json: async () => ({ error: 'This question was dismissed.' }) };
+    };
+    const view = panel([openQuestion('s012-still', 2)], 'series', 'night-shift');
+    const [card] = cards(view);
+    const radios = card!.all().filter((e) => e.getAttribute('type') === 'radio');
+    radios[2]!.checked = true;
+    radios[2]!.fire('change');
+    const use = buttons(card!).find((b) => b.text() === 'Use this still')!;
+    use.fire('click');
+    await vi.waitFor(() => expect(card!.text()).toContain('This question was dismissed.'));
+    expect(card!.has('answered')).toBe(false);
+    expect(radios[2]!.checked).toBe(true);
+    expect(cards(view)[0]).toBe(card);
+    expect(buttons(card!).map((b) => b.text())).toEqual(['Use this still', 'Dismiss']);
+    await vi.waitFor(() => expect(use.disabled).toBe(false));
+  });
+
+  it('says a refusal in the board\'s language by its reason, and the board\'s own text for any other', async () => {
+    const url = '/api/agent/projects/demo-song/questions/s012-still/answer';
+    const refuse = (body: unknown) => {
+      answers[url] = async () => ({ ok: false, statusText: '400', json: async () => body });
+    };
+    const refusal = async () => {
+      const [card] = cards(panel([openQuestion('s012-still', 2)]));
+      const radio = card!.all().filter((e) => e.getAttribute('type') === 'radio')[0]!;
+      radio.checked = true;
+      radio.fire('change');
+      buttons(card!).find((b) => b.text() === 'Use this still')!.fire('click');
+      await vi.waitFor(() => expect(card!.all().find((e) => e.getAttribute('role') === 'alert')!.hidden).toBe(false));
+      return card!.all().find((e) => e.getAttribute('role') === 'alert')!.text();
+    };
+    try {
+      refuse({ error: 'Still is required. Note is required.', reason: 'required', names: ['Still', 'Note'] });
+      expect(await refusal()).toBe('Still is required. Note is required.');
+      setLang('de');
+      expect(await refusal()).toBe('Still ist erforderlich. Note ist erforderlich.');
+      refuse({ error: 'This question was already answered.', reason: 'answered', names: [] });
+      expect(await refusal()).toBe('Diese Frage wurde schon beantwortet.');
+      refuse({ error: 'The question changed since it was shown. Refresh and answer again.', reason: 'changed', names: [] });
+      expect(await refusal()).toBe('Die Frage hat sich geändert, seit sie angezeigt wurde. Aktualisieren und erneut antworten.');
+      refuse({ error: 'No question "s012-still" in this project.', reason: 'no-question', names: ['s012-still'] });
+      expect(await refusal()).toBe('Keine Frage „s012-still“ in diesem Projekt.');
+      // No reason the page knows: the board's own text.
+      refuse({ error: 'review/questions/s012-still.json: its surface is no longer valid: …' });
+      expect(await refusal()).toBe('review/questions/s012-still.json: its surface is no longer valid: …');
+    } finally {
+      setLang('en');
+    }
+  });
+
+  it('keeps the action disabled after a refusal when a required input was emptied meanwhile', async () => {
+    let refuse: () => void = () => undefined;
+    answers['/api/agent/projects/demo-song/questions/note/answer'] = () =>
+      new Promise((done) => { refuse = () => done({ ok: false, statusText: '400', json: async () => ({ error: 'This question was dismissed.', reason: 'dismissed', names: [] }) }); });
+    const question = openQuestion('note', 2);
+    question.surface = [{ version: '1.0', createSurface: { surfaceId: 'note', catalogId: 'urn:coreslopper:surface-catalog:1', components: [
+      { id: 'root', component: 'Column', children: ['note', 'go'] },
+      { id: 'note', component: 'TextField', label: 'Note', value: { '@path': '/note' }, '@checks': [{ condition: { '@call': 'required', args: { value: { '@path': '/note' } } } }] },
+      { id: 'go', component: 'Button', child: 'go-label', action: { event: { name: 'go' } } },
+      { id: 'go-label', component: 'Text', text: 'Go' },
+    ], dataModel: { note: '' } } }];
+    const [card] = cards(panel([question]));
+    const input = card!.all().find((e) => e.tagName === 'INPUT')!;
+    const go = buttons(card!).find((b) => b.text() === 'Go')!;
+    input.value = 'warm';
+    input.fire('input');
+    go.fire('click');
+    expect(go.disabled).toBe(true);
+    input.value = '';
+    input.fire('input');
+    refuse();
+    await vi.waitFor(() => expect(card!.text()).toContain('This question was dismissed.'));
+    await new Promise((done) => setTimeout(done, 0));
+    expect(go.disabled).toBe(true);
+    expect(card!.text()).toContain('Missing: Note');
   });
 });

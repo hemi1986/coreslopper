@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { releaseRoutes } from './release-board-routes.js';
 import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
@@ -527,6 +527,20 @@ export function boardHandler(options: BoardOptions = {}) {
         const { waitingPanel } = await import('./board-agent.js');
         const scope = agentMatch[1] === 'series' ? 'series' : 'project';
         return json(res, await waitingPanel(await scopeDir(scope, agentMatch[2]!), scope));
+      }
+      const answerMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
+      if (req.method === 'POST' && answerMatch) {
+        const { answerQuestion, readSentAnswer, refusalStatus } = await import('./board-agent.js');
+        const scope = answerMatch[1] === 'series' ? 'series' : 'project';
+        const dir = await scopeDir(scope, answerMatch[2]!);
+        const sent = await readSentAnswer(() => body(req));
+        try {
+          return json(res, await answerQuestion(dir, scope, answerMatch[3]!, sent, now()));
+        } catch (error) {
+          // A refusal names its reason (and the names in its text), so the page can say it in its own language.
+          if (error instanceof BoardAnswerRefused) return json(res, { error: error.message, reason: error.reason, names: error.names }, refusalStatus(error));
+          throw error;
+        }
       }
       const reviewMatch = /^\/api\/review\/([^/]+)(?:\/(notes|submit))?$/.exec(path);
       if (reviewMatch) {

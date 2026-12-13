@@ -79,6 +79,8 @@ main { padding: 20px 28px 60px; min-width: 0; }
 .question-card h4 { margin: 0; font-size: var(--fs); }
 .question-card > .sub { margin: 2px 0 var(--space-2); }
 .question-card.unreadable p { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.question-card > .error { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
+.question-card.answered .answered-with { margin: var(--space-1) 0 0; }
 .question-actions { display: flex; justify-content: flex-end; margin-top: var(--space-2); }
 .agent { position: relative; }
 .agent-chip.waiting { border-color: var(--warn); color: var(--warn); }
