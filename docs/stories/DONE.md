@@ -159,6 +159,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-157](ST-157-video-next-runs-one-runner-per-asset-package.md) | /video-next runs one stage runner per asset package | task | – | should | – | – | ST-153, ST-154, ST-155, ST-156 |
 | [ST-166](ST-166-the-board-updates-live.md) | The board updates live | task | – | should | – | – | ST-162 |
 | [ST-167](ST-167-spike-hosting-claude-code-from-the-board.md) | Spike: hosting the installed Claude Code from the board's server | spike | – | should | – | – | – |
+| [ST-168](ST-168-the-user-starts-an-agent-session-on-the-board.md) | The user starts an agent session on the board | domain | Agent dialogue | should | – | – | ST-162, ST-166, ST-167 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

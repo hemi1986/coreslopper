@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 71 of 81 domain stories done** · scenarios 254 of 291
+**Progress: 72 of 81 domain stories done** · scenarios 258 of 291
 
-**171 stories** · In Progress: 1 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 161 · Superseded: 0
+**171 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 162 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-168](ST-168-the-user-starts-an-agent-session-on-the-board.md) | The user starts an agent session on the board | domain | Agent dialogue | should | – | – | ST-162, ST-166, ST-167 |
 
 ## Ready
 

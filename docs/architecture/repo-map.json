@@ -50,8 +50,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "44 concept stems in this package",
-        "30 shared with other packages"
+        "46 concept stems in this package",
+        "31 shared with other packages"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "186 changed files in recent history",
+        "200 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,9 +160,9 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.12,
+      "score": 0.11,
       "reasons": [
-        "21 changed files in recent history",
+        "17 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -361,6 +361,7 @@
         "review",
         "round",
         "selection",
+        "session",
         "set",
         "sheet",
         "shell",
@@ -388,6 +389,8 @@
         "packages/core/src/board-files.ts",
         "packages/core/src/board-question.ts",
         "tests/board-agent-panel.test.ts",
+        "tests/board-agent-session-page.test.ts",
+        "tests/board-agent-start.test.ts",
         "tests/board-agent.test.ts",
         "tests/board-answer.test.ts",
         "tests/board-character-wizard.test.ts",
@@ -435,7 +438,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "48 files"
+        "50 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -968,6 +971,37 @@
       ]
     },
     {
+      "name": "agent",
+      "terms": [
+        "agent",
+        "host",
+        "session"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/agent-host.ts",
+        "packages/cli/src/board/agent.js",
+        "packages/core/src/agent-session.ts",
+        "tests/agent-session.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 16,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "4 files"
+      ]
+    },
+    {
       "name": "lottie",
       "terms": [
         "file",
@@ -1030,36 +1064,6 @@
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
-    },
-    {
-      "name": "prodkit",
-      "terms": [
-        "prodkit",
-        "render"
-      ],
-      "tables": [],
-      "files": [
-        "packages/core/src/prodkit.ts",
-        "packages/remotion/src/lib/prodkit.ts",
-        "tests/prodkit-render.test.ts",
-        "tests/prodkit.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/core",
-        "packages/remotion"
-      ],
-      "layers": [
-        "core",
-        "remotion",
-        "tests"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: core, remotion, tests",
-        "3 packages",
-        "4 files"
-      ]
     },
     {
       "name": "publish",
