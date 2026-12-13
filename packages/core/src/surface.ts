@@ -15,9 +15,6 @@ import { ValidationError } from './errors.js';
 /** The surface catalog's id; a surface, component or function call may name no other catalog. */
 export const SURFACE_CATALOG_ID = 'urn:coreslopper:surface-catalog:1';
 
-/** What a fault of a report starts with when it has an action that goes to the agent: the sentence says it whole, with its pointer. */
-export const REPORT_CANNOT_ASK = 'A report cannot ask:';
-
 /** A question asks the user and needs a Button that answers; a report only shows. */
 export type SurfaceKind = 'question' | 'report';
 
@@ -534,7 +531,7 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     fault('', 'A question needs at least one Button with an event action, so the user can answer.', null);
   }
   if (kind === 'report') {
-    for (const pointer of buttons) fault(pointer, `${REPORT_CANNOT_ASK} remove the action at ${pointer}, or use ask.`, null);
+    for (const pointer of buttons) fault(pointer, `A report cannot ask: remove the action at ${pointer}, or use ask.`, null);
   }
 
   return result();

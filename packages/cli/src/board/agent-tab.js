@@ -62,7 +62,7 @@ function reportCard(report, scope, slug) {
  * Questions when there are any, then Sessions when the host kept any. `options.older()` is called by "Show older", which is
  * offered while past questions are not shown.
  */
-export function renderAgentTab(container, tab, now, options) {
+export function renderAgentTab(container, tab, options) {
   const parts = [];
   parts.push(el('section', { class: 'agent-tab-reports' }, [el('h3', { text: t('agentTabReports') })].concat(
     tab.reports.length ? tab.reports.map(function (report) { return reportCard(report, tab.scope, tab.slug); }) : [el('p', { class: 'empty', text: t('agentTabNoReports') })]
@@ -106,7 +106,7 @@ export function showAgentTab(scope, slug) {
     const title = scope === 'series' ? detail.title : (detail.artist ? detail.artist + ' – ' : '') + detail.title;
     main.appendChild(el('header', { class: 'project' }, [el('h2', { text: title })]));
     main.appendChild(viewTabs(slug, 'agent', Boolean(detail.hasRelease), scope === 'series'));
-    renderAgentTab(main, both[1], Date.now(), {
+    renderAgentTab(main, both[1], {
       older: function () {
         asked.set(key, count + PAST_QUESTIONS_STEP);
         return showAgentTab(scope, slug);

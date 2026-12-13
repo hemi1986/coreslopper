@@ -1,9 +1,9 @@
 import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { BOARD_QUESTION_KEY, ValidationError, checkKeyAndTitle, repoRoot, showAgentReport, writeJsonAtomic } from '@coreslopper/core';
-import { REPORT_CANNOT_ASK, validateSurface } from '@coreslopper/core/surface';
+import { validateSurface } from '@coreslopper/core/surface';
 import { withFileLock } from './file-lock.js';
-import { isFile, projectOrSeries, readSurface } from './surface-file.js';
+import { BOARD_URL, isFile, projectOrSeries, readSurface } from './surface-file.js';
 import { printError } from './utils.js';
 
 // agent-report (CMD-ShowAgentReport, ADR 0069): an agent session puts a surface without a question on the project's
@@ -54,8 +54,8 @@ export async function agentReport(options: AgentReportOptions, deps: Partial<Age
     const read = await readSurface(options.surface);
     const faults = 'faults' in read ? read.faults : validateSurface(read.text, 'report', { owner, exists: (path) => isFile(join(dir, path)) });
     if (faults.length > 0) {
-      // The sentence for an action that goes to the agent names its pointer itself.
-      for (const fault of faults) io.err(fault.message.startsWith(REPORT_CANNOT_ASK) || fault.pointer === '' ? fault.message : `${fault.pointer}: ${fault.message}`);
+      // A fault that names its pointer in its sentence (an action that goes to the agent) is printed as that sentence.
+      for (const fault of faults) io.err(fault.pointer === '' || fault.message.includes(fault.pointer) ? fault.message : `${fault.pointer}: ${fault.message}`);
       return 1;
     }
     // A valid surface is a JSON array of messages.
@@ -65,7 +65,7 @@ export async function agentReport(options: AgentReportOptions, deps: Partial<Age
       await writeJsonAtomic(reportPath(dir, input.key), shown);
       return shown;
     });
-    io.out(JSON.stringify({ status: 'shown', key: report.key, address: `http://127.0.0.1:4848/#/${owner === 'series' ? 's' : 'p'}/${basename(dir)}/agent` }));
+    io.out(JSON.stringify({ status: 'shown', key: report.key, address: `${BOARD_URL}#/${owner === 'series' ? 's' : 'p'}/${basename(dir)}/agent` }));
     return 0;
   } catch (error) {
     if (error instanceof ValidationError) {

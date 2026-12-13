@@ -1,9 +1,10 @@
-import { statSync } from 'node:fs';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { AgentReportSchema, BOARD_QUESTION_KEY, type AgentReport, type BoardFileOwner } from '@coreslopper/core';
+import { AgentReportSchema, type AgentReport, type BoardFileOwner } from '@coreslopper/core';
 import { SURFACE_LIMITS, surfaceTooLarge, validateSurface } from '@coreslopper/core/surface';
+import { reportKeys, reportPath } from './agent-report.js';
 import { readQuestions } from './board-agent.js';
+import { isFile } from './surface-file.js';
 import type { SessionSummary } from './session-history.js';
 
 // A project's or series' Agent tab (RM-AgentTab, ADR 0069, ST-176): the agent reports in the full width, newest first, then
@@ -64,7 +65,7 @@ interface ReadReport {
 async function readReport(dir: string, key: string): Promise<ReadReport> {
   const file = `review/reports/${key}.json`;
   const unreadable = (reason: string): ReadReport => ({ key, unreadable: `${file} ${reason}` });
-  const path = join(dir, 'review', 'reports', `${key}.json`);
+  const path = reportPath(dir, key);
   let info;
   try {
     info = await stat(path);
@@ -106,9 +107,7 @@ function shownReport(read: ReadReport, dir: string, scope: BoardFileOwner): Show
 
 /** The agent reports of a project or series, newest shown first; a file that cannot be shown follows as its reason. */
 async function reports(dir: string, scope: BoardFileOwner): Promise<AgentTab['reports']> {
-  const names = await readdir(join(dir, 'review', 'reports')).catch(() => [] as string[]);
-  const keys = names.filter((name) => name.endsWith('.json') && BOARD_QUESTION_KEY.test(name.slice(0, -'.json'.length))).map((name) => name.slice(0, -'.json'.length));
-  const reads = await Promise.all(keys.map((key) => readReport(dir, key)));
+  const reads = await Promise.all((await reportKeys(dir)).map((key) => readReport(dir, key)));
   // The reports that can be read come first, newest shown first; a file that cannot be shown follows, by key.
   return reads
     .sort((a, b) => Number(a.report === undefined) - Number(b.report === undefined) || (a.report && b.report ? Date.parse(b.report.shown_at) - Date.parse(a.report.shown_at) : 0) || a.key.localeCompare(b.key))
@@ -142,12 +141,4 @@ export async function agentTab(dir: string, scope: BoardFileOwner, sessions: Ses
   const past = await pastQuestions(dir);
   const shown = Math.min(PAST_QUESTIONS_MAX, Math.max(PAST_QUESTIONS_SHOWN, questionCount));
   return { scope, slug: basename(dir), reports: await reports(dir, scope), questions: past.slice(0, shown), questionsTotal: past.length, sessions };
-}
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
 }

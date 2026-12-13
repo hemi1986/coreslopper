@@ -9,7 +9,7 @@ import { SURFACE_CATALOG_ID } from '@coreslopper/core/surface';
 import { agentReport, type AgentReportDeps } from '../packages/cli/src/agent-report.ts';
 
 interface AgentTabPage {
-  renderAgentTab(container: FakeElement, tab: unknown, now: number): void;
+  renderAgentTab(container: FakeElement, tab: unknown): void;
 }
 let page: AgentTabPage;
 beforeAll(async () => {
@@ -128,7 +128,7 @@ describe('agent-report (CMD-ShowAgentReport)', () => {
     expect(status).toBe(200);
     expect(body.reports).toEqual([{ key: 'qa-summary', title: 'QA summary', shownAt: NOW.toISOString(), surface }]);
     const view = new FakeElement('main');
-    page.renderAgentTab(view, body, NOW.getTime());
+    page.renderAgentTab(view, body);
     expect(view.text()).toContain('QA summary');
     expect(view.text()).toContain('2 shots need a second look.');
     expect(view.all().filter((e) => e.tagName === 'IMG').map((image) => image.getAttribute('src'))).toEqual([
@@ -158,6 +158,13 @@ describe('agent-report (CMD-ShowAgentReport)', () => {
     expect(code).toBe(0);
     expect(reportKeys(project)).toEqual(['qa-summary.json']);
     expect(readReport(project, 'qa-summary')).toMatchObject({ surface: one, shown_at: later.toISOString() });
+
+    // The Agent tab shows one report with one still.
+    const { body } = await boardGet(root, '/api/agent/projects/demo-song/tab');
+    expect(body.reports.map((report: { key: string }) => report.key)).toEqual(['qa-summary']);
+    const view = new FakeElement('main');
+    page.renderAgentTab(view, body);
+    expect(view.all().filter((e) => e.tagName === 'IMG').map((image) => image.getAttribute('src'))).toEqual(['/files/demo-song/review/qa/s019.png']);
   });
 
   it('ST-176: A 21st report is refused', async () => {

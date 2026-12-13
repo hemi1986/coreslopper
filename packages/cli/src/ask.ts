@@ -13,7 +13,9 @@ import {
 } from '@coreslopper/core';
 import { validateSurface } from '@coreslopper/core/surface';
 import { withFileLock } from './file-lock.js';
-import { isFile, projectOrSeries, readSurface } from './surface-file.js';
+import { BOARD_URL, isFile, projectOrSeries, readSurface } from './surface-file.js';
+
+export { BOARD_URL };
 import { printError } from './utils.js';
 
 // ask (CMD-AskBoardQuestion, ADR 0069): an agent session puts a question with a surface on the board. The question
@@ -21,8 +23,6 @@ import { printError } from './utils.js';
 // running board. It then waits for the answer – at most --wait seconds, looking at the file once a second – and
 // prints answered, dismissed, open, or left-open once 30 minutes have passed since the question was asked (HS-282).
 
-/** Where the board listens by default (`board --port`). */
-export const BOARD_URL = 'http://127.0.0.1:4848/';
 /** What the result says when no board answers. */
 export const BOARD_NOT_RUNNING = 'not running – start it with npm run cli -- board';
 /** How often a waiting ask looks at the question, in milliseconds. */

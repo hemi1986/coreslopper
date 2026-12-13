@@ -11,7 +11,7 @@ import { boardHandler } from '../packages/cli/src/release-board.ts';
 import { FakeElement, FakeText } from './helpers/fake-dom.ts';
 
 interface Page {
-  renderAgentTab(container: FakeElement, tab: unknown, now: number, options?: { older?: () => void }): void;
+  renderAgentTab(container: FakeElement, tab: unknown, options?: { older?: () => void }): void;
 }
 interface Live {
   liveReloads(events: { kind: string; project: string }[] | null, active: string): { nav: boolean; panel: boolean; main: boolean };
@@ -116,7 +116,7 @@ function boardGet(root: string, url: string, host = '127.0.0.1:4848'): Promise<{
 
 const draw = (tab: unknown, options?: { older?: () => void }) => {
   const view = new FakeElement('main');
-  page.renderAgentTab(view, tab, NOW.getTime(), options);
+  page.renderAgentTab(view, tab, options);
   return view;
 };
 
