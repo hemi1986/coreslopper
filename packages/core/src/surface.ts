@@ -9,6 +9,8 @@
  */
 import { readFileSync } from 'node:fs';
 import Ajv2020, { type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
+import { boardServesFile, type BoardFileOwner } from './board-files.js';
+import { ValidationError } from './errors.js';
 
 /** The surface catalog's id; a surface, component or function call may name no other catalog. */
 export const SURFACE_CATALOG_ID = 'urn:coreslopper:surface-catalog:1';
@@ -22,8 +24,16 @@ export interface SurfaceFault {
   message: string;
 }
 
-/** How large a surface may be. */
-export const SURFACE_LIMITS = { components: 200, media: 24, bytes: 256 * 1024 } as const;
+/** How large a surface may be; `depth` counts nested arrays and objects, the document's array included. */
+export const SURFACE_LIMITS = { components: 200, media: 24, bytes: 256 * 1024, depth: 32 } as const;
+
+/** Where a surface's files come from, and whether a file exists. */
+export interface SurfaceFiles {
+  /** The folder the files are relative to: a project's or a series canon's (`boardServesFile`). */
+  owner: BoardFileOwner;
+  /** Whether a plain path (not URL-encoded), relative to that folder, is an existing file. */
+  exists: (path: string) => boolean;
+}
 
 /** The only messages a surface document holds. */
 const SURFACE_MESSAGES = ['createSurface', 'updateComponents', 'updateDataModel'] as const;
@@ -99,9 +109,19 @@ const COMBINATORS = new Set(['oneOf', 'anyOf', 'allOf', 'not', 'if', 'then', 'el
  * `oneOf` tried, and without function names, which the catalog check reports.
  */
 function schemaFaults(errors: ErrorObject[], prefix: string, skip: (path: string) => boolean = () => false): SurfaceFault[] {
-  const kept = errors.filter(
-    (error) => !COMBINATORS.has(error.keyword) && !(error.keyword === 'const' && error.instancePath.endsWith('/@call')) && !skip(error.instancePath),
-  );
+  // A missing property is a place of its own, unless a oneOf or anyOf failed at that object: then it is one of the
+  // alternatives the schema tried.
+  const alternatives = new Set(errors.filter((error) => error.keyword === 'oneOf' || error.keyword === 'anyOf').map((error) => error.instancePath));
+  const kept = errors
+    .filter(
+      (error) => !COMBINATORS.has(error.keyword) && !(error.keyword === 'const' && error.instancePath.endsWith('/@call')) && !skip(error.instancePath),
+    )
+    .map((error) => {
+      const missing = (error.params as { missingProperty?: string }).missingProperty;
+      return error.keyword === 'required' && missing !== undefined && !alternatives.has(error.instancePath)
+        ? { ...error, instancePath: `${error.instancePath}/${token(missing)}` }
+        : error;
+    });
   const deepest = kept.filter((error) => !kept.some((other) => other.instancePath.startsWith(`${error.instancePath}/`)));
   const faults = new Map<string, string>();
   for (const error of deepest) {
@@ -124,19 +144,50 @@ interface Placed {
   component: Json;
 }
 
+/** The first place nested deeper than the depth limit, found without recursion; `undefined` when there is none. */
+function tooDeep(value: unknown): string | undefined {
+  const stack: { value: unknown; pointer: string; depth: number }[] = [{ value, pointer: '', depth: 1 }];
+  while (stack.length > 0) {
+    const item = stack.pop()!;
+    if (typeof item.value !== 'object' || item.value === null) continue;
+    if (item.depth > SURFACE_LIMITS.depth) return item.pointer;
+    const entries = Array.isArray(item.value)
+      ? item.value.map((inner, index) => [String(index), inner] as const)
+      : Object.entries(item.value).map(([key, inner]) => [token(key), inner] as const);
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const [key, inner] = entries[index]!;
+      stack.push({ value: inner, pointer: `${item.pointer}/${key}`, depth: item.depth + 1 });
+    }
+  }
+  return undefined;
+}
+
 /**
- * Check a surface document (its JSON text) for a question or a report. `servesFile` says whether a path, relative
- * to the project, is a file the board may serve and that exists. Returns every fault; none means the surface is
- * valid.
+ * Check a surface document (its JSON text) for a question or a report. A file must be one the board serves for
+ * `files.owner` (`boardServesFile`) and one `files.exists` finds. Returns every fault; none means the surface is
+ * valid. An oversize, too deeply nested or too large surface gets that one fault and no further checks.
  */
-export function validateSurface(document: string, kind: SurfaceKind, servesFile: (path: string) => boolean): SurfaceFault[] {
+export function validateSurface(document: string, kind: SurfaceKind, files: SurfaceFiles): SurfaceFault[] {
+  if (kind !== 'question' && kind !== 'report') {
+    throw new ValidationError(`A surface is a question or a report, not ${JSON.stringify(kind)}.`);
+  }
   const faults: SurfaceFault[] = [];
-  const fault = (pointer: string, message: string) => faults.push({ pointer, message });
+  /** Schema faults at or below a covered place repeat a fault the catalog checks already named. */
+  const covered: string[] = [];
+  const fault = (pointer: string, message: string, cover = pointer) => {
+    faults.push({ pointer, message });
+    covered.push(cover);
+  };
   const schemaErrors: SurfaceFault[] = [];
+  const result = () => [
+    ...faults,
+    ...schemaErrors.filter((item) => !covered.some((place) => item.pointer === place || item.pointer.startsWith(`${place}/`))),
+  ];
 
   const bytes = new TextEncoder().encode(document).length;
   if (bytes > SURFACE_LIMITS.bytes) {
     fault('', `The document has ${bytes} bytes; a surface holds at most ${SURFACE_LIMITS.bytes / 1024} KB.`);
+    return faults;
   }
   let messages: unknown;
   try {
@@ -153,6 +204,11 @@ export function validateSurface(document: string, kind: SurfaceKind, servesFile:
     fault('', 'The document holds no message; it starts with createSurface.');
     return faults;
   }
+  const deep = tooDeep(messages);
+  if (deep !== undefined) {
+    fault(deep, `The document nests deeper than ${SURFACE_LIMITS.depth} levels here.`);
+    return faults;
+  }
 
   const { types, message: messageSchema, component: componentSchema } = loadSchemas();
   const final = new Map<string, Placed>();
@@ -162,20 +218,21 @@ export function validateSurface(document: string, kind: SurfaceKind, servesFile:
   const checkFile = (value: unknown, pointer: string) => {
     if (typeof value !== 'string') {
       fault(pointer, 'A file is written as a path relative to the project; a data binding or a function is not allowed here.');
-    } else if (value === '' || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('/') || value.includes('\\')) {
+    } else if (value === '' || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('/') || value.includes('\\') || /[\u0000-\u001f\u007f]/.test(value)) {
       fault(pointer, `"${value}" is not a path relative to the project; a surface shows the project's own files, never a URL.`);
     } else if (value.includes('//')) {
       fault(pointer, `"${value}" contains "//"; a file is a plain path relative to the project.`);
     } else if (value.split('/').includes('..')) {
       fault(pointer, `"${value}" leaves the project folder with "..".`);
-    } else if (!servesFile(value)) {
-      fault(pointer, `"${value}" is not a file the board serves for this project, or it does not exist.`);
+    } else if (!boardServesFile(files.owner, value)) {
+      fault(pointer, `"${value}" is not a file the board serves for this ${files.owner}.`);
+    } else if (!files.exists(value)) {
+      fault(pointer, `"${value}" does not exist.`);
     }
   };
 
   /** The catalog checks of one component: its type, its catalog, its functions and its files. */
-  const checkComponent = (component: Json, pointer: string): boolean => {
-    const before = faults.length;
+  const checkComponent = (component: Json, pointer: string) => {
     const type = component.component as string;
     if (!types.has(type)) fault(`${pointer}/component`, `The component "${type}" is not in the surface catalog.`);
     if (component['@catalogId'] !== undefined && component['@catalogId'] !== SURFACE_CATALOG_ID) {
@@ -186,7 +243,7 @@ export function validateSurface(document: string, kind: SurfaceKind, servesFile:
       if (!isObject(value)) return;
       if ('@call' in value) {
         if (!SURFACE_FUNCTIONS.has(value['@call'] as string)) {
-          fault(`${at}/@call`, `The function ${JSON.stringify(value['@call'])} is not in the surface catalog; only required is.`);
+          fault(`${at}/@call`, `The function ${JSON.stringify(value['@call'])} is not in the surface catalog; only required is.`, at);
         }
         if (value.catalogId !== undefined && value.catalogId !== SURFACE_CATALOG_ID) {
           fault(`${at}/catalogId`, `A function may name the surface catalog only (${SURFACE_CATALOG_ID}).`);
@@ -207,7 +264,6 @@ export function validateSurface(document: string, kind: SurfaceKind, servesFile:
         ids.add(candidate.id);
       });
     }
-    return faults.length === before;
   };
 
   messages.forEach((message: unknown, index) => {
@@ -260,9 +316,10 @@ export function validateSurface(document: string, kind: SurfaceKind, servesFile:
       if (!isObject(component)) return fault(pointer, 'A component is a JSON object.');
       if (typeof component.id !== 'string') return fault(pointer, 'A component needs an id.');
       if (typeof component.component !== 'string') return fault(pointer, 'A component names its type in "component".');
-      if (ids.has(component.id)) fault(`${pointer}/id`, `Two components in one message have the id "${component.id}".`);
+      if (ids.has(component.id)) return fault(`${pointer}/id`, `Two components in one message have the id "${component.id}".`);
       ids.add(component.id);
-      if (checkComponent(component, pointer)) {
+      checkComponent(component, pointer);
+      if (types.has(component.component)) {
         const validateComponent = componentSchema(component.component);
         if (!validateComponent(component)) schemaErrors.push(...schemaFaults(validateComponent.errors ?? [], pointer));
       }
@@ -275,10 +332,13 @@ export function validateSurface(document: string, kind: SurfaceKind, servesFile:
     });
   });
 
+  // The component limit stops the checks: the tree of an oversize surface is not walked.
+  if (tooMany) return result();
   if (!final.has('root')) fault('', 'No component has the id root.');
 
-  // Every child reference resolves, children come from a list of ids, and the components form a tree.
-  const children = new Map<string, { id: string; pointer: string }[]>();
+  // Every child reference resolves, children come from a list of ids, and each component has one parent: a tree.
+  const children = new Map<string, string[]>();
+  const parented = new Set(['root']);
   for (const [id, { pointer, component }] of final) {
     const references: { id: string; pointer: string }[] = [];
     if (typeof component.child === 'string') references.push({ id: component.child, pointer: `${pointer}/child` });
@@ -289,28 +349,40 @@ export function validateSurface(document: string, kind: SurfaceKind, servesFile:
     } else if (isObject(component.children)) {
       fault(`${pointer}/children`, 'Children from a data list are not supported; list the child ids.');
     }
+    const own: string[] = [];
     for (const reference of references) {
-      if (!final.has(reference.id)) fault(reference.pointer, `No component has the id "${reference.id}".`);
+      if (!final.has(reference.id)) {
+        fault(reference.pointer, `No component has the id "${reference.id}".`);
+      } else if (parented.has(reference.id)) {
+        fault(reference.pointer, `The component "${reference.id}" already has a parent; a surface is a tree.`);
+      } else {
+        parented.add(reference.id);
+        own.push(reference.id);
+      }
     }
-    children.set(id, references.filter((reference) => final.has(reference.id)));
+    children.set(id, own);
   }
-  const done = new Set<string>();
-  const visit = (id: string, path: Set<string>) => {
-    if (done.has(id)) return;
-    path.add(id);
-    for (const reference of children.get(id) ?? []) {
-      if (path.has(reference.id)) fault(reference.pointer, `The child "${reference.id}" contains this component; a surface is a tree.`);
-      else visit(reference.id, path);
+
+  // Only what root reaches is shown: every other component is a fault, and the rules below count what is shown.
+  const reachable = new Set<string>();
+  if (final.has('root')) {
+    const queue = ['root'];
+    while (queue.length > 0) {
+      const id = queue.pop()!;
+      if (reachable.has(id)) continue;
+      reachable.add(id);
+      queue.push(...(children.get(id) ?? []));
     }
-    path.delete(id);
-    done.add(id);
-  };
-  for (const id of final.keys()) visit(id, new Set());
+    for (const [id, { pointer }] of final) {
+      if (!reachable.has(id)) fault(pointer, `The component "${id}" is not reachable from root.`);
+    }
+  }
 
   // The media limit counts each Image, Video and AudioPlayer and each candidate.
   let media = 0;
   const buttons: string[] = [];
-  for (const { pointer, component } of final.values()) {
+  for (const [id, { pointer, component }] of final) {
+    if (!reachable.has(id)) continue;
     const shown =
       component.component === 'CandidatePicker' && Array.isArray(component.candidates)
         ? component.candidates.map((_, index) => `${pointer}/candidates/${index}`)
@@ -331,6 +403,5 @@ export function validateSurface(document: string, kind: SurfaceKind, servesFile:
     for (const pointer of buttons) fault(pointer, 'A report asks nothing: a Button with an event action belongs in a question.');
   }
 
-  const placed = new Set(faults.map((item) => item.pointer));
-  return [...faults, ...schemaErrors.filter((item) => !placed.has(item.pointer))];
+  return result();
 }

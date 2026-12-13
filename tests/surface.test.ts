@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
-import { boardServesFile } from '@coreslopper/core';
+import { ValidationError, boardServesFile } from '@coreslopper/core';
 import { SURFACE_CATALOG_ID, surfaceCatalog, validateSurface, type SurfaceKind } from '@coreslopper/core/surface';
 
 const A2UI = 'packages/core/src/surface/a2ui/';
@@ -15,7 +15,7 @@ const EXISTING = new Set([
   'renders/preview-16x9.mp4',
   'state.json',
 ]);
-const servesFile = (path: string) => boardServesFile('project', path) && EXISTING.has(path);
+const files = { owner: 'project' as const, exists: (path: string) => EXISTING.has(path) };
 
 type Component = Record<string, unknown>;
 const text = (id: string, value: string): Component => ({ id, component: 'Text', text: value });
@@ -26,7 +26,7 @@ const button = (id: string, label: string, name: string): Component[] => [
 const surface = (components: Component[], dataModel: Record<string, unknown> = {}) => [
   { version: '1.0', createSurface: { surfaceId: 'q-look', catalogId: SURFACE_CATALOG_ID, components, dataModel } },
 ];
-const check = (document: unknown, kind: SurfaceKind = 'question') => validateSurface(JSON.stringify(document), kind, servesFile);
+const check = (document: unknown, kind: SurfaceKind = 'question') => validateSurface(JSON.stringify(document), kind, files);
 const pointers = (document: unknown, kind: SurfaceKind = 'question') => check(document, kind).map((fault) => fault.pointer);
 
 /** A candidate choice of 3 images with a note field and one Button. */
@@ -88,9 +88,11 @@ const reportWithVideo = () =>
 
 /** The components of the first message, to change a fixture in place. */
 const componentsOf = (document: ReturnType<typeof surface>) => document[0]!.createSurface.components;
+/** Add components and make root the parent of each one that is not another added component's child. */
 const addToRoot = (document: ReturnType<typeof surface>, ...components: Component[]) => {
   const list = componentsOf(document);
-  (list[0]!.children as string[]).push(...components.map((component) => component.id as string));
+  const nested = new Set(components.map((component) => component.child));
+  (list[0]!.children as string[]).push(...components.map((component) => component.id as string).filter((id) => !nested.has(id)));
   list.push(...components);
   return document;
 };
@@ -220,9 +222,9 @@ describe('validateSurface – faults', () => {
     const document = addToRoot(textWithTwoButtons(), {
       id: 'open',
       component: 'Button',
-      child: 'yes-label',
+      child: 'open-label',
       action: { functionCall: { '@call': 'openUrl', args: { url: 'https://example.com' } } },
-    });
+    }, text('open-label', 'Open'));
     expect(pointers(document)).toEqual([`${at(7)}/action/functionCall/@call`]);
   });
 
@@ -248,11 +250,16 @@ describe('validateSurface – faults', () => {
     const document = textWithTwoButtons();
     delete componentsOf(document)[1]!.text;
     componentsOf(document)[2]!.justify = 'middle';
-    expect(pointers(document)).toEqual([at(1), `${at(2)}/justify`]);
+    expect(pointers(document)).toEqual([`${at(1)}/text`, `${at(2)}/justify`]);
+    const button = textWithTwoButtons();
+    delete componentsOf(button)[3]!.child;
+    componentsOf(button)[3]!.variant = 'loud';
+    // Without its child, the Button's label is no longer reachable from root.
+    expect(pointers(button)).toEqual([at(4), `${at(3)}/child`, `${at(3)}/variant`]);
   });
 
   it('refuses what is not a surface document', () => {
-    expect(validateSurface('{', 'question', servesFile).map((fault) => fault.pointer)).toEqual(['']);
+    expect(validateSurface('{', 'question', files).map((fault) => fault.pointer)).toEqual(['']);
     expect(pointers({ version: '1.0' })).toEqual(['']);
     expect(pointers([])).toEqual(['']);
     const deleting = [...textWithTwoButtons(), { version: '1.0', deleteSurface: { surfaceId: 'q-look' } }];
@@ -281,6 +288,80 @@ describe('validateSurface – faults', () => {
     const twice = candidateChoice();
     (componentsOf(twice)[2]!.candidates as { id: string }[])[2]!.id = 'a';
     expect(pointers(twice)).toEqual([`${at(2)}/candidates/2/id`]);
+  });
+});
+
+describe('validateSurface – review round 1', () => {
+  const chain = (count: number) =>
+    surface([
+      ...Array.from({ length: count }, (_, index) => ({ id: index === 0 ? 'root' : `c${index}`, component: 'Column', children: [`c${index + 1}`] })),
+      text(`c${count}`, 'End.'),
+    ]);
+
+  it('returns one fault for a too deeply nested property and does not throw', () => {
+    const document = JSON.stringify(addToRoot(textWithTwoButtons(), { id: 'deep', component: 'Text', text: 'DEEP' }));
+    const nested = `${'['.repeat(5000)}"x"${']'.repeat(5000)}`;
+    const faults = validateSurface(document.replace('"DEEP"', nested), 'question', files);
+    expect(faults).toHaveLength(1);
+    expect(faults[0]!.pointer.startsWith(`${at(7)}/text/0/0`)).toBe(true);
+    expect(faults[0]!.message).toContain('deeper than 32 levels');
+  });
+
+  it('returns only the size fault for a 300 KB chain of Columns, without throwing', () => {
+    const document = chain(6000);
+    expect(JSON.stringify(document).length).toBeGreaterThan(300 * 1024);
+    expect(pointers(document, 'report')).toEqual(['']);
+  });
+
+  it('stops after the component limit, before the tree checks', () => {
+    expect(pointers(chain(250), 'report')).toEqual([at(200)]);
+  });
+
+  it('refuses a question whose only event Button root does not reach', () => {
+    const document = surface([text('root', 'Which take?'), ...button('orphan', 'Answer', 'answer')]);
+    expect(check(document)).toEqual([
+      { pointer: at(1), message: 'The component "orphan" is not reachable from root.' },
+      { pointer: at(2), message: 'The component "orphan-label" is not reachable from root.' },
+      { pointer: '', message: 'A question needs at least one Button with an event action, so the user can answer.' },
+    ]);
+  });
+
+  it('refuses a child listed twice and a component with two parents', () => {
+    const twice = textWithTwoButtons();
+    (componentsOf(twice)[2]!.children as string[]).push('yes');
+    expect(check(twice)).toEqual([{ pointer: `${at(2)}/children/2`, message: 'The component "yes" already has a parent; a surface is a tree.' }]);
+    const shared = textWithTwoButtons();
+    (componentsOf(shared)[0]!.children as string[]).push('yes');
+    expect(pointers(shared)).toEqual([`${at(2)}/children/0`]);
+  });
+
+  it('reports a schema fault beside a catalog fault in one component', () => {
+    const document = addToRoot(reportWithVideo(), { id: 'web', component: 'Image', url: 'https://example.com/a.png', evil: 1 });
+    expect(pointers(document, 'report')).toEqual([`${at(3)}/url`, `${at(3)}/evil`]);
+  });
+
+  it('refuses a file with a control character', () => {
+    const document = addToRoot(reportWithVideo(), { id: 'nul', component: 'Image', url: 'assets/keyframes/s03-a.png\u0000' });
+    expect(check(document, 'report')).toEqual([
+      { pointer: `${at(3)}/url`, message: `"assets/keyframes/s03-a.png\u0000" is not a path relative to the project; a surface shows the project's own files, never a URL.` },
+    ]);
+  });
+
+  it('refuses a Video poster that is a URL', () => {
+    const document = reportWithVideo();
+    componentsOf(document)[2]!.posterUrl = 'https://example.com/poster.png';
+    expect(pointers(document, 'report')).toEqual([`${at(2)}/posterUrl`]);
+  });
+
+  it('throws a ValidationError for a kind that is neither question nor report', () => {
+    expect(() => validateSurface(JSON.stringify(reportWithVideo()), 'bogus' as SurfaceKind, files)).toThrow(ValidationError);
+  });
+
+  it('applies the served-file rule itself: state.json is refused even when it exists', () => {
+    const document = addToRoot(reportWithVideo(), { id: 'state', component: 'Image', url: 'state.json' });
+    expect(check(document, 'report')).toEqual([{ pointer: `${at(3)}/url`, message: '"state.json" is not a file the board serves for this project.' }]);
+    const series = validateSurface(JSON.stringify(reportWithVideo()), 'report', { owner: 'series', exists: () => true });
+    expect(series).toEqual([{ pointer: `${at(2)}/url`, message: '"renders/preview-16x9.mp4" is not a file the board serves for this series.' }]);
   });
 });
 

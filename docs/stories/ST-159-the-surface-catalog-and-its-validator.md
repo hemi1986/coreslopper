@@ -87,3 +87,14 @@ or beyond, this story:
 - **Media.** The 24-media limit counts each `Image`, `Video` and `AudioPlayer` and each candidate of a
   `CandidatePicker`.
 - **Size.** 256 KB is 262 144 bytes of the document's UTF-8 text.
+- **Signature (review round 1).** `validateSurface(document, kind, { owner, exists })`: `owner` is `project` or
+  `series`, and the validator applies `boardServesFile(owner, path)` itself, so the callback only says whether the
+  plain (not URL-encoded) path exists. The Task's "a function that says whether a path is a file the board may serve
+  and that exists" is split this way, so no caller can leave out the served-file rule. An unknown `kind` throws a
+  `ValidationError`.
+- **Tree (review round 1).** Every component must be reachable from `root`, and each one has one parent: a second
+  reference to an id, in the same list or from another component, is a fault. Media and the question/report rule count
+  only what root reaches.
+- **Limits stop the work (review round 1).** An oversize document gets only the size fault. Nesting deeper than 32
+  arrays and objects gets one fault at the first place deeper. Over 200 components gets that fault and no tree checks.
+  A file path with an ASCII control character is not a relative path.
