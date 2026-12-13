@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ValidationError, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { releaseRoutes } from './release-board-routes.js';
 import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
@@ -52,10 +52,6 @@ export interface BoardOptions {
   stills?: StillsDeps;
 }
 
-/** What the board serves from a project, relative to the project: its media folders and its documents. */
-const PROJECT_FILES = /^(renders|review|assets|characters|sets|props)\/|^(brief\.md|treatment\.md|storyboard\.md|timing\.report\.md|lyrics\.txt|script\.yaml)$/;
-/** What the board serves from a series canon. */
-const SERIES_FILES = /^(characters|sets|props|assets|review)\/|^(bible\.md)$/;
 /** The page's own files in ./board/. */
 const PAGE_FILE = /^[a-z][a-z0-9-]*\.(js|css)$/;
 /** The workspace's docs the board shows: a top-level page, or an image under docs/assets/. */
@@ -564,7 +560,7 @@ export function boardHandler(options: BoardOptions = {}) {
       if (req.method === 'GET' && fileMatch) {
         const series = fileMatch[1] === 'series-files';
         const rel = fileMatch[3]!;
-        if (!(series ? SERIES_FILES : PROJECT_FILES).test(rel) || rel.split('/').some((part) => part === '..' || part.startsWith('.'))) {
+        if (!boardServesFile(series ? 'series' : 'project', rel)) {
           return send(res, 403, 'forbidden', 'text/plain');
         }
         const base = await workspaceDir(series ? seriesDirs : projectDirs, fileMatch[2]!, series ? 'series' : 'project');
