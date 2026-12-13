@@ -556,4 +556,19 @@ describe('ask waits for the answer (RM-BoardAnswer)', () => {
     expect(err).toEqual([`${questionFile(project)} is not a board question. Dismiss it on the board or remove it, then ask again.`]);
     expect(readFileSync(questionFile(project), 'utf8')).toBe(stored);
   });
+
+  it('probes the board before it records the delivery, so the print follows the delivery directly', async () => {
+    const { root, project } = demoSong();
+    storeQuestion(project, { status: 'dismissed', dismissed_at: NOW.toISOString() });
+    const deliveredAtProbe: unknown[] = [];
+    const { code } = await runAsk(waitFor(root, project, '0'), {
+      boardRunning: async () => {
+        deliveredAtProbe.push(readQuestion(project).delivered_at);
+        return false;
+      },
+    });
+    expect(code).toBe(0);
+    expect(deliveredAtProbe).toEqual([undefined]);
+    expect(readQuestion(project).delivered_at).toBe(NOW.toISOString());
+  });
 });

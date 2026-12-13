@@ -108,8 +108,11 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
       if (outcome.write) await writeJsonAtomic(file, outcome.question);
       return outcome.question;
     });
-    const outcome = await waitForAnswer(dir, file, asked, input.wait, io);
-    const { question } = outcome;
+    const outcome = await waitForAnswer(file, asked, input.wait, io);
+    // The board is probed (up to a second) before the delivery is recorded, so the print follows the write directly
+    // and a call cut in between leaves the answer undelivered for the announcement (ST-175).
+    const board = (await io.boardRunning()) ? 'running' : BOARD_NOT_RUNNING;
+    const question = outcome.question.status === 'open' ? outcome.question : await deliver(dir, file, outcome.question.key, io.now);
     const result: AskResult = {
       status: outcome.status,
       key: question.key,
@@ -118,7 +121,7 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
         : {}),
       ...(outcome.waitedSeconds !== undefined ? { waited_seconds: outcome.waitedSeconds } : {}),
       address: `${BOARD_URL}#/${owner === 'series' ? 's' : 'p'}/${basename(dir)}`,
-      board: (await io.boardRunning()) ? 'running' : BOARD_NOT_RUNNING,
+      board,
     };
     io.out(JSON.stringify(result));
     return 0;
@@ -132,12 +135,11 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
 }
 
 /**
- * Wait for the answer of the question: until it is answered or dismissed – then it is delivered – until `wait`
- * seconds have passed (`open`), or until 30 minutes have passed since it was asked (`left-open`, at once when they
- * have already). The file is the question's only state, so a wait that is cut changes nothing.
+ * Wait for the answer of the question: until it is answered or dismissed, until `wait` seconds have passed (`open`),
+ * or until 30 minutes have passed since it was asked (`left-open`, at once when they have already). The wait only
+ * reads the file, so a wait that is cut changes nothing.
  */
 async function waitForAnswer(
-  dir: string,
   file: string,
   asked: BoardQuestion,
   wait: number,
@@ -146,7 +148,7 @@ async function waitForAnswer(
   const deadline = io.now().getTime() + wait * 1000;
   let question = asked;
   for (;;) {
-    if (question.status !== 'open') return { status: question.status, question: await deliver(dir, file, question.key, io.now) };
+    if (question.status !== 'open') return { status: question.status, question };
     const now = io.now();
     const age = boardQuestionAge(question, now);
     if (age.leftOpenInMs === 0) return { status: 'left-open', question };
