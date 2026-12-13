@@ -482,3 +482,15 @@ table.cl-table td.cl-tags { color: var(--muted); }
 .sd-play.placeholder { border: var(--border); border-radius: var(--radius-pill); color: var(--muted); font-weight: 700; }
 table.sd-table td.sd-use { max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .sd-player { display: none; }
+/* A hosted agent session (ST-168): Start in board beside the command, the session part of the agent panel. */
+.session-start, .session-claim { display: inline-flex; align-items: center; gap: 6px; }
+.session-start .error { margin: 0; }
+.agent-chip.idle { color: var(--muted); }
+.agent-session h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--fs-md); }
+.agent-session[hidden] { display: none; }
+.agent-session .conversation { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
+.agent-session .entry { padding: 4px 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.agent-session .entry.error .text { color: var(--bad); }
+.agent-session .entry .hint { color: var(--muted); }
+.agent-session textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.agent-session .session-claim { display: block; margin: 0 0 var(--space-2); }

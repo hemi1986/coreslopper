@@ -1,0 +1,142 @@
+/**
+ * Agent sessions (AGG-AgentSession, ADR 0069, ADR 0070): the pure rules of CMD-StartAgentSession – whether a start is
+ * offered, when a session claim is live, and which refusal a start gets (EVT-AgentSessionRefused). The board's
+ * `packages/cli/src/agent-host.ts` does the work: it starts the installed Claude Code and keeps the claim files.
+ */
+import { z } from 'zod';
+import { ValidationError } from './errors.js';
+
+/** At most this many hosted sessions are live in a workspace at once (recommendation, delegated 2026-12-13). */
+export const HOSTED_SESSIONS_MAX = 3;
+/** A terminal session's claim is live while its last activity is younger than this many minutes. */
+export const TERMINAL_CLAIM_MINUTES = 10;
+/** The longest first message, and the longest message of a hosted session (CMD-SendAgentMessage). */
+export const AGENT_MESSAGE_MAX = 20_000;
+
+/** Where a session runs: in a terminal the user opened, or hosted by the board. */
+export const SessionOriginSchema = z.enum(['board', 'terminal']);
+export type SessionOrigin = z.infer<typeof SessionOriginSchema>;
+
+/**
+ * The project's or series' session claim (RM-SessionClaim), one file per project in the workspace's cache. `session` is
+ * Claude Code's id, known once Claude Code reports it; `lastActivity` is the terminal session's last recorded tool use.
+ */
+export const SessionClaimSchema = z.object({
+  project: z.string().min(1),
+  origin: SessionOriginSchema,
+  session: z.string().min(1).nullable().default(null),
+  since: z.string().datetime({ offset: true }),
+  lastActivity: z.string().datetime({ offset: true }).optional(),
+  /** A hosted session: the process id of its Claude Code, so another board can tell whether it still runs. */
+  pid: z.number().int().positive().optional(),
+  /** A hosted session: when that process started (the platform's own figure), so a reused pid is not taken for it. */
+  pidStart: z.string().min(1).optional(),
+  /** A hosted session: the process id of the board that started it. */
+  board: z.number().int().positive().optional(),
+});
+export type SessionClaim = z.infer<typeof SessionClaimSchema>;
+
+/** Why a start was refused; the page words each in its own language. */
+export type AgentSessionRefusal = 'hosted-claim' | 'terminal-claim' | 'limit' | 'off' | 'no-claude' | 'container' | 'config';
+
+/** A refused start (EVT-AgentSessionRefused): nothing was started. `names` are the values the English text holds. */
+export class AgentSessionRefused extends ValidationError {
+  constructor(
+    message: string,
+    readonly reason: AgentSessionRefusal,
+    readonly names: string[] = [],
+  ) {
+    super(message);
+    this.name = 'AgentSessionRefused';
+  }
+}
+
+/** The clock time of an instant as the refusal texts show it: `14:02`, in the computer's zone. */
+export function clockTime(at: Date | string): string {
+  const date = typeof at === 'string' ? new Date(at) : at;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
+/** Whole minutes from `since` to `now`, never negative. */
+export function minutesSince(since: string, now: Date): number {
+  return Math.max(0, Math.floor((now.getTime() - Date.parse(since)) / 60_000));
+}
+
+/**
+ * Whether a claim is live: a hosted session's while the board's Claude Code process runs (`hostedAlive`), a terminal
+ * session's while its last activity is younger than 10 minutes. Nothing else ends a terminal claim.
+ */
+export function claimLive(claim: SessionClaim, now: Date, hostedAlive: boolean): boolean {
+  if (claim.origin === 'board') return hostedAlive;
+  return minutesSince(claim.lastActivity ?? claim.since, now) < TERMINAL_CLAIM_MINUTES;
+}
+
+/** What the start decision reads. */
+export interface StartFacts {
+  /** `board.agent` of the workspace's `config/defaults.yaml`: `unreadable` when the file cannot be read or checked. */
+  enabled: boolean | 'unreadable';
+  /** The board runs in its container, which hosts no session. */
+  container?: boolean;
+  /** Whether the installed Claude Code was found (`CORESLOPPER_CLAUDE_BIN` or `claude` on the path). */
+  claudeFound: boolean;
+  /** The project's or series' claim when it is live. */
+  liveClaim?: SessionClaim | undefined;
+  /** How many hosted sessions are live in the workspace. */
+  hostedLive: number;
+  now: Date;
+}
+
+/** The refusal in the board container, which hosts no session; the start route answers it before it checks the peer. */
+export const containerRefusal = () => new AgentSessionRefused('The board container hosts no session; copy the command into a terminal.', 'container');
+
+/**
+ * Check a start (CMD-StartAgentSession): refused with the first reason that holds – a configuration the board cannot
+ * read, hosted sessions off, the board container, no Claude Code, a live claim on the project, three hosted sessions
+ * already – and nothing started.
+ */
+export function assertStartable(facts: StartFacts): void {
+  if (facts.enabled === 'unreadable') {
+    throw new AgentSessionRefused(
+      'config/defaults.yaml cannot be read, so hosted sessions are not available. Fix the file, or copy the command into a terminal.',
+      'config',
+      ['config/defaults.yaml'],
+    );
+  }
+  if (!facts.enabled) throw new AgentSessionRefused('Hosted sessions are switched off (board.agent).', 'off');
+  if (facts.container) throw containerRefusal();
+  if (!facts.claudeFound) {
+    throw new AgentSessionRefused(
+      'Claude Code was not found. Install it or set CORESLOPPER_CLAUDE_BIN; until then copy the command into a terminal.',
+      'no-claude',
+    );
+  }
+  const claim = facts.liveClaim;
+  if (claim?.origin === 'board') {
+    const since = clockTime(claim.since);
+    throw new AgentSessionRefused(`A session is already running in the board (since ${since}).`, 'hosted-claim', [since]);
+  }
+  if (claim) {
+    const minutes = String(minutesSince(claim.lastActivity ?? claim.since, facts.now));
+    throw new AgentSessionRefused(
+      `A session is active in the terminal (last active ${minutes} min ago). Finish it there, or wait until it has been quiet for ${TERMINAL_CLAIM_MINUTES} minutes.`,
+      'terminal-claim',
+      [minutes],
+    );
+  }
+  if (facts.hostedLive >= HOSTED_SESSIONS_MAX) throw new AgentSessionRefused('Three sessions are already running. End one first.', 'limit');
+}
+
+/**
+ * The first message of a session: absent, empty or only whitespace means none; otherwise the trimmed text – a message
+ * that starts with a space is no slash command – of 1 to 20,000 characters after trimming. Anything but text, or a
+ * longer one, is refused.
+ */
+export function firstMessage(sent: unknown): string | undefined {
+  if (sent === undefined || sent === null) return undefined;
+  if (typeof sent !== 'string') throw new ValidationError('The first message is text.');
+  const text = sent.trim();
+  if (text === '') return undefined;
+  if (text.length > AGENT_MESSAGE_MAX) throw new ValidationError(`A message holds at most ${AGENT_MESSAGE_MAX} characters; this one has ${text.length}.`);
+  return text;
+}

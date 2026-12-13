@@ -133,10 +133,7 @@ export function releaseRoutes(options: ReleaseRoutesOptions): ReleaseRoutes {
       const measurementMatch = /^\/api\/projects\/([^/]+)\/measurements$/.exec(path);
       if (req.method === 'POST' && measurementMatch) {
         const dir = projectDir(measurementMatch[1]!);
-        // The shared body reader leaves a malformed body a server error (tests/board-shell-characterization.test.ts); this write answers 400.
-        const sent = await body(req).catch((error: Error) => {
-          throw error instanceof SyntaxError ? new ValidationError('request body is not valid JSON') : error;
-        });
+        const sent = await body(req);
         if (!sent || typeof sent !== 'object' || Array.isArray(sent)) throw new ValidationError('measurements need an object');
         const change = sent as { post?: unknown; point?: unknown; numbers?: unknown; note?: unknown };
         if (typeof change.post !== 'string' || !change.post || change.post.length > 200) throw new ValidationError('measurements need the post');

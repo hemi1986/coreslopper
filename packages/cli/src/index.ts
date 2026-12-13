@@ -442,8 +442,16 @@ program
   .action((options: { port: number; host: string; watch?: number }) =>
     run(async () => {
       const { startBoard } = await import('./release-board.js');
-      const { url } = await startBoard({ root: repoRoot(), port: options.port, host: options.host });
+      const { url, stop } = await startBoard({ root: repoRoot(), port: options.port, host: options.host });
       console.log(`Board: ${url.replace('://0.0.0.0:', '://127.0.0.1:')}  (Ctrl+C to stop)`);
+      // A hosted agent session must not outlive the board: end the sessions, then the server, then the process.
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+        process.once(signal, () => {
+          const force = setTimeout(() => process.exit(0), 5000);
+          force.unref();
+          void stop().finally(() => process.exit(0));
+        });
+      }
       if (options.watch !== undefined) {
         if (!(options.watch >= 1)) throw new ValidationError('--watch takes minutes, at least 1');
         const { watchLoop } = await import('./production-watch.js');

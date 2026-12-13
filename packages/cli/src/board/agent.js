@@ -4,7 +4,10 @@
 // lists it. A click on an action of a question's surface sends the answer (ST-163); the card then reads the answer and
 // the Agent chip is read again. Dismiss (ST-164) takes the card out of the panel and reads the Agent chip again.
 // Otherwise the panel changes on Refresh and, live, when the board announces a change (live.js, ST-166).
-import { addStrings, ago, api, el, local, pending, post, t } from './lib.js';
+// Its part "Session" (ST-168) starts an agent session with a first message of the user's own and shows the hosted
+// session of the project: its state and the start of its conversation; the next action of the production view starts
+// one with its command (`startInBoard`).
+import { addStrings, ago, api, el, getLang, local, pending, post, t } from './lib.js';
 import { renderSurface } from './surface.js';
 
 addStrings({
@@ -17,6 +20,24 @@ addStrings({
     agentDismiss: 'Verwerfen', agentCannotShow: 'Diese Frage kann nicht angezeigt werden: ',
     agentShowAll: function (n) { return 'Alle zeigen (' + n + ')'; },
     agentChip: function (n) { return 'Agent: ' + n + ' wartend'; }, agentChipList: 'Was wartet',
+    agentChipSessions: function (n) { return 'Agent: ' + n + (n === 1 ? ' Sitzung' : ' Sitzungen'); },
+    agentChipBoth: function (n, waiting) { return 'Agent: ' + n + (n === 1 ? ' Sitzung' : ' Sitzungen') + ' · ' + waiting + ' wartend'; },
+    agentChipIdle: 'Agent: bereit', agentSessionRunning: function (time) { return 'läuft seit ' + time; },
+    agentSession: 'Sitzung', agentStart: 'Sitzung starten', agentStartInBoard: 'Im Board starten',
+    agentFirstMessage: 'Erste Nachricht (optional)',
+    agentStates: { running: 'Arbeitet', idle: 'Bereit', ended: 'Beendet' }, agentStartedAt: function (time) { return 'gestartet ' + time; },
+    agentYou: 'Du', agentNoSession: 'Keine Sitzung läuft. Starte eine, um den Agenten hier arbeiten zu lassen.',
+    agentClaimBoard: function (time) { return 'Eine Sitzung läuft im Board (seit ' + time + ').'; },
+    agentClaimTerminal: function (age) { return 'Eine Sitzung ist im Terminal aktiv (zuletzt aktiv vor ' + age + ').'; },
+    agentStartRefused: {
+      'hosted-claim': function (time) { return 'Im Board läuft schon eine Sitzung (seit ' + time + ').'; },
+      'terminal-claim': function (minutes) { return 'Im Terminal ist eine Sitzung aktiv (zuletzt aktiv vor ' + minutes + ' min). Beende sie dort oder warte, bis sie 10 Minuten ruhig war.'; },
+      limit: 'Drei Sitzungen laufen schon. Beende zuerst eine.',
+      off: 'Gehostete Sitzungen sind abgeschaltet (board.agent).',
+      'no-claude': 'Claude Code wurde nicht gefunden. Installiere es oder setze CORESLOPPER_CLAUDE_BIN; kopiere bis dahin den Befehl in ein Terminal.',
+      container: 'Der Board-Container hostet keine Sitzung; kopiere den Befehl in ein Terminal.',
+      config: 'config/defaults.yaml kann nicht gelesen werden, daher sind gehostete Sitzungen nicht verfügbar. Repariere die Datei oder kopiere den Befehl in ein Terminal.'
+    },
     agentAnswered: function (time, label) { return 'Beantwortet ' + time + ': ' + label; },
     agentRefusedAnswered: 'Diese Frage wurde schon beantwortet.', agentRefusedDismissed: 'Diese Frage wurde verworfen.',
     agentRefusedChanged: 'Die Frage hat sich geändert, seit sie angezeigt wurde. Aktualisieren und erneut antworten.',
@@ -33,6 +54,24 @@ addStrings({
     agentDismiss: 'Dismiss', agentCannotShow: 'This question cannot be shown: ',
     agentShowAll: function (n) { return 'Show all (' + n + ')'; },
     agentChip: function (n) { return 'Agent: ' + n + ' waiting'; }, agentChipList: 'What waits',
+    agentChipSessions: function (n) { return 'Agent: ' + n + (n === 1 ? ' session' : ' sessions'); },
+    agentChipBoth: function (n, waiting) { return 'Agent: ' + n + (n === 1 ? ' session' : ' sessions') + ' · ' + waiting + ' waiting'; },
+    agentChipIdle: 'Agent: idle', agentSessionRunning: function (time) { return 'running since ' + time; },
+    agentSession: 'Session', agentStart: 'Start session', agentStartInBoard: 'Start in board',
+    agentFirstMessage: 'First message (optional)',
+    agentStates: { running: 'Working', idle: 'Idle', ended: 'Ended' }, agentStartedAt: function (time) { return 'started ' + time; },
+    agentYou: 'You', agentNoSession: 'No session is running. Start one to let the agent work here.',
+    agentClaimBoard: function (time) { return 'A session is running in the board (since ' + time + ').'; },
+    agentClaimTerminal: function (age) { return 'A session is active in the terminal (last active ' + age + ' ago).'; },
+    agentStartRefused: {
+      'hosted-claim': function (time) { return 'A session is already running in the board (since ' + time + ').'; },
+      'terminal-claim': function (minutes) { return 'A session is active in the terminal (last active ' + minutes + ' min ago). Finish it there, or wait until it has been quiet for 10 minutes.'; },
+      limit: 'Three sessions are already running. End one first.',
+      off: 'Hosted sessions are switched off (board.agent).',
+      'no-claude': 'Claude Code was not found. Install it or set CORESLOPPER_CLAUDE_BIN; until then copy the command into a terminal.',
+      container: 'The board container hosts no session; copy the command into a terminal.',
+      config: 'config/defaults.yaml cannot be read, so hosted sessions are not available. Fix the file, or copy the command into a terminal.'
+    },
     agentAnswered: function (time, label) { return 'Answered ' + time + ': ' + label; },
     agentRefusedAnswered: 'This question was already answered.', agentRefusedDismissed: 'This question was dismissed.',
     agentRefusedChanged: 'The question changed since it was shown. Refresh and answer again.',
@@ -80,24 +119,98 @@ export function loadAgentSummary() {
 /** What the last load read. */
 export function agentSummary() { return summary; }
 
-/** The Agent chip and its list of what waits per project, or nothing while nothing waits (G11 amended). */
+/** The clock time of an instant, as the next action and the panel say it ("14:02"). */
+export function clock(iso) {
+  return new Intl.DateTimeFormat(getLang(), { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+}
+
+/**
+ * The Agent chip and its list per project (G11 amended): `Agent: 2 waiting` while questions wait, `Agent: 1 session`
+ * while the board hosts sessions (both, `Agent: 1 session · 2 waiting`), and `Agent: idle` when hosted sessions are on
+ * and nothing runs or waits; with hosted sessions off or unavailable and nothing waiting, no chip.
+ */
 export function agentChip(waiting) {
-  if (!waiting || !waiting.total) return null;
-  const list = el('div', { class: 'agent-list', id: 'agent-list', role: 'region', 'aria-label': t('agentChipList'), hidden: true }, [
-    el('ul', {}, waiting.owners.map(function (owner) {
-      return el('li', {}, [
-        el('a', { href: ownerHash(owner.scope, owner.slug), onclick: function () { openAgentPanel(); list.hidden = true; chip.setAttribute('aria-expanded', 'false'); } }, [owner.slug]),
-        el('span', { class: 'count', text: String(owner.count) }),
-      ]);
-    })),
-  ]);
-  const chip = el('button', { class: 'small agent-chip waiting', 'aria-expanded': 'false', 'aria-controls': 'agent-list', text: t('agentChip')(waiting.total) });
+  if (!waiting) return null;
+  const hosted = waiting.hosted || { available: false, live: 0, sessions: [] };
+  const sessions = hosted.live || 0;
+  if (!waiting.total && !sessions) return hosted.available ? el('span', { class: 'agent' }, [el('span', { class: 'small agent-chip idle', text: t('agentChipIdle') })]) : null;
+  const label = !sessions ? t('agentChip')(waiting.total) : waiting.total ? t('agentChipBoth')(sessions, waiting.total) : t('agentChipSessions')(sessions);
+  const open = function () { openAgentPanel(); list.hidden = true; chip.setAttribute('aria-expanded', 'false'); };
+  const rows = waiting.owners.map(function (owner) {
+    return el('li', {}, [
+      el('a', { href: ownerHash(owner.scope, owner.slug), onclick: open }, [owner.slug]),
+      el('span', { class: 'count', text: String(owner.count) }),
+    ]);
+  }).concat((hosted.sessions || []).map(function (session) {
+    return el('li', {}, [
+      el('a', { href: ownerHash(session.scope, session.slug), onclick: open }, [session.slug]),
+      el('span', { class: 'count', text: t('agentSessionRunning')(clock(session.since)) }),
+    ]);
+  }));
+  const list = el('div', { class: 'agent-list', id: 'agent-list', role: 'region', 'aria-label': t('agentChipList'), hidden: true }, [el('ul', {}, rows)]);
+  const chip = el('button', { class: 'small agent-chip' + (waiting.total ? ' waiting' : ''), 'aria-expanded': 'false', 'aria-controls': 'agent-list', text: label });
   chip.addEventListener('click', function () {
-    const open = list.hidden;
-    list.hidden = !open;
-    chip.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const shown = list.hidden;
+    list.hidden = !shown;
+    chip.setAttribute('aria-expanded', shown ? 'true' : 'false');
   });
   return el('span', { class: 'agent' }, [chip, list]);
+}
+
+/** A refused start in the board's language, by the reason the board names; the board's own text for any other. */
+function startRefusalText(error) {
+  const body = error.body || {};
+  const words = t('agentStartRefused')[body.reason];
+  if (words === undefined) return error.message;
+  return typeof words === 'function' ? words((body.names || [])[0]) : words;
+}
+
+/**
+ * Start an agent session for a project or series (CMD-StartAgentSession) with `message` as its first message, or none.
+ * Resolves with what the board started, or rejects with the refusal's text as the error's message.
+ */
+export function startSession(scope, slug, message) {
+  const url = '/api/agent/' + (scope === 'series' ? 'series' : 'projects') + '/' + encodeURIComponent(slug) + '/sessions';
+  return post(url, message === undefined || message === '' ? {} : { message: message }).then(function (started) {
+    return loadAgentSummary().then(function () { agentChanged(); return started; });
+  }, function (error) {
+    throw new Error(startRefusalText(error));
+  });
+}
+
+/** The line that says what holds a project's claim: a session in the board since a time, or a terminal session's last activity. */
+function claimLine(claim) {
+  return t(claim.origin === 'board' ? 'agentClaimBoard' : 'agentClaimTerminal')(claim.origin === 'board' ? clock(claim.since) : ago(claim.lastActivity || claim.since));
+}
+
+/**
+ * The session part of a next action: "Start in board" beside the command to copy, or – while the project's claim is live –
+ * what holds it. `next.session` is what the board offers (`{ startable, claim }`); `slug` and `scope` are the project's or
+ * series'. A start puts the claim's line in place of the button and opens the project's panel.
+ */
+export function sessionControl(next, scope, slug) {
+  const offer = next && next.session;
+  if (!offer || !slug) return null;
+  if (offer.claim) return el('span', { class: 'session-claim', role: 'status', text: claimLine(offer.claim) });
+  if (!offer.startable || !next.command) return null;
+  const refused = el('span', { class: 'error', role: 'alert', hidden: true });
+  const wrap = el('span', { class: 'session-start' });
+  const button = el('button', { type: 'button', class: 'small primary agent-start', text: t('agentStartInBoard'), onclick: pending(function (click) {
+    if (click && click.stopPropagation) click.stopPropagation();
+    refused.hidden = true;
+    return startSession(scope, slug, next.command).then(function (started) {
+      wrap.innerHTML = '';
+      wrap.appendChild(el('span', { class: 'session-claim', role: 'status', text: claimLine({ origin: 'board', since: started.since }) }));
+      openAgentPanel();
+      reloadAgentPanel();
+    }, function (error) {
+      refused.textContent = error.message;
+      refused.hidden = false;
+    });
+  }) });
+  wrap.appendChild(button);
+  wrap.appendChild(refused);
+  return wrap;
 }
 
 /** A file of the panel's project or series on the board's file route. */
@@ -214,6 +327,13 @@ function keptSurface(kept, question) {
   return entry.keep;
 }
 
+/** The panel last shown: where, and for which view. */
+let lastPanel = null;
+/** Read the shown panel again (after a start); nothing when no panel is shown. */
+export function reloadAgentPanel() {
+  return lastPanel ? showAgentPanel(lastPanel.container, lastPanel.active, true) : Promise.resolve();
+}
+
 /** The drawn panel's switch: collapse or expand it in place, keeping what the user picked and typed. */
 let expandDrawn = null;
 
@@ -267,9 +387,12 @@ export function renderAgentPanel(container, panel, now, kept) {
     more,
   ]);
   container.appendChild(content);
+  const session = sessionPart(panel);
+  container.appendChild(session);
   const setExpanded = function (open) {
     container.className = 'agent-panel' + (open ? '' : ' collapsed');
     content.hidden = !open;
+    session.hidden = !open;
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('title', open ? t('agentHide') : t('agentShowPanel'));
     toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (cards.length ? ' · ' + cards.length : '');
@@ -284,10 +407,56 @@ export function renderAgentPanel(container, panel, now, kept) {
 }
 
 /**
+ * The panel's part "Session" (ST-168): what holds the project's claim, the hosted session's state and the start of its
+ * conversation (the user's first message, and what Claude Code or the board says, as they word it), and – while a start is
+ * offered – the first message input with "Start session".
+ */
+export function sessionPart(panel) {
+  const view = panel.session;
+  const offer = panel.offer || { startable: false, claim: null };
+  const part = el('section', { class: 'agent-session' }, [el('h3', { text: t('agentSession') })]);
+  if (view) {
+    part.appendChild(el('p', { class: 'sub session-state', text: t('agentStates')[view.state] + ' · ' + t('agentStartedAt')(clock(view.since)) }));
+    const lines = el('ol', { class: 'conversation' }, view.conversation.map(function (entry) {
+      const label = entry.kind === 'user' ? t('agentYou') + ': ' : '';
+      return el('li', { class: 'entry ' + entry.kind }, [
+        el('span', { class: 'text', text: label + entry.text }),
+        entry.hint ? el('span', { class: 'hint', text: ' ' + entry.hint }) : null
+      ]);
+    }));
+    part.appendChild(lines);
+  }
+  if (offer.claim && !(view && view.state !== 'ended' && offer.claim.origin === 'board')) {
+    part.appendChild(el('p', { class: 'session-claim', role: 'status', text: claimLine(offer.claim) }));
+  }
+  if (offer.startable) {
+    const input = el('textarea', { rows: '3', maxlength: '20000', placeholder: t('agentFirstMessage'), 'aria-label': t('agentFirstMessage'), name: 'agent-first-message' });
+    const refused = el('p', { class: 'error', role: 'alert', hidden: true });
+    const form = el('form', { class: 'session-form' }, [
+      input,
+      el('div', { class: 'question-actions' }, [el('button', { type: 'submit', class: 'small primary agent-start', text: t('agentStart') })]),
+      refused,
+    ]);
+    form.addEventListener('submit', pending(function () {
+      refused.hidden = true;
+      return startSession(panel.scope, panel.slug, input.value).then(function () { return reloadAgentPanel(); }, function (error) {
+        refused.textContent = error.message;
+        refused.hidden = false;
+      });
+    }));
+    part.appendChild(form);
+  } else if (!view && !offer.claim) {
+    part.appendChild(el('p', { class: 'empty', text: t('agentNoSession') }));
+  }
+  return part;
+}
+
+/**
  * Show the panel of the route's project or series in `container`, or hide it on any other view. `reload` false keeps
  * a panel that already shows that project (a tab change, a shot's modal); true reads it again (first load, Refresh).
  */
 export function showAgentPanel(container, active, reload) {
+  lastPanel = { container: container, active: active };
   const owner = agentOwner(active);
   if (!owner) {
     container.innerHTML = '';

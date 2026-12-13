@@ -4,6 +4,7 @@ import { addStrings, ago, api, bytes, copyButton, el, go, local, projectFile, se
 import { renderMarkdown } from './markdown.js';
 import { demoChip, demoSwitch, demosShown, onlyDemos } from './demos.js';
 import { gpuNotice, gpuStatus } from './gpu.js';
+import { sessionControl } from './agent.js';
 
 addStrings({
   de: {
@@ -92,12 +93,15 @@ function stageLabel(project, id) {
   return stage ? stage.label : id;
 }
 
-function nextBox(next, label, slug, kind) {
+function nextBox(next, label, slug, kind, scope) {
   const words = t('next')[next.reason];
   const text = typeof words === 'function' ? words(label || next.stage || '') : words;
   const box = el('div', { class: 'next' }, [el('span', { text: text })]);
   if (next.command) box.appendChild(el('code', { text: next.command }));
   if (next.command) box.appendChild(copyButton(next.command, { copy: t('copy'), copied: t('copied') }));
+  // Start in board beside the command to copy, or what holds the project's session claim (ST-168).
+  const session = sessionControl(next, scope || 'project', slug);
+  if (session) box.appendChild(session);
   // A music video's setup the wizard can finish: project data, lyrics, song, references.
   if (next.reason === 'interactive' && next.stage === 'setup' && slug && (kind || 'music-video') === 'music-video') box.appendChild(el('a', { href: '#/new/video/' + slug, text: t('wizard') + ' →', onclick: function (e) { e.stopPropagation(); } }));
   if (next.where === 'board' && slug) box.appendChild(el('a', { href: '#/p/' + slug + '/release', text: t('tabRelease') + ' →', onclick: function (e) { e.stopPropagation(); } }));
@@ -197,7 +201,7 @@ function seriesCard(series) {
     el('div', { class: 'meta' }, [t('characters') + ' ' + series.characters + ' · ' + t('sets') + ' ' + series.sets + ' · ' + t('episodes') + ' ' + created + '/' + series.episodes.length]),
     series.budget.totalUsd !== undefined ? budgetBar(series.budget.totalUsd, series.budget.canonSpentUsd + series.budget.episodeBudgetsUsd) : null,
     series.canonGaps.length ? el('div', { class: 'meta error', text: t('gaps') + ': ' + series.canonGaps.length }) : null,
-    nextBox(series.next)
+    nextBox(series.next, undefined, series.slug, undefined, 'series')
   ]);
 }
 
@@ -311,7 +315,7 @@ function renderSeries(s) {
   main.innerHTML = '';
   main.appendChild(el('header', { class: 'project' }, [el('h2', { text: s.title }), el('span', { class: 'chip', text: t('format') + ' ' + s.format })]));
   main.appendChild(el('div', { style: 'height:12px' }));
-  main.appendChild(nextBox(s.next));
+  main.appendChild(nextBox(s.next, undefined, s.slug, undefined, 'series'));
   main.appendChild(el('div', { style: 'height:14px' }));
   const b = s.budget;
   if (b.totalUsd !== undefined) main.appendChild(section(t('budget'), [

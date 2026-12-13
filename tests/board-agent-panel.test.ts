@@ -113,7 +113,7 @@ function panel(questions: unknown[], scope = 'project', slug = 'demo-song') {
 function board(root: string, url: string) {
   answers[url] = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
     new Promise((done) => {
-      const handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined });
+      const handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined, agent: { claudeBin: () => undefined } });
       const req = Object.assign(Readable.from(options.body ? [Buffer.from(options.body)] : []), {
         method: options.method ?? 'GET',
         url: path,
@@ -622,7 +622,7 @@ describe('dismissing a board question on the page (CMD-DismissBoardQuestion)', (
     await vi.waitFor(() => expect(cards(view)).toEqual([]));
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ status: 'dismissed', dismissed_at: new Date(NOW).toISOString() });
     expect(view.text()).toContain(EMPTY);
-    await vi.waitFor(() => expect(agent.agentSummary()).toEqual({ total: 0, owners: [] }));
+    await vi.waitFor(() => expect(agent.agentSummary()).toMatchObject({ total: 0, owners: [] }));
     expect(await topBar()).not.toContain('Agent');
   });
 
@@ -640,7 +640,7 @@ describe('dismissing a board question on the page (CMD-DismissBoardQuestion)', (
     expect(readFileSync(join(questions, 'unreadable', 's013-still.json'), 'utf8')).toBe('{"key": "s013-still", ');
     // The project has no open board question: the board's panel reads empty, and nothing waits for the chip.
     expect((await page()).text()).toContain(EMPTY);
-    expect(agent.agentSummary()).toEqual({ total: 0, owners: [] });
+    expect(agent.agentSummary()).toMatchObject({ total: 0, owners: [] });
   });
 
   it('says why a dismissal was refused, in the board\'s language, and keeps the card', async () => {

@@ -12,8 +12,11 @@ import { json } from './board-http.js';
 // every mount (a Windows drive under WSL, a bind mount of the board container), so the change times of the same
 // files are also compared on a timer, and a change within a window of one debounce is one event.
 
-/** What changed in a project or series: its pipeline state, generation queue, review files, or renders. */
-export type LiveKind = 'state' | 'queue' | 'review' | 'renders';
+/**
+ * What changed in a project or series: its pipeline state, generation queue, review files, renders, or its agent
+ * session (the claim and conversation files of the workspace's cache, ST-168).
+ */
+export type LiveKind = 'state' | 'queue' | 'review' | 'renders' | 'session';
 
 export interface LiveEvent {
   kind: LiveKind;
@@ -48,6 +51,9 @@ const WATCHED: { kind: LiveKind; dir: string; only?: string[] }[] = [
 ];
 
 const SLASH = /\//g;
+
+/** Where the board keeps the claims and conversations of agent sessions, relative to the workspace root: `<slug>.json`, `<slug>.conversation.json`. */
+const SESSIONS = ['.cache', 'agent-sessions'];
 
 /** One signature per kind and project: the name, change time and size of every watched file. */
 interface Scan {
@@ -85,6 +91,18 @@ async function scan(root: string): Promise<Scan> {
     }
     // A project that appeared or went away changes every kind: its keys are new or gone.
     for (const kind of ['state', 'queue', 'review', 'renders'] as const) signatures.set(`${kind}\n${slug}`, (parts.get(kind) ?? []).join(';') || '-');
+  }
+  // The agent sessions' files are in the workspace's cache, one pair per project or series.
+  const sessions = join(root, ...SESSIONS);
+  const files = await listFolder(sessions, undefined);
+  if (files !== undefined) {
+    folders.add(sessions);
+    const bySlug = new Map<string, string[]>();
+    for (const line of files) {
+      const slug = line.split(':')[0]!.split('.')[0]!;
+      if (SLUG.test(slug)) bySlug.set(slug, [...(bySlug.get(slug) ?? []), line]);
+    }
+    for (const [slug, lines] of bySlug) signatures.set(`session\n${slug}`, lines.join(','));
   }
   return { signatures, folders };
 }

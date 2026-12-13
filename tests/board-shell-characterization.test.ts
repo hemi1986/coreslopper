@@ -1,6 +1,5 @@
 // Characterization tests of the board's shell (adoption of the board shell, 2026-11-22).
-// They pin what the server does today, not what it should do: a read answers any Host (G-209), a malformed
-// JSON body is a 500 (G-211) and a reversed range a 416 (G-212). Change them together with those gaps.
+// They pin what the server does today, not what it should do: a read answers any Host (G-209), a reversed range a 416 (G-212). Change them together with those gaps.
 import { afterEach, describe, expect, it } from 'vitest';
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -60,7 +59,7 @@ describe('board shell (characterization)', () => {
     expect(JSON.parse(write.body).error).toMatch(/127\.0\.0\.1 only/);
   });
 
-  it('refuses a JSON body over 64 KiB with 400 and answers a malformed one with 500', async () => {
+  it('refuses a JSON body over 64 KiB and a malformed one with 400', async () => {
     const ws = await workspace();
     const handler = boardHandler({ root: ws, refresh: async () => undefined });
 
@@ -69,7 +68,8 @@ describe('board shell (characterization)', () => {
     expect(JSON.parse(large.body).error).toBe('request body too large');
 
     const malformed = await call(handler, 'POST', '/api/new/video', BOARD, '{"title":');
-    expect(malformed.status).toBe(500);
+    expect(malformed.status).toBe(400);
+    expect(JSON.parse(malformed.body).error).toBe('request body is not valid JSON');
   });
 
   it("serves a series canon's bible and refuses its series.yaml", async () => {
