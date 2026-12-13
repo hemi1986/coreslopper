@@ -11,7 +11,7 @@ import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { createSeries } from '../packages/cli/src/new-series.ts';
-import { CLAUDE_HOST_ARGS, TRUST_HINT, findClaude, hostEnv, type HostChild } from '../packages/cli/src/agent-host.ts';
+import { CLAUDE_HOST_ARGS, TRUST_HINT, findClaude, hostEnv, procStartTime, type HostChild } from '../packages/cli/src/agent-host.ts';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
 
 const repo = process.cwd();
@@ -75,7 +75,7 @@ interface Fixture {
 /** A workspace with the given projects, each at its first stage, and a board over it. */
 async function board(
   slugs: string[],
-  options: { found?: boolean; defaults?: string; container?: boolean; env?: NodeJS.ProcessEnv; boardPid?: number; processRuns?: (pid: number) => boolean } = {},
+  options: { found?: boolean; defaults?: string; container?: boolean; env?: NodeJS.ProcessEnv; boardPid?: number; processRuns?: (pid: number) => boolean; processStart?: (pid: number) => string | undefined } = {},
 ): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), 'coreslopper-agent-'));
   temporary.push(root);
@@ -94,6 +94,7 @@ async function board(
       container: options.container ?? false,
       ...(options.boardPid === undefined ? {} : { boardPid: options.boardPid }),
       ...(options.processRuns === undefined ? {} : { processRuns: options.processRuns }),
+      ...(options.processStart === undefined ? {} : { processStart: options.processStart }),
       spawn: (bin, args, spawnOptions) => {
         const child = new FakeClaude(4200 + spawned.length);
         spawned.push({ bin, args, cwd: spawnOptions.cwd, env: spawnOptions.env, child });
@@ -267,6 +268,14 @@ describe('starting an agent session: what else holds', () => {
     expect(refused.body).toEqual({ error: 'The board container hosts no session; copy the command into a terminal.', reason: 'container', names: [] });
     expect(spawned).toHaveLength(0);
     expect((await get('/api/production')).body.projects[0].next.session.startable).toBe(false);
+  });
+
+  it('answers a start in the container with the container refusal, also to a peer that is not the loopback', async () => {
+    const { spawned, call } = await board(['demo-song'], { container: true });
+    const refused = await call('POST', '/api/agent/projects/demo-song/sessions', { message: 'hi' }, { remote: '172.17.0.1' });
+    expect(refused.status).toBe(409);
+    expect(refused.body).toEqual({ error: 'The board container hosts no session; copy the command into a terminal.', reason: 'container', names: [] });
+    expect(spawned).toHaveLength(0);
   });
 
   it('says a defaults.yaml it cannot read is the cause, not that sessions are switched off', async () => {
@@ -585,6 +594,64 @@ describe('a session another board process holds', () => {
     await writeFile(join(alive.root, '.cache', 'agent-sessions', 'demo-meme.json'), JSON.stringify({ project: 'demo-meme', origin: 'board', session: 'o-2', since, pid: 7003, board: 100 }));
     expect((await alive.start('projects', 'demo-meme', 'hi')).status).toBe(201);
     expect(spawned).toHaveLength(1);
+  });
+
+  describe('and the start time of that process', () => {
+    const withStart = async (pidStart: string | undefined, processStart: (pid: number) => string | undefined) => {
+      const fixture = await board(['demo-song'], { boardPid: 100, processRuns: (pid) => pid === 7001, processStart });
+      await mkdir(join(fixture.root, '.cache', 'agent-sessions'), { recursive: true });
+      await writeFile(
+        join(fixture.root, '.cache', 'agent-sessions', 'demo-song.json'),
+        JSON.stringify({ project: 'demo-song', origin: 'board', session: 'o-1', since, pid: 7001, board: 999_001, ...(pidStart === undefined ? {} : { pidStart }) }),
+      );
+      return fixture;
+    };
+
+    it('is live while the process that runs under the pid started then', async () => {
+      const { spawned, start } = await withStart('5150', () => '5150');
+      expect((await start('projects', 'demo-song', 'hi')).status).toBe(409);
+      expect(spawned).toHaveLength(0);
+    });
+
+    it('is gone when another process runs under the pid: the pid was reused after a crash or a reboot', async () => {
+      const { spawned, start } = await withStart('5150', () => '9999');
+      expect((await start('projects', 'demo-song', 'hi')).status).toBe(201);
+      expect(spawned).toHaveLength(1);
+    });
+
+    it('keeps the check of the pid alone where the start time cannot be read, or the claim holds none', async () => {
+      const unreadable = await withStart('5150', () => undefined);
+      expect((await unreadable.start('projects', 'demo-song', 'hi')).status).toBe(409);
+      const none = await withStart(undefined, () => '9999');
+      expect((await none.start('projects', 'demo-song', 'hi')).status).toBe(409);
+    });
+
+    it('is recorded in the claim of a session this board starts', async () => {
+      const { start, claim } = await board(['demo-song'], { processStart: (pid) => `ticks-${pid}` });
+      await start('projects', 'demo-song', 'hi');
+      expect(await claim('demo-song')).toMatchObject({ pid: 4200, pidStart: 'ticks-4200' });
+    });
+
+    it('is read from field 22 of /proc/<pid>/stat, after the program name that may hold spaces and brackets', () => {
+      const tail = '1 1 1 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 424242 1000000 100';
+      expect(procStartTime(`4242 (claude) S ${tail}`)).toBe('424242');
+      expect(procStartTime(`4242 (my (odd) name) S ${tail}`)).toBe('424242');
+      expect(procStartTime('4242 (claude) S 1 2')).toBeUndefined();
+      expect(procStartTime('')).toBeUndefined();
+    });
+
+    it('does not let a session this board runs overwrite the live claim of another board that won the race', async () => {
+      const { root, spawned, start, claim } = await board(['demo-song'], { boardPid: 100, processRuns: (pid) => pid === 7001 });
+      await start('projects', 'demo-song', 'hi');
+      const child = spawned[0]!.child;
+      child.says({ type: 'system', subtype: 'init', session_id: 's-1' });
+      await vi.waitFor(async () => expect((await claim('demo-song')).session).toBe('s-1'));
+      const other = { project: 'demo-song', origin: 'board', session: 'o-1', since, pid: 7001, board: 999_001 };
+      await writeFile(join(root, '.cache', 'agent-sessions', 'demo-song.json'), JSON.stringify(other));
+      child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
+      await vi.waitFor(async () => expect(JSON.parse(await readFile(join(root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8')).state).toBe('idle'));
+      expect(await claim('demo-song')).toEqual(other);
+    });
   });
 
   it('counts toward the limit of three sessions of the workspace', async () => {

@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentSessionRefused, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { AgentSessionRefused, containerRefusal, BoardAnswerRefused, ValidationError, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, body, json, send, serveMedia } from './board-http.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
 import { agentHost, type AgentHostOptions } from './agent-host.js';
@@ -615,6 +615,11 @@ export function boardHandler(options: BoardOptions = {}) {
       }
       const sessionMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/sessions$/.exec(path);
       if (req.method === 'POST' && sessionMatch) {
+        // The container hosts no session whoever asks: that refusal comes before the peer check (docs/board.md).
+        if (agent.container) {
+          const refused = sessionRefusal(containerRefusal());
+          return json(res, refused.body, refused.status);
+        }
         const remote = loopbackPeer(req);
         if (remote) return json(res, { error: remote }, 403);
         const scope = sessionMatch[1] === 'series' ? 'series' : 'project';

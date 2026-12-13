@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
-import { accessSync, constants, existsSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import {
@@ -86,6 +86,8 @@ export interface AgentHostOptions {
   boardPid?: number;
   /** Whether a process runs (tests); the default signals it with 0. */
   processRuns?: (pid: number) => boolean;
+  /** When a process started, as a string that stays the same for that process (tests); `undefined` where it cannot be read. */
+  processStart?: (pid: number) => string | undefined;
 }
 
 /** One line of a session's conversation (RM-AgentConversation): the user's message, or what Claude Code or the board says. */
@@ -225,6 +227,25 @@ function processRuns(pid: number): boolean {
 }
 
 /**
+ * When a process started: field 22 of `/proc/<pid>/stat` (clock ticks after boot), where the platform has it. The
+ * second field holds the program name, which may contain spaces and brackets, so the fields count from the last `)`.
+ */
+export function procStartTime(stat: string): string | undefined {
+  const rest = stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\s+/);
+  // `rest[0]` is field 3 (the state), so field 22 is `rest[19]`.
+  const start = rest[19];
+  return start !== undefined && /^\d+$/.test(start) ? start : undefined;
+}
+
+function processStart(pid: number): string | undefined {
+  try {
+    return procStartTime(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * `board.agent` of the workspace's configuration: on unless it says false. A workspace without the file keeps it on; a
  * file that cannot be read or checked is `unreadable`: the board offers the command only, and the other views stay.
  */
@@ -246,6 +267,7 @@ export function agentHost(options: AgentHostOptions) {
   const container = options.container ?? (env.CORESLOPPER_BOARD_CONTAINER === '1');
   const boardPid = options.boardPid ?? process.pid;
   const runs = options.processRuns ?? processRuns;
+  const startOf = options.processStart ?? processStart;
   const folder = join(root, SESSIONS_FOLDER);
   const claimPath = (slug: string) => join(folder, `${slug}.json`);
   const conversationPath = (slug: string) => join(folder, `${slug}.conversation.json`);
@@ -269,14 +291,21 @@ export function agentHost(options: AgentHostOptions) {
   }
 
   /**
+   * Whether the Claude Code of a claim that another board wrote still runs: a process with its pid runs and, where the
+   * claim holds a start time and the platform tells the process's, started at that time (else the pid was reused).
+   */
+  const otherBoardRuns = (claim: SessionClaim): boolean => {
+    if (claim.origin !== 'board' || claim.board === undefined || claim.board === boardPid || claim.pid === undefined) return false;
+    if (!runs(claim.pid)) return false;
+    const started = claim.pidStart === undefined ? undefined : startOf(claim.pid);
+    return started === undefined || started === claim.pidStart;
+  };
+
+  /**
    * Whether a claim is live: a terminal session's by its last activity; a board session's while this board runs its
    * Claude Code, or – when another board process wrote it – while that Claude Code process runs.
    */
-  const claimIsLive = (slug: string, claim: SessionClaim): boolean => {
-    const own = running.has(slug);
-    const other = claim.origin === 'board' && claim.board !== undefined && claim.board !== boardPid && claim.pid !== undefined && runs(claim.pid);
-    return claimLive(claim, now(), own || other);
-  };
+  const claimIsLive = (slug: string, claim: SessionClaim): boolean => claimLive(claim, now(), running.has(slug) || otherBoardRuns(claim));
 
   /** The project's or series' claim while it is live. */
   async function liveClaim(slug: string): Promise<SessionClaim | undefined> {
@@ -298,12 +327,14 @@ export function agentHost(options: AgentHostOptions) {
   }
 
   const persist = (hosted: Hosted) => {
+    const pidStart = hosted.child.pid === undefined ? undefined : startOf(hosted.child.pid);
     const claim: SessionClaim = {
       project: hosted.slug,
       origin: 'board',
       session: hosted.view.session,
       since: hosted.view.since,
       ...(hosted.child.pid === undefined ? {} : { pid: hosted.child.pid }),
+      ...(pidStart === undefined ? {} : { pidStart }),
       board: boardPid,
     };
     const view = structuredClone(hosted.view);
@@ -316,7 +347,7 @@ export function agentHost(options: AgentHostOptions) {
       if (ended) {
         // Only this session's own claim goes: a terminal session's claim, or a later session's, stays.
         if (mine) await rm(claimPath(hosted.slug), { force: true });
-      } else if (!current || mine || !claimLive(current, now(), false)) {
+      } else if (!current || mine || !claimLive(current, now(), otherBoardRuns(current))) {
         // While it runs, the claim is written unless the file holds another session's live claim (a terminal session's).
         await writeJsonAtomic(claimPath(hosted.slug), claim);
       }
@@ -523,7 +554,7 @@ export function agentHost(options: AgentHostOptions) {
     await writes;
   }
 
-  return { start, offer, offers, view, summary, close };
+  return { container, start, offer, offers, view, summary, close };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;

@@ -29,6 +29,8 @@ export const SessionClaimSchema = z.object({
   lastActivity: z.string().datetime({ offset: true }).optional(),
   /** A hosted session: the process id of its Claude Code, so another board can tell whether it still runs. */
   pid: z.number().int().positive().optional(),
+  /** A hosted session: when that process started (the platform's own figure), so a reused pid is not taken for it. */
+  pidStart: z.string().min(1).optional(),
   /** A hosted session: the process id of the board that started it. */
   board: z.number().int().positive().optional(),
 });
@@ -85,6 +87,9 @@ export interface StartFacts {
   now: Date;
 }
 
+/** The refusal in the board container, which hosts no session; the start route answers it before it checks the peer. */
+export const containerRefusal = () => new AgentSessionRefused('The board container hosts no session; copy the command into a terminal.', 'container');
+
 /**
  * Check a start (CMD-StartAgentSession): refused with the first reason that holds – a configuration the board cannot
  * read, hosted sessions off, the board container, no Claude Code, a live claim on the project, three hosted sessions
@@ -99,7 +104,7 @@ export function assertStartable(facts: StartFacts): void {
     );
   }
   if (!facts.enabled) throw new AgentSessionRefused('Hosted sessions are switched off (board.agent).', 'off');
-  if (facts.container) throw new AgentSessionRefused('The board container hosts no session; copy the command into a terminal.', 'container');
+  if (facts.container) throw containerRefusal();
   if (!facts.claudeFound) {
     throw new AgentSessionRefused(
       'Claude Code was not found. Install it or set CORESLOPPER_CLAUDE_BIN; until then copy the command into a terminal.',
