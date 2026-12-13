@@ -1,6 +1,6 @@
 // The agent panel and the Agent chip on the page (ST-162, G13, G15): packages/cli/src/board/agent.js and the surface
 // renderer packages/cli/src/board/surface.js. No DOM library is installed, so a small fake document stands in.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +17,8 @@ interface Agent {
   agentChip(waiting: Waiting | null): FakeElement | null;
   renderAgentPanel(container: FakeElement, panel: unknown, now: number): void;
   showAgentPanel(container: FakeElement, active: string, reload: boolean): Promise<void>;
+  loadAgentSummary(): Promise<Waiting | null>;
+  agentSummary(): Waiting | null;
 }
 interface Surface {
   renderSurface(messages: unknown[], options: unknown): FakeElement;
@@ -106,6 +108,33 @@ function panel(questions: unknown[], scope = 'project', slug = 'demo-song') {
   agent.renderAgentPanel(container, { scope, slug, questions }, NOW);
   return container;
 }
+
+/** The page's requests go to the board's handler over the workspace, as from the board's own page. */
+function board(root: string, url: string) {
+  answers[url] = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
+    new Promise((done) => {
+      const handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined });
+      const req = Object.assign(Readable.from(options.body ? [Buffer.from(options.body)] : []), {
+        method: options.method ?? 'GET',
+        url: path,
+        headers: { host: '127.0.0.1:4848', origin: 'http://127.0.0.1:4848', ...options.headers },
+      });
+      const chunks: Buffer[] = [];
+      const res = {
+        statusCode: 200,
+        setHeader() {},
+        writeHead(status: number) { this.statusCode = status; return this; },
+        write(chunk: Buffer | string) { chunks.push(Buffer.from(chunk)); return true; },
+        end(chunk?: Buffer | string) {
+          if (chunk) chunks.push(Buffer.from(chunk));
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          done({ ok: this.statusCode < 400, statusText: String(this.statusCode), json: async () => body });
+        },
+      };
+      void handler(req as never, res as never);
+    });
+}
+
 const buttons = (node: FakeElement) => node.all().filter((e) => e.tagName === 'BUTTON');
 const cards = (node: FakeElement) => node.all().filter((e) => e.has('question-card'));
 
@@ -431,32 +460,6 @@ describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () 
     return { root, dir, question };
   }
 
-  /** The page's requests go to the board's handler over the workspace, as from the board's own page. */
-  function board(root: string, url: string) {
-    answers[url] = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
-      new Promise((done) => {
-        const handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined });
-        const req = Object.assign(Readable.from(options.body ? [Buffer.from(options.body)] : []), {
-          method: options.method ?? 'GET',
-          url: path,
-          headers: { host: '127.0.0.1:4848', origin: 'http://127.0.0.1:4848', ...options.headers },
-        });
-        const chunks: Buffer[] = [];
-        const res = {
-          statusCode: 200,
-          setHeader() {},
-          writeHead(status: number) { this.statusCode = status; return this; },
-          write(chunk: Buffer | string) { chunks.push(Buffer.from(chunk)); return true; },
-          end(chunk?: Buffer | string) {
-            if (chunk) chunks.push(Buffer.from(chunk));
-            const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-            done({ ok: this.statusCode < 400, statusText: String(this.statusCode), json: async () => body });
-          },
-        };
-        void handler(req as never, res as never);
-      });
-  }
-
   it('ST-163: The user chooses a still and adds a note', async () => {
     const { root, dir, question } = demoSong();
     board(root, '/api/agent/projects/demo-song/questions/s012-still/answer');
@@ -566,5 +569,118 @@ describe('answering a board question on the page (CMD-AnswerBoardQuestion)', () 
     await new Promise((done) => setTimeout(done, 0));
     expect(go.disabled).toBe(true);
     expect(card!.text()).toContain('Missing: Note');
+  });
+});
+
+describe('dismissing a board question on the page (CMD-DismissBoardQuestion)', () => {
+  const temporary: string[] = [];
+  afterEach(() => {
+    for (const directory of temporary.splice(0)) rmSync(directory, { recursive: true, force: true });
+  });
+
+  /** "demo-song" with the stills of shot 12; the page's reads and Dismiss go to the board over it. */
+  function demoSong(): { root: string; questions: string } {
+    const root = mkdtempSync(join(tmpdir(), 'coreslopper-dismiss-page-'));
+    temporary.push(root);
+    const dir = join(root, 'projects', 'demo-song');
+    const questions = join(dir, 'review', 'questions');
+    mkdirSync(join(dir, 'assets', 'shots', 's012'), { recursive: true });
+    mkdirSync(questions, { recursive: true });
+    writeFileSync(join(dir, 'project.yaml'), 'slug: demo-song\n');
+    for (const still of ['a', 'b', 'c']) writeFileSync(join(dir, 'assets', 'shots', 's012', `${still}.png`), still);
+    for (const url of ['/api/agent', '/api/agent/projects/demo-song', '/api/agent/projects/demo-song/questions/s012-still/dismiss', '/api/agent/projects/demo-song/questions/s013-still/dismiss']) board(root, url);
+    return { root, questions };
+  }
+
+  /** The panel of "demo-song" as the board serves it, and the top bar with the Agent chip as last read. */
+  async function page() {
+    await agent.loadAgentSummary();
+    const container = new FakeElement('aside');
+    await agent.showAgentPanel(container, 'project:demo-song', true);
+    return container;
+  }
+  const topBar = async () => {
+    // @ts-expect-error the board's page modules are plain JS without type declarations
+    const nav = await import('../packages/cli/src/board/nav.js');
+    const bar = new FakeElement('header');
+    nav.renderNav(bar, 'overview', false, () => undefined, null, agent.agentSummary());
+    return bar.text();
+  };
+  const dismissOf = (card: FakeElement) => buttons(card).find((b) => b.text() === 'Dismiss')!;
+  const EMPTY = 'Nothing is waiting for you. An agent asks here when you need to look or listen.';
+
+  it('ST-164: The user dismisses an open question', async () => {
+    const { questions } = demoSong();
+    const file = join(questions, 's012-still.json');
+    writeFileSync(file, JSON.stringify({ key: 's012-still', title: 'Shot 12: which still?', surface: stillSurface(), asked_at: minutesAgo(2), asked_by: 'terminal', status: 'open' }));
+    const view = await page();
+    expect(await topBar()).toContain('Agent: 1 waiting');
+    const [card] = cards(view);
+
+    dismissOf(card!).fire('click');
+
+    await vi.waitFor(() => expect(cards(view)).toEqual([]));
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ status: 'dismissed', dismissed_at: new Date(NOW).toISOString() });
+    expect(view.text()).toContain(EMPTY);
+    await vi.waitFor(() => expect(agent.agentSummary()).toEqual({ total: 0, owners: [] }));
+    expect(await topBar()).not.toContain('Agent');
+  });
+
+  it('ST-164: A question file the board cannot read is moved aside', async () => {
+    const { questions } = demoSong();
+    writeFileSync(join(questions, 's013-still.json'), '{"key": "s013-still", ');
+    const view = await page();
+    const [card] = cards(view);
+    expect(card!.has('unreadable')).toBe(true);
+
+    dismissOf(card!).fire('click');
+
+    await vi.waitFor(() => expect(cards(view)).toEqual([]));
+    expect(existsSync(join(questions, 's013-still.json'))).toBe(false);
+    expect(readFileSync(join(questions, 'unreadable', 's013-still.json'), 'utf8')).toBe('{"key": "s013-still", ');
+    // The project has no open board question: the board's panel reads empty, and nothing waits for the chip.
+    expect((await page()).text()).toContain(EMPTY);
+    expect(agent.agentSummary()).toEqual({ total: 0, owners: [] });
+  });
+
+  it('says why a dismissal was refused, in the board\'s language, and keeps the card', async () => {
+    const url = '/api/agent/series/night-shift/questions/s012-still/dismiss';
+    answers[url] = async (_url: string, options: { method: string; body: string }) => {
+      expect(options.method).toBe('POST');
+      // The card names the question it shows.
+      expect(JSON.parse(options.body)).toEqual({ askedAt: minutesAgo(2) });
+      return { ok: false, statusText: '400', json: async () => ({ error: 'This question was already answered.', reason: 'answered', names: [] }) };
+    };
+    setLang('de');
+    try {
+      const view = panel([openQuestion('s012-still', 2)], 'series', 'night-shift');
+      const [card] = cards(view);
+      buttons(card!).find((b) => b.text() === 'Verwerfen')!.fire('click');
+      await vi.waitFor(() => expect(card!.text()).toContain('Diese Frage wurde schon beantwortet.'));
+      expect(cards(view)).toEqual([card]);
+    } finally {
+      setLang('en');
+    }
+    expect(fetched).not.toContain('/api/agent');
+  });
+
+  it('moves the next question up when a shown one is dismissed, and counts what is left', async () => {
+    answers['/api/agent'] = { total: 5, owners: [{ scope: 'project', slug: 'demo-song', count: 5 }] };
+    const keys = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7'];
+    for (const key of keys) answers[`/api/agent/projects/demo-song/questions/${key}/dismiss`] = { key, status: 'dismissed', dismissedAt: new Date(NOW).toISOString() };
+    const view = panel(keys.map((key, i) => openQuestion(key, 10 - i)));
+    const shownKeys = () => cards(view).map((card) => card.getAttribute('data-key'));
+    const more = () => buttons(view).find((b) => b.has('agent-more'));
+    expect(shownKeys()).toEqual(['q1', 'q2', 'q3', 'q4', 'q5']);
+    expect(more()!.text()).toBe('Show all (7)');
+    dismissOf(cards(view)[1]!).fire('click');
+    await vi.waitFor(() => expect(shownKeys()).toEqual(['q1', 'q3', 'q4', 'q5', 'q6']));
+    expect(more()!.text()).toBe('Show all (6)');
+    dismissOf(cards(view)[0]!).fire('click');
+    await vi.waitFor(() => expect(shownKeys()).toEqual(['q3', 'q4', 'q5', 'q6', 'q7']));
+    expect(more()).toBeUndefined();
+    // Collapsed, the switch counts the questions left.
+    view.all().find((e) => e.has('agent-toggle'))!.fire('click');
+    expect(view.all().find((e) => e.has('agent-toggle'))!.text()).toBe('‹ Agent · 5');
   });
 });

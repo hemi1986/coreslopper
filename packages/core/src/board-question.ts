@@ -188,12 +188,7 @@ export function answerBoardQuestion(
   sent: SentBoardAnswer,
   now: Date,
 ): { question: BoardQuestion; answer: BoardAnswer; answeredAt: string } {
-  if (question.status === 'answered') throw new BoardAnswerRefused('This question was already answered.', 'answered');
-  if (question.status === 'dismissed') throw new BoardAnswerRefused('This question was dismissed.', 'dismissed');
-  // The agent replaced the surface since the page drew it: the answer would land on a surface the user never saw.
-  if (sent.askedAt !== question.asked_at) {
-    throw new BoardAnswerRefused('The question changed since it was shown. Refresh and answer again.', 'changed');
-  }
+  refuseUnlessOpen(question, sent.askedAt);
   const components = surfaceComponents(question.surface);
   const action = surfaceActions(components).find((offered) => offered.name === sent.action);
   if (action === undefined) throw new BoardAnswerRefused(`This question has no action "${sent.action}".`, 'no-action', [sent.action]);
@@ -202,6 +197,30 @@ export function answerBoardQuestion(
   const answer: BoardAnswer = { action: action.name, context: resolveActionContext(action.context, sent.data), data: sent.data };
   const answeredAt = now.toISOString();
   return { question: { ...question, status: 'answered', answer, answered_at: answeredAt }, answer, answeredAt };
+}
+
+/**
+ * Refuse a click on a question that is no longer the open one the page drew (EVT-BoardAnswerRefused): answered and
+ * dismissed are final, and a question the agent asked again since – another `asked_at` than `shownAskedAt` – has a
+ * surface the user never saw.
+ */
+export function refuseUnlessOpen(question: BoardQuestion, shownAskedAt: string | undefined): void {
+  if (question.status === 'answered') throw new BoardAnswerRefused('This question was already answered.', 'answered');
+  if (question.status === 'dismissed') throw new BoardAnswerRefused('This question was dismissed.', 'dismissed');
+  if (shownAskedAt !== question.asked_at) {
+    throw new BoardAnswerRefused('The question changed since it was shown. Refresh and answer again.', 'changed');
+  }
+}
+
+/**
+ * Dismiss a board question (CMD-DismissBoardQuestion): the question dismissed, with when beside it
+ * (EVT-BoardQuestionDismissed). Refused with BoardAnswerRefused, and nothing to write (EVT-BoardAnswerRefused), when
+ * the question was already answered or dismissed, or was asked again since the page drew it (`shownAskedAt`).
+ */
+export function dismissBoardQuestion(question: BoardQuestion, shownAskedAt: string | undefined, now: Date): { question: BoardQuestion; dismissedAt: string } {
+  refuseUnlessOpen(question, shownAskedAt);
+  const dismissedAt = now.toISOString();
+  return { question: { ...question, status: 'dismissed', dismissed_at: dismissedAt }, dismissedAt };
 }
 
 /** Two JSON values are the same when they serialize alike with sorted keys. */

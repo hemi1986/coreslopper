@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   BOARD_QUESTION_KEY,
@@ -7,6 +7,7 @@ import {
   BoardQuestionSchema,
   ValidationError,
   answerBoardQuestion,
+  dismissBoardQuestion,
   writeJsonAtomic,
   type BoardFileOwner,
   type BoardQuestion,
@@ -21,7 +22,8 @@ import { projectDirs, seriesDirs } from './workspace-dirs.js';
 // open board question as its surface, oldest first – and the count of them over every project and series for the
 // Agent chip in the top bar. Both only read `review/questions/*.json`; the board's routes `/api/agent` and
 // `/api/agent/(projects|series)/<slug>` serve them. Answering (CMD-AnswerBoardQuestion, ST-163) writes the question's
-// file under the project's question lock, through `/api/agent/(projects|series)/<slug>/questions/<key>/answer`.
+// file under the project's question lock, through `/api/agent/(projects|series)/<slug>/questions/<key>/answer`;
+// dismissing (CMD-DismissBoardQuestion, ST-164) through `…/questions/<key>/dismiss`.
 
 /** A question file larger than this is not read: a surface holds at most 256 KB, the rest of the file is small. */
 const QUESTION_FILE_MAX = 2 * SURFACE_LIMITS.bytes;
@@ -193,9 +195,13 @@ function isFile(path: string): boolean {
   }
 }
 
-/** The HTTP status of a refused answer: 404 for no question, 409 for a question asked again since, 400 for the others. */
-export function refusalStatus(refused: BoardAnswerRefused): number {
-  return refused.reason === 'no-question' ? 404 : refused.reason === 'changed' ? 409 : 400;
+/**
+ * A refused answer or dismissal as the board answers it: 404 for no question, 409 for a question asked again since,
+ * 400 for the others; the body names the reason and the names in its text, so the page can say it in its own language.
+ */
+export function refusalResponse(refused: BoardAnswerRefused): { status: number; body: { error: string; reason: string; names: string[] } } {
+  const status = refused.reason === 'no-question' ? 404 : refused.reason === 'changed' ? 409 : 400;
+  return { status, body: { error: refused.message, reason: refused.reason, names: refused.names } };
 }
 
 /** What the board answers after an answer was written. */
@@ -259,4 +265,84 @@ export async function answerQuestion(
     await writeJsonAtomic(path, question);
     return { key, status: 'answered', action: answer.action, context: answer.context, answeredAt };
   });
+}
+
+/** What the board answers after a dismissal: the question dismissed in its file, or a file it cannot read moved aside. */
+export type DismissedQuestion =
+  | { key: string; status: 'dismissed'; dismissedAt: string }
+  | { key: string; status: 'moved'; movedTo: string };
+
+/** What the page sent with Dismiss: the askedAt of the question its card shows; none for a card that cannot be shown. */
+export interface SentDismissal {
+  askedAt?: string;
+}
+
+/** The folder dismissed question files the board cannot read are moved to, relative to the project or series folder. */
+const UNREADABLE_FOLDER = 'review/questions/unreadable';
+
+/** Where a question file the board cannot read goes when it is dismissed, relative to the project or series folder. */
+export const unreadableQuestionPath = (key: string) => `${UNREADABLE_FOLDER}/${key}.json`;
+
+/**
+ * Check what the page sent with Dismiss: a JSON object, with the askedAt of the question its card shows as a string or
+ * not at all. Anything else is refused, never a server error.
+ */
+export async function readSentDismissal(read: () => Promise<unknown>): Promise<SentDismissal> {
+  let sent: unknown;
+  try {
+    sent = await read();
+  } catch (error) {
+    if (error instanceof ValidationError) throw error;
+    throw new ValidationError('The dismissal is not JSON.');
+  }
+  if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) throw new ValidationError('A dismissal is a JSON object.');
+  const { askedAt } = sent as Record<string, unknown>;
+  if (askedAt !== undefined && typeof askedAt !== 'string') throw new ValidationError('A dismissal names the askedAt of the question it dismisses as text.');
+  return askedAt === undefined ? {} : { askedAt };
+}
+
+/**
+ * Dismiss the question `key` of a project or series (CMD-DismissBoardQuestion): under the question lock, mark an open
+ * question dismissed with `dismissed_at`. A file the board cannot read cannot hold a status: it is moved to
+ * `review/questions/unreadable/<key>.json`, so it no longer waits and the next ask of its key asks anew. Refused with
+ * BoardAnswerRefused and nothing written when the question was already answered or dismissed, was asked again since
+ * the card was drawn (`sent.askedAt`; a card that cannot be shown sends none), or does not exist; refused with a
+ * ValidationError when `review/questions/unreadable` is there but no real folder.
+ */
+export async function dismissQuestion(dir: string, scope: BoardFileOwner, key: string, sent: SentDismissal, now: Date): Promise<DismissedQuestion> {
+  const none = () => new BoardAnswerRefused(`No question "${key}" in this ${scope}.`, 'no-question', [key]);
+  if (!BOARD_QUESTION_KEY.test(key)) throw none();
+  return withFileLock(questionLockPath(dir), async () => {
+    const path = questionPath(dir, key);
+    // Whatever the panel shows as a card is dismissed: a file, and also a folder or link under a question's name.
+    const source = await lstat(path).catch(() => undefined);
+    if (source === undefined) throw none();
+    const read = await readQuestion(path, key);
+    if (read.question === undefined) return { key, status: 'moved', movedTo: await moveAside(dir, key, source.isDirectory()) };
+    const { question, dismissedAt } = dismissBoardQuestion(read.question, sent.askedAt, now);
+    await writeJsonAtomic(path, question);
+    return { key, status: 'dismissed', dismissedAt };
+  });
+}
+
+/**
+ * Move the question file `key` the board cannot read to `review/questions/unreadable/`, never through a link: the
+ * folder must be a real folder (or is made), and a target from an earlier dismissal is replaced – a file by the
+ * rename itself, a real folder removed first. Returns where it went, relative to the project or series folder.
+ */
+async function moveAside(dir: string, key: string, sourceIsFolder: boolean): Promise<string> {
+  const folder = join(dir, UNREADABLE_FOLDER);
+  const info = await lstat(folder).catch(() => undefined);
+  if (info === undefined) await mkdir(folder);
+  else if (!info.isDirectory()) {
+    throw new ValidationError(`${UNREADABLE_FOLDER} is not a folder${info.isSymbolicLink() ? ' but a link' : ''}; move it away to dismiss this question.`);
+  }
+  const movedTo = unreadableQuestionPath(key);
+  const target = join(dir, movedTo);
+  const earlier = await lstat(target).catch(() => undefined);
+  // lstat does not follow a link: only a real folder is removed with its contents, a link only as itself.
+  if (earlier?.isDirectory()) await rm(target, { recursive: true });
+  else if (earlier !== undefined && sourceIsFolder) await rm(target);
+  await rename(questionPath(dir, key), target);
+  return movedTo;
 }

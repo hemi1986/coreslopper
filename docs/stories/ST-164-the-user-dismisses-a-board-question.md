@@ -14,7 +14,7 @@ depends_on: [ST-162]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/a2ui.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user, I want to dismiss a question I do not want to answer, so that it stops waiting for me and the agent knows
@@ -32,7 +32,10 @@ user (delegated, 2026-12-13). `ui: true`; G15.
 - **Unreadable.** A question file the board cannot read cannot hold a status: Dismiss moves it to
   `review/questions/unreadable/<file name>`, so it no longer waits and the next ask of its key asks anew.
 - **Refused**, with nothing written: an answered question ("This question was already answered."), a dismissed one
-  ("This question was dismissed."), no such question ("No question \"<key>\" in this project.", 404).
+  ("This question was dismissed."), no such question ("No question \"<key>\" in this project.", 404), a question the
+  agent asked again since the card was drawn – the card sends the `asked_at` it shows, a card that cannot be shown
+  sends none – ("The question changed since it was shown. Refresh and answer again.", 409; review #2, decided by
+  recommendation, not reviewed by the user – delegated, 2026-12-13).
 
 ## Acceptance Criteria
 
