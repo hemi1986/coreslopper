@@ -87,7 +87,11 @@ async function post(root: string, url: string, headers: Record<string, string> =
       write(chunk: Buffer | string) { chunks.push(Buffer.from(chunk)); return true; },
       end(chunk?: Buffer | string) {
         if (chunk) chunks.push(Buffer.from(chunk));
-        done({ status: this.statusCode, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+        const text = Buffer.concat(chunks).toString('utf8');
+        // The board's 404 for an address no route takes is plain text.
+        let body: unknown = text;
+        try { body = JSON.parse(text); } catch { /* plain text */ }
+        done({ status: this.statusCode, body });
       },
     };
     void handler(req as never, res as never);
@@ -106,5 +110,105 @@ describe('dismissing a board question (CMD-DismissBoardQuestion)', () => {
     expect(body).toEqual({ error: 'This question was already answered.', reason: 'answered', names: [] });
     expect(stored(file)).toMatchObject({ status: 'answered', answer: { action: 'use' } });
     expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+});
+
+describe('dismissing a board question: what is written, refusals and the guard', () => {
+  it('dismisses an open question with dismissed_at and keeps everything else of it', async () => {
+    const { root, file } = demoSong();
+    const before = stored(file);
+    const { status, body } = await post(root, DISMISS);
+    expect(status).toBe(200);
+    expect(body).toEqual({ key: 's012-still', status: 'dismissed', dismissedAt: NOW.toISOString() });
+    expect(stored(file)).toEqual({ ...before, status: 'dismissed', dismissed_at: NOW.toISOString() });
+    expect(BoardQuestionSchema.safeParse(stored(file)).success).toBe(true);
+  });
+
+  it('refuses a dismissed question, and a question that does not exist with 404, writing nothing', async () => {
+    const dismissed = demoSong('dismissed');
+    const before = readFileSync(dismissed.file, 'utf8');
+    expect(await post(dismissed.root, DISMISS)).toEqual({ status: 400, body: { error: 'This question was dismissed.', reason: 'dismissed', names: [] } });
+    expect(readFileSync(dismissed.file, 'utf8')).toBe(before);
+    const { root, dir } = demoSong();
+    expect(await post(root, '/api/agent/projects/demo-song/questions/s013-still/dismiss')).toEqual({
+      status: 404,
+      body: { error: 'No question "s013-still" in this project.', reason: 'no-question', names: ['s013-still'] },
+    });
+    expect((await post(root, '/api/agent/projects/demo-song/questions/Not%20a%20key/dismiss')).status).toBe(404);
+    expect((await post(root, '/api/agent/projects/demo-song/questions/..%2F..%2Fproject/dismiss')).status).toBe(404);
+    expect(existsSync(join(dir, 'review', 'questions', 'unreadable'))).toBe(false);
+  });
+
+  it('refuses a dismissal the board page did not send', async () => {
+    const { root, file } = demoSong();
+    const before = readFileSync(file, 'utf8');
+    expect((await post(root, DISMISS, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await post(root, DISMISS, { 'content-type': 'text/plain' })).status).toBe(403);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('dismisses a question whose surface is no longer valid in its file: it can still hold a status', async () => {
+    const { root, dir, file } = demoSong();
+    rmSync(join(dir, 'assets', 'shots', 's012', 'c.png'));
+    expect((await post(root, DISMISS)).body).toEqual({ key: 's012-still', status: 'dismissed', dismissedAt: NOW.toISOString() });
+    expect(stored(file).status).toBe('dismissed');
+  });
+
+  it('moves aside every file the board cannot read – not a question, another key, a folder – and replaces an earlier one', async () => {
+    const { root, dir } = demoSong();
+    const questions = join(dir, 'review', 'questions');
+    writeFileSync(join(questions, 'broken.json'), JSON.stringify({ key: 'broken', status: 'open' }));
+    writeFileSync(join(questions, 'other.json'), JSON.stringify({ ...stored(join(questions, 's012-still.json')), key: 's012-still' }));
+    mkdirSync(join(questions, 'folder.json'));
+    mkdirSync(join(questions, 'unreadable'));
+    writeFileSync(join(questions, 'unreadable', 'broken.json'), 'the earlier one');
+    for (const key of ['broken', 'other', 'folder']) {
+      const { status, body } = await post(root, `/api/agent/projects/demo-song/questions/${key}/dismiss`);
+      expect(status).toBe(200);
+      expect(body).toEqual({ key, status: 'moved', movedTo: `review/questions/unreadable/${key}.json` });
+      expect(existsSync(join(questions, `${key}.json`))).toBe(false);
+      expect(existsSync(join(questions, 'unreadable', `${key}.json`))).toBe(true);
+    }
+    expect(JSON.parse(readFileSync(join(questions, 'unreadable', 'broken.json'), 'utf8'))).toEqual({ key: 'broken', status: 'open' });
+    // The open question of its own file stays as it was.
+    expect(stored(join(questions, 's012-still.json')).status).toBe('open');
+  });
+
+  it('dismisses a series question', async () => {
+    const { root, file } = demoSong();
+    const series = join(root, 'projects', 'night-shift');
+    mkdirSync(join(series, 'review', 'questions'), { recursive: true });
+    mkdirSync(join(series, 'assets', 'shots', 's012'), { recursive: true });
+    for (const still of ['a', 'b', 'c']) writeFileSync(join(series, 'assets', 'shots', 's012', `${still}.png`), still);
+    writeFileSync(join(series, 'series.yaml'), 'slug: night-shift\n');
+    const seriesFile = join(series, 'review', 'questions', 's012-still.json');
+    writeFileSync(seriesFile, readFileSync(file, 'utf8'));
+    expect((await post(root, '/api/agent/series/night-shift/questions/s012-still/dismiss')).status).toBe(200);
+    expect(stored(seriesFile).status).toBe('dismissed');
+    expect(stored(file).status).toBe('open');
+    expect((await post(root, '/api/agent/series/night-shift/questions/nope/dismiss')).body).toEqual({ error: 'No question "nope" in this series.', reason: 'no-question', names: ['nope'] });
+  });
+});
+
+describe('the dismissal rule (dismissBoardQuestion)', () => {
+  const question = (status: 'open' | 'answered' | 'dismissed') =>
+    BoardQuestionSchema.parse({
+      key: 'q',
+      title: 'Which voice?',
+      surface: stillSurface(),
+      asked_at: ASKED,
+      asked_by: 'board',
+      status,
+      ...(status === 'answered' ? { answer: { action: 'use', context: {} }, answered_at: ANSWERED } : {}),
+      ...(status === 'dismissed' ? { dismissed_at: ANSWERED } : {}),
+    });
+
+  it('dismisses only an open question, with when', () => {
+    expect(dismissBoardQuestion(question('open'), NOW)).toEqual({
+      question: { ...question('open'), status: 'dismissed', dismissed_at: NOW.toISOString() },
+      dismissedAt: NOW.toISOString(),
+    });
+    expect(() => dismissBoardQuestion(question('answered'), NOW)).toThrow('This question was already answered.');
+    expect(() => dismissBoardQuestion(question('dismissed'), NOW)).toThrow('This question was dismissed.');
   });
 });

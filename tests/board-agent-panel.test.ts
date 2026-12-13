@@ -642,4 +642,43 @@ describe('dismissing a board question on the page (CMD-DismissBoardQuestion)', (
     expect((await page()).text()).toContain(EMPTY);
     expect(agent.agentSummary()).toEqual({ total: 0, owners: [] });
   });
+
+  it('says why a dismissal was refused, in the board\'s language, and keeps the card', async () => {
+    const url = '/api/agent/series/night-shift/questions/s012-still/dismiss';
+    answers[url] = async (_url: string, options: { method: string }) => {
+      expect(options.method).toBe('POST');
+      return { ok: false, statusText: '400', json: async () => ({ error: 'This question was already answered.', reason: 'answered', names: [] }) };
+    };
+    setLang('de');
+    try {
+      const view = panel([openQuestion('s012-still', 2)], 'series', 'night-shift');
+      const [card] = cards(view);
+      buttons(card!).find((b) => b.text() === 'Verwerfen')!.fire('click');
+      await vi.waitFor(() => expect(card!.text()).toContain('Diese Frage wurde schon beantwortet.'));
+      expect(cards(view)).toEqual([card]);
+    } finally {
+      setLang('en');
+    }
+    expect(fetched).not.toContain('/api/agent');
+  });
+
+  it('moves the next question up when a shown one is dismissed, and counts what is left', async () => {
+    answers['/api/agent'] = { total: 5, owners: [{ scope: 'project', slug: 'demo-song', count: 5 }] };
+    const keys = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7'];
+    for (const key of keys) answers[`/api/agent/projects/demo-song/questions/${key}/dismiss`] = { key, status: 'dismissed', dismissedAt: new Date(NOW).toISOString() };
+    const view = panel(keys.map((key, i) => openQuestion(key, 10 - i)));
+    const shownKeys = () => cards(view).map((card) => card.getAttribute('data-key'));
+    const more = () => buttons(view).find((b) => b.has('agent-more'));
+    expect(shownKeys()).toEqual(['q1', 'q2', 'q3', 'q4', 'q5']);
+    expect(more()!.text()).toBe('Show all (7)');
+    dismissOf(cards(view)[1]!).fire('click');
+    await vi.waitFor(() => expect(shownKeys()).toEqual(['q1', 'q3', 'q4', 'q5', 'q6']));
+    expect(more()!.text()).toBe('Show all (6)');
+    dismissOf(cards(view)[0]!).fire('click');
+    await vi.waitFor(() => expect(shownKeys()).toEqual(['q3', 'q4', 'q5', 'q6', 'q7']));
+    expect(more()).toBeUndefined();
+    // Collapsed, the switch counts the questions left.
+    view.all().find((e) => e.has('agent-toggle'))!.fire('click');
+    expect(view.all().find((e) => e.has('agent-toggle'))!.text()).toBe('‹ Agent · 5');
+  });
 });
