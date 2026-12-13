@@ -148,6 +148,32 @@ the project would lock is unknown (version gap throughout). Short expiry: the SD
 - Project hooks and allow rules run without a trust dialog in `-p`/SDK mode.
 - Not read: default MCP tool timeout, the `--input-format stream-json` schema, Commercial Terms text.
 
+## Spike ST-167 – partial, no session run (2026-12-13)
+
+A marathon worker could not run the spike: it needs live Claude Code sessions under the user's own login, which the
+story leaves to the user (`/implement ST-167`). What needs no session was checked against the npm registry; nothing
+below comes from a running session, and HS-280 stays open.
+
+### S1 – The Agent SDK's dependency footprint (no session)
+- **Statement:** `@anthropic-ai/claude-agent-sdk` 0.3.346 (published 2026-12-11; 363 versions, still 0.x) unpacks to
+  5.3 MB, needs Node >= 18.14, and has the peer dependencies `zod` ^4 (the root package already has `zod` ^4.6.7),
+  `@anthropic-ai/sdk` >= 0.93 (1.20.0: Apache-2.0, 21 MB unpacked) and `@modelcontextprotocol/sdk` ^1.29 (1.32.2:
+  MIT, 4.5 MB). It carries its Claude Code binary as one `optionalDependencies` package per platform; the
+  `linux-x64` one unpacks to 305 MB. Its licence field reads `SEE LICENSE IN README.md`, and the README names no
+  licence; the platform package says `SEE LICENSE IN LICENSE.md` (not opened, the download is 305 MB). Installed
+  Claude Code on the checking machine: 2.1.346.
+- **Fit with the runtime:** the npx tarball is not affected (it ships `dist/` and `runtime/`; the workspace's own
+  `npm install` installs the runtime's dependencies from the root `package.json`). Every workspace would download the
+  ~305 MB bundled binary even when the host points `pathToClaudeCodeExecutable` at the installed one, because
+  `npm install --omit=optional` would also drop Remotion's compositor binaries (`@remotion/renderer` 4.0.541 lists
+  seven `@remotion/compositor-*` packages as optional). The stream-json candidate (F8) adds no dependency.
+- **Open for the user's run:** the licence text of the SDK and of its binary package, and whether it allows
+  redistribution as a workspace dependency.
+- **Source:** `npm view @anthropic-ai/claude-agent-sdk`, `npm view @anthropic-ai/claude-agent-sdk-linux-x64@0.3.346`,
+  `npm view @anthropic-ai/sdk`, `npm view @modelcontextprotocol/sdk`, `node_modules/@remotion/renderer/package.json`
+- **Retrieved:** 2026-12-13
+- **Confidence:** high for the numbers; the licence is unread
+
 ## Open questions for the grilling
 
 - Authentication: the user's own login, a `claude setup-token` token, or an API key?
