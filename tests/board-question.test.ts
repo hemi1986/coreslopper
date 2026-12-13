@@ -470,4 +470,23 @@ describe('ask waits for the answer (RM-BoardAnswer)', () => {
     expect(readQuestion(project).status).toBe('open');
     expect(readQuestion(project).delivered_at).toBeUndefined();
   });
+
+  it('ST-161: After 30 minutes the question is left open', async () => {
+    const { root, project } = demoSong();
+    const stored = storeQuestion(project, { asked_at: minutesAgo(31) });
+    const clock = virtualClock();
+    const { code, out, printedAt } = await runAsk(waitFor(root, project, '540'), {}, clock);
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toEqual({
+      status: 'left-open',
+      key: 's012-still',
+      address: 'http://127.0.0.1:4848/#/p/demo-song',
+      board: 'not running – start it with npm run cli -- board',
+    });
+    expect(printedAt).toEqual([0]);
+    expect(clock.sleeps).toEqual([]);
+    expect(readFileSync(questionFile(project), 'utf8')).toBe(stored);
+    expect(readQuestion(project)).toMatchObject({ status: 'open', asked_at: minutesAgo(31) });
+  });
 });
