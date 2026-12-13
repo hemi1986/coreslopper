@@ -489,4 +489,22 @@ describe('ask waits for the answer (RM-BoardAnswer)', () => {
     expect(readFileSync(questionFile(project), 'utf8')).toBe(stored);
     expect(readQuestion(project)).toMatchObject({ status: 'open', asked_at: minutesAgo(31) });
   });
+
+  it('ST-161: A dismissed question tells the agent not to ask again', async () => {
+    const { root, project } = demoSong();
+    storeQuestion(project, { asked_at: minutesAgo(9), status: 'dismissed', dismissed_at: minutesAgo(1) });
+    const clock = virtualClock();
+    const { code, out, printedAt } = await runAsk(waitFor(root, project), {}, clock);
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toEqual({
+      status: 'dismissed',
+      key: 's012-still',
+      address: 'http://127.0.0.1:4848/#/p/demo-song',
+      board: 'not running – start it with npm run cli -- board',
+    });
+    expect(printedAt).toEqual([0]);
+    expect(clock.sleeps).toEqual([]);
+    expect(readQuestion(project)).toMatchObject({ status: 'dismissed', delivered_at: NOW.toISOString(), delivered_to: 'ask' });
+  });
 });
