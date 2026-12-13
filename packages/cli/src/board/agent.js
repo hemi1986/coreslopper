@@ -1,0 +1,186 @@
+// The agent panel (RM-WaitingForUser, ADR 0069, ST-162, G13, G15): at the right edge of every project and series view,
+// collapsible, open or closed as this browser last left it. Its part "Waiting for you" shows every open board question
+// of the project as its surface, oldest first; the Agent chip in the top bar counts what waits in every project and
+// lists it. The panel shows and sends nothing; it changes on Refresh.
+import { addStrings, ago, api, el, t } from './lib.js';
+import { renderSurface } from './surface.js';
+
+addStrings({
+  de: {
+    agentPanel: 'Agent', agentHide: 'Agent-Panel einklappen', agentShowPanel: 'Agent-Panel ausklappen',
+    agentWaiting: 'Wartet auf dich',
+    agentEmpty: 'Nichts wartet auf dich. Ein Agent fragt hier, wenn du etwas ansehen oder anhören sollst.',
+    agentAsked: function (age, by) { return 'gefragt vor ' + age + ' · ' + by; },
+    agentTerminal: 'Terminal-Session', agentBoard: 'Board-Session',
+    agentDismiss: 'Verwerfen', agentCannotShow: 'Diese Frage kann nicht angezeigt werden: ',
+    agentShowAll: function (n) { return 'Alle zeigen (' + n + ')'; },
+    agentChip: function (n) { return 'Agent: ' + n + ' wartend'; }, agentChipList: 'Was wartet'
+  },
+  en: {
+    agentPanel: 'Agent', agentHide: 'Collapse the agent panel', agentShowPanel: 'Expand the agent panel',
+    agentWaiting: 'Waiting for you',
+    agentEmpty: 'Nothing is waiting for you. An agent asks here when you need to look or listen.',
+    agentAsked: function (age, by) { return 'asked ' + age + ' ago · ' + by; },
+    agentTerminal: 'terminal session', agentBoard: 'board session',
+    agentDismiss: 'Dismiss', agentCannotShow: 'This question cannot be shown: ',
+    agentShowAll: function (n) { return 'Show all (' + n + ')'; },
+    agentChip: function (n) { return 'Agent: ' + n + ' waiting'; }, agentChipList: 'What waits'
+  },
+});
+
+/** How many questions the panel shows before "Show all". */
+export const AGENT_PANEL_SHOWN = 5;
+/** Where this browser keeps whether the panel is open. */
+export const AGENT_PANEL_KEY = 'coreslopper.board.agent-panel';
+
+/** Whether the panel is open in this browser; open until the user collapses it. */
+export function panelOpen() {
+  try { return localStorage.getItem(AGENT_PANEL_KEY) !== 'closed'; } catch (error) { return true; }
+}
+export function setPanelOpen(open) {
+  try { localStorage.setItem(AGENT_PANEL_KEY, open ? 'open' : 'closed'); } catch (error) { /* a browser without storage keeps it open */ }
+}
+
+/** The project or series of a route's view key, or null: a project's views (production, release, review) and a series. */
+export function agentOwner(active) {
+  const match = /^(project|release|review|series):([a-z0-9-]+)$/.exec(String(active || ''));
+  if (!match) return null;
+  return { scope: match[1] === 'series' ? 'series' : 'projects', slug: match[2] };
+}
+
+/** The address of a project's or series' page. */
+function ownerHash(scope, slug) { return (scope === 'series' ? '#/s/' : '#/p/') + slug; }
+
+let summary = null;
+
+/** Load what waits in every project, for the chip; a failed request shows no chip. */
+export function loadAgentSummary() {
+  return api('/api/agent').then(function (body) { summary = body; return body; }, function () { summary = null; return null; });
+}
+/** What the last load read. */
+export function agentSummary() { return summary; }
+
+/** The Agent chip and its list of what waits per project, or nothing while nothing waits (G11 amended). */
+export function agentChip(waiting) {
+  if (!waiting || !waiting.total) return null;
+  const list = el('div', { class: 'agent-list', id: 'agent-list', role: 'region', 'aria-label': t('agentChipList'), hidden: true }, [
+    el('ul', {}, waiting.owners.map(function (owner) {
+      return el('li', {}, [
+        el('a', { href: ownerHash(owner.scope, owner.slug), onclick: function () { openAgentPanel(); list.hidden = true; chip.setAttribute('aria-expanded', 'false'); } }, [owner.slug]),
+        el('span', { class: 'count', text: String(owner.count) }),
+      ]);
+    })),
+  ]);
+  const chip = el('button', { class: 'small agent-chip waiting', 'aria-expanded': 'false', 'aria-controls': 'agent-list', text: t('agentChip')(waiting.total) });
+  chip.addEventListener('click', function () {
+    const open = list.hidden;
+    list.hidden = !open;
+    chip.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  return el('span', { class: 'agent' }, [chip, list]);
+}
+
+/** A file of the panel's project or series on the board's file route. */
+function fileUrl(scope, slug) {
+  const route = scope === 'series' ? '/series-files/' : '/files/';
+  return function (path) { return route + encodeURIComponent(slug) + '/' + String(path).split('/').map(encodeURIComponent).join('/'); };
+}
+
+/** One question card (G15): title, "asked <n> min ago · <session>", the surface and Dismiss; or the reason it cannot be shown. */
+export function questionCard(question, scope, slug, now) {
+  const dismiss = el('button', { type: 'button', class: 'small agent-dismiss', text: t('agentDismiss') });
+  if (question.unreadable !== undefined) {
+    return el('section', { class: 'question-card unreadable', 'data-key': question.key }, [
+      el('p', { class: 'error', text: t('agentCannotShow') + question.unreadable }),
+      el('div', { class: 'question-actions' }, [dismiss]),
+    ]);
+  }
+  return el('section', { class: 'question-card', 'data-key': question.key }, [
+    el('h4', { text: question.title }),
+    el('p', { class: 'sub', text: t('agentAsked')(ago(question.askedAt, now), question.askedBy === 'board' ? t('agentBoard') : t('agentTerminal')) }),
+    renderSurface(question.surface, {
+      file: fileUrl(scope, slug),
+      shot: function (shot) { return scope === 'series' ? null : '#/p/' + slug + '/contact-sheet/' + encodeURIComponent(shot); },
+      name: 'question-' + question.key,
+    }),
+    el('div', { class: 'question-actions' }, [dismiss]),
+  ]);
+}
+
+/** The drawn panel's switch: collapse or expand it in place, keeping what the user picked and typed. */
+let expandDrawn = null;
+
+/**
+ * Open the agent panel (a link of the Agent chip): stored for this browser, and the drawn panel expanded in place –
+ * a link to the project on screen changes no address, and a tab of the same project keeps its panel.
+ */
+export function openAgentPanel() {
+  setPanelOpen(true);
+  if (expandDrawn) expandDrawn(true);
+}
+
+/**
+ * Draw the panel into `container` from a panel answer of /api/agent/…: the switch, and "Waiting for you" with the
+ * oldest five questions and "Show all (<n>)" for more. Collapsed, only the switch shows; collapsing and expanding
+ * change the drawn panel and never draw it again.
+ */
+export function renderAgentPanel(container, panel, now) {
+  const count = panel.questions.length;
+  container.innerHTML = '';
+  container.hidden = false;
+  const toggle = el('button', { type: 'button', class: 'small agent-toggle' });
+  container.appendChild(el('div', { class: 'agent-head' }, [toggle]));
+  const cards = panel.questions.map(function (question) { return questionCard(question, panel.scope, panel.slug, now); });
+  const shown = el('div', { class: 'agent-questions' }, cards.slice(0, AGENT_PANEL_SHOWN));
+  const more = cards.length > AGENT_PANEL_SHOWN ? el('button', { type: 'button', class: 'small agent-more', text: t('agentShowAll')(cards.length), onclick: function () {
+    cards.slice(AGENT_PANEL_SHOWN).forEach(function (card) { shown.appendChild(card); });
+    more.remove();
+  } }) : null;
+  const content = el('section', { class: 'agent-waiting' }, [
+    el('h3', { text: t('agentWaiting') }),
+    count ? shown : el('p', { class: 'empty', text: t('agentEmpty') }),
+    more,
+  ]);
+  container.appendChild(content);
+  const setExpanded = function (open) {
+    container.className = 'agent-panel' + (open ? '' : ' collapsed');
+    content.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.setAttribute('title', open ? t('agentHide') : t('agentShowPanel'));
+    toggle.textContent = open ? t('agentPanel') + ' ›' : '‹ ' + t('agentPanel') + (count ? ' · ' + count : '');
+  };
+  toggle.addEventListener('click', function () {
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    setPanelOpen(open);
+    setExpanded(open);
+  });
+  setExpanded(panelOpen());
+  expandDrawn = setExpanded;
+}
+
+/**
+ * Show the panel of the route's project or series in `container`, or hide it on any other view. `reload` false keeps
+ * a panel that already shows that project (a tab change, a shot's modal); true reads it again (first load, Refresh).
+ */
+export function showAgentPanel(container, active, reload) {
+  const owner = agentOwner(active);
+  if (!owner) {
+    container.innerHTML = '';
+    container.hidden = true;
+    container.removeAttribute('data-owner');
+    expandDrawn = null;
+    return Promise.resolve();
+  }
+  const key = owner.scope + '/' + owner.slug;
+  if (!reload && container.getAttribute('data-owner') === key) return Promise.resolve();
+  container.setAttribute('data-owner', key);
+  return api('/api/agent/' + owner.scope + '/' + encodeURIComponent(owner.slug)).then(function (panel) {
+    if (container.getAttribute('data-owner') !== key) return;
+    renderAgentPanel(container, panel, Date.now());
+  }, function (error) {
+    if (container.getAttribute('data-owner') !== key) return;
+    container.innerHTML = '';
+    container.hidden = false;
+    container.appendChild(el('p', { class: 'error', text: t('failed') + ': ' + error.message }));
+  });
+}

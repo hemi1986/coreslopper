@@ -518,6 +518,16 @@ export function boardHandler(options: BoardOptions = {}) {
         }
         return json(res, await productionDetail(await workspaceDir(projectDirs, productionMatch[2]!, 'project')));
       }
+      if (req.method === 'GET' && path === '/api/agent') {
+        const { waitingSummary } = await import('./board-agent.js');
+        return json(res, await waitingSummary(root));
+      }
+      const agentMatch = /^\/api\/agent\/(projects|series)\/([^/]+)$/.exec(path);
+      if (req.method === 'GET' && agentMatch) {
+        const { waitingPanel } = await import('./board-agent.js');
+        const scope = agentMatch[1] === 'series' ? 'series' : 'project';
+        return json(res, await waitingPanel(await scopeDir(scope, agentMatch[2]!), scope));
+      }
       const reviewMatch = /^\/api\/review\/([^/]+)(?:\/(notes|submit))?$/.exec(path);
       if (reviewMatch) {
         const dir = await workspaceDir(projectDirs, reviewMatch[1]!, 'project');

@@ -68,6 +68,10 @@ Klicke auf **Produktion** auf die Karte eines Projekts, oder öffne **Projekte**
 
 Der Tab **Produktion** listet jede Stage mit Status, Versuchen und Zeit. Darunter stehen das Budget, die Dokumente (Brief, Treatment, Storyboard, QA-Bericht) und die Renders. Ein Dokument öffnet sich formatiert im Board; der Dateiname oben rechts öffnet die Datei selbst. Der Kasten oben nennt immer den nächsten Schritt.
 
+## Fragen vom Agenten
+
+Ein Agent fragt im Board, wenn du etwas ansehen oder anhören sollst – welches von drei Stills bleibt, welcher Take richtig klingt. So eine Frage wartet im **Agent-Panel** am rechten Rand der Projektseite unter **Wartet auf dich**: ihr Titel, wann und von wo sie gestellt wurde (eine Terminal-Session oder eine Board-Session), die Stills, Clips oder Takes mit den Buttons des Agenten und **Verwerfen**. Ein Klick auf ein Still zeigt es groß. Ein Button bleibt gesperrt, bis du gewählt hast, was er braucht; er sagt, was fehlt. Der Schalter oben im Panel klappt es ein; das Board merkt sich das in deinem Browser. Solange etwas wartet, zählt es der Chip **Agent: <n> wartend** rechts in der Navigation auf jeder Seite; ein Klick zeigt, in welchem Projekt etwas wartet, und führt dorthin. **Aktualisieren** zeigt neue Fragen.
+
 ## Einen Render reviewen
 
 Der Tab **Review** spielt die Renders des Projekts ab.

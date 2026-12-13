@@ -13,9 +13,11 @@
 //   #/sets[?…]        the set list           #/sets/<id>        one library set
 //   #/sounds[?…]      the sound list         #/sounds/<id>      one library sound
 //   #/guide[/<doc>]                          the board guide, or another page of docs/
+// Every project and series view has the agent panel (agent.js) at its right edge.
 import { api, decodedHash, go, loading } from './lib.js';
 import { renderNav, viewBusy } from './nav.js';
 import { gpuStatus, loadGpu } from './gpu.js';
+import { agentSummary, loadAgentSummary, showAgentPanel } from './agent.js';
 import { PROJECTS_ROUTE, showProjects } from './projects.js';
 import { showDocument, showProduction } from './production.js';
 import { onReleaseChange, showCalendar, showRelease } from './release.js';
@@ -35,16 +37,23 @@ let active = 'overview';
 let kept = false;
 
 // The navigation's entries are fixed (ADR 0058), so reloading it redraws the bar; the views load their own data.
-// The vast GPU chip's status is read on the first load and on Refresh only (G9, G11), never on a route change.
-function loadNav(withGpu) {
-  const draw = function () { renderNav(document.getElementById('nav'), active, kept, refresh, gpuStatus()); };
-  if (!withGpu) { draw(); return Promise.resolve(); }
-  return loadGpu().then(draw);
+// The vast GPU chip's status and what waits for the user (the Agent chip) are read on the first load and on Refresh
+// only (G9, G11), never on a route change; a route change draws the bar from what they read.
+function loadNav(withStatus) {
+  const draw = function () { renderNav(document.getElementById('nav'), active, kept, refresh, gpuStatus(), agentSummary()); };
+  if (!withStatus) { draw(); return Promise.resolve(); }
+  return Promise.all([loadGpu(), loadAgentSummary()]).then(draw);
 }
 
+// The agent panel at the right edge of a project's and a series' views (G13); it lives beside main, so the views
+// never clear it, and a refresh keeps it like a view while a medium in it plays or a field in it is edited.
+const panel = document.getElementById('agent');
+
 // `navigated`: the address changed under a drawn view; a shot's modal then opens and closes over the contact sheet on
-// screen instead of drawing the tab again. The first load and a refresh draw the view.
-function route(navigated) {
+// screen instead of drawing the tab again, and the agent panel of the same project stays as it is. The first load and
+// a refresh draw the view and the panel; `keepPanel` keeps a busy panel on a refresh. "View kept" is about the main
+// view only.
+function route(navigated, keepPanel) {
   kept = false;
   const hash = decodedHash(location.hash || '#/');
   let match, view;
@@ -74,6 +83,7 @@ function route(navigated) {
   else if ((match = /^#\/s\/([a-z0-9-]+)\/?$/.exec(hash))) { active = 'series:' + match[1]; view = showProduction(active); }
   else { active = 'overview'; view = showProduction('overview'); }
   loading(view);
+  showAgentPanel(panel, active, !(navigated === true || keepPanel === true));
   loadNav();
 }
 
@@ -87,11 +97,19 @@ api('/api/channel').then(function (channel) {
 // refreshes. A refresh reloads the navigation and the current view, but keeps a view with a playing video or audio or
 // an edited field, so it never restarts the media or discards what the user typed.
 const main = document.getElementById('main');
-main.addEventListener('input', function (event) { if (event.target && event.target.setAttribute) event.target.setAttribute('data-edited', ''); });
+function markEdited(event) { if (event.target && event.target.setAttribute) event.target.setAttribute('data-edited', ''); }
+main.addEventListener('input', markEdited);
+panel.addEventListener('input', markEdited);
 
 function refresh() {
-  if (viewBusy(main)) { kept = true; loadNav(true); return; }
-  loading(loadNav(true).then(route));
+  const panelBusy = viewBusy(panel);
+  if (viewBusy(main)) {
+    kept = true;
+    if (!panelBusy) showAgentPanel(panel, active, true);
+    loadNav(true);
+    return;
+  }
+  loading(loadNav(true).then(function () { route(false, panelBusy); }));
 }
 
 loading(loadNav(true).then(route));

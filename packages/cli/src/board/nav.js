@@ -3,6 +3,7 @@
 // the project list (#/projects) does.
 import { addStrings, el, go, t } from './lib.js';
 import { gpuChip } from './gpu.js';
+import { agentChip } from './agent.js';
 
 addStrings({
   de: { board: 'Board', navWork: 'Arbeit', navLibrary: 'Bibliothek', navProduction: 'Produktion', navProjects: 'Projekte', navCalendar: 'Release-Kalender', navCharacters: 'Figuren', navSets: 'Sets', navSounds: 'Sounds', navNew: '+ Neu', navGuide: 'Anleitung', refresh: 'Aktualisieren', refreshKept: 'Ansicht behalten: ein Video läuft oder eine Eingabe ist nicht gespeichert.' },
@@ -27,9 +28,10 @@ function entry(text, hash, selected, className) {
 
 /**
  * Draw the bar into `container`: `active` is the route's view key, `kept` whether the last refresh kept the view,
- * `gpu` the vast GPU status the last load or Refresh read (its chip sits right of Refresh, G11).
+ * `gpu` the vast GPU status the last load or Refresh read (its chip sits right of Refresh, G11), `agent` what waits for
+ * the user in every project (the Agent chip beside it, shown only while anything waits; G11 amended).
  */
-export function renderNav(container, active, kept, onRefresh, gpu) {
+export function renderNav(container, active, kept, onRefresh, gpu, agent) {
   const current = activeEntry(active);
   container.innerHTML = '';
   container.appendChild(el('span', { class: 'brand', text: t('board') }));
@@ -44,6 +46,7 @@ export function renderNav(container, active, kept, onRefresh, gpu) {
     el('span', { class: 'nav-apart' }, [
       entry(t('navGuide'), '#/guide', current === 'guide', 'small nav-guide'),
       el('button', { class: 'small refresh', text: '↻ ' + t('refresh'), onclick: onRefresh }),
+      agentChip(agent),
       gpuChip(gpu)
     ])
   ]));
