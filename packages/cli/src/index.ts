@@ -1829,6 +1829,18 @@ tela
   );
 
 tela
+  .command('stop')
+  .description('Stop the Tela server this workspace started (.cache/tela/server.json). A Tela server you started yourself keeps running.')
+  .option('--json', 'Print the result as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { stopTela } = await import('./tela-server.js');
+      const result = await stopTela({ root: workspaceRoot ?? repoRoot(), env: process.env, log: options.json ? () => undefined : console.log });
+      if (options.json) console.log(JSON.stringify(result));
+    }),
+  );
+
+tela
   .command('install [sets...]')
   .description(
     'Download the model files of the tela model sets into the Tela model folder (TELA_MODELS, default ~/.tela/models) with the hf command. ' +

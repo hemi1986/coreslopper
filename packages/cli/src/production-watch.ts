@@ -66,8 +66,10 @@ export async function loadEvents(root: string, limit = 100): Promise<WatchEvent[
   return events.reverse().slice(0, limit);
 }
 
-async function appendEvents(root: string, events: WatchEvent[]): Promise<void> {
+/** Appends events of the workspace or its projects to the production's event log (Activity in the board). */
+export async function appendEvents(root: string, events: WatchEvent[]): Promise<void> {
   if (!events.length) return;
+  await mkdir(watchDir(root), { recursive: true });
   await appendFile(eventsPath(root), events.map((event) => `${JSON.stringify(event)}\n`).join(''));
   const lines = (await readFile(eventsPath(root), 'utf8')).split('\n').filter((line) => line.trim());
   if (lines.length > 2 * KEEP_EVENTS) await writeTextAtomic(eventsPath(root), `${lines.slice(-KEEP_EVENTS).join('\n')}\n`);

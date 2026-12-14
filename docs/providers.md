@@ -111,6 +111,8 @@ An operation of a tela model may carry `h3: base | ref` (a plain MiniMax H3 mode
 | `TELA_MODELS` | `~/.tela/models` | The Tela model folder |
 | `TELA_START_TIMEOUT_MINUTES` | `20` | A whole number from 1 to 120 |
 
+`npm run cli -- tela stop` stops the server `tela start` recorded, and no other: a Tela at `TELA_URL` that this workspace did not start keeps running and is named as yours. A record whose process is gone (or runs another program now) is removed without stopping anything. When the server had generations running or waiting, the command names how many; their queue items go back to pending on the next queue run. The stop shows under Activity in the board (`tela-stopped`).
+
 An invalid value is a configuration error before anything starts.
 
 ## Clips on a rented GPU (vast)
