@@ -137,7 +137,7 @@ export interface AgentHostOptions {
   resumeWaitMs?: number;
   /**
    * Runs `work` once `ms` milliseconds have passed and returns what cancels it (tests run the work when they say); the
-   * default is a timer that does not keep the board alive. The announcement of an answer waits on it (ST-175).
+   * default is a timer that does not keep the board alive. An answer nobody waited for waits on it before it is sent (ST-175).
    */
   announceTimer?: (work: () => Promise<void>, ms: number) => () => void;
 }
@@ -555,8 +555,8 @@ export function agentHost(options: AgentHostOptions) {
       timer.unref();
       return () => clearTimeout(timer);
     });
-  /** The announcements that wait for their seconds to pass, by what cancels them. */
-  const announcements = new Set<() => void>();
+  /** The answers nobody waited for whose seconds have not passed yet, by what cancels their wait. */
+  const answerTimers = new Set<() => void>();
   const folder = join(root, SESSIONS_FOLDER);
   const claimPath = (slug: string) => join(folder, `${slug}.json`);
   const conversationPath = (slug: string) => join(folder, `${slug}.conversation.json`);
@@ -1242,11 +1242,12 @@ export function agentHost(options: AgentHostOptions) {
    * once BOARD_ANSWER_ANNOUNCE_AFTER_MS have passed – an ask call that waits for it delivers it before – the board sends it
    * as its own message into the project's live hosted session and records it delivered (CMD-AnnounceBoardAnswer). Without
    * a hosted session of this board on the project nothing is announced and nothing is started: a terminal session learns it
-   * from the session hook, and otherwise the next ask of the key returns it. A failed announcement leaves it undelivered.
+   * from the session hook, and otherwise the next ask of the key returns it. A message that cannot be sent leaves it undelivered.
+   * Only a click from the computer the board runs on reaches a hosted session, like every message (the caller checks the peer).
    */
   function announceAnswer(dir: string, slug: string, key: string): void {
     const cancel = announceTimer(async () => {
-      announcements.delete(cancel);
+      answerTimers.delete(cancel);
       try {
         if (!running.has(slug)) return;
         const { announceAnswer: announce } = await import('./board-agent.js');
@@ -1260,7 +1261,7 @@ export function agentHost(options: AgentHostOptions) {
         // The answer stays undelivered: the next ask of its key returns it.
       }
     }, BOARD_ANSWER_ANNOUNCE_AFTER_MS);
-    announcements.add(cancel);
+    answerTimers.add(cancel);
   }
 
   /**
@@ -1427,8 +1428,8 @@ export function agentHost(options: AgentHostOptions) {
 
   /** The board stops: its sessions end with it, and their claims go. */
   async function close(): Promise<void> {
-    for (const cancel of announcements) cancel();
-    announcements.clear();
+    for (const cancel of answerTimers) cancel();
+    answerTimers.clear();
     const all = [...running.values()];
     for (const hosted of all) {
       end(hosted, 'board stopped');

@@ -381,9 +381,9 @@ export async function announceAnswer(dir: string, key: string, to: Exclude<Board
     if (!isFile(path)) return false;
     const read = await readQuestion(path, key);
     if (read.question === undefined) return false;
-    const announcement = announceBoardAnswer(read.question, to, now());
-    if (announcement === undefined || !tell(announcement.line)) return false;
-    await writeJsonAtomic(path, announcement.question);
+    const told = announceBoardAnswer(read.question, to, now());
+    if (told === undefined || !tell(told.line)) return false;
+    await writeJsonAtomic(path, told.question);
     return true;
   });
 }

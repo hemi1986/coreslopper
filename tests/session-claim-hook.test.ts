@@ -144,7 +144,7 @@ describe('session hook: an answer nobody waited for (CMD-AnnounceBoardAnswer)', 
     expect(JSON.parse(await readFile(questionFile(ws), 'utf8'))).not.toHaveProperty('delivered_at');
   });
 
-  it('tells a dismissal, waits while another process holds the question lock, and skips a file that is no question', async () => {
+  it('tells a dismissal, passes a question whose lock another process holds and tells it at the next step, and skips a file that is no question', async () => {
     const ws = await workspace();
     await terminalClaim(ws, 'demo-song', 'terminal-1', NOW);
     await answeredQuestion(ws, new Date(NOW.getTime() - 60_000), { status: 'dismissed', answer: undefined, answered_at: undefined, dismissed_at: new Date(NOW.getTime() - 60_000).toISOString() });
@@ -161,6 +161,18 @@ describe('session hook: an answer nobody waited for (CMD-AnnounceBoardAnswer)', 
     expect(BoardQuestionSchema.safeParse(question).success).toBe(true);
     expect(await readdir(join(ws, 'projects', 'demo-song', 'review', 'questions'))).toEqual(['broken.json', 's012-still.json']);
     expect(existsSync(lock)).toBe(false);
+  });
+
+  it('reads only a regular question file of at most 512 KB', async () => {
+    const ws = await workspace();
+    await terminalClaim(ws, 'demo-song', 'terminal-1', NOW);
+    await answeredQuestion(ws, new Date(NOW.getTime() - 60_000), { padding: 'x'.repeat(512 * 1024) });
+    const fifo = join(ws, 'projects', 'demo-song', 'review', 'questions', 'pipe.json');
+    expect(spawnSync('mkfifo', [fifo]).status).toBe(0);
+
+    // A FIFO would block a read until the hook's timeout; a file over the board's limit is no question it reads.
+    expect(hook.announceAnswers(ws, bash(ws, 'ls'), { now: NOW, env: {} })).toEqual([]);
+    expect(JSON.parse(await readFile(questionFile(ws), 'utf8'))).not.toHaveProperty('delivered_at');
   });
 });
 

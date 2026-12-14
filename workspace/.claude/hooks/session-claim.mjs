@@ -43,6 +43,8 @@ export const HEADLESS_ENV = 'CORESLOPPER_HEADLESS_REVIEW';
 export const ANNOUNCE_AFTER_MS = 5_000;
 /** A question lock older than this is a dead holder's (`withFileLock` in the CLI). */
 const LOCK_STALE_MS = 60_000;
+/** The largest question file the board reads (`QUESTION_FILE_MAX` of the board): twice a surface's 256 KB. */
+const QUESTION_FILE_MAX = 512 * 1024;
 /** A board question's key, the name of its file in `review/questions/`. */
 const QUESTION_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -396,7 +398,7 @@ const plain = (value) => typeof value === 'object' && value !== null && !Array.i
  * announce now: answered or dismissed at least ANNOUNCE_AFTER_MS ago, not delivered, and readable as a board question of that
  * key. Else undefined.
  */
-function announcement(question, key, now) {
+function answerLine(question, key, now) {
   if (!plain(question) || question.key !== key || !text(question.title) || question.delivered_at !== undefined) return undefined;
   const at = question.status === 'answered' ? question.answered_at : question.status === 'dismissed' ? question.dismissed_at : undefined;
   if (!instant(at) || now.getTime() - Date.parse(at) < ANNOUNCE_AFTER_MS) return undefined;
@@ -454,11 +456,13 @@ export function announceAnswers(workspace, payload, { now = new Date(), env = pr
       const key = name.endsWith('.json') ? name.slice(0, -'.json'.length) : '';
       if (!QUESTION_KEY.test(key)) continue;
       const path = join(dir, 'review', 'questions', name);
-      // A question with nothing to announce is passed without the lock.
-      if (announcement(readJson(path), key, now) === undefined) continue;
+      // Only a regular file of a question's size is read (as the board reads them); one with nothing to tell is passed without the lock.
+      const info = statSync(path, { throwIfNoEntry: false });
+      if (!info?.isFile() || info.size > QUESTION_FILE_MAX) continue;
+      if (answerLine(readJson(path), key, now) === undefined) continue;
       const line = withQuestionLock(dir, () => {
         const question = readJson(path);
-        const told = announcement(question, key, now);
+        const told = answerLine(question, key, now);
         if (told === undefined) return undefined;
         const temporary = `${path}.tmp-${process.pid}`;
         try {
@@ -490,10 +494,10 @@ async function main() {
   } catch {
     // An answer the hook could not announce stays undelivered for the next tool step.
   }
+  // The answers are recorded delivered already: the process leaves only once their line is written out.
   if (lines.length) {
-    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: lines.join('\n') } })}\n`);
-  }
-  process.exit(0);
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: lines.join('\n') } })}\n`, () => process.exit(0));
+  } else process.exit(0);
 }
 
 /** Whether this file is the program Node runs: `argv[1]` as given (a link path is fine) or as its real path, which `import.meta.url` is. */

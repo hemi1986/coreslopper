@@ -65,7 +65,7 @@ async function stills(fixture: Fixture, question = true): Promise<void> {
   );
 }
 
-/** A board whose announcement waits are collected: `due()` runs the ones scheduled so far, as if their seconds had passed. */
+/** A board whose waits before sending an answer are collected: `due()` runs the ones scheduled so far, as if their seconds had passed. */
 async function announcingBoard() {
   const scheduled: { work: () => Promise<void>; ms: number }[] = [];
   const fixture = await board(['demo-song'], {
@@ -145,7 +145,7 @@ describe('announcing an answer nobody waited for (CMD-AnnounceBoardAnswer)', () 
     const answered = await fixture.call('POST', ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: NOW.toISOString() });
     expect(answered.status).toBe(200);
     expect(await asking).toBe(0);
-    // The seconds of the announcement pass after ask has taken the answer.
+    // The board's seconds pass after ask has taken the answer.
     await fixture.due();
 
     expect(err).toEqual([]);
@@ -201,7 +201,23 @@ describe('announcing an answer nobody waited for (CMD-AnnounceBoardAnswer)', () 
 
   });
 
-  it('cancels the announcements that wait when the board closes', async () => {
+  it('sends an answer from another computer into no session: it waits for the next ask', async () => {
+    const fixture = await announcingBoard();
+    await stills(fixture);
+    const child = await idleSession(fixture);
+
+    const answered = await fixture.call('POST', ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED }, { remote: '192.168.1.20' });
+    expect(answered.status).toBe(200);
+    await fixture.due();
+
+    expect(fixture.scheduled).toEqual([]);
+    expect(child.written).toEqual([]);
+    const question = await readQuestion(fixture);
+    expect(question).toMatchObject({ status: 'answered' });
+    expect(question).not.toHaveProperty('delivered_at');
+  });
+
+  it('cancels the answers that wait to be sent when the board closes', async () => {
     const fixture = await announcingBoard();
     await stills(fixture);
     await idleSession(fixture);

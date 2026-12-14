@@ -106,3 +106,6 @@ series/*/review/
 .claude/node_modules/
 .claude/state/
 .kataster/
+
+# A linked node_modules (a worktree's) too: node_modules/ above matches only folders.
+node_modules
