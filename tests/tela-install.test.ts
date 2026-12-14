@@ -164,3 +164,36 @@ describe('tela install, the parts the story leaves to its context', () => {
     expect(again.installed).toEqual([]);
   });
 });
+
+describe('the Tela model folder', () => {
+  it('expands ~ to the home of the env, in the default and in a value from .env', async () => {
+    const { root, deps } = await setup();
+    const home = join(root, '..', 'home');
+    const lines: string[] = [];
+    const list = (env: Record<string, string>) => telaInstall({ names: [], list: true }, { ...deps, env, log: (line) => void lines.push(line) });
+    await list({ HOME: home, TELA_MODELS: '~/.tela/models' });
+    await list({ HOME: home });
+    expect(lines.filter((line) => line.startsWith('Model folder:'))).toEqual([`Model folder: ${join(home, '.tela', 'models')}`, `Model folder: ${join(home, '.tela', 'models')}`]);
+  });
+
+  it('refuses a relative path, naming the value', async () => {
+    const { deps } = await setup();
+    for (const value of ['models', './models', '../models', '~models']) {
+      await expect(telaInstall({ names: [], list: true }, { ...deps, env: { HOME: '/home/x', TELA_MODELS: value } })).rejects.toThrow(`TELA_MODELS "${value}" is a relative path`);
+    }
+  });
+
+  it('refuses a folder that is the workspace or lies inside it, before anything is listed or downloaded', async () => {
+    const { root, downloads, deps } = await setup();
+    for (const folder of [root, join(root, 'models'), join(root, 'a', '..', 'b')]) {
+      await expect(telaInstall({ names: ['minimax-h3-image'] }, { ...deps, env: { TELA_MODELS: folder } })).rejects.toThrow(/inside the workspace/);
+    }
+    expect(downloads).toEqual([]);
+    expect(await readdir(root)).toEqual(['config']);
+  });
+
+  it('accepts a sibling of the workspace whose name starts the same', async () => {
+    const { root, deps } = await setup();
+    await expect(telaInstall({ names: [], list: true }, { ...deps, env: { TELA_MODELS: `${root}-models` } })).resolves.toBeDefined();
+  });
+});

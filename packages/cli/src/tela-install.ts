@@ -7,6 +7,7 @@ import {
   formatGigabytes,
   loadModelsConfig,
   loadTelaModels,
+  repoRoot,
   modelSetLicences,
   modelSetSources,
   modelSetState,
@@ -116,8 +117,9 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
   const env = deps.env ?? process.env;
   const log = deps.log ?? console.log;
   const runHf = deps.runHf ?? ((download: HfDownload) => hfDownload(download, env));
-  const modelFolder = telaModelFolder(env);
-  const config = await loadTelaModels(deps.root);
+  const root = deps.root ?? repoRoot();
+  const modelFolder = telaModelFolder(env, undefined, root);
+  const config = await loadTelaModels(root);
 
   // --list shows every set unless sets are named; a run without a name needs the catalog's default models.
   const names =
@@ -126,7 +128,7 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
       : selectModelSets(
           config,
           { names: options.names, all: options.all },
-          defaultModelSetNames(options.names.length === 0 && !options.all ? (await loadModelsConfig(deps.root)).catalog : []),
+          defaultModelSetNames(options.names.length === 0 && !options.all ? (await loadModelsConfig(root)).catalog : []),
         );
 
   const states: ModelSetState[] = [];

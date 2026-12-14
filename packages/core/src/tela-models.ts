@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { ConfigError } from './errors.js';
 import type { ModelSet, ModelSetFile, ModelsConfig, TelaModelsConfig } from './schema.js';
 
@@ -10,10 +10,36 @@ import type { ModelSet, ModelSetFile, ModelsConfig, TelaModelsConfig } from './s
  * (`packages/cli/src/tela-install.ts`).
  */
 
-/** The Tela model folder: `TELA_MODELS`, default `~/.tela/models`. The model files never enter the workspace. */
-export function telaModelFolder(env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
-  const set = env.TELA_MODELS?.trim();
-  return resolve(set ? set : join(home, '.tela', 'models'));
+/**
+ * The Tela model folder: `TELA_MODELS`, default `~/.tela/models`. The model files never enter the workspace
+ * (AGG-ModelSet), so the value is an absolute path, or starts with `~` for the home of the env (`.env` does not expand
+ * it); any other relative path would land in the workspace, and a folder that is the workspace root or inside it is
+ * refused too. `home` is the `HOME` of the env, else the computer's.
+ */
+export function telaModelFolder(
+  env: Record<string, string | undefined> = process.env,
+  home: string = env.HOME?.trim() || homedir(),
+  workspaceRoot?: string,
+): string {
+  const value = env.TELA_MODELS?.trim();
+  if (!value) return resolve(join(home, '.tela', 'models'));
+  let folder: string;
+  if (value === '~' || value.startsWith('~/')) folder = resolve(join(home, value.slice(1)));
+  else if (isAbsolute(value)) folder = resolve(value);
+  else {
+    throw new ConfigError(
+      `TELA_MODELS "${value}" is a relative path, which would put the model files into the workspace. Use an absolute path or one that starts with ~/ (the default is ~/.tela/models).`,
+    );
+  }
+  if (workspaceRoot) {
+    const root = resolve(workspaceRoot);
+    if (folder === root || folder.startsWith(root.endsWith(sep) ? root : root + sep)) {
+      throw new ConfigError(
+        `TELA_MODELS "${value}" is ${folder}, inside the workspace ${root}. Model files never enter the workspace: set TELA_MODELS to a folder outside it (the default is ~/.tela/models).`,
+      );
+    }
+  }
+  return folder;
 }
 
 /** Where Tela reads a file of a set: its `folder`, under the file's own name (a file kept under `dit/` in its repository lands in `diffusion_models/`). */
