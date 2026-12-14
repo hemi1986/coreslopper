@@ -4,17 +4,22 @@
 
 **Progress: 81 of 101 domain stories done** · scenarios 291 of 371
 
-**200 stories** · In Progress: 0 · Ready: 27 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 173 · Superseded: 0
+**200 stories** · In Progress: 1 · Ready: 26 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 173 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-180](ST-180-install-the-model-sets-of-the-tela-provider.md) | Install the model sets of the tela provider | domain | Generation | must | – | – | ST-179 |
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
 | [ST-181](ST-181-a-model-set-install-that-cannot-work-is-refused.md) | A model set install that cannot work is refused before it downloads | domain | Generation | must | – | – | ST-180 |
 | [ST-182](ST-182-start-the-tela-server.md) | Start the Tela server from the workspace | domain | Generation | must | – | – | ST-179 |
 | [ST-183](ST-183-stop-the-tela-server.md) | Stop the Tela server the workspace started | domain | Generation | must | – | – | ST-182 |
