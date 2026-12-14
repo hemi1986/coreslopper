@@ -16,6 +16,11 @@
  * - Another session's live claim: the claim stays, and the agent is told once in 5 minutes per session and project to stop
  *   and tell the user. The hook never blocks a tool step; a subagent's step is never told, as a helper cannot stop the user.
  * - The headless review runs (art director, opening judge; `CORESLOPPER_HEADLESS_REVIEW` is set) claim nothing.
+ *
+ * It also tells a terminal session the answers nobody waited for (CMD-AnnounceBoardAnswer, ST-175): a board question of a
+ * project whose live claim this session holds, answered or dismissed at least 5 seconds ago and not delivered yet, is printed
+ * once as a line and recorded as delivered (`delivered_to: hook`), under the project's question lock. A hosted session's
+ * answers are the board's to send; a subagent's step and a headless review run are told nothing.
  * It never fails a tool step: any error ends in exit 0 without output. Plain file reads and one small write: it runs after
  * every tool step and stays far below 100 ms. The claim's shape is `SessionClaimSchema` (`packages/core/src/agent-session.ts`);
  * this file stays free of imports because it runs in any workspace without the repository's packages.
@@ -30,6 +35,16 @@ export const TERMINAL_CLAIM_MINUTES = 10;
 export const WARN_INTERVAL_MINUTES = 5;
 /** The environment variable the headless review runs set (`packages/cli/src/claude-agent.ts`). */
 export const HEADLESS_ENV = 'CORESLOPPER_HEADLESS_REVIEW';
+
+/**
+ * An answer or dismissal is announced once it is this old (`BOARD_ANSWER_ANNOUNCE_AFTER_MS` in core): an ask call that waits
+ * for it reads it once a second and delivers it before.
+ */
+export const ANNOUNCE_AFTER_MS = 5_000;
+/** A question lock older than this is a dead holder's (`withFileLock` in the CLI). */
+const LOCK_STALE_MS = 60_000;
+/** A board question's key, the name of its file in `review/questions/`. */
+const QUESTION_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** A project or series folder name as `new` writes it. */
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
@@ -355,15 +370,128 @@ export function record(workspace, payload, { now = new Date(), env = process.env
   return { claimed, warnings };
 }
 
-async function main() {
+/** The projects and series whose live claim this terminal session holds. */
+function heldProjects(workspace, session, now) {
+  let names;
   try {
-    const payload = JSON.parse(await readStdin());
-    const { warnings } = record(process.env.CLAUDE_PROJECT_DIR || process.cwd(), payload);
-    if (warnings.length) {
-      process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: warnings.join('\n') } })}\n`);
+    names = readdirSync(join(workspace, '.cache', 'agent-sessions'));
+  } catch {
+    return [];
+  }
+  const held = [];
+  for (const name of names.sort()) {
+    if (!name.endsWith('.json') || name.endsWith('.conversation.json')) continue;
+    const slug = name.slice(0, -'.json'.length);
+    if (!SLUG.test(slug)) continue;
+    const claim = readClaim(workspace, slug);
+    if (claim?.origin === 'terminal' && claim.session === session && isLive(claim, now)) held.push(slug);
+  }
+  return held;
+}
+
+const plain = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The line that tells a session the answer or dismissal of a question (`boardAnswerLine` in core), when the question is one to
+ * announce now: answered or dismissed at least ANNOUNCE_AFTER_MS ago, not delivered, and readable as a board question of that
+ * key. Else undefined.
+ */
+function announcement(question, key, now) {
+  if (!plain(question) || question.key !== key || !text(question.title) || question.delivered_at !== undefined) return undefined;
+  const at = question.status === 'answered' ? question.answered_at : question.status === 'dismissed' ? question.dismissed_at : undefined;
+  if (!instant(at) || now.getTime() - Date.parse(at) < ANNOUNCE_AFTER_MS) return undefined;
+  if (question.status === 'dismissed') return `The user dismissed the board question "${key}" (${question.title}).`;
+  const answer = question.answer;
+  if (!plain(answer) || !text(answer.action) || (answer.context !== undefined && !plain(answer.context))) return undefined;
+  return `The user answered the board question "${key}" (${question.title}): ${answer.action} ${JSON.stringify(answer.context ?? {})}`;
+}
+
+/**
+ * Run `work` under the project's question lock (`review/.questions.lock`, as the CLI and the board take it); a lock another
+ * process holds is not waited for – the next tool step tries again – unless its holder died a minute ago. Returns undefined
+ * when the lock was held.
+ */
+function withQuestionLock(dir, work) {
+  const lock = join(dir, 'review', '.questions.lock');
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      closeSync(openSync(lock, 'wx'));
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      const modified = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+      if (modified !== undefined && Date.now() - modified <= LOCK_STALE_MS) return undefined;
+      rmSync(lock, { force: true });
+      continue;
     }
+    try {
+      return work();
+    } finally {
+      rmSync(lock, { force: true });
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Tell this terminal session the answers and dismissals nobody waited for on the projects whose live claim it holds
+ * (CMD-AnnounceBoardAnswer): each is recorded as delivered under the question lock before its line is returned, so it is told
+ * once, also across parallel tool steps. A subagent's step, a headless review run and a step without a session are told nothing.
+ */
+export function announceAnswers(workspace, payload, { now = new Date(), env = process.env } = {}) {
+  if (env[HEADLESS_ENV] || payload?.agent_id) return [];
+  const session = payload?.session_id;
+  if (typeof session !== 'string' || !SESSION.test(session)) return [];
+  const lines = [];
+  for (const slug of heldProjects(workspace, session, now)) {
+    const dir = join(workspace, 'projects', slug);
+    let names;
+    try {
+      names = readdirSync(join(dir, 'review', 'questions'));
+    } catch {
+      continue;
+    }
+    for (const name of names.sort()) {
+      const key = name.endsWith('.json') ? name.slice(0, -'.json'.length) : '';
+      if (!QUESTION_KEY.test(key)) continue;
+      const path = join(dir, 'review', 'questions', name);
+      // A question with nothing to announce is passed without the lock.
+      if (announcement(readJson(path), key, now) === undefined) continue;
+      const line = withQuestionLock(dir, () => {
+        const question = readJson(path);
+        const told = announcement(question, key, now);
+        if (told === undefined) return undefined;
+        const temporary = `${path}.tmp-${process.pid}`;
+        try {
+          writeFileSync(temporary, `${JSON.stringify({ ...question, delivered_at: now.toISOString(), delivered_to: 'hook' }, null, 2)}\n`);
+          renameSync(temporary, path);
+        } finally {
+          rmSync(temporary, { force: true });
+        }
+        return told;
+      });
+      if (line !== undefined) lines.push(line);
+    }
+  }
+  return lines;
+}
+
+async function main() {
+  const workspace = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const lines = [];
+  let payload;
+  try {
+    payload = JSON.parse(await readStdin());
+    lines.push(...record(workspace, payload).warnings);
   } catch {
     // A hook that fails must not disturb the tool step; the next one tries again.
+  }
+  try {
+    if (payload !== undefined) lines.push(...announceAnswers(workspace, payload));
+  } catch {
+    // An answer the hook could not announce stays undelivered for the next tool step.
+  }
+  if (lines.length) {
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: lines.join('\n') } })}\n`);
   }
   process.exit(0);
 }
