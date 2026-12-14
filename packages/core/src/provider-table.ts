@@ -11,6 +11,8 @@ import type { ModelGroup } from './schema.js';
  * - `freePerGeneration`: a generation on it costs nothing on its own (a rental carries its cost as a rental).
  * - `groups`: the model groups it may be picked for.
  * - `lengthFromAudio`: a lip-sync clip's length is the length of its audio, told to it as `durationSeconds`.
+ * - `plainH3`: it runs plain MiniMax H3 models, whose catalog operations may name an **H3 Prompt** form (`h3`); the Pika
+ *   models of `comfyui` take a Flex or FL2VA prompt instead.
  * - `needsKey`: it cannot run without a secret; `env` is the `.env` name that says it is set up (the board's
  *   "no access in .env" hint). `comfyui` needs no key – `COMFYUI_URL` only says where it runs; `tela` neither –
  *   `TELA_URL` says where its server runs, and a `tela` binary on the computer also counts as set up
@@ -19,13 +21,13 @@ import type { ModelGroup } from './schema.js';
  * The array order is the order of the schema enums; `providerChoices` lists the mock first, as the CLI and the board do.
  */
 export const PROVIDER_TABLE = [
-  { name: 'fal', label: 'fal.ai', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: false, needsKey: true, env: 'FAL_KEY' },
-  { name: 'higgsfield', label: 'Higgsfield', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'HIGGSFIELD_API_KEY' },
-  { name: 'topview', label: 'Topview', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'TOPVIEW_API_PLATFORM_KEY' },
-  { name: 'comfyui', label: 'ComfyUI', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: true, needsKey: false, env: 'COMFYUI_URL' },
-  { name: 'tela', label: 'Tela', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: false, env: 'TELA_URL' },
-  { name: 'vast', label: 'vast.ai', hosting: 'rented', freePerGeneration: true, groups: ['video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'VAST_API_KEY' },
-  { name: 'mock', label: 'Mock provider', hosting: 'mock', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: false, needsKey: false },
+  { name: 'fal', label: 'fal.ai', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: false, needsKey: true, plainH3: false, env: 'FAL_KEY' },
+  { name: 'higgsfield', label: 'Higgsfield', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: false, env: 'HIGGSFIELD_API_KEY' },
+  { name: 'topview', label: 'Topview', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: false, env: 'TOPVIEW_API_PLATFORM_KEY' },
+  { name: 'comfyui', label: 'ComfyUI', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: true, needsKey: false, plainH3: false, env: 'COMFYUI_URL' },
+  { name: 'tela', label: 'Tela', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: false, plainH3: true, env: 'TELA_URL' },
+  { name: 'vast', label: 'vast.ai', hosting: 'rented', freePerGeneration: true, groups: ['video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: true, env: 'VAST_API_KEY' },
+  { name: 'mock', label: 'Mock provider', hosting: 'mock', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: false, needsKey: false, plainH3: false },
 ] as const;
 
 type Row = (typeof PROVIDER_TABLE)[number];
@@ -53,6 +55,7 @@ export interface ProviderFacts {
   freePerGeneration: boolean;
   groups: readonly ModelGroup[];
   lengthFromAudio: boolean;
+  plainH3: boolean;
   needsKey: boolean;
   env?: string;
 }

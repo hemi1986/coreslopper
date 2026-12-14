@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { MockProvider } from './mock.js';
@@ -7,7 +7,7 @@ import { HiggsfieldProvider, resolveHiggsfieldCredentials } from './higgsfield.j
 import { ComfyUIProvider } from './comfyui.js';
 import { TopviewProvider, resolveTopviewApiKey } from './topview.js';
 import { VastProvider } from './vast.js';
-import { providerFacts, type ProviderName } from '@coreslopper/core';
+import { ConfigError, providerFacts, type ProviderName } from '@coreslopper/core';
 import type { FetchLike } from './http.js';
 import type { Provider } from './types.js';
 
@@ -39,17 +39,34 @@ export function createProvider(kind: ProviderKind, options: CreateProviderOption
   if (kind === 'higgsfield') return new HiggsfieldProvider();
   if (kind === 'topview') return new TopviewProvider();
   if (kind === 'comfyui') return new ComfyUIProvider(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {});
-  // The adapter of `tela` comes with ST-185; until then a batch must not run it as the mock by accident.
-  if (kind === 'tela') throw new Error('The tela provider cannot generate yet: its adapter is not built.');
+  // The adapter of `tela` comes with ST-185; until then a batch must not run it as the mock by accident. A ConfigError
+  // stops the batch and the queue at once: the queue counts any other error as a failed try and restarts ComfyUI (ADR 0071 d).
+  if (kind === 'tela') throw new ConfigError('The tela provider cannot generate yet: its adapter is not built.');
   if (kind === 'vast') return new VastProvider({ ...(options.env ? { env: options.env } : {}), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
   return new MockProvider();
 }
 
-/** Whether a `tela` binary is on the `PATH` or in the installer's folder (`TELA_INSTALL_DIR`, default `~/.local`, plus `/bin`). */
+/** Whether a file is there and may be run. */
+function isExecutableFile(path: string): boolean {
+  try {
+    if (!statSync(path).isFile()) return false;
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether an executable `tela` is on the `PATH` or in the installer's folder (`TELA_INSTALL_DIR`, default `~/.local`,
+ * plus `/bin`). The home folder is the environment's `HOME`; the real one only for the process's own environment.
+ */
 function telaBinaryFound(env: NodeJS.ProcessEnv): boolean {
   const folders = (env.PATH ?? '').split(delimiter).filter(Boolean);
-  folders.push(join(env.TELA_INSTALL_DIR?.trim() || join(homedir(), '.local'), 'bin'));
-  return folders.some((folder) => existsSync(join(folder, 'tela')));
+  const home = env.HOME?.trim() || (env === process.env ? homedir() : '');
+  const installDir = env.TELA_INSTALL_DIR?.trim() || (home ? join(home, '.local') : '');
+  if (installDir) folders.push(join(installDir, 'bin'));
+  return folders.some((folder) => isExecutableFile(join(folder, 'tela')));
 }
 
 /**

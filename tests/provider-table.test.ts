@@ -2,14 +2,15 @@
 // the CLI's provider options, the generation rules and the board read it; a provider name in a hand-written list
 // elsewhere in `packages/` fails here.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { providerConfigured } from '@coreslopper/providers';
+import { createProvider, providerConfigured } from '@coreslopper/providers';
 import { wizardOptions } from '../packages/cli/src/board-wizard.ts';
 import {
   AudioProviderKindSchema,
+  ConfigError,
   ImageProviderKindSchema,
   LipSyncProviderKindSchema,
   PROVIDER_TABLE,
@@ -78,10 +79,9 @@ describe('what reads the table', () => {
       await mkdir(join(ws, 'comfyui', 'workflows'), { recursive: true });
       expect(providerConfigured('comfyui', {}, ws)).toBe(true);
       expect(providerConfigured('comfyui', {})).toBe(false);
-      // The installer's folder of Tela is the workspace here, so a `tela` on the developer's own machine does not count.
-      const noTela = { TELA_INSTALL_DIR: ws };
-      for (const name of ['fal', 'higgsfield', 'topview', 'tela', 'vast', 'mock'] as const) expect(providerConfigured(name, noTela, ws)).toBe(false);
-      expect((await wizardOptions(ws, noTela)).providers).toEqual({ fal: false, higgsfield: false, topview: false, comfyui: true, tela: false, vast: false });
+      // The environment is the one passed in: a `tela` in the developer's own home folder does not count.
+      for (const name of ['fal', 'higgsfield', 'topview', 'tela', 'vast', 'mock'] as const) expect(providerConfigured(name, {}, ws)).toBe(false);
+      expect((await wizardOptions(ws, {})).providers).toEqual({ fal: false, higgsfield: false, topview: false, comfyui: true, tela: false, vast: false });
     } finally {
       await rm(ws, { recursive: true, force: true });
     }
@@ -109,7 +109,7 @@ describe('what reads the table', () => {
     expect(providerConfigured('mock', { MOCK: '1' })).toBe(false);
   });
 
-  it('counts tela as set up by TELA_URL or by a tela binary on the PATH or in the installer folder', async () => {
+  it('counts tela as set up by TELA_URL or by an executable tela on the PATH or in the installer folder', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'provider-table-tela-'));
     try {
       const bin = join(dir, 'bin');
@@ -118,12 +118,41 @@ describe('what reads the table', () => {
       expect(providerConfigured('tela', none)).toBe(false);
       expect(providerConfigured('tela', { ...none, TELA_URL: 'http://127.0.0.1:8765' })).toBe(true);
       expect(providerConfigured('tela', { ...none, TELA_URL: ' ' })).toBe(false);
-      await writeFile(join(bin, 'tela'), '');
+      // A folder named tela, and a file that cannot be run, are no binary.
+      await mkdir(join(bin, 'tela'));
+      expect(providerConfigured('tela', { ...none, PATH: bin })).toBe(false);
+      await rm(join(bin, 'tela'), { recursive: true });
+      await writeFile(join(bin, 'tela'), '', { mode: 0o644 });
+      expect(providerConfigured('tela', { ...none, PATH: bin })).toBe(false);
+      await chmod(join(bin, 'tela'), 0o755);
       expect(providerConfigured('tela', { ...none, PATH: bin })).toBe(true);
       expect(providerConfigured('tela', { PATH: '', TELA_INSTALL_DIR: dir })).toBe(true);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("reads tela's installer folder from the HOME of the environment it is given, never the real home", async () => {
+    const home = await mkdtemp(join(tmpdir(), 'provider-table-home-'));
+    try {
+      await mkdir(join(home, '.local', 'bin'), { recursive: true });
+      await writeFile(join(home, '.local', 'bin', 'tela'), '', { mode: 0o755 });
+      expect(providerConfigured('tela', { PATH: '', HOME: home })).toBe(true);
+      expect(providerConfigured('tela', { PATH: '', HOME: join(home, 'elsewhere') })).toBe(false);
+      // Without HOME an environment that is not the process's own has no installer folder: the answer does not depend on the host.
+      expect(providerConfigured('tela', {})).toBe(false);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to create a tela provider with a ConfigError, which the queue does not retry or restart ComfyUI for', () => {
+    expect(() => createProvider('tela')).toThrow(ConfigError);
+    expect(() => createProvider('tela')).toThrow(/tela provider cannot generate yet/);
+  });
+
+  it('knows which providers run plain MiniMax H3 models: tela and vast', () => {
+    expect(PROVIDER_TABLE.filter((row) => row.plainH3).map((row) => row.name)).toEqual(['tela', 'vast']);
   });
 });
 
