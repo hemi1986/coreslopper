@@ -14,7 +14,7 @@ depends_on: [ST-161, ST-163, ST-164, ST-169, ST-173]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: in-progress
 ---
 ## Story
 As a user who answered a question late, I want the agent that still works on the project to learn my answer by
