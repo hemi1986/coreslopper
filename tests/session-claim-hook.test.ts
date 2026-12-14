@@ -368,6 +368,13 @@ describe('session-claim hook: the review round 1 fixes', () => {
     const elsewhere = { exists: () => true, sameFolder: () => false };
     expect(hook.projectsTouched(ws, editAt(join(shouted, 'projects', 'demo-song', 'brief.md')), elsewhere.exists, elsewhere.sameFolder)).toEqual([]);
     expect(hook.projectsTouched(ws, bash(ws, `cat ${shouted}/projects/demo-song/brief.md`), elsewhere.exists, elsewhere.sameFolder)).toEqual([]);
+    // A command's prefix is resolved first: `/./`, `//` and `/../` lead to the same workspace.
+    expect(touched(bash(ws, `cat ${ws}/./projects/demo-song/brief.md`))).toEqual(['demo-song']);
+    expect(touched(bash(ws, `cat ${ws.replace(/\//g, '//')}/projects/demo-song/brief.md`))).toEqual(['demo-song']);
+    expect(touched(bash(ws, `cat ${join(ws, 'projects')}/../projects/demo-song/brief.md`))).toEqual(['demo-song']);
+    // A sibling whose name starts like the workspace's is outside it.
+    expect(touched(editAt(`${ws}2/projects/demo-song/brief.md`))).toEqual([]);
+    expect(hook.projectsTouched(ws, bash(ws, `cat ${ws}2/projects/demo-song/brief.md`))).toEqual([]);
     // The real check compares the folders themselves: a link to the workspace is it, a sibling is not, a missing one is nothing.
     await symlink(ws, `${ws}-link`);
     expect(hook.sameFolderOnDisk(`${ws}-link`, ws)).toBe(true);
@@ -377,6 +384,19 @@ describe('session-claim hook: the review round 1 fixes', () => {
     // On this disk the real check decides: the spelling reaches the workspace only when it is that folder.
     const onDisk = existsSync(shouted) ? ['demo-song'] : [];
     expect(hook.projectsTouched(ws, editAt(join(shouted, 'projects', 'demo-song', 'brief.md')), () => true)).toEqual(onDisk);
+  });
+
+  it('reaches a workspace whose path the disk stores in another Unicode normalisation', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'coreslopper-claim-'));
+    temporary.push(base);
+    const ws = join(base, 'Vide\u0301os'); // NFD, as a macOS disk stores it
+    await mkdir(join(ws, 'projects', 'demo-song'), { recursive: true });
+    const typed = join(base, 'Vid\u00e9os', 'projects', 'demo-song', 'brief.md'); // NFC, as the model writes it
+    const sameDisk = { exists: () => true, sameFolder: (a: string, b: string) => a.normalize('NFC') === b.normalize('NFC') };
+    const step = { session_id: 'terminal-1', cwd: ws, tool_name: 'Edit', tool_input: { file_path: typed } };
+    expect(hook.projectsTouched(ws, step, sameDisk.exists, sameDisk.sameFolder)).toEqual(['demo-song']);
+    expect(hook.projectsTouched(ws, bash(ws, `cat ${typed}`), sameDisk.exists, sameDisk.sameFolder)).toEqual(['demo-song']);
+    expect(hook.record(ws, step, { now: NOW, env: {}, ...sameDisk }).claimed).toEqual(['demo-song']);
   });
 
   it('names no project when two folders differ only by case', async () => {

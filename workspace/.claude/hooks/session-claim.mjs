@@ -21,7 +21,7 @@
  * this file stays free of imports because it runs in any workspace without the repository's packages.
  */
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** A terminal session's claim is live while its last activity is younger than this (`TERMINAL_CLAIM_MINUTES` in core). */
@@ -108,25 +108,31 @@ export function sameFolderOnDisk(a, b) {
   }
 }
 
+/** A folder name as a disk that ignores the case and the Unicode normalisation compares it. */
+const fold = (name) => name.normalize('NFC').toLowerCase();
+
 /**
- * Whether `spelled` reaches the workspace folder `root`: the same spelling, or – on a disk that ignores the case – the same
- * letters in another case that lead to that very folder (so a sibling folder that differs only by case on a disk that tells
- * the case is not taken for it).
+ * Whether the folder `spelled` is the workspace: one of its own spellings, or another spelling the disk leads to the very
+ * workspace folder (device and inode) – another case, another Unicode normalisation. Only a folder whose name folds to the
+ * workspace's is asked, so the disk is consulted rarely.
  */
-function reachesRoot(spelled, root, sameFolder) {
-  if (spelled === root) return true;
-  return spelled.toLowerCase() === root.toLowerCase() && sameFolder(spelled, root);
+function isWorkspace(spellings, spelled, sameFolder) {
+  if (spellings.includes(spelled)) return true;
+  return spellings.some((root) => fold(basename(spelled)) === fold(basename(root)) && sameFolder(spelled, root));
 }
 
-/** The path's segments below the workspace, whatever the case of the workspace's own path, or undefined outside it. */
+/** The path's segments below the workspace, however the workspace's own path is spelled, or undefined outside it. */
 function segmentsBelow(spellings, absolute, sameFolder) {
   for (const root of spellings) {
     const inside = relative(root, absolute);
-    const outside = inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside);
-    if (inside !== '' && !outside) return inside.split(sep);
-    if (absolute.length > root.length && absolute[root.length] === sep && reachesRoot(absolute.slice(0, root.length), root, sameFolder)) {
-      return absolute.slice(root.length + 1).split(sep);
-    }
+    const outside = inside === '' || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside);
+    if (!outside) return inside.split(sep);
+  }
+  // Another spelling of the workspace: find it among the path's folders, nearest first.
+  const below = [];
+  for (let folder = absolute, parent = dirname(folder); parent !== folder; folder = parent, parent = dirname(folder)) {
+    if (below.length > 0 && isWorkspace(spellings, folder, sameFolder)) return below.reverse();
+    below.push(basename(folder));
   }
   return undefined;
 }
@@ -156,8 +162,8 @@ export function projectsTouched(workspace, payload, exists = existsSync, sameFol
   if (typeof input.command === 'string') {
     for (const match of input.command.matchAll(NAMED)) {
       const prefix = match[1];
-      // An absolute prefix counts only when it is this workspace's own `…/projects`, in whatever case the disk accepts.
-      if (prefix !== undefined && prefix !== './' && !spellings.some((root) => reachesRoot(prefix.slice(0, -1), root, sameFolder))) continue;
+      // An absolute prefix counts only when it is this workspace's own `…/projects`, in whatever spelling the disk accepts.
+      if (prefix !== undefined && prefix !== './' && !isWorkspace(spellings, resolve(prefix), sameFolder)) continue;
       add(canonicalSlug(workspace, match[2], match[3], exists));
     }
     add(slugOfPath(workspace, spellings, cwd, '.', exists, sameFolder));
@@ -303,8 +309,8 @@ function mayWarn(workspace, slug, session, holder, now) {
     if (fresh(stale)) {
       try {
         linkSync(stale, path);
-      } catch (error) {
-        if (error?.code !== 'EEXIST') throw error;
+      } catch {
+        // Another step has put a marker there, or the disk has no hard links (exFAT, FAT, some shares): either way it tells nothing.
       }
       return false;
     }
