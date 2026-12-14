@@ -12,7 +12,9 @@ import type { ModelGroup } from './schema.js';
  * - `groups`: the model groups it may be picked for.
  * - `lengthFromAudio`: a lip-sync clip's length is the length of its audio, told to it as `durationSeconds`.
  * - `needsKey`: it cannot run without a secret; `env` is the `.env` name that says it is set up (the board's
- *   "no access in .env" hint). `comfyui` needs no key – `COMFYUI_URL` only says where it runs.
+ *   "no access in .env" hint). `comfyui` needs no key – `COMFYUI_URL` only says where it runs; `tela` neither –
+ *   `TELA_URL` says where its server runs, and a `tela` binary on the computer also counts as set up
+ *   (`providerConfigured`).
  *
  * The array order is the order of the schema enums; `providerChoices` lists the mock first, as the CLI and the board do.
  */
@@ -21,6 +23,7 @@ export const PROVIDER_TABLE = [
   { name: 'higgsfield', label: 'Higgsfield', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'HIGGSFIELD_API_KEY' },
   { name: 'topview', label: 'Topview', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'TOPVIEW_API_PLATFORM_KEY' },
   { name: 'comfyui', label: 'ComfyUI', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: true, needsKey: false, env: 'COMFYUI_URL' },
+  { name: 'tela', label: 'Tela', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: false, env: 'TELA_URL' },
   { name: 'vast', label: 'vast.ai', hosting: 'rented', freePerGeneration: true, groups: ['video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'VAST_API_KEY' },
   { name: 'mock', label: 'Mock provider', hosting: 'mock', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: false, needsKey: false },
 ] as const;

@@ -1,6 +1,6 @@
 # Providers and AI generation
 
-coreslopper generates images and clips through a small adapter interface. fal.ai, Higgsfield, and Topview are the cloud adapters, ComfyUI renders clips locally, and a deterministic mock adapter powers tests and runs without an account. Songs are never generated; the user imports a finished song.
+coreslopper generates images and clips through a small adapter interface. fal.ai, Higgsfield, and Topview are the cloud adapters, ComfyUI renders clips locally, Tela is the second local provider (its models are in the catalog, its adapter follows), and a deterministic mock adapter powers tests and runs without an account. Songs are never generated; the user imports a finished song.
 
 ## Choose providers and models per project
 
@@ -17,9 +17,9 @@ model_choice:
 
 | Group | Operations | Providers |
 |---|---|---|
-| `image` | `text_to_image`, `image_edit`, `character_sheet`, `background_removal` | `fal`, `higgsfield`, `topview`, `comfyui`, `mock` |
-| `video` | `text_to_video`, `image_to_video`, `first_last_frame`, `reference_to_video`, `video_upscale` | `fal`, `higgsfield`, `topview`, `comfyui`, `vast`, `mock` |
-| `lipsync` | `lipsync` | `fal`, `higgsfield`, `topview`, `comfyui`, `vast`, `mock`; defaults to `video`, or to `fal` when `video` is `topview` ([ADR 0053](adr/0053-local-lipsync-by-default.md)) |
+| `image` | `text_to_image`, `image_edit`, `character_sheet`, `background_removal` | `fal`, `higgsfield`, `topview`, `comfyui`, `tela`, `mock` |
+| `video` | `text_to_video`, `image_to_video`, `first_last_frame`, `reference_to_video`, `video_upscale`, `video_edit`, `video_extension`, `video_dub` | `fal`, `higgsfield`, `topview`, `comfyui`, `tela`, `vast`, `mock` |
+| `lipsync` | `lipsync` | `fal`, `higgsfield`, `topview`, `comfyui`, `tela`, `vast`, `mock`; defaults to `video`, or to `fal` when `video` is `topview` ([ADR 0053](adr/0053-local-lipsync-by-default.md)) |
 | `audio` | `voice`, `voice_design`, `sfx`, `music` | `comfyui`, `mock` |
 
 A group's pick and its `providers.<group>` field name the same provider; `validate-file` refuses a mismatch and a model the catalog does not list. An episode copies its series' `model_choice`. A shot may override a group or an operation in `storyboard.yaml` with its own `model_choice` (same shape), when the user asks for another model in a shot round.
@@ -58,6 +58,28 @@ Model bench of 2026-12-12 on a 16 GB GPU: eight keyframe edits from a music vide
 - **Groups** at a counter: Ideogram counted people right (95 %), Qwen doubled or dropped one (50 %).
 - **Ideogram settings**: with Magic Prompt on, 24 steps and Snapback off render almost the same image as the default, so neither steps nor Snapback cause the pasted look; the model keeps the first reference as its canvas. Magic Prompt off made person shots worse (58 %). A fresh latent with every reference at 1 MP did not fix identity either (64 %) and was dropped.
 - The defaults stay: `ideogram-4.6` for `text_to_image` and `image_edit`, chosen for its license, Qwen for `character_sheet`. For person keyframes, pick `qwen-image-quality` as the project's image model if the Qwen Research License fits your use (comfyui/README.md).
+
+## Images and clips with Tela
+
+`tela` is a second **Local Provider** next to `comfyui` ([ADR 0071](adr/0071-tela-as-a-second-local-provider.md), proposed): the Tela server runs MiniMax H3 and Ideogram 4.6 on your own GPU without ComfyUI workflows, for the groups `image`, `video` and `lipsync`. A generation costs $0 against the budget. It needs no key: it counts as set up when `TELA_URL` is set or a `tela` binary is found (on the `PATH`, or in `TELA_INSTALL_DIR`, default `~/.local`, under `bin/`). ComfyUI stays the local default: `LOCAL_PROVIDER` is `comfyui`, an operation the chosen provider has no model for falls back to `comfyui`, never to `tela`, and `tela` runs only where `providers` or `model_choice` names it. Character sheets, background removal and every audio operation have no tela model.
+
+The catalog holds the tela models below; `npm run cli -- models <project>` shows what each operation runs on. Three **Catalog Operations** exist on `tela` only: `video_edit` (a Clip Edit), `video_extension` (a Clip Extension) and `video_dub` (a Clip Dub). A project whose video provider has no model for one of them fails with the message that names `tela`; it does not fall back to ComfyUI. The adapter, `tela install` and the clip operations themselves are later stories of the feature (ST-180 and following): this page lists the catalog.
+
+| Model | Operations (default unless marked) | Model sets | Licence of its files |
+|---|---|---|---|
+| `minimax-h3` | `text_to_video`, `image_to_video`, `first_last_frame`, `reference_to_video`, `video_edit`, `video_extension`, `video_dub`; clips up to 27 s | `minimax-h3` (`minimax-h3-controlnet` for a control video) | MiniMax H3 community licence |
+| `minimax-h3-quality` | `text_to_video`, `image_to_video`, `first_last_frame` (25 steps, no LoRA), not default | `minimax-h3` | MiniMax H3 community licence |
+| `minimax-h3-anyflow` | `text_to_video`, `reference_to_video` (AnyFlow 2.0, 4 steps), not default | `minimax-h3`, `anyflow2` | MiniMax H3 community licence; the LoRAs Apache-2.0 |
+| `viggle-remake` | `video_edit` (character swap, keyframe edit), not default | `viggle-remake` | MiniMax H3 community licence |
+| `minimax-h3-lipsync` | `lipsync` | `minimax-h3` | MiniMax H3 community licence |
+| `relayvsr` | `video_upscale` (x2) | `relayvsr` | Apache-2.0 |
+| `seedvr2` | `video_upscale`, not default | `seedvr2` | Apache-2.0 |
+| `ideogram-4.6` | `text_to_image`, `image_edit` | `ideogram-4.6` | Ideogram 4.6 Non-Commercial, gated: commercial use only below USD 1 million annual revenue including affiliates |
+| `minimax-h3-image` | `text_to_image`, `image_edit`, not default | `minimax-h3-image` | MiniMax H3 Image community licence |
+
+`config/tela-models.yaml` lists the **Model Sets**: per file its source repository, its path there, the Tela model folder it belongs in, its size, its licence with the licence page, and whether the repository is gated. A set shows every licence its files have, because a set spans repositories (the INT4 text encoder of `minimax-h3` has another licence than its INT8 checkpoints). The default set `minimax-h3` takes the INT8 checkpoints with the INT4 text encoder; the INT4 checkpoints are the set `minimax-h3-int4`, required by no model. Tela's own presets are not used. coreslopper ships no weights: the licences are yours to check, and the model files never enter the workspace.
+
+An operation of a tela model may carry `h3: base | ref` (a plain MiniMax H3 model and the **H3 Prompt** form it takes; the `vast` models carry it too), `control: true` (it takes a **Control Video**) and `requires` (its model sets; the schema refuses a name `config/tela-models.yaml` does not list). Until the adapter is built, a batch that resolves an item to `tela` stops with "The tela provider cannot generate yet".
 
 ## Clips on a rented GPU (vast)
 
@@ -278,4 +300,4 @@ catalog:
 
 Exactly one model per provider and operation is `default: true`, and a provider lists an id once; the schema refuses anything else. Slugs are the cache's and the manifest's model names, so a slug that changes regenerates. A model choice written before ADR 0062 (`keyframe`, `clip`, a slug instead of an id) still reads. The mock offers the fal and the ComfyUI models and runs them offline. A test checks that every ComfyUI model's workflow ships in `comfyui/workflows/` (vast: `comfyui/vast/`) and fits its operation, and that every provider and operation resolves to a model.
 
-A new model is one catalog entry; a new ComfyUI workflow is its file in `comfyui/workflows/` plus that entry ([comfyui/README.md](../comfyui/README.md#adding-a-workflow)). To compare one before it goes into the catalog, pin it in a bench target.
+A tela entry sends a checkpoint file instead of a workflow; its params are Tela's settings, and `requires` names the model sets it needs. A new model is one catalog entry; a new ComfyUI workflow is its file in `comfyui/workflows/` plus that entry ([comfyui/README.md](../comfyui/README.md#adding-a-workflow)). To compare one before it goes into the catalog, pin it in a bench target.

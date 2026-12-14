@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { MockProvider } from './mock.js';
 import { FalProvider } from './fal.js';
 import { HiggsfieldProvider, resolveHiggsfieldCredentials } from './higgsfield.js';
@@ -38,14 +39,24 @@ export function createProvider(kind: ProviderKind, options: CreateProviderOption
   if (kind === 'higgsfield') return new HiggsfieldProvider();
   if (kind === 'topview') return new TopviewProvider();
   if (kind === 'comfyui') return new ComfyUIProvider(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {});
+  // The adapter of `tela` comes with ST-185; until then a batch must not run it as the mock by accident.
+  if (kind === 'tela') throw new Error('The tela provider cannot generate yet: its adapter is not built.');
   if (kind === 'vast') return new VastProvider({ ...(options.env ? { env: options.env } : {}), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
   return new MockProvider();
+}
+
+/** Whether a `tela` binary is on the `PATH` or in the installer's folder (`TELA_INSTALL_DIR`, default `~/.local`, plus `/bin`). */
+function telaBinaryFound(env: NodeJS.ProcessEnv): boolean {
+  const folders = (env.PATH ?? '').split(delimiter).filter(Boolean);
+  folders.push(join(env.TELA_INSTALL_DIR?.trim() || join(homedir(), '.local'), 'bin'));
+  return folders.some((folder) => existsSync(join(folder, 'tela')));
 }
 
 /**
  * Whether a workspace is set up for a provider: the `.env` name of its row in the provider table, or, for the two that
  * accept several names (Higgsfield, Topview), their credential resolver. ComfyUI is also set up by the workflows the
- * workspace ships (`comfyui/workflows/` under `root`). A provider with no `.env` name (the mock) is never "set up".
+ * workspace ships (`comfyui/workflows/` under `root`), Tela by a `tela` binary. A provider with no `.env` name (the
+ * mock) is never "set up".
  */
 export function providerConfigured(name: ProviderName, env: NodeJS.ProcessEnv = process.env, root?: string): boolean {
   if (name === 'higgsfield') return Boolean(resolveHiggsfieldCredentials(env));
@@ -53,5 +64,6 @@ export function providerConfigured(name: ProviderName, env: NodeJS.ProcessEnv = 
   const envName = providerFacts(name).env;
   const named = envName ? Boolean(env[envName]?.trim()) : false;
   if (name === 'comfyui') return named || (root !== undefined && existsSync(join(root, 'comfyui', 'workflows')));
+  if (name === 'tela') return named || telaBinaryFound(env);
   return named;
 }

@@ -30,13 +30,14 @@ const NAMES = PROVIDER_TABLE.map((row) => row.name);
 
 describe('the provider table', () => {
   it('names every provider once, with its hosting and what it needs', () => {
-    expect(NAMES).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
+    expect(NAMES).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast', 'mock']);
     expect(new Set(NAMES).size).toBe(NAMES.length);
     expect(Object.fromEntries(PROVIDER_TABLE.map((row) => [row.name, row.hosting]))).toEqual({
       fal: 'cloud',
       higgsfield: 'cloud',
       topview: 'cloud',
       comfyui: 'local',
+      tela: 'local',
       vast: 'rented',
       mock: 'mock',
     });
@@ -46,25 +47,25 @@ describe('the provider table', () => {
   });
 
   it('derives the provider enums of the schema from its model groups', () => {
-    expect(ProviderKindSchema.options).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
-    expect(ImageProviderKindSchema.options).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'mock']);
-    expect(VideoProviderKindSchema.options).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
-    expect(LipSyncProviderKindSchema.options).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
+    expect(ProviderKindSchema.options).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast', 'mock']);
+    expect(ImageProviderKindSchema.options).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'mock']);
+    expect(VideoProviderKindSchema.options).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast', 'mock']);
+    expect(LipSyncProviderKindSchema.options).toEqual(['fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast', 'mock']);
     expect(AudioProviderKindSchema.options).toEqual(['comfyui', 'mock']);
   });
 
   it('lists the mock first for the CLI and the board', () => {
-    expect(providerChoices('image')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui']);
-    expect(providerChoices('video')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'vast']);
+    expect(providerChoices('image')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'tela']);
+    expect(providerChoices('video')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast']);
     expect(providerChoices('audio')).toEqual(['mock', 'comfyui']);
     expect(providersOfHosting('mock', 'cloud')).toEqual(['mock', 'fal', 'higgsfield', 'topview']);
-    expect(providersOfHosting('mock', 'cloud', 'local')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui']);
-    expect(boardProviders().map((row) => row.name)).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'vast']);
+    expect(providersOfHosting('mock', 'cloud', 'local')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'tela']);
+    expect(boardProviders().map((row) => row.name)).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast']);
   });
 
   it('knows which providers cost nothing per generation and take the clip length from the audio', () => {
-    expect(NAMES.filter(isFreePerGeneration)).toEqual(['comfyui', 'vast', 'mock']);
-    expect(NAMES.filter(lengthFromAudio)).toEqual(['higgsfield', 'topview', 'comfyui', 'vast']);
+    expect(NAMES.filter(isFreePerGeneration)).toEqual(['comfyui', 'tela', 'vast', 'mock']);
+    expect(NAMES.filter(lengthFromAudio)).toEqual(['higgsfield', 'topview', 'comfyui', 'tela', 'vast']);
   });
 });
 
@@ -77,8 +78,10 @@ describe('what reads the table', () => {
       await mkdir(join(ws, 'comfyui', 'workflows'), { recursive: true });
       expect(providerConfigured('comfyui', {}, ws)).toBe(true);
       expect(providerConfigured('comfyui', {})).toBe(false);
-      for (const name of ['fal', 'higgsfield', 'topview', 'vast', 'mock'] as const) expect(providerConfigured(name, {}, ws)).toBe(false);
-      expect((await wizardOptions(ws, {})).providers).toEqual({ fal: false, higgsfield: false, topview: false, comfyui: true, vast: false });
+      // The installer's folder of Tela is the workspace here, so a `tela` on the developer's own machine does not count.
+      const noTela = { TELA_INSTALL_DIR: ws };
+      for (const name of ['fal', 'higgsfield', 'topview', 'tela', 'vast', 'mock'] as const) expect(providerConfigured(name, noTela, ws)).toBe(false);
+      expect((await wizardOptions(ws, noTela)).providers).toEqual({ fal: false, higgsfield: false, topview: false, comfyui: true, tela: false, vast: false });
     } finally {
       await rm(ws, { recursive: true, force: true });
     }
@@ -86,10 +89,11 @@ describe('what reads the table', () => {
 
   it('sends the table to the board with the catalog', async () => {
     const catalog = boardCatalog(modelCatalog(await loadModelsConfig(root)));
-    expect(catalog.providers.map((row) => row.name)).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'vast']);
+    expect(catalog.providers.map((row) => row.name)).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast']);
     expect(catalog.providers.filter((row) => row.freePerGeneration).map((row) => [row.name, row.hosting])).toEqual([
       ['mock', 'mock'],
       ['comfyui', 'local'],
+      ['tela', 'local'],
       ['vast', 'rented'],
     ]);
   });
@@ -103,6 +107,23 @@ describe('what reads the table', () => {
     expect(providerConfigured('comfyui', { COMFYUI_URL: 'http://localhost:8188' })).toBe(true);
     expect(providerConfigured('comfyui', {})).toBe(false);
     expect(providerConfigured('mock', { MOCK: '1' })).toBe(false);
+  });
+
+  it('counts tela as set up by TELA_URL or by a tela binary on the PATH or in the installer folder', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'provider-table-tela-'));
+    try {
+      const bin = join(dir, 'bin');
+      await mkdir(bin);
+      const none = { PATH: '', TELA_INSTALL_DIR: join(dir, 'nowhere') };
+      expect(providerConfigured('tela', none)).toBe(false);
+      expect(providerConfigured('tela', { ...none, TELA_URL: 'http://127.0.0.1:8765' })).toBe(true);
+      expect(providerConfigured('tela', { ...none, TELA_URL: ' ' })).toBe(false);
+      await writeFile(join(bin, 'tela'), '');
+      expect(providerConfigured('tela', { ...none, PATH: bin })).toBe(true);
+      expect(providerConfigured('tela', { PATH: '', TELA_INSTALL_DIR: dir })).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -68,6 +68,15 @@ export function operationOfItem(operation: string, role: string): ModelOperation
       return 'lipsync';
     case 'upscaleVideo':
       return 'video_upscale';
+    case 'editVideo':
+      return 'video_edit';
+    case 'extendVideo':
+      return 'video_extension';
+    case 'dubVideo':
+      return 'video_dub';
+    // A reference module is baked with the settings of the item's reference_to_video model: it has no operation of its own.
+    case 'bakeReference':
+      return 'reference_to_video';
     case 'generateAudio':
       if (role === 'audio.music') return 'music';
       if (role === 'audio.sfx') return 'sfx';
