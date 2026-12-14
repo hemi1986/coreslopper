@@ -44,6 +44,7 @@ import { applyShotRound } from './review-apply.js';
 import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
 import { formatMediaInfo, makeSheet, mediaInfo } from './image-ops.js';
+import { telaInstall } from './tela-install.js';
 import { comfyRestart, comfyRestartIfStuck, comfyStatus, formatComfyStatus } from './comfy.js';
 import { GpuShutDownElsewhere, gpuDown, gpuDownUnrecorded, gpuUp } from './gpu.js';
 import {
@@ -1806,7 +1807,7 @@ comfy
     }),
   );
 
-const tela = program.command('tela').description('The Tela server on your own GPU for the tela provider (ADR 0071).');
+const tela = program.command('tela').description('The Tela server on your own GPU for the tela provider (ADR 0071): its model sets and its server.');
 
 tela
   .command('start [model]')
@@ -1824,6 +1825,21 @@ tela
         log: options.json ? () => undefined : console.log,
       });
       if (options.json) console.log(JSON.stringify(result));
+    }),
+  );
+
+tela
+  .command('install [sets...]')
+  .description(
+    'Download the model files of the tela model sets into the Tela model folder (TELA_MODELS, default ~/.tela/models) with the hf command. ' +
+      'Without a name: the sets the default tela models need. Only missing files are downloaded; nothing is deleted or overwritten.',
+  )
+  .option('--all', 'Every model set of config/tela-models.yaml')
+  .option('--list', 'Show the model sets (files present and missing, size, licence, source, gated, installed) and download nothing')
+  .option('--dry-run', 'Print what a run would download and download nothing')
+  .action((sets: string[], options: { all?: boolean; list?: boolean; dryRun?: boolean }) =>
+    run(async () => {
+      await telaInstall({ names: sets, ...options });
     }),
   );
 

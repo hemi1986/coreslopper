@@ -39,6 +39,7 @@ export * from './review.js';
 export * from './lyrics.js';
 export * from './pose.js';
 export * from './gpu-rental.js';
+export * from './tela-models.js';
 export * from './openverse.js';
 export * from './short-measurement.js';
 export * from './short-learnings.js';
