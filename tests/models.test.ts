@@ -90,7 +90,7 @@ describe('the catalog file', () => {
     expect(() => ModelsConfigSchema.parse(base)).toThrow(/fal needs exactly one text_to_image model with default: true, not 0/);
     const twice = { version: 2, catalog: [0, 1].map(() => ({ provider: 'fal', id: 'a', label: 'A', operations: { text_to_image: { model: 'x', default: true } } })) };
     expect(() => ModelsConfigSchema.parse(twice)).toThrow(/lists \\?"a\\?" twice/);
-    expect(() => ModelsConfigSchema.parse({ version: 2, catalog: [{ provider: 'vast', id: 'v', label: 'V', operations: { music: { model: 'm', default: true } } }] })).toThrow(/vast GPU runs clips and lip-sync only/);
+    expect(() => ModelsConfigSchema.parse({ version: 2, catalog: [{ provider: 'vast', id: 'v', label: 'V', operations: { music: { model: 'm', default: true } } }] })).toThrow(/vast runs video, lipsync only; music belongs to the audio group/);
   });
 
   it('names a pick of the wrong group or an unknown model', () => {

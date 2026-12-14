@@ -136,7 +136,7 @@ describe('tela catalog: the catalog schema', () => {
   });
 
   it('refuses a tela model for an audio operation', () => {
-    expect(ModelsConfigSchema.safeParse(config({ music: entry() })).error?.message).toMatch(/tela runs images, clips, and lip-sync, not audio/);
+    expect(ModelsConfigSchema.safeParse(config({ music: entry() })).error?.message).toMatch(/tela runs image, video, lipsync only; music belongs to the audio group/);
   });
 
   it('refuses two defaults for one tela operation, and none', () => {
@@ -153,19 +153,70 @@ describe('tela catalog: the catalog schema', () => {
     expect(ModelsConfigSchema.safeParse(config({ video_edit: entry({ h3: 'ref', control: true }) })).success).toBe(true);
   });
 
-  it('refuses, when the file is loaded, a requires entry that config/tela-models.yaml does not list', async () => {
+  it('refuses an h3 form on a provider whose table row runs no plain MiniMax H3, and accepts it on tela and vast', () => {
+    const at = (provider: string, operation: string) => ({
+      version: 2,
+      catalog: [{ provider, id: 'm', label: 'M', operations: { [operation]: { model: 'x', default: true, h3: 'base', ...(provider === 'tela' ? { requires: ['minimax-h3'] } : {}) } } }],
+    });
+    expect(ModelsConfigSchema.safeParse(at('comfyui', 'image_to_video')).error?.message).toMatch(/h3 marks a plain MiniMax H3 model, which comfyui does not run/);
+    expect(ModelsConfigSchema.safeParse(at('fal', 'image_to_video')).success).toBe(false);
+    expect(ModelsConfigSchema.safeParse(at('tela', 'image_to_video')).success).toBe(true);
+    expect(ModelsConfigSchema.safeParse(at('vast', 'image_to_video')).success).toBe(true);
+  });
+
+  it('needs requires on every tela operation', () => {
+    expect(ModelsConfigSchema.safeParse(config({ video_edit: { model: 'm', default: true } })).error?.message).toMatch(/a tela operation lists the model sets it needs in requires/);
+  });
+
+  /** A copy of the config folder whose two files a test may change before loading the catalog from it. */
+  async function workspace(
+    editModels: (models: { catalog: Array<{ provider: string; id: string; operations: Record<string, { requires?: string[]; control?: true }> }> }) => void = () => {},
+    editSets: (sets: { sets: Record<string, { control?: true }> }) => void = () => {},
+  ): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), 'cs-tela-catalog-'));
     temporary.push(dir);
     await cp(join(root, 'config'), join(dir, 'config'), { recursive: true });
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'coreslopper', version: '0.0.0' }));
-    const path = join(dir, 'config', 'models.yaml');
-    const text = parse(await readFile(path, 'utf8')) as { catalog: Array<{ provider: string; id: string; operations: Record<string, { requires?: string[] }> }> };
-    text.catalog.find((model) => model.provider === 'tela' && model.id === 'relayvsr')!.operations.video_upscale!.requires = ['relayvsr', 'no-such-set'];
-    await writeFile(path, stringify(text));
-    await expect(loadModelsConfig(dir)).rejects.toThrow(/Invalid .*models\.yaml/);
-    await loadModelsConfig(dir).catch((error: { details?: unknown; message: string }) => {
-      expect(JSON.stringify(error.details ?? error.message)).toMatch(/requires the model set \\?"no-such-set\\?", which config\/tela-models\.yaml does not list/);
+    for (const [file, edit] of [
+      ['models.yaml', editModels],
+      ['tela-models.yaml', editSets],
+    ] as const) {
+      const path = join(dir, 'config', file);
+      const data = parse(await readFile(path, 'utf8'));
+      (edit as (value: unknown) => void)(data);
+      await writeFile(path, stringify(data));
+    }
+    return dir;
+  }
+  const problems = async (dir: string) => {
+    const error = (await loadModelsConfig(dir).then(() => undefined, (caught: unknown) => caught)) as { message: string; details?: unknown } | undefined;
+    expect(error?.message).toMatch(/Invalid .*models\.yaml/);
+    return JSON.stringify(error?.details ?? error?.message);
+  };
+
+  it('refuses, when the file is loaded, a requires entry that config/tela-models.yaml does not list', async () => {
+    const dir = await workspace((models) => {
+      models.catalog.find((model) => model.provider === 'tela' && model.id === 'relayvsr')!.operations.video_upscale!.requires = ['relayvsr', 'no-such-set'];
     });
+    expect(await problems(dir)).toMatch(/requires the model set \\?"no-such-set\\?", which config\/tela-models\.yaml does not list/);
+  });
+
+  it('reports one error that names the file when config/tela-models.yaml is missing', async () => {
+    const dir = await workspace();
+    await rm(join(dir, 'config', 'tela-models.yaml'));
+    const text = await problems(dir);
+    expect(text.match(/config\/tela-models\.yaml is missing/g)).toHaveLength(1);
+    expect(text).not.toMatch(/does not list/);
+  });
+
+  it('links an operation with control: true to exactly one model set with control: true', async () => {
+    const none = await workspace(undefined, (sets) => {
+      for (const set of Object.values(sets.sets)) delete set.control;
+    });
+    expect(await problems(none)).toMatch(/needs exactly one model set with control: true, not 0/);
+    expect(Object.entries(sets.sets).filter(([, set]) => set.control).map(([name]) => name)).toEqual(['minimax-h3-controlnet']);
+    const two = { ...sets, sets: { ...sets.sets, 'minimax-h3': { ...sets.sets['minimax-h3']!, control: true as const } } };
+    expect(TelaModelsConfigSchema.safeParse(two).error?.message).toMatch(/at most one model set is the control set/);
   });
 });
 
@@ -242,6 +293,10 @@ describe('tela catalog: the tela models of the catalog', () => {
   it('names the licence of its files in the notes of the entries that run on the licensed models', () => {
     const notes = (id: string) => Object.values(tela.find((model) => model.id === id)!.operations).map((entry) => entry!.notes ?? '').join(' ');
     expect(notes('ideogram-4.6')).toMatch(/Non-Commercial.*USD 1 million/s);
+    // Tela 0.5.20 does not list the checkpoint: both entries name the first version that runs it.
+    for (const operation of ['text_to_image', 'image_edit'] as const) {
+      expect(tela.find((model) => model.id === 'ideogram-4.6')!.operations[operation]!.notes, operation).toMatch(/needs Tela 0\.5\.21 or later/);
+    }
     expect(notes('minimax-h3')).toMatch(/community licen[cs]e/i);
     expect(notes('minimax-h3-image')).toMatch(/community licen[cs]e/i);
     expect(notes('viggle-remake')).toMatch(/community licen[cs]e/i);
@@ -331,5 +386,16 @@ describe('tela catalog: config/tela-models.yaml', () => {
     expect(parse({ label: 'S', files: [{ ...file, size: undefined }] }).success).toBe(false);
     expect(parse({ label: 'S', files: [{ ...file, repo: 'no-slash' }] }).success).toBe(false);
     expect(parse({ label: 'S', files: [{ ...file, license: undefined }] }).success).toBe(false);
+  });
+
+  it('refuses a repository with a . or .. part and a path that is absolute or climbs out', () => {
+    const file = { repo: 'a/b', path: 'vae/x.safetensors', folder: 'vae', size: 1, license: 'mit', license_url: 'https://example.org/l' };
+    const parse = (value: unknown) => TelaModelsConfigSchema.safeParse({ version: 1, sets: { s: { label: 'S', files: [value] } } });
+    expect(parse(file).success).toBe(true);
+    for (const repo of ['../..', './x', 'a/..', 'a/.b', '.a/b', '../a', 'a/b/c', 'a\\b', '/a/b']) expect(parse({ ...file, repo }).success, repo).toBe(false);
+    for (const path of ['/etc/passwd', '../x.safetensors', 'a/../x.safetensors', 'a//x.safetensors', './x.safetensors', 'a/./x', 'a/', 'C:\\x', '~/x', '.hidden', 'a\\x']) {
+      expect(parse({ ...file, path }).success, path).toBe(false);
+    }
+    for (const path of ['x.safetensors', 'dit/minimax-h3-fl2va-int4.safetensors', 'loras/a_b-c.v1.0_x.safetensors']) expect(parse({ ...file, path }).success, path).toBe(true);
   });
 });

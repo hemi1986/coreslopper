@@ -30,11 +30,11 @@
               "properties": {
                 "repo": {
                   "type": "string",
-                  "pattern": "^[\\w.-]+\\/[\\w.-]+$"
+                  "pattern": "^[A-Za-z0-9][\\w.-]*\\/[A-Za-z0-9][\\w.-]*$"
                 },
                 "path": {
                   "type": "string",
-                  "minLength": 1
+                  "pattern": "^[A-Za-z0-9][\\w.+-]*(\\/[A-Za-z0-9][\\w.+-]*)*$"
                 },
                 "folder": {
                   "type": "string",

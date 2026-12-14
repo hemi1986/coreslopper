@@ -444,10 +444,10 @@ export async function loadTelaModels(root = repoRoot()): Promise<TelaModelsConfi
 
 /**
  * `config/models.yaml`. A model set a tela operation requires must be one `config/tela-models.yaml` lists; without
- * that file (an older workspace) no set is known, so a tela operation that requires one fails.
+ * that file (an older workspace) the load fails with one error that names the missing file.
  */
 export async function loadModelsConfig(root = repoRoot()): Promise<ModelsConfig> {
-  const sets = pathExists(join(root, 'config', 'tela-models.yaml')) ? Object.keys((await loadTelaModels(root)).sets) : [];
+  const sets = pathExists(join(root, 'config', 'tela-models.yaml')) ? (await loadTelaModels(root)).sets : undefined;
   return readYamlFile(join(root, 'config', 'models.yaml'), modelsConfigWithSets(sets));
 }
 
