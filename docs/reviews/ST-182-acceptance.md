@@ -1,0 +1,43 @@
+# Acceptance – ST-182: Start the Tela server from the workspace
+Date: 2026-12-14 · Tests run: `npx vitest run tests/tela-start.test.ts tests/tela-settings.test.ts` → 2 files, 28 passed, 0 failed; `tests/runner-commands`, `tests/runtime-files`, `tests/package-boundaries` → 26 passed; `npm run typecheck` green; `check-scenarios.ts ST-182` → 4/4 covered; `lint-story.ts ST-182` OK · Preview: none (no real Tela server started; `tela --version` and `tela doctor --json` were run read-only on the installed 0.5.21)
+
+## Scenarios
+| Scenario | Test (file) | Given/When/Then really checked? | Result |
+|---|---|---|---|
+| The server starts with the workspace's settings and is recorded | `ST-182: The server starts with the workspace's settings and is recorded` (tests/tela-start.test.ts) | Given: budget `auto`, fake GPU of 16 302 MB (a "16 GB" card), installed version = minimum, fetch refuses until spawn. Then: `/readyz` was asked and the result is `started` at the literal `http://127.0.0.1:8765`. The `--vram-budget` argument is the literal `12gb` (not recomputed). `--listen 127.0.0.1:8765`, checkpoint, text encoder and LoRA are literals. `server.json` is parsed through the schema and checked for pid, URL and start settings. The API key is not in the record, the argument list or the other secrets (`FAL_KEY`). Progress lines are asserted. When: goes through `startTela`, the function behind the command, not through the commander action (see minor remark). | pass |
+| A server that already runs is used and not started again | `ST-182: A server that already runs is used and not started again` | Given: a fake server answering `/health` 0.5.22 and ready. Then: result `running`, the line contains "Tela already runs at http://127.0.0.1:8765" and the version `0.5.22`, no spawn, no record written. | pass |
+| A Tela that is too old is refused with the update hint | `ST-182: A Tela that is too old is refused with the update hint` | Given: installed `0.5.20`. Then: the message is compared in full (the minimum is the exported constant `0.5.21`, which is also the literal in the story's HS-288 decision, so not recomputed from the code under test in a misleading way). Reason and versions asserted, no spawn, no process alive, no record. | pass |
+| A server that is not ready in time is stopped and its log is shown | `ST-182: A server that is not ready in time is stopped and its log is shown` | Given: `TELA_START_TIMEOUT_MINUTES=1`, a 30-line log, a server that never gets ready, fake clock. Then: "Tela did not become ready within 1 min.", lines 11 to 30 present, line 10 absent (exactly the last 20), `stopServer` called once with the started pid, record removed. | pass |
+
+Beyond the four scenarios `tests/tela-settings.test.ts` covers invalid settings, a missing binary, a non-loopback URL, a foreign program on the port, and an unreadable GPU (all refusals before anything starts).
+
+## Definition of done
+| Item | Applies | Evidence | OK? |
+|---|---|---|---|
+| Traceability, test titles exact | yes | `check-scenarios.ts`: 4/4 | OK |
+| Journal entry per command | no | `docs/engineering/conventions.md` (Commands and events): "There is no event journal" in this repository | n/a |
+| Texts from message catalogs | no | CLI refusals are plain messages, as in the other CLI commands (`ConfigError` texts); the story fixes the wording | n/a |
+| No secrets or personal data in logs | yes | The API key is not in args, record, log lines or refusal texts; the server environment is an allow-list (no `FAL_KEY` etc.), tested. One gap: credentials inside `TELA_URL` (see edge cases) | remark (major, fix now) |
+| Auto budget works on the real tool | yes | `tela doctor --json` on the installed 0.5.21 returns `gpu.vram_total_mb` (16302 on this machine), which is the field `readGpuMemory` reads; 16302 gives `12gb` | OK |
+| Docs and examples | yes | `docs/providers.md` (section "Starting the Tela server"), `.env.example`, `workspace/AGENTS.md` command table updated; `runtime-files` test green | OK |
+| Package boundaries | yes | pure rules in core, process handling in cli, `findTelaBinary` in providers; boundary test green | OK |
+| Usable at design size / fast lists | no | no UI, no list | n/a |
+| Critical security advisories | no | no dependency change | n/a |
+
+## Edge cases not covered by the story
+| Case | Expected by a rule? (cite) | Recommendation |
+|---|---|---|
+| Two `tela start` run at the same time (user plus a later queue start, ST-185): both find no server and no record, both spawn. The second one fails on the port, and its `giveUp` deletes `server.json`, which now (or earlier) belonged to the first, still running server; the first server is then unrecorded and cannot be stopped by ST-183. | Yes, invariant of AGG-TelaServer: "A workspace manages at most one Tela server: the one it started, recorded with its process…"; CMD-StartTela rule "nothing is started twice". | **fix now** (major): serialise the start with `withFileLock` (`packages/cli/src/file-lock.ts`, used by review and release), probing again inside the lock; and let `giveUp` remove the record only when it still names its own pid. Not tagged: the story names no concurrency rule and a collision needs two simultaneous starts. |
+| `TELA_URL` with credentials (`http://user:pw@127.0.0.1:8765`): `settings.url` keeps them, so they are printed in "Tela already runs at …" and "Tela started at …" and written to `server.json` and into the refusal texts, although the story promises the record holds no secret and the key has its own setting `TELA_API_KEY`. | Partly: story Context "`TELA_API_KEY` … sent with every request"; record "never the API key" (docs/providers.md). | **fix now** (major, cheap): reject a `TELA_URL` with user info as a `ConfigError` that points to `TELA_API_KEY` (reject rather than strip). Own-workspace secret on the user's own terminal, so not tagged `privacy`. |
+| A running server answers `/health` with 401/403 (wrong or missing `TELA_API_KEY`): the probe returns "other" and the user reads "The port … is taken by another program or blocked (HTTP 401)". | No. | **fix now** (minor): for 401 and 403 say "Tela answered 401: check TELA_API_KEY", reason stays `port`-like refusal. |
+| `server.json` names a pid that no longer is Tela (reboot, pid reused): `isAlive(pid)` is true, so `tela start` refuses forever with "does not answer … yet", and a later ST-183 stop that signals the process group `-pid` could hit an unrelated program. | Invariant: stop "only that one". | **question for ST-183, recommended answer**: treat a record as live only when the pid is alive and its command line (or the answering `/health`) is Tela; otherwise drop the record. For ST-182 the stale-pid refusal text should name `server.json` as the file to delete. |
+| `/health` takes longer than the 5 s probe timeout while the server is busy with a render (one job at a time, HS-299): the probe says "other" and reports a taken port. | No (spike measured `/health` only on an idle server). | **question, recommended answer**: after a timeout say "the server at TELA_URL did not answer within 5 s (is it busy?)" and do not claim the port is taken by another program; the reason value `port` stays only for a non-Tela answer. |
+| `tela start` entry point (commander action: `model` argument, `--json`, `workspaceRoot ?? repoRoot()`) has no test; all four scenarios call `startTela` directly. | The story says "the user runs tela start". | no fix – the repository tests command logic through the functions behind the commands (`runner-commands` style); the wiring is five lines and typechecked. |
+| Another language | n/a: the messages are fixed English strings from the story; the UI has no catalogs here. | no fix |
+| Other roles, empty states, lifecycle states | The command has one actor (the user) and no list; the lifecycle (started / stopped) is ST-183. | no fix – not applicable |
+| Non-loopback `TELA_URL` that does not answer, invalid settings, missing binary, port taken, out of memory in the log, missing GPU reading with `auto` | Rules of the story and event data "Reason" | covered by `tela-settings.test.ts`, no gap |
+
+## Verdict
+**accepted with remarks.** All four scenarios have a real test with literal expectations, all pass, and the real `tela --version` and `tela doctor --json` agree with the code's assumptions. No merge blocker. The two "fix now" majors (concurrent start corrupting the record; credentials in `TELA_URL`) are cheap and are fixed in this story before it goes to `done`.
+
+Findings: blocker 0 · major 2 · minor 2 (1 fix now: the 401 hint; 1 no fix: command wiring untested) · question 2 (stale pid, slow health) · merge blockers 0

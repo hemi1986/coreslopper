@@ -58,15 +58,17 @@ function isExecutableFile(path: string): boolean {
 }
 
 /**
- * Whether an executable `tela` is on the `PATH` or in the installer's folder (`TELA_INSTALL_DIR`, default `~/.local`,
- * plus `/bin`). The home folder is the environment's `HOME`; the real one only for the process's own environment.
+ * The executable of Tela: `bin` (default `tela`; `TELA_BIN`) as a path, or as a name looked up on the `PATH` and in
+ * the installer's folder (`TELA_INSTALL_DIR`, default `~/.local`, plus `/bin`). The home folder is the environment's
+ * `HOME`; the real one only for the process's own environment. Undefined when there is none.
  */
-function telaBinaryFound(env: NodeJS.ProcessEnv): boolean {
+export function findTelaBinary(env: NodeJS.ProcessEnv, bin = 'tela'): string | undefined {
+  if (bin.includes('/') || bin.includes('\\')) return isExecutableFile(bin) ? bin : undefined;
   const folders = (env.PATH ?? '').split(delimiter).filter(Boolean);
   const home = env.HOME?.trim() || (env === process.env ? homedir() : '');
   const installDir = env.TELA_INSTALL_DIR?.trim() || (home ? join(home, '.local') : '');
   if (installDir) folders.push(join(installDir, 'bin'));
-  return folders.some((folder) => isExecutableFile(join(folder, 'tela')));
+  return folders.map((folder) => join(folder, bin)).find(isExecutableFile);
 }
 
 /**
@@ -81,6 +83,6 @@ export function providerConfigured(name: ProviderName, env: NodeJS.ProcessEnv = 
   const envName = providerFacts(name).env;
   const named = envName ? Boolean(env[envName]?.trim()) : false;
   if (name === 'comfyui') return named || (root !== undefined && existsSync(join(root, 'comfyui', 'workflows')));
-  if (name === 'tela') return named || telaBinaryFound(env);
+  if (name === 'tela') return named || findTelaBinary(env) !== undefined;
   return named;
 }

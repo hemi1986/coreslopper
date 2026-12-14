@@ -985,7 +985,7 @@ events:
     name: Tela start refused
     aggregate: AGG-TelaServer
     data: [Reason, Installed version, Needed version]
-    description: "Reason: Tela is not installed, its version is too old, the port is taken by another program, the server was not ready in time, or its GPU memory check failed"
+    description: "Reason: Tela is not installed, its version is too old, the port is taken by another program, the server at the URL did not answer its health check, the server was not ready in time, the server stopped before it was ready, its GPU memory check failed or could not be derived, or this workspace already manages a server or a start in progress"
   - id: EVT-TelaStopped
     name: Tela stopped
     aggregate: AGG-TelaServer
