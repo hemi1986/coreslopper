@@ -9,6 +9,7 @@ import {
   type VideoProvider,
   type VisualProvider,
 } from './init.js';
+export { INIT_VIDEO_PROVIDERS, VISUAL_PROVIDERS } from './init.js';
 import { onboard } from './onboarding.js';
 import { checkPublishClients, pendingPublishAuth, publishClientEnv, type PublishClientOptions } from './publish-setup.js';
 import { validateFalKey, validateHiggsfieldKey, validateTopviewKey } from './tools.js';

@@ -10,6 +10,7 @@ import {
   boardCatalog,
   ModelChoiceSchema,
   ReferencesSchema,
+  LOCAL_PROVIDER,
   ValidationError,
   defaultLipSyncProvider,
   loadDefaults,
@@ -19,6 +20,8 @@ import {
   modelCatalog,
   modelChoiceProblems,
   pathExists,
+  providerChoices,
+  providerTable,
   readYamlFile,
   saveState,
   setStageDone,
@@ -31,10 +34,11 @@ import {
   type ModelChoice,
   type Reference,
   type ReferenceKind,
+  type ProviderName,
   type References,
   type VideoProviderKind,
 } from '@coreslopper/core';
-import { resolveHiggsfieldCredentials, resolveTopviewApiKey } from '@coreslopper/providers';
+import { providerConfigured } from '@coreslopper/providers';
 import { createProject } from './new-project.js';
 import { FORMAT_SIZES, createSeries, type NewSeriesOptions } from './new-series.js';
 import { collectSeriesStatus } from './series.js';
@@ -237,10 +241,12 @@ export interface NewVideoInput {
   internal?: unknown;
 }
 
-const IMAGE_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const;
-/** `vast`: MiniMax H3 on a rented vast.ai GPU (ADR 0059); its lip-sync stays on the local ComfyUI unless chosen. */
-const VIDEO_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'vast'] as const;
-const AUDIO_PROVIDERS = ['comfyui', 'mock'] as const;
+// What each group offers comes from the provider table in core. `vast` (MiniMax H3 on a rented vast.ai GPU, ADR 0059)
+// is a video and lip-sync provider whose lip-sync stays on the local ComfyUI unless chosen.
+const IMAGE_PROVIDERS = providerChoices('image');
+const VIDEO_PROVIDERS = providerChoices('video');
+const LIPSYNC_PROVIDERS = providerChoices('lipsync');
+const AUDIO_PROVIDERS = providerChoices('audio');
 
 function required(value: unknown, name: string, max = 200): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new ValidationError(`${name} is required (up to ${max} characters)`);
@@ -299,7 +305,7 @@ export async function createVideoProject(root: string, input: NewVideoInput): Pr
   const language = required(input.language, 'language', 12);
   if (!/^[a-z]{2,3}(-[A-Za-z]{2})?$/.test(language)) throw new ValidationError('the language is an ISO code like en, de, or pt-BR');
   const models = await modelChoiceInput(root, input.modelChoice);
-  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, VIDEO_PROVIDERS, 'lip-sync provider') : undefined;
+  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, LIPSYNC_PROVIDERS, 'lip-sync provider') : undefined;
   const dir = await createProject({
     root,
     slug: slugOf(input.slug),
@@ -433,7 +439,7 @@ export interface NewSeriesInput {
 
 export async function createSeriesCanon(root: string, input: NewSeriesInput): Promise<string> {
   const models = await modelChoiceInput(root, input.modelChoice);
-  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, VIDEO_PROVIDERS, 'lip-sync provider') : undefined;
+  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, LIPSYNC_PROVIDERS, 'lip-sync provider') : undefined;
   return createSeries({
     root,
     slug: slugOf(input.slug),
@@ -444,7 +450,7 @@ export async function createSeriesCanon(root: string, input: NewSeriesInput): Pr
       image: providerOf(models?.image, input.imageProvider, IMAGE_PROVIDERS, 'image provider'),
       video: providerOf(models?.video, input.videoProvider, VIDEO_PROVIDERS, 'video provider'),
       ...(lipsync ? { lipsync } : {}),
-      audio: providerOf(models?.audio, models?.audio ? input.audioProvider : (input.audioProvider ?? 'comfyui'), AUDIO_PROVIDERS, 'audio provider'),
+      audio: providerOf(models?.audio, models?.audio ? input.audioProvider : (input.audioProvider ?? LOCAL_PROVIDER), AUDIO_PROVIDERS, 'audio provider'),
     } as NewSeriesOptions['providers'],
     ...(models ? { modelChoice: models } : {}),
   });
@@ -534,7 +540,7 @@ export async function createMeme(root: string, input: NewMemeInput): Promise<str
   if (existsSync(join(root, 'projects', slug))) throw new ValidationError(`the slug "${slug}" is taken`);
   const characters = characterIds(input.characters);
   const models = await modelChoiceInput(root, input.modelChoice);
-  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, VIDEO_PROVIDERS, 'lip-sync provider') : undefined;
+  const lipsync = models || input.lipsyncProvider !== undefined ? providerOf(models?.lipsync, input.lipsyncProvider, LIPSYNC_PROVIDERS, 'lip-sync provider') : undefined;
   const { loadLibraryCharacter, useCharacter } = await import('./character-library.js');
   for (const id of characters) await loadLibraryCharacter(root, id);
 
@@ -566,7 +572,8 @@ export async function createMeme(root: string, input: NewMemeInput): Promise<str
 // ------------------------------------------------------------------- options
 
 export interface WizardOptions {
-  providers: Record<'fal' | 'higgsfield' | 'topview' | 'comfyui' | 'vast', boolean>;
+  /** Per provider with an `.env` name in the provider table: whether the workspace is set up for it. */
+  providers: Partial<Record<ProviderName, boolean>>;
   minimumBudgetUsd: number;
   formats: string[];
   series: Array<{ slug: string; title: string; canonReady: boolean; remainingUsd?: number; next?: { episode: number; title: string }; created: number[] }>;
@@ -598,13 +605,11 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
     });
   }
   return {
-    providers: {
-      fal: Boolean(env.FAL_KEY),
-      higgsfield: Boolean(resolveHiggsfieldCredentials(env)),
-      topview: Boolean(resolveTopviewApiKey(env)),
-      comfyui: Boolean(env.COMFYUI_URL) || existsSync(join(root, 'comfyui', 'workflows')),
-      vast: Boolean(env.VAST_API_KEY?.trim()),
-    },
+    providers: Object.fromEntries(
+      providerTable()
+        .filter((facts) => facts.env)
+        .map((facts) => [facts.name, providerConfigured(facts.name, env, root)]),
+    ),
     minimumBudgetUsd: (await loadDefaults(root)).budget.minimum_usd,
     formats: Object.keys(FORMAT_SIZES),
     series,

@@ -11,6 +11,7 @@ export * from './state.js';
 export * from './kind-profile.js';
 export * from './cost.js';
 export * from './models.js';
+export * from './provider-table.js';
 export * from './project.js';
 export * from './palette.js';
 export * from './motion-registry.js';

@@ -21,6 +21,7 @@ import {
   type Distribution,
   type ProjectKind,
   type Series,
+  type AudioProviderKind,
   type ImageProviderKind,
   type VideoProviderKind,
   type LipSyncProviderKind,
@@ -40,7 +41,7 @@ export interface NewProjectOptions {
   /** Defaults to the video provider's lip-sync default (`defaultLipSyncProvider`); written to `project.yaml`. */
   lipsyncProvider?: LipSyncProviderKind;
   /** `providers.audio`; unset writes nothing (the local default). */
-  audioProvider?: 'comfyui' | 'mock';
+  audioProvider?: AudioProviderKind;
   /** The board wizard's model per group and operation (ADR 0062), written as `model_choice`; `new` writes none. An episode copies its series'. */
   modelChoice?: ModelChoice;
   /** Defaults to `music-video`. An episode takes formats, providers, model choice, and brand from its series. */

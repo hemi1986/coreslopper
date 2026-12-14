@@ -15,7 +15,7 @@ addStrings({
     },
     perOperation: 'Pro Operation', automatic: function (label) { return 'automatisch: ' + label; },
     noOperation: 'kein Modell', viaDefault: 'Standard des Anbieters', viaLocal: 'lokal, weil der Anbieter es nicht kann',
-    perUnit: { image: '/Bild', second: '/s', request: '/Clip' }, free: { comfyui: 'lokal – kostenlos', vast: 'Miet-GPU – pro Clip kostenlos', mock: 'Mock – kostenlos' }, noPrice: 'ohne Preis',
+    perUnit: { image: '/Bild', second: '/s', request: '/Clip' }, free: { local: 'lokal – kostenlos', rented: 'Miet-GPU – pro Clip kostenlos', mock: 'Mock – kostenlos' }, noPrice: 'ohne Preis',
     rent: function (usd, seconds) { return 'Miete ≈ $' + usd + ' pro ' + seconds + '-s-Clip'; }
   },
   en: {
@@ -28,7 +28,7 @@ addStrings({
     },
     perOperation: 'Per operation', automatic: function (label) { return 'automatic: ' + label; },
     noOperation: 'no model', viaDefault: 'provider default', viaLocal: 'local, the provider cannot do it',
-    perUnit: { image: '/image', second: '/s', request: '/clip' }, free: { comfyui: 'local – free', vast: 'rented GPU – free per clip', mock: 'mock – free' }, noPrice: 'no price',
+    perUnit: { image: '/image', second: '/s', request: '/clip' }, free: { local: 'local – free', rented: 'rented GPU – free per clip', mock: 'mock – free' }, noPrice: 'no price',
     rent: function (usd, seconds) { return 'rent ≈ $' + usd + ' per ' + seconds + ' s clip'; }
   }
 });
@@ -104,14 +104,15 @@ export function resolve(catalog, op, choices, providers) {
 }
 
 /**
- * "Label – price" of a model for an operation (its primary operation when none is given). A vast model shows its
- * rent per clip from the bench: the rental carries it, not the project budget (ADR 0059).
+ * "Label – price" of a model for an operation (its primary operation when none is given). A provider the table of the
+ * catalog (`catalog.providers`) marks as free per generation shows what it is, by its kind, instead of a price; a vast
+ * model shows its rent per clip from the bench: the rental carries it, not the project budget (ADR 0059).
  */
-export function modelLabel(model, op) {
+export function modelLabel(model, op, catalog) {
   const entry = model.operations[op] || model.operations[Object.keys(model.operations)[0]];
-  const provider = model.provider;
-  if (provider === 'vast' && entry && entry.rent) return model.label + ' – ' + t('rent')(entry.rent.usd.toFixed(2), entry.rent.clipSeconds);
-  if (provider === 'comfyui' || provider === 'vast' || provider === 'mock') return model.label + ' – ' + t('free')[provider];
+  const facts = catalog.providers.filter(function (p) { return p.name === model.provider; })[0];
+  if (facts && facts.hosting === 'rented' && entry && entry.rent) return model.label + ' – ' + t('rent')(entry.rent.usd.toFixed(2), entry.rent.clipSeconds);
+  if (facts && facts.freePerGeneration) return model.label + ' – ' + t('free')[facts.hosting];
   if (!entry || !entry.pricing) return model.label + ' – ' + t('noPrice');
   return model.label + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];
 }
@@ -139,7 +140,7 @@ export function operationRows(catalog, group, current, base, providers, initial)
       const pick = current();
       if (pick) choice[group] = pick;
       select.appendChild(el('option', { value: '', text: t('automatic')(resolutionLabel(resolve(catalog, op, [choice].concat(base()), providers()))) }));
-      others.forEach(function (m) { select.appendChild(el('option', { value: m.provider + '\n' + m.id, text: m.provider + ' · ' + modelLabel(m, op) })); });
+      others.forEach(function (m) { select.appendChild(el('option', { value: m.provider + '\n' + m.id, text: m.provider + ' · ' + modelLabel(m, op, catalog) })); });
       select.value = keep;
     };
     refresh();

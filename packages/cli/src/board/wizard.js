@@ -89,12 +89,26 @@ function input(attrs) { return el('input', Object.assign({ class: 'text' }, attr
 function select(values, labels, selected) {
   return el('select', { class: 'text' }, values.map(function (v, i) { return el('option', { value: v, selected: v === selected ? true : undefined, text: labels[i] }); }));
 }
-/** Image providers; clips also run on `vast`, MiniMax H3 on a rented vast.ai GPU (ADR 0059), never preselected. */
-const IMAGE_PROVIDERS = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'];
-const VIDEO_PROVIDERS = IMAGE_PROVIDERS.concat(['vast']);
+/**
+ * The providers of a model group, from the provider table the server sends with the catalog (`opts.models.providers`,
+ * mock first; `opts` are the wizard options). Clips also run on `vast`, MiniMax H3 on a rented vast.ai GPU (ADR 0059), never preselected.
+ */
+export function providersFor(opts, group) {
+  return opts.models.providers.filter(function (p) { return p.groups.indexOf(group) >= 0; }).map(function (p) { return p.name; });
+}
+/** The first cloud provider the workspace has a key for, else the mock: the wizard's preselected provider. */
+export function bestProvider(opts) {
+  const ready = opts.models.providers.filter(function (p) { return p.hosting === 'cloud' && opts.providers[p.name]; })[0];
+  return ready ? ready.name : 'mock';
+}
+/** The preselected provider for clips: the local one when the workspace has it set up, else the best cloud one. */
+export function videoDefaultProvider(opts) {
+  const local = opts.models.local;
+  return opts.providers[local] ? local : bestProvider(opts);
+}
 const PROVIDER_LABELS = { vast: 'providerVast' };
 function providerSelect(kinds, selected) {
-  return select(kinds, kinds.map(function (k) { return (PROVIDER_LABELS[k] ? t(PROVIDER_LABELS[k]) : k) + (k !== 'mock' && options.providers[k] === false ? ' ' + t('noKey') : ''); }), selected);
+  return select(kinds, kinds.map(function (k) { return (PROVIDER_LABELS[k] ? t(PROVIDER_LABELS[k]) : k) + (options.providers[k] === false ? ' ' + t('noKey') : ''); }), selected);
 }
 /**
  * The "Models" field group (ADR 0062): Images, Video, Lip-sync, Audio – each a provider and a catalog model, and under
@@ -103,8 +117,8 @@ function providerSelect(kinds, selected) {
  */
 function modelsGroup(imageDefault, videoDefault) {
   const catalog = options.models;
-  const defaults = { image: imageDefault, video: videoDefault, lipsync: options.lipsyncDefaults[videoDefault] || videoDefault, audio: options.providers.comfyui === false ? 'mock' : 'comfyui' };
-  const allowed = { image: IMAGE_PROVIDERS, video: VIDEO_PROVIDERS, lipsync: VIDEO_PROVIDERS, audio: ['mock', 'comfyui'] };
+  const defaults = { image: imageDefault, video: videoDefault, lipsync: options.lipsyncDefaults[videoDefault] || videoDefault, audio: options.providers[options.models.local] === false ? 'mock' : options.models.local };
+  const allowed = { image: providersFor(options, 'image'), video: providersFor(options, 'video'), lipsync: providersFor(options, 'lipsync'), audio: providersFor(options, 'audio') };
   // Filled below; the operation rows read every group's provider through providersNow.
   let groups = [];
   groups = GROUPS.map(function (group) {
@@ -119,7 +133,7 @@ function modelsGroup(imageDefault, videoDefault) {
       const models = groupModels(catalog, group, provider.value);
       model.innerHTML = '';
       if (!models.length) model.appendChild(el('option', { value: '', text: t('noModel') }));
-      models.forEach(function (m) { model.appendChild(el('option', { value: m.id, text: modelLabel(m, catalog.primary[group]) })); });
+      models.forEach(function (m) { model.appendChild(el('option', { value: m.id, text: modelLabel(m, catalog.primary[group], catalog) })); });
       // The provider's default for the group is preselected.
       if (models[0]) model.value = models[0].id;
       model.disabled = !models.length;
@@ -234,8 +248,7 @@ function videoForm() {
   node.appendChild(el('h2', { text: t('newVideo'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({ required: true }), artist = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: '50' });
-  const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const models = modelsGroup(best, options.providers.comfyui ? 'comfyui' : best);
+  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
   const language = input({ value: navigator.language ? navigator.language.slice(0, 2) : 'en' });
   const rights = input({}), license = input({});
   const internal = internalBox();
@@ -334,8 +347,7 @@ function seriesForm() {
   node.appendChild(el('h2', { text: t('newSeries'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({}), slug = input({ pattern: '[a-z0-9][a-z0-9-]*' }), budget = input({ type: 'number', min: 1, step: '1', value: '100' });
   const format = select(options.formats, options.formats, '9x16');
-  const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const models = modelsGroup(best, options.providers.comfyui ? 'comfyui' : best);
+  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
   let slugEdited = false;
   title.oninput = function () { if (!slugEdited) slug.value = slugify(title.value); };
   slug.oninput = function () { slugEdited = true; };
@@ -418,8 +430,7 @@ function memeForm() {
   node.appendChild(el('h2', { text: t('newMeme'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: String(Math.max(options.memeDefaultBudgetUsd, options.minimumBudgetUsd)) });
-  const best = ['fal', 'higgsfield', 'topview'].filter(function (p) { return options.providers[p]; })[0] || 'mock';
-  const models = modelsGroup(best, options.providers.comfyui ? 'comfyui' : best);
+  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
   const idea = el('textarea', { class: 'note-input', rows: 4, required: true });
   const setting = input({});
   const internal = internalBox();

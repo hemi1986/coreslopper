@@ -1,4 +1,5 @@
 import { ConfigError } from './errors.js';
+import { boardProviders, type ProviderFacts } from './provider-table.js';
 import {
   MODEL_GROUP_OPERATIONS,
   MODEL_GROUPS,
@@ -415,8 +416,10 @@ export interface BoardCatalog {
   groups: typeof MODEL_GROUP_OPERATIONS;
   primary: typeof GROUP_PRIMARY;
   local: string;
+  /** The provider table, mock first (`provider-table.ts`): what each provider is, for the board's lists and labels. */
+  providers: ProviderFacts[];
 }
 
 export function boardCatalog(catalog: ModelCatalog): BoardCatalog {
-  return { models: catalog.models, groups: MODEL_GROUP_OPERATIONS, primary: GROUP_PRIMARY, local: LOCAL_PROVIDER };
+  return { models: catalog.models, groups: MODEL_GROUP_OPERATIONS, primary: GROUP_PRIMARY, local: LOCAL_PROVIDER, providers: boardProviders() };
 }

@@ -2,6 +2,8 @@ import { Command } from 'commander';
 import { relative, resolve } from 'node:path';
 import { runDoctor } from './doctor.js';
 import {
+  INIT_VIDEO_PROVIDERS,
+  VISUAL_PROVIDERS,
   runInitCommand,
   validateChoice,
   type InitCommandOptions,
@@ -69,9 +71,9 @@ program
   .option('--no-git', 'Do not initialize a git repository')
   .option('--install-tools', 'Install missing uv, Python, ffmpeg, and Claude Code')
   .option('--no-tool-install', 'Do not offer to install system tools')
-  .option('--visual <provider>', 'mock | fal | higgsfield | topview', 'mock')
-  .option('--image-provider <provider>', 'mock | fal | higgsfield | topview')
-  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui')
+  .option('--visual <provider>', VISUAL_PROVIDERS.join(' | '), 'mock')
+  .option('--image-provider <provider>', VISUAL_PROVIDERS.join(' | '))
+  .option('--video-provider <provider>', INIT_VIDEO_PROVIDERS.join(' | '))
   .option('--budget <usd>', 'First project budget in USD', (value) => Number(value))
   .option('--project <slug>', 'First project slug')
   .option('--title <title>', 'First project title')
@@ -86,14 +88,12 @@ program
   .option('--runtime <dir>', 'Runtime directory (development only)')
   .action((dir: string | undefined, options: InitCommandOptions) =>
     run(async () => {
-      const visuals = ['mock', 'fal', 'higgsfield', 'topview'] as const;
-      const videoProviders = [...visuals, 'comfyui'] as const;
-      if (options.visual) options.visual = validateChoice(options.visual, visuals, 'visual provider');
+      if (options.visual) options.visual = validateChoice(options.visual, VISUAL_PROVIDERS, 'visual provider');
       if (options.imageProvider) {
-        options.imageProvider = validateChoice(options.imageProvider, visuals, 'image provider');
+        options.imageProvider = validateChoice(options.imageProvider, VISUAL_PROVIDERS, 'image provider');
       }
       if (options.videoProvider) {
-        options.videoProvider = validateChoice(options.videoProvider, videoProviders, 'video provider');
+        options.videoProvider = validateChoice(options.videoProvider, INIT_VIDEO_PROVIDERS, 'video provider');
       }
       await runInitCommand(dir, options);
     }),
@@ -142,19 +142,18 @@ program
   .description('Create a project inside the current workspace.')
   .option('--budget <usd>', 'Project budget in USD (required)', (value) => Number(value))
   .option('--title <title>')
-  .option('--visual <provider>', 'mock | fal | higgsfield | topview', 'mock')
-  .option('--image-provider <provider>', 'mock | fal | higgsfield | topview')
-  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui')
+  .option('--visual <provider>', VISUAL_PROVIDERS.join(' | '), 'mock')
+  .option('--image-provider <provider>', VISUAL_PROVIDERS.join(' | '))
+  .option('--video-provider <provider>', INIT_VIDEO_PROVIDERS.join(' | '))
   .action((slug: string, options: NewCommandOptions) =>
     run(async () => {
       const root = requireWorkspace();
-      const visuals = ['mock', 'fal', 'higgsfield', 'topview'] as const;
-      const visual = validateChoice(options.visual ?? 'mock', visuals, 'visual provider');
+      const visual = validateChoice(options.visual ?? 'mock', VISUAL_PROVIDERS, 'visual provider');
       const image = options.imageProvider
-        ? validateChoice(options.imageProvider, visuals, 'image provider')
+        ? validateChoice(options.imageProvider, VISUAL_PROVIDERS, 'image provider')
         : visual;
       const video = options.videoProvider
-        ? validateChoice(options.videoProvider, [...visuals, 'comfyui'] as const, 'video provider')
+        ? validateChoice(options.videoProvider, INIT_VIDEO_PROVIDERS, 'video provider')
         : visual;
       await createProject({
         slug,
