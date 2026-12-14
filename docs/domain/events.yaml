@@ -64,6 +64,12 @@ external_systems:
   - id: EXT-VastAi
     name: vast.ai
     description: The GPU marketplace the workspace rents a GPU from – searched, rented, observed and destroyed through its REST API with the user's VAST_API_KEY; the rented instance runs vast's own MiniMax H3 ComfyUI template (docs/research/vast-gpu-rental.md)
+  - id: EXT-Tela
+    name: Tela server
+    description: "The second local generation server (tela serve, sfumato-ai/tela) on the user's GPU: MiniMax H3 clips and stills and Ideogram 4.6 stills without ComfyUI. coreslopper starts and stops it and asks it to free its GPU memory; Tela itself downloads no model file (F1, F10 in docs/research/tela-local-provider.md; user, 2026-12-14, feature tela-provider)"
+  - id: EXT-HuggingFace
+    name: Hugging Face Hub
+    description: "Where the files of a model set come from, downloaded with the user's own Hugging Face login; a gated repository (Ideogram 4.6) answers only after the user accepted its licence there (F10 in docs/research/tela-local-provider.md)"
   - id: EXT-AudioModels
     name: Local audio models
     description: Demucs (vocal separation), WhisperX (speech recognition and word alignment), librosa (beats, onsets, energy) and the MelBand-Roformer karaoke model (lead stem), run locally by the song analysis (ADR 0008, 0026)
@@ -318,6 +324,23 @@ aggregates:
       - A rental that is not ready within 20 minutes of being rented is shut down (user, 2026-11-28)
       - The ComfyUI server of a rental is reached only with the rental's own access token, generated at rental time; it never runs on an unauthenticated port (user, 2026-11-28; F8 in docs/research/vast-gpu-rental.md)
       - A rental's cost is its hourly price times its running time from rented to shut down; it is the workspace's cost, never billed to a project budget (user, 2026-11-28)
+  - id: AGG-TelaServer
+    name: Tela server
+    context: BC-Generation
+    status: target
+    invariants:
+      - "A workspace manages at most one Tela server: the one it started, recorded with its process, its URL and its start settings (checkpoint, text encoder, LoRA, GPU memory budget). It stops and restarts only that one, never a Tela server the user started themselves (user, 2026-12-14, feature tela-provider)"
+      - "A managed Tela server listens on the loopback address only and starts with a GPU memory budget: the size TELA_VRAM_BUDGET names, or for auto three quarters of the GPU's total memory in whole GB (HS-301; F1, F5 in docs/research/tela-local-provider.md; spike 2026-12-14: on a 16 GB card the reference-to-video model started with 12gb and ran out of memory without a budget)"
+      - "ComfyUI and the Tela server never hold the GPU for a generation at the same time: before a generation runs on one local provider, the other has freed its GPU memory (user, 2026-12-14)"
+      - "Only a Tela version at or above the minimum that coreslopper names is used; an older one is refused with the installed version, the needed version and the update command (user, 2026-12-14, Q9)"
+  - id: AGG-ModelSet
+    name: Model set
+    context: BC-Generation
+    status: target
+    invariants:
+      - "A model set is installed when every one of its files exists in the Tela model folder (TELA_MODELS, default ~/.tela/models) at the size its source names; a partly downloaded set is not installed (user, 2026-12-14, feature tela-provider)"
+      - "Model files live only in the Tela model folder, never in the workspace, the repository or the generation cache"
+      - "Every file of a model set names its source repository, its path there, its folder in the Tela model folder, its size, its licence with the licence page, and whether the repository is gated; a set shows every licence its files have; nothing is downloaded from a source no file names (HS-302; F6, F10, F11 in docs/research/tela-local-provider.md)"
   - id: AGG-Series
     name: Series
     context: BC-Series
@@ -953,6 +976,40 @@ events:
     name: ComfyUI restarted
     context: BC-Generation
     data: [Server URL]
+  - id: EVT-TelaStarted
+    name: Tela started
+    aggregate: AGG-TelaServer
+    data: [Server URL, Process, Tela version, Checkpoint, Text encoder, LoRA, GPU memory budget, Started for]
+    description: "Started for: the user (tela start) or a generation on the tela provider that found no server. Started means the server answers its readiness check (feature tela-provider)"
+  - id: EVT-TelaStartRefused
+    name: Tela start refused
+    aggregate: AGG-TelaServer
+    data: [Reason, Installed version, Needed version]
+    description: "Reason: Tela is not installed, its version is too old, the port is taken by another program, the server was not ready in time, or its GPU memory check failed"
+  - id: EVT-TelaStopped
+    name: Tela stopped
+    aggregate: AGG-TelaServer
+    data: [Server URL, Stop reason]
+    description: "Stop reason: the user (tela stop), other start settings (an item needs another text encoder, LoRA or budget; EVT-TelaStarted follows), or a start that was not ready in time (HS-303)"
+  - id: EVT-GpuMemoryFreed
+    name: GPU memory freed
+    aggregate: AGG-TelaServer
+    data: [Local provider, Reason, Free GPU memory]
+    description: "Reason: a GPU handover to the other local provider, a failed Tela generation, or the user (tela free)"
+  - id: EVT-ModelSetInstalled
+    name: Model set installed
+    aggregate: AGG-ModelSet
+    data: [Model set, Files, Size, Licences, Sources, Model folder]
+  - id: EVT-ModelSetInstallRefused
+    name: Model set install refused
+    aggregate: AGG-ModelSet
+    data: [Model set, Reason, Missing files]
+    description: "Reason: no Hugging Face login, the licence of a gated repository not accepted, not enough free disk space, the download tool missing, or a download that failed"
+  - id: EVT-ReferenceModuleBaked
+    name: Reference module baked
+    aggregate: AGG-CachedGeneration
+    data: [References, Subject, Description, Retention, Module file]
+    description: "A generation of its own (bakeReference): the references of one character, character state or set, baked once and reused from the generation cache by every reference-to-video clip on the tela provider (F15 in docs/research/tela-local-provider.md)"
   - id: EVT-GpuRented
     name: GPU rented
     aggregate: AGG-GpuRental
@@ -1890,6 +1947,7 @@ commands:
     rules:
       - Generates ready items lowest order first through generate (budget, cache, manifest, spend)
       - A budget or config error puts the item back to pending and stops the run; a validation error marks it error; other failures are tried again with a ComfyUI restart in between
+      - "A failed item of the tela provider is tried once more after Tela freed its GPU memory (POL-FreeTelaOnFailure), never with a ComfyUI restart. An item whose Tela server does not answer and cannot be started, or whose Tela version is too old, goes back to pending and stops the run with the hint to run tela start or to update Tela (user, 2026-12-14, feature tela-provider)"
       - A killed run's generating items go back to pending on the next run
       - A vast item whose GPU rental is not ready, or vanished, goes back to pending and stops the run with the hint to rent the GPU; there is no restart command for it (user, 2026-11-28, feature vast-gpu)
   - id: CMD-GiveVerdict
@@ -1900,6 +1958,7 @@ commands:
       - Fail only for a blocking defect; any other issue is a verdict note and the verdict stays pass; a fail with verdict notes only becomes a pass – for every verdict, also outside the queue (HS-34)
       - A clip is judged by its first, middle and last frame; a first frame below 20 dB PSNR against its keyframe is pointed out for comparison
       - From attempt 2 on, the art director checks the focus and new blocking defects and raises no new verdict notes
+      - "For a failed clip the art director may name a fix operation next to the fix prompt: a clip edit (prompt, mask box or face fix) for a defect inside an otherwise good clip, a clip dub for a clip whose picture is good and whose sound is not; a clip that fails as a whole gets none (user, 2026-12-14, Q12)"
       - A motion component is judged by one sheet of rendered stills – the first, middle and last frame of each shot that names it, in 16:9, 9:16 and 1:1; its verdict subject is component:<name>. Clipped text, an element outside the safe area of a format, an empty or broken frame, and a break with the style bible are blocking defects (user, 2026-12-12, feature stage-context-budget)
   - id: CMD-ApplyVerdict
     name: Apply a verdict
@@ -1910,6 +1969,7 @@ commands:
       - A pass files the attempt at out, which makes the items after it ready
       - A failed image with a usable fix prompt and fewer than max attempts is requeued with the fix prompt as its prompt, seed + 1, the blocking issues as focus and a new order
       - Any other fail – a clip, an audio item, a fix prompt "none", the limit reached – leaves the item needing a fix
+      - "A failed clip whose verdict names a clip edit or a clip dub as its fix is requeued as that operation on the failed attempt, with the verdict's fix prompt and its mask, when the project's video_edit (or video_dub) resolves to a model and the item has attempts left; without such a model it needs a fix as before (user, 2026-12-14, Q12)"
   - id: CMD-RetryQueueItem
     name: Retry queue item
     actor: ACT-StageRunner
@@ -1944,6 +2004,7 @@ commands:
     rules:
       - Crops the box, runs it as an image edit through generate (cache, manifest, budget), pastes it back with a soft edge; pixels outside the box do not change
       - The patched image is the next attempt of the image's queue item (HS-40; the code numbers it from verdicts.jsonl and leaves queue.json alone – gap register)
+      - "On the tela provider a region patch may run as a masked edit that sees the whole image, or as a face fix of the box; the result is still pasted back, so pixels outside the box do not change (user, 2026-12-14, Q10; F13 in docs/research/tela-local-provider.md)"
   - id: CMD-ImportSong
     name: Import song
     actor: ACT-SetupSkill
@@ -2075,9 +2136,19 @@ commands:
       - A cloud clip's length is rounded up to a length the model offers and billed at that length; a lip-sync clip's length comes from its audio (packages/providers/src/duration.ts:16-29; generate.ts:416-428,588-592)
       - Every generation – a new result, a reuse or a failure – adds one line to the project's or the series canon's manifest (runner.ts:97,158,191); a paid call that returns no file also leaves one (decided 2026-11-21, HS-92; today it leaves none – gap register)
       - A paid submission is never charged twice – a submission is retried only with an idempotency key the provider honours, or before the provider accepted it (decided 2026-11-21, HS-97; fal is retried without a key – gap register)
-      - A final local clip gets the restore pass unless seedvr2 is off (generate.ts:556-569)
+      - A final clip on the comfyui provider gets the restore pass unless seedvr2 is off (generate.ts:556-569)
       - The vast provider runs the video operations of plain MiniMax H3 on the GPU rental's ComfyUI server with the tagged workflows from comfyui/vast/ and a plain-text prompt (a Flex prompt is rejected); it costs nothing per clip, the rental carries the cost (user, 2026-11-28, feature vast-gpu)
       - "An item of a role a model choice covers (image.keyframe*, video.image_to_video.*, video.lipsync) runs on the choice, whatever tier it names: the batch's --provider, else the shot's model_choice, else the project's, else the role as before; params and price come from the chosen model's catalog entry (user, 2026-11-29, feature model-choice, ADR 0060)"
+      - "The tela provider runs stills and edits on Ideogram 4.6 and MiniMax H3 Image, and every clip operation, lip-sync and the restore pass on MiniMax H3, through the Tela server. Every reference, audio and source clip is sent with the request, never as a path. It costs nothing per generation (user, 2026-12-14, feature tela-provider; F1, F3 in docs/research/tela-local-provider.md)"
+      - "Before its first call on the tela provider a batch checks the server's Tela version and, for a loopback TELA_URL, that every model set of every item's model is installed (a remote server is trusted to hold its files); a missing file fails the batch as a configuration error that names the file and the tela install command, and nothing is downloaded by a generation (user, 2026-12-14)"
+      - "ComfyUI stays the local default: an operation the chosen provider has no model for falls back to comfyui, never to tela; tela runs an operation only where the model choice or a provider override names it (user, 2026-12-14, Q3)"
+      - "Before a generation runs on one local provider, the other one has freed its GPU memory (CMD-FreeGpuMemory); a generation on a cloud provider, vast or mock hands nothing over"
+      - "Three operations work on a clip that exists and run on the tela provider only: a clip edit (by a prompt, inside a mask, as a face fix, or as a character swap), a clip extension and a clip dub. The source is a clip or footage of the same project; the source file is never changed (user, 2026-12-14, Q10, Q11)"
+      - "A clip item may name a control video – pose, depth or edges – on a model whose catalog entry allows one; on any other model the item is refused before any call (user, 2026-12-14, Q10; F13)"
+      - "Reference-to-video on the tela provider reads the references an item lists as a module – a character's, a character state's or a set's – as a reference module, baked before the clip (CMD-BakeReferenceModule); with a remote TELA_URL nothing is baked and the images are sent as references (user, 2026-12-14, Q10; F15; HS-289)"
+      - "A plain MiniMax H3 model (on tela and vast) takes an H3 prompt in place of a plain prompt: generate checks it and writes the text form of the model's prompt guide. A Pika model takes a Flex or FL2VA prompt and refuses an H3 prompt; an Ideogram model takes a plain prompt and refuses a negative prompt (user, 2026-12-14, Q8; F1–F4, F7 in docs/research/h3-ideogram-prompting.md)"
+      - "A clip on the tela provider is at most 27 seconds long (651 frames at 24 fps); its length is rounded up to the next frame count the model offers (17k+5), and a lip-sync clip's length comes from its audio (F3 in docs/research/tela-local-provider.md)"
+      - "A final clip on the tela provider gets the restore pass only when the item asks for it (params.restore: upscale); it runs on the project's video_upscale model, RelayVSR by default on tela (user, 2026-11-29 and 2026-12-14)"
   - id: CMD-EstimateGeneration
     name: Estimate a generation
     actor: ACT-StageRunner
@@ -2103,6 +2174,61 @@ commands:
       - "--if-stuck and the watchdog round restart only when every check of a 3-minute window (one every 30 s) is stuck: no answer from /queue within 10 s, or at least one pending prompt, none running, and the same prompt first in the queue; one healthy check ends the window without a restart (ST-039)"
       - A running prompt is never stuck for this check; a hung generation is the queue run's timeout (queue.ts)
       - The watchdog round records a restart as a production event (comfyui-restarted in .cache/watch/events.jsonl)
+  - id: CMD-StartTela
+    name: Start Tela
+    actor: ACT-User
+    aggregate: AGG-TelaServer
+    produces: [EVT-TelaStarted, EVT-TelaStartRefused]
+    description: "tela start, and a generation on the tela provider that finds no server at a loopback TELA_URL (ACT-QueueRun); tela status shows RM-TelaStatus (feature tela-provider)"
+    rules:
+      - "TELA_URL (default http://127.0.0.1:8765), TELA_API_KEY (optional), TELA_VRAM_BUDGET (default auto: three quarters of the GPU's total memory in whole GB), TELA_BIN (default tela on the PATH), TELA_MODELS (default ~/.tela/models) and TELA_START_TIMEOUT_MINUTES (default 20) are read from .env; an invalid value is a configuration error before anything starts"
+      - "A server that already answers at TELA_URL is used as it is and reported as running; nothing is started twice"
+      - "A TELA_URL that is not a loopback address is never started or stopped by coreslopper: the server there is the user's"
+      - "Started means the readiness check answers; a server that is not ready within the timeout is stopped again and the start is refused with the last lines of its log"
+      - "When an item needs other start settings than the managed server has, the managed server is stopped and started with them (EVT-TelaStopped, then EVT-TelaStarted); a server the user started is never restarted, the item fails with the settings it needs (HS-289, HS-303)"
+  - id: CMD-StopTela
+    name: Stop Tela
+    actor: ACT-User
+    aggregate: AGG-TelaServer
+    produces: [EVT-TelaStopped]
+    description: "tela stop (feature tela-provider)"
+    rules:
+      - "A Tela server the workspace did not start is left running and named as the user's"
+      - "A generation running on the server fails as unreachable; the queue run puts it back to pending and stops (CMD-RunQueue)"
+  - id: CMD-FreeGpuMemory
+    name: Free GPU memory
+    actor: ACT-QueueRun
+    aggregate: AGG-TelaServer
+    produces: [EVT-GpuMemoryFreed]
+    description: "The GPU handover before a local generation, the step after a failed tela generation (POL-FreeTelaOnFailure), and tela free by the user (feature tela-provider)"
+    rules:
+      - "The other local provider is asked to free its GPU memory only when its server answers; a server that does not answer is skipped"
+      - "A local provider that is generating is not asked: the handover waits until it is idle"
+      - "Freeing stops no server and deletes no result; the freed provider loads its model again with its next generation"
+  - id: CMD-BakeReferenceModule
+    name: Bake a reference module
+    actor: ACT-QueueRun
+    aggregate: AGG-CachedGeneration
+    produces: [EVT-ReferenceModuleBaked]
+    description: "Run by a generation batch before its reference-to-video items on the tela provider, and by a bakeReference batch item (feature tela-provider; F15 in docs/research/tela-local-provider.md)"
+    rules:
+      - "One reference module per character, character state or set a clip names; its references are the images the item lists for it, 1 to 9"
+      - "A module whose reference images, subject, description and retention did not change is reused from the generation cache; any changed reference image bakes a new one. A character and a character state are baked with Tela's concept character, a set without a concept"
+      - "Baking costs nothing and is one manifest line like every generation"
+      - "Baking needs the Tela of this machine; with a remote TELA_URL no module is baked and the clip gets the images as references (HS-289)"
+      - "A reference that is missing or is no image fails the item before any clip is generated"
+  - id: CMD-InstallModelSet
+    name: Install a model set
+    actor: ACT-User
+    aggregate: AGG-ModelSet
+    produces: [EVT-ModelSetInstalled, EVT-ModelSetInstallRefused]
+    description: "tela install [<model set> …] [--all] [--list] [--dry-run]; the agent runs it at the user's request (feature tela-provider)"
+    rules:
+      - "Without a name it installs the model sets of the tela models the catalog marks as default; --all installs every set; --list shows RM-ModelSets and installs nothing; an unknown name is refused with the known ones"
+      - "Only missing files are downloaded, with the hf command and the user's own login, into the Tela model folder; a file that sits in another folder of its source repository is moved to the folder Tela reads"
+      - "The free disk space is checked against the size of the missing files before the first download"
+      - "Each set's licences, their pages and its source repositories are named before its download; a gated file without a login that accepted the licence is refused with the page to accept it on and the login command"
+      - "No model file is deleted or overwritten"
   - id: CMD-RentGpu
     name: Rent a GPU
     actor: ACT-User
@@ -2816,6 +2942,7 @@ commands:
       - A dry run lists the plan and its estimate also when the estimate exceeds the budget, and says so (decided 2026-11-22, HS-230; it throws – gap register)
       - A refusal is what the provider marks as a content refusal; a configuration error is never a refusal (decided 2026-11-22, HS-231; a pattern over the message – gap register)
       - VRAM is sampled from ComfyUI's /system_stats every 1.5 s and kept only for a fresh result (the code does this, bench.ts:90-118,645-646)
+      - "A bench target may name the tela provider; its GPU memory is sampled from the Tela server's health answer, and a GPU handover happens between targets of different local providers as in a production (user, 2026-12-14, feature tela-provider)"
   - id: CMD-ScoreBenchCase
     name: Score a bench case
     actor: ACT-ArtDirector
@@ -3116,6 +3243,12 @@ policies:
     name: A failed local generation restarts ComfyUI before the next try
     when: [EVT-GenerationFailed]
     then: [CMD-RestartComfyUI]
+    description: "Only for a generation on the comfyui provider; a failed generation on the tela provider frees Tela's GPU memory instead (POL-FreeTelaOnFailure)"
+  - id: POL-FreeTelaOnFailure
+    name: A failed Tela generation frees Tela's GPU memory before the one next try
+    when: [EVT-GenerationFailed]
+    then: [CMD-FreeGpuMemory]
+    description: "The queue run tries a failed tela item once more after the free; ComfyUI is not restarted for it (user, 2026-12-14, feature tela-provider)"
   - id: POL-ShutDownIdleGpu
     name: An idle or overdue GPU rental is shut down
     when: [EVT-GpuRentalOverdue]
@@ -3227,6 +3360,18 @@ read_models:
     fed_by: [EVT-ProjectCreated, EVT-StageStarted, EVT-StageCompleted, EVT-StageFailed, EVT-StageSkipped, EVT-StageReset, EVT-SpendRecorded]
     used_by: [ACT-User]
     fields: [Project, Production phase, Stage status, Stage attempts, Spent total, Remaining budget, Next action]
+  - id: RM-TelaStatus
+    name: Tela status
+    fed_by: [EVT-TelaStarted, EVT-TelaStartRefused, EVT-TelaStopped, EVT-GpuMemoryFreed, EVT-ModelSetInstalled]
+    used_by: [ACT-User, ACT-StageRunner, ACT-QueueRun]
+    fields: [Server URL, Reachable, Managed by the workspace, Tela version, Needed version, Ready, Start settings, Generations running and waiting, Free and total GPU memory, Installed checkpoints]
+    description: "tela status, doctor's Tela group and the board's status; read from the server's health answer and the workspace's record of the server it started (feature tela-provider)"
+  - id: RM-ModelSets
+    name: Model sets
+    fed_by: [EVT-ModelSetInstalled, EVT-ModelSetInstallRefused]
+    used_by: [ACT-User, ACT-StageRunner]
+    fields: [Model set, Catalog models that need it, Files present and missing, Size, Licences and licence pages, Sources, Gated, Installed]
+    description: "tela install --list, doctor's Tela group and the board's models page; read from the files in the Tela model folder (feature tela-provider)"
   - id: RM-GpuStatus
     name: GPU status
     fed_by: [EVT-GpuRented, EVT-GpuRentalRefused, EVT-GpuReady, EVT-GpuRentalOverdue, EVT-GpuShutDown]
@@ -3428,7 +3573,7 @@ read_models:
     fed_by: [EVT-WorkspaceCreated, EVT-WorkspaceUpdated, EVT-ProviderKeyStored, EVT-ToolInstalled, EVT-LayoutMigrated]
     used_by: [ACT-User]
     fields: [Group, Check, Status, Required, Detail]
-    description: "doctor's checks grouped by workspace, files, keys, publishing, tools and ComfyUI, as text or --json. Only a required check fails – the workspace, the required files, Node.js 22 and npm; everything else warns, and a required failure sets exit code 1 (doctor.ts:21-36,198-271; tools.ts:89-165)"
+    description: "doctor's checks grouped by workspace, files, keys, publishing, tools, ComfyUI and Tela (RM-TelaStatus, RM-ModelSets), as text or --json. Only a required check fails – the workspace, the required files, Node.js 22 and npm; everything else warns, and a required failure sets exit code 1 (doctor.ts:21-36,198-271; tools.ts:89-165)"
   - id: RM-UpdateReport
     name: Update report
     fed_by: [EVT-WorkspaceUpdated, EVT-ConflictCopyWritten]
@@ -4946,6 +5091,86 @@ hotspots:
     refs: [AGG-BoardQuestion, AGG-AgentReport]
     status: resolved
     resolution: "The board's own renderer for a subset of the A2UI 1.0 Basic Catalog plus coreslopper's own components, as static modules like the rest of the board. A surface names version 1.0; any other version is refused. The price is that the subset is ours to keep in step with the spec (user, 2026-12-13, Q3)"
+  - id: HS-288
+    question: "Tela 0.5.20, the newest release on 2026-12-14, does not know the Ideogram 4.6 checkpoint and has no clip extension, no clip dub and no reference-module endpoint; all of them are on Tela's main branch. Which Tela version does coreslopper need?"
+    refs: [AGG-TelaServer, CMD-RunGenerationBatch, CMD-StartTela]
+    status: resolved
+    resolution: "The first Tela release after 0.5.20. coreslopper names one minimum version and refuses an older Tela with the update command. H3 clips, lip-sync, reference modules, clip edits and the restore pass were run on 0.5.20 in the spike; stills on Ideogram 4.6, the clip extension and the clip dub are verified on the user's machine once that release is installed, and their stories say so (user, 2026-12-14, Q9; spike 2026-12-14: 0.5.20 answers 'unrecognized model checkpoint' for ideogram_4.6_int8_convrot.safetensors)"
+  - id: HS-290
+    question: "Tela's default preset names a Singularity checkpoint for which no source repository is documented (F11 in docs/research/tela-local-provider.md). What does a tela model of the catalog run on?"
+    refs: [AGG-ModelSet, CMD-InstallModelSet]
+    status: resolved
+    resolution: "Every tela catalog model names its checkpoint, text encoder and LoRA itself, from repositories with a known licence (Comfy-Org/MiniMax-H3, Comfy-Org/MiniMax-H3-Image, sfumato-ai/MiniMax-H3-INT4, ideogram-ai/Ideogram-4.6-dev-Comfy, Comfy-Org/RelayVSR, sfumato-ai/Viggle-Remake-INT4, ostris/ostris_h3_image_vae); no Tela preset is used (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-291
+    question: "Tela documents no model files for a 16 GB card (F11). Which files does the default model set name?"
+    refs: [AGG-ModelSet]
+    status: resolved
+    resolution: "The INT8 MiniMax H3 checkpoints with the INT4 text encoder: on the 16 GB card of the spike the same 3-second lip-sync clip took 238 s to render with the INT4 text encoder and 511 s with the INT8 one, because the prompt encoding dominates (187 s against 459 s). The INT4 checkpoints are an optional set and were not measured (spike 2026-12-14; recommendation, not reviewed by the user – delegated)"
+  - id: HS-292
+    question: "Tela's dials have no documented source of dial files and no build command (F15). Are they part of the provider?"
+    refs: [CMD-RunGenerationBatch]
+    status: resolved
+    resolution: "No catalog entry and no model set. An item may pass a dial as a param to a model that supports dials; the user brings the file (user, 2026-12-14, Q10)"
+  - id: HS-293
+    question: "Tela renders a storyboard of several shots in one call (--shots). Does coreslopper use it?"
+    refs: [CMD-RunGenerationBatch]
+    status: resolved
+    resolution: "No. Shots inside one clip are written in the H3 prompt ([Shot N] with start times), and the storyboard keeps cutting a video into clips; one generation stays one clip with one cache key and one verdict (user, 2026-12-14, Q10)"
+  - id: HS-294
+    question: "The MiniMax H3 prompt guides, the h3-prompt-writing skill and Tela's agent skill state no licence that allows copying them (F9 in docs/research/h3-ideogram-prompting.md). How do they reach the media agents?"
+    refs: [BC-Generation]
+    status: resolved
+    resolution: "As prompt guides in coreslopper's own words that link the sources, routed by the resolved model and valid on tela, comfyui and vast; no source text is vendored. A workspace that installed the official h3-prompt-writing skill itself is pointed to it (user, 2026-12-14, Q6, Q7)"
+  - id: HS-295
+    question: "The provider list is kept in about fifteen places of core, CLI and board (HS-100 decided it exists once; the gap is open). A seventh provider copies it again. Before or with tela?"
+    refs: [BC-Generation, AGG-ModelRoles]
+    status: resolved
+    resolution: "Before: one table of provider facts in core – name, cloud, local, rented or mock, free per generation, the model groups it serves – read by the CLI, the schema and the board; tela is then one entry. A chore of this feature closes the gap of HS-100 for the provider list; the provider-specific routing in generate.ts is not moved by it (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-296
+    question: "The vast provider prompts plain MiniMax H3 with a 'SHOT 1:' and 'Audio:' form that the official prompt guide does not know (F10 in docs/research/h3-ideogram-prompting.md); ST-070 found it usable. Keep it?"
+    refs: [CMD-RunGenerationBatch]
+    status: resolved
+    resolution: "Replaced by the H3 prompt on every plain MiniMax H3 model, vast included; a bench case on vast compares old and new form and does not block the change (user, 2026-12-14, Q8)"
+  - id: HS-297
+    question: "Tela is BUSL-1.1 (free below USD 1M total finances), the Ideogram 4.6 files are non-commercial (commercial below USD 1M revenue) and gated, MiniMax H3 has a community licence with a territory limit (F6 in docs/research/tela-local-provider.md). What does coreslopper do about it?"
+    refs: [AGG-ModelSet, CMD-InstallModelSet]
+    status: resolved
+    resolution: "coreslopper ships neither Tela nor a model file. tela install and docs/providers.md name the licence and the source of every model set before a download; whether a licence fits the user's use is the user's decision, as for the Ideogram files of ST-151 (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-298
+    question: "Tela's docs name SeedVR2 files for its upscaler but no source repository (F11). Which model runs the restore pass on tela?"
+    refs: [CMD-RunGenerationBatch, AGG-ModelSet]
+    status: resolved
+    resolution: "RelayVSR (Comfy-Org/RelayVSR, Apache-2.0) is the video_upscale default on tela; a RelayVSR x2 upscale of a 3-second clip ran in 69 s on the spike machine. SeedVR2 is an optional catalog model (set seedvr2: Comfy-Org/SeedVR2, Apache-2.0, the two files Tela's docs name, found there on 2026-12-14), never a default (user, 2026-11-29: the restore pass is opt-in). The AnyFlow 2.0 LoRAs come from sfumato-ai/AnyFlow2-H3-safetensors (Apache-2.0) as set anyflow2 (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-289
+    question: "Which Tela functions does the adapter reach over HTTP, and which need the tela CLI on the same machine?"
+    refs: [AGG-TelaServer, CMD-RunGenerationBatch, CMD-BakeReferenceModule, CMD-StartTela]
+    status: resolved
+    resolution: "HTTP for everything the server takes: clips, lip-sync, stills, image edits, the clip edit (canvas, mask, strength, face fix), the character swap and keyframe edit (remake), control videos, reference modules by name, an upscale in the same job as its generation, free, health, job status and delete (spike on 0.5.20, docs/research/tela-serve-spike/README.md; inputs travel as data inside the request, a path is refused). The tela CLI on the same machine for what the server does not offer: baking a reference module (tela refmod), the upscale of an existing clip while the server runs with a LoRA (it refused: the start LoRA applies to the upscale job), and the clip extension and clip dub where the server refuses them (F19, F20, F22). Start-only settings – text encoder, GPU memory budget, and on a server that refuses it per request the LoRA – are the managed server's start settings: the adapter restarts the managed server when an item needs other ones and never restarts a server the user started. A remote TELA_URL therefore runs everything except baking, and the extension and dub only when its server takes them (ADR 0071 proposed; recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-299
+    question: "How do jobs behave on the Tela server: order, model changes, and giving up on one?"
+    refs: [AGG-TelaServer, CMD-RunGenerationBatch, CMD-RunQueue]
+    status: resolved
+    resolution: "The server runs one job at a time in the order it got them and loads another checkpoint when a request names one; on the spike machine a change of checkpoint took six to eight minutes each way, the first clip after a free three and a half minutes, a warm 3-second clip 24 to 48 s. So a batch runs its tela items grouped by checkpoint and start settings, and the adapter sends one job at a time. Deleting a job removes its record; a job deleted while it was starting was still rendered later on 0.5.20 and delayed the next request. So after giving up on a job the adapter deletes it and waits until the server's health answer shows no job in progress before it sends the next one; a still request is not given up while the server loads (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-300
+    question: "The exact text layout of an H3 prompt (blank lines between fields, the brackets of the alignment lines, <scenetrans> and <cutoff>) reached the research only through a summarising reader (F11–F17, F21–F27 in docs/research/h3-ideogram-prompting.md). How does the renderer get it right?"
+    refs: [CMD-RunGenerationBatch]
+    status: resolved
+    resolution: "ST-186 pins the layout with fixtures taken from the two official guides when it is built (hf download of the guide files; skeletons only, no guide text in the repository); <scenetrans> and <cutoff> pass through as written. Tela's own rule wins on tela where the two differ: first and last frame are unlabelled and get no alignment line (F21). The vast bench case of ST-205 is the safeguard for the form (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-301
+    question: "TELA_VRAM_BUDGET defaults to auto, which is also Tela's own default, but on a 16 GB card the reference-to-video model with its LoRA ran out of memory at the start without a budget and started with 12gb. What does auto mean in coreslopper?"
+    refs: [AGG-TelaServer, CMD-StartTela]
+    status: resolved
+    resolution: "auto is coreslopper's: three quarters of the GPU's total memory in whole GB (16 GB gives 12gb, the value that worked); a size in TELA_VRAM_BUDGET overrides it; doctor shows the budget in use. One measured point stands behind the rule; the bench run of ST-205 checks it on the weight sets (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-302
+    question: "The model sets span several repositories with different licences (the INT8 files and the INT4 text encoder of minimax-h3 come from two repositories). Is source and licence a fact of the set or of the file?"
+    refs: [AGG-ModelSet, CMD-InstallModelSet]
+    status: resolved
+    resolution: "Of the file: each file names its source repository, path, folder, size, licence and licence page; the set shows every licence its files have, and tela install names them all before a download (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-303
+    question: "What does the record of the managed Tela server hold, and what happens to it when an item needs other start settings?"
+    refs: [AGG-TelaServer, CMD-StartTela, CMD-StopTela]
+    status: resolved
+    resolution: "The record holds the process, the URL and the start settings (checkpoint, text encoder, LoRA, GPU memory budget). Other start settings stop the managed server (stop reason: other start settings) and start it again with them; both are production events. The stop reasons are: the user, other start settings, a start that was not ready in time (recommendation, not reviewed by the user – delegated, 2026-12-14)"
 
 flows:
   - id: FLOW-AutonomousStage
@@ -5066,3 +5291,7 @@ flows:
   - id: FLOW-AgentReport
     name: From an agent's report to the project's Agent tab
     sequence: [ACT-AgentSession, CMD-ShowAgentReport, EVT-AgentReportShown, RM-AgentTab, ACT-User, CMD-RemoveAgentReport, EVT-AgentReportRemoved]
+  - id: FLOW-TelaProvider
+    name: From installed model sets to a clip made on Tela
+    description: "The user installs the model sets and picks tela in the model choice. The queue run generates on the Tela server – started when none runs, after ComfyUI freed the GPU – and bakes reference modules on the way. A failed generation frees Tela's memory and is tried once more; a failed clip may come back as a clip edit (user, 2026-12-14, feature tela-provider)"
+    sequence: [ACT-User, RM-ModelSets, CMD-InstallModelSet, EVT-ModelSetInstalled, CMD-StartTela, EVT-TelaStarted, RM-TelaStatus, ACT-QueueRun, CMD-FreeGpuMemory, EVT-GpuMemoryFreed, CMD-BakeReferenceModule, EVT-ReferenceModuleBaked, CMD-RunGenerationBatch, EVT-GenerationCompleted, EVT-GenerationFailed, POL-FreeTelaOnFailure, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-ApplyVerdict, EVT-QueueItemRequeued, CMD-StopTela, EVT-TelaStopped]
