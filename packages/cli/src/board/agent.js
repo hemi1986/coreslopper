@@ -59,7 +59,7 @@ addStrings({
       'not-sent': 'Die Nachricht konnte nicht an Claude Code gesendet werden.'
     },
     agentQuestionAsked: function (title) { return 'Auf dem Board gefragt: ' + title; },
-    agentYou: 'Du', agentNoSession: 'Keine Sitzung läuft. Starte eine, um den Agenten hier arbeiten zu lassen.',
+    agentYou: 'Du', agentFromBoard: 'Board', agentNoSession: 'Keine Sitzung läuft. Starte eine, um den Agenten hier arbeiten zu lassen.',
     agentClaimBoard: function (time) { return 'Eine Sitzung läuft im Board (seit ' + time + ').'; },
     agentClaimTerminal: function (age) { return 'Eine Sitzung ist im Terminal aktiv (zuletzt aktiv vor ' + age + ').'; },
     agentStartRefused: {
@@ -133,7 +133,7 @@ addStrings({
       'not-sent': 'The message could not be sent to Claude Code.'
     },
     agentQuestionAsked: function (title) { return 'Asked on the board: ' + title; },
-    agentYou: 'You', agentNoSession: 'No session is running. Start one to let the agent work here.',
+    agentYou: 'You', agentFromBoard: 'Board', agentNoSession: 'No session is running. Start one to let the agent work here.',
     agentClaimBoard: function (time) { return 'A session is running in the board (since ' + time + ').'; },
     agentClaimTerminal: function (age) { return 'A session is active in the terminal (last active ' + age + ' ago).'; },
     agentStartRefused: {
@@ -743,8 +743,9 @@ function conversationEntry(entry) {
   }
   if (entry.stopped) return el('li', { class: 'entry notice stopped' }, [el('span', { class: 'text', text: t('agentStopped') })]);
   if (entry.resumed) return el('li', { class: 'entry notice resumed' }, [el('span', { class: 'text', text: t('agentResumedAt')(clock(entry.at)) })]);
-  const label = entry.kind === 'user' ? t('agentYou') + ': ' : '';
-  return el('li', { class: 'entry ' + entry.kind }, [
+  // A message the board sent – an answer nobody waited for (ST-175) – is the board's, not the user's.
+  const label = entry.kind === 'user' ? (entry.board ? t('agentFromBoard') : t('agentYou')) + ': ' : '';
+  return el('li', { class: 'entry ' + entry.kind + (entry.board ? ' board' : '') }, [
     el('span', { class: 'text', text: label + entry.text }),
     entry.queued ? el('span', { class: 'queued', text: ' ' + t('agentQueued') }) : null,
     entry.hint ? el('span', { class: 'hint', text: ' ' + entry.hint }) : null

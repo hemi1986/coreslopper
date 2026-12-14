@@ -321,12 +321,13 @@ describe('the agent panel: talking to the agent (CMD-SendAgentMessage, ST-169)',
     { kind: 'tool', tool: 'Bash', text: 'npm run cli -- status projects/demo-song', at: SINCE },
     { kind: 'tool', tool: 'Agent', text: 'art-director', at: SINCE },
     { kind: 'user', text: 'Keep the old framing', queued: true, at: SINCE },
+    { kind: 'user', board: true, text: 'The user dismissed the board question "s012-still" (Shot 12: which still?).', at: SINCE },
     { kind: 'error', text: 'Overloaded', at: SINCE },
     { kind: 'cost', text: 'est. $0.42', usd: 0.42, at: SINCE },
     { kind: 'cost', text: 'covered by your subscription', subscription: true, at: SINCE },
   ];
 
-  it('shows the user\'s messages, the agent\'s text, a line per tool call, the queued mark and each turn\'s cost', () => {
+  it('shows the user\'s messages, the board\'s, the agent\'s text, a line per tool call, the queued mark and each turn\'s cost', () => {
     const part = agent.sessionPart(panel(view(entries)));
     expect(part.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual([
       'You: Make shot 12 warmer',
@@ -334,6 +335,7 @@ describe('the agent panel: talking to the agent (CMD-SendAgentMessage, ST-169)',
       'Bash · npm run cli -- status projects/demo-song',
       'Agent · art-director',
       'You: Keep the old framing queued',
+      'Board: The user dismissed the board question "s012-still" (Shot 12: which still?).',
       'Overloaded',
       'est. $0.42',
       'covered by your subscription',
@@ -343,6 +345,7 @@ describe('the agent panel: talking to the agent (CMD-SendAgentMessage, ST-169)',
     const german = agent.sessionPart(panel(view(entries)));
     expect(german.all().filter((e) => e.has('entry')).map((e) => e.text().replace(/ /g, ' ')).slice(4)).toEqual([
       'Du: Keep the old framing in der Warteschlange',
+      'Board: The user dismissed the board question "s012-still" (Shot 12: which still?).',
       'Overloaded',
       'geschätzt 0,42 $',
       'von deinem Abo gedeckt',
