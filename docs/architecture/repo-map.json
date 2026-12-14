@@ -50,8 +50,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "46 concept stems in this package",
-        "31 shared with other packages"
+        "47 concept stems in this package",
+        "33 shared with other packages"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "226 changed files in recent history",
+        "243 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "115 changed files in recent history",
+        "117 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -330,6 +330,45 @@
       ]
     },
     {
+      "name": "agent",
+      "terms": [
+        "agent",
+        "board",
+        "host",
+        "report",
+        "session",
+        "tab"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/agent-host.ts",
+        "packages/cli/src/agent-report.ts",
+        "packages/cli/src/board/agent-tab.js",
+        "packages/cli/src/board/agent.js",
+        "packages/core/src/agent-report.ts",
+        "packages/core/src/agent-session.ts",
+        "tests/agent-report.test.ts",
+        "tests/agent-session.test.ts",
+        "tests/helpers/agent-board.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "9 files"
+      ]
+    },
+    {
       "name": "board",
       "terms": [
         "agent",
@@ -360,6 +399,7 @@
         "project",
         "question",
         "release",
+        "resume",
         "review",
         "round",
         "selection",
@@ -370,11 +410,13 @@
         "short",
         "shot",
         "sound",
+        "tab",
         "watch",
         "wizard"
       ],
       "tables": [],
       "files": [
+        "packages/cli/src/board-agent-tab.ts",
         "packages/cli/src/board-agent.ts",
         "packages/cli/src/board-contact-sheet.ts",
         "packages/cli/src/board-gpu.ts",
@@ -395,9 +437,12 @@
         "tests/board-agent-panel.test.ts",
         "tests/board-agent-permission-page.test.ts",
         "tests/board-agent-permission.test.ts",
+        "tests/board-agent-resume-page.test.ts",
+        "tests/board-agent-resume.test.ts",
         "tests/board-agent-session-page.test.ts",
         "tests/board-agent-start.test.ts",
         "tests/board-agent-stop.test.ts",
+        "tests/board-agent-tab.test.ts",
         "tests/board-agent.test.ts",
         "tests/board-answer.test.ts",
         "tests/board-character-wizard.test.ts",
@@ -445,7 +490,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "55 files"
+        "59 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -801,6 +846,39 @@
       ]
     },
     {
+      "name": "surface",
+      "terms": [
+        "file",
+        "parity",
+        "surface"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/board/surface.js",
+        "packages/cli/src/surface-file.ts",
+        "packages/core/src/surface-model.ts",
+        "packages/core/src/surface.ts",
+        "tests/surface-parity.test.ts",
+        "tests/surface.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "6 files"
+      ]
+    },
+    {
       "name": "thumbnail",
       "terms": [
         "file",
@@ -836,39 +914,6 @@
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
-    },
-    {
-      "name": "agent",
-      "terms": [
-        "agent",
-        "board",
-        "host",
-        "session"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/agent-host.ts",
-        "packages/cli/src/board/agent.js",
-        "packages/core/src/agent-session.ts",
-        "tests/agent-session.test.ts",
-        "tests/helpers/agent-board.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/core"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "tests"
-      ],
-      "score": 17,
-      "reasons": [
-        "3 layers: cli, core, tests",
-        "3 packages",
-        "5 files"
-      ]
     },
     {
       "name": "bench",
@@ -978,37 +1023,6 @@
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
-    },
-    {
-      "name": "surface",
-      "terms": [
-        "parity",
-        "surface"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/board/surface.js",
-        "packages/core/src/surface-model.ts",
-        "packages/core/src/surface.ts",
-        "tests/surface-parity.test.ts",
-        "tests/surface.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/core"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "tests"
-      ],
-      "score": 17,
-      "reasons": [
-        "3 layers: cli, core, tests",
-        "3 packages",
-        "5 files"
-      ]
     },
     {
       "name": "lottie",

@@ -38,8 +38,11 @@ export const SessionClaimSchema = z.object({
 });
 export type SessionClaim = z.infer<typeof SessionClaimSchema>;
 
-/** Why a start was refused; the page words each in its own language. */
-export type AgentSessionRefusal = 'hosted-claim' | 'terminal-claim' | 'limit' | 'off' | 'no-claude' | 'container' | 'config';
+/**
+ * Why a start or a resume was refused; the page words each in its own language. The last three are a resume's: no ended session
+ * of that id to resume (`no-session`), Claude Code no longer has it (`gone`), Claude Code could not take it up (`not-started`).
+ */
+export type AgentSessionRefusal = 'hosted-claim' | 'terminal-claim' | 'limit' | 'off' | 'no-claude' | 'container' | 'config' | 'no-session' | 'gone' | 'not-started';
 
 /** A refused start (EVT-AgentSessionRefused): nothing was started. `names` are the values the English text holds. */
 export class AgentSessionRefused extends ValidationError {
@@ -127,6 +130,36 @@ export function assertStartable(facts: StartFacts): void {
     );
   }
   if (facts.hostedLive >= HOSTED_SESSIONS_MAX) throw new AgentSessionRefused('Three sessions are already running. End one first.', 'limit');
+}
+
+/** A project's or series' agent panel lists this many of its last hosted sessions to open and resume (CMD-ResumeAgentSession). */
+export const SESSIONS_LISTED = 10;
+
+/** The refusal of a resume of a session Claude Code no longer has: it keeps sessions for a limited time. Its conversation stays on the board. */
+export const sessionGoneRefusal = () => new AgentSessionRefused('Claude Code no longer has this session. Start a new one.', 'gone');
+
+/** The refusal of a resume that finds no ended hosted session of the project to resume: none, one without an id, or one that is live. */
+export const noEndedSessionRefusal = () => new AgentSessionRefused('There is no ended session to resume.', 'no-session');
+
+/** The refusal of a resume that Claude Code could not take up for another reason than a missing session; `detail` is its last error line, when it gave one. */
+export const notResumedRefusal = (detail?: string) =>
+  new AgentSessionRefused(
+    detail ? `Claude Code could not resume this session: ${detail}` : 'Claude Code could not resume this session.',
+    'not-started',
+    detail ? [detail] : [],
+  );
+
+/** What Claude Code says when it has no conversation of the id it is asked to resume (`--resume <id>`, recorded in tests/fixtures/claude-code/resume-gone.json). */
+export const SESSION_GONE_TEXT = /No conversation found with session ID/i;
+
+/** A session id as Claude Code gives it (a UUID): letters, digits and hyphens, so it is safe in a file name and a command line. */
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/;
+
+/** The id of the session a resume or a view names: absent means the project's last one; anything but such an id is a bad request. */
+export function sessionId(sent: unknown): string | undefined {
+  if (sent === undefined || sent === null || sent === '') return undefined;
+  if (typeof sent !== 'string' || !SESSION_ID.test(sent)) throw new ValidationError('A session is named by the id Claude Code gave it.');
+  return sent;
 }
 
 /**

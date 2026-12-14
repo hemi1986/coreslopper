@@ -531,7 +531,7 @@ export function validateSurface(document: string, kind: SurfaceKind, files: Surf
     fault('', 'A question needs at least one Button with an event action, so the user can answer.', null);
   }
   if (kind === 'report') {
-    for (const pointer of buttons) fault(pointer, 'A report asks nothing: a Button with an event action belongs in a question.', null);
+    for (const pointer of buttons) fault(pointer, `A report cannot ask: remove the action at ${pointer}, or use ask.`, null);
   }
 
   return result();

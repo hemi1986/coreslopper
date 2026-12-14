@@ -2,6 +2,7 @@ export * from './schema.js';
 export * from './errors.js';
 export * from './board-files.js';
 export * from './agent-session.js';
+export * from './agent-report.js';
 export * from './board-question.js';
 export * from './hash.js';
 export * from './timing.js';

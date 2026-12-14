@@ -224,20 +224,29 @@ export function pending(run, options) {
   };
 }
 
-/** The tabs of a project page: production, the contact sheet, review, and release once the project has a release package or calendar. */
-export function viewTabs(slug, active, hasRelease) {
+/**
+ * The tabs of a project page: production, the contact sheet, review, and release once the project has a release package or
+ * calendar, then the Agent tab. A series (`series`) has production and the Agent tab.
+ */
+export function viewTabs(slug, active, hasRelease, series) {
   const nav = el('nav', { class: 'tabs' });
   const tab = function (id, label, hash) {
     nav.appendChild(el('button', { class: 'tab' + (active === id ? ' active' : ''), onclick: function () { go(hash); } }, [label]));
   };
+  if (series) {
+    tab('production', t('tabProduction'), '#/s/' + slug);
+    tab('agent', t('tabAgent'), '#/s/' + slug + '/agent');
+    return nav;
+  }
   tab('production', t('tabProduction'), '#/p/' + slug);
   tab('contact-sheet', t('tabContactSheet'), '#/p/' + slug + '/contact-sheet');
   tab('review', t('tabReview'), '#/p/' + slug + '/review');
   if (hasRelease) tab('release', t('tabRelease'), '#/p/' + slug + '/release');
+  tab('agent', t('tabAgent'), '#/p/' + slug + '/agent');
   return nav;
 }
 
 addStrings({
-  de: { tabProduction: 'Produktion', tabContactSheet: 'Contact Sheet', tabReview: 'Review', tabRelease: 'Release', postCreditsScene: 'Post-Credits-Szene' },
-  en: { tabProduction: 'Production', tabContactSheet: 'Contact sheet', tabReview: 'Review', tabRelease: 'Release', postCreditsScene: 'Post-Credits Scene' },
+  de: { tabProduction: 'Produktion', tabContactSheet: 'Contact Sheet', tabReview: 'Review', tabRelease: 'Release', tabAgent: 'Agent', postCreditsScene: 'Post-Credits-Szene' },
+  en: { tabProduction: 'Production', tabContactSheet: 'Contact sheet', tabReview: 'Review', tabRelease: 'Release', tabAgent: 'Agent', postCreditsScene: 'Post-Credits Scene' },
 });

@@ -77,7 +77,7 @@ Skills live in `.claude/skills/`, the OpenCode wiring in `.opencode/`.
 - **Tooling:** npm workspaces · **Packages:** 6 · **Adopted:** 1 of 6
 - **Layout:** `packages/` (4), `scripts/` (2)
 - **Detail:** `docs/architecture/repo-map.md` – package list, dependency edges, consumers, adoption ranking.
-- **Concept slices:** `terminal` (cli, core, remotion, tests), `pose` (cli, core, scripts, tests), `openverse` (cli, core, providers, tests), `episode` (cli, core, tests), `gpu` (cli, core, tests) – candidates for `/adopt`, not confirmed domains.
+- **Concept slices:** `terminal` (cli, core, remotion, tests), `pose` (cli, core, scripts, tests), `openverse` (cli, core, providers, tests), `agent` (cli, core, tests), `episode` (cli, core, tests) – candidates for `/adopt`, not confirmed domains.
 - **Adopted slices:** `packages/remotion`, concept `timing`, concept `board`, concept `release`, concept `review`, concept `thumbnail`, concept `bench`, concept `render`, concept `media`, concept `publish`, concept `character`, concept `pipeline`, concept `verdict`, concept `storyboard`, concept `generation`, concept `series`, concept `workspace`. Everything else is **not adopted**: run `/adopt` before inferring domain there.
 
 ## Commands
