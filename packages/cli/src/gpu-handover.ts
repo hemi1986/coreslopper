@@ -42,8 +42,7 @@ export class GpuHandover {
   private readonly now: () => number;
   private readonly record: (detail: string) => Promise<void>;
   private readonly comfyUrl: string;
-  private readonly telaUrl: string;
-  private readonly telaKey: string | undefined;
+  private readonly env: Record<string, string | undefined>;
 
   constructor(root: string, deps: GpuHandoverDeps = {}) {
     const env = deps.env ?? process.env;
@@ -54,9 +53,20 @@ export class GpuHandover {
       deps.record ??
       ((detail) => appendEvents(root, [{ at: new Date(this.now()).toISOString(), project: '', kind: 'gpu-memory-freed', detail }]));
     this.comfyUrl = comfyUIBaseUrl(env.COMFYUI_URL);
-    const tela = telaSettings(env);
-    this.telaUrl = tela.url;
-    this.telaKey = tela.apiKey;
+    this.env = env;
+  }
+
+  /**
+   * Where Tela answers, read when it is first needed: a Tela setting the handover does not use (its start settings)
+   * never fails a ComfyUI generation, and an invalid `TELA_URL` counts as no Tela running.
+   */
+  private tela(): { url: string; apiKey?: string } | undefined {
+    try {
+      const { url, apiKey } = telaSettings({ TELA_URL: this.env.TELA_URL, TELA_API_KEY: this.env.TELA_API_KEY });
+      return { url, ...(apiKey ? { apiKey } : {}) };
+    } catch {
+      return undefined;
+    }
   }
 
   /** Before a generation on `kind`: the other local provider frees its GPU memory, if it answers. */
@@ -66,7 +76,8 @@ export class GpuHandover {
     const started = this.now();
     for (;;) {
       const busy = await this.busy(other);
-      if (busy === undefined) break; // not running: nothing to free, nothing is started
+      // Not running: nothing to free and nothing is started; the next generation looks again (it may start meanwhile).
+      if (busy === undefined) return;
       if (!busy) {
         await this.free(other);
         await this.record(`${other}, handover`);
@@ -92,7 +103,12 @@ export class GpuHandover {
         const queue = (await response.json()) as { queue_running?: unknown; queue_pending?: unknown };
         return count(queue.queue_running) + count(queue.queue_pending) > 0;
       }
-      const response = await this.fetchImpl(`${this.telaUrl}/health`, { headers: this.telaHeaders(), signal: AbortSignal.timeout(REQUEST_MS) });
+      const tela = this.tela();
+      if (!tela) return undefined;
+      const response = await this.fetchImpl(`${tela.url}/health`, {
+        headers: tela.apiKey ? { authorization: `Bearer ${tela.apiKey}` } : {},
+        signal: AbortSignal.timeout(REQUEST_MS),
+      });
       if (!response.ok) return undefined;
       const health = (await response.json()) as { jobs_in_progress?: unknown; jobs_queued?: unknown };
       return count(health.jobs_in_progress) + count(health.jobs_queued) > 0;
@@ -110,12 +126,8 @@ export class GpuHandover {
             body: JSON.stringify({ unload_models: true, free_memory: true }),
             signal: AbortSignal.timeout(60_000),
           })
-        : await freeTela(this.telaUrl, this.telaKey, this.fetchImpl);
+        : await freeTela(this.tela()!.url, this.tela()!.apiKey, this.fetchImpl);
     if (!response.ok) throw new ConfigError(`${kind === 'tela' ? 'Tela' : 'ComfyUI'} did not free its GPU memory: HTTP ${response.status}.`);
-  }
-
-  private telaHeaders(): Record<string, string> {
-    return this.telaKey ? { authorization: `Bearer ${this.telaKey}` } : {};
   }
 }
 

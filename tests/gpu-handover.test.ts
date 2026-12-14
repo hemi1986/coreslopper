@@ -107,6 +107,22 @@ describe('GPU handover', () => {
     expect(w.calls).toEqual([]);
   });
 
+  it('a Tela setting the handover does not use never fails a ComfyUI generation', async () => {
+    const w = world({ comfy: { running: 0 }, tela: { running: 0 } });
+    const handover = new GpuHandover('/unused', { env: { ...env, TELA_VRAM_BUDGET: 'lots', TELA_MODELS: 'relative' }, fetchImpl: w.fetchImpl, record: async () => undefined });
+    await handover.before('comfyui');
+    expect(w.calls).toEqual(['tela free']);
+  });
+
+  it('looks again for the other server on the next generation when it was not running', async () => {
+    const servers: Servers = { comfy: { running: 0 } };
+    const w = world(servers);
+    await w.provider('comfyui').generateImage(input);
+    servers.tela = { running: 0 };
+    await w.provider('comfyui').generateImage(input);
+    expect(w.calls).toEqual(['comfyui generates', 'tela free', 'comfyui generates']);
+  });
+
   it('hands over once per stretch on one provider, and again when the batch switches', async () => {
     const w = world({ comfy: { running: 0 }, tela: { running: 0 } });
     await w.provider('tela').imageToVideo(input);

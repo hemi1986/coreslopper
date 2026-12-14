@@ -58,8 +58,8 @@ export interface TelaInstallDeps {
   hfPresent?: () => Promise<boolean>;
   /** Whether the user's `hf` login may download a file of a repository (a gated repository asks for its licence first). */
   hfCanRead?: (repo: string, path: string) => Promise<boolean>;
-  /** The free bytes of the disk a folder is on (the folder may not exist yet). */
-  freeBytes?: (folder: string) => Promise<number>;
+  /** The free space of the disk a folder is on (the folder may not exist yet). */
+  freeBytes?: (folder: string) => Promise<number | FreeSpace>;
   /** Hard-links a staged file to its place; a seam for the disks a link cannot cross (`fs.link`). */
   linkFile?: (from: string, to: string) => Promise<void>;
   log?: (line: string) => void;
@@ -142,7 +142,7 @@ export function hfCanRead(repo: string, path: string, env: Record<string, string
 }
 
 /** The free bytes of the disk of the nearest existing folder of `folder`. */
-export async function freeBytes(folder: string): Promise<number> {
+async function statfsFree(folder: string): Promise<number> {
   for (let current = folder; ; current = dirname(current)) {
     try {
       const info = await statfs(current);
@@ -151,6 +151,27 @@ export async function freeBytes(folder: string): Promise<number> {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(current) === current) throw error;
     }
   }
+}
+
+/** The free space a download into `folder` may use, and where it was read when that is not obvious. */
+export interface FreeSpace {
+  bytes: number;
+  /** Set when the space is the smaller of two disks (WSL: the Linux disk and the Windows drive that holds it). */
+  detail?: string;
+}
+
+/**
+ * The free space of the model folder's disk. Under WSL a folder outside `/mnt/` lies on a virtual disk that grows
+ * inside a file on the Windows drive (`C:` by default), so the smaller of the two counts: the virtual disk may report
+ * far more than the drive behind it has.
+ */
+export async function freeBytes(folder: string, env: Record<string, string | undefined> = process.env): Promise<FreeSpace> {
+  const own = await statfsFree(folder);
+  const wsl = Boolean(env.WSL_DISTRO_NAME) || (await stat('/proc/sys/fs/binfmt_misc/WSLInterop').then(() => true, () => false));
+  if (!wsl || folder.startsWith('/mnt/')) return { bytes: own };
+  const host = await statfsFree('/mnt/c').catch(() => undefined);
+  if (host === undefined || host >= own) return { bytes: own };
+  return { bytes: host, detail: `${Math.floor(own / 1e9)} GB free on the Linux disk, ${Math.floor(host / 1e9)} GB on C:, which holds it` };
 }
 
 /** The space a run keeps free on top of the files: 1 GB. */
@@ -332,10 +353,11 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
   // A file two sets share is counted once.
   const needed = new Map(toDownload.flatMap((state) => state.missing.map((entry) => [entry.target, entry.file.size] as const)));
   const neededBytes = [...needed.values()].reduce((sum, size) => sum + size, 0) + SPARE_BYTES;
-  const free = await (deps.freeBytes ?? freeBytes)(modelFolder);
-  if (free < neededBytes) {
+  const space = await (deps.freeBytes ?? ((folder: string) => freeBytes(folder, env)))(modelFolder);
+  const free = typeof space === 'number' ? { bytes: space } : space;
+  if (free.bytes < neededBytes) {
     throw new ConfigError(
-      `Not enough disk space in ${modelFolder}: ${Math.ceil(neededBytes / 1e9)} GB needed, ${Math.floor(free / 1e9)} GB free.`,
+      `Not enough disk space in ${modelFolder}: ${Math.ceil(neededBytes / 1e9)} GB needed, ${Math.floor(free.bytes / 1e9)} GB free.${free.detail ? ` (${free.detail}.)` : ''}`,
     );
   }
 

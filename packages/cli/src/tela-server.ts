@@ -329,7 +329,7 @@ interface Spawned {
 export async function startTela(options: TelaStartOptions): Promise<TelaStartResult> {
   const { root, env } = options;
   const deps = { ...realDeps, ...options.deps };
-  const home = options.deps?.home ?? env.HOME?.trim() ?? homedir();
+  const home = options.deps?.home ?? (env.HOME?.trim() || homedir());
 
   // A configuration error comes before anything starts.
   const settings = telaSettings(env, home);
@@ -550,7 +550,7 @@ const generations = (n: number) => `${n} generation${n === 1 ? '' : 's'}`;
 export async function stopTela(options: TelaStopOptions): Promise<TelaStopResult> {
   const { root, env } = options;
   const deps = { ...realDeps, ...options.deps };
-  const settings = telaSettings(env, options.deps?.home ?? env.HOME?.trim() ?? homedir());
+  const settings = telaSettings(env, options.deps?.home ?? (env.HOME?.trim() || homedir()));
   const paths = telaServerPaths(root);
   const log = (line: string) => options.log?.(redactSecrets(line, [settings.apiKey]));
 

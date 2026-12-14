@@ -44,19 +44,35 @@ async function realPathOf(path: string): Promise<string> {
   }
 }
 
+/** A folder's identity on its disk: device and inode, the same for every spelling and link that leads to it. */
+export type FolderIdentity = (path: string) => Promise<{ dev: number; ino: number } | undefined>;
+
+const statIdentity: FolderIdentity = (path) =>
+  stat(path).then(
+    (info) => ({ dev: info.dev, ino: info.ino }),
+    () => undefined,
+  );
+
 /**
- * Refuses a model folder that is the workspace root or lies inside it (AGG-ModelSet invariant 2). Both are compared
- * as real paths, so a link from outside into the workspace is caught, and without case where the file system usually
- * ignores it (macOS, Windows).
+ * Refuses a model folder that is the workspace root or lies inside it (AGG-ModelSet invariant 2). The workspace is
+ * compared by identity (device and inode) with the model folder's nearest existing folder and each folder above it, so
+ * no spelling gets around it: a link into the workspace, another case on a disk that ignores case (macOS, Windows, a
+ * WSL `/mnt/c` drive), a bind mount.
  */
-export async function refuseModelFolderInWorkspace(folder: string, workspaceRoot: string, platform: NodeJS.Platform = process.platform): Promise<void> {
-  const fold = platform === 'darwin' || platform === 'win32' ? (path: string) => path.toLowerCase() : (path: string) => path;
-  const real = fold(await realPathOf(folder));
-  const root = fold(await realPathOf(workspaceRoot));
-  if (real === root || real.startsWith(root.endsWith(sep) ? root : root + sep)) {
-    throw new ConfigError(
-      `TELA_MODELS is ${folder}, inside the workspace ${workspaceRoot}. Model files never enter the workspace: set TELA_MODELS to a folder outside it (the default is ~/.tela/models).`,
-    );
+export async function refuseModelFolderInWorkspace(folder: string, workspaceRoot: string, identity: FolderIdentity = statIdentity): Promise<void> {
+  const root = await identity(workspaceRoot);
+  if (!root) return;
+  let current = await realPathOf(folder);
+  for (;;) {
+    const here = await identity(current);
+    if (here && here.dev === root.dev && here.ino === root.ino) {
+      throw new ConfigError(
+        `TELA_MODELS is ${folder}, inside the workspace ${workspaceRoot}. Model files never enter the workspace: set TELA_MODELS to a folder outside it (the default is ~/.tela/models).`,
+      );
+    }
+    const parent = dirname(current);
+    if (parent === current) return;
+    current = parent;
   }
 }
 

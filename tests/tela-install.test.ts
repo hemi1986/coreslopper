@@ -172,6 +172,14 @@ describe('tela install refuses what cannot work (ST-181)', () => {
     expect(downloads).toEqual([]);
   });
 
+  it('names both disks when the space is the Windows drive behind a WSL disk', async () => {
+    const { downloads, deps } = await setup();
+    const freeBytes = async () => ({ bytes: 1e8, detail: '573 GB free on the Linux disk, 0 GB on C:, which holds it' });
+    const error = (await telaInstall({ names: ['minimax-h3'] }, { ...deps, freeBytes }).catch((caught: Error) => caught)) as Error;
+    expect(error.message).toMatch(/^Not enough disk space in .*: 2 GB needed, 0 GB free\. \(573 GB free on the Linux disk, 0 GB on C:, which holds it\.\)$/);
+    expect(downloads).toEqual([]);
+  });
+
   it('ST-181: A missing download tool is named', async () => {
     const { downloads, deps } = await setup();
     await expect(telaInstall({ names: [] }, { ...deps, hfPresent: async () => false })).rejects.toThrow(
@@ -298,9 +306,14 @@ describe('the Tela model folder', () => {
     await symlink(root, outside);
     await expect(telaInstall({ names: ['minimax-h3-image'] }, { ...deps, env: { TELA_MODELS: join(outside, 'models') } })).rejects.toThrow(/inside the workspace/);
     expect(downloads).toEqual([]);
-    const upper = join(root, 'Models').toUpperCase();
-    await expect(refuseModelFolderInWorkspace(upper, root, 'darwin')).rejects.toThrow(/inside the workspace/);
-    await expect(refuseModelFolderInWorkspace(upper, root, 'linux')).resolves.toBeUndefined();
+    // A disk that ignores case (macOS, Windows, WSL's /mnt/c): another spelling of the workspace is the same folder.
+    const { stat: statOf } = await import('node:fs/promises');
+    const rootId = await statOf(root);
+    const upper = join(root.toUpperCase(), 'models');
+    const caseless = async (path: string) =>
+      path.toLowerCase() === root.toLowerCase() ? { dev: rootId.dev, ino: rootId.ino } : statOf(path).then((info) => ({ dev: info.dev, ino: info.ino }), () => undefined);
+    await expect(refuseModelFolderInWorkspace(upper, root, caseless)).rejects.toThrow(/inside the workspace/);
+    await expect(refuseModelFolderInWorkspace(upper, root)).resolves.toBeUndefined();
   });
 
   it('accepts a sibling of the workspace whose name starts the same', async () => {
