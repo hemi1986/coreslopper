@@ -10,6 +10,8 @@ import {
   REF2VA_LIMITS,
   ValidationError,
   assertAffordable,
+  isFreePerGeneration,
+  lengthFromAudio,
   checkFl2vaPrompt,
   checkFlexPrompt,
   checkSpokenText,
@@ -200,12 +202,6 @@ function checkVocalSource(audio: string, projectRoot: string): void {
   }
 }
 
-/** Lip-sync providers that are told the length of the driving audio as durationSeconds. */
-const LENGTH_FROM_AUDIO = new Set<ProviderKind>(['comfyui', 'vast', 'higgsfield', 'topview']);
-
-/** Providers that cost nothing per generation: the local ComfyUI, the rented GPU (its rental carries the cost), the mock. */
-const FREE_PER_GENERATION = new Set<ProviderKind>(['comfyui', 'vast', 'mock']);
-
 /** Why a vast item cannot take a structured prompt (feature vast-gpu, ADR 0059). */
 export const VAST_PLAIN_PROMPT = 'vast takes a plain-text prompt';
 
@@ -394,7 +390,7 @@ export function quoteOperation(operation: ModelOperation, options: QuoteOptions)
     });
   }
   if (pin?.pricing) resolved.pricing = pin.pricing;
-  const local = FREE_PER_GENERATION.has(provider);
+  const local = isFreePerGeneration(provider);
   const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : resolved.pricing;
   if (!pricing) {
     throw new ConfigError(`${provider}/${resolved.catalogId} has no price for ${operation}. Add pricing to config/models.yaml.`);
@@ -745,7 +741,7 @@ function resolveItem(
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
     durationSeconds:
       item.durationSeconds ??
-      (LENGTH_FROM_AUDIO.has(provider) && item.operation === 'lipSync' && exactAudioSeconds !== undefined
+      (lengthFromAudio(provider) && item.operation === 'lipSync' && exactAudioSeconds !== undefined
         ? Number(exactAudioSeconds.toFixed(3))
         : undefined),
   };

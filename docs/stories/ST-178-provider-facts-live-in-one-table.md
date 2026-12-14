@@ -33,10 +33,10 @@ The board gets the table from the server with the wizard options instead of keep
 not change: this story adds no provider.
 
 ## Acceptance Criteria
-- [ ] `packages/core` exports one provider table; the provider enums of `schema.ts` are derived from it
-- [ ] No other file of `packages/` lists provider names to decide what a provider may do: the CLI's provider options, `FREE_PER_GENERATION`, `LENGTH_FROM_AUDIO`, the wizard's provider lists (server and board) and the board's "free" labels read the table
-- [ ] A test fails when a provider name appears in a hand-written list of two or more providers outside the table and its tests
-- [ ] `npm test` and `npm run typecheck` are green without a changed expectation; `npm run schema` produces no diff
+- [x] `packages/core` exports one provider table; the provider enums of `schema.ts` are derived from it
+- [x] No other file of `packages/` lists provider names to decide what a provider may do: the CLI's provider options, `FREE_PER_GENERATION`, `LENGTH_FROM_AUDIO`, the wizard's provider lists (server and board) and the board's "free" labels read the table
+- [x] A test fails when a provider name appears in a hand-written list of two or more providers outside the table and its tests
+- [x] `npm test` and `npm run typecheck` are green without a changed expectation; `npm run schema` produces no diff
 
 ## Out of Scope
 - The provider-specific routing in `generate.ts` (ComfyUI, Pika, LTX, Wan, SeedVR2 rules): the rest of HS-100

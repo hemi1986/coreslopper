@@ -10,6 +10,8 @@ import {
   loadModelsConfig,
   loadProject,
   projectPaths,
+  providerChoices,
+  providersOfKind,
   remainingBudget,
   repoRoot,
   saveState,
@@ -83,6 +85,20 @@ if (workspaceRoot) loadWorkspaceEnv(workspaceRoot);
 
 const packageVersion = ownVersion();
 
+// The providers each option offers; the provider table in core names them (`provider-table.ts`).
+const VISUALS = providersOfKind('mock', 'cloud');
+const INIT_VIDEO_PROVIDERS = providersOfKind('mock', 'cloud', 'local');
+const IMAGE_PROVIDERS = providerChoices('image');
+const VIDEO_PROVIDERS = providerChoices('video');
+const LIPSYNC_PROVIDERS = providerChoices('lipsync');
+const AUDIO_PROVIDERS = providerChoices('audio');
+const ALL_PROVIDERS = providerChoices();
+const VISUAL_HELP = VISUALS.join(' | ');
+const INIT_VIDEO_HELP = INIT_VIDEO_PROVIDERS.join(' | ');
+const IMAGE_HELP = IMAGE_PROVIDERS.join(' | ');
+const VIDEO_HELP = VIDEO_PROVIDERS.join(' | ');
+const AUDIO_HELP = AUDIO_PROVIDERS.join(' | ');
+
 const program = new Command();
 program
   .name('coreslopper')
@@ -138,10 +154,10 @@ program
   .option('--title <title>')
   .option('--format <id>', 'Master format: 16x9 | 9x16 | 1x1 | 4x5 (default: config/defaults.yaml)')
   .option('--brand <kit>', 'Brand kit', 'example')
-  .option('--image-provider <provider>', 'mock | fal | higgsfield | topview | comfyui', 'mock')
-  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui | vast', 'mock')
-  .option('--audio-provider <provider>', 'mock | comfyui', 'mock')
-  .option('--lipsync-provider <provider>', 'mock | fal | higgsfield | topview | comfyui | vast (default: the video provider; fal for topview, comfyui for vast)')
+  .option('--image-provider <provider>', IMAGE_HELP, 'mock')
+  .option('--video-provider <provider>', VIDEO_HELP, 'mock')
+  .option('--audio-provider <provider>', AUDIO_HELP, 'mock')
+  .option('--lipsync-provider <provider>', `${VIDEO_HELP} (default: the video provider; a topview project lip-syncs on fal, a vast project on comfyui)`)
   .option('--distribution <distribution>', 'public | internal (internal: never released publicly, no release package; default: public, nothing written)')
   .action(
     (
@@ -158,7 +174,6 @@ program
       },
     ) =>
       run(async () => {
-        const visual = ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const;
         await createSeries({
           slug,
           title: options.title,
@@ -168,10 +183,10 @@ program
             : undefined,
           brand: options.brand,
           providers: {
-            image: validateChoice(options.imageProvider, visual, 'image provider'),
-            video: validateChoice(options.videoProvider, [...visual, 'vast'] as const, 'video provider'),
-            audio: validateChoice(options.audioProvider, ['mock', 'comfyui'] as const, 'audio provider'),
-            lipsync: options.lipsyncProvider ? validateChoice(options.lipsyncProvider, [...visual, 'vast'] as const, 'lip-sync provider') : undefined,
+            image: validateChoice(options.imageProvider, IMAGE_PROVIDERS, 'image provider'),
+            video: validateChoice(options.videoProvider, VIDEO_PROVIDERS, 'video provider'),
+            audio: validateChoice(options.audioProvider, AUDIO_PROVIDERS, 'audio provider'),
+            lipsync: options.lipsyncProvider ? validateChoice(options.lipsyncProvider, LIPSYNC_PROVIDERS, 'lip-sync provider') : undefined,
           },
         });
       }),
@@ -629,9 +644,9 @@ program
   .option('--no-git', 'Do not initialize a git repository')
   .option('--install-tools', 'Install missing uv, Python, ffmpeg, and Claude Code')
   .option('--no-tool-install', 'Do not offer to install system tools')
-  .option('--visual <provider>', 'mock | fal | higgsfield | topview', 'mock')
-  .option('--image-provider <provider>', 'mock | fal | higgsfield | topview')
-  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui')
+  .option('--visual <provider>', VISUAL_HELP, 'mock')
+  .option('--image-provider <provider>', VISUAL_HELP)
+  .option('--video-provider <provider>', INIT_VIDEO_HELP)
   .option('--budget <usd>', 'First project budget in USD', (value) => Number(value))
   .option('--project <slug>', 'First project slug')
   .option('--title <title>', 'First project title')
@@ -645,14 +660,12 @@ program
   .option('--skip-project', 'Create the workspace without a first project')
   .action((dir: string | undefined, options: InitCommandOptions) =>
     run(async () => {
-      const visuals = ['mock', 'fal', 'higgsfield', 'topview'] as const;
-      const videoProviders = [...visuals, 'comfyui'] as const;
-      if (options.visual) options.visual = validateChoice(options.visual, visuals, 'visual provider');
+      if (options.visual) options.visual = validateChoice(options.visual, VISUALS, 'visual provider');
       if (options.imageProvider) {
-        options.imageProvider = validateChoice(options.imageProvider, visuals, 'image provider');
+        options.imageProvider = validateChoice(options.imageProvider, VISUALS, 'image provider');
       }
       if (options.videoProvider) {
-        options.videoProvider = validateChoice(options.videoProvider, videoProviders, 'video provider');
+        options.videoProvider = validateChoice(options.videoProvider, INIT_VIDEO_PROVIDERS, 'video provider');
       }
       await runInitCommand(dir, options);
     }),
@@ -667,10 +680,10 @@ program
   .option('--title <title>')
   .option('--budget <usd>', 'Project budget in USD (required)', (value) => Number(value))
   .option('--brand <kit>', 'Brand kit', 'example')
-  .option('--visual <provider>', 'mock | fal | higgsfield | topview', 'mock')
-  .option('--image-provider <provider>', 'mock | fal | higgsfield | topview')
-  .option('--video-provider <provider>', 'mock | fal | higgsfield | topview | comfyui | vast')
-  .option('--lipsync-provider <provider>', 'mock | fal | higgsfield | topview | comfyui | vast (default: the video provider; fal for topview, comfyui for vast)')
+  .option('--visual <provider>', VISUAL_HELP, 'mock')
+  .option('--image-provider <provider>', VISUAL_HELP)
+  .option('--video-provider <provider>', VIDEO_HELP)
+  .option('--lipsync-provider <provider>', `${VIDEO_HELP} (default: the video provider; a topview project lip-syncs on fal, a vast project on comfyui)`)
   .option('--distribution <distribution>', 'public | internal (internal: never released publicly, no release package; default: public, nothing written)')
   .option('--idea <text>', 'Meme (required): the idea, in your words; written to pitch.md')
   .option('--setting <text>', 'Meme: where it happens; written to pitch.md')
@@ -695,16 +708,15 @@ program
     ) =>
       run(async () => {
         const kind = validateChoice(options.kind, ['music-video', 'episode', 'meme'] as const, 'project kind');
-        const visuals = ['mock', 'fal', 'higgsfield', 'topview'] as const;
-        const visual = validateChoice(options.visual ?? 'mock', visuals, 'visual provider');
+        const visual = validateChoice(options.visual ?? 'mock', VISUALS, 'visual provider');
         const imageProvider = options.imageProvider
-          ? validateChoice(options.imageProvider, visuals, 'image provider')
+          ? validateChoice(options.imageProvider, VISUALS, 'image provider')
           : visual;
         const videoProvider = options.videoProvider
-          ? validateChoice(options.videoProvider, [...visuals, 'comfyui', 'vast'] as const, 'video provider')
+          ? validateChoice(options.videoProvider, VIDEO_PROVIDERS, 'video provider')
           : visual;
         const lipsyncProvider = options.lipsyncProvider
-          ? validateChoice(options.lipsyncProvider, [...visuals, 'comfyui', 'vast'] as const, 'lip-sync provider')
+          ? validateChoice(options.lipsyncProvider, LIPSYNC_PROVIDERS, 'lip-sync provider')
           : undefined;
         const distribution = options.distribution
           ? validateChoice(options.distribution, ['public', 'internal'] as const, 'distribution')
@@ -1273,13 +1285,13 @@ program
   .requiredOption('--role <role>', 'A role (image.keyframe, video.lipsync, …) or an operation (text_to_image, image_to_video, …)')
   .requiredOption('--units <n>', 'Number of images, seconds, or requests', (value) => Number(value))
   .option('--project <project>', 'Project directory for budget checks')
-  .option('--provider <provider>', 'Provider override: fal | higgsfield | topview | comfyui | mock')
+  .option('--provider <provider>', `Provider override: ${IMAGE_HELP}`)
   .action((options: { role: string; units: number; project?: string; provider?: string }) =>
     run(async () => {
       const models = await loadModelsConfig();
       const loaded = options.project ? await loadProject(projectDirFromArg(options.project)) : undefined;
       const provider = options.provider
-        ? validateChoice(options.provider, ['fal', 'higgsfield', 'topview', 'comfyui', 'mock'] as const, 'provider')
+        ? validateChoice(options.provider, IMAGE_PROVIDERS, 'provider')
         : undefined;
       const quote = quoteRole(options.role, {
         models,
@@ -1308,8 +1320,8 @@ program
   .requiredOption('--batch <path>', 'Batch JSON/YAML file')
   .option('--series <series>', 'Run the batch for a series canon (budget and manifest of projects/<series>/) instead of a project')
   .option('--dry-run', 'Estimate and print the batch without generating')
-  .option('--provider <provider>', 'Provider override for this batch: fal | higgsfield | topview | comfyui | vast | mock (lip-sync keeps its own provider)')
-  .option('--lipsync-provider <provider>', 'Lip-sync provider override for the lipSync items of this batch: fal | higgsfield | topview | comfyui | vast | mock')
+  .option('--provider <provider>', `Provider override for this batch: ${VIDEO_HELP} (lip-sync keeps its own provider)`)
+  .option('--lipsync-provider <provider>', `Lip-sync provider override for the lipSync items of this batch: ${VIDEO_HELP}`)
   .action((project: string | undefined, options: { batch: string; series?: string; dryRun?: boolean; provider?: string; lipsyncProvider?: string }) =>
     run(async () => {
       await generateBatch({
@@ -1318,10 +1330,10 @@ program
         batchPath: options.batch,
         dryRun: options.dryRun,
         provider: options.provider
-          ? validateChoice(options.provider, ['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock'] as const, 'provider')
+          ? validateChoice(options.provider, ALL_PROVIDERS, 'provider')
           : undefined,
         lipsyncProvider: options.lipsyncProvider
-          ? validateChoice(options.lipsyncProvider, ['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock'] as const, 'lipsync-provider')
+          ? validateChoice(options.lipsyncProvider, ALL_PROVIDERS, 'lipsync-provider')
           : undefined,
       });
     }),
@@ -1688,7 +1700,7 @@ program
   .option('--size <px>', 'Long side the crop is scaled to for the edit', '1024')
   .option('--seed <n>', 'Seed of the edit')
   .addOption(new Option('--workflow <name>').hideHelp())
-  .option('--provider <name>', 'Override the provider for this edit: mock, fal, higgsfield, topview, or comfyui')
+  .option('--provider <name>', `Override the provider for this edit: ${IMAGE_HELP}`)
   .option('--series <series>', 'Patch an image of this series canon against the series budget')
   .action(
     (
@@ -1701,7 +1713,7 @@ program
       run(async () => {
         rejectWorkflowFlag('patch', options.workflow, 'image');
         const provider = options.provider
-          ? validateChoice(options.provider, ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const, 'provider')
+          ? validateChoice(options.provider, IMAGE_PROVIDERS, 'provider')
           : undefined;
         const result = await patchImage(projectDirFromArg(project), {
           image: options.image,
@@ -1948,13 +1960,13 @@ queue
   .description('Put an item back: the next attempt with a new seed (and --prompt/--item/--provider), or only a new review when the last attempt has none.')
   .option('--prompt <text>', 'New prompt for the next attempt')
   .option('--item <file>', 'JSON/YAML object of item fields to merge in, e.g. a rewritten fl2va or other references')
-  .option('--provider <name>', 'Provider for this one attempt (the cloud fallback): fal, higgsfield, topview, comfyui, or mock')
+  .option('--provider <name>', `Provider for this one attempt (the cloud fallback): ${IMAGE_HELP}`)
   .option('--seed <n>', 'Seed of the next attempt')
   .action((project: string, id: string, options: { prompt?: string; item?: string; provider?: string; seed?: string }) =>
     run(async () => {
       const loaded = await loadProject(projectDirFromArg(project));
       const provider = options.provider
-        ? validateChoice(options.provider, ['mock', 'fal', 'higgsfield', 'topview', 'comfyui'] as const, 'provider')
+        ? validateChoice(options.provider, IMAGE_PROVIDERS, 'provider')
         : undefined;
       const entry = retryItem(loaded.paths.assets, id, {
         prompt: options.prompt,

@@ -3,7 +3,7 @@ import { existsSync, lstatSync, writeFileSync } from 'node:fs';
 import { chmod, cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
-import { ValidationError } from '@coreslopper/core';
+import { ValidationError, type ProviderNameOfKind } from '@coreslopper/core';
 import { createProject } from './new-project.js';
 import { SKIPPED_DIRECTORIES, hashRuntime } from './update.js';
 import {
@@ -24,9 +24,10 @@ import {
   type WorkspaceMarker,
 } from './workspace.js';
 
-export type VisualProvider = 'fal' | 'higgsfield' | 'topview' | 'mock';
-/** Video clips can also come from a local ComfyUI server. */
-export type VideoProvider = VisualProvider | 'comfyui';
+/** The providers that need no local setup: the cloud providers and the mock (`providersOfKind('mock', 'cloud')`). */
+export type VisualProvider = ProviderNameOfKind<'cloud' | 'mock'>;
+/** Video clips can also come from a local server (`providersOfKind('mock', 'cloud', 'local')`). */
+export type VideoProvider = ProviderNameOfKind<'cloud' | 'mock' | 'local'>;
 
 export interface FirstProjectOptions {
   slug: string;

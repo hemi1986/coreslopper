@@ -1,9 +1,10 @@
 import { MockProvider } from './mock.js';
 import { FalProvider } from './fal.js';
-import { HiggsfieldProvider } from './higgsfield.js';
+import { HiggsfieldProvider, resolveHiggsfieldCredentials } from './higgsfield.js';
 import { ComfyUIProvider } from './comfyui.js';
-import { TopviewProvider } from './topview.js';
+import { TopviewProvider, resolveTopviewApiKey } from './topview.js';
 import { VastProvider } from './vast.js';
+import { providerFacts, type ProviderName } from '@coreslopper/core';
 import type { FetchLike } from './http.js';
 import type { Provider } from './types.js';
 
@@ -20,7 +21,8 @@ export * from './runner.js';
 export * from './duration.js';
 export * from './publish/index.js';
 
-export type ProviderKind = 'mock' | 'fal' | 'higgsfield' | 'topview' | 'comfyui' | 'vast';
+/** A provider's name; the provider table in core (`provider-table.ts`) names them all. */
+export type ProviderKind = ProviderName;
 
 export interface CreateProviderOptions {
   /** `vast`: the environment that names the ready rental; default the workspace's `.env` (`vastServerEnv`). */
@@ -36,4 +38,16 @@ export function createProvider(kind: ProviderKind, options: CreateProviderOption
   if (kind === 'comfyui') return new ComfyUIProvider(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {});
   if (kind === 'vast') return new VastProvider({ ...(options.env ? { env: options.env } : {}), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
   return new MockProvider();
+}
+
+/**
+ * Whether the environment says a provider is set up: the `.env` name of its row in the provider table, or, for the
+ * two that accept several names (Higgsfield, Topview), their credential resolver. A provider with no `.env` name
+ * (the mock) is never "set up".
+ */
+export function providerConfigured(name: ProviderName, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (name === 'higgsfield') return Boolean(resolveHiggsfieldCredentials(env));
+  if (name === 'topview') return Boolean(resolveTopviewApiKey(env));
+  const envName = providerFacts(name).env;
+  return envName ? Boolean(env[envName]?.trim()) : false;
 }

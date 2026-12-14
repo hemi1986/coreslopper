@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AnchorSchema } from './anchor-schema.js';
 import { kindProfile } from './kind-profile.js';
 import { PostFxListSchema } from './motion-fx.js';
+import { PROVIDER_TABLE, providerNames, type ProviderName } from './provider-table.js';
 
 export { AnchorSchema };
 
@@ -13,18 +14,19 @@ export const FormatSchema = z.object({
 });
 
 /**
- * Every generation provider. `comfyui` is a local backend that runs tagged workflow exports; `vast` runs the
- * MiniMax H3 exports of `comfyui/vast/` on the rented vast GPU's ComfyUI (ADR 0059).
+ * Every generation provider, from the provider table (`provider-table.ts`). `comfyui` is a local backend that runs
+ * tagged workflow exports; `vast` runs the MiniMax H3 exports of `comfyui/vast/` on the rented vast GPU's ComfyUI
+ * (ADR 0059).
  */
-export const ProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
+export const ProviderKindSchema = z.enum(PROVIDER_TABLE.map((row) => row.name) as unknown as readonly [ProviderName, ...ProviderName[]]);
 /** Providers that can generate and edit stills. */
-export const ImageProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'mock']);
+export const ImageProviderKindSchema = z.enum(providerNames('image'));
 /** Providers that can generate video clips. */
-export const VideoProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
+export const VideoProviderKindSchema = z.enum(providerNames('video'));
 /** Providers that can lip-sync a face to a vocal segment. */
-export const LipSyncProviderKindSchema = z.enum(['fal', 'higgsfield', 'topview', 'comfyui', 'vast', 'mock']);
+export const LipSyncProviderKindSchema = z.enum(providerNames('lipsync'));
 /** Providers that can generate music, stingers, and sound effects (`audio.*` roles). */
-export const AudioProviderKindSchema = z.enum(['comfyui', 'mock']);
+export const AudioProviderKindSchema = z.enum(providerNames('audio'));
 
 const SlugSchema = z
   .string()
@@ -2263,6 +2265,7 @@ export type ProviderKind = z.infer<typeof ProviderKindSchema>;
 export type ImageProviderKind = z.infer<typeof ImageProviderKindSchema>;
 export type VideoProviderKind = z.infer<typeof VideoProviderKindSchema>;
 export type LipSyncProviderKind = z.infer<typeof LipSyncProviderKindSchema>;
+export type AudioProviderKind = z.infer<typeof AudioProviderKindSchema>;
 export type PublishPlatform = z.infer<typeof PublishPlatformSchema>;
 export type UploadMain = z.infer<typeof UploadMainSchema>;
 export type UploadShort = z.infer<typeof UploadShortSchema>;

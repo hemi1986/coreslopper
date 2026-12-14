@@ -372,7 +372,7 @@ export class VastClient {
 
 /** The shipped MiniMax H3 workflows of the vast provider (ST-076). */
 export function vastWorkflowsDir(): string {
-  return join(repoRoot(), 'comfyui', 'vast');
+  return join(repoRoot(), 'comfyui/vast');
 }
 
 /**
