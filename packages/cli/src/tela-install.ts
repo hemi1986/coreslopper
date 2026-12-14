@@ -88,18 +88,17 @@ const STAGING = '.coreslopper-download';
 const sourceOf = (file: ModelSetFile) => `${file.repo}: ${file.path}`;
 
 function describeSet(state: ModelSetState): string[] {
-  const present = state.files.filter((entry) => entry.state === 'present').length;
   const total = state.files.reduce((sum, entry) => sum + entry.file.size, 0);
   const licences = modelSetLicences(state.set).map((licence) => `${licence.license} (${licence.url})`);
   const gated = state.set.files.some((file) => file.gated);
   const lines = [
-    `${state.name}  ${state.installed ? 'installed' : 'not installed'}  ${present}/${state.files.length} files present  ${formatGigabytes(total)}${gated ? '  gated' : ''}`,
+    `${state.name}  ${state.installed ? 'installed' : 'not installed'}  ${state.present.length}/${state.files.length} files present  ${formatGigabytes(total)}${gated ? '  gated' : ''}`,
     `  ${state.set.label}`,
     `  Licence: ${licences.join('; ')}`,
     `  Source: ${modelSetSources(state.set).join(', ')}${gated ? ' (gated: accept the licence on the repository page, then hf auth login)' : ''}`,
   ];
   for (const entry of state.files) {
-    const mark = entry.state === 'present' ? 'present' : entry.state === 'missing' ? 'missing' : `other size (${entry.actualSize} bytes)`;
+    const mark = entry.state === 'wrong-size' ? `other size (${entry.actualSize} bytes)` : entry.state === 'not-a-file' ? 'not a file' : entry.state;
     lines.push(`  - ${entry.file.folder}/${entry.file.path.split('/').at(-1)}  ${formatGigabytes(entry.file.size)}  ${mark}`);
   }
   return lines;
@@ -138,7 +137,7 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
     sets: states.map((state) => ({
       set: state.name,
       installed: state.installed,
-      present: state.files.filter((entry) => entry.state === 'present').length,
+      present: state.present.length,
       files: state.files.length,
     })),
     installed: [],
@@ -151,18 +150,23 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
   }
 
   // A file at another size is neither missing nor installed: it is the user's, and a download would overwrite it.
-  const odd = states.flatMap((state) => state.files.filter((entry) => entry.state === 'wrong-size'));
+  const odd = states.flatMap((state) => state.files.filter((entry) => entry.state === 'wrong-size' || entry.state === 'not-a-file'));
   if (odd.length > 0) {
     throw new ConfigError(
-      `${odd.map((entry) => `${entry.target} exists at another size (${entry.actualSize} bytes, expected ${entry.file.size})`).join('; ')}. ` +
-        'No model file is overwritten: move or delete it, then run this again.',
+      `${odd
+        .map((entry) =>
+          entry.state === 'not-a-file'
+            ? `${entry.target} is not a file (a folder or something else is there)`
+            : `${entry.target} exists at another size (${entry.actualSize} bytes, expected ${entry.file.size})`,
+        )
+        .join('; ')}. No model file is overwritten: move or delete it, then run this again.`,
     );
   }
 
   if (options.dryRun) {
     log(`Model folder: ${modelFolder}`);
     for (const state of states) {
-      const missing = state.files.filter((entry) => entry.state === 'missing');
+      const { missing } = state;
       if (missing.length === 0) log(`${state.name}: installed, nothing to download.`);
       else {
         log(`${state.name}: would download ${missing.length} of ${state.files.length} files, ${formatGigabytes(state.missingBytes)}`);
@@ -174,7 +178,7 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
 
   const staging = join(modelFolder, STAGING);
   for (const state of states) {
-    const missing = state.files.filter((entry) => entry.state === 'missing');
+    const { missing } = state;
     if (missing.length === 0) {
       log(`${state.name}: installed, nothing to download.`);
       continue;

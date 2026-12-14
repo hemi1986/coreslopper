@@ -83,11 +83,11 @@ export function selectModelSets(
   return names;
 }
 
-/** One file of a set in the model folder: there at its size, missing, or there at another size (never overwritten). */
+/** One file of a set in the model folder: there at its size, missing, there at another size, or something that is not a file (never overwritten). */
 export interface ModelFileState {
   file: ModelSetFile;
   target: string;
-  state: 'present' | 'missing' | 'wrong-size';
+  state: 'present' | 'missing' | 'wrong-size' | 'not-a-file';
   /** The size of a file at another size. */
   actualSize?: number;
 }
@@ -96,31 +96,43 @@ export interface ModelSetState {
   name: string;
   set: ModelSet;
   files: ModelFileState[];
+  /** The files that exist at their size. */
+  present: ModelFileState[];
+  /** The files to download. */
+  missing: ModelFileState[];
   /** Every file exists at its size (the invariant of AGG-ModelSet); a partly downloaded set is not installed. */
   installed: boolean;
   /** The bytes of the files that are missing. */
   missingBytes: number;
 }
 
+/** What the model folder holds at the place of one file of a set. */
+export async function modelFileState(file: ModelSetFile, folder: string): Promise<ModelFileState> {
+  const target = modelFileTarget(folder, file);
+  const found = await stat(target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+    throw error;
+  });
+  if (!found) return { file, target, state: 'missing' };
+  if (!found.isFile()) return { file, target, state: 'not-a-file' };
+  if (found.size === file.size) return { file, target, state: 'present' };
+  return { file, target, state: 'wrong-size', actualSize: found.size };
+}
+
 /** What the model folder holds of a set. */
 export async function modelSetState(name: string, set: ModelSet, folder: string): Promise<ModelSetState> {
   const files: ModelFileState[] = [];
-  for (const file of set.files) {
-    const target = modelFileTarget(folder, file);
-    const found = await stat(target).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
-      throw error;
-    });
-    if (!found) files.push({ file, target, state: 'missing' });
-    else if (found.isFile() && found.size === file.size) files.push({ file, target, state: 'present' });
-    else files.push({ file, target, state: 'wrong-size', actualSize: found.size });
-  }
+  for (const file of set.files) files.push(await modelFileState(file, folder));
+  const present = files.filter((entry) => entry.state === 'present');
+  const missing = files.filter((entry) => entry.state === 'missing');
   return {
     name,
     set,
     files,
-    installed: files.every((entry) => entry.state === 'present'),
-    missingBytes: files.filter((entry) => entry.state === 'missing').reduce((sum, entry) => sum + entry.file.size, 0),
+    present,
+    missing,
+    installed: present.length === files.length,
+    missingBytes: missing.reduce((sum, entry) => sum + entry.file.size, 0),
   };
 }
 

@@ -150,6 +150,16 @@ describe('tela install, the parts the story leaves to its context', () => {
     expect(await readFile(filePath(folder, file), 'utf8')).toBe('partial');
   });
 
+  it('a folder where a model file belongs is named as not a file, and nothing is downloaded', async () => {
+    const { folder, config, downloads, lines, deps } = await setup();
+    const file = config.sets['minimax-h3-image']!.files[0]!;
+    await mkdir(filePath(folder, file), { recursive: true });
+    await expect(telaInstall({ names: ['minimax-h3-image'] }, deps)).rejects.toThrow(/is not a file/);
+    expect(downloads).toEqual([]);
+    await telaInstall({ names: ['minimax-h3-image'], list: true }, deps);
+    expect(lines.join('\n')).toMatch(/not a file/);
+  });
+
   it('a name together with --all is refused', async () => {
     const { deps } = await setup();
     await expect(telaInstall({ names: ['minimax-h3'], all: true }, deps)).rejects.toThrow(/not both/);
