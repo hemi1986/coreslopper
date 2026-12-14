@@ -10,7 +10,7 @@ addStrings({
     operationNames: {
       text_to_image: 'Text zu Bild', image_edit: 'Bild-Edit', character_sheet: 'Character-Sheet', background_removal: 'Freistellen',
       text_to_video: 'Text zu Video', image_to_video: 'Bild zu Video', first_last_frame: 'Erstes/letztes Bild zu Video',
-      reference_to_video: 'Referenzen zu Video', video_upscale: 'Video-Upscale', lipsync: 'Lip-Sync',
+      reference_to_video: 'Referenzen zu Video', video_upscale: 'Video-Upscale', video_edit: 'Clip bearbeiten', video_extension: 'Clip verlängern', video_dub: 'Clip neu vertonen', lipsync: 'Lip-Sync',
       voice: 'Sprache (Stimme klonen)', voice_design: 'Sprache (Stimme entwerfen)', sfx: 'Sound', music: 'Musik'
     },
     perOperation: 'Pro Operation', automatic: function (label) { return 'automatisch: ' + label; },
@@ -23,7 +23,7 @@ addStrings({
     operationNames: {
       text_to_image: 'Text to image', image_edit: 'Image edit', character_sheet: 'Character sheet', background_removal: 'Background removal',
       text_to_video: 'Text to video', image_to_video: 'Image to video', first_last_frame: 'First/last frame to video',
-      reference_to_video: 'References to video', video_upscale: 'Video upscale', lipsync: 'Lip-sync',
+      reference_to_video: 'References to video', video_upscale: 'Video upscale', video_edit: 'Clip edit', video_extension: 'Clip extension', video_dub: 'Clip dub', lipsync: 'Lip-sync',
       voice: 'Speech (voice clone)', voice_design: 'Speech (voice design)', sfx: 'Sound', music: 'Music'
     },
     perOperation: 'Per operation', automatic: function (label) { return 'automatic: ' + label; },

@@ -10,7 +10,7 @@ depends_on: [ST-178]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/tela-local-provider.md, docs/research/h3-ideogram-prompting.md]
-status: ready
+status: in-progress
 ---
 
 ## Context
@@ -63,13 +63,13 @@ default (more than twice the prompt-encoding time on a 16 GB card, HS-291).
    `providers.audio: tela`.
 
 ## Acceptance Criteria
-- [ ] A project with `model_choice.video: { provider: tela, model: minimax-h3 }` resolves `image_to_video`, `reference_to_video`, `video_edit`, `video_extension` and `video_dub` to `tela/minimax-h3`, and `video_upscale` to `tela/relayvsr`
-- [ ] The same project resolves `text_to_image` to its image provider's default and every audio operation to `comfyui`; a project without a model choice and with `providers.video: comfyui` resolves no operation to `tela`
-- [ ] `video_edit`, `video_extension` and `video_dub` on a project whose video provider has no model for them fail with the message that names the providers offering them (`tela`), and do not fall back to `comfyui`
-- [ ] The catalog schema refuses a tela model for an audio operation, a `requires` entry that `config/tela-models.yaml` does not list, and two defaults for one tela operation
-- [ ] Every file of `config/tela-models.yaml` names a repository, a licence and a size; a test checks that every set a tela catalog operation requires exists
-- [ ] `npm run schema` is run and `schema/` is committed; `docs/providers.md` lists the tela models with their licences
-- [ ] `scripts/runtime-files.mjs` ships `config/tela-models.yaml`
+- [x] A project with `model_choice.video: { provider: tela, model: minimax-h3 }` resolves `image_to_video`, `reference_to_video`, `video_edit`, `video_extension` and `video_dub` to `tela/minimax-h3`, and `video_upscale` to `tela/relayvsr`
+- [x] The same project resolves `text_to_image` to its image provider's default and every audio operation to `comfyui`; a project without a model choice and with `providers.video: comfyui` resolves no operation to `tela`
+- [x] `video_edit`, `video_extension` and `video_dub` on a project whose video provider has no model for them fail with the message that names the providers offering them (`tela`), and do not fall back to `comfyui`
+- [x] The catalog schema refuses a tela model for an audio operation, a `requires` entry that `config/tela-models.yaml` does not list, and two defaults for one tela operation
+- [x] Every file of `config/tela-models.yaml` names a repository, a licence and a size; a test checks that every set a tela catalog operation requires exists
+- [x] `npm run schema` is run and `schema/` is committed; `docs/providers.md` lists the tela models with their licences
+- [x] `scripts/runtime-files.mjs` ships `config/tela-models.yaml`
 
 ## Out of Scope
 - Running anything on Tela (ST-185 and later)

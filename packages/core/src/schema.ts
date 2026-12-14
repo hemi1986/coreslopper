@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { AnchorSchema } from './anchor-schema.js';
 import { kindProfile } from './kind-profile.js';
 import { PostFxListSchema } from './motion-fx.js';
-import { PROVIDER_TABLE, providerNames, type ProviderName } from './provider-table.js';
+import { PROVIDER_TABLE, providerFacts, providerNames, type ProviderName } from './provider-table.js';
 
 export { AnchorSchema };
 
@@ -92,7 +92,7 @@ function modelPick<T extends z.ZodTypeAny>(provider: T) {
 /** The operations of the model catalog (ADR 0062), by group; the order of `MODEL_OPERATIONS` in core/models.ts. */
 export const MODEL_GROUP_OPERATIONS = {
   image: ['text_to_image', 'image_edit', 'character_sheet', 'background_removal'],
-  video: ['text_to_video', 'image_to_video', 'first_last_frame', 'reference_to_video', 'video_upscale'],
+  video: ['text_to_video', 'image_to_video', 'first_last_frame', 'reference_to_video', 'video_upscale', 'video_edit', 'video_extension', 'video_dub'],
   lipsync: ['lipsync'],
   audio: ['voice', 'voice_design', 'sfx', 'music'],
 } as const;
@@ -1007,6 +1007,15 @@ export const CatalogOperationSchema = z
     pika: z.enum(['fl2va', 'ref2va']).optional(),
     /** The Wan 2.2 graph: no sound, 16 fps with RIFE, image-to-video only. */
     wan: z.boolean().optional(),
+    /**
+     * A plain MiniMax H3 model (`tela`, `vast`) and the **H3 Prompt** form it takes: `base` (shots, soundscape, music) or
+     * `ref` (subjects, retention, shots). A Pika model takes its Flex or FL2VA prompt instead.
+     */
+    h3: z.enum(['base', 'ref']).optional(),
+    /** The operation takes a **Control Video** (`tela`). */
+    control: z.literal(true).optional(),
+    /** The **Model Sets** of `config/tela-models.yaml` the operation needs (`tela`): `tela install` downloads them. */
+    requires: z.array(z.string().min(1)).min(1).optional(),
     notes: z.string().optional(),
   })
   .strict();
@@ -1034,11 +1043,26 @@ export const ModelCatalogSchema = z.array(CatalogModelSchema).superRefine((catal
     if (catalog.findIndex((other) => other.provider === model.provider && other.id === model.id) !== index) {
       ctx.addIssue({ code: 'custom', path: [index, 'id'], message: `catalog: ${model.provider} lists "${model.id}" twice` });
     }
-    if (model.provider === 'vast') {
-      for (const operation of Object.keys(model.operations)) {
-        if (!(MODEL_GROUP_OPERATIONS.video as readonly string[]).includes(operation) && operation !== 'lipsync') {
-          ctx.addIssue({ code: 'custom', path: [index, 'operations', operation], message: 'the vast GPU runs clips and lip-sync only' });
-        }
+    // A provider runs the groups of its row in the provider table and nothing else (the vast GPU: clips and lip-sync).
+    const facts = providerFacts(model.provider);
+    for (const [operation, entry] of Object.entries(model.operations)) {
+      const path = [index, 'operations', operation];
+      const group = MODEL_GROUPS.find((candidate) => (MODEL_GROUP_OPERATIONS[candidate] as readonly string[]).includes(operation))!;
+      if (!facts.groups.includes(group)) {
+        ctx.addIssue({
+          code: 'custom',
+          path,
+          message: `${model.provider} runs ${facts.groups.join(', ')} only; ${operation} belongs to the ${group} group`,
+        });
+      }
+      if (entry?.h3 && !facts.plainH3) {
+        ctx.addIssue({ code: 'custom', path: [...path, 'h3'], message: `h3 marks a plain MiniMax H3 model, which ${model.provider} does not run` });
+      }
+      if ((entry?.control || entry?.requires) && model.provider !== 'tela') {
+        ctx.addIssue({ code: 'custom', path: [...path, entry.control ? 'control' : 'requires'], message: 'control and requires are fields of tela models' });
+      }
+      if (entry && model.provider === 'tela' && !entry.requires) {
+        ctx.addIssue({ code: 'custom', path: [...path, 'requires'], message: 'a tela operation lists the model sets it needs in requires' });
       }
     }
   });
@@ -1068,6 +1092,100 @@ export const ModelsConfigSchema = z
     comfyui_locks: z.record(z.string(), ComfyUILockSchema).default({}),
   })
   .strict();
+
+/**
+ * `ModelsConfigSchema` that also checks the catalog against the **Model Sets** of `config/tela-models.yaml`, the
+ * file `loadModelsConfig` parses with. `sets` are the file's sets by name, or `undefined` when the file is missing:
+ * - every `requires` entry of a tela operation names a listed set;
+ * - an operation with `control: true` finds exactly one set with `control: true`, the set a **Control Video** needs.
+ */
+export function modelsConfigWithSets(sets: Readonly<Record<string, { control?: true | undefined }>> | undefined) {
+  return ModelsConfigSchema.superRefine((config, ctx) => {
+    const names = Object.keys(sets ?? {});
+    const controlSets = names.filter((name) => sets![name]!.control);
+    let reportedMissing = false;
+    config.catalog.forEach((model, index) => {
+      for (const [operation, entry] of Object.entries(model.operations)) {
+        const path = ['catalog', index, 'operations', operation];
+        // One error names the missing file; a list of "does not list" lines would point at the wrong cause.
+        if (!sets && (entry?.requires || entry?.control)) {
+          if (!reportedMissing) {
+            ctx.addIssue({
+              code: 'custom',
+              path,
+              message: 'config/tela-models.yaml is missing: the tela models need the model sets it lists (run update, or restore the file from the runtime)',
+            });
+          }
+          reportedMissing = true;
+          continue;
+        }
+        for (const set of entry?.requires ?? []) {
+          if (!names.includes(set)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [...path, 'requires'],
+              message: `${model.provider}/${model.id} ${operation} requires the model set "${set}", which config/tela-models.yaml does not list` +
+                (names.length ? ` (it lists ${names.join(', ')})` : ''),
+            });
+          }
+        }
+        if (entry?.control && controlSets.length !== 1) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [...path, 'control'],
+            message: `${model.provider}/${model.id} ${operation} takes a control video, so config/tela-models.yaml needs exactly one model set with control: true, not ${controlSets.length}`,
+          });
+        }
+      }
+    });
+  });
+}
+
+/** Where in the Tela model folder (`TELA_MODELS`) Tela reads a model file from. */
+export const TELA_MODEL_FOLDERS = ['diffusion_models', 'text_encoders', 'vae', 'loras', 'model_patches'] as const;
+
+/** One file of a **Model Set**: its source repository and path, the Tela model folder it belongs in, its size, and its licence (HS-302). */
+export const ModelSetFileSchema = z
+  .object({
+    /** The Hugging Face repository the file comes from, `owner/name`; each part starts with a letter or digit (no `.` or `..`). */
+    repo: z.string().regex(/^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/, 'a Hugging Face repository is owner/name, each part starting with a letter or digit'),
+    /**
+     * The path of the file in the repository, relative, with no empty, `.`, or `..` segment; the file lands in `folder`
+     * under its own name. `tela install` builds the download and the target path from it.
+     */
+    path: z
+      .string()
+      .regex(/^[A-Za-z0-9][\w.+-]*(\/[A-Za-z0-9][\w.+-]*)*$/, 'a repository path is relative: segments that start with a letter or digit, no .., no leading /'),
+    folder: z.enum(TELA_MODEL_FOLDERS),
+    /** Bytes, as the repository lists it; a file counts as installed when it exists at this size. */
+    size: z.number().int().positive(),
+    license: z.string().min(1),
+    license_url: z.string().url(),
+    /** The repository asks the user to accept its licence and log in before a download. */
+    gated: z.boolean().default(false),
+  })
+  .strict();
+
+/** A named group of model files for the `tela` provider (the glossary's **Model Set**). */
+export const ModelSetSchema = z
+  .object({
+    label: z.string().min(1),
+    files: z.array(ModelSetFileSchema).min(1),
+    /** The set a **Control Video** needs on top of the sets a clip operation requires; a clip without one does not. */
+    control: z.literal(true).optional(),
+    notes: z.string().optional(),
+  })
+  .strict();
+
+/** `config/tela-models.yaml`: the **Model Sets** `tela install` downloads, by name. */
+export const TelaModelsConfigSchema = z
+  .object({
+    version: z.literal(1),
+    last_verified: z.string().optional(),
+    sets: z.record(z.string().regex(/^[a-z0-9][a-z0-9.-]*$/, 'a model set is named in lower case, digits, dots, and hyphens'), ModelSetSchema),
+  })
+  .strict()
+  .refine((config) => Object.values(config.sets).filter((set) => set.control).length <= 1, 'at most one model set is the control set (control: true)');
 
 /** Platforms the `publish` command uploads to. Instagram, X, and LinkedIn are posted by the release autopilot's post adapters (ADR 0029). */
 export const PublishPlatformSchema = z.enum(['youtube', 'tiktok']);
@@ -2259,6 +2377,9 @@ export type ReviewReplies = z.infer<typeof ReviewRepliesSchema>;
 export type ModelPricing = z.infer<typeof ModelPricingSchema>;
 export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
 export type ModelsConfig = z.infer<typeof ModelsConfigSchema>;
+export type TelaModelsConfig = z.infer<typeof TelaModelsConfigSchema>;
+export type ModelSet = z.infer<typeof ModelSetSchema>;
+export type ModelSetFile = z.infer<typeof ModelSetFileSchema>;
 export type CatalogModelConfig = z.infer<typeof CatalogModelSchema>;
 export type CatalogOperation = z.infer<typeof CatalogOperationSchema>;
 export type ProviderKind = z.infer<typeof ProviderKindSchema>;

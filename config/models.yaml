@@ -8,7 +8,8 @@
 #
 #   image:   text_to_image, image_edit, character_sheet, background_removal
 #   video:   text_to_video, image_to_video, first_last_frame,
-#            reference_to_video, video_upscale
+#            reference_to_video, video_upscale, video_edit, video_extension,
+#            video_dub (the last three exist on tela only)
 #   lipsync: lipsync
 #   audio:   voice, voice_design, sfx, music
 #
@@ -32,6 +33,22 @@
 # MiniMax H3 graph with the Pika Flex LoRA (its prompt form, start frame,
 # canvas, and clip sound come with it); `wan: true` marks the Wan 2.2 graph
 # (no sound, 16 fps with RIFE).
+#
+# Optional fields of an operation (besides pika and wan):
+#   h3: base | ref   a plain MiniMax H3 model (tela, vast) and the H3 prompt form
+#                    it takes: base (shots, soundscape, music) or ref (subjects,
+#                    retention, shots); a Pika model takes its Flex or FL2VA prompt
+#   control: true    the operation takes a control video (tela)
+#   requires: [..]   the model sets of config/tela-models.yaml the operation
+#                    needs (tela); the schema refuses a name that file does not list
+#
+# Tela (the Tela server on the user's GPU, ADR 0071) is a local provider next to
+# comfyui, free per generation, for the groups image, video, and lipsync. Its
+# `model` is the checkpoint file it loads; the params are Tela's settings. An
+# operation a provider has no model for runs on comfyui, never on tela: a tela
+# model runs only where a model choice or a provider override names it. The
+# operations character_sheet, background_removal, and every audio operation have
+# no tela model.
 #
 # Prices are planning estimates. Before a paid run, verify the slug and price at
 # the provider and update this file; the estimator refuses a paid batch whose
@@ -728,6 +745,7 @@ catalog:
           usd: 0.09
           clipSeconds: 5
         maxDuration: 10
+        h3: base
         notes: "MiniMax H3 text-to-video (FL2VA without a frame). Plain MiniMax H3 on the rented vast GPU
           (providers.video: vast, ADR 0059), workflow comfyui/vast/h3-t2v.json; $0 per clip, the rental
           carries the cost. Plain-text prompt in the template form (ai-clips skill), no Flex or FL2VA
@@ -746,6 +764,7 @@ catalog:
           usd: 0.10
           clipSeconds: 5
         maxDuration: 10
+        h3: base
         notes: "MiniMax H3 image-to-video (FL2VA, start frame only). Plain MiniMax H3 on the rented vast GPU
           (providers.video: vast, ADR 0059), workflow comfyui/vast/h3-i2v.json; $0 per clip, the rental
           carries the cost. Plain-text prompt in the template form (ai-clips skill), no Flex or FL2VA
@@ -764,6 +783,7 @@ catalog:
           usd: 0.11
           clipSeconds: 5
         maxDuration: 10
+        h3: base
         notes: "MiniMax H3 first/last frame (FL2VA with both frames); unverified on plain H3: one ST-070 clip
           cross-faded into the end frame. Plain MiniMax H3 on the rented vast GPU (providers.video: vast, ADR
           0059), workflow comfyui/vast/h3-flf2v.json; $0 per clip, the rental carries the cost. Plain- text
@@ -782,6 +802,7 @@ catalog:
           usd: 0.10
           clipSeconds: 5
         maxDuration: 10
+        h3: ref
         notes: "MiniMax H3 reference-to-video, 1-4 reference images (up to 9 with params.max_references),
           references[0] is <Picture 1>; no audio references. Plain MiniMax H3 on the rented vast GPU
           (providers.video: vast, ADR 0059), workflow comfyui/vast/h3-ref2va.json; $0 per clip, the rental
@@ -805,6 +826,7 @@ catalog:
           usd: 0.13
           clipSeconds: 5
         maxDuration: 10
+        h3: ref
         notes: "MiniMax H3 lip-sync (providers.lipsync: vast): the reference-to-video graph with the vocal anchored as
           the soundtrack from frame 0 (MiniMaxH3AddGuide, ADR 0027 without the Pika LoRA); the keyframe as
           <Picture 1>, a cut lead-only vocal segment, and a plain prompt naming the sung or spoken words and
@@ -833,6 +855,7 @@ catalog:
           usd: 0.14
           clipSeconds: 5
         maxDuration: 15
+        h3: base
         notes: "MiniMax H3 image-to-video in Full HD: 2.07 MP (1920x1080, 1080x1920 for 9:16; the graph renders
           1952x1120) with the template's Lightning LoRA (8 steps), workflow comfyui/vast/h3-i2v.json. Bench
           ST-095 on an RTX PRO 6000 S at $1.51/h: 5 s in 333 s ($0.14), 15 s in 2120 s ($0.89) – a 15 s clip
@@ -851,6 +874,7 @@ catalog:
           usd: 0.22
           clipSeconds: 6
         maxDuration: 15
+        h3: base
         notes: "MiniMax H3 first/last frame in Full HD: 2.07 MP with the Lightning LoRA (8 steps), workflow
           comfyui/vast/h3-flf2v.json. Bench ST-095: 6 s in 530 s ($0.22, first job with the model load), 4 s
           in 284 s; one 9:16 case shrank into a window and cross-faded into the end frame, as plain H3 does at
@@ -871,6 +895,7 @@ catalog:
           usd: 0.58
           clipSeconds: 6.7
         maxDuration: 10
+        h3: ref
         notes: "MiniMax H3 lip-sync in Full HD (providers.lipsync: vast or a lip-sync pick): the lip-sync graph of
           minimax-h3-lipsync at 2.07 MP, 20 steps, no Lightning LoRA, workflow
           comfyui/vast/h3-ref2va-lipsync.json. Bench ST-095: 6.7 s in 1394 s ($0.58), sharp, identity held, the
@@ -1211,6 +1236,397 @@ catalog:
       music:
         model: music-ace
         maxDuration: 360
+  # Tela (providers.<group>: tela, ADR 0071): the Tela server on the user's GPU, free per generation. `model` is the
+  # checkpoint file Tela loads from its model folder; `requires` names the model sets of config/tela-models.yaml that
+  # hold it (`tela install`). Params are Tela's settings: steps (or knots), sampler, cfg, shift, lora (file:strength,
+  # `:branch` or `:fold` as Tela takes it), text_encoder, megapixels. Settings follow Tela's "recommended settings per
+  # model" (docs/research/h3-ideogram-prompting.md F6); the sizes are planning values until a bench runs them (ST-205).
+  # A tela clip is at most 27 s (651 frames). Everything is $0; the files are the user's under their licences.
+  - provider: tela
+    id: minimax-h3
+    label: MiniMax H3 (Tela)
+    operations:
+      text_to_video:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 8
+          sampler: euler
+          cfg: 1.0
+          shift: 6/3
+          lora: minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        control: true
+        requires: [minimax-h3]
+        notes: "Plain MiniMax H3 on the Tela server: the first-and-last-frame checkpoint (INT8) with the
+          8-step turbo LoRA, euler, cfg 1.0. Clips keep the sound MiniMax H3 generates. Licence of the files: the
+          MiniMax H3 community licence (INT8 checkpoints and LoRAs, Comfy-Org/MiniMax-H3) and the INT4 text encoder
+          (sfumato-ai/MiniMax-H3-INT4, minimax-h3-and-h3-image-community-licenses); coreslopper ships no weights and
+          the licence is yours to check (tela install names it before a download)."
+        default: true
+      image_to_video:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 8
+          sampler: euler
+          cfg: 1.0
+          shift: 6/3
+          lora: minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        control: true
+        requires: [minimax-h3]
+        notes: "Plain MiniMax H3 on the Tela server: the first-and-last-frame checkpoint (INT8) with the
+          8-step turbo LoRA, euler, cfg 1.0. Clips keep the sound MiniMax H3 generates. Licence of the files: the
+          MiniMax H3 community licence (INT8 checkpoints and LoRAs, Comfy-Org/MiniMax-H3) and the INT4 text encoder
+          (sfumato-ai/MiniMax-H3-INT4, minimax-h3-and-h3-image-community-licenses); coreslopper ships no weights and
+          the licence is yours to check (tela install names it before a download)."
+        default: true
+      first_last_frame:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 8
+          sampler: euler
+          cfg: 1.0
+          shift: 6/3
+          lora: minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        control: true
+        requires: [minimax-h3]
+        notes: "Plain MiniMax H3 on the Tela server: the first-and-last-frame checkpoint (INT8) with the
+          8-step turbo LoRA, euler, cfg 1.0. Clips keep the sound MiniMax H3 generates. Licence of the files: the
+          MiniMax H3 community licence (INT8 checkpoints and LoRAs, Comfy-Org/MiniMax-H3) and the INT4 text encoder
+          (sfumato-ai/MiniMax-H3-INT4, minimax-h3-and-h3-image-community-licenses); coreslopper ships no weights and
+          the licence is yours to check (tela install names it before a download)."
+        default: true
+      reference_to_video:
+        model: minimax_h3_ref2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          knots: 1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0
+          sampler: lcm
+          cfg: 1.0
+          lora: pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: ref
+        control: true
+        requires: [minimax-h3]
+        notes: "MiniMax H3 reference-to-video on the Tela server: the Ref2VA checkpoint (INT8) with the Pika Flex LoRA,
+          6 steps (the knots), lcm, cfg 1.0, 0.92 MP, as the spike ran it. The item's references are images, clips,
+          or audio. A reference module is baked with these settings (bakeReference). Files and licences as
+          text_to_video."
+        default: true
+      video_edit:
+        model: minimax_h3_ref2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          knots: 1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0
+          sampler: lcm
+          cfg: 1.0
+          lora: pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: ref
+        requires: [minimax-h3]
+        notes: "A Clip Edit of an existing clip on the Ref2VA checkpoint with the Pika Flex LoRA: by prompt, inside a
+          mask (canvas, mask, denoise), or a face fix (facefix). Source length and sound are kept. Files and
+          licences as text_to_video."
+        default: true
+      video_extension:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 8
+          sampler: euler
+          cfg: 1.0
+          shift: 6/3
+          lora: minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0:fold
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        requires: [minimax-h3]
+        notes: "A Clip Extension (tela render --extend): the first-and-last-frame checkpoint with the turbo LoRA folded
+          in, a prose prompt. Not on Tela 0.5.20 (HS-288). Files and licences as text_to_video."
+        default: true
+      video_dub:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          steps: 8
+          sampler: euler
+          cfg: 1.0
+          shift: 6/3
+          lora: minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        requires: [minimax-h3]
+        notes: "A Clip Dub (tela render --dub): new audio for an existing clip, the video is not re-encoded. Not on Tela
+          0.5.20 (HS-288). Files and licences as text_to_video."
+        default: true
+  - provider: tela
+    id: minimax-h3-quality
+    label: MiniMax H3 quality (Tela)
+    operations:
+      text_to_video:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 25
+          sampler: euler
+          cfg: 1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        requires: [minimax-h3]
+        notes: "The first-and-last-frame checkpoint at 25 steps, euler, cfg 1.0, without a LoRA: slower than the turbo
+          model of minimax-h3. Files and licences as minimax-h3."
+      image_to_video:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 25
+          sampler: euler
+          cfg: 1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        requires: [minimax-h3]
+        notes: "The first-and-last-frame checkpoint at 25 steps, euler, cfg 1.0, without a LoRA: slower than the turbo
+          model of minimax-h3. Files and licences as minimax-h3."
+      first_last_frame:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 25
+          sampler: euler
+          cfg: 1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        requires: [minimax-h3]
+        notes: "The first-and-last-frame checkpoint at 25 steps, euler, cfg 1.0, without a LoRA: slower than the turbo
+          model of minimax-h3. Files and licences as minimax-h3."
+  - provider: tela
+    id: minimax-h3-anyflow
+    label: MiniMax H3 + AnyFlow 2.0 (Tela)
+    operations:
+      text_to_video:
+        model: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 4
+          sampler: euler
+          cfg: 1.0
+          shift: 12/3
+          lora: anyflow2_h3_t2va_33b_4step_bf16.safetensors:1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        requires: [minimax-h3, anyflow2]
+        notes: "AnyFlow 2.0 text-to-video: 4 steps (6 or 8 are supported), euler, cfg 1.0, shift 12/3. The AnyFlow LoRAs
+          (sfumato-ai/AnyFlow2-H3-safetensors) are Apache-2.0; the checkpoint and encoder follow the licences of
+          minimax-h3."
+      reference_to_video:
+        model: minimax_h3_ref2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          steps: 4
+          sampler: euler
+          cfg: 1.0
+          shift: 12/3
+          lora: anyflow2_h3_ref2va_33b_4step_bf16.safetensors:1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: ref
+        requires: [minimax-h3, anyflow2]
+        notes: "AnyFlow 2.0 reference-to-video, 4 steps, euler, cfg 1.0, shift 12/3. Licences as text_to_video."
+  - provider: tela
+    id: viggle-remake
+    label: Viggle Remake (Tela)
+    operations:
+      video_edit:
+        model: viggle-remake-swap-int4.safetensors
+        params:
+          keyframes_checkpoint: viggle-remake-edit-int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        requires: [viggle-remake]
+        notes: "A Clip Edit that swaps a character in a clip (the swap checkpoint, remake on) or carries edited keyframes
+          through it (params.keyframes_checkpoint, the edit checkpoint). INT4, sfumato-ai/Viggle-Remake-INT4 under
+          the MiniMax H3 community licence; coreslopper ships no weights."
+  - provider: tela
+    id: minimax-h3-lipsync
+    label: MiniMax H3 lip-sync (Tela)
+    operations:
+      lipsync:
+        model: minimax_h3_ref2va_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 0.92
+          knots: 1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0
+          sampler: lcm
+          cfg: 1.0
+          lora: pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+          audio: forced
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: ref
+        requires: [minimax-h3]
+        notes: "Lip-sync on the Tela server: reference-to-video with the keyframe as an image reference and the vocal as
+          an audio reference, the audio forced, so the clip's soundtrack is the vocal. The clip is as long as its
+          audio, at most 27 s (a 3 s clip took 32 s warm in the spike). Files and licences as minimax-h3."
+        default: true
+  - provider: tela
+    id: relayvsr
+    label: RelayVSR x2 (Tela)
+    operations:
+      video_upscale:
+        model: relayvsr_x2_lightx2v_int8_convrot.safetensors
+        params:
+          upscaler: relayvsr
+          scale: 2
+        pricing:
+          unit: request
+          usd: 0
+        requires: [relayvsr]
+        notes: "The restore pass on tela (HS-298): RelayVSR x2, a 3 s clip from 992x544 to 1984x1088 in 69 s in the
+          spike. Comfy-Org/RelayVSR is Apache-2.0."
+        default: true
+  - provider: tela
+    id: seedvr2
+    label: SeedVR2 restore (Tela)
+    operations:
+      video_upscale:
+        model: seedvr2_3b_int8_convrot.safetensors
+        params:
+          upscaler: seedvr2
+        pricing:
+          unit: request
+          usd: 0
+        requires: [seedvr2]
+        notes: "SeedVR2 3B restore on the Tela server, optional: the restore pass is opt-in and RelayVSR is the tela
+          default. Comfy-Org/SeedVR2 is Apache-2.0."
+  - provider: tela
+    id: ideogram-4.6
+    label: Ideogram 4.6 Dev (Tela)
+    operations:
+      text_to_image:
+        model: ideogram_4.6_int8_convrot.safetensors
+        params:
+          megapixels: 2
+          size_multiple: 32
+          steps: 12
+          sampler: euler
+          text_encoder: qwen3vl_8b_int8_convrot.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        requires: [ideogram-4.6]
+        notes: 'Ideogram 4.6 Dev (INT8) on the Tela server, needs Tela 0.5.21 or later (0.5.20 does not list the checkpoint): 12 steps, euler only, CFG-free (no negative
+          prompt). Strong at typography, posters, and lettering. License: the files are under the "Ideogram 4.6
+          Non-Commercial" license and gated on Hugging Face; commercial use only below USD 1 million annual
+          revenue including affiliates, and offering the model as an API or hosted service needs a separate
+          agreement with Ideogram. coreslopper ships no weights; you are responsible for your own license.'
+        default: true
+      image_edit:
+        model: ideogram_4.6_int8_convrot.safetensors
+        params:
+          steps: 12
+          sampler: euler
+          snapback: "on"
+          text_encoder: qwen3vl_8b_int8_convrot.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        requires: [ideogram-4.6]
+        notes: 'Ideogram 4.6 Dev (INT8) on the Tela server, needs Tela 0.5.21 or later (0.5.20 does not list the checkpoint): 12 steps, euler only, CFG-free (no negative
+          prompt). Strong at typography, posters, and lettering. License: the files are under the "Ideogram 4.6
+          Non-Commercial" license and gated on Hugging Face; commercial use only below USD 1 million annual
+          revenue including affiliates, and offering the model as an API or hosted service needs a separate
+          agreement with Ideogram. coreslopper ships no weights; you are responsible for your own license.'
+        default: true
+  - provider: tela
+    id: minimax-h3-image
+    label: MiniMax H3 Image (Tela)
+    operations:
+      text_to_image:
+        model: minimax_h3_image_pruned_int8_convrot.safetensors
+        params:
+          megapixels: 2
+          size_multiple: 32
+          steps: 6
+          sampler: euler
+          cfg: 1.0
+          shift: 3/3
+          vae: ostris_h3_image_vae_fp16.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        requires: [minimax-h3-image]
+        notes: "MiniMax H3 Image (INT8) on the Tela server: 6 steps, euler, cfg 1.0. Tela's native size is
+          16.8 MP; 2 MP is the planning size for a 16 GB card (8 MP and above needs spark). Licence of the files:
+          the MiniMax H3 Image community licence (Comfy-Org/MiniMax-H3-Image, ostris/ostris_h3_image_vae);
+          coreslopper ships no weights."
+      image_edit:
+        model: minimax_h3_image_pruned_int8_convrot.safetensors
+        params:
+          steps: 6
+          sampler: euler
+          cfg: 1.0
+          shift: 3/3
+          vae: ostris_h3_image_vae_fp16.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        requires: [minimax-h3-image]
+        notes: "An image edit on H3 Image: by prompt, inside a mask (canvas, mask, denoise), or a face fix (facefix).
+          Files and licences as text_to_image."
 
 # Model files the fixed MiniMax H3 workflows (Pika H3 Flex, and vast's plain
 # template under comfyui/vast/) may load, per loader input.
