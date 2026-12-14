@@ -61,7 +61,7 @@ export interface WaitingSummary {
 }
 
 /** One question file as read: the stored question, or why it cannot be read. */
-interface ReadQuestion {
+export interface ReadQuestion {
   key: string;
   file: string;
   /** When the file was last written; orders a file that cannot be read among the others. */
@@ -71,7 +71,7 @@ interface ReadQuestion {
 }
 
 /** The question files of a project or series folder, read; `<key>.json` only (an atomic write's temp file is not one). */
-async function readQuestions(dir: string): Promise<ReadQuestion[]> {
+export async function readQuestions(dir: string): Promise<ReadQuestion[]> {
   const folder = join(dir, 'review', 'questions');
   const names = await readdir(folder).catch(() => [] as string[]);
   const keys = names.filter((name) => name.endsWith('.json') && BOARD_QUESTION_KEY.test(name.slice(0, -'.json'.length))).sort();

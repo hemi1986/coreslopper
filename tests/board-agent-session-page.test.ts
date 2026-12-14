@@ -728,14 +728,15 @@ describe('the agent panel: ending a session (CMD-EndAgentSession, ST-171)', () =
     const startable = { startable: true, claim: null };
     const note = (part: FakeElement) => part.all().find((e) => e.has('session-ended'))?.text();
 
-    it('keeps the conversation, reads when and why it ended with the total cost estimate, has no End session and no Stop, and offers Start session again', () => {
+    it('keeps the conversation, reads when and why it ended with the total cost estimate, has no End session and no Stop, and offers Resume and Start session', () => {
       const part = agent.sessionPart(panel('ended', { endedAt: '2026-12-13T14:40:00.000Z', endReason: 'user', endText: 'Ended by you.', totalUsd: 0.12 }, startable));
       expect(note(part)).toBe('Session ended 15:40 · Ended by you. · Total est. $0.12');
       expect(part.all().filter((e) => e.has('entry')).map((e) => e.text())).toEqual(['You: Render']);
       expect(endButton(part)).toBeUndefined();
       expect(part.all().find((e) => e.has('agent-stop'))).toBeUndefined();
       expect(part.all().find((e) => e.getAttribute('name') === 'agent-message')).toBeUndefined();
-      expect(part.all().filter((e) => e.tagName === 'BUTTON').map((e) => e.text())).toEqual(['Start session']);
+      // ST-174 adds the way to go on with it: Resume, and the terminal command to copy.
+      expect(part.all().filter((e) => e.tagName === 'BUTTON').map((e) => e.text())).toEqual(['Resume', 'Copy', 'Start session']);
     });
 
     it('words every reason in its own text', () => {

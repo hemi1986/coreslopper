@@ -14,7 +14,7 @@ depends_on: [ST-171]
 labels: [feature:a2ui-board]
 feature: a2ui-board
 sources: [docs/research/claude-agent-hosting.md]
-status: ready
+status: done
 ---
 ## Story
 As a user, I want to go on with an ended session, in the board or in a terminal, so that a restart of the board or a

@@ -77,17 +77,30 @@ export interface AskInput {
   wait: number;
 }
 
+/** Check a key as typed (`--key`): the rules of a board question's key. */
+export function checkKey(key: string): string {
+  if (!BOARD_QUESTION_KEY.test(key)) throw new ValidationError('--key takes lowercase letters, digits and hyphens, at most 64 characters.');
+  return key;
+}
+
+/**
+ * Check a key and a title as typed, for a board question and for an agent report alike (EVT-BoardQuestionRefused,
+ * EVT-AgentReportRefused). The key is taken as typed, the title trimmed.
+ */
+export function checkKeyAndTitle(input: { key: string; title: string }): { key: string; title: string } {
+  checkKey(input.key);
+  const title = input.title.trim();
+  const length = [...title].length;
+  if (length < 1 || length > BOARD_QUESTION_TITLE_MAX) throw new ValidationError('--title takes 1 to 120 characters.');
+  return { key: input.key, title };
+}
+
 /**
  * Check ask's key, title and wait as typed (EVT-BoardQuestionRefused). The key is taken as typed, the title trimmed;
  * a missing wait is the longest.
  */
 export function checkAskInput(input: { key: string; title: string; wait?: string }): AskInput {
-  if (!BOARD_QUESTION_KEY.test(input.key)) {
-    throw new ValidationError('--key takes lowercase letters, digits and hyphens, at most 64 characters.');
-  }
-  const title = input.title.trim();
-  const length = [...title].length;
-  if (length < 1 || length > BOARD_QUESTION_TITLE_MAX) throw new ValidationError('--title takes 1 to 120 characters.');
+  const { key, title } = checkKeyAndTitle(input);
   let wait = BOARD_QUESTION_WAIT_MAX;
   if (input.wait !== undefined) {
     if (!/^\d+$/.test(input.wait) || Number(input.wait) > BOARD_QUESTION_WAIT_MAX) {
@@ -95,7 +108,7 @@ export function checkAskInput(input: { key: string; title: string; wait?: string
     }
     wait = Number(input.wait);
   }
-  return { key: input.key, title, wait };
+  return { key, title, wait };
 }
 
 /** What one ask puts on the board. */

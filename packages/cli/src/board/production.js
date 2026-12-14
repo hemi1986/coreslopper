@@ -314,7 +314,7 @@ function renderSeries(s) {
   const main = document.getElementById('main');
   main.innerHTML = '';
   main.appendChild(el('header', { class: 'project' }, [el('h2', { text: s.title }), el('span', { class: 'chip', text: t('format') + ' ' + s.format })]));
-  main.appendChild(el('div', { style: 'height:12px' }));
+  main.appendChild(viewTabs(s.slug, 'production', false, true));
   main.appendChild(nextBox(s.next, undefined, s.slug, undefined, 'series'));
   main.appendChild(el('div', { style: 'height:14px' }));
   const b = s.budget;
