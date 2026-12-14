@@ -5,7 +5,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { board, cleanup, NOW } from './helpers/agent-board.ts';
+import { board, cleanup, NOW, settled } from './helpers/agent-board.ts';
 
 afterEach(cleanup);
 
@@ -20,7 +20,8 @@ async function idle(clock: { at: Date } = { at: NOW }) {
   child.says({ type: 'user', message: { role: 'user', content: 'Render the preview' }, parent_tool_use_id: null, isReplay: true });
   child.says({ type: 'assistant', message: { id: 'm-1', role: 'assistant', content: [{ type: 'text', text: 'The preview is rendering.' }] }, parent_tool_use_id: null });
   child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.12 });
-  await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+  await settled();
+  expect((await session(fixture)).state).toBe('idle');
   child.written.length = 0;
   return { ...fixture, child, clock };
 }
@@ -29,7 +30,10 @@ type Fixture = Awaited<ReturnType<typeof idle>>;
 const session = async (fixture: { get: Fixture['get'] }) => (await fixture.get('/api/agent/projects/demo-song')).body.session;
 const end = (fixture: { call: Fixture['call'] }, body: unknown = {}, scope = 'projects') => fixture.call('POST', `/api/agent/${scope}/demo-song/end`, body);
 const written = (child: { written: string[] }) => child.written.map((line) => JSON.parse(line));
-const waitEnded = (fixture: { get: Fixture['get'] }) => vi.waitFor(async () => expect((await session(fixture)).state).toBe('ended'));
+const waitEnded = async (fixture: { get: Fixture['get'] }) => {
+  await settled();
+  expect((await session(fixture)).state).toBe('ended');
+};
 
 describe('ending an agent session (CMD-EndAgentSession)', () => {
   it('ST-171: The user ends an idle session', async () => {
@@ -48,7 +52,8 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
     // The session is ended with its reason, and the project has no live claim.
     const view = await session(fixture);
     expect(view).toMatchObject({ state: 'ended', endReason: 'user', endText: 'Ended by you.', endedAt: NOW.toISOString() });
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await fixture.claim('demo-song')).toBeUndefined();
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 0, waiting: 0, sessions: [] });
     // The panel still shows the conversation, with the session's total cost estimate; the next action offers "Start in board" again.
     expect(view.conversation).toEqual(before.conversation);
@@ -68,7 +73,8 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
     expect((await fixture.call('POST', '/api/agent/projects/demo-song/messages', { message: 'Render the final' })).status).toBe(201);
     child.says({ type: 'user', message: { role: 'user', content: 'Render the final' }, parent_tool_use_id: null, isReplay: true });
     child.says({ type: 'control_request', request_id: 'r-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'npm run cli -- render projects/demo-song' }, tool_use_id: 't-1' } });
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+    await settled();
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1);
     child.written.length = 0;
 
     // Without the user's confirmation the board asks and ends nothing.
@@ -92,7 +98,8 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
     expect(sent[0]).toMatchObject({ type: 'control_request', request: { subtype: 'interrupt' } });
     expect(child.killed).toEqual(['SIGTERM']);
     expect(await session(fixture)).toMatchObject({ state: 'ended', endReason: 'user', endText: 'Ended by you.' });
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await fixture.claim('demo-song')).toBeUndefined();
     // Its waiting permission request is gone, and the open board question stays open.
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 0, waiting: 0 });
     expect(JSON.parse(await readFile(join(folder, 's012-still.json'), 'utf8')).status).toBe('open');
@@ -116,7 +123,8 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
 
     expect(await session(fixture)).toMatchObject({ state: 'ended', endReason: 'idle 60 min', endText: 'Ended after 60 minutes without activity.', endedAt: minutes(60).toISOString() });
     expect(child.killed).toEqual(['SIGTERM']);
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await fixture.claim('demo-song')).toBeUndefined();
     expect((await fixture.get('/api/agent')).body.hosted.live).toBe(0);
     expect((await fixture.get('/api/agent/projects/demo-song')).body.offer).toEqual({ startable: true, claim: null });
   });
@@ -133,7 +141,8 @@ describe('ending an agent session (CMD-EndAgentSession)', () => {
 
     const view = await session(fixture);
     expect(view).toMatchObject({ state: 'ended', endReason: 'Claude Code exited', endCode: 1, endText: 'Claude Code exited (code 1).', endDetail: 'Error: connection to the API was lost' });
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await fixture.claim('demo-song')).toBeUndefined();
     // The panel still shows the conversation.
     expect(view.conversation.slice(0, before.conversation.length)).toEqual(before.conversation);
     expect(view.conversation.length).toBeGreaterThan(0);
@@ -152,7 +161,8 @@ describe('ending in the other ways the story names', () => {
 
     expect(await session(fixture)).toMatchObject({ endReason: 'Claude Code exited', endLogin: true, endText: 'Claude Code could not log in.', endDetail: 'Invalid API key · Please run /login' });
     expect(child.killed).toEqual(['SIGTERM']);
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await fixture.claim('demo-song')).toBeUndefined();
   });
 
   it('names an exit by signal, and an exit that gave no error line has no detail', async () => {
@@ -246,7 +256,8 @@ describe('ending in the other ways the story names', () => {
     // The turn ends: the 60 minutes count from then on, not from the start of the session.
     fixture.child.says({ type: 'user', message: { role: 'user', content: 'Render the final' }, parent_tool_use_id: null, isReplay: true });
     fixture.child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.2 });
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    await settled();
+    expect((await session(fixture)).state).toBe('idle');
     clock.at = minutes(359);
     await fixture.handler.checkSessions();
     expect((await session(fixture)).state).toBe('idle');
@@ -284,7 +295,8 @@ describe('ending in the other ways the story names', () => {
 
       // Once the process has closed, the claim is released and the project is free.
       child.ends(null, 'SIGKILL');
-      await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+      await settled();
+      expect(await fixture.claim('demo-song')).toBeUndefined();
       expect((await session(fixture)).endReason).toBe('user');
       expect((await fixture.get('/api/agent/projects/demo-song')).body.offer).toEqual({ startable: true, claim: null });
       expect((await fixture.start('projects', 'demo-song', 'Go on')).status).toBe(201);
@@ -298,7 +310,8 @@ describe('ending in the other ways the story names', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       expect((await end(fixture)).status).toBe(201);
-      await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+      await settled();
+      expect(await fixture.claim('demo-song')).toBeUndefined();
       vi.advanceTimersByTime(60_000);
       expect(fixture.child.killed).toEqual(['SIGTERM']);
     } finally {
@@ -314,7 +327,8 @@ describe('ending in the other ways the story names', () => {
     child.says({ type: 'result', subtype: 'success', is_error: true, result: 'Overloaded, try again', total_cost_usd: 0.2 });
     child.says({ type: 'user', message: { role: 'user', content: 'And again' }, parent_tool_use_id: null, isReplay: true });
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.3 });
-    await vi.waitFor(async () => expect((await session(fixture)).totalUsd).toBe(0.3));
+    await settled();
+    expect((await session(fixture)).totalUsd).toBe(0.3);
 
     child.ends(0);
     await waitEnded(fixture);
@@ -328,7 +342,8 @@ describe('ending in the other ways the story names', () => {
     const fixture = await idle();
     fixture.child.says({ type: 'user', message: { role: 'user', content: 'Again' }, parent_tool_use_id: null, isReplay: true });
     fixture.child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.3 });
-    await vi.waitFor(async () => expect((await session(fixture)).totalUsd).toBe(0.3));
+    await settled();
+    expect((await session(fixture)).totalUsd).toBe(0.3);
     await end(fixture);
     expect((await session(fixture)).totalUsd).toBe(0.3);
     // A session without a finished turn has no estimate.

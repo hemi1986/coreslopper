@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSeries } from '../packages/cli/src/new-series.ts';
 import { CLAUDE_HOST_ARGS, TRUST_HINT, findClaude, hostEnv, procStartTime } from '../packages/cli/src/agent-host.ts';
-import { FakeClaude, NOW, board, cleanup, repo } from './helpers/agent-board.ts';
+import { FakeClaude, NOW, board, cleanup, repo, settled } from './helpers/agent-board.ts';
 
 afterEach(cleanup);
 
@@ -38,7 +38,8 @@ describe('starting an agent session (CMD-StartAgentSession)', () => {
     // The project holds the claim with the origin "board"; Claude Code reports its session id with its first event.
     expect(await claim('demo-song')).toEqual({ project: 'demo-song', origin: 'board', session: null, since: NOW.toISOString(), pid: 4200, board: process.pid });
     spawned[0]!.child.says({ type: 'system', subtype: 'init', session_id: 'f3a1c9d2-7b40-4e8a-9c11-2d5e6f708192' });
-    await vi.waitFor(async () => expect((await claim('demo-song')).session).toBe('f3a1c9d2-7b40-4e8a-9c11-2d5e6f708192'));
+    await settled();
+    expect((await claim('demo-song')).session).toBe('f3a1c9d2-7b40-4e8a-9c11-2d5e6f708192');
     // The next action reads the claim instead of the start, and the chip counts the session.
     const running = await get('/api/production/projects/demo-song');
     expect(running.body.next.session).toEqual({ startable: false, claim: { origin: 'board', since: NOW.toISOString() } });
@@ -113,7 +114,8 @@ describe('starting an agent session: what else holds', () => {
     expect(second.body).toEqual({ error: 'A session is already running in the board (since 15:02).', reason: 'hosted-claim', names: ['15:02'] });
 
     spawned[0]!.child.ends(0);
-    await vi.waitFor(async () => expect(await claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await claim('demo-song')).toBeUndefined();
     expect((await start('projects', 'demo-song', 'three')).status).toBe(201);
     expect(spawned).toHaveLength(2);
   });
@@ -246,7 +248,8 @@ describe('a hosted session: Claude Code runs under the user\'s own setup', () =>
     // A line arrives in two chunks, and another warning follows: both show as Claude Code words them.
     spawned[0]!.child.complains(warning.slice(0, 40));
     spawned[0]!.child.complains(warning.slice(40) + '\nclaude.ai connectors are disabled because ANTHROPIC_API_KEY takes precedence\n');
-    await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.conversation).toHaveLength(3));
+    await settled();
+    expect((await get('/api/agent/projects/demo-song')).body.session.conversation).toHaveLength(3);
     const { session } = (await get('/api/agent/projects/demo-song')).body;
     expect(session.state).toBe('running');
     expect(session.conversation.slice(1).map((entry: { kind: string; text: string; hint?: string }) => ({ kind: entry.kind, text: entry.text, hint: entry.hint }))).toEqual([
@@ -264,12 +267,14 @@ describe('a hosted session: Claude Code runs under the user\'s own setup', () =>
     const child = spawned[0]!.child;
     child.says({ type: 'system', subtype: 'init', session_id: 's-1' });
     child.says({ type: 'result', subtype: 'success', is_error: true, result: 'Invalid API key · Fix external API key' });
-    await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('ended'));
+    await settled();
+    expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('ended');
     const { session, offer } = (await get('/api/agent/projects/demo-song')).body;
     expect(child.killed).toEqual(['SIGTERM']);
     expect(session.conversation.at(-1)).toMatchObject({ kind: 'error', text: 'Invalid API key · Fix external API key', hint: 'Open a terminal, run claude and log in, then start again.' });
     expect(session.endReason).toBe('Claude Code exited');
-    await vi.waitFor(async () => expect(await claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await claim('demo-song')).toBeUndefined();
     expect(offer.startable).toBe(true);
   });
 
@@ -278,7 +283,8 @@ describe('a hosted session: Claude Code runs under the user\'s own setup', () =>
     await start('projects', 'demo-song', 'hi');
     const child = spawned[0]!.child;
     child.says({ type: 'result', subtype: 'success', is_error: true, result: 'Overloaded, try again' });
-    await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('idle'));
+    await settled();
+    expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('idle');
     expect(child.killed).toEqual([]);
     expect(await claim('demo-song')).toMatchObject({ origin: 'board' });
     await handler.close();
@@ -292,7 +298,8 @@ describe('a hosted session: Claude Code runs under the user\'s own setup', () =>
     const { spawned, start, get } = await board(['demo-song']);
     await start('projects', 'demo-song', 'hi');
     spawned[0]!.child.emit('error', new Error('spawn claude ENOENT'));
-    await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('ended'));
+    await settled();
+    expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('ended');
     expect((await get('/api/agent/projects/demo-song')).body.session.conversation.at(-1)).toMatchObject({ kind: 'error', text: 'Claude Code could not be started: spawn claude ENOENT' });
   });
 });
@@ -358,17 +365,20 @@ describe('a hosted session and the claim files', () => {
     await start('projects', 'demo-song', 'hi');
     const child = spawned[0]!.child;
     child.says({ type: 'system', subtype: 'init', session_id: 's-1' });
-    await vi.waitFor(async () => expect((await claim('demo-song')).session).toBe('s-1'));
+    await settled();
+    expect((await claim('demo-song')).session).toBe('s-1');
 
     // The session hook records a terminal session's activity (ST-173): the board's later writes leave it alone.
     const terminal = tClaim(new Date(NOW.getTime() - 60_000).toISOString());
     await writeFile(join(root, '.cache', 'agent-sessions', 'demo-song.json'), JSON.stringify(terminal));
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
-    await vi.waitFor(async () => expect(await conversationState(root)).toBe('idle'));
+    await settled();
+    expect(await conversationState(root)).toBe('idle');
     expect(await claim('demo-song')).toEqual(terminal);
 
     child.ends(0);
-    await vi.waitFor(async () => expect(await conversationState(root)).toBe('ended'));
+    await settled();
+    expect(await conversationState(root)).toBe('ended');
     expect(await claim('demo-song')).toEqual(terminal);
   });
 
@@ -376,7 +386,8 @@ describe('a hosted session and the claim files', () => {
     const { root, spawned, start, claim } = await board(['demo-song']);
     await start('projects', 'demo-song', 'hi');
     spawned[0]!.child.ends(0);
-    await vi.waitFor(async () => expect(await claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await claim('demo-song')).toBeUndefined();
     expect(await conversationState(root)).toBe('ended');
   });
 
@@ -389,7 +400,8 @@ describe('a hosted session and the claim files', () => {
     child.says({ type: 'system', subtype: 'init', session_id: 's-late' });
     child.stderr.emit('data', Buffer.from('a last warning without a newline'));
     child.emit('close', 0, null);
-    await vi.waitFor(async () => expect(await conversationState(root)).toBe('ended'));
+    await settled();
+    expect(await conversationState(root)).toBe('ended');
     const { session } = (await get('/api/agent/projects/demo-song')).body;
     expect(session).toMatchObject({ state: 'ended', session: 's-late', endReason: 'Claude Code exited' });
     expect(session.conversation.map((entry: { text: string }) => entry.text)).toEqual(['hi', 'a last warning without a newline']);
@@ -397,7 +409,8 @@ describe('a hosted session and the claim files', () => {
     // Nothing after the end brings it back: no state change, no claim, no entry.
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'too late' });
     child.stderr.emit('data', Buffer.from('too late\n'));
-    await vi.waitFor(async () => expect(await claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await claim('demo-song')).toBeUndefined();
     expect((await get('/api/agent/projects/demo-song')).body.session).toEqual(session);
     expect(await conversationState(root)).toBe('ended');
   });
@@ -420,7 +433,8 @@ describe('a hosted session and the claim files', () => {
     await start('projects', 'demo-song', 'hi');
     const child = spawned[0]!.child;
     expect(() => child.stdinEvents.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))).not.toThrow();
-    await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('ended'));
+    await settled();
+    expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('ended');
     expect((await get('/api/agent/projects/demo-song')).body.session.conversation.at(-1)).toMatchObject({ kind: 'error', text: 'A message could not be sent to Claude Code: write EPIPE' });
     expect(child.killed).toEqual(['SIGTERM']);
   });
@@ -514,11 +528,13 @@ describe('a session another board process holds', () => {
       await start('projects', 'demo-song', 'hi');
       const child = spawned[0]!.child;
       child.says({ type: 'system', subtype: 'init', session_id: 's-1' });
-      await vi.waitFor(async () => expect((await claim('demo-song')).session).toBe('s-1'));
+      await settled();
+      expect((await claim('demo-song')).session).toBe('s-1');
       const other = { project: 'demo-song', origin: 'board', session: 'o-1', since, pid: 7001, board: 999_001 };
       await writeFile(join(root, '.cache', 'agent-sessions', 'demo-song.json'), JSON.stringify(other));
       child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
-      await vi.waitFor(async () => expect(JSON.parse(await readFile(join(root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8')).state).toBe('idle'));
+      await settled();
+      expect(JSON.parse(await readFile(join(root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8')).state).toBe('idle');
       expect(await claim('demo-song')).toEqual(other);
     });
   });
@@ -570,7 +586,8 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
     await start('projects', 'demo-song', 'Reply with the single word OK. Do not use any tool.');
     // The chunks end inside a line, as a pipe delivers them: the board puts the lines together.
     replay(spawned[0]!.child, await recorded('turn-ok'));
-    await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('idle'));
+    await settled();
+    expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('idle');
     const { session } = (await get('/api/agent/projects/demo-song')).body;
     expect(session.session).toBe('e2ab28e0-0a2b-4bd6-87bc-5f62fb2f8640');
     // The user's message is shown once (its replayed echo is no second copy), then the answer and, the login being a subscription, what it cost.
@@ -579,7 +596,8 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
       ['assistant', 'OK'],
       ['cost', 'covered by your subscription'],
     ]);
-    await vi.waitFor(async () => expect((await claim('demo-song')).session).toBe('e2ab28e0-0a2b-4bd6-87bc-5f62fb2f8640'));
+    await settled();
+    expect((await claim('demo-song')).session).toBe('e2ab28e0-0a2b-4bd6-87bc-5f62fb2f8640');
     expect(spawned[0]!.child.killed).toEqual([]);
   });
 
@@ -587,7 +605,8 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
     const { spawned, start, get, claim } = await board(['demo-song']);
     await start('projects', 'demo-song', 'Reply with the single word OK. Do not use any tool.');
     replay(spawned[0]!.child, await recorded('turn-invalid-key'));
-    await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('ended'));
+    await settled();
+    expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe('ended');
     const { session } = (await get('/api/agent/projects/demo-song')).body;
     const [, trust, connectors, error] = session.conversation;
     expect(trust).toMatchObject({ kind: 'notice', hint: TRUST_HINT });
@@ -597,7 +616,8 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
     expect(connectors.hint).toBeUndefined();
     expect(error).toMatchObject({ kind: 'error', text: 'Invalid API key · Fix external API key', hint: 'Open a terminal, run claude and log in, then start again.' });
     expect(spawned[0]!.child.killed).toEqual(['SIGTERM']);
-    await vi.waitFor(async () => expect(await claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await claim('demo-song')).toBeUndefined();
   });
 
   it('knows a login error by the 401 of the turn, or by Claude Code\'s words for it; no other failed turn ends a session', async () => {
@@ -613,7 +633,8 @@ describe('what Claude Code really sent (recorded 2026-12-13 with claude 2.1.346,
       const { spawned, start, get } = await board(['demo-song']);
       await start('projects', 'demo-song', 'hi');
       spawned[0]!.child.says(failed(extra, text));
-      await vi.waitFor(async () => expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe(ends ? 'ended' : 'idle'));
+      await settled();
+      expect((await get('/api/agent/projects/demo-song')).body.session.state).toBe(ends ? 'ended' : 'idle');
     }
   });
 });

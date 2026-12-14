@@ -1442,7 +1442,15 @@ export function agentHost(options: AgentHostOptions) {
     await writes;
   }
 
-  return { container, start, resume, send, announceAnswer, stop, decide, endSession, checkSessions, offer, offers, view, sessions, summary, close };
+  /**
+   * Resolves once the claims and conversations written so far are on disk, including writes queued meanwhile. What a session's
+   * events change is in memory at once; only these writes come later, so a caller that reads the files waits for this.
+   */
+  async function settled(): Promise<void> {
+    for (let last: Promise<void> | undefined; last !== writes; ) await (last = writes);
+  }
+
+  return { container, start, resume, send, announceAnswer, stop, decide, endSession, checkSessions, offer, offers, view, sessions, summary, close, settled };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;

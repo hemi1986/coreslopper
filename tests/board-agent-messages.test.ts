@@ -4,9 +4,9 @@
 // does it. The page's own part is in tests/board-agent-session-page.test.ts.
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { AGENT_MESSAGE_MAX } from '@coreslopper/core';
-import { board, cleanup, type Fixture } from './helpers/agent-board.ts';
+import { board, cleanup, settled, type Fixture } from './helpers/agent-board.ts';
 
 afterEach(cleanup);
 
@@ -53,15 +53,18 @@ describe('sending a message to the hosted session (CMD-SendAgentMessage)', () =>
     // The agent's text appears while the turn runs: after the first piece, then after the second.
     const [start, block, first, second] = streamText('m-1', ['Warmer', ', as asked']);
     for (const event of [start, block, first]) child.says(event);
-    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant', text: 'Warmer' }));
+    await settled();
+    expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant', text: 'Warmer' });
     expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('running');
     child.says(second);
-    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant', text: 'Warmer, as asked' }));
+    await settled();
+    expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant', text: 'Warmer, as asked' });
     expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('running');
     for (const event of finishText('m-1', 'Warmer, as asked')) child.says(event);
     // When the turn ends the conversation shows its cost estimate.
     child.says(result(0.42));
-    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'cost', usd: 0.42, text: 'est. $0.42' }));
+    await settled();
+    expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'cost', usd: 0.42, text: 'est. $0.42' });
     const { session } = (await fixture.get('/api/agent/projects/demo-song')).body;
     expect(session.state).toBe('idle');
     expect(session.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'assistant', 'cost']);
@@ -86,7 +89,8 @@ describe('sending a message to the hosted session (CMD-SendAgentMessage)', () =>
     child.says({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't-1', content: 'ok' }] }, parent_tool_use_id: null });
     expect(((await conversation(fixture))[2] as { queued?: boolean }).queued).toBe(true);
     child.says({ type: 'user', message: { role: 'user', content: 'Keep the old framing' }, parent_tool_use_id: null, isReplay: true });
-    await vi.waitFor(async () => expect((await conversation(fixture))[2]).not.toHaveProperty('queued'));
+    await settled();
+    expect((await conversation(fixture))[2]).not.toHaveProperty('queued');
     expect(await conversation(fixture)).toMatchObject([{ kind: 'user' }, { kind: 'tool' }, { kind: 'user', text: 'Keep the old framing' }]);
   });
 
@@ -132,7 +136,8 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     tool('t6', 'Bash', { command: 'echo inside' }, 't5');
     tool('t1', 'Bash', { command: 'npm run cli -- status projects/demo-song' });
     tool('t7', 'Mystery', {});
-    await vi.waitFor(async () => expect(await conversation(fixture)).toHaveLength(7));
+    await settled();
+    expect(await conversation(fixture)).toHaveLength(7);
     expect((await conversation(fixture)).slice(1).map((entry) => [entry.kind, entry.tool, entry.text])).toEqual([
       ['tool', 'Bash', 'npm run cli -- status projects/demo-song'],
       ['tool', 'Read', join('projects', 'demo-song', 'brief.md')],
@@ -148,7 +153,8 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     const { child } = fixture;
     child.says({ type: 'assistant', message: { id: 'a-1', role: 'assistant', content: [{ type: 'text', text: 'No partial messages here.' }] }, parent_tool_use_id: null });
     for (const event of [...streamText('a-2', ['Streamed ', 'text']), ...finishText('a-2', 'Streamed text')]) child.says(event);
-    await vi.waitFor(async () => expect((await conversation(fixture)).map((entry) => entry.text)).toEqual(['hi', 'No partial messages here.', 'Streamed text']));
+    await settled();
+    expect((await conversation(fixture)).map((entry) => entry.text)).toEqual(['hi', 'No partial messages here.', 'Streamed text']);
   });
 
   it('says the cost of each turn as the difference to the turn before, and that a subscription covers it', async () => {
@@ -159,7 +165,8 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     paid!.says(result(0.118));
     await send(fixture, 'second');
     paid!.says(result(0.137));
-    await vi.waitFor(async () => expect((await conversation(fixture)).filter((entry) => entry.kind === 'cost')).toHaveLength(2));
+    await settled();
+    expect((await conversation(fixture)).filter((entry) => entry.kind === 'cost')).toHaveLength(2);
     expect((await conversation(fixture)).filter((entry) => entry.kind === 'cost').map((entry) => [entry.text, entry.usd])).toEqual([
       ['est. $0.12', 0.118],
       ['est. $0.02', 0.019],
@@ -169,7 +176,8 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     const subscribed = fixture.spawned[1]!.child;
     subscribed.says({ type: 'system', subtype: 'init', session_id: 's-2', apiKeySource: 'none' });
     subscribed.says(result(0.2));
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent/projects/demo-meme')).body.session.conversation).toHaveLength(2));
+    await settled();
+    expect((await fixture.get('/api/agent/projects/demo-meme')).body.session.conversation).toHaveLength(2);
     expect((await fixture.get('/api/agent/projects/demo-meme')).body.session.conversation[1]).toMatchObject({ kind: 'cost', text: 'covered by your subscription', subscription: true });
   });
 
@@ -177,13 +185,16 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     const fixture = await live('go');
     const { child } = fixture;
     child.says(result(0.1));
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('idle'));
+    await settled();
+    expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('idle');
     // A background task finished: the agent writes without a message of the user's.
     for (const event of streamText('bg-1', ['The render is done.'])) child.says(event);
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('running'));
+    await settled();
+    expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('running');
     for (const event of finishText('bg-1', 'The render is done.')) child.says(event);
     child.says(result(0.15));
-    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'cost', usd: 0.05 }));
+    await settled();
+    expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'cost', usd: 0.05 });
     expect((await conversation(fixture)).map((entry) => entry.kind)).toEqual(['user', 'cost', 'assistant', 'cost']);
     expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('idle');
   });
@@ -197,10 +208,12 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     const echo = (text: string) => child.says({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null, isReplay: true });
     echo('one');
     echo('two');
-    await vi.waitFor(async () => expect((await conversation(fixture)).map((entry) => entry.queued ?? false)).toEqual([false, false, true]));
+    await settled();
+    expect((await conversation(fixture)).map((entry) => entry.queued ?? false)).toEqual([false, false, true]);
     // A session that ends keeps no mark of a message that never reached the agent.
     child.ends(0);
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('ended'));
+    await settled();
+    expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('ended');
     expect((await conversation(fixture)).map((entry) => entry.queued ?? false)).toEqual([false, false, false]);
   });
 
@@ -241,7 +254,8 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
     const fixture = await live('start');
     const { child } = fixture;
     for (let i = 0; i < 249; i++) child.says({ type: 'assistant', message: { id: `m-${i}`, role: 'assistant', content: [{ type: 'text', text: `line ${i}` }] }, parent_tool_use_id: null });
-    await vi.waitFor(async () => expect(((await fixture.get('/api/agent/projects/demo-song')).body.session as { earlier?: number }).earlier).toBe(50));
+    await settled();
+    expect(((await fixture.get('/api/agent/projects/demo-song')).body.session as { earlier?: number }).earlier).toBe(50);
     const panel = (await fixture.get('/api/agent/projects/demo-song')).body.session;
     expect(panel.conversation).toHaveLength(200);
     expect(panel.conversation.at(-1).text).toBe('line 248');
@@ -253,7 +267,8 @@ describe('the conversation of a hosted session (RM-AgentConversation)', () => {
 
     // A session that ended still shows it, all of it on request.
     child.ends(0);
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('ended'));
+    await settled();
+    expect((await fixture.get('/api/agent/projects/demo-song')).body.session.state).toBe('ended');
     expect((await fixture.get('/api/agent/projects/demo-song')).body.session.earlier).toBe(50);
     expect((await fixture.get('/api/agent/projects/demo-song?entries=1000')).body.session.conversation).toHaveLength(250);
   });
@@ -301,15 +316,17 @@ describe('what the conversation reveals, and what it writes', () => {
   it('writes the claim only when it changes, so a streaming answer raises conversation announcements and no session ones', async () => {
     const fixture = await live('go');
     const { child } = fixture;
-    await vi.waitFor(async () => expect((await stat(claimFile(fixture))).size).toBeGreaterThan(0));
     // Claude Code reported its session in `live()`: let that write settle, then stream.
-    await vi.waitFor(async () => expect(JSON.parse(await readFile(claimFile(fixture), 'utf8')).session).toBe('s-1'));
+    await settled();
+    expect((await stat(claimFile(fixture))).size).toBeGreaterThan(0);
+    expect(JSON.parse(await readFile(claimFile(fixture), 'utf8')).session).toBe('s-1');
     const before = await stat(claimFile(fixture));
     const conversationFile = join(fixture.root, '.cache', 'agent-sessions', 'demo-song.conversation.json');
     const conversationBefore = (await stat(conversationFile)).mtimeMs;
     await new Promise((resolve) => setTimeout(resolve, 20));
     for (const event of streamText('w-1', ['one ', 'two ', 'three'])) child.says(event);
-    await vi.waitFor(async () => expect(JSON.parse(await readFile(conversationFile, 'utf8')).conversation.at(-1).text).toBe('one two three'));
+    await settled();
+    expect(JSON.parse(await readFile(conversationFile, 'utf8')).conversation.at(-1).text).toBe('one two three');
     const after = await stat(claimFile(fixture));
     expect(after.mtimeMs).toBe(before.mtimeMs);
     expect(after.ino).toBe(before.ino);
@@ -327,12 +344,15 @@ describe('what the conversation reveals, and what it writes', () => {
     await send(fixture, '/video-next demo-song');
     expect(await marks()).toEqual([false, true, true]);
     echo('yes');
-    await vi.waitFor(async () => expect(await marks()).toEqual([false, true, true]));
+    await settled();
+    expect(await marks()).toEqual([false, true, true]);
     echo('yes');
-    await vi.waitFor(async () => expect(await marks()).toEqual([false, false, true]));
+    await settled();
+    expect(await marks()).toEqual([false, false, true]);
     // A command comes back worded differently: it still clears the oldest pending mark.
     echo('<command-name>/video-next</command-name> demo-song');
-    await vi.waitFor(async () => expect(await marks()).toEqual([false, false, false]));
+    await settled();
+    expect(await marks()).toEqual([false, false, false]);
     // An echo with nothing pending changes nothing.
     echo('stray');
     expect(await marks()).toEqual([false, false, false]);
@@ -349,13 +369,15 @@ describe('what the conversation reveals, and what it writes', () => {
     expect(await marks()).toEqual([false, true, true, true]);
     // Claude Code echoes the third: the second was handed over before it, the fourth still waits.
     child.says({ type: 'user', message: { role: 'user', content: 'three' }, parent_tool_use_id: null, isReplay: true });
-    await vi.waitFor(async () => expect(await marks()).toEqual([false, false, false, true]));
+    await settled();
+    expect(await marks()).toEqual([false, false, false, true]);
   });
 
   it('cuts an agent text of more than 20,000 characters at 20,000 and marks the cut', async () => {
     const fixture = await live('go');
     fixture.child.says({ type: 'assistant', message: { id: 'long', role: 'assistant', content: [{ type: 'text', text: 'a'.repeat(AGENT_MESSAGE_MAX + 1) }] }, parent_tool_use_id: null });
-    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant' }));
+    await settled();
+    expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'assistant' });
     expect(((await conversation(fixture)).at(-1) as { text: string }).text).toBe('a'.repeat(AGENT_MESSAGE_MAX) + '…');
     // The same goes for text that arrives piece by piece.
     const [start, block] = streamText('long-2', []);
@@ -364,7 +386,8 @@ describe('what the conversation reveals, and what it writes', () => {
     for (const piece of ['b'.repeat(AGENT_MESSAGE_MAX), 'c', 'c']) {
       fixture.child.says({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } }, parent_tool_use_id: null, api_message_id: 'long-2' });
     }
-    await vi.waitFor(async () => expect(((await conversation(fixture)).at(-1) as { text: string }).text.startsWith('b')).toBe(true));
+    await settled();
+    expect(((await conversation(fixture)).at(-1) as { text: string }).text.startsWith('b')).toBe(true);
     const streamed = ((await conversation(fixture)).at(-1) as { text: string }).text;
     expect(streamed.startsWith('b'.repeat(AGENT_MESSAGE_MAX))).toBe(true);
     expect(streamed.length).toBeLessThanOrEqual(AGENT_MESSAGE_MAX + 1);
@@ -379,7 +402,8 @@ describe('what the conversation reveals, and what it writes', () => {
     for (let i = 0; i < 1000; i++) child.says({ type: 'assistant', message: { id: `t-${i}`, role: 'assistant', content: [{ type: 'tool_use', id: `tool-${i}`, name: 'Bash', input: { command: `echo ${i}` } }] }, parent_tool_use_id: null });
     child.says({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 }, parent_tool_use_id: null, api_message_id: 'big' });
     child.says(result(0.1));
-    await vi.waitFor(async () => expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'cost' }));
+    await settled();
+    expect((await conversation(fixture)).at(-1)).toMatchObject({ kind: 'cost' });
     const kept = (await fixture.get('/api/agent/projects/demo-song?entries=1000')).body.session.conversation;
     expect(kept).toHaveLength(1000);
     expect(kept.at(-2)).toMatchObject({ kind: 'tool', text: 'echo 999' });

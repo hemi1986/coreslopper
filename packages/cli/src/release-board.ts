@@ -861,7 +861,7 @@ export function boardHandler(options: BoardOptions = {}) {
     }
   };
   // The live channel holds streams open: whoever stops the board ends them.
-  return Object.assign(handler, { close: () => (live.close(), agent.close()), checkSessions: () => agent.checkSessions() });
+  return Object.assign(handler, { close: () => (live.close(), agent.close()), checkSessions: () => agent.checkSessions(), settled: () => agent.settled() });
 }
 
 /** Start the board; resolves once it listens. */
