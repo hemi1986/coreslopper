@@ -1,8 +1,8 @@
 // ST-180: `tela install` downloads the model sets of config/tela-models.yaml into the Tela model folder (ADR 0071). The
 // seam is the command's function on a temp workspace (the real config files, their sizes scaled down to a few bytes)
 // and a temp Tela model folder; the `hf` command is a fake that writes the files it is asked for.
-import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { access, cp, mkdir, utimes, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { hostname, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { chmod } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -206,6 +206,72 @@ describe('the Tela model folder', () => {
   it('accepts a sibling of the workspace whose name starts the same', async () => {
     const { root, deps } = await setup();
     await expect(telaInstall({ names: [], list: true }, { ...deps, env: { TELA_MODELS: `${root}-models` } })).resolves.toBeDefined();
+  });
+});
+
+describe('runs on one model folder', () => {
+  it('refuses a second run while one holds the folder, with a clear error, and changes nothing', async () => {
+    const { folder, downloads, deps } = await setup();
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, '.coreslopper-install.lock'), JSON.stringify({ pid: process.pid, host: hostname(), at: new Date().toISOString() }));
+    await expect(telaInstall({ names: ['minimax-h3-image'] }, deps)).rejects.toThrow(/Another tela install is running on/);
+    expect(downloads).toEqual([]);
+    expect((await readdir(folder)).sort()).toEqual(['.coreslopper-install.lock']);
+  });
+
+  it('takes the lock over from a run that died, and releases it at the end', async () => {
+    const { folder, deps } = await setup();
+    await writeFile(join(folder, '.coreslopper-install.lock'), JSON.stringify({ pid: 2 ** 22 + 12345, host: hostname(), at: new Date(Date.now() - 1000).toISOString() }));
+    const dead = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    await utimes(join(folder, '.coreslopper-install.lock'), dead, dead);
+    await telaInstall({ names: ['minimax-h3-image'] }, deps);
+    expect(await readdir(folder)).toEqual(['diffusion_models', 'vae']);
+  });
+
+  it('keeps the partial download of another file, and removes only the staging of the files it placed', async () => {
+    const { folder, deps } = await setup();
+    const partial = join(folder, '.coreslopper-download', 'ideogram-ai_Ideogram-4.6-dev-Comfy_vae_flux2-vae.safetensors', '.cache', 'part');
+    await mkdir(dirname(partial), { recursive: true });
+    await writeFile(partial, 'half');
+    await telaInstall({ names: ['minimax-h3-image'] }, deps);
+    expect(await readFile(partial, 'utf8')).toBe('half');
+    expect((await readdir(join(folder, '.coreslopper-download'))).length).toBe(1);
+  });
+
+  it('a file two sets share is downloaded once and counts as present for the second set', async () => {
+    const { root, folder, config, downloads, deps } = await setup();
+    const shared = config.sets['minimax-h3-image']!.files[1]!;
+    const sets = parse(await readFile(join(root, 'config', 'tela-models.yaml'), 'utf8')) as TelaModelsConfig;
+    sets.sets.twin = { label: 'A set with the VAE of minimax-h3-image', files: [{ ...shared }] };
+    await writeFile(join(root, 'config', 'tela-models.yaml'), stringify(sets));
+
+    const result = await telaInstall({ names: ['minimax-h3-image', 'twin'] }, deps);
+
+    expect(downloads.filter((download) => download.path === shared.path)).toHaveLength(1);
+    expect(result.installed.map((entry) => entry.set)).toEqual(['minimax-h3-image']);
+    expect((await stat(filePath(folder, shared))).size).toBe(shared.size);
+  });
+});
+
+describe('the result of an install', () => {
+  it('carries the files and the size of the set, and what this run downloaded of it', async () => {
+    const { folder, config, deps } = await setup();
+    const set = config.sets['minimax-h3-image']!;
+    const first = set.files[0]!;
+    await mkdir(join(folder, first.folder), { recursive: true });
+    await writeFile(filePath(folder, first), Buffer.alloc(first.size, 7));
+
+    const { installed } = await telaInstall({ names: ['minimax-h3-image'] }, deps);
+
+    expect(installed).toHaveLength(1);
+    expect(installed[0]).toMatchObject({
+      set: 'minimax-h3-image',
+      files: set.files.map((file) => `${file.folder}/${file.path.split('/').at(-1)}`),
+      size: set.files.reduce((sum, file) => sum + file.size, 0),
+      downloaded: { files: 1, size: set.files[1]!.size },
+      sources: ['Comfy-Org/MiniMax-H3-Image', 'ostris/ostris_h3_image_vae'],
+      modelFolder: folder,
+    });
   });
 });
 

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { copyFile, link, mkdir, rename, rm, stat } from 'node:fs/promises';
+import { copyFile, link, mkdir, rename, rm, rmdir, stat } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import {
   ConfigError,
@@ -8,6 +9,7 @@ import {
   loadModelsConfig,
   loadTelaModels,
   repoRoot,
+  modelFileState,
   modelSetLicences,
   modelSetSources,
   modelSetState,
@@ -16,6 +18,8 @@ import {
   type ModelSetFile,
   type ModelSetState,
 } from '@coreslopper/core';
+import { acquireHolderLock } from './file-lock.js';
+import { processAlive } from './gpu-server.js';
 
 /**
  * `tela install` (CMD-InstallModelSet, ADR 0071): downloads the missing files of **Model Sets** from their source
@@ -54,9 +58,12 @@ export interface TelaInstallDeps {
 /** EVT-ModelSetInstalled: the data of one set this run installed. */
 export interface InstalledModelSet {
   set: string;
-  files: number;
-  /** Bytes of the files this run downloaded. */
+  /** The set's files, as `folder/name`. */
+  files: string[];
+  /** Bytes of the set's files. */
   size: number;
+  /** What this run downloaded of it: the files already there are not counted. */
+  downloaded: { files: number; size: number };
   licences: { license: string; url: string }[];
   sources: string[];
   modelFolder: string;
@@ -88,8 +95,21 @@ export function hfDownload(download: HfDownload, env: Record<string, string | un
   });
 }
 
-/** Where the files of a run are downloaded before they move to their folder; a hidden folder of the model folder, so the move stays on one disk. */
+/**
+ * Where files are downloaded before they move to their folder: a hidden folder of the model folder, one subfolder per
+ * file (named by repository and path, so a later run finds the partial download of the same file and `hf` resumes it).
+ * A run removes only the subfolders of the files it placed.
+ */
 const STAGING = '.coreslopper-download';
+
+/** The lock a run holds in the model folder: two runs on one folder would write the same partial downloads. */
+const LOCK = '.coreslopper-install.lock';
+
+/** A download that takes longer than this without ending counts as dead (the lock is taken over). */
+const LOCK_STALE_MS = 24 * 60 * 60 * 1000;
+
+const stagingFolder = (modelFolder: string, file: ModelSetFile) =>
+  join(modelFolder, STAGING, `${file.repo}/${file.path}`.replace(/[^A-Za-z0-9.-]+/g, '_'));
 
 const sourceOf = (file: ModelSetFile) => `${file.repo}: ${file.path}`;
 
@@ -215,41 +235,66 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
     return result;
   }
 
-  const staging = join(modelFolder, STAGING);
-  for (const state of states) {
-    const { missing } = state;
-    if (missing.length === 0) {
-      log(`${state.name}: installed, nothing to download.`);
-      continue;
-    }
-    log(`${state.name}: ${state.set.label}`);
-    for (const licence of modelSetLicences(state.set)) log(`  Licence: ${licence.license} – ${licence.url}`);
-    log(`  Source: ${modelSetSources(state.set).join(', ')}`);
-    log(`Downloading ${missing.length} of ${state.files.length} files, ${formatGigabytes(state.missingBytes)}, into ${modelFolder}`);
-    for (const entry of missing) {
-      const { file } = entry;
-      log(`  ${sourceOf(file)}`);
-      await runHf({ repo: file.repo, path: file.path, localDir: staging });
-      const staged = join(staging, file.path);
-      const arrived = await stat(staged).catch(() => undefined);
-      if (arrived?.size !== file.size) {
-        throw new ConfigError(
-          `${file.repo}: ${file.path} did not arrive at ${file.size} bytes (${arrived ? `${arrived.size} bytes` : 'no file'}); nothing was moved into ${modelFolder}.`,
-        );
-      }
-      await placeModelFile(staged, entry.target, deps.linkFile);
-    }
-    result.installed.push({
-      set: state.name,
-      files: missing.length,
-      size: state.missingBytes,
-      licences: modelSetLicences(state.set),
-      sources: modelSetSources(state.set),
-      modelFolder,
-    });
-    log(`${state.name}: installed.`);
+  if (states.every((state) => state.missing.length === 0)) {
+    for (const state of states) log(`${state.name}: installed, nothing to download.`);
+    return result;
   }
-  // A run that failed keeps its staging folder: `hf` resumes a partial download from it.
-  await rm(staging, { recursive: true, force: true });
+
+  const release = await acquireHolderLock(join(modelFolder, LOCK), { staleMs: LOCK_STALE_MS, alive: processAlive, host: hostname() });
+  if (!release) {
+    throw new ConfigError(`Another tela install is running on ${modelFolder} (lock file ${join(modelFolder, LOCK)}). Wait until it ends, then run this again.`);
+  }
+  try {
+    for (const planned of states) {
+      // Another set of this run may have placed a file this one shares since the states were read: read again.
+      const state = await modelSetState(planned.name, planned.set, modelFolder);
+      const odd = state.files.find((entry) => entry.state === 'wrong-size' || entry.state === 'not-a-file');
+      if (odd) throw new ConfigError(`${odd.target} appeared during the run and is not the file of ${state.name}; it is not overwritten.`);
+      if (state.missing.length === 0) {
+        log(`${state.name}: installed, nothing to download.`);
+        continue;
+      }
+      log(`${state.name}: ${state.set.label}`);
+      for (const licence of modelSetLicences(state.set)) log(`  Licence: ${licence.license} – ${licence.url}`);
+      log(`  Source: ${modelSetSources(state.set).join(', ')}`);
+      log(`Downloading ${state.missing.length} of ${state.files.length} files, ${formatGigabytes(state.missingBytes)}, into ${modelFolder}`);
+      const downloaded = { files: 0, size: 0 };
+      for (const { file } of state.missing) {
+        // Two files of one run can share a place (the same VAE in two sets): what is there at its size is not downloaded again.
+        const now = await modelFileState(file, modelFolder);
+        if (now.state === 'present') continue;
+        if (now.state !== 'missing') throw new ConfigError(`${now.target} appeared during the run and is not the file of ${state.name}; it is not overwritten.`);
+        log(`  ${sourceOf(file)}`);
+        const localDir = stagingFolder(modelFolder, file);
+        await runHf({ repo: file.repo, path: file.path, localDir });
+        const staged = join(localDir, file.path);
+        const arrived = await stat(staged).catch(() => undefined);
+        if (arrived?.size !== file.size) {
+          throw new ConfigError(
+            `${file.repo}: ${file.path} did not arrive at ${file.size} bytes (${arrived ? `${arrived.size} bytes` : 'no file'}); nothing was moved into ${modelFolder}.`,
+          );
+        }
+        await placeModelFile(staged, now.target, deps.linkFile);
+        // The file's own staging folder goes with it; other partial downloads stay for their runs to resume.
+        await rm(localDir, { recursive: true, force: true });
+        downloaded.files += 1;
+        downloaded.size += file.size;
+      }
+      result.installed.push({
+        set: state.name,
+        files: state.files.map((entry) => `${entry.file.folder}/${basename(entry.file.path)}`),
+        size: state.files.reduce((sum, entry) => sum + entry.file.size, 0),
+        downloaded,
+        licences: modelSetLicences(state.set),
+        sources: modelSetSources(state.set),
+        modelFolder,
+      });
+      log(`${state.name}: installed.`);
+    }
+    // The staging folder goes when no partial download is left in it.
+    await rmdir(join(modelFolder, STAGING)).catch(() => undefined);
+  } finally {
+    await release();
+  }
   return result;
 }
