@@ -1568,7 +1568,7 @@ catalog:
           unit: request
           usd: 0
         requires: [ideogram-4.6]
-        notes: 'Ideogram 4.6 Dev (INT8) on the Tela server: 12 steps, euler only, CFG-free (no negative
+        notes: 'Ideogram 4.6 Dev (INT8) on the Tela server, needs Tela 0.5.21 or later (0.5.20 does not list the checkpoint): 12 steps, euler only, CFG-free (no negative
           prompt). Strong at typography, posters, and lettering. License: the files are under the "Ideogram 4.6
           Non-Commercial" license and gated on Hugging Face; commercial use only below USD 1 million annual
           revenue including affiliates, and offering the model as an API or hosted service needs a separate
@@ -1585,7 +1585,7 @@ catalog:
           unit: request
           usd: 0
         requires: [ideogram-4.6]
-        notes: 'Ideogram 4.6 Dev (INT8) on the Tela server: 12 steps, euler only, CFG-free (no negative
+        notes: 'Ideogram 4.6 Dev (INT8) on the Tela server, needs Tela 0.5.21 or later (0.5.20 does not list the checkpoint): 12 steps, euler only, CFG-free (no negative
           prompt). Strong at typography, posters, and lettering. License: the files are under the "Ideogram 4.6
           Non-Commercial" license and gated on Hugging Face; commercial use only below USD 1 million annual
           revenue including affiliates, and offering the model as an API or hosted service needs a separate
