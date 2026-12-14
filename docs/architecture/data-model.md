@@ -950,7 +950,7 @@ dismiss.
 | Status | `open` \| `answered` \| `dismissed`; answered and dismissed are final | yes | EVT-BoardQuestionAsked, …Answered, …Dismissed; RM-BoardAnswer |
 | Answer | Board answer (value object, below); at most once, never changed | when answered | EVT-BoardQuestionAnswered |
 | Dismissed at | Timestamp | when dismissed | EVT-BoardQuestionDismissed |
-| Delivered at, Delivered to | Timestamp; the session that got the answer or dismissal, once | no | EVT-BoardAnswerDelivered |
+| Delivered at, Delivered to | Timestamp; where the answer or dismissal went, once: `ask` printed it, the board sent it into its hosted session (`board`), or the session hook printed it to a terminal session (`hook`) | no | EVT-BoardAnswerDelivered |
 
 **Surface** (value object, shared with the agent report): A2UI version 1.0, one surface with one root, only
 components and functions of the surface catalog, at most 200 components, 24 media and 256 KB of JSON; every medium

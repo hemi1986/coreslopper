@@ -32,7 +32,7 @@ Ask only where a skill names the board question – the question, its key, and w
 4. **Wait.** Run the same command without `--wait`, with the Bash tool's `timeout` set to `600000`: one call waits up to 540 seconds, and without the timeout Claude Code cuts it after 120. Act on the result's `status`:
    - `answered` → go on with `action` (the button's event), `context` (what it bound), and `data` (everything the user chose and typed). The user's pick wins over the art director's.
    - `open` → run the same command again.
-   - `left-open` → 30 minutes have passed since you asked. Tell the user that the question waits on the board, with its `address`, and end the step; when the step runs again, the same key returns the answer once the user gave it.
+   - `left-open` → 30 minutes have passed since you asked. Tell the user that the question waits on the board, with its `address`, and end the step. A later answer reaches your session by itself – a message from the board, or a line of the session hook at your next tool step – while it works on the project; otherwise the same key returns it when the step runs again.
    - `dismissed` → the user does not want to answer. Ask this key never again. Go on only with what the calling skill names as holding without an answer; when it names nothing, end that part and say the question was dismissed.
 
 Done when the result is `answered` and you acted on it, or the step ended on `left-open` or `dismissed` as above.

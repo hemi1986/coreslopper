@@ -9,7 +9,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFil
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { SessionClaimSchema, TERMINAL_CLAIM_MINUTES } from '@coreslopper/core';
+import { BOARD_ANSWER_ANNOUNCE_AFTER_MS, BoardQuestionSchema, SessionClaimSchema, TERMINAL_CLAIM_MINUTES } from '@coreslopper/core';
 import { procStartTime } from '../packages/cli/src/agent-host.ts';
 import { HEADLESS_REVIEW_ENV, claudeRunner } from '../packages/cli/src/claude-agent.ts';
 import { NOW, board, cleanup } from './helpers/agent-board.ts';
@@ -37,7 +37,9 @@ type Hook = {
   liveClaim(workspace: string, slug: string, now: Date): Record<string, unknown> | undefined;
   sameFolderOnDisk(a: string, b: string): boolean;
   isLive(claim: Record<string, unknown>, now: Date): boolean;
+  announceAnswers(workspace: string, payload: unknown, options?: { now?: Date; env?: Record<string, string> }): string[];
   TERMINAL_CLAIM_MINUTES: number;
+  ANNOUNCE_AFTER_MS: number;
   HEADLESS_ENV: string;
 };
 const hook = (await import(HOOK)) as Hook;
@@ -68,6 +70,111 @@ async function hostedClaim(ws: string, slug: string, since: Date, session = 'hos
   await mkdir(join(ws, '.cache', 'agent-sessions'), { recursive: true });
   await writeFile(claimFile(ws, slug), JSON.stringify({ project: slug, origin: 'board', session, since: since.toISOString(), pid: process.pid, board: process.pid }));
 }
+
+/** A terminal session's live claim on `slug`, its last activity now, as the hook writes it. */
+async function terminalClaim(ws: string, slug: string, session = 'terminal-1', at = new Date()): Promise<void> {
+  await mkdir(join(ws, '.cache', 'agent-sessions'), { recursive: true });
+  await writeFile(claimFile(ws, slug), JSON.stringify({ project: slug, origin: 'terminal', session, since: at.toISOString(), lastActivity: at.toISOString() }));
+}
+
+const questionFile = (ws: string, slug = 'demo-song', key = 's012-still') => join(ws, 'projects', slug, 'review', 'questions', `${key}.json`);
+
+/** The question "s012-still" of `slug`, answered "use" with the candidate "b" at `answeredAt` (or dismissed then), not delivered. */
+async function answeredQuestion(ws: string, answeredAt: Date, fields: Record<string, unknown> = {}, slug = 'demo-song'): Promise<void> {
+  await mkdir(join(ws, 'projects', slug, 'review', 'questions'), { recursive: true });
+  await writeFile(
+    questionFile(ws, slug),
+    JSON.stringify({
+      key: 's012-still',
+      title: 'Shot 12: which still?',
+      surface: [],
+      asked_at: new Date(answeredAt.getTime() - 40 * 60_000).toISOString(),
+      asked_by: 'terminal',
+      session: 'terminal-1',
+      status: 'answered',
+      answer: { action: 'use', context: { candidate: 'b' }, data: { candidate: 'b' } },
+      answered_at: answeredAt.toISOString(),
+      ...fields,
+    }),
+  );
+}
+
+/** One tool step through the real hook process: what it printed as context, or '' when it printed nothing. */
+function step(ws: string, payload: unknown): string {
+  const printed = spawnSync(process.execPath, [HOOK], { cwd: ws, input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: ws } });
+  expect(printed.status).toBe(0);
+  return printed.stdout === '' ? '' : (JSON.parse(printed.stdout).hookSpecificOutput.additionalContext as string);
+}
+
+describe('session hook: an answer nobody waited for (CMD-AnnounceBoardAnswer)', () => {
+  it('ST-175: A terminal session is told at its next tool use', async () => {
+    const ws = await workspace();
+    await terminalClaim(ws, 'demo-song');
+    await answeredQuestion(ws, new Date(Date.now() - 60_000));
+
+    const first = step(ws, bash(ws, 'ls'));
+    const second = step(ws, bash(ws, 'ls'));
+
+    expect(first).toBe('The user answered the board question "s012-still" (Shot 12: which still?): use {"candidate":"b"}');
+    expect(second).toBe('');
+    const question = JSON.parse(await readFile(questionFile(ws), 'utf8'));
+    expect(question).toMatchObject({ status: 'answered', delivered_to: 'hook' });
+    expect(Date.parse(question.delivered_at)).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it('tells nothing before 5 seconds have passed, nor a session that holds no live claim of the project, a subagent or a review run', async () => {
+    const ws = await workspace();
+    const answeredAt = new Date(NOW.getTime() - 4_000);
+    await answeredQuestion(ws, answeredAt);
+    await terminalClaim(ws, 'demo-song', 'terminal-1', NOW);
+    const announce = (payload: unknown, now = NOW, env: Record<string, string> = {}) => hook.announceAnswers(ws, payload, { now, env });
+
+    expect(hook.ANNOUNCE_AFTER_MS).toBe(BOARD_ANSWER_ANNOUNCE_AFTER_MS);
+    // 4 seconds after the answer an ask that waits may still take it.
+    expect(announce(bash(ws, 'ls'))).toEqual([]);
+    const later = new Date(NOW.getTime() + 2_000);
+    // Another session, a subagent of this one, a review run: nothing; nor a claim that lapsed.
+    expect(announce(bash(ws, 'ls', 'terminal-2'), later)).toEqual([]);
+    expect(announce({ ...bash(ws, 'ls'), agent_id: 'a-1' }, later)).toEqual([]);
+    expect(announce(bash(ws, 'ls'), later, { [hook.HEADLESS_ENV]: '1' })).toEqual([]);
+    expect(announce(bash(ws, 'ls'), new Date(NOW.getTime() + TERMINAL_CLAIM_MINUTES * 60_000))).toEqual([]);
+    // A hosted session's answers are the board's to send.
+    await hostedClaim(ws, 'demo-song', NOW, 'terminal-1');
+    expect(announce(bash(ws, 'ls'), later)).toEqual([]);
+    expect(JSON.parse(await readFile(questionFile(ws), 'utf8'))).not.toHaveProperty('delivered_at');
+  });
+
+  it('tells a dismissal, passes a question whose lock another process holds and tells it at the next step, and skips a file that is no question', async () => {
+    const ws = await workspace();
+    await terminalClaim(ws, 'demo-song', 'terminal-1', NOW);
+    await answeredQuestion(ws, new Date(NOW.getTime() - 60_000), { status: 'dismissed', answer: undefined, answered_at: undefined, dismissed_at: new Date(NOW.getTime() - 60_000).toISOString() });
+    await writeFile(join(ws, 'projects', 'demo-song', 'review', 'questions', 'broken.json'), '{ nope');
+    const lock = join(ws, 'projects', 'demo-song', 'review', '.questions.lock');
+    await writeFile(lock, '');
+
+    expect(hook.announceAnswers(ws, bash(ws, 'ls'), { now: NOW, env: {} })).toEqual([]);
+    await rm(lock);
+    expect(hook.announceAnswers(ws, bash(ws, 'ls'), { now: NOW, env: {} })).toEqual(['The user dismissed the board question "s012-still" (Shot 12: which still?).']);
+    const question = JSON.parse(await readFile(questionFile(ws), 'utf8'));
+    expect(question).toMatchObject({ status: 'dismissed', delivered_at: NOW.toISOString(), delivered_to: 'hook' });
+    // The board reads what the hook wrote as a board question.
+    expect(BoardQuestionSchema.safeParse(question).success).toBe(true);
+    expect(await readdir(join(ws, 'projects', 'demo-song', 'review', 'questions'))).toEqual(['broken.json', 's012-still.json']);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('reads only a regular question file of at most 512 KB', async () => {
+    const ws = await workspace();
+    await terminalClaim(ws, 'demo-song', 'terminal-1', NOW);
+    await answeredQuestion(ws, new Date(NOW.getTime() - 60_000), { padding: 'x'.repeat(512 * 1024) });
+    const fifo = join(ws, 'projects', 'demo-song', 'review', 'questions', 'pipe.json');
+    expect(spawnSync('mkfifo', [fifo]).status).toBe(0);
+
+    // A FIFO would block a read until the hook's timeout; a file over the board's limit is no question it reads.
+    expect(hook.announceAnswers(ws, bash(ws, 'ls'), { now: NOW, env: {} })).toEqual([]);
+    expect(JSON.parse(await readFile(questionFile(ws), 'utf8'))).not.toHaveProperty('delivered_at');
+  });
+});
 
 describe('session-claim hook (CMD-RecordTerminalActivity)', () => {
   it("ST-173: A terminal session's edit claims the project", async () => {
