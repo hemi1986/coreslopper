@@ -229,7 +229,15 @@ const execText = (bin: string, args: string[], env: NodeJS.ProcessEnv, timeout: 
     );
   });
 
-/** Whether the command line of a process names Tela: `/proc` where there is one, else `ps`; unknown counts as Tela. */
+/**
+ * Whether a command line is a Tela server: the `serve` subcommand of a program called `tela`. A reused process number
+ * that now runs `tela status` or an editor with "tela" in a file name is not the server the record names.
+ */
+export function isTelaServeCommand(commandLine: string): boolean {
+  return /(?:^|[\\/\s])tela(?:\.exe)?\s+serve(?:\s|$)/i.test(commandLine);
+}
+
+/** Whether the process is a Tela server by its command line: `/proc` where there is one, else `ps`; unknown counts as Tela. */
 async function commandLineIsTela(pid: number): Promise<boolean> {
   const commandLine = await readFile(`/proc/${pid}/cmdline`, 'utf8')
     .then((text) => text.split('\0').join(' '))
@@ -240,7 +248,7 @@ async function commandLineIsTela(pid: number): Promise<boolean> {
         return undefined;
       }
     });
-  return commandLine === undefined ? true : /\btela\b/i.test(commandLine);
+  return commandLine === undefined ? true : isTelaServeCommand(commandLine);
 }
 
 const realDeps: Required<Omit<TelaStartDeps, 'home'>> = {

@@ -6,7 +6,7 @@ import { dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConfigError, TELA_MINIMUM_VERSION, TelaServerRecordSchema, telaServerPaths } from '../packages/core/src/index.ts';
-import { startTela, TelaStartRefused, telaProcessEnvironment, type TelaStartDeps } from '../packages/cli/src/tela-server.ts';
+import { startTela, TelaStartRefused, isTelaServeCommand, telaProcessEnvironment, type TelaStartDeps } from '../packages/cli/src/tela-server.ts';
 
 const repo = join(import.meta.dirname, '..');
 
@@ -243,6 +243,19 @@ describe('tela start: what a review of ST-182 pinned down', () => {
       { models: '/m', apiKey: 'from-settings' },
     );
     expect(seen).toEqual({ PATH: '/bin', LC_ALL: 'C', NVIDIA_VISIBLE_DEVICES: 'all', TELA_MODELS: '/m', TELA_API_KEY: 'from-settings' });
+  });
+
+  it.each([
+    ['/home/me/.local/bin/tela serve --models /m --listen 127.0.0.1:8765 --vram-budget 12gb', true],
+    ['tela serve', true],
+    ['C:\\tools\\tela.exe serve --port 8765', true],
+    ['tela status', false],
+    ['/home/me/.local/bin/tela render --prompt serve', false],
+    ['vim notes-on-tela serve.md', false],
+    ['/usr/bin/python3 serve_tela.py', false],
+    ['node server.js', false],
+  ])('knows a Tela server by its command line: %s', (commandLine, isServer) => {
+    expect(isTelaServeCommand(commandLine)).toBe(isServer);
   });
 
   it('refuses a start while another start holds the lock, and starts nothing', async () => {
