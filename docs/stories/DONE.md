@@ -76,6 +76,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-164](ST-164-the-user-dismisses-a-board-question.md) | The user dismisses a board question | domain | Agent dialogue | must | – | – | ST-162 |
 | [ST-165](ST-165-the-skills-ask-on-the-board-where-the-user-has-to-look-or-listen.md) | The skills ask on the board where the user has to look or listen | task | – | must | – | – | ST-160, ST-161, ST-162, ST-163, ST-164 |
 | [ST-178](ST-178-provider-facts-live-in-one-table.md) | Provider facts live in one table | chore | – | must | – | – | – |
+| [ST-179](ST-179-tela-models-and-clip-operations-in-the-model-catalog.md) | The tela provider, its models and three clip operations enter the model catalog | task | – | must | – | – | ST-178 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |

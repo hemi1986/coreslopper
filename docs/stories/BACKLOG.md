@@ -4,17 +4,11 @@
 
 **Progress: 81 of 101 domain stories done** · scenarios 291 of 371
 
-**200 stories** · In Progress: 1 · Ready: 27 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 172 · Superseded: 0
+**200 stories** · In Progress: 0 · Ready: 27 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 173 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-179](ST-179-tela-models-and-clip-operations-in-the-model-catalog.md) | The tela provider, its models and three clip operations enter the model catalog | task | – | must | – | – | ST-178 |
 
 ## Ready
 
