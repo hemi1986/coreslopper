@@ -111,4 +111,48 @@ describe('announcing an answer nobody waited for (CMD-AnnounceBoardAnswer)', () 
     expect(session.state).toBe('running');
     expect(await readQuestion(fixture)).toMatchObject({ status: 'answered', delivered_at: NOW.toISOString(), delivered_to: 'board' });
   });
+
+  it('ST-175: An answer that an ask call is waiting for is not announced', async () => {
+    const fixture = await announcingBoard();
+    await stills(fixture, false);
+    const child = await idleSession(fixture);
+    const surface = join(fixture.root, 'surface.json');
+    await writeFile(surface, JSON.stringify(stillSurface()));
+    // The agent runs ask in a tool call of its turn: the question is asked, and ask waits for it.
+    const command = `npm run cli -- ask demo-song --key s012-still --title "Shot 12: which still?" --surface ${surface}`;
+    child.says({ type: 'assistant', message: { id: 'm-1', role: 'assistant', content: [{ type: 'tool_use', id: 't-1', name: 'Bash', input: { command } }] }, parent_tool_use_id: null });
+    const out: string[] = [];
+    const err: string[] = [];
+    let asked!: () => void;
+    const waiting = new Promise<void>((done) => (asked = done));
+    const asking = ask(
+      { dir: 'demo-song', key: 's012-still', title: 'Shot 12: which still?', surface },
+      {
+        now: () => NOW,
+        sleep: (ms) => {
+          asked();
+          return new Promise((done) => setTimeout(done, Math.min(ms, 5)));
+        },
+        env: { CORESLOPPER_HOSTED_SESSION: '1', CLAUDE_CODE_SESSION_ID: 's-1' },
+        root: fixture.root,
+        boardRunning: async () => true,
+        out: (line) => out.push(line),
+        err: (line) => err.push(line),
+      },
+    );
+    await waiting;
+
+    const answered = await fixture.call('POST', ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: NOW.toISOString() });
+    expect(answered.status).toBe(200);
+    expect(await asking).toBe(0);
+    // The seconds of the announcement pass after ask has taken the answer.
+    await fixture.due();
+
+    expect(err).toEqual([]);
+    expect(JSON.parse(out[0]!)).toMatchObject({ status: 'answered', key: 's012-still', action: 'use', context: { candidate: 'b' } });
+    expect(child.written).toEqual([]);
+    const { session } = (await fixture.get('/api/agent/projects/demo-song')).body;
+    expect(session.conversation.filter((entry: { board?: boolean }) => entry.board)).toEqual([]);
+    expect(await readQuestion(fixture)).toMatchObject({ status: 'answered', delivered_to: 'ask' });
+  });
 });
