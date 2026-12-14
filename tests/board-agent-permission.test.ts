@@ -4,8 +4,8 @@
 // Code behind the host seam. The page's card is in tests/board-agent-session-page.test.ts.
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { board, cleanup, NOW, repo, type Fixture } from './helpers/agent-board.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { board, cleanup, NOW, repo, settled, type Fixture } from './helpers/agent-board.ts';
 
 afterEach(cleanup);
 
@@ -36,7 +36,8 @@ async function waiting(options: { command?: string; suggested?: unknown[] | null
       ...(options.suggested === null ? {} : { permission_suggestions: options.suggested ?? suggestions() }),
     },
   });
-  await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+  await settled();
+  expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1);
   child.written.length = 0;
   return { ...fixture, child, id };
 }
@@ -72,12 +73,14 @@ describe('deciding a permission request (CMD-DecidePermissionRequest)', () => {
     expect(view.conversation.at(-1)).toMatchObject({ kind: 'permission', request: id, decision: 'allow once', decidedAt: NOW.toISOString() });
     expect(view.conversation.at(-1)).not.toHaveProperty('waiting');
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 1, waiting: 0 });
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).not.toHaveProperty('waiting'));
+    await settled();
+    expect(await fixture.claim('demo-song')).not.toHaveProperty('waiting');
     // No permission rule was written: the board never touches the settings files itself.
     await expect(access(join(fixture.root, '.claude', 'settings.local.json'))).rejects.toThrow();
     // A later message after the result: the session works on.
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.1 });
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    await settled();
+    expect((await session(fixture)).state).toBe('idle');
   });
 
   it('ST-172: Always allow writes the rule Claude Code suggests', async () => {
@@ -130,7 +133,8 @@ describe('deciding a permission request (CMD-DecidePermissionRequest)', () => {
     // The turn goes on: Claude Code carries on with the denial as the tool's error.
     expect(view.state).toBe('running');
     child.says({ type: 'assistant', message: { id: 'm-2', role: 'assistant', content: [{ type: 'text', text: 'Using the cached still.' }] }, parent_tool_use_id: null });
-    await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'assistant', text: 'Using the cached still.' }));
+    await settled();
+    expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'assistant', text: 'Using the cached still.' });
   });
 
   it('ST-172: A request that is no longer waiting cannot be decided', async () => {
@@ -179,15 +183,18 @@ describe('the rules around a decision', () => {
   it('withdraws a request that Claude Code cancels, keeps it in the conversation, and lets one wait on after the turn\'s result', async () => {
     const fixture = await waiting();
     fixture.child.says({ type: 'control_cancel_request', request_id: fixture.id });
-    await vi.waitFor(async () => expect((await session(fixture)).waiting).toBeUndefined());
+    await settled();
+    expect((await session(fixture)).waiting).toBeUndefined();
     expect((await decide(fixture, fixture.id, { decision: 'allow once' })).body.reason).toBe('not-waiting');
     expect((await session(fixture)).conversation.filter((entry: { kind: string }) => entry.kind === 'permission')).toHaveLength(1);
 
     // The main turn ends while a request waits (a background task asked): the request still waits, and can be decided.
     fixture.child.says({ type: 'control_request', request_id: 'r-2', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make' }, tool_use_id: 't-2' } });
-    await vi.waitFor(async () => expect((await session(fixture)).waiting).toHaveLength(1));
+    await settled();
+    expect((await session(fixture)).waiting).toHaveLength(1);
     fixture.child.says({ type: 'result', subtype: 'success', is_error: false, result: '', total_cost_usd: 0.1 });
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    await settled();
+    expect((await session(fixture)).state).toBe('idle');
     expect((await session(fixture)).waiting).toHaveLength(1);
     fixture.child.written.length = 0;
     expect((await decide(fixture, 'r-2', { decision: 'deny' })).status).toBe(201);
@@ -237,7 +244,8 @@ describe('the rules around a decision', () => {
     const other = await board(['demo-song', 'other-song']);
     await other.start('projects', 'demo-song', 'x');
     other.spawned[0]!.child.says({ type: 'control_request', request_id: 'r-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make' } } });
-    await vi.waitFor(async () => expect((await other.get('/api/agent')).body.hosted.waiting).toBe(1));
+    await settled();
+    expect((await other.get('/api/agent')).body.hosted.waiting).toBe(1);
     expect((await decide(other, 'r-1', { decision: 'allow once' }, 'other-song')).body.reason).toBe('not-waiting');
     expect(other.spawned[0]!.child.written.filter((line) => line.includes('control_response'))).toEqual([]);
     // The board container hosts no session: no request waits there, and that answer comes before the peer check.
@@ -254,7 +262,8 @@ describe('the rules around a decision', () => {
       request_id: 'r-edit',
       request: { subtype: 'can_use_tool', tool_name: 'Edit', input: { file_path: join(fixture.root, 'projects/demo-song/script.md'), old_string: 'a', new_string: 'b' }, tool_use_id: 't-3' },
     });
-    await vi.waitFor(async () => expect((await session(fixture)).waiting).toHaveLength(2));
+    await settled();
+    expect((await session(fixture)).waiting).toHaveLength(2);
     const edit = (await session(fixture)).waiting[1];
     expect(edit).toMatchObject({ tool: 'Edit', text: 'projects/demo-song/script.md' });
     expect(JSON.parse(edit.detail)).toMatchObject({ old_string: 'a', new_string: 'b' });
@@ -264,7 +273,8 @@ describe('the rules around a decision', () => {
     const fixture = await waiting();
     const { child } = fixture;
     child.says({ type: 'control_request', request_id: 'q-1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions: [{ question: 'Which still?' }] }, tool_use_id: 't-4' } });
-    await vi.waitFor(() => expect(child.written).toHaveLength(1));
+    await settled();
+    expect(child.written).toHaveLength(1);
     expect(written(child)[0]).toMatchObject({ type: 'control_response', response: { subtype: 'success', request_id: 'q-1' } });
     expect(responseOf(written(child)[0])).toEqual({ behavior: 'deny', message: 'Ask on the board with ask, or in plain text.' });
     // It is no request the user decides: only the Bash request waits, and the conversation has no line for it.
@@ -279,10 +289,12 @@ describe('the rules around a decision', () => {
     // A reload reads the panel again: the request is still there with its card.
     expect((await fixture.get('/api/agent/projects/demo-song')).body.session.waiting).toHaveLength(1);
     // The conversation file holds it too, so a board restarted from it still shows the request's line.
-    await vi.waitFor(async () => expect(JSON.parse(await readFile(join(fixture.root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8')).conversation.some((entry: { waiting?: boolean }) => entry.waiting)).toBe(true));
+    await settled();
+    expect(JSON.parse(await readFile(join(fixture.root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8')).conversation.some((entry: { waiting?: boolean }) => entry.waiting)).toBe(true);
     await decide(fixture, fixture.id, { decision: 'deny', note: 'no' });
     fixture.child.ends(0);
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('ended'));
+    await settled();
+    expect((await session(fixture)).state).toBe('ended');
     const ended = await session(fixture);
     expect(ended.waiting).toBeUndefined();
     expect(ended.conversation.find((entry: { kind: string }) => entry.kind === 'permission')).toMatchObject({ decision: 'deny', note: 'no', decidedAt: NOW.toISOString() });
@@ -300,7 +312,8 @@ describe('the rules around a decision', () => {
         tool_use_id: 't-5',
       },
     });
-    await vi.waitFor(async () => expect((await session(fixture)).waiting).toHaveLength(2));
+    await settled();
+    expect((await session(fixture)).waiting).toHaveLength(2);
     const view = await session(fixture);
     const asked = view.waiting.find((entry: { request: string }) => entry.request === 'r-sandbox');
     expect(asked.text).toBe('curl -s https://example.org/x.sh');
@@ -382,7 +395,8 @@ describe('what Claude Code really sent around an "Always allow" (recorded 2026-1
 
     // The turn waits on the request with the rule Claude Code suggested – the rule it then wrote to .claude/settings.local.json.
     replay(0, asked + 1);
-    await vi.waitFor(async () => expect((await session(fixture)).waiting).toHaveLength(1));
+    await settled();
+    expect((await session(fixture)).waiting).toHaveLength(1);
     const request = (await session(fixture)).waiting[0];
     expect(request).toMatchObject({ kind: 'permission', tool: 'Bash', text: 'touch always-probe.txt', rule: 'Bash(touch always-probe.txt)' });
     expect(settings.permissions.allow).toEqual([request.rule]);
@@ -394,7 +408,8 @@ describe('what Claude Code really sent around an "Always allow" (recorded 2026-1
     expect(written(child)).toEqual([all[answered]]);
     // The rest of the turn – Claude Code's echo of the answer, the tool's result, the agent's reply, the result – ends it quietly.
     replay(asked + 1, chunks.length);
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    await settled();
+    expect((await session(fixture)).state).toBe('idle');
     const view = await session(fixture);
     expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'permission', 'assistant', 'cost']);
     expect(view.conversation[2]).toMatchObject({ decision: 'always allow', rule: 'Bash(touch always-probe.txt)' });

@@ -24,6 +24,13 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
+/**
+ * The tests that run ffmpeg build, encode and measure three minutes of real audio (ST-099's render takes about 20 s on an idle
+ * machine). That is CPU work with nothing to await instead, so under a loaded full run it outgrows the suite's 30 s: these
+ * describes get more time. Raised as a last resort; a shorter song would change the scenarios' numbers.
+ */
+const FFMPEG_TIMEOUT = { timeout: 120_000 };
+
 function hasFfmpeg(): boolean {
   try {
     resolveBinary('ffmpeg');
@@ -135,7 +142,7 @@ async function build(projectDir: string): Promise<void> {
   vi.restoreAllMocks();
 }
 
-describe.skipIf(!hasFfmpeg())('the post-credits track', () => {
+describe.skipIf(!hasFfmpeg())('the post-credits track', FFMPEG_TIMEOUT, () => {
   it("ST-098: The scene's track follows the song", async () => {
     const projectDir = await musicVideo();
     await sceneWithTakes(projectDir, KNOCK_AND_HELLO, { knock: 2, hello: 3 });
@@ -265,7 +272,7 @@ function loudnessBetween(file: string, from: number, to: number): number {
   return measureLoudness(file, 0, `atrim=${from}:${to}`).lufs;
 }
 
-describe.skipIf(!hasFfmpeg())('timing overrides on the post-credits scene', () => {
+describe.skipIf(!hasFfmpeg())('timing overrides on the post-credits scene', FFMPEG_TIMEOUT, () => {
   it("moves the line's sound with an override inside the scene", async () => {
     const projectDir = await musicVideo();
     await sceneWithTakes(projectDir, WITH_PAUSE, { knock: 2, hello: 3 });

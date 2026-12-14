@@ -3,8 +3,8 @@
 // the session stays live. The page's Stop button is in tests/board-agent-session-page.test.ts.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { board, cleanup, NOW, repo, type Fixture } from './helpers/agent-board.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { board, cleanup, NOW, repo, settled, type Fixture } from './helpers/agent-board.ts';
 
 afterEach(cleanup);
 
@@ -64,7 +64,8 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
 
     // What Claude Code reports afterwards is no second word about it: no error line, the turn's cost, still live.
     for (const event of interrupted(sent[0].request_id)) child.says(event);
-    await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' }));
+    await settled();
+    expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' });
     view = await session(fixture);
     expect(view.state).toBe('idle');
     expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'notice', 'cost']);
@@ -86,10 +87,12 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     const fixture = await running();
     const { child } = fixture;
     child.says(permissionRequest('r-1'));
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+    await settled();
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1);
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 1, waiting: 1, sessions: [{ slug: 'demo-song', waiting: 1 }] });
     // The count is part of the claim: its change reaches the open pages as a `session` announcement and reloads their chip.
-    await vi.waitFor(async () => expect((await fixture.claim('demo-song')).waiting).toBe(1));
+    await settled();
+    expect((await fixture.claim('demo-song')).waiting).toBe(1);
 
     const stopped = await stop(fixture);
 
@@ -99,7 +102,8 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     expect(hosted).toMatchObject({ live: 1, waiting: 0, sessions: [{ slug: 'demo-song', waiting: 0 }] });
     expect(written(child).map((line) => line.type)).toEqual(['control_request']);
     expect((await session(fixture)).state).toBe('idle');
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).not.toHaveProperty('waiting'));
+    await settled();
+    expect(await fixture.claim('demo-song')).not.toHaveProperty('waiting');
   });
 
   it('ST-170: A stop with nothing running changes nothing', async () => {
@@ -127,7 +131,8 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
 
     await fixture.start('projects', 'demo-song', 'Render the preview');
     fixture.spawned[0]!.child.ends(0);
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('ended'));
+    await settled();
+    expect((await session(fixture)).state).toBe('ended');
     expect((await stop(fixture)).status).toBe(409);
 
     const container = await board(['demo-song'], { container: true });
@@ -156,7 +161,8 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     expect(view.conversation.find((entry: { text: string }) => entry.text === 'Keep the old framing').queued).toBe(true);
     for (const event of interrupted(JSON.parse(child.written[0]!).request_id)) child.says(event);
     child.says({ type: 'user', message: { role: 'user', content: 'Keep the old framing' }, parent_tool_use_id: null, isReplay: true });
-    await vi.waitFor(async () => expect((await session(fixture)).conversation.find((entry: { text: string }) => entry.text === 'Keep the old framing')).not.toHaveProperty('queued'));
+    await settled();
+    expect((await session(fixture)).conversation.find((entry: { text: string }) => entry.text === 'Keep the old framing')).not.toHaveProperty('queued');
     expect((await session(fixture)).state).toBe('running');
   });
 
@@ -174,7 +180,8 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     child.says({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 }, parent_tool_use_id: null, api_message_id: 'm-2' });
     child.says({ type: 'assistant', message: { id: 'm-3', role: 'assistant', content: [{ type: 'text', text: 'Also too late' }, { type: 'tool_use', id: 't-2', name: 'Bash', input: { command: 'echo late' } }] }, parent_tool_use_id: null });
     child.says({ type: 'result', subtype: 'success', is_error: false, result: '', total_cost_usd: 0.1 });
-    await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' }));
+    await settled();
+    expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' });
     const view = await session(fixture);
     expect(view.state).toBe('idle');
     expect(view.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text])).toEqual([
@@ -223,11 +230,13 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     // The interrupt met no turn, so no result comes for it. The message then reaches the agent: a new turn, which is not hidden.
     child.says({ type: 'user', message: { role: 'user', content: 'Render the preview' }, parent_tool_use_id: null, isReplay: true });
     child.says(permissionRequest('r-7'));
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+    await settled();
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1);
     expect((await session(fixture)).state).toBe('running');
     child.says({ type: 'assistant', message: { id: 'm-9', role: 'assistant', content: [{ type: 'text', text: 'Rendering.' }] }, parent_tool_use_id: null });
     child.says({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'The render failed', total_cost_usd: 0.1 });
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    await settled();
+    expect((await session(fixture)).state).toBe('idle');
     view = await session(fixture);
     expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'notice', 'permission', 'assistant', 'error', 'cost']);
     expect(view.conversation[4]).toMatchObject({ text: 'The render failed' });
@@ -242,11 +251,13 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
 
     expect(sent.body.queued).toBe(true);
     for (const event of interrupted('x')) child.says(event);
-    await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' }));
+    await settled();
+    expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' });
     // Not idle: the message waits for its turn.
     expect((await session(fixture)).state).toBe('running');
     child.says({ type: 'user', message: { role: 'user', content: 'Use the cached still' }, parent_tool_use_id: null, isReplay: true });
-    await vi.waitFor(async () => expect((await session(fixture)).conversation.find((entry: { text: string }) => entry.text === 'Use the cached still')).not.toHaveProperty('queued'));
+    await settled();
+    expect((await session(fixture)).conversation.find((entry: { text: string }) => entry.text === 'Use the cached still')).not.toHaveProperty('queued');
     expect((await session(fixture)).state).toBe('running');
   });
 
@@ -255,16 +266,20 @@ describe('stopping the agent\'s turn (CMD-StopAgentTurn)', () => {
     const { child } = fixture;
     child.says(permissionRequest('r-1'));
     child.says(permissionRequest('r-2'));
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(2));
+    await settled();
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(2);
     child.says({ type: 'control_cancel_request', request_id: 'r-1' });
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+    await settled();
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1);
     // A request waits until it is decided, cancelled, its turn stopped or its session ended: a background task may still wait on it
     // when the main turn's result arrives (ST-172).
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.1 });
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    await settled();
+    expect((await session(fixture)).state).toBe('idle');
     expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1);
     child.says({ type: 'control_cancel_request', request_id: 'r-2' });
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(0));
+    await settled();
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(0);
   });
 });
 
@@ -287,7 +302,8 @@ describe('what Claude Code really sent around an interrupt (recorded 2026-12-13 
 
     // The turn waits on the request.
     replay(child, chunks.slice(0, cancel));
-    await vi.waitFor(async () => expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1));
+    await settled();
+    expect((await fixture.get('/api/agent')).body.hosted.waiting).toBe(1);
     expect((await session(fixture)).state).toBe('running');
     child.written.length = 0;
     expect((await stop(fixture)).status).toBe(201);
@@ -295,7 +311,8 @@ describe('what Claude Code really sent around an interrupt (recorded 2026-12-13 
 
     // What Claude Code sends afterwards ends the turn without a second word: no error line, the cost, a live session.
     replay(child, chunks.slice(cancel));
-    await vi.waitFor(async () => expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' }));
+    await settled();
+    expect((await session(fixture)).conversation.at(-1)).toMatchObject({ kind: 'cost' });
     const view = await session(fixture);
     expect(view.state).toBe('idle');
     expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'permission', 'notice', 'cost']);
@@ -325,7 +342,8 @@ describe('what Claude Code really sent around an interrupt (recorded 2026-12-13 
 
     // The stopped turn ends: no error line, and the session waits for the queued message's turn.
     replay(child, chunks.slice(interruptAnswer, ended + 1));
-    await vi.waitFor(async () => expect((await session(fixture)).conversation.some((entry: { kind: string }) => entry.kind === 'cost')).toBe(true));
+    await settled();
+    expect((await session(fixture)).conversation.some((entry: { kind: string }) => entry.kind === 'cost')).toBe(true);
     let view = await session(fixture);
     expect(view.state).toBe('running');
     expect(view.conversation.map((entry: { kind: string }) => entry.kind)).toEqual(['user', 'tool', 'permission', 'user', 'notice', 'cost']);
@@ -333,7 +351,8 @@ describe('what Claude Code really sent around an interrupt (recorded 2026-12-13 
 
     // Claude Code echoes the message and answers it: the mark goes, the answer shows, the session is idle.
     replay(child, chunks.slice(ended + 1));
-    await vi.waitFor(async () => expect((await session(fixture)).state).toBe('idle'));
+    await settled();
+    expect((await session(fixture)).state).toBe('idle');
     view = await session(fixture);
     expect(view.conversation[3]).not.toHaveProperty('queued');
     expect(view.conversation.map((entry: { kind: string; text: string }) => [entry.kind, entry.text]).slice(4)).toEqual([

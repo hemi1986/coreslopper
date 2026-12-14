@@ -29,6 +29,13 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
+/**
+ * The tests that run ffmpeg build, encode and measure three minutes of real audio (ST-099's render takes about 20 s on an idle
+ * machine). That is CPU work with nothing to await instead, so under a loaded full run it outgrows the suite's 30 s: these
+ * describes get more time. Raised as a last resort; a shorter song would change the scenarios' numbers.
+ */
+const FFMPEG_TIMEOUT = { timeout: 120_000 };
+
 function hasFfmpeg(): boolean {
   try {
     resolveBinary('ffmpeg');
@@ -167,7 +174,7 @@ async function neonRain(shots: unknown[], { withScene = true }: { withScene?: bo
   return projectDir;
 }
 
-describe.skipIf(!hasFfmpeg())('the render of a music video with a post-credits scene', () => {
+describe.skipIf(!hasFfmpeg())('the render of a music video with a post-credits scene', FFMPEG_TIMEOUT, () => {
   it('ST-099: The render plays the scene after the song', async () => {
     const projectDir = await neonRain(SONG_AND_SCENE);
 
@@ -236,7 +243,7 @@ async function recordMaster(projectDir: string): Promise<void> {
   await saveState(project.paths.state, project.state);
 }
 
-describe.skipIf(!hasFfmpeg())('the release of a recorded master and its post-credits scene', () => {
+describe.skipIf(!hasFfmpeg())('the release of a recorded master and its post-credits scene', FFMPEG_TIMEOUT, () => {
   it('lists a master whose scene changed after its track was built as a TODO that quotes the refusal', async () => {
     const projectDir = await neonRain(SONG_AND_SCENE);
     await recordMaster(projectDir);
@@ -269,7 +276,7 @@ describe.skipIf(!hasFfmpeg())('the release of a recorded master and its post-cre
   });
 });
 
-describe.skipIf(!hasFfmpeg())('a post-credits scene without its track', () => {
+describe.skipIf(!hasFfmpeg())('a post-credits scene without its track', FFMPEG_TIMEOUT, () => {
   it('is refused before the render, so no render leaves the scene out', async () => {
     const projectDir = await neonRain(SONG_ONLY);
     // The hook records a changed scene; its track is not built again yet.
@@ -304,7 +311,7 @@ describe.skipIf(!hasFfmpeg())('a post-credits scene without its track', () => {
   });
 });
 
-describe.skipIf(!hasFfmpeg())('a music video without a post-credits scene', () => {
+describe.skipIf(!hasFfmpeg())('a music video without a post-credits scene', FFMPEG_TIMEOUT, () => {
   it('builds its render without its song file as before, unless audio is required', async () => {
     const projectDir = await neonRain(SONG_ONLY, { withScene: false });
     await rm(join(projectDir, 'audio', 'song.wav'));
@@ -318,7 +325,7 @@ describe.skipIf(!hasFfmpeg())('a music video without a post-credits scene', () =
   });
 });
 
-describe.skipIf(!hasFfmpeg())('the Shorts and the board of a music video with a post-credits scene', () => {
+describe.skipIf(!hasFfmpeg())('the Shorts and the board of a music video with a post-credits scene', FFMPEG_TIMEOUT, () => {
   it('refuses a Short that ends after the song, naming the song\'s end', async () => {
     const projectDir = await neonRain(SONG_AND_SCENE);
     await mkdir(join(projectDir, 'renders'), { recursive: true });

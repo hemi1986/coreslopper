@@ -4,10 +4,10 @@
 // live test (tests/claude-live.test.ts) checks both against the binary again. The panel's Resume is in tests/board-agent-resume-page.test.ts.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { clockTime } from '@coreslopper/core';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
-import { board, cleanup, FakeClaude, NOW, repo } from './helpers/agent-board.ts';
+import { board, cleanup, FakeClaude, NOW, repo, settled } from './helpers/agent-board.ts';
 
 afterEach(cleanup);
 
@@ -34,10 +34,12 @@ async function ended(options: { clock?: { at: Date }; endAt?: number; slug?: str
   child.says({ type: 'user', message: { role: 'user', content: 'Render the preview' }, parent_tool_use_id: null, isReplay: true });
   child.says({ type: 'assistant', message: { id: 'm-1', role: 'assistant', content: [{ type: 'text', text: 'The preview is rendering.' }] }, parent_tool_use_id: null });
   child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.12 });
-  await vi.waitFor(async () => expect((await panel(fixture, slug)).session.state).toBe('idle'));
+  await settled();
+  expect((await panel(fixture, slug)).session.state).toBe('idle');
   clock.at = minutes(options.endAt ?? 29);
   expect((await fixture.call('POST', `/api/agent/projects/${slug}/end`, {})).status).toBe(201);
-  await vi.waitFor(async () => expect(await fixture.claim(slug)).toBeUndefined());
+  await settled();
+  expect(await fixture.claim(slug)).toBeUndefined();
   return { ...fixture, clock, slug };
 }
 
@@ -50,7 +52,8 @@ const resumeCall = (fixture: { call: Fixture['call'] }, body: unknown = {}, slug
  * (their `stdin`), apart from its id.
  */
 async function initializeRequest(child: FakeClaude): Promise<{ request_id: string; request: { subtype: string } }> {
-  await vi.waitFor(() => expect(child.written.length).toBeGreaterThan(0));
+  // The board writes its initialize request as it starts the process: it is there once the process is.
+  expect(child.written.length).toBeGreaterThan(0);
   const request = JSON.parse(child.written[0]!);
   expect({ ...request, request_id: 'req-1' }).toEqual(JSON.parse((await recorded('resume-gone')).stdin[0]!));
   expect({ ...request, request_id: 'req-1' }).toEqual(JSON.parse((await recorded('resume-kept')).stdin[0]!));
@@ -61,7 +64,7 @@ async function initializeRequest(child: FakeClaude): Promise<{ request_id: strin
 async function resumeAnswered(fixture: Fixture, body: unknown = {}) {
   const before = fixture.spawned.length;
   const answer = resumeCall(fixture, body, fixture.slug);
-  await vi.waitFor(() => expect(fixture.spawned).toHaveLength(before + 1));
+  await fixture.spawning(before + 1);
   const child = fixture.spawned.at(-1)!.child;
   const { request_id } = await initializeRequest(child);
   const [{ text }] = (await recorded('resume-kept')).chunks as [Chunk];
@@ -96,7 +99,8 @@ describe('resuming an ended agent session (CMD-ResumeAgentSession)', () => {
     expect(JSON.parse(child.written[0]!)).toMatchObject({ type: 'control_request', request: { subtype: 'initialize' } });
 
     // The session is live again under the same id and holds the project's claim, from the resume.
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toMatchObject({ project: 'demo-song', origin: 'board', session: ID, since: minutes(40).toISOString() }));
+    await settled();
+    expect(await fixture.claim('demo-song')).toMatchObject({ project: 'demo-song', origin: 'board', session: ID, since: minutes(40).toISOString() });
     expect((await fixture.get('/api/agent')).body.hosted).toMatchObject({ live: 1, sessions: [{ slug: 'demo-song', since: minutes(40).toISOString() }] });
     expect((await panel(fixture)).offer).toMatchObject({ startable: false, claim: { origin: 'board', since: minutes(40).toISOString() } });
     // The panel shows the earlier conversation followed by "Resumed" with the time, under the same session id; what ended it is gone.
@@ -117,7 +121,8 @@ describe('resuming an ended agent session (CMD-ResumeAgentSession)', () => {
     // The resumed turn's cost is counted from zero (a resumed process starts again), and adds to the session's total.
     child.says({ type: 'user', message: { role: 'user', content: 'Go on' }, parent_tool_use_id: null, isReplay: true });
     child.says({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.05 });
-    await vi.waitFor(async () => expect((await panel(fixture)).session.totalUsd).toBe(0.17));
+    await settled();
+    expect((await panel(fixture)).session.totalUsd).toBe(0.17);
   });
 
   it('ST-174: A session is not resumed while another one works on the project', async () => {
@@ -151,7 +156,7 @@ describe('resuming an ended agent session (CMD-ResumeAgentSession)', () => {
 
     // Claude Code has deleted the conversation: asked to resume, it says so before anything else and exits (resume-gone.json).
     const answer = resumeCall(fixture);
-    await vi.waitFor(() => expect(fixture.spawned).toHaveLength(2));
+    await fixture.spawning(2);
     const child = fixture.spawned[1]!.child;
     // The board asked what it asked when the fixture was recorded; Claude Code answers as it did then, with no answer to the request.
     await initializeRequest(child);
@@ -182,10 +187,12 @@ describe('what a resume needs and refuses', () => {
     await fixture.start('projects', 'demo-song', 'Cut the trailer');
     const second = fixture.spawned[1]!.child;
     second.says({ type: 'system', subtype: 'init', session_id: 'b2b2b2b2-0000-4000-8000-000000000002', apiKeySource: 'none' });
-    await vi.waitFor(async () => expect((await panel(fixture)).session.session).toBe('b2b2b2b2-0000-4000-8000-000000000002'));
+    await settled();
+    expect((await panel(fixture)).session.session).toBe('b2b2b2b2-0000-4000-8000-000000000002');
     clock.at = minutes(30);
     await fixture.call('POST', '/api/agent/projects/demo-song/end', { confirmed: true });
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await fixture.claim('demo-song')).toBeUndefined();
 
     // The panel shows the last session and lists the other: when and why it ended.
     const listed = await panel(fixture);
@@ -223,10 +230,12 @@ describe('what a resume needs and refuses', () => {
       await fixture.start('projects', 'demo-song', `Session ${n}`);
       const child = fixture.spawned.at(-1)!.child;
       child.says({ type: 'system', subtype: 'init', session_id: `a${String(n).padStart(7, '0')}-0000-4000-8000-000000000000`, apiKeySource: 'none' });
-      await vi.waitFor(async () => expect((await panel(fixture)).session.session).toBe(`a${String(n).padStart(7, '0')}-0000-4000-8000-000000000000`));
+      await settled();
+      expect((await panel(fixture)).session.session).toBe(`a${String(n).padStart(7, '0')}-0000-4000-8000-000000000000`);
       clock.at = minutes(10 * n + 5);
       await fixture.call('POST', '/api/agent/projects/demo-song/end', { confirmed: true });
-      await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+      await settled();
+      expect(await fixture.claim('demo-song')).toBeUndefined();
     }
     const listed = await panel(fixture);
     // Eleven sessions ran: the last is the one shown, ten are the project's last, the first is gone, and it cannot be opened or resumed.
@@ -250,7 +259,8 @@ describe('what a resume needs and refuses', () => {
     // A session that never reported its id cannot be continued: Claude Code has nothing to resume.
     await none.start('projects', 'demo-song');
     none.spawned[0]!.child.ends(0);
-    await vi.waitFor(async () => expect((await panel(none)).session.state).toBe('ended'));
+    await settled();
+    expect((await panel(none)).session.state).toBe('ended');
     expect((await resumeCall(none)).body.reason).toBe('no-session');
     expect(none.spawned).toHaveLength(1);
 
@@ -294,7 +304,7 @@ describe('what a resume needs and refuses', () => {
     const fixture = await ended();
     const before = await readFile(join(fixture.root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8');
     const answer = resumeCall(fixture);
-    await vi.waitFor(() => expect(fixture.spawned).toHaveLength(2));
+    await fixture.spawning(2);
     const child = fixture.spawned[1]!.child;
     child.complains('Error: could not read the session file\n');
     child.ends(1);
@@ -372,7 +382,7 @@ describe('what Claude Code says before it answers a resume', () => {
     const fixture = await ended();
     const before = await readFile(join(fixture.root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8');
     const answer = resumeCall(fixture);
-    await vi.waitFor(() => expect(fixture.spawned).toHaveLength(2));
+    await fixture.spawning(2);
     const child = fixture.spawned[1]!.child;
     await initializeRequest(child);
     // The workspace's hooks report first, then Claude Code finds it has no such session.
@@ -392,9 +402,9 @@ describe('what Claude Code says before it answers a resume', () => {
 
   it('only the answer to the request, or system/init, takes the session up: a hook event and an answer to another request do not (resume-kept.json)', async () => {
     const fixture = await ended();
-    let settled = false;
-    const answer = resumeCall(fixture).then((answered) => ((settled = true), answered));
-    await vi.waitFor(() => expect(fixture.spawned).toHaveLength(2));
+    let decided = false;
+    const answer = resumeCall(fixture).then((answered) => ((decided = true), answered));
+    await fixture.spawning(2);
     const child = fixture.spawned[1]!.child;
     const { request_id } = await initializeRequest(child);
 
@@ -403,20 +413,21 @@ describe('what Claude Code says before it answers a resume', () => {
     child.says(statusLine);
     // Nothing was decided: no answer to the click, no claim, no conversation written.
     await new Promise((done) => setTimeout(done, 100));
-    expect(settled).toBe(false);
+    expect(decided).toBe(false);
     expect(await fixture.claim('demo-song')).toBeUndefined();
 
     const [{ text }] = (await recorded('resume-kept')).chunks as [Chunk];
     child.stdout.emit('data', Buffer.from(text.replace('req-1', request_id)));
     const answered = await answer;
     expect(answered.status).toBe(201);
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toMatchObject({ session: ID }));
+    await settled();
+    expect(await fixture.claim('demo-song')).toMatchObject({ session: ID });
   });
 
   it('system/init takes it up too', async () => {
     const fixture = await ended();
     const answer = resumeCall(fixture);
-    await vi.waitFor(() => expect(fixture.spawned).toHaveLength(2));
+    await fixture.spawning(2);
     const child = fixture.spawned[1]!.child;
     await initializeRequest(child);
     child.says({ type: 'system', subtype: 'init', session_id: ID, apiKeySource: 'none' });
@@ -428,9 +439,11 @@ describe('what Claude Code says before it answers a resume', () => {
     await fixture.start('projects', 'demo-song', 'Render the preview');
     const first = fixture.spawned[0]!.child;
     first.says({ type: 'system', subtype: 'init', session_id: ID, apiKeySource: 'none' });
-    await vi.waitFor(async () => expect((await panel(fixture)).session.session).toBe(ID));
+    await settled();
+    expect((await panel(fixture)).session.session).toBe(ID);
     await fixture.call('POST', '/api/agent/projects/demo-song/end', { confirmed: true });
-    await vi.waitFor(async () => expect(await fixture.claim('demo-song')).toBeUndefined());
+    await settled();
+    expect(await fixture.claim('demo-song')).toBeUndefined();
     const before = await readFile(join(fixture.root, '.cache', 'agent-sessions', 'demo-song.conversation.json'), 'utf8');
 
     // The new process starts and says nothing at all.

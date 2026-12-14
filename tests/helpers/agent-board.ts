@@ -12,11 +12,26 @@ import { boardHandler } from '../../packages/cli/src/release-board.ts';
 
 export const repo = process.cwd();
 const temporary: string[] = [];
-const handlers: { close(): unknown }[] = [];
+const handlers: { close(): unknown; settled(): Promise<void> }[] = [];
 /** Closes the boards and removes the workspaces of the test that ran: `afterEach(cleanup)`. */
 export async function cleanup(): Promise<void> {
-  await Promise.all(handlers.splice(0).map((handler) => handler.close()));
-  await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  // Take both lists before the first await: a test that timed out goes on running, and the next test's boards and workspaces
+  // must not be closed and removed under it.
+  const closing = handlers.splice(0);
+  const removing = temporary.splice(0);
+  await Promise.all(closing.map((handler) => handler.close()));
+  await Promise.all(removing.map((directory) => rm(directory, { recursive: true, force: true })));
+}
+
+/**
+ * Resolves once every board of the test has written what its sessions changed (the host's `settled`). A fake Claude Code's
+ * events change a session in memory at once; only the claim and conversation files follow, on the host's write queue. Await
+ * this instead of polling with a deadline: a loaded machine can take longer than any short deadline to write them.
+ */
+export async function settled(): Promise<void> {
+  // A kill ends the fake process in a microtask, and its end queues a write: let both happen before draining.
+  await Promise.resolve();
+  for (const handler of [...handlers]) await handler.settled();
 }
 
 export const NOW = new Date('2026-12-13T14:02:00.000Z');
@@ -67,6 +82,8 @@ export interface Fixture {
   /** Any request, with its own peer address, headers or raw body. */
   call(method: string, url: string, payload?: unknown, extra?: CallExtra): Promise<{ status: number; body: any }>;
   claim(slug: string): Promise<any>;
+  /** Resolves with the `count`th Claude Code the board started, once it has started it (a start or resume still on its way). */
+  spawning(count: number): Promise<FakeClaude>;
 }
 
 /** A workspace with the given projects, each at its first stage, and a board over it. */
@@ -81,6 +98,7 @@ export async function board(
   // Written after the projects: creating one reads the defaults, and a defaults file the board cannot read is a case here.
   if (options.defaults !== undefined) await writeFile(join(root, 'config', 'defaults.yaml'), options.defaults);
   const spawned: Fixture['spawned'] = [];
+  const awaited: { count: number; done: (child: FakeClaude) => void }[] = [];
   const handler = boardHandler({
     root,
     now: options.now ?? (() => NOW),
@@ -98,6 +116,7 @@ export async function board(
       spawn: (bin, args, spawnOptions) => {
         const child = new FakeClaude(4200 + spawned.length);
         spawned.push({ bin, args, cwd: spawnOptions.cwd, env: spawnOptions.env, child });
+        for (const waiter of awaited.filter((entry) => entry.count === spawned.length)) waiter.done(child);
         return child;
       },
     },
@@ -134,6 +153,8 @@ export async function board(
     start: (scope, slug, message) => call('POST', `/api/agent/${scope}/${slug}/sessions`, message === undefined ? {} : { message }),
     get: (url, extra) => call('GET', url, undefined, extra),
     call,
+    spawning: (count) =>
+      spawned.length >= count ? Promise.resolve(spawned[count - 1]!.child) : new Promise((done) => awaited.push({ count, done })),
     claim: async (slug) => {
       const file = join(root, '.cache', 'agent-sessions', `${slug}.json`);
       return existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : undefined;
