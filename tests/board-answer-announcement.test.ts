@@ -155,4 +155,59 @@ describe('announcing an answer nobody waited for (CMD-AnnounceBoardAnswer)', () 
     expect(session.conversation.filter((entry: { board?: boolean }) => entry.board)).toEqual([]);
     expect(await readQuestion(fixture)).toMatchObject({ status: 'answered', delivered_to: 'ask' });
   });
+
+  it('ST-175: Without a session nothing is announced and nothing starts', async () => {
+    const fixture = await announcingBoard();
+    await stills(fixture);
+    expect(await fixture.claim('demo-song')).toBeUndefined();
+
+    const answered = await fixture.call('POST', ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED });
+    expect(answered.status).toBe(200);
+    await fixture.due();
+
+    expect(fixture.spawned).toEqual([]);
+    expect((await fixture.get('/api/agent/projects/demo-song')).body.session).toBeNull();
+    const question = await readQuestion(fixture);
+    expect(question).toMatchObject({ status: 'answered', answer: { action: 'use', context: { candidate: 'b' } } });
+    expect(question).not.toHaveProperty('delivered_at');
+    expect(question).not.toHaveProperty('delivered_to');
+  });
+
+  it('tells a hosted session a dismissal, once, and queues it during a running turn', async () => {
+    const fixture = await announcingBoard();
+    await stills(fixture);
+    const child = await idleSession(fixture);
+    child.says({ type: 'assistant', message: { id: 'm-1', role: 'assistant', content: [{ type: 'tool_use', id: 't-1', name: 'Bash', input: { command: 'ls' } }] }, parent_tool_use_id: null });
+
+    const dismissed = await fixture.call('POST', '/api/agent/projects/demo-song/questions/s012-still/dismiss', { askedAt: ASKED });
+    expect(dismissed.status).toBe(200);
+    await fixture.due();
+
+    const line = 'The user dismissed the board question "s012-still" (Shot 12: which still?).';
+    expect(written(child)).toEqual([{ type: 'user', message: { role: 'user', content: line }, parent_tool_use_id: null }]);
+    expect((await fixture.get('/api/agent/projects/demo-song')).body.session.conversation.at(-1)).toMatchObject({ kind: 'user', board: true, queued: true, text: line });
+    expect(await readQuestion(fixture)).toMatchObject({ status: 'dismissed', delivered_at: NOW.toISOString(), delivered_to: 'board' });
+  });
+
+  it('announces nothing once the session has ended', async () => {
+    const fixture = await announcingBoard();
+    await stills(fixture);
+    const child = await idleSession(fixture);
+    await fixture.call('POST', ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED });
+    child.ends(0);
+    await fixture.due();
+    expect(child.written).toEqual([]);
+    expect(await readQuestion(fixture)).not.toHaveProperty('delivered_at');
+
+  });
+
+  it('cancels the announcements that wait when the board closes', async () => {
+    const fixture = await announcingBoard();
+    await stills(fixture);
+    await idleSession(fixture);
+    await fixture.call('POST', ANSWER, { action: 'use', data: { candidate: 'b' }, askedAt: ASKED });
+    expect(fixture.scheduled).toHaveLength(1);
+    await fixture.handler.close();
+    expect(fixture.scheduled).toHaveLength(0);
+  });
 });
