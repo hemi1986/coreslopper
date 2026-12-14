@@ -20,10 +20,22 @@ type Hook = {
   record(
     workspace: string,
     payload: unknown,
-    options?: { now?: Date; env?: Record<string, string>; exists?: (path: string) => boolean; beforeRename?: () => void },
+    options?: {
+      now?: Date;
+      env?: Record<string, string>;
+      exists?: (path: string) => boolean;
+      sameFolder?: (a: string, b: string) => boolean;
+      beforeRename?: () => void;
+    },
   ): { claimed: string[]; warnings: string[] };
-  projectsTouched(workspace: string, payload: unknown, exists?: (path: string) => boolean): string[];
+  projectsTouched(
+    workspace: string,
+    payload: unknown,
+    exists?: (path: string) => boolean,
+    sameFolder?: (a: string, b: string) => boolean,
+  ): string[];
   liveClaim(workspace: string, slug: string, now: Date): Record<string, unknown> | undefined;
+  sameFolderOnDisk(a: string, b: string): boolean;
   isLive(claim: Record<string, unknown>, now: Date): boolean;
   TERMINAL_CLAIM_MINUTES: number;
   HEADLESS_ENV: string;
@@ -337,6 +349,34 @@ describe('session-claim hook: the review round 1 fixes', () => {
     // The same project under another spelling meets the claim.
     await hostedClaim(ws, 'other', NOW);
     expect(hook.record(ws, bash(ws, 'ls projects/OTHER', 'terminal-2'), { now: NOW, env: {}, exists: everything }).warnings).toHaveLength(1);
+  });
+
+  it('reaches the workspace by any spelling of its own path that leads to the same folder', async () => {
+    const ws = await workspace();
+    const other = (path: string) => path.replace(/[a-z]/g, (c) => c.toUpperCase()); // the workspace's path in other case
+    const shouted = other(ws);
+    const editAt = (file: string) => ({ session_id: 'terminal-1', cwd: ws, tool_name: 'Edit', tool_input: { file_path: file } });
+    expect(shouted).not.toBe(ws);
+    const caseless = { exists: () => true, sameFolder: () => true }; // a disk that does not tell the case: one folder by any spelling
+    const touched = (payload: unknown) => hook.projectsTouched(ws, payload, caseless.exists, caseless.sameFolder);
+    expect(touched(editAt(join(shouted, 'projects', 'demo-song', 'brief.md')))).toEqual(['demo-song']);
+    expect(touched(bash(ws, `cat ${shouted}/Projects/Demo-Song/brief.md`))).toEqual(['demo-song']);
+    expect(touched({ cwd: join(shouted, 'projects', 'demo-song'), tool_name: 'Bash', tool_input: { command: 'ls' } })).toEqual(['demo-song']);
+    const result = hook.record(ws, editAt(join(shouted, 'projects', 'demo-song', 'brief.md')), { now: NOW, env: {}, ...caseless });
+    expect(result.claimed).toEqual(['demo-song']);
+    // A path that only looks like the workspace in other case, but is another folder, reaches nothing.
+    const elsewhere = { exists: () => true, sameFolder: () => false };
+    expect(hook.projectsTouched(ws, editAt(join(shouted, 'projects', 'demo-song', 'brief.md')), elsewhere.exists, elsewhere.sameFolder)).toEqual([]);
+    expect(hook.projectsTouched(ws, bash(ws, `cat ${shouted}/projects/demo-song/brief.md`), elsewhere.exists, elsewhere.sameFolder)).toEqual([]);
+    // The real check compares the folders themselves: a link to the workspace is it, a sibling is not, a missing one is nothing.
+    await symlink(ws, `${ws}-link`);
+    expect(hook.sameFolderOnDisk(`${ws}-link`, ws)).toBe(true);
+    expect(hook.sameFolderOnDisk(join(ws, 'projects'), ws)).toBe(false);
+    expect(hook.sameFolderOnDisk(`${ws}-missing`, ws)).toBe(false);
+    await rm(`${ws}-link`);
+    // On this disk the real check decides: the spelling reaches the workspace only when it is that folder.
+    const onDisk = existsSync(shouted) ? ['demo-song'] : [];
+    expect(hook.projectsTouched(ws, editAt(join(shouted, 'projects', 'demo-song', 'brief.md')), () => true)).toEqual(onDisk);
   });
 
   it('names no project when two folders differ only by case', async () => {

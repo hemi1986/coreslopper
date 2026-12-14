@@ -9,7 +9,8 @@
  * The hook reads which project a tool step touched: a file path under `projects/<slug>/`, a command that names
  * `projects/<slug>`, or a command that runs in a folder under it (the step's `cwd`). A step that names none records
  * nothing; one that names several records each. The spelling is the file system's, the claim's name the folder's: on a
- * case-insensitive disk `projects/Demo-Song` reaches the folder `demo-song` and claims it under that name.
+ * case-insensitive disk `projects/Demo-Song` reaches the folder `demo-song` and claims it under that name, and so does the
+ * workspace's own path in another case, as long as that spelling leads to the workspace folder itself.
  * - No live claim, or the session's own: the claim is written (origin `terminal`, the session, the last activity now).
  *   A hosted session's own steps keep its own claim as it is.
  * - Another session's live claim: the claim stays, and the agent is told once in 5 minutes per session and project to stop
@@ -19,8 +20,8 @@
  * every tool step and stays far below 100 ms. The claim's shape is `SessionClaimSchema` (`packages/core/src/agent-session.ts`);
  * this file stays free of imports because it runs in any workspace without the repository's packages.
  */
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** A terminal session's claim is live while its last activity is younger than this (`TERMINAL_CLAIM_MINUTES` in core). */
@@ -96,16 +97,44 @@ function canonicalSlug(workspace, directory, name, exists) {
   return found !== undefined && SLUG.test(found) ? found : undefined;
 }
 
-/** The project a path lies in or at, as `canonicalSlug` names it, or undefined. */
-function slugOfPath(workspace, spellings, cwd, path, exists) {
-  const absolute = resolve(cwd, path);
+/** Whether two paths are one folder on disk (device and inode), whatever their spelling. */
+export function sameFolderOnDisk(a, b) {
+  try {
+    const one = statSync(a, { bigint: true });
+    const two = statSync(b, { bigint: true });
+    return one.isDirectory() && one.dev === two.dev && one.ino === two.ino;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether `spelled` reaches the workspace folder `root`: the same spelling, or – on a disk that ignores the case – the same
+ * letters in another case that lead to that very folder (so a sibling folder that differs only by case on a disk that tells
+ * the case is not taken for it).
+ */
+function reachesRoot(spelled, root, sameFolder) {
+  if (spelled === root) return true;
+  return spelled.toLowerCase() === root.toLowerCase() && sameFolder(spelled, root);
+}
+
+/** The path's segments below the workspace, whatever the case of the workspace's own path, or undefined outside it. */
+function segmentsBelow(spellings, absolute, sameFolder) {
   for (const root of spellings) {
-    const parts = relative(root, absolute).split(sep);
-    if (parts[0]?.toLowerCase() === 'projects' && parts[1] !== undefined && parts[1] !== '') {
-      const slug = canonicalSlug(workspace, parts[0], parts[1], exists);
-      if (slug !== undefined) return slug;
+    const inside = relative(root, absolute);
+    const outside = inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside);
+    if (inside !== '' && !outside) return inside.split(sep);
+    if (absolute.length > root.length && absolute[root.length] === sep && reachesRoot(absolute.slice(0, root.length), root, sameFolder)) {
+      return absolute.slice(root.length + 1).split(sep);
     }
   }
+  return undefined;
+}
+
+/** The project a path lies in or at, as `canonicalSlug` names it, or undefined. */
+function slugOfPath(workspace, spellings, cwd, path, exists, sameFolder) {
+  const parts = segmentsBelow(spellings, resolve(cwd, path), sameFolder);
+  if (parts?.[0]?.toLowerCase() === 'projects' && parts[1] !== undefined && parts[1] !== '') return canonicalSlug(workspace, parts[0], parts[1], exists);
   return undefined;
 }
 
@@ -114,7 +143,7 @@ function slugOfPath(workspace, spellings, cwd, path, exists) {
  * field and a command name them; so does the folder a command runs in (`cwd`), since a session that did `cd projects/<slug>`
  * works there with relative paths.
  */
-export function projectsTouched(workspace, payload, exists = existsSync) {
+export function projectsTouched(workspace, payload, exists = existsSync, sameFolder = sameFolderOnDisk) {
   const input = payload?.tool_input;
   if (!input || typeof input !== 'object') return [];
   const spellings = roots(workspace);
@@ -123,15 +152,15 @@ export function projectsTouched(workspace, payload, exists = existsSync) {
   const add = (slug) => {
     if (slug !== undefined && !slugs.includes(slug)) slugs.push(slug);
   };
-  for (const field of PATH_FIELDS) if (typeof input[field] === 'string' && input[field] !== '') add(slugOfPath(workspace, spellings, cwd, input[field], exists));
+  for (const field of PATH_FIELDS) if (typeof input[field] === 'string' && input[field] !== '') add(slugOfPath(workspace, spellings, cwd, input[field], exists, sameFolder));
   if (typeof input.command === 'string') {
     for (const match of input.command.matchAll(NAMED)) {
       const prefix = match[1];
-      // An absolute prefix counts only when it is this workspace's own `…/projects`.
-      if (prefix !== undefined && prefix !== './' && !spellings.some((root) => prefix === `${root}/`)) continue;
+      // An absolute prefix counts only when it is this workspace's own `…/projects`, in whatever case the disk accepts.
+      if (prefix !== undefined && prefix !== './' && !spellings.some((root) => reachesRoot(prefix.slice(0, -1), root, sameFolder))) continue;
       add(canonicalSlug(workspace, match[2], match[3], exists));
     }
-    add(slugOfPath(workspace, spellings, cwd, '.', exists));
+    add(slugOfPath(workspace, spellings, cwd, '.', exists, sameFolder));
   }
   return slugs;
 }
@@ -254,12 +283,16 @@ function mayWarn(workspace, slug, session, holder, now) {
     if (error?.code !== 'EEXIST') throw error;
   }
   // A marker that is empty (its creator has not written it yet) or unreadable is fresh, unless its file is older than the interval.
-  const warnedAt = Date.parse(readJson(path)?.warnedAt ?? '');
-  const last = Number.isNaN(warnedAt) ? statSync(path, { throwIfNoEntry: false })?.mtimeMs : warnedAt;
-  const reference = Number.isNaN(warnedAt) ? Date.now() : now.getTime();
-  if (last === undefined || reference - last < WARN_INTERVAL_MINUTES * MINUTE) return false;
-  // A stale marker is moved away: only the step whose rename succeeds creates the new one, and a marker another step
-  // has created in the meantime is never removed.
+  const fresh = (file) => {
+    const warnedAt = Date.parse(readJson(file)?.warnedAt ?? '');
+    const last = Number.isNaN(warnedAt) ? statSync(file, { throwIfNoEntry: false })?.mtimeMs : warnedAt;
+    const reference = Number.isNaN(warnedAt) ? Date.now() : now.getTime();
+    return last === undefined || reference - last < WARN_INTERVAL_MINUTES * MINUTE;
+  };
+  if (fresh(path)) return false;
+  // A stale marker is moved aside: only the step whose rename succeeds goes on. When what it moved is fresh after all – a
+  // parallel step replaced the stale marker in between – it is put back and this step tells nothing. This narrows the race
+  // to a third step that finds no marker at all in that instant; a second identical warning is the worst it can do.
   const stale = `${path}.stale-${process.pid}`;
   try {
     renameSync(path, stale);
@@ -267,6 +300,14 @@ function mayWarn(workspace, slug, session, holder, now) {
     return false;
   }
   try {
+    if (fresh(stale)) {
+      try {
+        linkSync(stale, path);
+      } catch (error) {
+        if (error?.code !== 'EEXIST') throw error;
+      }
+      return false;
+    }
     create();
     return true;
   } catch (error) {
@@ -281,18 +322,18 @@ const warning = (slug, holder) =>
   `A ${holder.origin === 'board' ? 'board' : 'terminal'} session is working on projects/${slug} (since ${clock(holder.since)}). Stop and tell the user: two sessions on one project overwrite each other.`;
 
 /**
- * Record one tool step (`exists` and `beforeRename` are seams of the tests: a disk that ignores the case, and the moment between
+ * Record one tool step (`exists`, `sameFolder` and `beforeRename` are seams of the tests: a disk that ignores the case, and the moment between
  * writing the temporary file and renaming it). Returns the slugs whose claim this session now holds and the warnings to print; a headless review
  * run, a payload without a session and a step that names no project give neither.
  */
-export function record(workspace, payload, { now = new Date(), env = process.env, exists = existsSync, beforeRename } = {}) {
+export function record(workspace, payload, { now = new Date(), env = process.env, exists = existsSync, sameFolder = sameFolderOnDisk, beforeRename } = {}) {
   const none = { claimed: [], warnings: [] };
   if (env[HEADLESS_ENV]) return none;
   const session = payload?.session_id;
   if (typeof session !== 'string' || !SESSION.test(session)) return none;
   const claimed = [];
   const warnings = [];
-  for (const slug of projectsTouched(workspace, payload, exists)) {
+  for (const slug of projectsTouched(workspace, payload, exists, sameFolder)) {
     const holder = liveClaim(workspace, slug, now);
     // A board claim's session is written when Claude Code reports it (`system/init`), before its first tool step can run, so a
     // hosted session's own step finds its id here; a claim without one is no session this step could be.
