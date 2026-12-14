@@ -28,7 +28,7 @@ Extra tests (not scenarios, fine): dismissal into a running turn (queued, one li
 ## Edge cases not covered by the story
 | Case | Expected by a rule? (cite) | Recommendation: fix now / question |
 |---|---|---|
-| merge-blocker: privacy – the branch commits the symlink `packages/remotion/node_modules` pointing to an absolute path in the developer's home folder (a leftover of the worktree setup). It puts a local user name and home path into the upstream repository, and on every other checkout it is a tracked dangling link where `npm install` creates the directory. `runtime-files.test.ts` stays green, so no gate catches it | Yes: AGENTS.md "Generated media, secrets, and copyrighted material are never committed"; the project rule that the upstream repo stays generic (no personal paths or handles) | fix now: `git rm --cached packages/remotion/node_modules` and commit (the link may stay on disk if the worktree needs it) |
+| (fixed, see Round 2; was merge-blocker: privacy) the branch committed the symlink `packages/remotion/node_modules` pointing to an absolute path in the developer's home folder (a leftover of the worktree setup). It puts a local user name and home path into the upstream repository, and on every other checkout it is a tracked dangling link where `npm install` creates the directory. `runtime-files.test.ts` stays green, so no gate catches it | Yes: AGENTS.md "Generated media, secrets, and copyrighted material are never committed"; the project rule that the upstream repo stays generic (no personal paths or handles) | fix now: `git rm --cached packages/remotion/node_modules` and commit (the link may stay on disk if the worktree needs it) |
 | An answer longer than 20,000 characters (`AGENT_MESSAGE_MAX`): the board's message skips the limit that `send` enforces; the hook prints the line uncut. The text comes from a request of at most 64 KB, from the user's own click | No rule says the board's message is cut | no fix – the line is the user's own answer, bounded by the request limit; cutting it would hide part of the answer |
 | A new terminal session that takes over the project's claim is told every older undelivered answer, also one another session asked | The story says "a session holds the project's live claim" and "not delivered yet", so yes | no fix – matches the story; the next ask would return the same answer anyway |
 | The board closes inside the 5 seconds after the click: the hosted session ends with the board, the question stays undelivered | Context: "No session … the next ask of the key returns the answer" | no fix – covered by the rule |
@@ -40,3 +40,19 @@ Extra tests (not scenarios, fine): dismissal into a running turn (queued, one li
 ## Verdict: not accepted
 
 All four scenarios have a real test through the real entry point (answer route, real hook process, real `ask`), assert the story's literals, and pass; the Context rules hold in the code. One merge blocker (1) remains: the committed absolute-path symlink `packages/remotion/node_modules` (merge-blocker: privacy). Once it is untracked and the story's test files run again, the story is accepted as is.
+
+## Round 2
+Date: 2026-12-14 · Tests run: `npx vitest run tests/board-answer-announcement.test.ts tests/session-claim-hook.test.ts tests/runtime-files.test.ts tests/board-agent-session-page.test.ts` → 4 files, 109 tests passed, 0 failed · `check-scenarios.ts ST-175` → 4/4 covered · Preview: none
+
+| Finding of round 1 | Check | Result |
+|---|---|---|
+| (was merge-blocker: privacy) tracked symlink `packages/remotion/node_modules` to an absolute home path | `git log origin/main..HEAD --stat -- packages/remotion/node_modules` is empty (no commit of the rewritten history touches it); `git ls-files -s \| awk '$1=="120000"'` is empty (no tracked link at all); `git ls-files packages/remotion \| grep node_modules` is empty; `git check-ignore -v` matches `.gitignore:111: node_modules`, so the link on disk stays untracked and `git status` is clean | fixed – merge-blocker lifted |
+
+Changes of fix commit `0dbc8fd0` against the acceptance criteria:
+- A click from a non-loopback peer no longer announces into a hosted session (answer and dismissal). Story context says without a session the next ask returns the answer; the same holds here, the question stays undelivered and the next ask returns it. All four scenarios use the loopback route and still pass; no scenario or rule of the story is contradicted. Remark, no fix: the story text does not name the loopback condition; it is the same rule as every message into a hosted session and is covered by the code reviewer's tests.
+- The hook reads only regular question files of at most 512 KB and exits after its write is flushed: scenario 2 (real hook process, first step prints the literal line, second prints `''`) still passes. Robustness rows of round 1 (hostile or oversized files, no crash, exit 0) hold; a larger file is skipped rather than failing.
+- The `announceAnswer` rename of a local variable is behaviour neutral.
+
+No new merge blockers (0). No scenario, rule or definition-of-done item regressed.
+
+## Verdict (round 2): accepted
