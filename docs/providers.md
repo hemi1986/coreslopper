@@ -113,6 +113,8 @@ An operation of a tela model may carry `h3: base | ref` (a plain MiniMax H3 mode
 
 `npm run cli -- tela stop` stops the server `tela start` recorded, and no other: a Tela at `TELA_URL` that this workspace did not start keeps running and is named as yours. A record whose process is gone (or runs another program now) is removed without stopping anything. When the server had generations running or waiting, the command names how many; their queue items go back to pending on the next queue run. The stop shows under Activity in the board (`tela-stopped`).
 
+**GPU Handover.** ComfyUI and Tela both keep their models in GPU memory between generations, and on one card they do not fit together. Before an item generates on one of them (never for a cache hit), the other is asked to free its GPU memory: ComfyUI unloads its models (`POST /free`), Tela frees (`POST /free`). A server that does not answer is skipped and nothing is started; a server that is generating is not asked: the handover checks every 5 seconds and fails the item after 30 minutes. Nothing is stopped; the freed provider loads its model again with its next generation (after a Tela free, the first clip took three and a half minutes instead of half a minute). Within one batch only the first local generation and every switch of provider hand over. Each handover shows under Activity in the board (`gpu-memory-freed`). `npm run cli -- tela free` frees Tela's GPU memory on request and reports the free memory before and after.
+
 An invalid value is a configuration error before anything starts.
 
 ## Clips on a rented GPU (vast)

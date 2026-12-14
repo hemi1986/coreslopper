@@ -72,6 +72,7 @@ import {
 import { muxOriginalAudio, probeDuration } from './media.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
+import { GpuHandover, isLocalProvider, withGpuHandover } from './gpu-handover.js';
 
 /** A storyboard shot id, as `ShotSchema` writes it. */
 export const SHOT_ID = /^shot-[0-9]{3}$/;
@@ -790,6 +791,11 @@ export interface BatchRunOptions {
   providerFactory?: (kind: ProviderKind) => Provider;
   /** Extra cache-key material (see GenerationRunnerOptions.cacheKey). */
   cacheKey?: Record<string, unknown>;
+  /**
+   * The GPU Handover between the local providers before a generation (ST-184). Default: on with the real providers,
+   * off with a `providerFactory` (a fake or another server), which turns it on itself when it runs on this GPU.
+   */
+  gpuHandover?: boolean;
   /** Print the per-item and summary lines; default true. */
   log?: boolean;
 }
@@ -887,11 +893,15 @@ async function runItems(
   committedUsd: number,
 ): Promise<BatchRunResult[]> {
   const runners = new Map<ProviderKind, GenerationRunner>();
+  // One GPU, two local providers: the other one frees its memory before a generation (ST-184).
+  const handover =
+    (options.gpuHandover ?? !options.providerFactory) && resolved.some((item) => isLocalProvider(item.provider)) ? new GpuHandover(repoRoot()) : undefined;
   for (const provider of new Set(resolved.map((item) => item.provider))) {
+    const adapter = (options.providerFactory ?? createProvider)(provider);
     runners.set(
       provider,
       new GenerationRunner({
-        provider: (options.providerFactory ?? createProvider)(provider),
+        provider: handover && isLocalProvider(provider) ? withGpuHandover(adapter, provider, handover) : adapter,
         cacheDir,
         manifestPath: project.paths.manifest,
         ...(options.cacheKey ? { cacheKey: options.cacheKey } : {}),

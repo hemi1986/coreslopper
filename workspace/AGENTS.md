@@ -233,6 +233,7 @@ npm run schema
 | `npm run cli -- tela install [<set> …] [--all] [--list] [--dry-run]` | The model sets of the `tela` provider: downloads the missing files into the Tela model folder (`TELA_MODELS`) with `hf`; run at the user's request. |
 | `npm run cli -- tela start [model]` | Start the Tela server for the `tela` provider on the loopback address of `TELA_URL` with the files of a tela catalog model (default `minimax-h3`) and a GPU memory budget; waits until it is ready. A server that already answers is used as it is. See `docs/providers.md`. |
 | `npm run cli -- tela stop` | Stop the Tela server this workspace started (`.cache/tela/server.json`); a Tela server the user started keeps running. |
+| `npm run cli -- tela free` | Ask the Tela server to free its GPU memory (it keeps running); reports the free memory before and after. A batch does this itself before a ComfyUI generation (GPU Handover). |
 | `npm run cli -- audio-segment <project> --start <s> --end <s> --name <shot-id> [--mute <a-b,...>] [--format wav]` | Cut a lead-only vocal segment for a lip-sync shot: backing words (parenthesized lyrics) and `--mute` spans are silenced; cuts from `audio/stems/lead.wav` when it exists. |
 | `npm run cli -- stage-start/-done/-fail/-skip/-reset` | Update `state.json` from the orchestrator. |
 | `npm run cli -- estimate --role <role> --units <n>` | Check a generation cost against the budget. |

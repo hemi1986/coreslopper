@@ -1841,6 +1841,18 @@ tela
   );
 
 tela
+  .command('free')
+  .description("Ask the Tela server to free its GPU memory (it keeps running) and report the free memory before and after.")
+  .option('--json', 'Print the result as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { telaFree } = await import('./gpu-handover.js');
+      const result = await telaFree(workspaceRoot ?? repoRoot(), { log: options.json ? () => undefined : console.log });
+      if (options.json) console.log(JSON.stringify(result));
+    }),
+  );
+
+tela
   .command('install [sets...]')
   .description(
     'Download the model files of the tela model sets into the Tela model folder (TELA_MODELS, default ~/.tela/models) with the hf command. ' +

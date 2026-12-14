@@ -726,6 +726,7 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
         {
           log: false,
           providerFactory: providerFactory(target),
+          gpuHandover: !target.comfyui_url,
           ...(Object.keys(cacheKey).length > 0 ? { cacheKey } : {}),
         },
       );
@@ -764,7 +765,7 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
           const [again] = await runBatch(
             batchTarget(paths, state, plan.config, join(outputDir, 'repeat'), `bench ${targetName}`),
             [plan.item],
-            { log: false, providerFactory: providerFactory(target), cacheKey: { ...cacheKey, repeat: 1 } },
+            { log: false, providerFactory: providerFactory(target), gpuHandover: !target.comfyui_url, cacheKey: { ...cacheKey, repeat: 1 } },
           );
           const second = again?.result?.files[0];
           if (second) result.deterministic = (await hashFile(first)) === (await hashFile(second));

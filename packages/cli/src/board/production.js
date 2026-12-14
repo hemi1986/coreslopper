@@ -42,6 +42,7 @@ addStrings({
       budget: function (e) { return e.detail + ' des Budgets ausgegeben'; }, unreadable: function (e) { return 'nicht lesbar: ' + e.detail; },
       'comfyui-restarted': function (e) { return 'neu gestartet, ' + e.detail; },
       'tela-stopped': function (e) { return 'gestoppt' + (e.detail ? ', ' + e.detail : ''); },
+      'gpu-memory-freed': function (e) { return 'Speicher freigegeben: ' + e.detail; },
       'gpu-shut-down': function (e) { return 'heruntergefahren, ' + e.detail; },
       'gpu-config-invalid': function (e) { return 'Einstellung ungültig: ' + e.detail; }
     }
@@ -81,6 +82,7 @@ addStrings({
       budget: function (e) { return e.detail + ' of the budget spent'; }, unreadable: function (e) { return 'unreadable: ' + e.detail; },
       'comfyui-restarted': function (e) { return 'restarted, ' + e.detail; },
       'tela-stopped': function (e) { return 'stopped' + (e.detail ? ', ' + e.detail : ''); },
+      'gpu-memory-freed': function (e) { return 'memory freed: ' + e.detail; },
       'gpu-shut-down': function (e) { return 'shut down, ' + e.detail; },
       'gpu-config-invalid': function (e) { return 'invalid setting: ' + e.detail; }
     }
@@ -142,7 +144,7 @@ function eventLine(e) {
   const words = t('events')[e.kind];
   return el('li', {}, [
     el('span', { class: 'when', text: local(e.at) + ' · ' }),
-    e.project ? el('a', { href: '#/p/' + e.project, text: e.project }) : e.kind.indexOf('gpu-') === 0 ? 'vast GPU' : e.kind.indexOf('tela-') === 0 ? 'Tela' : 'ComfyUI', ': ' + (words ? words(e) : e.kind)
+    e.project ? el('a', { href: '#/p/' + e.project, text: e.project }) : e.kind === 'gpu-memory-freed' ? 'GPU' : e.kind.indexOf('gpu-') === 0 ? 'vast GPU' : e.kind.indexOf('tela-') === 0 ? 'Tela' : 'ComfyUI', ': ' + (words ? words(e) : e.kind)
   ]);
 }
 
