@@ -26,6 +26,9 @@ describe('the settings of the Tela server', () => {
   it.each([
     [{ TELA_URL: 'not a url' }, 'TELA_URL'],
     [{ TELA_URL: 'ftp://127.0.0.1:1' }, 'http://'],
+    [{ TELA_URL: 'http://user:hunter2@127.0.0.1:8765' }, 'TELA_API_KEY'],
+    [{ TELA_URL: 'http://127.0.0.1:8765/?x=1' }, 'query'],
+    [{ TELA_URL: 'http://127.0.0.1:8765/#top' }, 'fragment'],
     [{ TELA_VRAM_BUDGET: 'lots' }, 'TELA_VRAM_BUDGET'],
     [{ TELA_VRAM_BUDGET: '0gb' }, 'TELA_VRAM_BUDGET'],
     [{ TELA_START_TIMEOUT_MINUTES: '0' }, 'from 1 to 120'],
@@ -34,6 +37,12 @@ describe('the settings of the Tela server', () => {
   ])('refuses %j as a configuration error', (env, text) => {
     expect(() => telaSettings(env, '/h')).toThrow(ConfigError);
     expect(() => telaSettings(env, '/h')).toThrow(text);
+    expect(() => telaSettings(env, '/h')).not.toThrow(/hunter2/);
+  });
+
+  it('does not print a password of a URL that does not parse', () => {
+    expect(() => telaSettings({ TELA_URL: 'http://user:hunter2@[bad' }, '/h')).toThrow(ConfigError);
+    expect(() => telaSettings({ TELA_URL: 'http://user:hunter2@[bad' }, '/h')).not.toThrow(/hunter2/);
   });
 });
 
@@ -127,6 +136,5 @@ describe('tela start refuses before it starts anything', () => {
   it('asks for a budget when auto cannot read the GPU', async () => {
     const deps: TelaStartDeps = { ...noSpawn, findBinary: () => '/bin/tela', runVersion: async () => 'tela 0.5.21', readGpuMemory: async () => undefined };
     await expect(startTela({ root, env: {}, deps })).rejects.toMatchObject({ reason: 'gpu-memory' });
-    await expect(startTela({ root, env: { TELA_VRAM_BUDGET: '8gb' }, deps: { ...deps, spawnServer: () => ({ pid: 1 }), isAlive: () => false, stopServer: async () => {} } })).rejects.toMatchObject({ reason: 'exited' });
   });
 });

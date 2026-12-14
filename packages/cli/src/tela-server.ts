@@ -18,7 +18,8 @@ import {
   type TelaServerRecord,
   type TelaSettings,
 } from '@coreslopper/core';
-import { findTelaBinary } from '@coreslopper/providers';
+import { findTelaBinary, redactSecrets } from '@coreslopper/providers';
+import { acquireHolderLock } from './file-lock.js';
 import { processAlive } from './gpu-server.js';
 
 /**
@@ -28,7 +29,13 @@ import { processAlive } from './gpu-server.js';
  * already answers is used as it is. A Tela on another host is the user's: it is never started here.
  */
 
-export type TelaStartRefusal = 'version' | 'port' | 'timeout' | 'gpu-memory' | 'exited';
+/**
+ * Why a start was refused: the Tela is too old (`version`), the port is taken by another program (`port`), the health
+ * check got no answer (`no-answer`), the server was not ready in time (`timeout`), its GPU memory check failed or could
+ * not be derived (`gpu-memory`), the server stopped before it was ready (`exited`), or this workspace already manages
+ * a server or a start (`managed`).
+ */
+export type TelaStartRefusal = 'version' | 'port' | 'no-answer' | 'timeout' | 'gpu-memory' | 'exited' | 'managed';
 
 /** EVT-TelaStartRefused. The message is what the user reads; a missing binary or an invalid setting is a `ConfigError`. */
 export class TelaStartRefused extends Error {
@@ -65,6 +72,8 @@ export interface TelaStartDeps {
   spawnServer?: (launch: TelaLaunch) => { pid: number };
   stopServer?: (pid: number) => Promise<void>;
   isAlive?: (pid: number) => boolean;
+  /** Whether a live process is a Tela (its command line): a recorded pid may have been reused after a reboot. */
+  isTelaProcess?: (pid: number) => Promise<boolean>;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   /** The home folder for `TELA_MODELS`'s default. */
@@ -99,9 +108,17 @@ const PROGRESS_MS = 30_000;
 const LOG_LINES = 20;
 const STOP_GRACE_MS = 10_000;
 
-type Probe = { kind: 'down' } | { kind: 'tela'; version: string; ready: boolean } | { kind: 'other'; detail: string };
+type Probe =
+  | { kind: 'down' }
+  | { kind: 'tela'; version: string; ready: boolean }
+  /** The server answered 401 or 403: the key is wrong or missing. */
+  | { kind: 'denied'; status: number }
+  /** Nothing answered within the probe's time: a busy server, or a firewall that drops the connection. */
+  | { kind: 'silent' }
+  | { kind: 'other'; detail: string };
 
 const NO_SERVER = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN']);
+const PROBE_MS = 5_000;
 
 function errorCode(error: unknown): string | undefined {
   const cause = (error as { cause?: { code?: string } } | undefined)?.cause;
@@ -116,13 +133,14 @@ function headers(apiKey: string | undefined): Record<string, string> {
 async function probeServer(url: string, fetchImpl: typeof fetch, apiKey: string | undefined): Promise<Probe> {
   let response: Response;
   try {
-    response = await fetchImpl(`${url}/health`, { headers: headers(apiKey), signal: AbortSignal.timeout(5_000) });
+    response = await fetchImpl(`${url}/health`, { headers: headers(apiKey), signal: AbortSignal.timeout(PROBE_MS) });
   } catch (error) {
     const code = errorCode(error);
     if (code && NO_SERVER.has(code)) return { kind: 'down' };
-    const slow = error instanceof Error && error.name === 'TimeoutError';
-    return { kind: 'other', detail: slow ? 'it did not answer within 5 s' : error instanceof Error ? error.message : String(error) };
+    if (error instanceof Error && error.name === 'TimeoutError') return { kind: 'silent' };
+    return { kind: 'other', detail: error instanceof Error ? error.message : String(error) };
   }
+  if (response.status === 401 || response.status === 403) return { kind: 'denied', status: response.status };
   let body: unknown;
   try {
     body = await response.json();
@@ -145,18 +163,32 @@ async function isReady(url: string, fetchImpl: typeof fetch, apiKey: string | un
   }
 }
 
-/** Environment names a server may inherit: the program's way to the GPU and the files, and Tela's own `TELA_*`. */
-const SERVER_ENV = /^(PATH|HOME|USER|LOGNAME|LANG|LC_.*|TMPDIR|TERM|TZ|SHELL|LD_.*|CUDA.*|NVIDIA.*|XDG_.*|WSL.*|HF_HOME|COMFYUI_MODELS|TELA_.*)$/;
+/**
+ * The environment names a Tela process may inherit: the program's way to the GPU, to its files and to ffmpeg, by exact
+ * name (a prefix such as `NVIDIA_` also matches `NVIDIA_API_KEY`), and Tela's own `TELA_*`.
+ */
+const TELA_ENV = new Set([
+  'PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LANGUAGE', 'TMPDIR', 'TERM', 'TZ', 'SHELL',
+  'LD_LIBRARY_PATH',
+  'CUDA_VISIBLE_DEVICES', 'CUDA_DEVICE_ORDER', 'CUDA_HOME', 'CUDA_PATH',
+  'NVIDIA_VISIBLE_DEVICES', 'NVIDIA_DRIVER_CAPABILITIES',
+  'XDG_CACHE_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR',
+  'WSL_DISTRO_NAME', 'WSL_INTEROP', 'WSLENV',
+  'HF_HOME', 'COMFYUI_MODELS', 'H3_CODEC_FFMPEG',
+]);
+/** A name that looks like a secret never passes, whatever list it is on; the one exception is the key Tela is given. */
+const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i;
 
-/** The server's environment: the allow-list above, the resolved settings, and the API key. Other secrets stay out. */
-function serverEnvironment(env: NodeJS.ProcessEnv, settings: TelaSettings, budget: string): Record<string, string | undefined> {
-  const inherited = Object.fromEntries(Object.entries(env).filter(([name]) => SERVER_ENV.test(name)));
-  return {
-    ...inherited,
-    TELA_MODELS: settings.models,
-    TELA_VRAM_BUDGET: budget,
-    TELA_API_KEY: settings.apiKey,
-  };
+/**
+ * The environment of every Tela process coreslopper runs (`tela --version`, `tela doctor --json`, `tela serve`): the
+ * allow-list above plus the resolved `TELA_MODELS` and `TELA_API_KEY`. The workspace's other keys – its cloud
+ * providers, its publishing accounts – stay out. `TELA_VRAM_BUDGET` is the server's alone: the start adds it.
+ */
+export function telaProcessEnvironment(env: NodeJS.ProcessEnv, settings: Pick<TelaSettings, 'models' | 'apiKey'>): Record<string, string | undefined> {
+  const inherited = Object.entries(env).filter(
+    ([name]) => (TELA_ENV.has(name) || /^LC_[A-Z_]+$/.test(name) || name.startsWith('TELA_')) && !SECRET_NAME.test(name) && name !== 'TELA_VRAM_BUDGET',
+  );
+  return { ...Object.fromEntries(inherited), TELA_MODELS: settings.models, ...(settings.apiKey ? { TELA_API_KEY: settings.apiKey } : {}) };
 }
 
 function listenAddress(url: URL): string {
@@ -185,20 +217,42 @@ async function writeRecord(path: string, record: TelaServerRecord): Promise<void
   await rename(temporary, path);
 }
 
-const execText = (bin: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<string> =>
+/** Delete the record, but only while it still names this process: another start may have written its own since. */
+async function forgetRecord(path: string, pid: number): Promise<void> {
+  if ((await readRecord(path))?.pid === pid) await rm(path, { force: true });
+}
+
+const execText = (bin: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<{ stdout: string; stderr: string }> =>
   new Promise((resolvePromise, reject) => {
     execFile(bin, args, { env, timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) =>
-      error ? reject(error) : resolvePromise(`${stdout}\n${stderr}`),
+      error ? reject(error) : resolvePromise({ stdout, stderr }),
     );
   });
+
+/** Whether the command line of a process names Tela: `/proc` where there is one, else `ps`; unknown counts as Tela. */
+async function commandLineIsTela(pid: number): Promise<boolean> {
+  const commandLine = await readFile(`/proc/${pid}/cmdline`, 'utf8')
+    .then((text) => text.split('\0').join(' '))
+    .catch(async () => {
+      try {
+        return (await execText('ps', ['-p', String(pid), '-o', 'args='], process.env, 5_000)).stdout;
+      } catch {
+        return undefined;
+      }
+    });
+  return commandLine === undefined ? true : /\btela\b/i.test(commandLine);
+}
 
 const realDeps: Required<Omit<TelaStartDeps, 'home'>> = {
   fetchImpl: (...args) => fetch(...args),
   findBinary: (env, bin) => findTelaBinary(env, bin),
-  runVersion: (bin, env) => execText(bin, ['--version'], env, 15_000),
+  runVersion: async (bin, env) => {
+    const { stdout, stderr } = await execText(bin, ['--version'], env, 15_000);
+    return `${stdout}\n${stderr}`;
+  },
   readGpuMemory: async (bin, env) => {
     try {
-      const doctor = JSON.parse(await execText(bin, ['doctor', '--json'], env, 60_000)) as { gpu?: { vram_total_mb?: unknown } };
+      const doctor = JSON.parse((await execText(bin, ['doctor', '--json'], env, 60_000)).stdout) as { gpu?: { vram_total_mb?: unknown } };
       const total = doctor.gpu?.vram_total_mb;
       return typeof total === 'number' ? total : undefined;
     } catch {
@@ -234,6 +288,7 @@ const realDeps: Required<Omit<TelaStartDeps, 'home'>> = {
     if (processAlive(pid)) signal('SIGKILL');
   },
   isAlive: processAlive,
+  isTelaProcess: commandLineIsTela,
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms)),
 };
@@ -250,132 +305,187 @@ function exitRefusal(lines: string[]): { reason: TelaStartRefusal; head: string 
   return { reason: 'exited', head: 'Tela stopped before it was ready.' };
 }
 
-const tooOld = (installed: string): TelaStartRefused =>
-  new TelaStartRefused(
-    `Tela ${installed} is too old; coreslopper needs ${TELA_MINIMUM_VERSION} or later. Update Tela with its installer, then run tela start again.`,
-    'version',
-    installed,
-    TELA_MINIMUM_VERSION,
-  );
+/** How long a start may hold the lock (the version and GPU reads take at most 75 s) before another start takes it over. */
+const LOCK_STALE_MS = 10 * 60_000;
+
+/** What is left of a start once the server is spawned and recorded: the wait for its readiness. */
+interface Spawned {
+  pid: number;
+  record: TelaServerRecord;
+  installed: string;
+  budget: string;
+}
 
 export async function startTela(options: TelaStartOptions): Promise<TelaStartResult> {
   const { root, env } = options;
   const deps = { ...realDeps, ...options.deps };
-  const log = options.log ?? (() => undefined);
   const home = options.deps?.home ?? env.HOME?.trim() ?? homedir();
 
   // A configuration error comes before anything starts.
   const settings = telaSettings(env, home);
   const url = new URL(settings.url);
   const paths = telaServerPaths(root);
-  const shownLog = relative(root, paths.log) || paths.log;
-
-  // A server that answers is used as it is: nothing is started twice (AGG-TelaServer).
-  const found = await probeServer(settings.url, deps.fetchImpl, settings.apiKey);
-  if (found.kind === 'tela') {
-    if (compareVersions(found.version, TELA_MINIMUM_VERSION) < 0) throw tooOld(found.version);
-    log(`Tela already runs at ${settings.url} (version ${found.version}${found.ready ? '' : ', still loading'}).`);
-    return { state: 'running', url: settings.url, version: found.version, ready: found.ready };
-  }
-  if (found.kind === 'other') {
-    throw new TelaStartRefused(`The port of ${settings.url} is taken by another program or blocked (${found.detail}). Free it or change TELA_URL.`, 'port');
-  }
-
-  if (!isLoopbackHost(url.hostname)) {
-    throw new ConfigError(
-      `No Tela answers at ${settings.url}, and coreslopper starts a server on this computer only. Start the Tela there yourself, or set TELA_URL to a loopback address such as http://127.0.0.1:8765.`,
+  const shown = (path: string) => relative(root, path) || path;
+  // The server's log and a failing fetch can echo the key: nothing built from them is shown unmasked.
+  const mask = (text: string) => redactSecrets(text, [settings.apiKey]);
+  const log = (line: string) => options.log?.(mask(line));
+  const refuse = (message: string, reason: TelaStartRefusal, installed?: string, needed?: string) =>
+    new TelaStartRefused(mask(message), reason, installed, needed);
+  const tooOld = (installed: string) =>
+    refuse(
+      `Tela ${installed} is too old; coreslopper needs ${TELA_MINIMUM_VERSION} or later. Update Tela with its installer, then run tela start again.`,
+      'version',
+      installed,
+      TELA_MINIMUM_VERSION,
     );
-  }
 
-  const recorded = await readRecord(paths.record);
-  if (recorded && deps.isAlive(recorded.pid)) {
-    throw new ConfigError(
-      `The Tela server this workspace started (process ${recorded.pid}) does not answer at ${recorded.url} yet. Wait for it to load, then run tela start again.`,
-    );
+  // One start at a time: from the look for a server to the record of the one it spawns, no other start runs.
+  await mkdir(paths.dir, { recursive: true });
+  const release = await acquireHolderLock(paths.lock, { staleMs: LOCK_STALE_MS, alive: processAlive });
+  if (!release) {
+    throw refuse(`Another tela start of this workspace is in progress (${shown(paths.lock)}). Wait for it, then run tela start again.`, 'managed');
   }
-  if (recorded) await rm(paths.record, { force: true });
-
-  const bin = deps.findBinary(env, settings.bin);
-  if (!bin) {
-    throw new ConfigError(
-      `Tela is not installed: no "${settings.bin}" ${settings.bin === 'tela' ? 'on the PATH' : 'found'}. Install it as docs/providers.md describes, or set TELA_BIN.`,
-    );
+  let spawned: Spawned | TelaStartResult;
+  try {
+    spawned = await beginStart();
+  } finally {
+    await release();
   }
-  const installed = parseTelaVersion(await deps.runVersion(bin, env));
-  if (!installed) throw new ConfigError(`"${bin} --version" names no version; coreslopper cannot tell whether this Tela is new enough.`);
-  if (compareVersions(installed, TELA_MINIMUM_VERSION) < 0) throw tooOld(installed);
+  if ('state' in spawned) return spawned;
+  const { pid, record, installed, budget } = spawned;
 
-  const startModel = telaStartModel(await loadModelsConfig(root), options.model);
-  let budget = settings.vramBudget;
-  if (budget === 'auto') {
-    const totalMb = await deps.readGpuMemory(bin, env);
-    const derived = totalMb === undefined ? undefined : autoVramBudget(totalMb);
-    if (!derived) {
-      throw new TelaStartRefused(
-        'The GPU memory budget is auto, but the GPU\'s memory could not be read ("tela doctor --json"). Set TELA_VRAM_BUDGET to a size such as 12gb.',
-        'gpu-memory',
-        installed,
+  async function beginStart(): Promise<Spawned | TelaStartResult> {
+    // A server that answers is used as it is: nothing is started twice (AGG-TelaServer).
+    const found = await probeServer(settings.url, deps.fetchImpl, settings.apiKey);
+    if (found.kind === 'tela') {
+      if (compareVersions(found.version, TELA_MINIMUM_VERSION) < 0) throw tooOld(found.version);
+      log(`Tela already runs at ${settings.url} (version ${found.version}${found.ready ? '' : ', still loading'}).`);
+      return { state: 'running', url: settings.url, version: found.version, ready: found.ready };
+    }
+    if (found.kind === 'denied') {
+      throw new ConfigError(`The Tela at ${settings.url} answered HTTP ${found.status}: check TELA_API_KEY.`);
+    }
+    if (!isLoopbackHost(url.hostname)) {
+      const detail = found.kind === 'other' ? ` (what answers there: ${found.detail})` : found.kind === 'silent' ? ' (it did not answer within 5 s)' : '';
+      throw new ConfigError(
+        mask(
+          `No Tela answers at ${settings.url}${detail}, and coreslopper starts a server on this computer only. Start the Tela there yourself, or set TELA_URL to a loopback address such as http://127.0.0.1:8765.`,
+        ),
       );
     }
-    budget = derived;
+    if (found.kind === 'other') {
+      throw refuse(`The port of ${settings.url} is taken by another program (${found.detail}). Free it or change TELA_URL.`, 'port');
+    }
+    if (found.kind === 'silent') {
+      throw refuse(
+        `Nothing answered the health check at ${settings.url} within ${PROBE_MS / 1000} s – is the server busy? If it is a Tela, wait and run tela start again; if not, free the port or change TELA_URL.`,
+        'no-answer',
+      );
+    }
+    // Nothing is there. `tela serve` takes no TLS flag, so a server coreslopper starts speaks plain http.
+    if (url.protocol !== 'http:') {
+      throw new ConfigError(`A Tela that coreslopper starts listens on plain http: set TELA_URL to http://127.0.0.1:8765 (it is ${settings.url}).`);
+    }
+
+    const recorded = await readRecord(paths.record);
+    if (recorded) {
+      if (deps.isAlive(recorded.pid) && (await deps.isTelaProcess(recorded.pid))) {
+        throw refuse(
+          recorded.url === settings.url
+            ? `The Tela server this workspace started (process ${recorded.pid}, ${shown(paths.record)}) does not answer at ${recorded.url} yet. Wait for it to load, then run tela start again.`
+            : `This workspace already manages a Tela server at ${recorded.url} (process ${recorded.pid}, ${shown(paths.record)}), and TELA_URL is ${settings.url}. Stop that server first, or set TELA_URL back.`,
+          'managed',
+        );
+      }
+      // The process is gone, or its number belongs to another program now: the record is stale.
+      await rm(paths.record, { force: true });
+    }
+
+    const bin = deps.findBinary(env, settings.bin);
+    if (!bin) {
+      throw new ConfigError(
+        `Tela is not installed: no "${settings.bin}" ${settings.bin === 'tela' ? 'on the PATH' : 'found'}. Install it as docs/providers.md describes, or set TELA_BIN.`,
+      );
+    }
+    // Every Tela process gets the same filtered environment, never the workspace's other keys.
+    const processEnv = telaProcessEnvironment(env, settings) as NodeJS.ProcessEnv;
+    const installed = parseTelaVersion(await deps.runVersion(bin, processEnv));
+    if (!installed) throw new ConfigError(`"${bin} --version" names no version; coreslopper cannot tell whether this Tela is new enough.`);
+    if (compareVersions(installed, TELA_MINIMUM_VERSION) < 0) throw tooOld(installed);
+
+    const startModel = telaStartModel(await loadModelsConfig(root), options.model);
+    let budget = settings.vramBudget;
+    if (budget === 'auto') {
+      const totalMb = await deps.readGpuMemory(bin, processEnv);
+      const derived = totalMb === undefined ? undefined : autoVramBudget(totalMb);
+      if (!derived) {
+        throw refuse(
+          'The GPU memory budget is auto, but the GPU\'s memory could not be read ("tela doctor --json"). Set TELA_VRAM_BUDGET to a size such as 12gb.',
+          'gpu-memory',
+          installed,
+        );
+      }
+      budget = derived;
+    }
+
+    const args = [
+      'serve',
+      '--models', settings.models,
+      '--listen', listenAddress(url),
+      '--checkpoint', startModel.checkpoint,
+      ...(startModel.textEncoder ? ['--text-encoder', startModel.textEncoder] : []),
+      ...(startModel.lora ? ['--lora', startModel.lora] : []),
+      '--vram-budget', budget,
+    ];
+    const child = deps.spawnServer({ bin, args, env: { ...processEnv, TELA_VRAM_BUDGET: budget }, logPath: paths.log });
+    const record: TelaServerRecord = {
+      version: 1,
+      pid: child.pid,
+      url: settings.url,
+      telaVersion: installed,
+      start: {
+        checkpoint: startModel.checkpoint,
+        ...(startModel.textEncoder ? { textEncoder: startModel.textEncoder } : {}),
+        ...(startModel.lora ? { lora: startModel.lora } : {}),
+        vramBudget: budget,
+      },
+      startedFor: options.startedFor ?? 'user',
+      startedAt: new Date(deps.now()).toISOString(),
+    };
+    await writeRecord(paths.record, record);
+    log(`Starting Tela (process ${child.pid}, GPU memory budget ${budget}). Loading the models takes several minutes; the log is ${shown(paths.log)}.`);
+    return { pid: child.pid, record, installed, budget };
   }
 
-  const args = [
-    'serve',
-    '--models', settings.models,
-    '--listen', listenAddress(url),
-    '--checkpoint', startModel.checkpoint,
-    ...(startModel.textEncoder ? ['--text-encoder', startModel.textEncoder] : []),
-    ...(startModel.lora ? ['--lora', startModel.lora] : []),
-    '--vram-budget', budget,
-  ];
-  await mkdir(paths.dir, { recursive: true });
-  const { pid } = deps.spawnServer({ bin, args, env: serverEnvironment(env, settings, budget), logPath: paths.log });
-  const record: TelaServerRecord = {
-    version: 1,
-    pid,
-    url: settings.url,
-    telaVersion: installed,
-    start: {
-      checkpoint: startModel.checkpoint,
-      ...(startModel.textEncoder ? { textEncoder: startModel.textEncoder } : {}),
-      ...(startModel.lora ? { lora: startModel.lora } : {}),
-      vramBudget: budget,
-    },
-    startedFor: options.startedFor ?? 'user',
-    startedAt: new Date(deps.now()).toISOString(),
-  };
-  await writeRecord(paths.record, record);
-  log(`Starting Tela (process ${pid}, GPU memory budget ${budget}). Loading the models takes several minutes; the log is ${shownLog}.`);
-
-  /** The server it started did not make it: stop it, forget it, refuse. */
+  /** The server it started did not make it: stop it, forget it (if the record is still its own), refuse. */
   const giveUp = async (error: TelaStartRefused): Promise<never> => {
     if (deps.isAlive(pid)) await deps.stopServer(pid);
-    await rm(paths.record, { force: true });
+    await forgetRecord(paths.record, pid);
     throw error;
   };
+  const tail = async () => (await readLogTail(paths.log)).map(mask);
 
   const started = deps.now();
   const deadline = started + settings.startTimeoutMinutes * 60_000;
   let nextProgress = started + PROGRESS_MS;
   while (!(await isReady(settings.url, deps.fetchImpl, settings.apiKey))) {
     if (!deps.isAlive(pid)) {
-      const tail = await readLogTail(paths.log);
-      const { reason, head } = exitRefusal(tail);
-      return giveUp(new TelaStartRefused([head, `The last ${LOG_LINES} lines of ${shownLog}:`, ...tail].join('\n'), reason, installed));
+      const lines = await tail();
+      const { reason, head } = exitRefusal(lines);
+      return giveUp(refuse([head, `The last ${LOG_LINES} lines of ${shown(paths.log)}:`, ...lines].join('\n'), reason, installed));
     }
     if (deps.now() >= deadline) {
-      const tail = await readLogTail(paths.log);
+      const lines = await tail();
       return giveUp(
-        new TelaStartRefused(
-          [`Tela did not become ready within ${settings.startTimeoutMinutes} min.`, `The last ${LOG_LINES} lines of ${shownLog}:`, ...tail].join('\n'),
+        refuse(
+          [`Tela did not become ready within ${settings.startTimeoutMinutes} min.`, `The last ${LOG_LINES} lines of ${shown(paths.log)}:`, ...lines].join('\n'),
           'timeout',
           installed,
         ),
       );
     }
     if (deps.now() >= nextProgress) {
-      const last = (await readLogTail(paths.log)).at(-1);
+      const last = (await tail()).at(-1);
       log(`Tela is loading (${Math.round((deps.now() - started) / 1000)} s)${last ? `: ${last}` : ''}`);
       nextProgress += PROGRESS_MS;
     }

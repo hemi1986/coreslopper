@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { acquireHolderLock } from '../packages/cli/src/file-lock.ts';
 import { dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TELA_MINIMUM_VERSION, TelaServerRecordSchema } from '../packages/core/src/index.ts';
-import { startTela, TelaStartRefused, type TelaStartDeps } from '../packages/cli/src/tela-server.ts';
+import { ConfigError, TELA_MINIMUM_VERSION, TelaServerRecordSchema, telaServerPaths } from '../packages/core/src/index.ts';
+import { startTela, TelaStartRefused, telaProcessEnvironment, type TelaStartDeps } from '../packages/cli/src/tela-server.ts';
 
 const repo = join(import.meta.dirname, '..');
 
@@ -17,13 +18,15 @@ interface FakeServer {
 }
 
 /** A workspace in a temp folder with the catalog files, and the fakes of everything outside the process. */
-function setup(root: string, options: { server?: FakeServer; installed?: string; gpuMb?: number; logLines?: string[]; neverReady?: boolean } = {}) {
+function setup(root: string, options: { server?: FakeServer; installed?: string; gpuMb?: number; logLines?: string[]; neverReady?: boolean; dies?: boolean } = {}) {
   let clock = 0;
   let server: FakeServer | undefined = options.server;
   const spawned: { bin: string; args: string[]; env: Record<string, string | undefined>; logPath: string }[] = [];
   const stopped: number[] = [];
   const requests: string[] = [];
   const alive = new Set<number>();
+  const versionEnvs: Record<string, string | undefined>[] = [];
+  const gpuEnvs: Record<string, string | undefined>[] = [];
 
   const fetchImpl = (async (input: string | URL | Request) => {
     const url = String(input);
@@ -41,11 +44,17 @@ function setup(root: string, options: { server?: FakeServer; installed?: string;
   const deps: TelaStartDeps = {
     fetchImpl,
     findBinary: () => '/fake/bin/tela',
-    runVersion: async () => `sfumato tela ${options.installed ?? TELA_MINIMUM_VERSION} (abi v5)`,
-    readGpuMemory: async () => options.gpuMb ?? 16_302,
+    runVersion: async (_bin, env) => {
+      versionEnvs.push({ ...env });
+      return `sfumato tela ${options.installed ?? TELA_MINIMUM_VERSION} (abi v5)`;
+    },
+    readGpuMemory: async (_bin, env) => {
+      gpuEnvs.push({ ...env });
+      return options.gpuMb ?? 16_302;
+    },
     spawnServer: (launch) => {
       spawned.push(launch);
-      alive.add(4242);
+      if (!options.dies) alive.add(4242);
       // The fake server loads for 60 s of the fake clock, unless the test says it never gets ready.
       server = { readyAt: options.neverReady ? Infinity : clock + 60_000, version: TELA_MINIMUM_VERSION };
       mkdirSync(dirname(launch.logPath), { recursive: true });
@@ -63,7 +72,7 @@ function setup(root: string, options: { server?: FakeServer; installed?: string;
     },
     home: root,
   };
-  return { deps, spawned, stopped, requests, alive };
+  return { deps, spawned, stopped, requests, alive, versionEnvs, gpuEnvs };
 }
 
 describe('tela start', () => {
@@ -169,5 +178,203 @@ describe('tela start', () => {
     // The server process it started is stopped, and its record is gone.
     expect(fakes.stopped).toEqual([4242]);
     expect(existsSync(join(root, '.cache', 'tela', 'server.json'))).toBe(false);
+  });
+});
+
+describe('tela start: what a review of ST-182 pinned down', () => {
+  let root: string;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'tela-review-'));
+    await mkdir(join(root, 'config'), { recursive: true });
+    for (const file of ['models.yaml', 'tela-models.yaml']) await copyFile(join(repo, 'config', file), join(root, 'config', file));
+  });
+  afterEach(() => rm(root, { recursive: true, force: true }));
+
+  const paths = () => telaServerPaths(root);
+  const record = (pid: number, url = 'http://127.0.0.1:8765') => ({
+    version: 1,
+    pid,
+    url,
+    telaVersion: TELA_MINIMUM_VERSION,
+    start: { checkpoint: 'c.safetensors', vramBudget: '12gb' },
+    startedFor: 'user',
+    startedAt: '2026-12-14T12:00:00.000Z',
+  });
+  const writeRecordFile = (value: unknown) => {
+    mkdirSync(paths().dir, { recursive: true });
+    writeFileSync(paths().record, JSON.stringify(value));
+  };
+  const attempt = (fakes: ReturnType<typeof setup>, env: NodeJS.ProcessEnv = {}, log: (line: string) => void = () => {}) =>
+    startTela({ root, env, deps: fakes.deps, log }).catch((error: unknown) => error);
+
+  it('gives no Tela process a key it was not meant to have: the version, the GPU read and the server share one filtered environment', async () => {
+    const fakes = setup(root);
+    const env = {
+      PATH: '/usr/bin',
+      FAL_KEY: 'fal-secret',
+      NVIDIA_API_KEY: 'nvapi-secret',
+      HF_TOKEN: 'hf-secret',
+      HIGGSFIELD_API_KEY: 'higgs-secret',
+      CUDA_API_KEY: 'cuda-secret',
+      TELA_OTHER_TOKEN: 'tela-token',
+      CUDA_VISIBLE_DEVICES: '0',
+      H3_CODEC_FFMPEG: '/opt/ffmpeg',
+      TELA_FFMPEG: '/usr/bin/ffmpeg',
+      TELA_API_KEY: 'the-key',
+      TELA_VRAM_BUDGET: 'auto',
+    };
+    await startTela({ root, env, deps: fakes.deps, log: () => {} });
+
+    const everyone = [...fakes.versionEnvs, ...fakes.gpuEnvs, fakes.spawned[0]!.env];
+    expect(everyone).toHaveLength(3);
+    for (const seen of everyone) {
+      for (const secret of ['FAL_KEY', 'NVIDIA_API_KEY', 'HF_TOKEN', 'HIGGSFIELD_API_KEY', 'CUDA_API_KEY', 'TELA_OTHER_TOKEN']) expect(seen[secret]).toBeUndefined();
+      expect(Object.values(seen).join(' ')).not.toMatch(/fal-secret|nvapi-secret|hf-secret|higgs-secret|cuda-secret|tela-token/);
+      expect(seen).toMatchObject({ PATH: '/usr/bin', CUDA_VISIBLE_DEVICES: '0', H3_CODEC_FFMPEG: '/opt/ffmpeg', TELA_FFMPEG: '/usr/bin/ffmpeg', TELA_API_KEY: 'the-key' });
+    }
+    // The budget is the server's alone, and it is the resolved size, not auto.
+    expect(fakes.versionEnvs[0]!.TELA_VRAM_BUDGET).toBeUndefined();
+    expect(fakes.spawned[0]!.env.TELA_VRAM_BUDGET).toBe('12gb');
+  });
+
+  it('keeps a name that looks like a secret out of the environment, the key Tela is given excepted', () => {
+    const seen = telaProcessEnvironment(
+      { PATH: '/bin', NVIDIA_API_KEY: 'x', CUDA_PASSWORD: 'x', TELA_FOO_SECRET: 'x', TELA_API_KEY: 'from-env', LC_ALL: 'C', NVIDIA_VISIBLE_DEVICES: 'all', LD_PRELOAD: '/evil.so', SSH_AUTH_SOCK: '/s' },
+      { models: '/m', apiKey: 'from-settings' },
+    );
+    expect(seen).toEqual({ PATH: '/bin', LC_ALL: 'C', NVIDIA_VISIBLE_DEVICES: 'all', TELA_MODELS: '/m', TELA_API_KEY: 'from-settings' });
+  });
+
+  it('refuses a start while another start holds the lock, and starts nothing', async () => {
+    const fakes = setup(root);
+    const release = await acquireHolderLock(paths().lock, { staleMs: 60_000, alive: () => true });
+    const refusal = await attempt(fakes);
+    await release!();
+    expect(refusal).toBeInstanceOf(TelaStartRefused);
+    expect(refusal).toMatchObject({ reason: 'managed' });
+    expect((refusal as Error).message).toContain('Another tela start of this workspace is in progress');
+    expect(fakes.spawned).toHaveLength(0);
+    // The lock is released after a start, so the next one is not held up.
+    expect(existsSync(paths().lock)).toBe(false);
+    expect(await startTela({ root, env: {}, deps: setup(root).deps, log: () => {} })).toMatchObject({ state: 'started' });
+    expect(existsSync(paths().lock)).toBe(false);
+  });
+
+  it('gives up without deleting the record of a server another start wrote meanwhile', async () => {
+    const fakes = setup(root, { neverReady: true });
+    const sleep = fakes.deps.sleep!;
+    let wrote = false;
+    fakes.deps.sleep = async (ms) => {
+      if (!wrote) {
+        wrote = true;
+        writeRecordFile(record(9999));
+      }
+      return sleep(ms);
+    };
+    const refusal = await attempt(fakes, { TELA_START_TIMEOUT_MINUTES: '1' });
+    expect(refusal).toMatchObject({ reason: 'timeout' });
+    expect(fakes.stopped).toEqual([4242]);
+    expect(JSON.parse(await readFile(paths().record, 'utf8')).pid).toBe(9999);
+  });
+
+  it('masks the API key in the log lines it shows and in the progress it prints', async () => {
+    const fakes = setup(root, { neverReady: true, logLines: ['request ok', 'GET /health Authorization: Bearer the-secret-key', 'key the-secret-key echoed'] });
+    const lines: string[] = [];
+    const refusal = await attempt(fakes, { TELA_START_TIMEOUT_MINUTES: '1', TELA_API_KEY: 'the-secret-key' }, (line) => lines.push(line));
+    const text = `${(refusal as Error).message}\n${lines.join('\n')}`;
+    expect(text).not.toContain('the-secret-key');
+    expect(text).toContain('Bearer ***');
+    expect(text).toContain('key *** echoed');
+    expect(lines.some((line) => line.startsWith('Tela is loading'))).toBe(true);
+  });
+
+  it.each([
+    ['CUDA out of memory: tried to allocate 2 GiB', 'gpu-memory'],
+    ['bind: Address already in use', 'port'],
+    ['segmentation fault', 'exited'],
+  ])('names why a server that stopped before it was ready ended: %s', async (line, reason) => {
+    const fakes = setup(root, { dies: true, neverReady: true, logLines: ['loading', line] });
+    const refusal = await attempt(fakes);
+    expect(refusal).toBeInstanceOf(TelaStartRefused);
+    expect(refusal).toMatchObject({ reason });
+    expect((refusal as Error).message).toContain(line);
+    expect(existsSync(paths().record)).toBe(false);
+  });
+
+  it('refuses while a recorded server still runs, and names server.json', async () => {
+    const fakes = setup(root);
+    fakes.alive.add(31337);
+    fakes.deps.isTelaProcess = async () => true;
+    writeRecordFile(record(31337));
+    const refusal = await attempt(fakes);
+    expect(refusal).toMatchObject({ reason: 'managed' });
+    expect((refusal as Error).message).toMatch(/process 31337, \.cache\/tela\/server\.json\) does not answer at http:\/\/127\.0\.0\.1:8765 yet/);
+    expect(fakes.spawned).toHaveLength(0);
+    expect(JSON.parse(await readFile(paths().record, 'utf8')).pid).toBe(31337);
+  });
+
+  it('says that the recorded server has to be stopped first when TELA_URL moved', async () => {
+    const fakes = setup(root);
+    fakes.alive.add(31337);
+    fakes.deps.isTelaProcess = async () => true;
+    writeRecordFile(record(31337, 'http://127.0.0.1:9000'));
+    const refusal = await attempt(fakes);
+    expect(refusal).toMatchObject({ reason: 'managed' });
+    expect((refusal as Error).message).toContain('already manages a Tela server at http://127.0.0.1:9000');
+    expect((refusal as Error).message).toContain('server.json');
+    expect((refusal as Error).message).toContain('Stop that server first');
+  });
+
+  it.each([
+    ['its process is gone', async () => false, false],
+    ['its number belongs to another program now', async () => false, true],
+  ])('drops a record when %s, and starts', async (_name, isTela, alive) => {
+    const fakes = setup(root);
+    if (alive) fakes.alive.add(31337);
+    fakes.deps.isTelaProcess = isTela;
+    writeRecordFile(record(31337));
+    const result = await startTela({ root, env: {}, deps: fakes.deps, log: () => {} });
+    expect(result).toMatchObject({ state: 'started' });
+    expect(JSON.parse(await readFile(paths().record, 'utf8')).pid).toBe(4242);
+  });
+
+  it('names TELA_API_KEY when the server answers 401', async () => {
+    const fakes = setup(root);
+    fakes.deps.fetchImpl = (async () => new Response('{"error":"unauthorized"}', { status: 401 })) as typeof fetch;
+    const refusal = await attempt(fakes);
+    expect(refusal).toBeInstanceOf(ConfigError);
+    expect((refusal as Error).message).toContain('answered HTTP 401: check TELA_API_KEY');
+    expect(fakes.spawned).toHaveLength(0);
+  });
+
+  it('asks whether a server that does not answer in time is busy, and does not call the port taken', async () => {
+    const fakes = setup(root);
+    fakes.deps.fetchImpl = (async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    }) as typeof fetch;
+    const refusal = await attempt(fakes);
+    expect(refusal).toMatchObject({ reason: 'no-answer' });
+    expect((refusal as Error).message).toContain('within 5 s – is the server busy?');
+    expect((refusal as Error).message).not.toContain('taken by another program');
+    expect(fakes.spawned).toHaveLength(0);
+  });
+
+  it('reports a remote TELA_URL that does not answer as the user\'s server, not as a taken port', async () => {
+    const fakes = setup(root);
+    fakes.deps.fetchImpl = (async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    }) as typeof fetch;
+    const refusal = await attempt(fakes, { TELA_URL: 'http://192.168.1.5:8765' });
+    expect(refusal).toBeInstanceOf(ConfigError);
+    expect((refusal as Error).message).toContain('starts a server on this computer only');
+    expect((refusal as Error).message).not.toContain('taken by another program');
+  });
+
+  it('starts no server on https, which tela serve cannot speak', async () => {
+    const fakes = setup(root);
+    const refusal = await attempt(fakes, { TELA_URL: 'https://127.0.0.1:8765' });
+    expect(refusal).toBeInstanceOf(ConfigError);
+    expect((refusal as Error).message).toContain('plain http');
+    expect(fakes.spawned).toHaveLength(0);
   });
 });

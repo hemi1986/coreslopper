@@ -88,7 +88,7 @@ An operation of a tela model may carry `h3: base | ref` (a plain MiniMax H3 mode
 - A server that already answers at `TELA_URL` is used as it is and nothing is started twice. A `TELA_URL` on another host is your server: `tela start` never starts one there.
 - Only Tela 0.5.21 or later is used (0.5.20 does not run Ideogram 4.6). An older one is refused with the installed version, the needed version and "Update Tela with its installer, then run tela start again."
 - A server that is not ready within `TELA_START_TIMEOUT_MINUTES` is stopped again and the last 20 lines of its log are shown. A missing `tela` fails with the install hint.
-- Tela 0.5.21 fails fast when it cannot find ffmpeg, and its search can miss `/usr/bin/ffmpeg`: set `TELA_FFMPEG=<path>` in `.env`; the server gets it. The server also gets `TELA_API_KEY`, but none of your other keys.
+- Tela 0.5.21 fails fast when it cannot find ffmpeg, and its search can miss `/usr/bin/ffmpeg`: set `TELA_FFMPEG=<path>` in `.env`; the server gets it. Every Tela process `tela start` runs (its version, its GPU check and the server) gets only the variables it needs and `TELA_API_KEY`, none of your other keys; `H3_CODEC_FFMPEG` is passed on too. One `tela start` runs at a time per workspace. A `TELA_URL` that coreslopper starts a server for must be a plain `http://` loopback address without user name, password or query; put a key in `TELA_API_KEY`.
 
 | Variable | Default | Meaning |
 |---|---|---|

@@ -66,14 +66,22 @@ export function telaSettings(env: Record<string, string | undefined>, home?: str
   const value = (name: string): string | undefined => env[name]?.trim() || undefined;
 
   const rawUrl = value('TELA_URL') ?? TELA_DEFAULT_URL;
+  // A password in a malformed URL must not reach the message either.
+  const shown = rawUrl.replace(/\/\/[^/@\s]*@/, '//***@');
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
   } catch {
-    throw new ConfigError(`TELA_URL "${rawUrl}" is not a URL. Use an address such as ${TELA_DEFAULT_URL}.`);
+    throw new ConfigError(`TELA_URL "${shown}" is not a URL. Use an address such as ${TELA_DEFAULT_URL}.`);
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new ConfigError(`TELA_URL "${rawUrl}" must start with http:// or https://.`);
+    throw new ConfigError(`TELA_URL "${shown}" must start with http:// or https://.`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new ConfigError('TELA_URL has a user name or password in it. Put the key in TELA_API_KEY instead; it is sent with every request.');
+  }
+  if (parsed.search || parsed.hash) {
+    throw new ConfigError(`TELA_URL "${shown}" must be an address only, without a query or a fragment, such as ${TELA_DEFAULT_URL}.`);
   }
 
   const vramBudget = (value('TELA_VRAM_BUDGET') ?? 'auto').toLowerCase();
@@ -178,7 +186,7 @@ export const TelaServerRecordSchema = z
 export type TelaServerRecord = z.infer<typeof TelaServerRecordSchema>;
 
 /** Where the managed server's record and log live in a workspace. */
-export function telaServerPaths(root: string): { dir: string; record: string; log: string } {
+export function telaServerPaths(root: string): { dir: string; record: string; log: string; lock: string } {
   const dir = join(resolve(root), '.cache', 'tela');
-  return { dir, record: join(dir, 'server.json'), log: join(dir, 'server.log') };
+  return { dir, record: join(dir, 'server.json'), log: join(dir, 'server.log'), lock: join(dir, 'start.lock') };
 }
