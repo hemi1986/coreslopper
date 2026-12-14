@@ -1,0 +1,166 @@
+// ST-180: `tela install` downloads the model sets of config/tela-models.yaml into the Tela model folder (ADR 0071). The
+// seam is the command's function on a temp workspace (the real config files, their sizes scaled down to a few bytes)
+// and a temp Tela model folder; the `hf` command is a fake that writes the files it is asked for.
+import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parse, stringify } from 'yaml';
+import { TelaModelsConfigSchema, type TelaModelsConfig } from '@coreslopper/core';
+import { telaInstall, type HfDownload } from '../packages/cli/src/tela-install.ts';
+
+const repo = join(import.meta.dirname, '..');
+const temps: string[] = [];
+afterEach(async () => {
+  await Promise.all(temps.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+const scale = (size: number) => Math.ceil(size / 1e8);
+
+/** A workspace with the real model catalog and model sets, every size scaled down; and an empty Tela model folder. */
+async function setup() {
+  const base = await mkdtemp(join(tmpdir(), 'tela-install-'));
+  temps.push(base);
+  const root = join(base, 'workspace');
+  const folder = join(base, 'tela-models');
+  await mkdir(join(root, 'config'), { recursive: true });
+  await mkdir(folder, { recursive: true });
+  await cp(join(repo, 'config', 'models.yaml'), join(root, 'config', 'models.yaml'));
+  const sets = parse(await readFile(join(repo, 'config', 'tela-models.yaml'), 'utf8')) as TelaModelsConfig;
+  for (const set of Object.values(sets.sets)) for (const file of set.files) file.size = scale(file.size);
+  await writeFile(join(root, 'config', 'tela-models.yaml'), stringify(sets));
+  const config = TelaModelsConfigSchema.parse(sets);
+  const downloads: HfDownload[] = [];
+  const runHf = async (download: HfDownload) => {
+    downloads.push(download);
+    const file = Object.values(config.sets).flatMap((set) => set.files).find((candidate) => candidate.repo === download.repo && candidate.path === download.path)!;
+    const target = join(download.localDir, download.path);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, Buffer.alloc(file.size, 1));
+  };
+  const lines: string[] = [];
+  const deps = { root, env: { TELA_MODELS: folder }, runHf, log: (line: string) => void lines.push(line) };
+  return { root, folder, config, downloads, lines, deps };
+}
+
+const exists = (path: string) => access(path).then(() => true, () => false);
+const filePath = (folder: string, file: { folder: string; path: string }) => join(folder, file.folder, file.path.split('/').at(-1)!);
+
+describe('tela install', () => {
+  it('ST-180: The default model sets are installed into the Tela model folder', async () => {
+    const { folder, config, downloads, lines, deps } = await setup();
+    const result = await telaInstall({ names: [] }, deps);
+
+    // The sets the default tela models require: every one of them is installed, each file in the folder Tela reads it from.
+    expect(result.installed.length).toBeGreaterThan(0);
+    const names = result.installed.map((entry) => entry.set);
+    expect(names).toContain('minimax-h3');
+    expect(names).toContain('ideogram-4.6');
+    expect(names).not.toContain('minimax-h3-int4');
+    expect(names).not.toContain('minimax-h3-controlnet');
+    for (const name of names) {
+      for (const file of config.sets[name]!.files) {
+        expect((await stat(filePath(folder, file))).size).toBe(file.size);
+      }
+    }
+    expect(downloads.length).toBeGreaterThan(0);
+
+    // Each set's licence, licence page and source repository are named before the first download of that set.
+    const text = lines.join('\n');
+    const h3 = config.sets['minimax-h3']!.files;
+    expect(text).toContain(h3[0]!.license);
+    expect(text).toContain(h3[0]!.license_url);
+    expect(text).toContain('sfumato-ai/MiniMax-H3-INT4');
+    expect(text.indexOf('Comfy-Org/MiniMax-H3')).toBeLessThan(text.indexOf('Downloading'));
+    expect(text).toContain(config.sets['ideogram-4.6']!.files[0]!.license_url);
+
+    // --list shows these sets as installed.
+    const listed = await telaInstall({ names: [], list: true }, deps);
+    const state = Object.fromEntries(listed.sets.map((entry) => [entry.set, entry.installed]));
+    for (const name of names) expect(state[name]).toBe(true);
+    expect(state['minimax-h3-int4']).toBe(false);
+    expect(lines.join('\n')).toMatch(/minimax-h3\b.*installed/);
+  });
+
+  it('ST-180: Only missing files are downloaded', async () => {
+    const { folder, config, downloads, deps } = await setup();
+    const set = config.sets['minimax-h3']!;
+    const encoder = set.files.find((file) => file.folder === 'text_encoders')!;
+    for (const file of set.files) {
+      if (file === encoder) continue;
+      await mkdir(join(folder, file.folder), { recursive: true });
+      await writeFile(filePath(folder, file), Buffer.alloc(file.size, 7));
+    }
+
+    await telaInstall({ names: ['minimax-h3'] }, deps);
+
+    expect(downloads.map((download) => `${download.repo}:${download.path}`)).toEqual([`${encoder.repo}:${encoder.path}`]);
+    expect((await stat(filePath(folder, encoder))).size).toBe(encoder.size);
+    for (const file of set.files) {
+      if (file !== encoder) expect((await readFile(filePath(folder, file)))[0]).toBe(7);
+    }
+  });
+
+  it('ST-180: A file kept in another folder of its repository lands where Tela reads it', async () => {
+    const { folder, config, deps } = await setup();
+    await telaInstall({ names: ['minimax-h3-int4'] }, deps);
+
+    const checkpoints = config.sets['minimax-h3-int4']!.files;
+    expect(checkpoints.every((file) => file.path.startsWith('dit/'))).toBe(true);
+    for (const file of checkpoints) {
+      expect((await stat(join(folder, 'diffusion_models', file.path.slice('dit/'.length)))).size).toBe(file.size);
+    }
+    expect(await exists(join(folder, 'dit'))).toBe(false);
+    // Nothing is left behind in the model folder except the folders Tela reads.
+    expect((await readdir(folder)).sort()).toEqual(['diffusion_models']);
+  });
+
+  it('ST-180: An unknown model set is refused with the known ones', async () => {
+    const { config, downloads, folder, deps } = await setup();
+    const known = Object.keys(config.sets).join(', ');
+    await expect(telaInstall({ names: ['nope'] }, deps)).rejects.toThrow(`Unknown model set "nope". Known: ${known}`);
+    expect(downloads).toEqual([]);
+    expect(await readdir(folder)).toEqual([]);
+  });
+});
+
+describe('tela install, the parts the story leaves to its context', () => {
+  it('--dry-run names what a run would download and downloads nothing', async () => {
+    const { downloads, folder, lines, deps } = await setup();
+    const result = await telaInstall({ names: ['minimax-h3-int4'], dryRun: true }, deps);
+    expect(downloads).toEqual([]);
+    expect(await readdir(folder)).toEqual([]);
+    expect(result.installed).toEqual([]);
+    expect(lines.join('\n')).toContain('dit/minimax-h3-fl2va-int4.safetensors');
+  });
+
+  it('--all names every set', async () => {
+    const { config, deps } = await setup();
+    const result = await telaInstall({ names: [], all: true }, deps);
+    expect(result.installed.map((entry) => entry.set)).toEqual(Object.keys(config.sets));
+  });
+
+  it('a file at another size is never overwritten', async () => {
+    const { folder, config, downloads, deps } = await setup();
+    const file = config.sets['minimax-h3-image']!.files[0]!;
+    await mkdir(join(folder, file.folder), { recursive: true });
+    await writeFile(filePath(folder, file), 'partial');
+    await expect(telaInstall({ names: ['minimax-h3-image'] }, deps)).rejects.toThrow(/exists at another size/);
+    expect(downloads).toEqual([]);
+    expect(await readFile(filePath(folder, file), 'utf8')).toBe('partial');
+  });
+
+  it('a name together with --all is refused', async () => {
+    const { deps } = await setup();
+    await expect(telaInstall({ names: ['minimax-h3'], all: true }, deps)).rejects.toThrow(/not both/);
+  });
+
+  it('a set that is installed downloads nothing', async () => {
+    const { downloads, deps } = await setup();
+    await telaInstall({ names: ['minimax-h3-image'] }, deps);
+    const before = downloads.length;
+    const again = await telaInstall({ names: ['minimax-h3-image'] }, deps);
+    expect(downloads.length).toBe(before);
+    expect(again.installed).toEqual([]);
+  });
+});

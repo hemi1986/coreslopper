@@ -1,0 +1,116 @@
+import { stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { ConfigError } from './errors.js';
+import type { ModelSet, ModelSetFile, ModelsConfig, TelaModelsConfig } from './schema.js';
+
+/**
+ * **Model Sets** (AGG-ModelSet, ADR 0071): where the files of a set belong in the Tela model folder and whether they are
+ * there. The sets are data in `config/tela-models.yaml`; the command that downloads them is `tela install`
+ * (`packages/cli/src/tela-install.ts`).
+ */
+
+/** The Tela model folder: `TELA_MODELS`, default `~/.tela/models`. The model files never enter the workspace. */
+export function telaModelFolder(env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
+  const set = env.TELA_MODELS?.trim();
+  return resolve(set ? set : join(home, '.tela', 'models'));
+}
+
+/** Where Tela reads a file of a set: its `folder`, under the file's own name (a file kept under `dit/` in its repository lands in `diffusion_models/`). */
+export function modelFileTarget(folder: string, file: Pick<ModelSetFile, 'folder' | 'path'>): string {
+  return join(folder, file.folder, basename(file.path));
+}
+
+/**
+ * The sets the default tela models require: the `requires` of every tela operation marked `default: true`, each set
+ * once, in the order of the catalog. A set only a control video needs is not among them.
+ */
+export function defaultModelSetNames(catalog: ModelsConfig['catalog']): string[] {
+  const names = new Set<string>();
+  for (const model of catalog) {
+    if (model.provider !== 'tela') continue;
+    for (const entry of Object.values(model.operations)) {
+      if (entry?.default) for (const name of entry.requires ?? []) names.add(name);
+    }
+  }
+  return [...names];
+}
+
+/**
+ * The sets a `tela install` run works on: the named ones, every set with `all`, or the defaults when nothing is named.
+ * An unknown name is refused with the known ones; naming sets together with `all` is refused too.
+ */
+export function selectModelSets(
+  config: TelaModelsConfig,
+  options: { names: readonly string[]; all?: boolean | undefined },
+  defaults: readonly string[],
+): string[] {
+  const known = Object.keys(config.sets);
+  if (options.all && options.names.length > 0) {
+    throw new ConfigError('Name model sets or use --all, not both.');
+  }
+  if (options.all) return known;
+  const names = options.names.length > 0 ? [...new Set(options.names)] : [...defaults];
+  for (const name of names) {
+    if (!Object.hasOwn(config.sets, name)) throw new ConfigError(`Unknown model set "${name}". Known: ${known.join(', ')}`);
+  }
+  return names;
+}
+
+/** One file of a set in the model folder: there at its size, missing, or there at another size (never overwritten). */
+export interface ModelFileState {
+  file: ModelSetFile;
+  target: string;
+  state: 'present' | 'missing' | 'wrong-size';
+  /** The size of a file at another size. */
+  actualSize?: number;
+}
+
+export interface ModelSetState {
+  name: string;
+  set: ModelSet;
+  files: ModelFileState[];
+  /** Every file exists at its size (the invariant of AGG-ModelSet); a partly downloaded set is not installed. */
+  installed: boolean;
+  /** The bytes of the files that are missing. */
+  missingBytes: number;
+}
+
+/** What the model folder holds of a set. */
+export async function modelSetState(name: string, set: ModelSet, folder: string): Promise<ModelSetState> {
+  const files: ModelFileState[] = [];
+  for (const file of set.files) {
+    const target = modelFileTarget(folder, file);
+    const found = await stat(target).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+      throw error;
+    });
+    if (!found) files.push({ file, target, state: 'missing' });
+    else if (found.isFile() && found.size === file.size) files.push({ file, target, state: 'present' });
+    else files.push({ file, target, state: 'wrong-size', actualSize: found.size });
+  }
+  return {
+    name,
+    set,
+    files,
+    installed: files.every((entry) => entry.state === 'present'),
+    missingBytes: files.filter((entry) => entry.state === 'missing').reduce((sum, entry) => sum + entry.file.size, 0),
+  };
+}
+
+/** The distinct licences of a set's files, each with its page, in the order of the files (a set can span licences, HS-302). */
+export function modelSetLicences(set: ModelSet): { license: string; url: string }[] {
+  const seen = new Map<string, { license: string; url: string }>();
+  for (const file of set.files) seen.set(`${file.license}\n${file.license_url}`, { license: file.license, url: file.license_url });
+  return [...seen.values()];
+}
+
+/** The distinct source repositories of a set's files, in the order of the files. */
+export function modelSetSources(set: ModelSet): string[] {
+  return [...new Set(set.files.map((file) => file.repo))];
+}
+
+/** Bytes as gigabytes of 10^9, one decimal. */
+export function formatGigabytes(bytes: number): string {
+  return `${(bytes / 1e9).toFixed(1)} GB`;
+}
