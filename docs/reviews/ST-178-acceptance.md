@@ -36,3 +36,43 @@ Type is `chore`: no Gherkin scenarios (`check-scenarios.ts`: 0/0, traceability O
 **not accepted.** Checklist items 2 and 3 are ticked but `onboarding.ts` still keeps a hand-written provider list that the detector cannot see. Fix it (or change the two items), then re-check. Everything else is in order: 8 new tests and the full suite pass, typecheck and schema are clean, and no existing expectation changed.
 
 Findings: blocker 1 (item 2 and 3 share one cause, counted once), major 0, minor 3, question 0. Merge blockers: 0.
+
+---
+
+# Round 2 (after fix commit e2f8cea2)
+Date: 2026-12-14 · Tests run: `npx vitest run tests/provider-table.test.ts tests/board-provider-table.test.ts` → 16 passed; `npm test` → 2729 passed, 28 skipped (221 files passed, 7 skipped); `npm run typecheck` → green; `npm run schema` → no diff (`git status` clean) · Preview: none
+
+## Round-1 blocker
+| Finding | Check | Result |
+|---|---|---|
+| `onboarding.ts` hand-writes the `init` provider choice, `CLOUD_LABELS` and the local ComfyUI choice | The `--visual` prompt is now `VISUAL_PROVIDERS.map(...)` (= `providersOfHosting('mock', 'cloud')`), label from the row's `label`, hint from its `env`. The video prompt takes the local choices from `providersOfHosting('local')`. `CLOUD_LABELS` is gone. `grep` of `onboarding.ts`, `index.ts`, `npx.ts` and `board/*.js` finds only per-provider branches (`video === 'comfyui'`, `image === 'fal' \|\| video === 'fal'`: one provider asked whether its key is needed), no list | Fixed |
+| The detector was blind to a list of objects | `providerLists` now flags any `[...]` holding two or more different provider names (objects, comments inside the list) and chains of comparisons (`p === 'a' \|\| p === 'b'`, except in `generate.ts`, named in the test as HS-100 routing). Unit tests cover the object list, the comment inside a list, a single-name list (no hit) and the chain. The whole-tree test passes | Fixed |
+
+## Scenarios
+| Checklist item | Evidence | Really checked? | Result |
+|---|---|---|---|
+| 1. One table in core; schema enums derived | unchanged since round 1; the `hosting`/`label` rename is covered by the literals in "names every provider once, with its hosting…" | Yes | OK |
+| 2. No other file lists provider names for what a provider may do | `onboarding.ts` now reads the table; `patch.ts` chain was rewritten to read the table (its test and the detector agree) | Yes | OK |
+| 3. A test fails on a hand-written list outside the table | Detector widened as above; the scan of `packages/{core,providers,cli,remotion}/src` is green, and its own tests show the shapes it must catch | Yes | OK |
+| 4. `npm test`, `typecheck` green without a changed expectation; `schema` no diff | Ran all three. `git diff` against the base touches only `tests/provider-table.test.ts` and `tests/board-provider-table.test.ts`, both new | Yes | OK |
+
+## Definition of done
+| Item | Applies | Evidence | OK? |
+|---|---|---|---|
+| Behaviour unchanged | yes | Option sets and order asserted as literals; the `init` prompt offers the same providers. Texts differ in one place, see minor 1 | OK, remark |
+| Texts from the message catalogs | yes | `label` is a provider's own name (`fal.ai`, `Higgsfield`), not a translatable sentence; the board's free labels still come from its de/en dictionaries | OK |
+| Package import direction | yes | `cli` imports `providerFacts`/`providersOfHosting` from `core` only | OK |
+| No personal data exposed | yes | the table sent to the board carries names, labels, hostings and `.env` names, no values | OK |
+| Docs / metrics committed | yes | unchanged | OK |
+
+## Edge cases not covered by the story
+| Case | Expected by a rule? (cite) | Recommendation |
+|---|---|---|
+| The local choice of the `init` video prompt had the hint "workflows from comfyui/workflows/, free; lip-sync…"; it is now the generic "runs on your GPU, free; lip-sync…" | No rule; the story says behaviour does not change, but this is help text | no fix – generic wording fits the second local provider (ST-179); no test pins the old text |
+| `vast.ts` path written as `'comfyui/vast'` to get past the detector (round 1) | No rule | no fix – identical on every platform; the detector's doc comment now names this exact case |
+| Merge blockers (security, privacy, 5xx on client input, rule bypass) | – | none found; no new input path, `validateChoice` accepts the same sets |
+
+## Verdict
+**accepted with remarks.** The round-1 blocker is fixed in both parts (the CLI's provider options read the table, the detector sees object lists and comparison chains), all four checklist items hold, and the full suite, typecheck and schema are clean.
+
+Findings: blocker 0, major 0, minor 1 (changed local-choice hint text), question 0. Merge blockers: 0.
