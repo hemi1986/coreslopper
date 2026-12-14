@@ -111,8 +111,8 @@ export function resolve(catalog, op, choices, providers) {
 export function modelLabel(model, op, catalog) {
   const entry = model.operations[op] || model.operations[Object.keys(model.operations)[0]];
   const facts = catalog.providers.filter(function (p) { return p.name === model.provider; })[0];
-  if (facts && facts.kind === 'rented' && entry && entry.rent) return model.label + ' – ' + t('rent')(entry.rent.usd.toFixed(2), entry.rent.clipSeconds);
-  if (facts && facts.freePerGeneration) return model.label + ' – ' + t('free')[facts.kind];
+  if (facts && facts.hosting === 'rented' && entry && entry.rent) return model.label + ' – ' + t('rent')(entry.rent.usd.toFixed(2), entry.rent.clipSeconds);
+  if (facts && facts.freePerGeneration) return model.label + ' – ' + t('free')[facts.hosting];
   if (!entry || !entry.pricing) return model.label + ' – ' + t('noPrice');
   return model.label + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];
 }

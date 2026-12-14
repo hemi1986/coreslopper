@@ -6,7 +6,8 @@ import type { ModelGroup } from './schema.js';
  * provider lists and labels all read this table, so a provider is added here and nowhere else (HS-100, ST-178).
  * A provider's routing rules (what ComfyUI does with a negative prompt, what Pika needs) stay in `generate.ts`.
  *
- * - `kind`: `cloud` (a paid API), `local` (the user's GPU), `rented` (a GPU rental, ADR 0059) or `mock`.
+ * - `hosting`: where it runs: `cloud` (a paid API), `local` (the user's GPU), `rented` (a GPU rental, ADR 0059) or `mock`.
+ * - `label`: its name for a person (the `init` prompt).
  * - `freePerGeneration`: a generation on it costs nothing on its own (a rental carries its cost as a rental).
  * - `groups`: the model groups it may be picked for.
  * - `lengthFromAudio`: a lip-sync clip's length is the length of its audio, told to it as `durationSeconds`.
@@ -16,18 +17,18 @@ import type { ModelGroup } from './schema.js';
  * The array order is the order of the schema enums; `providerChoices` lists the mock first, as the CLI and the board do.
  */
 export const PROVIDER_TABLE = [
-  { name: 'fal', kind: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: false, needsKey: true, env: 'FAL_KEY' },
-  { name: 'higgsfield', kind: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'HIGGSFIELD_API_KEY' },
-  { name: 'topview', kind: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'TOPVIEW_API_PLATFORM_KEY' },
-  { name: 'comfyui', kind: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: true, needsKey: false, env: 'COMFYUI_URL' },
-  { name: 'vast', kind: 'rented', freePerGeneration: true, groups: ['video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'VAST_API_KEY' },
-  { name: 'mock', kind: 'mock', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: false, needsKey: false },
+  { name: 'fal', label: 'fal.ai', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: false, needsKey: true, env: 'FAL_KEY' },
+  { name: 'higgsfield', label: 'Higgsfield', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'HIGGSFIELD_API_KEY' },
+  { name: 'topview', label: 'Topview', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'TOPVIEW_API_PLATFORM_KEY' },
+  { name: 'comfyui', label: 'ComfyUI', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: true, needsKey: false, env: 'COMFYUI_URL' },
+  { name: 'vast', label: 'vast.ai', hosting: 'rented', freePerGeneration: true, groups: ['video', 'lipsync'], lengthFromAudio: true, needsKey: true, env: 'VAST_API_KEY' },
+  { name: 'mock', label: 'Mock provider', hosting: 'mock', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: false, needsKey: false },
 ] as const;
 
 type Row = (typeof PROVIDER_TABLE)[number];
 
 /** What a provider is: cloud, local, rented, or mock. */
-export type ProviderRuntimeKind = Row['kind'];
+export type ProviderHosting = Row['hosting'];
 /** Every provider name. */
 export type ProviderName = Row['name'];
 /** The provider names that may be picked for a model group. */
@@ -38,13 +39,14 @@ export type ProviderNameFor<G extends ModelGroup> = Row extends infer R
       : never
     : never
   : never;
-/** The provider names of the given kinds. */
-export type ProviderNameOfKind<K extends ProviderRuntimeKind> = Extract<Row, { kind: K }>['name'];
+/** The provider names of the given hostings. */
+export type ProviderNameOfHosting<K extends ProviderHosting> = Extract<Row, { hosting: K }>['name'];
 
 /** One row of the table, as the board gets it. */
 export interface ProviderFacts {
   name: ProviderName;
-  kind: ProviderRuntimeKind;
+  label: string;
+  hosting: ProviderHosting;
   freePerGeneration: boolean;
   groups: readonly ModelGroup[];
   lengthFromAudio: boolean;
@@ -81,9 +83,9 @@ export function providerChoices(group?: ModelGroup): ProviderName[] {
   return mockFirst(FACTS.filter((facts) => !group || facts.groups.includes(group))).map((facts) => facts.name);
 }
 
-/** The providers of the given kinds, mock first: `providersOfKind('mock', 'cloud')` is what `--visual` offers. */
-export function providersOfKind<K extends ProviderRuntimeKind>(...kinds: K[]): ProviderNameOfKind<K>[] {
-  return mockFirst(FACTS.filter((facts) => (kinds as readonly string[]).includes(facts.kind))).map((facts) => facts.name) as ProviderNameOfKind<K>[];
+/** The providers of the given hostings, mock first: `providersOfHosting('mock', 'cloud')` is what `--visual` offers. */
+export function providersOfHosting<K extends ProviderHosting>(...hostings: K[]): ProviderNameOfHosting<K>[] {
+  return mockFirst(FACTS.filter((facts) => (hostings as readonly string[]).includes(facts.hosting))).map((facts) => facts.name) as ProviderNameOfHosting<K>[];
 }
 
 /** The whole table for the board, mock first. */

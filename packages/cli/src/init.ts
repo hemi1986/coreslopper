@@ -3,7 +3,7 @@ import { existsSync, lstatSync, writeFileSync } from 'node:fs';
 import { chmod, cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
-import { ValidationError, type ProviderNameOfKind } from '@coreslopper/core';
+import { ValidationError, providersOfHosting, type ProviderNameOfHosting } from '@coreslopper/core';
 import { createProject } from './new-project.js';
 import { SKIPPED_DIRECTORIES, hashRuntime } from './update.js';
 import {
@@ -24,10 +24,15 @@ import {
   type WorkspaceMarker,
 } from './workspace.js';
 
-/** The providers that need no local setup: the cloud providers and the mock (`providersOfKind('mock', 'cloud')`). */
-export type VisualProvider = ProviderNameOfKind<'cloud' | 'mock'>;
-/** Video clips can also come from a local server (`providersOfKind('mock', 'cloud', 'local')`). */
-export type VideoProvider = ProviderNameOfKind<'cloud' | 'mock' | 'local'>;
+/** The providers that need no local setup: the cloud providers and the mock. */
+export type VisualProvider = ProviderNameOfHosting<'cloud' | 'mock'>;
+/** Video clips can also come from a local server. */
+export type VideoProvider = ProviderNameOfHosting<'cloud' | 'mock' | 'local'>;
+
+/** What `--visual` and `--image-provider` offer (`init`, `new`), mock first. */
+export const VISUAL_PROVIDERS = providersOfHosting('mock', 'cloud');
+/** What `--video-provider` offers there. */
+export const INIT_VIDEO_PROVIDERS = providersOfHosting('mock', 'cloud', 'local');
 
 export interface FirstProjectOptions {
   slug: string;

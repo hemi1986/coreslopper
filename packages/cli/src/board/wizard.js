@@ -90,21 +90,21 @@ function select(values, labels, selected) {
   return el('select', { class: 'text' }, values.map(function (v, i) { return el('option', { value: v, selected: v === selected ? true : undefined, text: labels[i] }); }));
 }
 /**
- * The providers of a model group, from the provider table the server sends with the catalog (`options.models.providers`,
- * mock first). Clips also run on `vast`, MiniMax H3 on a rented vast.ai GPU (ADR 0059), never preselected.
+ * The providers of a model group, from the provider table the server sends with the catalog (`opts.models.providers`,
+ * mock first; `opts` are the wizard options). Clips also run on `vast`, MiniMax H3 on a rented vast.ai GPU (ADR 0059), never preselected.
  */
-function providersFor(group) {
-  return options.models.providers.filter(function (p) { return p.groups.indexOf(group) >= 0; }).map(function (p) { return p.name; });
+export function providersFor(opts, group) {
+  return opts.models.providers.filter(function (p) { return p.groups.indexOf(group) >= 0; }).map(function (p) { return p.name; });
 }
 /** The first cloud provider the workspace has a key for, else the mock: the wizard's preselected provider. */
-function bestProvider() {
-  const ready = options.models.providers.filter(function (p) { return p.kind === 'cloud' && options.providers[p.name]; })[0];
+export function bestProvider(opts) {
+  const ready = opts.models.providers.filter(function (p) { return p.hosting === 'cloud' && opts.providers[p.name]; })[0];
   return ready ? ready.name : 'mock';
 }
 /** The preselected provider for clips: the local one when the workspace has it set up, else the best cloud one. */
-function videoDefaultProvider() {
-  const local = options.models.local;
-  return options.providers[local] ? local : bestProvider();
+export function videoDefaultProvider(opts) {
+  const local = opts.models.local;
+  return opts.providers[local] ? local : bestProvider(opts);
 }
 const PROVIDER_LABELS = { vast: 'providerVast' };
 function providerSelect(kinds, selected) {
@@ -118,7 +118,7 @@ function providerSelect(kinds, selected) {
 function modelsGroup(imageDefault, videoDefault) {
   const catalog = options.models;
   const defaults = { image: imageDefault, video: videoDefault, lipsync: options.lipsyncDefaults[videoDefault] || videoDefault, audio: options.providers[options.models.local] === false ? 'mock' : options.models.local };
-  const allowed = { image: providersFor('image'), video: providersFor('video'), lipsync: providersFor('lipsync'), audio: providersFor('audio') };
+  const allowed = { image: providersFor(options, 'image'), video: providersFor(options, 'video'), lipsync: providersFor(options, 'lipsync'), audio: providersFor(options, 'audio') };
   // Filled below; the operation rows read every group's provider through providersNow.
   let groups = [];
   groups = GROUPS.map(function (group) {
@@ -248,7 +248,7 @@ function videoForm() {
   node.appendChild(el('h2', { text: t('newVideo'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({ required: true }), artist = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: '50' });
-  const models = modelsGroup(bestProvider(), videoDefaultProvider());
+  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
   const language = input({ value: navigator.language ? navigator.language.slice(0, 2) : 'en' });
   const rights = input({}), license = input({});
   const internal = internalBox();
@@ -347,7 +347,7 @@ function seriesForm() {
   node.appendChild(el('h2', { text: t('newSeries'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({}), slug = input({ pattern: '[a-z0-9][a-z0-9-]*' }), budget = input({ type: 'number', min: 1, step: '1', value: '100' });
   const format = select(options.formats, options.formats, '9x16');
-  const models = modelsGroup(bestProvider(), videoDefaultProvider());
+  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
   let slugEdited = false;
   title.oninput = function () { if (!slugEdited) slug.value = slugify(title.value); };
   slug.oninput = function () { slugEdited = true; };
@@ -430,7 +430,7 @@ function memeForm() {
   node.appendChild(el('h2', { text: t('newMeme'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: String(Math.max(options.memeDefaultBudgetUsd, options.minimumBudgetUsd)) });
-  const models = modelsGroup(bestProvider(), videoDefaultProvider());
+  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
   const idea = el('textarea', { class: 'note-input', rows: 4, required: true });
   const setting = input({});
   const internal = internalBox();

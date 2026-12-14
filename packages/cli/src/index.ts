@@ -11,7 +11,6 @@ import {
   loadProject,
   projectPaths,
   providerChoices,
-  providersOfKind,
   remainingBudget,
   repoRoot,
   saveState,
@@ -71,7 +70,7 @@ import { episodeTrack } from './episode-track.js';
 import { postCreditsTrack } from './post-credits-track.js';
 import { writeSubtitles } from './subtitles.js';
 import { runDoctor } from './doctor.js';
-import { runInitCommand, validateChoice, type InitCommandOptions } from './init-command.js';
+import { INIT_VIDEO_PROVIDERS, VISUAL_PROVIDERS, runInitCommand, validateChoice, type InitCommandOptions } from './init-command.js';
 import { printStatus } from './status.js';
 import { printSeriesStatus, seriesDirFromArg } from './series.js';
 import { createSeries } from './new-series.js';
@@ -86,14 +85,17 @@ if (workspaceRoot) loadWorkspaceEnv(workspaceRoot);
 const packageVersion = ownVersion();
 
 // The providers each option offers; the provider table in core names them (`provider-table.ts`).
-const VISUALS = providersOfKind('mock', 'cloud');
-const INIT_VIDEO_PROVIDERS = providersOfKind('mock', 'cloud', 'local');
+/** Every provider but the rental: what `quote --provider` and `queue retry --provider` accept. */
+const UNRENTED_PROVIDERS = INIT_VIDEO_PROVIDERS;
 const IMAGE_PROVIDERS = providerChoices('image');
 const VIDEO_PROVIDERS = providerChoices('video');
 const LIPSYNC_PROVIDERS = providerChoices('lipsync');
 const AUDIO_PROVIDERS = providerChoices('audio');
 const ALL_PROVIDERS = providerChoices();
-const VISUAL_HELP = VISUALS.join(' | ');
+const VISUAL_HELP = VISUAL_PROVIDERS.join(' | ');
+const UNRENTED_HELP = UNRENTED_PROVIDERS.join(' | ');
+const LIPSYNC_HELP = LIPSYNC_PROVIDERS.join(' | ');
+const ALL_HELP = ALL_PROVIDERS.join(' | ');
 const INIT_VIDEO_HELP = INIT_VIDEO_PROVIDERS.join(' | ');
 const IMAGE_HELP = IMAGE_PROVIDERS.join(' | ');
 const VIDEO_HELP = VIDEO_PROVIDERS.join(' | ');
@@ -157,7 +159,7 @@ program
   .option('--image-provider <provider>', IMAGE_HELP, 'mock')
   .option('--video-provider <provider>', VIDEO_HELP, 'mock')
   .option('--audio-provider <provider>', AUDIO_HELP, 'mock')
-  .option('--lipsync-provider <provider>', `${VIDEO_HELP} (default: the video provider; a topview project lip-syncs on fal, a vast project on comfyui)`)
+  .option('--lipsync-provider <provider>', `${LIPSYNC_HELP} (default: the video provider; a topview project lip-syncs on fal, a vast project on comfyui)`)
   .option('--distribution <distribution>', 'public | internal (internal: never released publicly, no release package; default: public, nothing written)')
   .action(
     (
@@ -660,9 +662,9 @@ program
   .option('--skip-project', 'Create the workspace without a first project')
   .action((dir: string | undefined, options: InitCommandOptions) =>
     run(async () => {
-      if (options.visual) options.visual = validateChoice(options.visual, VISUALS, 'visual provider');
+      if (options.visual) options.visual = validateChoice(options.visual, VISUAL_PROVIDERS, 'visual provider');
       if (options.imageProvider) {
-        options.imageProvider = validateChoice(options.imageProvider, VISUALS, 'image provider');
+        options.imageProvider = validateChoice(options.imageProvider, VISUAL_PROVIDERS, 'image provider');
       }
       if (options.videoProvider) {
         options.videoProvider = validateChoice(options.videoProvider, INIT_VIDEO_PROVIDERS, 'video provider');
@@ -683,7 +685,7 @@ program
   .option('--visual <provider>', VISUAL_HELP, 'mock')
   .option('--image-provider <provider>', VISUAL_HELP)
   .option('--video-provider <provider>', VIDEO_HELP)
-  .option('--lipsync-provider <provider>', `${VIDEO_HELP} (default: the video provider; a topview project lip-syncs on fal, a vast project on comfyui)`)
+  .option('--lipsync-provider <provider>', `${LIPSYNC_HELP} (default: the video provider; a topview project lip-syncs on fal, a vast project on comfyui)`)
   .option('--distribution <distribution>', 'public | internal (internal: never released publicly, no release package; default: public, nothing written)')
   .option('--idea <text>', 'Meme (required): the idea, in your words; written to pitch.md')
   .option('--setting <text>', 'Meme: where it happens; written to pitch.md')
@@ -708,9 +710,9 @@ program
     ) =>
       run(async () => {
         const kind = validateChoice(options.kind, ['music-video', 'episode', 'meme'] as const, 'project kind');
-        const visual = validateChoice(options.visual ?? 'mock', VISUALS, 'visual provider');
+        const visual = validateChoice(options.visual ?? 'mock', VISUAL_PROVIDERS, 'visual provider');
         const imageProvider = options.imageProvider
-          ? validateChoice(options.imageProvider, VISUALS, 'image provider')
+          ? validateChoice(options.imageProvider, VISUAL_PROVIDERS, 'image provider')
           : visual;
         const videoProvider = options.videoProvider
           ? validateChoice(options.videoProvider, VIDEO_PROVIDERS, 'video provider')
@@ -1285,13 +1287,13 @@ program
   .requiredOption('--role <role>', 'A role (image.keyframe, video.lipsync, …) or an operation (text_to_image, image_to_video, …)')
   .requiredOption('--units <n>', 'Number of images, seconds, or requests', (value) => Number(value))
   .option('--project <project>', 'Project directory for budget checks')
-  .option('--provider <provider>', `Provider override: ${IMAGE_HELP}`)
+  .option('--provider <provider>', `Provider override: ${UNRENTED_HELP}`)
   .action((options: { role: string; units: number; project?: string; provider?: string }) =>
     run(async () => {
       const models = await loadModelsConfig();
       const loaded = options.project ? await loadProject(projectDirFromArg(options.project)) : undefined;
       const provider = options.provider
-        ? validateChoice(options.provider, IMAGE_PROVIDERS, 'provider')
+        ? validateChoice(options.provider, UNRENTED_PROVIDERS, 'provider')
         : undefined;
       const quote = quoteRole(options.role, {
         models,
@@ -1320,8 +1322,8 @@ program
   .requiredOption('--batch <path>', 'Batch JSON/YAML file')
   .option('--series <series>', 'Run the batch for a series canon (budget and manifest of projects/<series>/) instead of a project')
   .option('--dry-run', 'Estimate and print the batch without generating')
-  .option('--provider <provider>', `Provider override for this batch: ${VIDEO_HELP} (lip-sync keeps its own provider)`)
-  .option('--lipsync-provider <provider>', `Lip-sync provider override for the lipSync items of this batch: ${VIDEO_HELP}`)
+  .option('--provider <provider>', `Provider override for this batch: ${ALL_HELP} (lip-sync keeps its own provider)`)
+  .option('--lipsync-provider <provider>', `Lip-sync provider override for the lipSync items of this batch: ${ALL_HELP}`)
   .action((project: string | undefined, options: { batch: string; series?: string; dryRun?: boolean; provider?: string; lipsyncProvider?: string }) =>
     run(async () => {
       await generateBatch({
@@ -1960,13 +1962,13 @@ queue
   .description('Put an item back: the next attempt with a new seed (and --prompt/--item/--provider), or only a new review when the last attempt has none.')
   .option('--prompt <text>', 'New prompt for the next attempt')
   .option('--item <file>', 'JSON/YAML object of item fields to merge in, e.g. a rewritten fl2va or other references')
-  .option('--provider <name>', `Provider for this one attempt (the cloud fallback): ${IMAGE_HELP}`)
+  .option('--provider <name>', `Provider for this one attempt (the cloud fallback): ${UNRENTED_HELP}`)
   .option('--seed <n>', 'Seed of the next attempt')
   .action((project: string, id: string, options: { prompt?: string; item?: string; provider?: string; seed?: string }) =>
     run(async () => {
       const loaded = await loadProject(projectDirFromArg(project));
       const provider = options.provider
-        ? validateChoice(options.provider, IMAGE_PROVIDERS, 'provider')
+        ? validateChoice(options.provider, UNRENTED_PROVIDERS, 'provider')
         : undefined;
       const entry = retryItem(loaded.paths.assets, id, {
         prompt: options.prompt,

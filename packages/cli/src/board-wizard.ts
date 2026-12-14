@@ -608,8 +608,7 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
     providers: Object.fromEntries(
       providerTable()
         .filter((facts) => facts.env)
-        // A local provider is also set up by the workflows the workspace ships.
-        .map((facts) => [facts.name, providerConfigured(facts.name, env) || (facts.kind === 'local' && existsSync(join(root, 'comfyui', 'workflows')))]),
+        .map((facts) => [facts.name, providerConfigured(facts.name, env, root)]),
     ),
     minimumBudgetUsd: (await loadDefaults(root)).budget.minimum_usd,
     formats: Object.keys(FORMAT_SIZES),

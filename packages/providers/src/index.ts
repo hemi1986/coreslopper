@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { MockProvider } from './mock.js';
 import { FalProvider } from './fal.js';
 import { HiggsfieldProvider, resolveHiggsfieldCredentials } from './higgsfield.js';
@@ -41,13 +43,15 @@ export function createProvider(kind: ProviderKind, options: CreateProviderOption
 }
 
 /**
- * Whether the environment says a provider is set up: the `.env` name of its row in the provider table, or, for the
- * two that accept several names (Higgsfield, Topview), their credential resolver. A provider with no `.env` name
- * (the mock) is never "set up".
+ * Whether a workspace is set up for a provider: the `.env` name of its row in the provider table, or, for the two that
+ * accept several names (Higgsfield, Topview), their credential resolver. ComfyUI is also set up by the workflows the
+ * workspace ships (`comfyui/workflows/` under `root`). A provider with no `.env` name (the mock) is never "set up".
  */
-export function providerConfigured(name: ProviderName, env: NodeJS.ProcessEnv = process.env): boolean {
+export function providerConfigured(name: ProviderName, env: NodeJS.ProcessEnv = process.env, root?: string): boolean {
   if (name === 'higgsfield') return Boolean(resolveHiggsfieldCredentials(env));
   if (name === 'topview') return Boolean(resolveTopviewApiKey(env));
   const envName = providerFacts(name).env;
-  return envName ? Boolean(env[envName]?.trim()) : false;
+  const named = envName ? Boolean(env[envName]?.trim()) : false;
+  if (name === 'comfyui') return named || (root !== undefined && existsSync(join(root, 'comfyui', 'workflows')));
+  return named;
 }

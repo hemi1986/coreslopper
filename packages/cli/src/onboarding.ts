@@ -12,7 +12,7 @@ import {
   text,
 } from '@clack/prompts';
 import { resolve } from 'node:path';
-import { ValidationError } from '@coreslopper/core';
+import { ValidationError, providerFacts, providersOfHosting } from '@coreslopper/core';
 import {
   checkComfyUI,
   comfyUIBaseUrl,
@@ -25,6 +25,7 @@ import {
   isDirectoryEmpty,
   type FirstProjectOptions,
   type InitResult,
+  VISUAL_PROVIDERS,
   type VideoProvider,
   type VisualProvider,
 } from './init.js';
@@ -326,8 +327,6 @@ async function choosePublishClients(options: OnboardOptions): Promise<Record<str
   return result;
 }
 
-const CLOUD_LABELS: Record<string, string> = { fal: 'fal.ai', higgsfield: 'Higgsfield', topview: 'Topview' };
-
 function printNextSteps(target: string, result: InitResult, options: OnboardOptions, publishAuth: string[] = []): void {
   const project = result.projectSlug;
   const lines = [
@@ -385,20 +384,17 @@ export async function onboard(options: OnboardOptions = {}): Promise<InitResult>
         : (unwrap(
             await select({
               message: 'How should visuals be generated?',
-              options: [
-                { value: 'mock', label: 'Mock provider', hint: 'motion graphics and dry runs, no API key' },
-                { value: 'fal', label: 'fal.ai', hint: 'AI keyframes and image-to-video, needs FAL_KEY' },
-                {
-                  value: 'higgsfield',
-                  label: 'Higgsfield',
-                  hint: 'AI keyframes and image-to-video, needs HIGGSFIELD_API_KEY',
-                },
-                {
-                  value: 'topview',
-                  label: 'Topview',
-                  hint: 'AI keyframes and image-to-video, needs TOPVIEW_API_PLATFORM_KEY',
-                },
-              ],
+              options: VISUAL_PROVIDERS.map((name) => {
+                const facts = providerFacts(name);
+                return {
+                  value: name,
+                  label: facts.label,
+                  hint:
+                    facts.hosting === 'mock'
+                      ? 'motion graphics and dry runs, no API key'
+                      : `AI keyframes and image-to-video, needs ${facts.env}`,
+                };
+              }),
               initialValue: 'mock',
             }),
           ) as VisualProvider));
@@ -411,12 +407,12 @@ export async function onboard(options: OnboardOptions = {}): Promise<InitResult>
             await select({
               message: 'Where should video clips be rendered?',
               options: [
-                { value: visual, label: `${CLOUD_LABELS[visual] ?? visual} (cloud)`, hint: 'same as images' },
-                {
-                  value: 'comfyui',
-                  label: 'ComfyUI (local)',
-                  hint: 'workflows from comfyui/workflows/, free; lip-sync runs locally too (set providers.lipsync to change it)',
-                },
+                { value: visual, label: `${providerFacts(visual).label} (cloud)`, hint: 'same as images' },
+                ...providersOfHosting('local').map((name) => ({
+                  value: name,
+                  label: `${providerFacts(name).label} (local)`,
+                  hint: 'runs on your GPU, free; lip-sync runs locally too (set providers.lipsync to change it)',
+                })),
               ],
               initialValue: visual,
             }),

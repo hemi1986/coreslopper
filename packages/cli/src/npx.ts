@@ -1,8 +1,9 @@
 import { Command } from 'commander';
 import { relative, resolve } from 'node:path';
-import { providersOfKind } from '@coreslopper/core';
 import { runDoctor } from './doctor.js';
 import {
+  INIT_VIDEO_PROVIDERS,
+  VISUAL_PROVIDERS,
   runInitCommand,
   validateChoice,
   type InitCommandOptions,
@@ -54,10 +55,6 @@ function workspaceSummary(root: string): void {
   console.log('Commands: init, update, doctor, new, status, validate');
 }
 
-/** What `--visual` and `--image-provider` offer, and the clip providers besides (`providersOfKind`). */
-const VISUALS = providersOfKind('mock', 'cloud');
-const VIDEO_PROVIDERS = providersOfKind('mock', 'cloud', 'local');
-
 const program = new Command();
 program
   .name('coreslopper')
@@ -74,9 +71,9 @@ program
   .option('--no-git', 'Do not initialize a git repository')
   .option('--install-tools', 'Install missing uv, Python, ffmpeg, and Claude Code')
   .option('--no-tool-install', 'Do not offer to install system tools')
-  .option('--visual <provider>', VISUALS.join(' | '), 'mock')
-  .option('--image-provider <provider>', VISUALS.join(' | '))
-  .option('--video-provider <provider>', VIDEO_PROVIDERS.join(' | '))
+  .option('--visual <provider>', VISUAL_PROVIDERS.join(' | '), 'mock')
+  .option('--image-provider <provider>', VISUAL_PROVIDERS.join(' | '))
+  .option('--video-provider <provider>', INIT_VIDEO_PROVIDERS.join(' | '))
   .option('--budget <usd>', 'First project budget in USD', (value) => Number(value))
   .option('--project <slug>', 'First project slug')
   .option('--title <title>', 'First project title')
@@ -91,12 +88,12 @@ program
   .option('--runtime <dir>', 'Runtime directory (development only)')
   .action((dir: string | undefined, options: InitCommandOptions) =>
     run(async () => {
-      if (options.visual) options.visual = validateChoice(options.visual, VISUALS, 'visual provider');
+      if (options.visual) options.visual = validateChoice(options.visual, VISUAL_PROVIDERS, 'visual provider');
       if (options.imageProvider) {
-        options.imageProvider = validateChoice(options.imageProvider, VISUALS, 'image provider');
+        options.imageProvider = validateChoice(options.imageProvider, VISUAL_PROVIDERS, 'image provider');
       }
       if (options.videoProvider) {
-        options.videoProvider = validateChoice(options.videoProvider, VIDEO_PROVIDERS, 'video provider');
+        options.videoProvider = validateChoice(options.videoProvider, INIT_VIDEO_PROVIDERS, 'video provider');
       }
       await runInitCommand(dir, options);
     }),
@@ -145,18 +142,18 @@ program
   .description('Create a project inside the current workspace.')
   .option('--budget <usd>', 'Project budget in USD (required)', (value) => Number(value))
   .option('--title <title>')
-  .option('--visual <provider>', VISUALS.join(' | '), 'mock')
-  .option('--image-provider <provider>', VISUALS.join(' | '))
-  .option('--video-provider <provider>', VIDEO_PROVIDERS.join(' | '))
+  .option('--visual <provider>', VISUAL_PROVIDERS.join(' | '), 'mock')
+  .option('--image-provider <provider>', VISUAL_PROVIDERS.join(' | '))
+  .option('--video-provider <provider>', INIT_VIDEO_PROVIDERS.join(' | '))
   .action((slug: string, options: NewCommandOptions) =>
     run(async () => {
       const root = requireWorkspace();
-      const visual = validateChoice(options.visual ?? 'mock', VISUALS, 'visual provider');
+      const visual = validateChoice(options.visual ?? 'mock', VISUAL_PROVIDERS, 'visual provider');
       const image = options.imageProvider
-        ? validateChoice(options.imageProvider, VISUALS, 'image provider')
+        ? validateChoice(options.imageProvider, VISUAL_PROVIDERS, 'image provider')
         : visual;
       const video = options.videoProvider
-        ? validateChoice(options.videoProvider, VIDEO_PROVIDERS, 'video provider')
+        ? validateChoice(options.videoProvider, INIT_VIDEO_PROVIDERS, 'video provider')
         : visual;
       await createProject({
         slug,
