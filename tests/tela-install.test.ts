@@ -66,21 +66,34 @@ describe('tela install', () => {
     }
     expect(downloads.length).toBeGreaterThan(0);
 
-    // Each set's licence, licence page and source repository are named before the first download of that set.
-    const text = lines.join('\n');
-    const h3 = config.sets['minimax-h3']!.files;
-    expect(text).toContain(h3[0]!.license);
-    expect(text).toContain(h3[0]!.license_url);
-    expect(text).toContain('sfumato-ai/MiniMax-H3-INT4');
-    expect(text.indexOf('Comfy-Org/MiniMax-H3')).toBeLessThan(text.indexOf('Downloading'));
-    expect(text).toContain(config.sets['ideogram-4.6']!.files[0]!.license_url);
+    // Each set's licences, their pages and its source repositories are named before the first download of that set.
+    for (const name of names) {
+      const set = config.sets[name]!;
+      const header = lines.indexOf(`${name}: ${set.label}`);
+      const firstDownload = Math.min(...set.files.map((file) => lines.indexOf(`  ${file.repo}: ${file.path}`)).filter((at) => at >= 0));
+      expect(header, name).toBeGreaterThanOrEqual(0);
+      expect(firstDownload, name).toBeGreaterThan(header);
+      const licences = [...new Map(set.files.map((file) => [`${file.license} ${file.license_url}`, file])).values()];
+      for (const file of licences) {
+        const at = lines.indexOf(`  Licence: ${file.license} – ${file.license_url}`);
+        expect(at, `${name} licence ${file.license}`).toBeGreaterThan(header);
+        expect(at, `${name} licence ${file.license}`).toBeLessThan(firstDownload);
+      }
+      const source = lines.indexOf(`  Source: ${[...new Set(set.files.map((file) => file.repo))].join(', ')}`);
+      expect(source, `${name} source`).toBeGreaterThan(header);
+      expect(source, `${name} source`).toBeLessThan(firstDownload);
+    }
 
-    // --list shows these sets as installed.
+    // --list shows these sets as installed: what the list itself logged, and the sets it returns.
+    lines.length = 0;
     const listed = await telaInstall({ names: [], list: true }, deps);
     const state = Object.fromEntries(listed.sets.map((entry) => [entry.set, entry.installed]));
-    for (const name of names) expect(state[name]).toBe(true);
+    for (const name of names) {
+      expect(state[name]).toBe(true);
+      expect(lines.some((line) => line.startsWith(`${name}  installed  ${config.sets[name]!.files.length}/${config.sets[name]!.files.length} files present`)), name).toBe(true);
+    }
     expect(state['minimax-h3-int4']).toBe(false);
-    expect(lines.join('\n')).toMatch(/minimax-h3\b.*installed/);
+    expect(lines.some((line) => line.startsWith('minimax-h3-int4  not installed  0/3 files present'))).toBe(true);
   });
 
   it('ST-180: Only missing files are downloaded', async () => {
