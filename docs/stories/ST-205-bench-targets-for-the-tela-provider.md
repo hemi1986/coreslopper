@@ -11,7 +11,7 @@ depends_on: [ST-185, ST-186, ST-188, ST-189, ST-190]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/tela-local-provider.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Task

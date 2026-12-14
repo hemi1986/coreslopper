@@ -14,7 +14,7 @@ depends_on: [ST-179]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/h3-ideogram-prompting.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Story
