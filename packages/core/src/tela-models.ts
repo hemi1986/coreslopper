@@ -170,3 +170,59 @@ export function modelSetSources(set: ModelSet): string[] {
 export function formatGigabytes(bytes: number): string {
   return `${(bytes / 1e9).toFixed(1)} GB`;
 }
+
+/** The catalog's tela models that need each set (any of their operations `requires` it), each model once. */
+export function modelSetNeeds(catalog: ModelsConfig['catalog']): Record<string, string[]> {
+  const needs: Record<string, string[]> = {};
+  for (const model of catalog) {
+    if (model.provider !== 'tela') continue;
+    for (const entry of Object.values(model.operations)) {
+      for (const name of entry?.requires ?? []) {
+        const list = (needs[name] ??= []);
+        if (!list.includes(model.id)) list.push(model.id);
+      }
+    }
+  }
+  return needs;
+}
+
+/**
+ * RM-ModelSets: one set as `tela install --list`, `tela status` and `doctor` read it – its files present and missing
+ * (as `folder/name`), size, licences, sources, whether a file is gated, and the catalog models that need it.
+ */
+export interface ModelSetReading {
+  set: string;
+  label: string;
+  installed: boolean;
+  present: string[];
+  missing: string[];
+  /** Files at their place that are not the set's file (another size, or not a file). */
+  odd: string[];
+  size: number;
+  missingBytes: number;
+  licences: { license: string; url: string }[];
+  sources: string[];
+  gated: boolean;
+  /** The repositories of the gated files: their pages are where the licence is accepted. */
+  gatedSources: string[];
+  neededBy: string[];
+}
+
+export function modelSetReading(state: ModelSetState, needs: Record<string, string[]>): ModelSetReading {
+  const name = (entry: ModelFileState) => `${entry.file.folder}/${basename(entry.file.path)}`;
+  return {
+    set: state.name,
+    label: state.set.label,
+    installed: state.installed,
+    present: state.present.map(name),
+    missing: state.missing.map(name),
+    odd: state.files.filter((entry) => entry.state === 'wrong-size' || entry.state === 'not-a-file').map(name),
+    size: state.files.reduce((sum, entry) => sum + entry.file.size, 0),
+    missingBytes: state.missingBytes,
+    licences: modelSetLicences(state.set),
+    sources: modelSetSources(state.set),
+    gated: state.set.files.some((file) => file.gated),
+    gatedSources: [...new Set(state.set.files.filter((file) => file.gated).map((file) => file.repo))],
+    neededBy: needs[state.name] ?? [],
+  };
+}

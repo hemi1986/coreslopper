@@ -19,6 +19,7 @@ import { detectTools, type ToolCheck } from './tools.js';
 import { isWorkspace, loadWorkspaceEnv } from './workspace.js';
 import { LEGACY_LAYOUT_HINT, legacySeries } from './migrate-layout.js';
 import { vastProjects } from './gpu-watch.js';
+import { telaChecks } from './tela-status.js';
 
 export interface DoctorCheck {
   id: string;
@@ -334,6 +335,7 @@ export async function runDoctor(root: string, options: DoctorOptions = {}): Prom
     ...publishChecks(),
     ...detectTools(root).map(toolCheck),
     ...(await comfyUIChecks(root)),
+    ...(await telaChecks(root)),
   ];
 
   const ok = checks.every((check) => check.ok || !check.required);

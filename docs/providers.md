@@ -79,6 +79,14 @@ The catalog holds the tela models below; `npm run cli -- models <project>` shows
 
 `config/tela-models.yaml` lists the **Model Sets**: per file its source repository, its path there, the Tela model folder it belongs in, its size, its licence with the licence page, and whether the repository is gated. A set shows every licence its files have, because a set spans repositories (the INT4 text encoder of `minimax-h3` has another licence than its INT8 checkpoints). The default set `minimax-h3` takes the INT8 checkpoints with the INT4 text encoder; the INT4 checkpoints are the set `minimax-h3-int4`, required by no model. Tela's own presets are not used. coreslopper ships no weights: the licences are yours to check, and the model files never enter the workspace.
 
+### Set Tela up
+
+1. Install Tela with its installer from the Tela repository (`sfumato-ai/tela`, `install.sh`); it puts `tela` into `~/.local/bin` and downloads no model file. coreslopper needs Tela 0.5.21 or later.
+2. `npm run cli -- tela install` downloads the model sets the default tela models need (below); Ideogram 4.6 asks for its licence first.
+3. `npm run cli -- tela start` starts the server; `npm run cli -- tela status` says what runs and what is missing.
+
+`doctor` gets a Tela group when Tela is installed or a project's `providers` or `model_choice` names `tela`: the binary and its version against the minimum, the GPU memory budget a start would use (`TELA_VRAM_BUDGET`, or for `auto` three quarters of the GPU's memory, for example "GPU memory budget 12gb (auto, 16 GB GPU)"), the server, one line per model set a project's tela model needs with the `tela install` command and, for a gated set, the login hint, and the `hf` command. A too-old Tela, a missing set a project needs and a missing binary while a project uses `tela` fail; the rest informs. `tela status --json` and `tela install --list --json` give the same readings as data.
+
 ### Install the model sets
 
 Tela downloads no model file itself. `npm run cli -- tela install` downloads the **Model Sets** into the Tela model folder (`TELA_MODELS`, default `~/.tela/models`) with the `hf` command and your own Hugging Face login; coreslopper stores no token. The agent runs it at your request.

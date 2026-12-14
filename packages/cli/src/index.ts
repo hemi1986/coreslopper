@@ -1829,6 +1829,19 @@ tela
   );
 
 tela
+  .command('status')
+  .description('Whether the tela provider can run: the server (reachable, started by this workspace, version, ready, generations, GPU memory, checkpoints) and the model sets.')
+  .option('--json', 'Print the status as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { telaStatus, formatTelaStatus } = await import('./tela-status.js');
+      const status = await telaStatus(workspaceRoot ?? repoRoot());
+      if (options.json) console.log(JSON.stringify(status));
+      else for (const line of formatTelaStatus(status)) console.log(line);
+    }),
+  );
+
+tela
   .command('stop')
   .description('Stop the Tela server this workspace started (.cache/tela/server.json). A Tela server you started yourself keeps running.')
   .option('--json', 'Print the result as machine-readable JSON')
@@ -1861,9 +1874,12 @@ tela
   .option('--all', 'Every model set of config/tela-models.yaml')
   .option('--list', 'Show the model sets (files present and missing, size, licence, source, gated, installed) and download nothing')
   .option('--dry-run', 'Print what a run would download and download nothing')
-  .action((sets: string[], options: { all?: boolean; list?: boolean; dryRun?: boolean }) =>
+  .option('--json', 'Print the result as machine-readable JSON (with --list: every set as RM-ModelSets reads it)')
+  .action((sets: string[], options: { all?: boolean; list?: boolean; dryRun?: boolean; json?: boolean }) =>
     run(async () => {
-      await telaInstall({ names: sets, ...options });
+      const { json, ...rest } = options;
+      const result = await telaInstall({ names: sets, ...rest }, json ? { log: () => undefined } : {});
+      if (json) console.log(JSON.stringify(result));
     }),
   );
 

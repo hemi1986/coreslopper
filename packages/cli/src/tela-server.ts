@@ -109,7 +109,7 @@ const PROGRESS_MS = 30_000;
 const LOG_LINES = 20;
 const STOP_GRACE_MS = 10_000;
 
-type Probe =
+export type Probe =
   | { kind: 'down' }
   | { kind: 'tela'; version: string; ready: boolean }
   /** The server answered 401 or 403: the key is wrong or missing. */
@@ -126,12 +126,12 @@ function errorCode(error: unknown): string | undefined {
   return cause?.code ?? (error as { code?: string } | undefined)?.code;
 }
 
-function headers(apiKey: string | undefined): Record<string, string> {
+export function headers(apiKey: string | undefined): Record<string, string> {
   return apiKey ? { authorization: `Bearer ${apiKey}` } : {};
 }
 
 /** What answers at the URL: nothing, a Tela server (its version and readiness), or something else. */
-async function probeServer(url: string, fetchImpl: typeof fetch, apiKey: string | undefined): Promise<Probe> {
+export async function probeServer(url: string, fetchImpl: typeof fetch, apiKey: string | undefined): Promise<Probe> {
   let response: Response;
   try {
     response = await fetchImpl(`${url}/health`, { headers: headers(apiKey), signal: AbortSignal.timeout(PROBE_MS) });
@@ -202,7 +202,7 @@ async function readLogTail(logPath: string): Promise<string[]> {
   return text.split('\n').map((line) => line.trimEnd()).filter(Boolean).slice(-LOG_LINES);
 }
 
-async function readRecord(path: string): Promise<TelaServerRecord | undefined> {
+export async function readRecord(path: string): Promise<TelaServerRecord | undefined> {
   const text = await readFile(path, 'utf8').catch(() => undefined);
   if (text === undefined) return undefined;
   try {
@@ -252,7 +252,8 @@ async function commandLineIsTela(pid: number): Promise<boolean> {
   return commandLine === undefined ? true : isTelaServeCommand(commandLine);
 }
 
-const realDeps: Required<Omit<TelaStartDeps, 'home'>> = {
+/** The real processes, files and HTTP behind `TelaStartDeps`; `tela status` and `doctor` read through them too. */
+export const realDeps: Required<Omit<TelaStartDeps, 'home'>> = {
   fetchImpl: (...args) => fetch(...args),
   findBinary: (env, bin) => findTelaBinary(env, bin),
   runVersion: async (bin, env) => {

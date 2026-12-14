@@ -15,6 +15,9 @@ import {
   modelSetState,
   selectModelSets,
   telaModelFolder,
+  modelSetNeeds,
+  modelSetReading,
+  type ModelSetReading,
   refuseModelFolderInWorkspace,
   type ModelSetFile,
   type ModelSetState,
@@ -82,6 +85,8 @@ export interface TelaInstallResult {
   sets: { set: string; installed: boolean; present: number; files: number }[];
   /** The sets this run downloaded files for. */
   installed: InstalledModelSet[];
+  /** `--list`: every listed set as RM-ModelSets reads it. */
+  readings?: ModelSetReading[];
 }
 
 /** `hf download <repo> <path> --local-dir <dir>`: progress goes to the terminal, the login is the user's own. */
@@ -169,7 +174,7 @@ const stagingFolder = (modelFolder: string, file: ModelSetFile) =>
 
 const sourceOf = (file: ModelSetFile) => `${file.repo}: ${file.path}`;
 
-function describeSet(state: ModelSetState): string[] {
+export function describeSet(state: ModelSetState, neededBy: readonly string[] = []): string[] {
   const total = state.files.reduce((sum, entry) => sum + entry.file.size, 0);
   const licences = modelSetLicences(state.set).map((licence) => `${licence.license} (${licence.url})`);
   const gated = state.set.files.some((file) => file.gated);
@@ -178,6 +183,7 @@ function describeSet(state: ModelSetState): string[] {
     `  ${state.set.label}`,
     `  Licence: ${licences.join('; ')}`,
     `  Source: ${modelSetSources(state.set).join(', ')}${gated ? ' (gated: accept the licence on the repository page, then hf auth login)' : ''}`,
+    ...(neededBy.length ? [`  Needed by: ${neededBy.join(', ')}`] : []),
   ];
   for (const entry of state.files) {
     const mark = entry.state === 'wrong-size' ? `other size (${entry.actualSize} bytes)` : entry.state === 'not-a-file' ? 'not a file' : entry.state;
@@ -266,8 +272,10 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
   };
 
   if (options.list) {
+    const needs = modelSetNeeds((await loadModelsConfig(root)).catalog);
+    result.readings = states.map((state) => modelSetReading(state, needs));
     log(`Model folder: ${modelFolder}`);
-    for (const state of states) for (const line of describeSet(state)) log(line);
+    for (const state of states) for (const line of describeSet(state, needs[state.name])) log(line);
     return result;
   }
 
