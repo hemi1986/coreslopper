@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { appendFile, copyFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
-import { ValidationError, ensureDir, loadProject, loadSeries, providerForRole, type ProviderKind } from '@coreslopper/core';
+import { ValidationError, ensureDir, loadProject, loadSeries, providerFacts, providerForRole, type ProviderKind } from '@coreslopper/core';
 import { imageSize } from './clip-options.js';
 import { BatchSchema, projectTarget, runBatch, seriesTarget, type BatchTarget } from './generate.js';
 import { cropImage, editSize, parseBox, pasteBack, snapBoxAspect, type Box } from './image-ops.js';
@@ -89,7 +89,8 @@ export async function patchImage(projectDir: string, options: PatchOptions): Pro
   } else {
     const role = options.role ?? 'image.edit';
     const provider = options.provider ?? providerForRole(target.config, role);
-    const local = provider === 'comfyui' || provider === 'mock';
+    const hosting = providerFacts(provider).hosting;
+    const local = hosting === 'local' || hosting === 'mock';
     const batch = BatchSchema.parse([
       {
         operation: 'editImage',

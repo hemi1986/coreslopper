@@ -2,23 +2,20 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 81 of 101 domain stories done** · scenarios 291 of 371
+**Progress: 82 of 101 domain stories done** · scenarios 295 of 371
 
-**200 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 29 · In Review: 0 · Draft: 0 · Done: 171 · Superseded: 0
+**200 stories** · In Progress: 0 · Ready: 26 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 174 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready for Human Review
+## Ready
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-178](ST-178-provider-facts-live-in-one-table.md) | Provider facts live in one table | chore | – | must | – | – | – |
-| [ST-179](ST-179-tela-models-and-clip-operations-in-the-model-catalog.md) | The tela provider, its models and three clip operations enter the model catalog | task | – | must | – | – | ST-178 |
 | [ST-180](ST-180-install-the-model-sets-of-the-tela-provider.md) | Install the model sets of the tela provider | domain | Generation | must | – | – | ST-179 |
 | [ST-181](ST-181-a-model-set-install-that-cannot-work-is-refused.md) | A model set install that cannot work is refused before it downloads | domain | Generation | must | – | – | ST-180 |
-| [ST-182](ST-182-start-the-tela-server.md) | Start the Tela server from the workspace | domain | Generation | must | – | – | ST-179 |
 | [ST-183](ST-183-stop-the-tela-server.md) | Stop the Tela server the workspace started | domain | Generation | must | – | – | ST-182 |
 | [ST-184](ST-184-the-two-local-providers-hand-the-gpu-over.md) | ComfyUI and Tela hand the GPU over before a local generation | domain | Generation | must | – | – | ST-182 |
 | [ST-185](ST-185-the-tela-provider-generates-minimax-h3-clips.md) | The tela provider generates MiniMax H3 clips from text, a keyframe, or a first and last frame | domain | Generation | must | – | – | ST-179, ST-180, ST-182, ST-184 |

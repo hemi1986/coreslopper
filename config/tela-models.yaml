@@ -1,0 +1,233 @@
+# The model sets of the tela provider (ADR 0071): what `tela install` downloads into the Tela model folder
+# (TELA_MODELS, default ~/.tela/models), never into the workspace. Tela downloads no model file itself.
+#
+# A set is a named group of model files; a tela catalog operation in config/models.yaml lists the sets it needs in
+# `requires`, and the schema refuses a name this file does not list. Each file names
+#   repo         the Hugging Face repository it comes from
+#   path         its path in the repository; it lands in `folder` under its own name (the INT4 checkpoints sit in
+#                dit/ in their repository and belong in diffusion_models/)
+#   folder       the folder of the Tela model folder Tela reads it from
+#   size         bytes, as the repository lists it (a file counts as installed at this size)
+#   license      the licence of the file, license_url its page: they are a fact of the file, not of the set, because
+#                a set can span repositories (the INT4 text encoder of minimax-h3 has another licence than the
+#                INT8 checkpoints); a set's licences are the ones of its files
+#   gated        the repository asks the user to accept its licence and log in (hf auth login) first
+# `control: true` marks the set a Control Video needs on top of the sets of a clip operation (a clip without
+# a control video does not need it).
+#
+# Sizes, paths and licences were read from the repositories on 2026-12-14. coreslopper ships no model file; the
+# licences are the user's decision: MiniMax H3 has a community licence, Ideogram 4.6 is non-commercial and gated.
+# Tela's own presets are not used: its default preset names a checkpoint without a known source (HS-290).
+version: 1
+last_verified: "2026-12-14"
+
+sets:
+  minimax-h3:
+    label: MiniMax H3 (INT8 checkpoints, INT4 text encoder, Pika Flex and turbo LoRAs)
+    notes: 'The default set (HS-291): the INT8 checkpoints with the INT4 text encoder, which on a 16 GB card encoded a prompt in 187 s against 459 s with the INT8 one. The 8-step LoRA is the one the repository lists as minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16; the README of Tela names a _768p_ file that is not there.'
+    files:
+      - repo: Comfy-Org/MiniMax-H3
+        path: diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors
+        folder: diffusion_models
+        size: 20970379616
+        license: minimax-h3-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+        gated: false
+      - repo: Comfy-Org/MiniMax-H3
+        path: diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors
+        folder: diffusion_models
+        size: 20970379616
+        license: minimax-h3-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+        gated: false
+      - repo: sfumato-ai/MiniMax-H3-INT4
+        path: text_encoders/qwen3vl_32b_minimax_h3_int4.safetensors
+        folder: text_encoders
+        size: 14725124160
+        license: minimax-h3-and-h3-image-community-licenses
+        license_url: https://huggingface.co/sfumato-ai/MiniMax-H3-INT4/blob/main/LICENSE
+        gated: false
+      - repo: Comfy-Org/MiniMax-H3
+        path: vae/minimax_h3_video_vae_int8_convrot.safetensors
+        folder: vae
+        size: 2811065184
+        license: minimax-h3-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+        gated: false
+      - repo: Comfy-Org/MiniMax-H3
+        path: vae/minimax_h3_audio_vae_fp32.safetensors
+        folder: vae
+        size: 605254808
+        license: minimax-h3-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+        gated: false
+      - repo: Comfy-Org/MiniMax-H3
+        path: loras/pika_h3_flex_ref2va_v1_bf16.safetensors
+        folder: loras
+        size: 1956172304
+        license: minimax-h3-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+        gated: false
+      - repo: Comfy-Org/MiniMax-H3
+        path: loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors
+        folder: loras
+        size: 1956193000
+        license: minimax-h3-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+        gated: false
+      - repo: Comfy-Org/MiniMax-H3
+        path: loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors
+        folder: loras
+        size: 1956193000
+        license: minimax-h3-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+        gated: false
+  minimax-h3-int4:
+    label: MiniMax H3 INT4 checkpoints (smaller alternative)
+    notes: 'The universal 4-bit checkpoints (sm_86, sm_89, sm_120, sm_121) in place of the INT8 ones; no catalog model requires this set. Not measured on the 16 GB card of the spike.'
+    files:
+      - repo: sfumato-ai/MiniMax-H3-INT4
+        path: dit/minimax-h3-ref2va-int4.safetensors
+        folder: diffusion_models
+        size: 11773628456
+        license: minimax-h3-and-h3-image-community-licenses
+        license_url: https://huggingface.co/sfumato-ai/MiniMax-H3-INT4/blob/main/LICENSE
+        gated: false
+      - repo: sfumato-ai/MiniMax-H3-INT4
+        path: dit/minimax-h3-fl2va-int4.safetensors
+        folder: diffusion_models
+        size: 11776375210
+        license: minimax-h3-and-h3-image-community-licenses
+        license_url: https://huggingface.co/sfumato-ai/MiniMax-H3-INT4/blob/main/LICENSE
+        gated: false
+      - repo: sfumato-ai/MiniMax-H3-INT4
+        path: dit/minimax-h3-image-int4.safetensors
+        folder: diffusion_models
+        size: 11785306586
+        license: minimax-h3-and-h3-image-community-licenses
+        license_url: https://huggingface.co/sfumato-ai/MiniMax-H3-INT4/blob/main/LICENSE
+        gated: false
+  minimax-h3-image:
+    label: MiniMax H3 Image (INT8 checkpoint, image VAE)
+    files:
+      - repo: Comfy-Org/MiniMax-H3-Image
+        path: diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors
+        folder: diffusion_models
+        size: 20979314802
+        license: minimax-h3-image-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE
+        gated: false
+      - repo: ostris/ostris_h3_image_vae
+        path: ostris_h3_image_vae_fp16.safetensors
+        folder: vae
+        size: 1168505512
+        license: minimax-h3-image-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE
+        gated: false
+  minimax-h3-controlnet:
+    label: MiniMax H3 ControlNet (Fun ControlNet-Union 2.0 patch)
+    control: true
+    notes: 'The patch a Control Video (depth, pose, canny) needs; INT8 and BF16 checkpoints only.'
+    files:
+      - repo: Comfy-Org/MiniMax-H3
+        path: model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors
+        folder: model_patches
+        size: 4531220608
+        license: minimax-h3-community-license-agreement
+        license_url: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+        gated: false
+  anyflow2:
+    label: AnyFlow 2.0 LoRAs for MiniMax H3
+    files:
+      - repo: sfumato-ai/AnyFlow2-H3-safetensors
+        path: anyflow2_h3_ref2va_33b_4step_bf16.safetensors
+        folder: loras
+        size: 2781163424
+        license: apache-2.0
+        license_url: https://www.apache.org/licenses/LICENSE-2.0
+        gated: false
+      - repo: sfumato-ai/AnyFlow2-H3-safetensors
+        path: anyflow2_h3_t2va_33b_4step_bf16.safetensors
+        folder: loras
+        size: 2781163424
+        license: apache-2.0
+        license_url: https://www.apache.org/licenses/LICENSE-2.0
+        gated: false
+  viggle-remake:
+    label: Viggle Remake (INT4 swap and edit checkpoints)
+    files:
+      - repo: sfumato-ai/Viggle-Remake-INT4
+        path: dit/viggle-remake-swap-int4.safetensors
+        folder: diffusion_models
+        size: 11776381104
+        license: minimax-h3-community-license
+        license_url: https://huggingface.co/sfumato-ai/Viggle-Remake-INT4/blob/main/LICENSE
+        gated: false
+      - repo: sfumato-ai/Viggle-Remake-INT4
+        path: dit/viggle-remake-edit-int4.safetensors
+        folder: diffusion_models
+        size: 11776381104
+        license: minimax-h3-community-license
+        license_url: https://huggingface.co/sfumato-ai/Viggle-Remake-INT4/blob/main/LICENSE
+        gated: false
+  relayvsr:
+    label: RelayVSR x2 (INT8 upscaler, flash VAE)
+    notes: 'The restore pass on tela (HS-298): the x2 files; the x4 files are not part of the set.'
+    files:
+      - repo: Comfy-Org/RelayVSR
+        path: diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors
+        folder: diffusion_models
+        size: 5163295248
+        license: apache-2.0
+        license_url: https://www.apache.org/licenses/LICENSE-2.0
+        gated: false
+      - repo: Comfy-Org/RelayVSR
+        path: vae/relayvsr_flash_vae_x2_fp32.safetensors
+        folder: vae
+        size: 127759464
+        license: apache-2.0
+        license_url: https://www.apache.org/licenses/LICENSE-2.0
+        gated: false
+  seedvr2:
+    label: SeedVR2 3B (INT8 restore, EMA VAE)
+    notes: 'The two files the Tela documentation names for its SeedVR2 upscaler (HS-298); the documentation names no repository, Comfy-Org/SeedVR2 holds them.'
+    files:
+      - repo: Comfy-Org/SeedVR2
+        path: diffusion_models/seedvr2_3b_int8_convrot.safetensors
+        folder: diffusion_models
+        size: 3458259704
+        license: apache-2.0
+        license_url: https://www.apache.org/licenses/LICENSE-2.0
+        gated: false
+      - repo: Comfy-Org/SeedVR2
+        path: vae/seedvr2_ema_vae_fp16.safetensors
+        folder: vae
+        size: 501324814
+        license: apache-2.0
+        license_url: https://www.apache.org/licenses/LICENSE-2.0
+        gated: false
+  ideogram-4.6:
+    label: Ideogram 4.6 Dev (INT8 checkpoint, INT8 text encoder, Flux.2 VAE)
+    notes: 'Gated: accept the licence on the repository page and log in before the download. Commercial use only below USD 1 million annual revenue including affiliates; offering the model as an API or hosted service needs a separate agreement with Ideogram.'
+    files:
+      - repo: ideogram-ai/Ideogram-4.6-dev-Comfy
+        path: diffusion_models/ideogram_4.6_int8_convrot.safetensors
+        folder: diffusion_models
+        size: 9588217306
+        license: ideogram-4-6-non-commercial
+        license_url: https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL
+        gated: true
+      - repo: ideogram-ai/Ideogram-4.6-dev-Comfy
+        path: text_encoders/qwen3vl_8b_int8_convrot.safetensors
+        folder: text_encoders
+        size: 9350798360
+        license: ideogram-4-6-non-commercial
+        license_url: https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL
+        gated: true
+      - repo: ideogram-ai/Ideogram-4.6-dev-Comfy
+        path: vae/flux2-vae.safetensors
+        folder: vae
+        size: 336211292
+        license: ideogram-4-6-non-commercial
+        license_url: https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL
+        gated: true

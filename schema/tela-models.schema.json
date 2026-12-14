@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "last_verified": {
+      "type": "string"
+    },
+    "sets": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9.-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "files": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][\\w.-]*\\/[A-Za-z0-9][\\w.-]*$"
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][\\w.+-]*(\\/[A-Za-z0-9][\\w.+-]*)*$"
+                },
+                "folder": {
+                  "type": "string",
+                  "enum": [
+                    "diffusion_models",
+                    "text_encoders",
+                    "vae",
+                    "loras",
+                    "model_patches"
+                  ]
+                },
+                "size": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "license": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "license_url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "gated": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "repo",
+                "path",
+                "folder",
+                "size",
+                "license",
+                "license_url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "control": {
+            "type": "boolean",
+            "const": true
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "sets"
+  ],
+  "additionalProperties": false
+}

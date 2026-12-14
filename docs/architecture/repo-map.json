@@ -50,8 +50,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "47 concept stems in this package",
-        "33 shared with other packages"
+        "50 concept stems in this package",
+        "35 shared with other packages"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "242 changed files in recent history",
+        "260 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +170,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "117 changed files in recent history",
+        "118 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -179,7 +179,7 @@
       "path": "packages/providers",
       "score": 0.01,
       "reasons": [
-        "10 changed files in recent history",
+        "16 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -372,6 +372,7 @@
       "name": "board",
       "terms": [
         "agent",
+        "announcement",
         "answer",
         "board",
         "character",
@@ -411,6 +412,7 @@
         "shot",
         "sound",
         "tab",
+        "table",
         "watch",
         "wizard"
       ],
@@ -444,6 +446,7 @@
         "tests/board-agent-stop.test.ts",
         "tests/board-agent-tab.test.ts",
         "tests/board-agent.test.ts",
+        "tests/board-answer-announcement.test.ts",
         "tests/board-answer.test.ts",
         "tests/board-character-wizard.test.ts",
         "tests/board-characters.test.ts",
@@ -459,6 +462,7 @@
         "tests/board-nav.test.ts",
         "tests/board-production.test.ts",
         "tests/board-projects.test.ts",
+        "tests/board-provider-table.test.ts",
         "tests/board-question.test.ts",
         "tests/board-questions-payload.test.ts",
         "tests/board-release.test.ts",
@@ -490,7 +494,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "59 files"
+        "61 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -1023,6 +1027,39 @@
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
+    },
+    {
+      "name": "tela",
+      "terms": [
+        "catalog",
+        "server",
+        "setting",
+        "tela"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/tela-server.ts",
+        "packages/core/src/tela-server.ts",
+        "tests/tela-catalog.test.ts",
+        "tests/tela-settings.test.ts",
+        "tests/tela-start.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "5 files"
+      ]
     },
     {
       "name": "lottie",

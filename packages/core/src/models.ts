@@ -1,4 +1,5 @@
 import { ConfigError } from './errors.js';
+import { boardProviders, type ProviderFacts } from './provider-table.js';
 import {
   MODEL_GROUP_OPERATIONS,
   MODEL_GROUPS,
@@ -67,6 +68,15 @@ export function operationOfItem(operation: string, role: string): ModelOperation
       return 'lipsync';
     case 'upscaleVideo':
       return 'video_upscale';
+    case 'editVideo':
+      return 'video_edit';
+    case 'extendVideo':
+      return 'video_extension';
+    case 'dubVideo':
+      return 'video_dub';
+    // A reference module is baked with the settings of the item's reference_to_video model: it has no operation of its own.
+    case 'bakeReference':
+      return 'reference_to_video';
     case 'generateAudio':
       if (role === 'audio.music') return 'music';
       if (role === 'audio.sfx') return 'sfx';
@@ -415,8 +425,10 @@ export interface BoardCatalog {
   groups: typeof MODEL_GROUP_OPERATIONS;
   primary: typeof GROUP_PRIMARY;
   local: string;
+  /** The provider table, mock first (`provider-table.ts`): what each provider is, for the board's lists and labels. */
+  providers: ProviderFacts[];
 }
 
 export function boardCatalog(catalog: ModelCatalog): BoardCatalog {
-  return { models: catalog.models, groups: MODEL_GROUP_OPERATIONS, primary: GROUP_PRIMARY, local: LOCAL_PROVIDER };
+  return { models: catalog.models, groups: MODEL_GROUP_OPERATIONS, primary: GROUP_PRIMARY, local: LOCAL_PROVIDER, providers: boardProviders() };
 }

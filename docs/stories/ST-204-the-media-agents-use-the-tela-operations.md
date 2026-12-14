@@ -11,7 +11,7 @@ depends_on: [ST-187, ST-188, ST-192, ST-193, ST-194, ST-195, ST-196, ST-203]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/tela-local-provider.md, docs/research/h3-ideogram-prompting.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Task

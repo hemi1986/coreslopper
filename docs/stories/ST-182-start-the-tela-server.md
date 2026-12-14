@@ -14,7 +14,7 @@ depends_on: [ST-179]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/tela-local-provider.md]
-status: ready-for-human-review
+status: done
 ---
 
 ## Story
