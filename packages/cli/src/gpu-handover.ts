@@ -1,4 +1,4 @@
-import { ConfigError, telaSettings } from '@coreslopper/core';
+import { ConfigError, providersOfHosting, telaSettings, type ProviderNameOfHosting } from '@coreslopper/core';
 import { comfyUIBaseUrl, type Provider } from '@coreslopper/providers';
 import { appendEvents } from './production-watch.js';
 
@@ -9,10 +9,13 @@ import { appendEvents } from './production-watch.js';
  * answers is asked, never one that is generating (the handover waits until it is idle), and nothing is stopped.
  */
 
-export type LocalProvider = 'comfyui' | 'tela';
+/** The providers on the user's own GPU (`hosting: local` in the provider table): ComfyUI and Tela. */
+export type LocalProvider = ProviderNameOfHosting<'local'>;
+
+const LOCAL: readonly string[] = providersOfHosting('local');
 
 export function isLocalProvider(kind: string): kind is LocalProvider {
-  return kind === 'comfyui' || kind === 'tela';
+  return LOCAL.includes(kind);
 }
 
 export interface GpuHandoverDeps {
