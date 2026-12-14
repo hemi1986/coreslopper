@@ -4,10 +4,11 @@
 import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { chmod } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { TelaModelsConfigSchema, type TelaModelsConfig } from '@coreslopper/core';
-import { telaInstall, type HfDownload } from '../packages/cli/src/tela-install.ts';
+import { hfDownload, telaInstall, type HfDownload } from '../packages/cli/src/tela-install.ts';
 
 const repo = join(import.meta.dirname, '..');
 const temps: string[] = [];
@@ -205,5 +206,25 @@ describe('the Tela model folder', () => {
   it('accepts a sibling of the workspace whose name starts the same', async () => {
     const { root, deps } = await setup();
     await expect(telaInstall({ names: [], list: true }, { ...deps, env: { TELA_MODELS: `${root}-models` } })).resolves.toBeDefined();
+  });
+});
+
+describe('the hf command', () => {
+  /** A folder with an `hf` that runs `body`, to be found first on the PATH. */
+  async function fakeHf(body: string) {
+    const dir = await mkdtemp(join(tmpdir(), 'fake-hf-'));
+    temps.push(dir);
+    await writeFile(join(dir, 'hf'), `#!/bin/sh\n${body}\n`);
+    await chmod(join(dir, 'hf'), 0o755);
+    return { PATH: `${dir}:${process.env.PATH}` };
+  }
+  const download = { repo: 'a/b', path: 'vae/c.safetensors', localDir: tmpdir() };
+
+  it('names the signal that stopped it, not "code null"', async () => {
+    await expect(hfDownload(download, await fakeHf('kill -TERM $$'))).rejects.toThrow('a/b vae/c.safetensors was stopped by SIGTERM.');
+  });
+
+  it('names its exit code', async () => {
+    await expect(hfDownload(download, await fakeHf('exit 3'))).rejects.toThrow('exited with code 3.');
   });
 });

@@ -76,9 +76,13 @@ export function hfDownload(download: HfDownload, env: Record<string, string | un
       env: { ...process.env, ...env },
     });
     child.on('error', (error) => fail(new ConfigError(`The hf command could not be started: ${error.message}`)));
-    child.on('close', (code) =>
-      code === 0 ? done() : fail(new ConfigError(`hf download ${download.repo} ${download.path} exited with code ${code}.`)),
-    );
+    child.on('close', (code, signal) => {
+      if (code === 0) done();
+      else {
+        const how = code === null ? `was stopped by ${signal ?? 'a signal'}` : `exited with code ${code}`;
+        fail(new ConfigError(`hf download ${download.repo} ${download.path} ${how}.`));
+      }
+    });
   });
 }
 
