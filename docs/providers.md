@@ -63,7 +63,7 @@ Model bench of 2026-12-12 on a 16 GB GPU: eight keyframe edits from a music vide
 
 `tela` is a second **Local Provider** next to `comfyui` ([ADR 0071](adr/0071-tela-as-a-second-local-provider.md), proposed): the Tela server runs MiniMax H3 and Ideogram 4.6 on your own GPU without ComfyUI workflows, for the groups `image`, `video` and `lipsync`. A generation costs $0 against the budget. It needs no key: it counts as set up when `TELA_URL` is set or a `tela` binary is found (on the `PATH`, or in `TELA_INSTALL_DIR`, default `~/.local`, under `bin/`). ComfyUI stays the local default: `LOCAL_PROVIDER` is `comfyui`, an operation the chosen provider has no model for falls back to `comfyui`, never to `tela`, and `tela` runs only where `providers` or `model_choice` names it. Character sheets, background removal and every audio operation have no tela model.
 
-The catalog holds the tela models below; `npm run cli -- models <project>` shows what each operation runs on. Three **Catalog Operations** exist on `tela` only: `video_edit` (a Clip Edit), `video_extension` (a Clip Extension) and `video_dub` (a Clip Dub). A project whose video provider has no model for one of them fails with the message that names `tela`; it does not fall back to ComfyUI. Ideogram 4.6 needs Tela 0.5.21 or later (0.5.20 does not list the checkpoint); the extension and the dub are not on 0.5.20 either. The adapter, `tela install` and the clip operations themselves are later stories of the feature (ST-180 and following): this page lists the catalog.
+The catalog holds the tela models below; `npm run cli -- models <project>` shows what each operation runs on. Three **Catalog Operations** exist on `tela` only: `video_edit` (a Clip Edit), `video_extension` (a Clip Extension) and `video_dub` (a Clip Dub). A project whose video provider has no model for one of them fails with the message that names `tela`; it does not fall back to ComfyUI. Ideogram 4.6 needs Tela 0.5.21 or later (0.5.20 does not list the checkpoint); the extension and the dub are not on 0.5.20 either. The adapter, `tela install` and the clip operations themselves are later stories of the feature (ST-180 and following): this page lists the catalog and how the server starts.
 
 | Model | Operations (default unless marked) | Model sets | Licence of its files |
 |---|---|---|---|
@@ -80,6 +80,26 @@ The catalog holds the tela models below; `npm run cli -- models <project>` shows
 `config/tela-models.yaml` lists the **Model Sets**: per file its source repository, its path there, the Tela model folder it belongs in, its size, its licence with the licence page, and whether the repository is gated. A set shows every licence its files have, because a set spans repositories (the INT4 text encoder of `minimax-h3` has another licence than its INT8 checkpoints). The default set `minimax-h3` takes the INT8 checkpoints with the INT4 text encoder; the INT4 checkpoints are the set `minimax-h3-int4`, required by no model. Tela's own presets are not used. coreslopper ships no weights: the licences are yours to check, and the model files never enter the workspace.
 
 An operation of a tela model may carry `h3: base | ref` (a plain MiniMax H3 model and the **H3 Prompt** form it takes; the `vast` models carry it too), `control: true` (it takes a **Control Video**) and `requires` (its model sets; the schema refuses a name `config/tela-models.yaml` does not list). Until the adapter is built, a batch that resolves an item to `tela` stops with "The tela provider cannot generate yet".
+
+### Starting the Tela server
+
+`npm run cli -- tela start [model]` starts the Tela server for the workspace and waits until its readiness check answers. It takes the checkpoint, text encoder and LoRA of a tela catalog model (default `minimax-h3`, its reference-to-video files) and starts `tela serve` on the loopback address of `TELA_URL` with a GPU memory budget, in the background; the server's log is `.cache/tela/server.log` and the server it started is recorded in `.cache/tela/server.json` (process, URL, start settings; never the API key). The first start loads the models and took 13 minutes on a 16 GB card; progress is printed while it loads.
+
+- A server that already answers at `TELA_URL` is used as it is and nothing is started twice. A `TELA_URL` on another host is your server: `tela start` never starts one there.
+- Only Tela 0.5.21 or later is used (0.5.20 does not run Ideogram 4.6). An older one is refused with the installed version, the needed version and "Update Tela with its installer, then run tela start again."
+- A server that is not ready within `TELA_START_TIMEOUT_MINUTES` is stopped again and the last 20 lines of its log are shown. A missing `tela` fails with the install hint.
+- Tela 0.5.21 fails fast when it cannot find ffmpeg, and its search can miss `/usr/bin/ffmpeg`: set `TELA_FFMPEG=<path>` in `.env`; the server gets it. The server also gets `TELA_API_KEY`, but none of your other keys.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TELA_URL` | `http://127.0.0.1:8765` | Where the server answers; the managed server listens on its loopback address |
+| `TELA_API_KEY` | none | Sent with every request and given to the server it starts |
+| `TELA_VRAM_BUDGET` | `auto` | The server's GPU memory budget: `auto` is three quarters of the GPU's total memory in whole GB (16 GB gives `12gb`; without a budget the 16 GB spike ran out of memory), or a size such as `12gb` |
+| `TELA_BIN` | `tela` | The program, on the `PATH` or as a path |
+| `TELA_MODELS` | `~/.tela/models` | The Tela model folder |
+| `TELA_START_TIMEOUT_MINUTES` | `20` | A whole number from 1 to 120 |
+
+An invalid value is a configuration error before anything starts.
 
 ## Clips on a rented GPU (vast)
 

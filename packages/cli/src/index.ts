@@ -1806,6 +1806,27 @@ comfy
     }),
   );
 
+const tela = program.command('tela').description('The Tela server on your own GPU for the tela provider (ADR 0071).');
+
+tela
+  .command('start [model]')
+  .description(
+    'Start the Tela server on the loopback address of TELA_URL with the files of a tela catalog model (default minimax-h3) and a GPU memory budget, and wait until it is ready. A server that already answers is used as it is. Settings: TELA_* in .env.',
+  )
+  .option('--json', 'Print the result as machine-readable JSON')
+  .action((model: string | undefined, options: { json?: boolean }) =>
+    run(async () => {
+      const { startTela } = await import('./tela-server.js');
+      const result = await startTela({
+        root: workspaceRoot ?? repoRoot(),
+        env: process.env,
+        ...(model ? { model } : {}),
+        log: options.json ? () => undefined : console.log,
+      });
+      if (options.json) console.log(JSON.stringify(result));
+    }),
+  );
+
 const gpu = program.command('gpu').description('The rented vast GPU (MiniMax H3 on vast.ai) for the vast provider.');
 
 gpu
