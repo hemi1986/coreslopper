@@ -24,7 +24,6 @@ import {
   type ProjectConfig,
 } from '@coreslopper/core';
 import { formatOperationTable } from '../packages/cli/src/models-command.ts';
-import { runtimePath } from '../scripts/runtime-files.mjs';
 
 const root = join(import.meta.dirname, '..');
 const models = await loadModelsConfig(root);
@@ -332,9 +331,5 @@ describe('tela catalog: config/tela-models.yaml', () => {
     expect(parse({ label: 'S', files: [{ ...file, size: undefined }] }).success).toBe(false);
     expect(parse({ label: 'S', files: [{ ...file, repo: 'no-slash' }] }).success).toBe(false);
     expect(parse({ label: 'S', files: [{ ...file, license: undefined }] }).success).toBe(false);
-  });
-
-  it('ships with the workspace', () => {
-    expect(runtimePath('config/tela-models.yaml')).toBe('config/tela-models.yaml');
   });
 });

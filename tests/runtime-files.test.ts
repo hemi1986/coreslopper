@@ -18,6 +18,11 @@ function repoOnlyImports(source: string, text: string): string[] {
 }
 
 describe('runtimePath', () => {
+  it('ships the model sets of the tela provider with the catalog', () => {
+    expect(runtimePath('config/tela-models.yaml')).toBe('config/tela-models.yaml');
+    expect(runtimePath('config/models.yaml')).toBe('config/models.yaml');
+  });
+
   it('ships the workspace payload at the workspace root', () => {
     expect(runtimePath('workspace/.claude/skills/new-video/SKILL.md')).toBe('.claude/skills/new-video/SKILL.md');
     expect(runtimePath('workspace/AGENTS.md')).toBe('AGENTS.md');
