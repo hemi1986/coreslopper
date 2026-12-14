@@ -40,7 +40,15 @@ async function setup() {
     await writeFile(target, Buffer.alloc(file.size, 1));
   };
   const lines: string[] = [];
-  const deps = { root, env: { TELA_MODELS: folder }, runHf, log: (line: string) => void lines.push(line) };
+  const deps = {
+    root,
+    env: { TELA_MODELS: folder },
+    runHf,
+    hfPresent: async () => true,
+    hfCanRead: async () => true,
+    freeBytes: async () => 1e15,
+    log: (line: string) => void lines.push(line),
+  };
   return { root, folder, config, downloads, lines, deps };
 }
 
@@ -135,6 +143,74 @@ describe('tela install', () => {
     await expect(telaInstall({ names: ['nope'] }, deps)).rejects.toThrow(`Unknown model set "nope". Known: ${known}`);
     expect(downloads).toEqual([]);
     expect(await readdir(folder)).toEqual([]);
+  });
+});
+
+describe('tela install refuses what cannot work (ST-181)', () => {
+  it('ST-181: A gated set without an accepted licence is refused', async () => {
+    const { downloads, deps } = await setup();
+    const asked: string[] = [];
+    const hfCanRead = async (repo: string) => (asked.push(repo), false);
+    await expect(telaInstall({ names: ['ideogram-4.6'] }, { ...deps, hfCanRead })).rejects.toThrow(
+      '"ideogram-4.6" comes from a gated repository. Accept its licence at https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy, log in with hf auth login, and run this again.',
+    );
+    expect(asked).toEqual(['ideogram-ai/Ideogram-4.6-dev-Comfy']);
+    expect(downloads).toEqual([]);
+  });
+
+  it('ST-181: Too little disk space is refused before the first download', async () => {
+    const { root, folder, downloads, deps } = await setup();
+    const path = join(root, 'config', 'tela-models.yaml');
+    const sets = parse(await readFile(path, 'utf8')) as TelaModelsConfig;
+    const [first, second] = sets.sets['minimax-h3-int4']!.files;
+    sets.sets['minimax-h3-int4']!.files = [{ ...first!, size: 31e9 }, { ...second!, size: 31e9 }];
+    await writeFile(path, stringify(sets));
+    const error = await telaInstall({ names: ['minimax-h3-int4'] }, { ...deps, freeBytes: async () => 40e9 }).catch((caught: Error) => caught);
+    expect((error as Error).message).toMatch(/^Not enough disk space in /);
+    expect((error as Error).message).toContain(folder);
+    expect((error as Error).message).toContain('63 GB needed, 40 GB free.');
+    expect(downloads).toEqual([]);
+  });
+
+  it('ST-181: A missing download tool is named', async () => {
+    const { downloads, deps } = await setup();
+    await expect(telaInstall({ names: [] }, { ...deps, hfPresent: async () => false })).rejects.toThrow(
+      'The hf command is missing. Install it with: pip install -U huggingface_hub',
+    );
+    expect(downloads).toEqual([]);
+  });
+
+  it('ST-181: A failed download leaves the set not installed and names what is missing', async () => {
+    const { folder, config, deps, lines } = await setup();
+    const files = config.sets['minimax-h3-int4']!.files;
+    expect(files).toHaveLength(3);
+    let calls = 0;
+    const runHf = async (download: HfDownload) => {
+      calls += 1;
+      if (calls === 2) throw new Error(`hf download ${download.repo} ${download.path} exited with code 1.`);
+      await deps.runHf(download);
+    };
+    const error = (await telaInstall({ names: ['minimax-h3-int4'] }, { ...deps, runHf }).catch((caught: Error) => caught)) as Error;
+    expect(error.message).toContain('minimax-h3-int4 is not installed; still missing:');
+    for (const file of files.slice(1)) expect(error.message).toContain(`${file.repo}: ${file.path}`);
+    expect(error.message).not.toContain(files[0]!.path);
+
+    lines.length = 0;
+    const listed = await telaInstall({ names: ['minimax-h3-int4'], list: true }, deps);
+    expect(listed.sets).toEqual([{ set: 'minimax-h3-int4', installed: false, present: 1, files: 3 }]);
+    expect(lines.some((line) => line.startsWith('minimax-h3-int4  not installed  1/3 files present'))).toBe(true);
+    expect((await stat(filePath(folder, files[0]!))).size).toBe(files[0]!.size);
+  });
+
+  it('a gated set already installed needs no check, and a list or dry run needs no hf', async () => {
+    const { deps } = await setup();
+    const never = async () => {
+      throw new Error('not asked');
+    };
+    await telaInstall({ names: ['ideogram-4.6'], list: true }, { ...deps, hfPresent: never, hfCanRead: never });
+    await telaInstall({ names: ['ideogram-4.6'], dryRun: true }, { ...deps, hfPresent: never, hfCanRead: never });
+    await telaInstall({ names: ['ideogram-4.6'] }, deps);
+    await expect(telaInstall({ names: ['ideogram-4.6'] }, { ...deps, hfPresent: never, hfCanRead: never })).resolves.toBeDefined();
   });
 });
 

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import { copyFile, link, mkdir, rename, rm, rmdir, stat } from 'node:fs/promises';
-import { hostname } from 'node:os';
+import { copyFile, link, mkdir, rename, rm, rmdir, stat, statfs } from 'node:fs/promises';
+import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import {
   ConfigError,
@@ -51,6 +51,12 @@ export interface TelaInstallDeps {
   root?: string;
   env?: Record<string, string | undefined>;
   runHf?: (download: HfDownload) => Promise<void>;
+  /** Whether the `hf` command is there (`hf version` starts). */
+  hfPresent?: () => Promise<boolean>;
+  /** Whether the user's `hf` login may download a file of a repository (a gated repository asks for its licence first). */
+  hfCanRead?: (repo: string, path: string) => Promise<boolean>;
+  /** The free bytes of the disk a folder is on (the folder may not exist yet). */
+  freeBytes?: (folder: string) => Promise<number>;
   /** Hard-links a staged file to its place; a seam for the disks a link cannot cross (`fs.link`). */
   linkFile?: (from: string, to: string) => Promise<void>;
   log?: (line: string) => void;
@@ -95,6 +101,55 @@ export function hfDownload(download: HfDownload, env: Record<string, string | un
     });
   });
 }
+
+/** `hf version`: false when the command is not on the `PATH`. */
+export function hfPresent(env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  return new Promise<boolean>((done) => {
+    const child = spawn('hf', ['version'], { stdio: 'ignore', env: { ...process.env, ...env } });
+    child.on('error', () => done(false));
+    child.on('close', () => done(true));
+  });
+}
+
+/** What `hf` prints when the login may not read a gated repository. */
+const ACCESS_DENIED = /requires approval|gated|access denied|401|403/i;
+
+/**
+ * `hf download <repo> <path> --dry-run`: downloads nothing, but asks the Hub for the file with the user's login. False
+ * when the Hub refuses the login (a gated repository whose licence was not accepted, or no login); any other failure
+ * (no network) is an error of its own.
+ */
+export function hfCanRead(repo: string, path: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  return new Promise<boolean>((done, fail) => {
+    const child = spawn('hf', ['download', repo, path, '--dry-run', '--local-dir', join(tmpdir(), 'coreslopper-hf-check')], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: { ...process.env, ...env },
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => void (stderr += chunk.toString()));
+    child.on('error', (error) => fail(new ConfigError(`The hf command could not be started: ${error.message}`)));
+    child.on('close', (code) => {
+      if (code === 0) done(true);
+      else if (ACCESS_DENIED.test(stderr)) done(false);
+      else fail(new ConfigError(`hf could not check ${repo}: ${stderr.trim().split('\n').at(-1) || `exit code ${code}`}`));
+    });
+  });
+}
+
+/** The free bytes of the disk of the nearest existing folder of `folder`. */
+export async function freeBytes(folder: string): Promise<number> {
+  for (let current = folder; ; current = dirname(current)) {
+    try {
+      const info = await statfs(current);
+      return info.bavail * info.bsize;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(current) === current) throw error;
+    }
+  }
+}
+
+/** The space a run keeps free on top of the files: 1 GB. */
+const SPARE_BYTES = 1e9;
 
 /**
  * Where files are downloaded before they move to their folder: a hidden folder of the model folder, one subfolder per
@@ -248,6 +303,34 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
     return result;
   }
 
+  // CMD-InstallModelSet's refusals (EVT-ModelSetInstallRefused), all before the first download.
+  const toDownload = states.filter((state) => state.missing.length > 0);
+  if (!(await (deps.hfPresent ?? (() => hfPresent(env)))())) {
+    throw new ConfigError('The hf command is missing. Install it with: pip install -U huggingface_hub');
+  }
+  const canRead = deps.hfCanRead ?? ((repo: string, path: string) => hfCanRead(repo, path, env));
+  for (const state of toDownload) {
+    const checked = new Set<string>();
+    for (const { file } of state.missing) {
+      if (!file.gated || checked.has(file.repo)) continue;
+      checked.add(file.repo);
+      if (!(await canRead(file.repo, file.path))) {
+        throw new ConfigError(
+          `"${state.name}" comes from a gated repository. Accept its licence at https://huggingface.co/${file.repo}, log in with hf auth login, and run this again.`,
+        );
+      }
+    }
+  }
+  // A file two sets share is counted once.
+  const needed = new Map(toDownload.flatMap((state) => state.missing.map((entry) => [entry.target, entry.file.size] as const)));
+  const neededBytes = [...needed.values()].reduce((sum, size) => sum + size, 0) + SPARE_BYTES;
+  const free = await (deps.freeBytes ?? freeBytes)(modelFolder);
+  if (free < neededBytes) {
+    throw new ConfigError(
+      `Not enough disk space in ${modelFolder}: ${Math.ceil(neededBytes / 1e9)} GB needed, ${Math.floor(free / 1e9)} GB free.`,
+    );
+  }
+
   const release = await acquireHolderLock(join(modelFolder, LOCK), { staleMs: LOCK_STALE_MS, alive: processAlive, host: hostname() });
   if (!release) {
     throw new ConfigError(`Another tela install is running on ${modelFolder} (lock file ${join(modelFolder, LOCK)}). Wait until it ends, then run this again.`);
@@ -274,7 +357,15 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
         if (now.state !== 'missing') throw new ConfigError(`${now.target} appeared during the run and is not the file of ${state.name}; it is not overwritten.`);
         log(`  ${sourceOf(file)}`);
         const localDir = stagingFolder(modelFolder, file);
-        await runHf({ repo: file.repo, path: file.path, localDir });
+        try {
+          await runHf({ repo: file.repo, path: file.path, localDir });
+        } catch (error) {
+          // The files that arrived stay; the next run continues with the rest (a partial download resumes).
+          const still = (await modelSetState(state.name, state.set, modelFolder)).missing.map((entry) => sourceOf(entry.file));
+          throw new ConfigError(
+            `${(error as Error).message} ${state.name} is not installed; still missing: ${still.join(', ')}. Run tela install again to continue.`,
+          );
+        }
         const staged = join(localDir, file.path);
         const arrived = await stat(staged).catch(() => undefined);
         if (arrived?.size !== file.size) {
