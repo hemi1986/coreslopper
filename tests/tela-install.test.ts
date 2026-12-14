@@ -8,7 +8,7 @@ import { chmod } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { TelaModelsConfigSchema, type TelaModelsConfig } from '@coreslopper/core';
-import { hfDownload, telaInstall, type HfDownload } from '../packages/cli/src/tela-install.ts';
+import { hfDownload, placeModelFile, telaInstall, type HfDownload } from '../packages/cli/src/tela-install.ts';
 
 const repo = join(import.meta.dirname, '..');
 const temps: string[] = [];
@@ -206,6 +206,41 @@ describe('the Tela model folder', () => {
   it('accepts a sibling of the workspace whose name starts the same', async () => {
     const { root, deps } = await setup();
     await expect(telaInstall({ names: [], list: true }, { ...deps, env: { TELA_MODELS: `${root}-models` } })).resolves.toBeDefined();
+  });
+});
+
+describe('placing a downloaded file', () => {
+  const exdev = (from: string, to: string): Promise<void> => {
+    // A link across disks fails; a link inside one folder works.
+    if (dirname(from) !== dirname(to)) return Promise.reject(Object.assign(new Error('cross-device link not permitted'), { code: 'EXDEV' }));
+    return import('node:fs/promises').then(({ link }) => link(from, to));
+  };
+
+  it('copies across disks, leaves no staged or temporary file, and moves the content', async () => {
+    const { folder, config, downloads, deps } = await setup();
+    await telaInstall({ names: ['minimax-h3-int4'] }, { ...deps, linkFile: exdev });
+    const file = config.sets['minimax-h3-int4']!.files[0]!;
+    expect((await stat(join(folder, 'diffusion_models', file.path.slice(4)))).size).toBe(file.size);
+    expect((await readdir(join(folder, 'diffusion_models'))).sort()).toEqual(config.sets['minimax-h3-int4']!.files.map((entry) => entry.path.slice(4)).sort());
+    expect((await readdir(folder)).sort()).toEqual(['diffusion_models']);
+    expect(downloads).toHaveLength(3);
+  });
+
+  it('never replaces a file that appeared in the meantime, with or without a link', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'place-'));
+    temps.push(base);
+    for (const linkFile of [undefined, exdev]) {
+      const staged = join(base, 'staging', 'a.safetensors');
+      const target = join(base, 'models', 'a.safetensors');
+      await mkdir(dirname(staged), { recursive: true });
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(staged, 'new');
+      await writeFile(target, 'mine');
+      await expect(placeModelFile(staged, target, linkFile)).rejects.toThrow('appeared during the download; it is not overwritten');
+      expect(await readFile(target, 'utf8')).toBe('mine');
+      expect(await readdir(dirname(target))).toEqual(['a.safetensors']);
+      await rm(target);
+    }
   });
 });
 

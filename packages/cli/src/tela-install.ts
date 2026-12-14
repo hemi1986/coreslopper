@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdir, rename, rm, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { copyFile, link, mkdir, rename, rm, stat } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import {
   ConfigError,
   defaultModelSetNames,
@@ -46,6 +46,8 @@ export interface TelaInstallDeps {
   root?: string;
   env?: Record<string, string | undefined>;
   runHf?: (download: HfDownload) => Promise<void>;
+  /** Hard-links a staged file to its place; a seam for the disks a link cannot cross (`fs.link`). */
+  linkFile?: (from: string, to: string) => Promise<void>;
   log?: (line: string) => void;
 }
 
@@ -106,6 +108,39 @@ function describeSet(state: ModelSetState): string[] {
     lines.push(`  - ${entry.file.folder}/${entry.file.path.split('/').at(-1)}  ${formatGigabytes(entry.file.size)}  ${mark}`);
   }
   return lines;
+}
+
+/**
+ * Puts a downloaded file at its place without ever replacing a file that is there: a hard link (it fails with `EEXIST`
+ * when the target exists), then the staged name goes. Where a link cannot be made – the folder is a link to another
+ * disk (`EXDEV`), or the disk takes no links – the file is copied next to its place under a temporary name and linked
+ * from there, and the staged copy goes after it.
+ */
+export async function placeModelFile(staged: string, target: string, linkFile: (from: string, to: string) => Promise<void> = link): Promise<void> {
+  const taken = () => new ConfigError(`${target} appeared during the download; it is not overwritten.`);
+  await mkdir(dirname(target), { recursive: true });
+  try {
+    await linkFile(staged, target);
+    await rm(staged);
+    return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw taken();
+  }
+  const part = join(dirname(target), `.${basename(target)}.${process.pid}.part`);
+  try {
+    await copyFile(staged, part);
+    try {
+      await linkFile(part, target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw taken();
+      // The disk takes no links at all: a rename after a last check is the best this disk allows.
+      if (await exists(target)) throw taken();
+      await rename(part, target);
+    }
+  } finally {
+    await rm(part, { force: true });
+  }
+  await rm(staged);
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -202,9 +237,7 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
           `${file.repo}: ${file.path} did not arrive at ${file.size} bytes (${arrived ? `${arrived.size} bytes` : 'no file'}); nothing was moved into ${modelFolder}.`,
         );
       }
-      if (await exists(entry.target)) throw new ConfigError(`${entry.target} appeared during the download; it is not overwritten.`);
-      await mkdir(dirname(entry.target), { recursive: true });
-      await rename(staged, entry.target);
+      await placeModelFile(staged, entry.target, deps.linkFile);
     }
     result.installed.push({
       set: state.name,
