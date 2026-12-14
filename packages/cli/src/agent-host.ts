@@ -6,6 +6,7 @@ import { delimiter, isAbsolute, join, relative } from 'node:path';
 import {
   AGENT_MESSAGE_MAX,
   AgentMessageRefused,
+  BOARD_ANSWER_ANNOUNCE_AFTER_MS,
   AgentSessionRefused,
   AgentStopRefused,
   PermissionDecisionRefused,
@@ -134,6 +135,11 @@ export interface AgentHostOptions {
   processStart?: (pid: number) => string | undefined;
   /** How many milliseconds a resume waits for Claude Code to take the session up (tests); the default is 30 seconds. */
   resumeWaitMs?: number;
+  /**
+   * Runs `work` once `ms` milliseconds have passed and returns what cancels it (tests run the work when they say); the
+   * default is a timer that does not keep the board alive. The announcement of an answer waits on it (ST-175).
+   */
+  announceTimer?: (work: () => Promise<void>, ms: number) => () => void;
 }
 
 /**
@@ -147,6 +153,8 @@ export interface ConversationEntry {
   hint?: string;
   /** A user message sent during a running turn that has not reached the agent yet. */
   queued?: true;
+  /** A message the board sent, not the user (ST-175): the answer of a board question nobody waited for. */
+  board?: true;
   /** A tool call: the tool's name; `text` is what it runs or touches. */
   tool?: string;
   /** The notice that the user stopped the turn: the page words it in its own language, `text` is the fallback. */
@@ -540,6 +548,15 @@ export function agentHost(options: AgentHostOptions) {
   const runs = options.processRuns ?? processRuns;
   const startOf = options.processStart ?? processStart;
   const resumeWaitMs = options.resumeWaitMs ?? RESUME_WAIT_MS;
+  const announceTimer =
+    options.announceTimer ??
+    ((work: () => Promise<void>, ms: number) => {
+      const timer = setTimeout(() => void work(), ms);
+      timer.unref();
+      return () => clearTimeout(timer);
+    });
+  /** The announcements that wait for their seconds to pass, by what cancels them. */
+  const announcements = new Set<() => void>();
   const folder = join(root, SESSIONS_FOLDER);
   const claimPath = (slug: string) => join(folder, `${slug}.json`);
   const conversationPath = (slug: string) => join(folder, `${slug}.conversation.json`);
@@ -1197,6 +1214,15 @@ export function agentHost(options: AgentHostOptions) {
     const hosted = running.get(slug);
     if (!hosted || notLive(hosted)) throw noSessionRefusal();
     const text = agentMessage(sentText);
+    const { sent, queued } = message(hosted, text, {});
+    return { project: slug, session: hosted.view.session, text, sentAt: sent.at, queued };
+  }
+
+  /**
+   * Put a message into a live hosted session: it goes to Claude Code at once and, during a running turn, is marked queued
+   * until Claude Code echoes it back. Throws an AgentMessageRefused when Claude Code's stdin refuses it.
+   */
+  function message(hosted: Hosted, text: string, from: { board?: true }): { sent: ConversationEntry; queued: boolean } {
     // A message sent while the stopped turn is still ending waits like one sent during a turn: Claude Code echoes it when it starts the next.
     const queued = hosted.view.state === 'running' || hosted.stopped;
     try {
@@ -1204,11 +1230,37 @@ export function agentHost(options: AgentHostOptions) {
     } catch (error) {
       throw new AgentMessageRefused(`The message could not be sent to Claude Code: ${(error as Error).message}`, 'not-sent');
     }
-    const sent = add(hosted, { kind: 'user', text, ...(queued ? { queued: true as const } : {}) });
+    const sent = add(hosted, { kind: 'user', text, ...from, ...(queued ? { queued: true as const } : {}) });
     hosted.pending.push(sent);
     setState(hosted, 'running');
     void persist(hosted);
-    return { project: slug, session: hosted.view.session, text, sentAt: sent.at, queued };
+    return { sent, queued };
+  }
+
+  /**
+   * An answer or dismissal of the question `key` of a project or series came from the board (POL-AnnounceUnawaitedAnswer):
+   * once BOARD_ANSWER_ANNOUNCE_AFTER_MS have passed – an ask call that waits for it delivers it before – the board sends it
+   * as its own message into the project's live hosted session and records it delivered (CMD-AnnounceBoardAnswer). Without
+   * a hosted session of this board on the project nothing is announced and nothing is started: a terminal session learns it
+   * from the session hook, and otherwise the next ask of the key returns it. A failed announcement leaves it undelivered.
+   */
+  function announceAnswer(dir: string, slug: string, key: string): void {
+    const cancel = announceTimer(async () => {
+      announcements.delete(cancel);
+      try {
+        if (!running.has(slug)) return;
+        const { announceAnswer: announce } = await import('./board-agent.js');
+        await announce(dir, key, 'board', now, (line) => {
+          const hosted = running.get(slug);
+          if (!hosted || notLive(hosted)) return false;
+          message(hosted, line, { board: true });
+          return true;
+        });
+      } catch {
+        // The answer stays undelivered: the next ask of its key returns it.
+      }
+    }, BOARD_ANSWER_ANNOUNCE_AFTER_MS);
+    announcements.add(cancel);
   }
 
   /**
@@ -1375,6 +1427,8 @@ export function agentHost(options: AgentHostOptions) {
 
   /** The board stops: its sessions end with it, and their claims go. */
   async function close(): Promise<void> {
+    for (const cancel of announcements) cancel();
+    announcements.clear();
     const all = [...running.values()];
     for (const hosted of all) {
       end(hosted, 'board stopped');
@@ -1387,7 +1441,7 @@ export function agentHost(options: AgentHostOptions) {
     await writes;
   }
 
-  return { container, start, resume, send, stop, decide, endSession, checkSessions, offer, offers, view, sessions, summary, close };
+  return { container, start, resume, send, announceAnswer, stop, decide, endSession, checkSessions, offer, offers, view, sessions, summary, close };
 }
 
 export type AgentHost = ReturnType<typeof agentHost>;

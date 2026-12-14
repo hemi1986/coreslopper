@@ -767,7 +767,12 @@ export function boardHandler(options: BoardOptions = {}) {
         const dir = await scopeDir(scope, answerMatch[2]!);
         const sent = await readSentAnswer(() => body(req));
         // Awaited, so an error that is not a refusal reaches the handler's catch.
-        return await clickOnQuestion(res, () => answerQuestion(dir, scope, answerMatch[3]!, sent, now()));
+        return await clickOnQuestion(res, async () => {
+          const answered = await answerQuestion(dir, scope, answerMatch[3]!, sent, now());
+          // POL-AnnounceUnawaitedAnswer: a hosted session on the project learns an answer no ask call took (ST-175).
+          agent.announceAnswer(dir, dir.split(sep).at(-1)!, answered.key);
+          return answered;
+        });
       }
       const dismissMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/questions\/([^/]+)\/dismiss$/.exec(path);
       if (req.method === 'POST' && dismissMatch) {
@@ -776,7 +781,12 @@ export function boardHandler(options: BoardOptions = {}) {
         const dir = await scopeDir(scope, dismissMatch[2]!);
         const sent = await readSentDismissal(() => body(req));
         // Awaited, so an error that is not a refusal reaches the handler's catch.
-        return await clickOnQuestion(res, () => dismissQuestion(dir, scope, dismissMatch[3]!, sent, now()));
+        return await clickOnQuestion(res, async () => {
+          const dismissed = await dismissQuestion(dir, scope, dismissMatch[3]!, sent, now());
+          // POL-AnnounceUnawaitedAnswer: a hosted session on the project learns a dismissal no ask call took (ST-175).
+          if (dismissed.status === 'dismissed') agent.announceAnswer(dir, dir.split(sep).at(-1)!, dismissed.key);
+          return dismissed;
+        });
       }
       const removeReportMatch = /^\/api\/agent\/(projects|series)\/([^/]+)\/reports\/([^/]+)\/remove$/.exec(path);
       if (req.method === 'POST' && removeReportMatch) {

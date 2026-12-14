@@ -6,9 +6,11 @@ import {
   BoardAnswerRefused,
   BoardQuestionSchema,
   ValidationError,
+  announceBoardAnswer,
   answerBoardQuestion,
   dismissBoardQuestion,
   writeJsonAtomic,
+  type BoardAnswerDelivery,
   type BoardFileOwner,
   type BoardQuestion,
   type SentBoardAnswer,
@@ -364,4 +366,24 @@ async function moveAside(dir: string, key: string, sourceIsFolder: boolean): Pro
   else if (earlier !== undefined && sourceIsFolder) await rm(target);
   await rename(questionPath(dir, key), target);
   return movedTo;
+}
+
+/**
+ * Announce the answer or dismissal of the question `key` of a project or series (CMD-AnnounceBoardAnswer): under the
+ * question lock, one that is not delivered yet goes to `tell` as its line and, when `tell` took it, is recorded as
+ * delivered to `to` (EVT-BoardAnswerDelivered). An open question, one delivered before, and a file that is gone or cannot
+ * be read announce nothing. Returns whether it was announced.
+ */
+export async function announceAnswer(dir: string, key: string, to: Exclude<BoardAnswerDelivery, 'ask'>, now: () => Date, tell: (line: string) => boolean): Promise<boolean> {
+  if (!BOARD_QUESTION_KEY.test(key)) return false;
+  return withFileLock(questionLockPath(dir), async () => {
+    const path = questionPath(dir, key);
+    if (!isFile(path)) return false;
+    const read = await readQuestion(path, key);
+    if (read.question === undefined) return false;
+    const announcement = announceBoardAnswer(read.question, to, now());
+    if (announcement === undefined || !tell(announcement.line)) return false;
+    await writeJsonAtomic(path, announcement.question);
+    return true;
+  });
 }
