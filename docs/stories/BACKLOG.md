@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 79 of 81 domain stories done** · scenarios 283 of 291
+**Progress: 80 of 81 domain stories done** · scenarios 287 of 291
 
-**171 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 169 · Superseded: 0
+**171 stories** · In Progress: 0 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 170 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-173](ST-173-a-terminal-session-claims-the-project-it-works-on.md) | A terminal session claims the project it works on | domain | Agent dialogue | should | – | – | ST-168 |
 
 ## Ready
 

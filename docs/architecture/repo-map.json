@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "243 changed files in recent history",
+        "242 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
