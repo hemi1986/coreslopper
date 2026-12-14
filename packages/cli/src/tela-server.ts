@@ -21,6 +21,7 @@ import {
 import { findTelaBinary, redactSecrets } from '@coreslopper/providers';
 import { acquireHolderLock } from './file-lock.js';
 import { processAlive } from './gpu-server.js';
+import { appendEvents } from './production-watch.js';
 
 /**
  * `tela start` (CMD-StartTela, AGG-TelaServer, ADR 0071): start the one Tela server a workspace manages, on the
@@ -108,7 +109,7 @@ const PROGRESS_MS = 30_000;
 const LOG_LINES = 20;
 const STOP_GRACE_MS = 10_000;
 
-type Probe =
+export type Probe =
   | { kind: 'down' }
   | { kind: 'tela'; version: string; ready: boolean }
   /** The server answered 401 or 403: the key is wrong or missing. */
@@ -125,12 +126,12 @@ function errorCode(error: unknown): string | undefined {
   return cause?.code ?? (error as { code?: string } | undefined)?.code;
 }
 
-function headers(apiKey: string | undefined): Record<string, string> {
+export function headers(apiKey: string | undefined): Record<string, string> {
   return apiKey ? { authorization: `Bearer ${apiKey}` } : {};
 }
 
 /** What answers at the URL: nothing, a Tela server (its version and readiness), or something else. */
-async function probeServer(url: string, fetchImpl: typeof fetch, apiKey: string | undefined): Promise<Probe> {
+export async function probeServer(url: string, fetchImpl: typeof fetch, apiKey: string | undefined): Promise<Probe> {
   let response: Response;
   try {
     response = await fetchImpl(`${url}/health`, { headers: headers(apiKey), signal: AbortSignal.timeout(PROBE_MS) });
@@ -201,7 +202,7 @@ async function readLogTail(logPath: string): Promise<string[]> {
   return text.split('\n').map((line) => line.trimEnd()).filter(Boolean).slice(-LOG_LINES);
 }
 
-async function readRecord(path: string): Promise<TelaServerRecord | undefined> {
+export async function readRecord(path: string): Promise<TelaServerRecord | undefined> {
   const text = await readFile(path, 'utf8').catch(() => undefined);
   if (text === undefined) return undefined;
   try {
@@ -251,7 +252,8 @@ async function commandLineIsTela(pid: number): Promise<boolean> {
   return commandLine === undefined ? true : isTelaServeCommand(commandLine);
 }
 
-const realDeps: Required<Omit<TelaStartDeps, 'home'>> = {
+/** The real processes, files and HTTP behind `TelaStartDeps`; `tela status` and `doctor` read through them too. */
+export const realDeps: Required<Omit<TelaStartDeps, 'home'>> = {
   fetchImpl: (...args) => fetch(...args),
   findBinary: (env, bin) => findTelaBinary(env, bin),
   runVersion: async (bin, env) => {
@@ -327,7 +329,7 @@ interface Spawned {
 export async function startTela(options: TelaStartOptions): Promise<TelaStartResult> {
   const { root, env } = options;
   const deps = { ...realDeps, ...options.deps };
-  const home = options.deps?.home ?? env.HOME?.trim() ?? homedir();
+  const home = options.deps?.home ?? (env.HOME?.trim() || homedir());
 
   // A configuration error comes before anything starts.
   const settings = telaSettings(env, home);
@@ -508,4 +510,83 @@ export async function startTela(options: TelaStartOptions): Promise<TelaStartRes
   await writeRecord(paths.record, final);
   log(`Tela started at ${settings.url} (version ${version}, process ${pid}, checkpoint ${record.start.checkpoint}, GPU memory budget ${budget}).`);
   return { state: 'started', url: settings.url, version, record: final, ready: true };
+}
+
+export interface TelaStopOptions {
+  root: string;
+  env: NodeJS.ProcessEnv;
+  deps?: Pick<TelaStartDeps, 'fetchImpl' | 'stopServer' | 'isAlive' | 'isTelaProcess' | 'home'>;
+  log?: (line: string) => void;
+}
+
+/** `stopped`: the managed server was stopped; `not-ours`: a server answers that this workspace did not start; `none`: nothing runs. */
+export interface TelaStopResult {
+  state: 'stopped' | 'not-ours' | 'none';
+  url: string;
+  /** For `stopped`: the generations the server had running and waiting when it was stopped. */
+  jobs?: { running: number; waiting: number };
+}
+
+/** The server's running and waiting jobs from `GET /health` (a count, or a list of jobs); zero when it does not answer. */
+async function serverJobs(url: string, fetchImpl: typeof fetch, apiKey: string | undefined): Promise<{ running: number; waiting: number }> {
+  const count = (value: unknown) => (typeof value === 'number' && value >= 0 ? value : Array.isArray(value) ? value.length : 0);
+  try {
+    const response = await fetchImpl(`${url}/health`, { headers: headers(apiKey), signal: AbortSignal.timeout(PROBE_MS) });
+    const health = (await response.json()) as { jobs_in_progress?: unknown; jobs_queued?: unknown } | null;
+    return { running: count(health?.jobs_in_progress), waiting: count(health?.jobs_queued) };
+  } catch {
+    return { running: 0, waiting: 0 };
+  }
+}
+
+const generations = (n: number) => `${n} generation${n === 1 ? '' : 's'}`;
+
+/**
+ * `tela stop` (CMD-StopTela, AGG-TelaServer): stops the Tela server this workspace started – the one in
+ * `.cache/tela/server.json` – and no other. A stale record (its process is gone or runs something else now) is removed
+ * without stopping anything. A generation the server was running fails as unreachable; the queue run puts its item back
+ * to pending (ST-197). The stop is a production event (`tela-stopped`).
+ */
+export async function stopTela(options: TelaStopOptions): Promise<TelaStopResult> {
+  const { root, env } = options;
+  const deps = { ...realDeps, ...options.deps };
+  const settings = telaSettings(env, options.deps?.home ?? (env.HOME?.trim() || homedir()));
+  const paths = telaServerPaths(root);
+  const log = (line: string) => options.log?.(redactSecrets(line, [settings.apiKey]));
+
+  // A start that is about to record its server holds this lock: the stop waits for no half-written record.
+  await mkdir(paths.dir, { recursive: true });
+  const release = await acquireHolderLock(paths.lock, { staleMs: LOCK_STALE_MS, alive: processAlive });
+  if (!release) throw new ConfigError('A tela start of this workspace is in progress. Wait for it, then run tela stop again.');
+  try {
+    const record = await readRecord(paths.record);
+    if (record && deps.isAlive(record.pid) && (await deps.isTelaProcess(record.pid))) {
+      const jobs = await serverJobs(record.url, deps.fetchImpl, settings.apiKey);
+      await deps.stopServer(record.pid);
+      await forgetRecord(paths.record, record.pid);
+      log('Tela stopped.');
+      const interrupted = jobs.running + jobs.waiting > 0;
+      if (interrupted) log(`Stopped with ${generations(jobs.running)} running and ${jobs.waiting} waiting; their queue items go back to pending.`);
+      await appendEvents(root, [
+        {
+          at: new Date().toISOString(),
+          project: '',
+          kind: 'tela-stopped',
+          detail: `process ${record.pid}${interrupted ? `, ${generations(jobs.running)} running and ${jobs.waiting} waiting` : ''}`,
+        },
+      ]);
+      return { state: 'stopped', url: record.url, jobs };
+    }
+    // The process is gone, or its number belongs to another program now: the record is stale.
+    if (record) await rm(paths.record, { force: true });
+    const found = await probeServer(settings.url, deps.fetchImpl, settings.apiKey);
+    if (found.kind === 'tela' || found.kind === 'denied') {
+      log(`The Tela server at ${settings.url} was not started by this workspace; it keeps running.`);
+      return { state: 'not-ours', url: settings.url };
+    }
+    log('No Tela server is running.');
+    return { state: 'none', url: settings.url };
+  } finally {
+    await release();
+  }
 }

@@ -1,4 +1,5 @@
-import { link, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile, link, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { dirname } from 'node:path';
 
@@ -38,6 +39,20 @@ export async function withFileLock<T>(path: string, fn: () => Promise<T>, option
 }
 
 /**
+ * Puts the temp file at `path` unless something is there (`EEXIST`): a hard link, or on a disk that takes no links
+ * (exFAT, some FUSE drives) an exclusive copy.
+ */
+async function placeExclusively(temp: string, path: string): Promise<void> {
+  try {
+    await link(temp, path);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EOPNOTSUPP') throw error;
+    await copyFile(temp, path, constants.COPYFILE_EXCL);
+  }
+}
+
+/**
  * Take a long-held lock that names its holder, atomically: the file appears
  * only with its content (a temp file linked into place), so another process
  * never reads an empty lock. Returns the release function, or undefined when
@@ -53,7 +68,7 @@ export async function acquireHolderLock(path: string, options: { staleMs: number
   try {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        await link(temp, path);
+        await placeExclusively(temp, path);
         return () => rm(path, { force: true });
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;

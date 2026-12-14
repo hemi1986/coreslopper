@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 82 of 101 domain stories done** · scenarios 295 of 371
+**Progress: 86 of 101 domain stories done** · scenarios 311 of 371
 
-**200 stories** · In Progress: 0 · Ready: 26 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 174 · Superseded: 0
+**200 stories** · In Progress: 0 · Ready: 21 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 179 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,10 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-180](ST-180-install-the-model-sets-of-the-tela-provider.md) | Install the model sets of the tela provider | domain | Generation | must | – | – | ST-179 |
-| [ST-181](ST-181-a-model-set-install-that-cannot-work-is-refused.md) | A model set install that cannot work is refused before it downloads | domain | Generation | must | – | – | ST-180 |
-| [ST-183](ST-183-stop-the-tela-server.md) | Stop the Tela server the workspace started | domain | Generation | must | – | – | ST-182 |
-| [ST-184](ST-184-the-two-local-providers-hand-the-gpu-over.md) | ComfyUI and Tela hand the GPU over before a local generation | domain | Generation | must | – | – | ST-182 |
 | [ST-185](ST-185-the-tela-provider-generates-minimax-h3-clips.md) | The tela provider generates MiniMax H3 clips from text, a keyframe, or a first and last frame | domain | Generation | must | – | – | ST-179, ST-180, ST-182, ST-184 |
 | [ST-186](ST-186-an-h3-prompt-is-checked-and-rendered-for-plain-minimax-h3-models.md) | An H3 prompt is checked and rendered for plain MiniMax H3 models | domain | Generation | must | – | – | ST-179 |
 | [ST-187](ST-187-bake-a-reference-module.md) | Bake a reference module from a character's, a character state's or a set's references | domain | Generation | must | – | – | ST-185 |
@@ -25,7 +21,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 | [ST-189](ST-189-lip-sync-on-the-tela-provider.md) | Lip-sync clips run on the tela provider | domain | Generation | must | – | – | ST-185 |
 | [ST-190](ST-190-stills-and-edits-on-the-tela-provider.md) | Stills and image edits run on the tela provider | domain | Generation | must | – | – | ST-185 |
 | [ST-197](ST-197-the-queue-run-handles-a-failed-tela-generation.md) | The queue run retries a failed tela item after a free and stops when Tela is not usable | domain | Generation queue | must | – | – | ST-184, ST-185 |
-| [ST-201](ST-201-tela-status-and-doctor-say-what-works.md) | tela status and doctor say what works on the tela provider and what is missing | task | Generation | must | – | – | ST-180, ST-182 |
 | [ST-202](ST-202-the-board-offers-the-tela-provider.md) | The board offers the tela provider and its models | chore | Board | must | – | – | ST-178, ST-179, ST-201 |
 | [ST-203](ST-203-prompt-guides-for-minimax-h3-and-ideogram.md) | Prompt guides for MiniMax H3 and Ideogram 4.6, picked by the model an item runs on | task | Generation | must | – | – | ST-186 |
 | [ST-191](ST-191-the-restore-pass-on-the-tela-provider.md) | A tela clip gets the restore pass only on request, upscaled by RelayVSR | domain | Generation | should | – | – | ST-185 |

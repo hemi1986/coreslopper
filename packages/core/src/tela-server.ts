@@ -1,6 +1,7 @@
-import { isAbsolute, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { ConfigError } from './errors.js';
+import { telaModelFolder } from './tela-models.js';
 import type { ModelsConfig } from './schema.js';
 
 /**
@@ -51,13 +52,6 @@ export interface TelaSettings {
   startTimeoutMinutes: number;
 }
 
-/** The home folder a leading `~` stands for. */
-function expandHome(path: string, home: string | undefined): string {
-  if (path !== '~' && !path.startsWith('~/')) return path;
-  if (!home) throw new ConfigError(`TELA_MODELS "${path}" starts with ~, but there is no home folder; give a full path.`);
-  return join(home, path.slice(1));
-}
-
 /**
  * The settings of `.env`. A blank value is unset. An invalid one is a configuration error before anything starts.
  * `home` is the home folder for `TELA_MODELS`'s default and a leading `~`.
@@ -98,14 +92,13 @@ export function telaSettings(env: Record<string, string | undefined>, home?: str
     }
   }
 
-  const models = expandHome(value('TELA_MODELS') ?? '~/.tela/models', home);
   const apiKey = value('TELA_API_KEY');
   return {
     url: parsed.href.replace(/\/+$/, ''),
     ...(apiKey ? { apiKey } : {}),
     vramBudget,
     bin: value('TELA_BIN') ?? 'tela',
-    models: isAbsolute(models) ? models : resolve(models),
+    models: telaModelFolder(env, home),
     startTimeoutMinutes,
   };
 }

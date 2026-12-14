@@ -63,7 +63,7 @@ Model bench of 2026-12-12 on a 16 GB GPU: eight keyframe edits from a music vide
 
 `tela` is a second **Local Provider** next to `comfyui` ([ADR 0071](adr/0071-tela-as-a-second-local-provider.md), proposed): the Tela server runs MiniMax H3 and Ideogram 4.6 on your own GPU without ComfyUI workflows, for the groups `image`, `video` and `lipsync`. A generation costs $0 against the budget. It needs no key: it counts as set up when `TELA_URL` is set or a `tela` binary is found (on the `PATH`, or in `TELA_INSTALL_DIR`, default `~/.local`, under `bin/`). ComfyUI stays the local default: `LOCAL_PROVIDER` is `comfyui`, an operation the chosen provider has no model for falls back to `comfyui`, never to `tela`, and `tela` runs only where `providers` or `model_choice` names it. Character sheets, background removal and every audio operation have no tela model.
 
-The catalog holds the tela models below; `npm run cli -- models <project>` shows what each operation runs on. Three **Catalog Operations** exist on `tela` only: `video_edit` (a Clip Edit), `video_extension` (a Clip Extension) and `video_dub` (a Clip Dub). A project whose video provider has no model for one of them fails with the message that names `tela`; it does not fall back to ComfyUI. Ideogram 4.6 needs Tela 0.5.21 or later (0.5.20 does not list the checkpoint); the extension and the dub are not on 0.5.20 either. The adapter, `tela install` and the clip operations themselves are later stories of the feature (ST-180 and following): this page lists the catalog and how the server starts.
+The catalog holds the tela models below; `npm run cli -- models <project>` shows what each operation runs on. Three **Catalog Operations** exist on `tela` only: `video_edit` (a Clip Edit), `video_extension` (a Clip Extension) and `video_dub` (a Clip Dub). A project whose video provider has no model for one of them fails with the message that names `tela`; it does not fall back to ComfyUI. Ideogram 4.6 needs Tela 0.5.21 or later (0.5.20 does not list the checkpoint); the extension and the dub are not on 0.5.20 either. The adapter and the clip operations themselves are later stories of the feature (ST-185 and following): this page lists the catalog, `tela install` and how the server starts.
 
 | Model | Operations (default unless marked) | Model sets | Licence of its files |
 |---|---|---|---|
@@ -78,6 +78,26 @@ The catalog holds the tela models below; `npm run cli -- models <project>` shows
 | `minimax-h3-image` | `text_to_image`, `image_edit`, not default | `minimax-h3-image` | MiniMax H3 Image community licence |
 
 `config/tela-models.yaml` lists the **Model Sets**: per file its source repository, its path there, the Tela model folder it belongs in, its size, its licence with the licence page, and whether the repository is gated. A set shows every licence its files have, because a set spans repositories (the INT4 text encoder of `minimax-h3` has another licence than its INT8 checkpoints). The default set `minimax-h3` takes the INT8 checkpoints with the INT4 text encoder; the INT4 checkpoints are the set `minimax-h3-int4`, required by no model. Tela's own presets are not used. coreslopper ships no weights: the licences are yours to check, and the model files never enter the workspace.
+
+### Set Tela up
+
+1. Install Tela with its installer from the Tela repository (`sfumato-ai/tela`, `install.sh`); it puts `tela` into `~/.local/bin` and downloads no model file. coreslopper needs Tela 0.5.21 or later.
+2. `npm run cli -- tela install` downloads the model sets the default tela models need (below); Ideogram 4.6 asks for its licence first.
+3. `npm run cli -- tela start` starts the server; `npm run cli -- tela status` says what runs and what is missing.
+
+`doctor` gets a Tela group when Tela is installed or a project's `providers` or `model_choice` names `tela`: the binary and its version against the minimum, the GPU memory budget a start would use (`TELA_VRAM_BUDGET`, or for `auto` three quarters of the GPU's memory, for example "GPU memory budget 12gb (auto, 16 GB GPU)"), the server, one line per model set a project's tela model needs with the `tela install` command and, for a gated set, the login hint, and the `hf` command. A too-old Tela, a missing set a project needs and a missing binary while a project uses `tela` fail; the rest informs. `tela status --json` and `tela install --list --json` give the same readings as data.
+
+### Install the model sets
+
+Tela downloads no model file itself. `npm run cli -- tela install` downloads the **Model Sets** into the Tela model folder (`TELA_MODELS`, default `~/.tela/models`) with the `hf` command and your own Hugging Face login; coreslopper stores no token. The agent runs it at your request.
+
+- `tela install` installs the sets the default tela models require; `tela install <set> …` those sets; `--all` every set; `--list` shows every set (files present and missing, size, licence, source, gated, installed) and downloads nothing; `--dry-run` prints what a run would download.
+- A set is installed when every file exists in the model folder at the size `config/tela-models.yaml` names. Only missing files are downloaded, so a second run continues a partial one. No model file is deleted or overwritten: a file at another size stops the run and is named.
+- Each file lands in the folder Tela reads it from. The INT4 checkpoints sit under `dit/` in their repository and end up in `diffusion_models/`. Each file is downloaded into its own subfolder of a hidden `.coreslopper-download` folder of the model folder and placed only after it arrived at its size, never over a file that is there (a folder linked to another disk gets a copy). A failed run keeps the partial download of its file, so `hf` resumes it next time; a run removes only the staging of the files it placed. One run holds the model folder at a time (`.coreslopper-install.lock`); a second one stops with an error.
+- `TELA_MODELS` is an absolute path or starts with `~/` (`.env` does not expand it otherwise); a relative path or a folder inside the workspace is refused, because model files never enter the workspace.
+- Before a set's download the command prints its licences with their pages and its source repositories. The licences are yours to check.
+- Before the first download a run checks what would make it fail: a missing `hf` command (install hint `pip install -U huggingface_hub`), a gated repository your login may not read yet (Ideogram 4.6: accept the licence on the repository page, then `hf auth login`; checked with `hf download --dry-run`), and the free space of the model folder's disk against the missing files plus 1 GB. `--list` and `--dry-run` need none of them.
+- A download that fails keeps the files that arrived and names the files of the set still missing; the set is not installed until a later run brings them.
 
 An operation of a tela model may carry `h3: base | ref` (a plain MiniMax H3 model and the **H3 Prompt** form it takes; the `vast` models carry it too), `control: true` (it takes a **Control Video**) and `requires` (its model sets; the schema refuses a name `config/tela-models.yaml` does not list). Until the adapter is built, a batch that resolves an item to `tela` stops with "The tela provider cannot generate yet".
 
@@ -98,6 +118,10 @@ An operation of a tela model may carry `h3: base | ref` (a plain MiniMax H3 mode
 | `TELA_BIN` | `tela` | The program, on the `PATH` or as a path |
 | `TELA_MODELS` | `~/.tela/models` | The Tela model folder |
 | `TELA_START_TIMEOUT_MINUTES` | `20` | A whole number from 1 to 120 |
+
+`npm run cli -- tela stop` stops the server `tela start` recorded, and no other: a Tela at `TELA_URL` that this workspace did not start keeps running and is named as yours. A record whose process is gone (or runs another program now) is removed without stopping anything. When the server had generations running or waiting, the command names how many; their queue items go back to pending on the next queue run. The stop shows under Activity in the board (`tela-stopped`).
+
+**GPU Handover.** ComfyUI and Tela both keep their models in GPU memory between generations, and on one card they do not fit together. Before an item generates on one of them (never for a cache hit), the other is asked to free its GPU memory: ComfyUI unloads its models (`POST /free`), Tela frees (`POST /free`). A server that does not answer is skipped and nothing is started; a server that is generating is not asked: the handover checks every 5 seconds and fails the item after 30 minutes. Nothing is stopped; the freed provider loads its model again with its next generation (after a Tela free, the first clip took three and a half minutes instead of half a minute). Within one batch only the first local generation and every switch of provider hand over. Each handover shows under Activity in the board (`gpu-memory-freed`). `npm run cli -- tela free` frees Tela's GPU memory on request and reports the free memory before and after.
 
 An invalid value is a configuration error before anything starts.
 

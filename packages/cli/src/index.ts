@@ -44,6 +44,7 @@ import { applyShotRound } from './review-apply.js';
 import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
 import { formatMediaInfo, makeSheet, mediaInfo } from './image-ops.js';
+import { telaInstall } from './tela-install.js';
 import { comfyRestart, comfyRestartIfStuck, comfyStatus, formatComfyStatus } from './comfy.js';
 import { GpuShutDownElsewhere, gpuDown, gpuDownUnrecorded, gpuUp } from './gpu.js';
 import {
@@ -1806,7 +1807,7 @@ comfy
     }),
   );
 
-const tela = program.command('tela').description('The Tela server on your own GPU for the tela provider (ADR 0071).');
+const tela = program.command('tela').description('The Tela server on your own GPU for the tela provider (ADR 0071): its model sets and its server.');
 
 tela
   .command('start [model]')
@@ -1824,6 +1825,61 @@ tela
         log: options.json ? () => undefined : console.log,
       });
       if (options.json) console.log(JSON.stringify(result));
+    }),
+  );
+
+tela
+  .command('status')
+  .description('Whether the tela provider can run: the server (reachable, started by this workspace, version, ready, generations, GPU memory, checkpoints) and the model sets.')
+  .option('--json', 'Print the status as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { telaStatus, formatTelaStatus } = await import('./tela-status.js');
+      const status = await telaStatus(workspaceRoot ?? repoRoot());
+      if (options.json) console.log(JSON.stringify(status));
+      else for (const line of formatTelaStatus(status)) console.log(line);
+    }),
+  );
+
+tela
+  .command('stop')
+  .description('Stop the Tela server this workspace started (.cache/tela/server.json). A Tela server you started yourself keeps running.')
+  .option('--json', 'Print the result as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { stopTela } = await import('./tela-server.js');
+      const result = await stopTela({ root: workspaceRoot ?? repoRoot(), env: process.env, log: options.json ? () => undefined : console.log });
+      if (options.json) console.log(JSON.stringify(result));
+    }),
+  );
+
+tela
+  .command('free')
+  .description("Ask the Tela server to free its GPU memory (it keeps running) and report the free memory before and after.")
+  .option('--json', 'Print the result as machine-readable JSON')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { telaFree } = await import('./gpu-handover.js');
+      const result = await telaFree(workspaceRoot ?? repoRoot(), { log: options.json ? () => undefined : console.log });
+      if (options.json) console.log(JSON.stringify(result));
+    }),
+  );
+
+tela
+  .command('install [sets...]')
+  .description(
+    'Download the model files of the tela model sets into the Tela model folder (TELA_MODELS, default ~/.tela/models) with the hf command. ' +
+      'Without a name: the sets the default tela models need. Only missing files are downloaded; nothing is deleted or overwritten.',
+  )
+  .option('--all', 'Every model set of config/tela-models.yaml')
+  .option('--list', 'Show the model sets (files present and missing, size, licence, source, gated, installed) and download nothing')
+  .option('--dry-run', 'Print what a run would download and download nothing')
+  .option('--json', 'Print the result as machine-readable JSON (with --list: every set as RM-ModelSets reads it)')
+  .action((sets: string[], options: { all?: boolean; list?: boolean; dryRun?: boolean; json?: boolean }) =>
+    run(async () => {
+      const { json, ...rest } = options;
+      const result = await telaInstall({ names: sets, ...rest }, json ? { log: () => undefined } : {});
+      if (json) console.log(JSON.stringify(result));
     }),
   );
 
