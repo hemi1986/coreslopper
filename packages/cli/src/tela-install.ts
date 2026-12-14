@@ -15,6 +15,7 @@ import {
   modelSetState,
   selectModelSets,
   telaModelFolder,
+  refuseModelFolderInWorkspace,
   type ModelSetFile,
   type ModelSetState,
 } from '@coreslopper/core';
@@ -139,15 +140,21 @@ function describeSet(state: ModelSetState): string[] {
 export async function placeModelFile(staged: string, target: string, linkFile: (from: string, to: string) => Promise<void> = link): Promise<void> {
   const taken = () => new ConfigError(`${target} appeared during the download; it is not overwritten.`);
   await mkdir(dirname(target), { recursive: true });
+  let linked = false;
   try {
     await linkFile(staged, target);
-    await rm(staged);
-    return;
+    linked = true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw taken();
   }
-  const part = join(dirname(target), `.${basename(target)}.${process.pid}.part`);
+  if (linked) {
+    await rm(staged);
+    return;
+  }
+  // A fixed name: a copy a killed run left behind is this command's own, and the next run replaces it.
+  const part = join(dirname(target), `.${basename(target)}.coreslopper-part`);
   try {
+    await rm(part, { force: true });
     await copyFile(staged, part);
     try {
       await linkFile(part, target);
@@ -176,7 +183,8 @@ export async function telaInstall(options: TelaInstallOptions, deps: TelaInstall
   const log = deps.log ?? console.log;
   const runHf = deps.runHf ?? ((download: HfDownload) => hfDownload(download, env));
   const root = deps.root ?? repoRoot();
-  const modelFolder = telaModelFolder(env, undefined, root);
+  const modelFolder = telaModelFolder(env);
+  await refuseModelFolderInWorkspace(modelFolder, root);
   const config = await loadTelaModels(root);
 
   // --list shows every set unless sets are named; a run without a name needs the catalog's default models.

@@ -55,3 +55,16 @@ Round 1, checked against the fixes:
 
 Verdict: fix blockers first
 Most important: R2-1 – the workspace containment check compares unresolved path strings, so a linked or differently cased `TELA_MODELS` still puts the model files into the workspace.
+
+## Round 3
+Fixes by the developer, not re-reviewed (stage A of the tela delivery plan: one code review for the whole stage).
+
+- **R2-1 fixed.** `telaModelFolder` only resolves the value now; `refuseModelFolderInWorkspace`
+  (`packages/core/src/tela-models.ts`) compares the real paths of the model folder (nearest existing ancestor,
+  links resolved) and the workspace root, without case on `darwin` and `win32`. `telaSettings` uses the same
+  `telaModelFolder`, so `tela start` and `tela install` read one folder. Tests: a link from outside into the
+  workspace; a differently cased path on `darwin` and on `linux`.
+- R2-2 fixed: the holder lock falls back to an exclusive copy when the disk takes no links (`file-lock.ts`).
+- R2-3 fixed: the temporary copy has the fixed name `.<name>.coreslopper-part`; a run removes a leftover before it
+  copies. Test: a leftover part is replaced.
+- R2-4 fixed: only the link sits in the `try`; the staged name is removed after it.

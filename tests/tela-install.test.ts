@@ -4,10 +4,10 @@
 import { access, cp, mkdir, utimes, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { chmod } from 'node:fs/promises';
+import { chmod, symlink } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
-import { TelaModelsConfigSchema, type TelaModelsConfig } from '@coreslopper/core';
+import { TelaModelsConfigSchema, refuseModelFolderInWorkspace, type TelaModelsConfig } from '@coreslopper/core';
 import { hfDownload, placeModelFile, telaInstall, type HfDownload } from '../packages/cli/src/tela-install.ts';
 
 const repo = join(import.meta.dirname, '..');
@@ -216,6 +216,17 @@ describe('the Tela model folder', () => {
     expect(await readdir(root)).toEqual(['config']);
   });
 
+  it('refuses a link from outside that leads into the workspace, and a differently cased path where case is ignored', async () => {
+    const { root, downloads, deps } = await setup();
+    const outside = join(root, '..', 'link-to-workspace');
+    await symlink(root, outside);
+    await expect(telaInstall({ names: ['minimax-h3-image'] }, { ...deps, env: { TELA_MODELS: join(outside, 'models') } })).rejects.toThrow(/inside the workspace/);
+    expect(downloads).toEqual([]);
+    const upper = join(root, 'Models').toUpperCase();
+    await expect(refuseModelFolderInWorkspace(upper, root, 'darwin')).rejects.toThrow(/inside the workspace/);
+    await expect(refuseModelFolderInWorkspace(upper, root, 'linux')).resolves.toBeUndefined();
+  });
+
   it('accepts a sibling of the workspace whose name starts the same', async () => {
     const { root, deps } = await setup();
     await expect(telaInstall({ names: [], list: true }, { ...deps, env: { TELA_MODELS: `${root}-models` } })).resolves.toBeDefined();
@@ -303,6 +314,20 @@ describe('placing a downloaded file', () => {
     expect((await readdir(join(folder, 'diffusion_models'))).sort()).toEqual(config.sets['minimax-h3-int4']!.files.map((entry) => entry.path.slice(4)).sort());
     expect((await readdir(folder)).sort()).toEqual(['diffusion_models']);
     expect(downloads).toHaveLength(3);
+  });
+
+  it('replaces the temporary copy a killed run left behind', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'place-'));
+    temps.push(base);
+    const staged = join(base, 'staging', 'a.safetensors');
+    const target = join(base, 'models', 'a.safetensors');
+    await mkdir(dirname(staged), { recursive: true });
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(staged, 'new');
+    await writeFile(join(base, 'models', '.a.safetensors.coreslopper-part'), 'half');
+    await placeModelFile(staged, target, exdev);
+    expect(await readFile(target, 'utf8')).toBe('new');
+    expect(await readdir(dirname(target))).toEqual(['a.safetensors']);
   });
 
   it('never replaces a file that appeared in the meantime, with or without a link', async () => {
