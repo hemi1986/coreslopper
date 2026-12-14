@@ -4,7 +4,7 @@
 
 **Progress: 86 of 101 domain stories done** · scenarios 311 of 371
 
-**200 stories** · In Progress: 0 · Ready: 22 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 178 · Superseded: 0
+**200 stories** · In Progress: 0 · Ready: 21 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 179 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -21,7 +21,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 | [ST-189](ST-189-lip-sync-on-the-tela-provider.md) | Lip-sync clips run on the tela provider | domain | Generation | must | – | – | ST-185 |
 | [ST-190](ST-190-stills-and-edits-on-the-tela-provider.md) | Stills and image edits run on the tela provider | domain | Generation | must | – | – | ST-185 |
 | [ST-197](ST-197-the-queue-run-handles-a-failed-tela-generation.md) | The queue run retries a failed tela item after a free and stops when Tela is not usable | domain | Generation queue | must | – | – | ST-184, ST-185 |
-| [ST-201](ST-201-tela-status-and-doctor-say-what-works.md) | tela status and doctor say what works on the tela provider and what is missing | task | Generation | must | – | – | ST-180, ST-182 |
 | [ST-202](ST-202-the-board-offers-the-tela-provider.md) | The board offers the tela provider and its models | chore | Board | must | – | – | ST-178, ST-179, ST-201 |
 | [ST-203](ST-203-prompt-guides-for-minimax-h3-and-ideogram.md) | Prompt guides for MiniMax H3 and Ideogram 4.6, picked by the model an item runs on | task | Generation | must | – | – | ST-186 |
 | [ST-191](ST-191-the-restore-pass-on-the-tela-provider.md) | A tela clip gets the restore pass only on request, upscaled by RelayVSR | domain | Generation | should | – | – | ST-185 |
