@@ -8,37 +8,31 @@ stage never does; without a ready rental the batch stops with that hint.
 
 ## The prompt
 
-Plain text in the template's own form, written into `prompt`. Flex (`flex`) and FL2VA (`fl2va`) objects are for the
-Pika workflows only; a vast item gets neither. The form that worked (ST-070):
-
-1. A look line: medium, style, light, palette ("Realistic live-action look, warm practical light, shallow depth of
-   field.").
-2. The references by number: `<Picture 1>` is `references[0]`. Image-to-video: "The scene opens exactly on image 1."
-   First/last frame: "The shot begins exactly on image 1 and ends exactly on image 2."
-3. `SHOT 1:` with one continuous action and the camera ("static locked-off camera"). One shot per clip.
-4. An `Audio:` line with what is heard in the scene; "Nobody speaks, mouths stay closed." where nobody speaks.
-5. What must not appear, as a plain sentence ("No text, no extra people.").
-
-Example (`referenceToVideo`, the keyframe as `<Picture 1>`):
-
-```text
-Realistic live-action look, cool blue night light, shallow depth of field. Keep the woman, her outfit and the room from <Picture 1> exactly.
-SHOT 1: The scene opens exactly on image 1. Static locked-off camera. She lifts her head slowly and looks into the lens.
-Audio: soft room tone, distant traffic. Nobody speaks, mouths stay closed.
-No text, no extra people, no camera movement.
-```
+A vast clip runs plain MiniMax H3: write its prompt as an `h3` object by [`h3.md`](h3.md), or one to three plain
+sentences where `h3.md` allows them. Flex (`flex`) and FL2VA (`fl2va`) objects are for the Pika workflows only;
+`generate` refuses them here. For image-to-video and first-and-last frame, `generate` adds the line that aligns
+the keyframes to the clip's seconds; the prompt itself describes what the frames show.
 
 ## Lip-sync (`providers.lipsync: vast`)
 
 Workflow `h3-ref2va-lipsync`: the vocal is anchored as the soundtrack from frame 0, and the picture is generated to
 it. Give the keyframe as `references[0]` (`<Picture 1>`) and the lead-only segment from `audio-segment` as `audio`
 (or `audio/stems/vocals.wav` with `audioStartSeconds`), never the full mix. Without `durationSeconds` the clip takes
-the segment's length, rounded up to 17n+5 frames. The prompt names the words and their timing:
+the segment's length, rounded up to 17n+5 frames. The prompt is the reference form of `h3.md`, with the keyframe
+as the singer's subject and the segment as `<Audio 1>`; the shot names the words and their timing:
 
-```text
-Close-up, static camera. Keep her face, hair and outfit from <Picture 1> exactly.
-SHOT 1: From the first frame she sings "Und Montag sind wir wieder dabei" in German, her lips forming each syllable in time with the vocal; on "dabei" at about 2.5 seconds she raises her eyebrows.
-Audio: only her lead vocal, as anchored.
+```json
+"h3": {
+  "subjects": ["the singer in <Picture 1>, short dark hair, red jacket"],
+  "audios": ["her lead vocal, the soundtrack of the clip"],
+  "summary": { "tasks": ["keyframe completion", "audio reuse"], "text": "A close-up of the singer singing one line." },
+  "retention": [
+    { "subject": 1, "shots": [1], "marker": "fully_preserved", "text": "face, hair and jacket" },
+    { "audio": 1, "marker": "fully_copy", "text": "the vocal is the clip's whole soundtrack" }
+  ],
+  "shots": [{ "text": "Static close-up. From the first frame <Subject 1> sings \"Und Montag sind wir wieder dabei\" with <Audio 1>, her lips forming each syllable in time; on \"dabei\" at about 2.5 seconds she raises her eyebrows." }],
+  "soundscape": "Only her lead vocal, as anchored."
+}
 ```
 
 Spoken, shouted, and sung lines all worked in ST-070. Keep a lip-sync clip at 10 s or less; on a weak take try 2–3
