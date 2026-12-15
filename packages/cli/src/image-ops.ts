@@ -98,6 +98,30 @@ export async function cropImage(
   return output;
 }
 
+/** A mask of an image's size: white inside the box (the region a model regenerates), black outside (ST-198). */
+export async function boxMask(size: { width: number; height: number }, box: Box, output: string): Promise<string> {
+  await ensureDir(dirname(output));
+  ffmpeg([
+    '-f', 'lavfi', '-i', `color=c=black:s=${size.width}x${size.height}`,
+    '-vf', `drawbox=x=${box.x}:y=${box.y}:w=${box.width}:h=${box.height}:color=white:t=fill,format=gray`,
+    '-frames:v', '1', '-update', '1',
+    output,
+  ]);
+  return output;
+}
+
+/** The box of an edited whole image, scaled to the original's size first: the patch a whole-image edit gives back. */
+export async function cropScaled(source: string, size: { width: number; height: number }, box: Box, output: string): Promise<string> {
+  await ensureDir(dirname(output));
+  ffmpeg([
+    '-i', source,
+    '-vf', `scale=${size.width}:${size.height}:flags=lanczos,crop=${box.width}:${box.height}:${box.x}:${box.y}`,
+    '-frames:v', '1', '-update', '1',
+    output,
+  ]);
+  return output;
+}
+
 /**
  * The filtergraph that scales a patch to cover its box (centre-cropped, never
  * stretched) and overlays it on the base with a feathered edge. A side of the box that lies on the image border is not

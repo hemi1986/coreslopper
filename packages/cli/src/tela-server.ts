@@ -515,6 +515,28 @@ export async function startTela(options: TelaStartOptions): Promise<TelaStartRes
   return { state: 'started', url: settings.url, version, record: final, ready: true };
 }
 
+/**
+ * Waits for a Tela that answers but still loads its models: until then it refuses every generation ("server is still
+ * loading weights", checked on 0.5.21). A configuration error after `TELA_START_TIMEOUT` minutes.
+ */
+export async function waitForTelaReady(options: { env: NodeJS.ProcessEnv; deps?: TelaStartDeps; log?: (line: string) => void }): Promise<void> {
+  const deps = { ...realDeps, ...options.deps };
+  const settings = telaSettings(options.env, options.deps?.home ?? (options.env.HOME?.trim() || homedir()));
+  const started = deps.now();
+  const deadline = started + settings.startTimeoutMinutes * 60_000;
+  let nextProgress = started;
+  while (!(await isReady(settings.url, deps.fetchImpl, settings.apiKey))) {
+    if (deps.now() >= deadline) {
+      throw new ConfigError(`The Tela at ${settings.url} did not finish loading within ${settings.startTimeoutMinutes} min.`);
+    }
+    if (deps.now() >= nextProgress) {
+      options.log?.(`Tela at ${settings.url} is still loading its models; the batch waits for it (${Math.round((deps.now() - started) / 1000)} s).`);
+      nextProgress += PROGRESS_MS;
+    }
+    await deps.sleep(POLL_MS);
+  }
+}
+
 export interface TelaStopOptions {
   root: string;
   env: NodeJS.ProcessEnv;

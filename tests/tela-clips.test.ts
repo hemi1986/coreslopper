@@ -68,6 +68,17 @@ describe('the tela provider generates MiniMax H3 clips', () => {
     expect(fake.videos[0]).toMatchObject({ frames: 73 });
   });
 
+  it('A batch waits for a Tela that answers but still loads its models', async () => {
+    const fake = fakeTela({ loading: 3 });
+    const project = telaProject({ video: 'tela/minimax-h3' });
+    const batch = BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', prompt: 'Rain on a window.', durationSeconds: 3 }]);
+    await runBatch(project, batch, telaOptions(fake, modelFolder(['minimax-h3'])));
+
+    expect(fake.calls.filter((call) => call === 'GET /readyz').length).toBeGreaterThanOrEqual(4);
+    expect(fake.videos).toHaveLength(1);
+    expect(fake.spawned).toEqual([]);
+  });
+
   it('ComfyUI frees its GPU memory before the Tela server starts', async () => {
     const fake = fakeTela({ down: true });
     const events: string[] = [];

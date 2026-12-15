@@ -40,7 +40,7 @@ import {
 import { imageSize } from './clip-options.js';
 import type { BatchItem, ReferenceModule, ResolvedItem } from './generate.js';
 import { convertAudio, probeDuration } from './media.js';
-import { readRecord, startTela, stopTela, TelaStartRefused, telaProcessEnvironment, type TelaStartDeps } from './tela-server.js';
+import { readRecord, startTela, stopTela, TelaStartRefused, telaProcessEnvironment, waitForTelaReady, type TelaStartDeps } from './tela-server.js';
 
 /**
  * The batch side of the `tela` provider (ST-185, ADR 0071): the checks before the first call, the managed server with
@@ -193,6 +193,8 @@ export class TelaBatch {
     } catch (error) {
       throw telaNotUsable(this.settings.url, error);
     }
+    // A server that answers while it still loads refuses every generation until it is ready.
+    if (!result.ready) await waitForTelaReady({ env: this.env, deps: this.startDeps(), log: this.log });
     const record = await readRecord(telaServerPaths(this.root).record);
     this.managed = result.state === 'started' || (record !== undefined && record.url === this.settings.url);
     this.ready = true;
@@ -498,6 +500,15 @@ export function resolveTelaItem(input: TelaItemInput): TelaItemResolution {
   if (ideogram && Number(params.cfg ?? 1) > 1) {
     throw new ValidationError('Ideogram 4.6 takes no guidance scale above 1: describe what should be in the picture instead of raising cfg.');
   }
+  if (params.mask !== undefined || params.face_fix !== undefined) {
+    // A masked edit or a face fix (ST-198): MiniMax H3 Image regenerates the white of the mask; Ideogram takes none.
+    if (operation !== 'editImage' || ideogram) {
+      throw new ValidationError(`${modelName} takes no mask: a masked edit or a face fix runs as editImage on tela/minimax-h3-image.`);
+    }
+    if (typeof params.mask !== 'string' || !existsSync(params.mask)) throw new ValidationError(`The mask of this edit is missing: ${String(params.mask ?? '(none)')}`);
+    const strength = Number(params.strength ?? 0.85);
+    if (!(strength >= 0.05 && strength <= 0.95)) throw new ValidationError(`The strength of a masked edit is 0.05 to 0.95; this item has ${String(params.strength)}.`);
+  }
   let size: { width: number; height: number };
   if (operation === 'editImage') {
     if (references.length === 0) throw new ValidationError('editImage on tela needs the image to edit as the first reference.');
@@ -510,6 +521,8 @@ export function resolveTelaItem(input: TelaItemInput): TelaItemResolution {
     } else {
       // The first reference is the image to edit and sets the size; Ideogram keeps the pixels it does not change.
       size = imageSize(references[0]!);
+      // H3 Image renders sides in multiples of 32: the nearest ones, a few pixels off the image's own.
+      if (!ideogram) size = { width: Math.max(32, Math.round(size.width / 32) * 32), height: Math.max(32, Math.round(size.height / 32) * 32) };
     }
   } else {
     size = item.width && item.height ? { width: item.width, height: item.height } : telaSize(master.width, master.height, Number(params.megapixels ?? 1));

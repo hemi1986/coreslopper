@@ -1689,7 +1689,7 @@ program
 
 program
   .command('patch [project]')
-  .description('Edit one region of an image and paste it back: crop the box, run it as an image.edit generation (cache, manifest, budget), blend the result in with a soft edge, and file it as the next attempt.')
+  .description('Edit one region of an image and paste it back: crop the box (on tela: the whole image with a mask of the box), run it as an image.edit generation (cache, manifest, budget), blend the result in with a soft edge, and file it as the next attempt.')
   .requiredOption('--image <png>', 'Image to repair')
   .requiredOption('--box <x,y,w,h>', 'Region to edit: fractions of the image (0-1) or pixels')
   .requiredOption('--prompt <text>', 'Edit prompt; the crop is image 1, --refs follow as image 2, 3, …')
@@ -1702,6 +1702,8 @@ program
   .option('--feather <px>', 'Soft edge in pixels', '24')
   .option('--size <px>', 'Long side the crop is scaled to for the edit', '1024')
   .option('--seed <n>', 'Seed of the edit')
+  .option('--face-fix', 'On tela: a face fix of the box (a soft or off-model face) instead of a masked edit')
+  .option('--strength <0.05-0.95>', 'On tela: how strongly the box is regenerated; default 0.85, a face fix 0.65')
   .addOption(new Option('--workflow <name>').hideHelp())
   .option('--provider <name>', `Override the provider for this edit: ${IMAGE_HELP}`)
   .option('--series <series>', 'Patch an image of this series canon against the series budget')
@@ -1711,6 +1713,7 @@ program
       options: {
         image: string; box: string; prompt: string; refs?: string; shot?: string; ref?: string; attempt?: string; out?: string;
         replace?: boolean; feather: string; size: string; seed?: string; workflow?: string; provider?: string; series?: string;
+        faceFix?: boolean; strength?: string;
       },
     ) =>
       run(async () => {
@@ -1730,6 +1733,8 @@ program
           feather: Number(options.feather),
           size: Number(options.size),
           ...(options.seed ? { seed: Number(options.seed) } : {}),
+          ...(options.faceFix ? { faceFix: true } : {}),
+          ...(options.strength !== undefined ? { strength: Number(options.strength) } : {}),
           provider,
           ...(options.series ? { seriesDir: seriesDirFromArg(options.series) } : {}),
         });

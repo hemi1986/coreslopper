@@ -28,6 +28,10 @@ export interface FakeTelaOptions {
   failJobs?: string[];
   /** Clip jobs never finish: they stay in progress until deleted. */
   hang?: boolean;
+  /** A real image file every still and image edit answers with (for steps that decode the result). */
+  stillFile?: string;
+  /** The server answers but loads its models for this many readiness checks, and refuses generations until then. */
+  loading?: number;
   /** The version the server reports; default 0.5.21. */
   version?: string;
 }
@@ -45,9 +49,11 @@ export function png(width: number, height: number): Buffer {
 
 export function fakeTela(options: FakeTelaOptions = {}) {
   let up = !options.down;
+  let loading = options.loading ?? 0;
   const calls: string[] = [];
   const videos: Record<string, unknown>[] = [];
   const images: Record<string, unknown>[] = [];
+  const edits: Record<string, unknown>[] = [];
   const kinds = new Map<string, 'clip' | 'upscale'>();
   const failures = [...(options.failJobs ?? [])];
   const failing = new Map<string, string>();
@@ -57,7 +63,12 @@ export function fakeTela(options: FakeTelaOptions = {}) {
     const method = init?.method ?? 'GET';
     if (!up) return Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }));
     calls.push(`${method} ${url.pathname}`);
-    if (url.pathname === '/health') return json({ ok: true, ready: true, version: options.version ?? '0.5.21', jobs_in_progress: 0, jobs_queued: 0, vram_free_mb: 15_000 });
+    if (url.pathname === '/readyz' && loading > 0) {
+      loading -= 1;
+      return json({ ready: false }, 503);
+    }
+    if (loading > 0 && url.pathname.startsWith('/v1/')) return json({ error: { code: 'service_unavailable', message: 'server is still loading weights' } }, 503);
+    if (url.pathname === '/health') return json({ ok: true, ready: loading === 0, version: options.version ?? '0.5.21', jobs_in_progress: 0, jobs_queued: 0, vram_free_mb: 15_000 });
     if (url.pathname === '/readyz') return json({ ready: true });
     if (url.pathname === '/free') return json({ ok: true });
     if (url.pathname === '/v1/videos' && method === 'POST') {
@@ -85,9 +96,10 @@ export function fakeTela(options: FakeTelaOptions = {}) {
       }
       return json({ id: job[1], status: 'completed', progress: 100 });
     }
-    if (url.pathname === '/v1/images/generations') {
+    if (url.pathname === '/v1/images/generations' || url.pathname === '/v1/images/edits') {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      images.push(body);
+      (url.pathname.endsWith('/edits') ? edits : images).push(body);
+      if (options.stillFile) return json({ data: [{ b64_json: readFileSync(options.stillFile).toString('base64') }] });
       const [width, height] = String(body.size ?? '1024x1024').split('x').map(Number);
       const size = options.image ?? { width: width!, height: height! };
       return json({ data: [{ b64_json: png(size.width, size.height).toString('base64') }] });
@@ -113,7 +125,7 @@ export function fakeTela(options: FakeTelaOptions = {}) {
     isTelaProcess: async () => true,
     sleep: async () => undefined,
   });
-  return { fetchImpl, calls, videos, images, spawned, startDeps, sent: () => calls.filter((call) => call.startsWith('POST /v1/')) };
+  return { fetchImpl, calls, videos, images, edits, spawned, startDeps, sent: () => calls.filter((call) => call.startsWith('POST /v1/')) };
 }
 export type FakeTela = ReturnType<typeof fakeTela>;
 
