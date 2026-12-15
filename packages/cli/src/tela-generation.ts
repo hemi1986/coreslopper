@@ -70,6 +70,8 @@ export interface TelaBatchDeps {
   cutAudio?: (source: string, start: number, seconds: number, dir: string) => Promise<string>;
   /** The adapter's poll interval; tests make it 0. */
   pollMs?: number;
+  /** Before a server is started or reused: the other local provider frees the GPU (ST-184's handover). */
+  beforeStart?: () => Promise<void>;
   log?: (line: string) => void;
 }
 
@@ -128,6 +130,25 @@ export class TelaBatch {
     if (this.loopback) await this.checkModelSets(items);
     const first = items.find((item) => item.server);
     if (first) await this.ensureServer(first.start);
+    if (first && !this.managed) this.checkUserServer(items.filter((item) => item.server));
+  }
+
+  /**
+   * A server the user started is never restarted, and Tela names neither its LoRA nor its text encoder (`/health` on
+   * 0.5.21), so they cannot be compared: a batch that needs more than one of them is refused, a batch that needs one
+   * names it (ST-185, review B #2). The checkpoint travels with every request and is no start setting.
+   */
+  private checkUserServer(items: TelaNeeds[]): void {
+    const starts = new Map<string, TelaStartModel>();
+    for (const item of items) starts.set(`${item.start.textEncoder ?? ''}\n${item.start.lora ?? ''}`, item.start);
+    const flags = [...starts.values()].map((start) => telaStartFlags(start));
+    if (starts.size > 1) {
+      throw new ConfigError(
+        `The Tela server at ${this.settings.url} was not started by coreslopper, so it is not restarted, and this batch needs ${starts.size} different starts: ` +
+          `${flags.join('; ')}. Run the items of each start in their own batch with the server started that way, or stop it and let coreslopper start its own.`,
+      );
+    }
+    this.log(`The Tela server at ${this.settings.url} was not started by coreslopper; its LoRA and text encoder cannot be checked. This batch needs it started with ${flags[0]}.`);
   }
 
   private async checkModelSets(items: TelaNeeds[]): Promise<void> {
@@ -151,6 +172,8 @@ export class TelaBatch {
   }
 
   private async ensureServer(start: TelaStartModel): Promise<void> {
+    // A start loads the models into GPU memory: ComfyUI frees its own first, or the start's memory check fails.
+    await this.deps.beforeStart?.();
     const result = await startTela({ root: this.root, env: this.env, start, startedFor: 'generation', deps: this.startDeps(), log: this.log });
     const record = await readRecord(telaServerPaths(this.root).record);
     this.managed = result.state === 'started' || (record !== undefined && record.url === this.settings.url);
@@ -219,7 +242,9 @@ export class TelaBatch {
             return await (value as (...a: unknown[]) => unknown).apply(target, args);
           } catch (error) {
             const input = args[0] as { model?: string; params?: Record<string, unknown> } | undefined;
-            if (error instanceof TelaError && this.ready && !this.managed && input?.model) {
+            if (error instanceof Error) error.message = redactSecrets(error.message, [this.settings.apiKey]);
+            const refused = error instanceof TelaError && error.status !== undefined && error.status >= 400 && error.status < 500;
+            if (refused && this.ready && !this.managed && input?.model) {
               const lora = input.params?.lora;
               const encoder = input.params?.text_encoder;
               error.message +=
@@ -456,6 +481,7 @@ export function resolveTelaItem(input: TelaItemInput): TelaItemResolution {
   }
   let size: { width: number; height: number };
   if (operation === 'editImage') {
+    if (references.length === 0) throw new ValidationError('editImage on tela needs the image to edit as the first reference.');
     const snapback = String(params.snapback ?? 'on');
     if (snapback === 'off') {
       if (!item.width || !item.height) {

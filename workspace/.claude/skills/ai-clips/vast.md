@@ -10,7 +10,7 @@ stage never does; without a ready rental the batch stops with that hint.
 
 A vast clip runs plain MiniMax H3: write its prompt as an `h3` object by [`h3.md`](h3.md), or one to three plain
 sentences where `h3.md` allows them. Flex (`flex`) and FL2VA (`fl2va`) objects are for the Pika workflows only;
-`generate` refuses them here. For image-to-video and first-and-last frame, `generate` adds the line that aligns
+`generate` refuses them here. For an `h3` prompt of image-to-video and first-and-last frame, `generate` adds the line that aligns
 the keyframes to the clip's seconds; the prompt itself describes what the frames show.
 
 ## Lip-sync (`providers.lipsync: vast`)

@@ -30,7 +30,7 @@ In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes
 2. **The model is the user's; you pick the operation.** Every item names an operation; the model of each operation is the shot's `model_choice`, else the project's `model_choice` in `project.yaml`, else the default of the group's provider in the catalog of `config/models.yaml`, else the local default (ADR 0062). Run `npm run cli -- models projects/<slug> [--shot <id>]` before writing prompts: it prints the provider and model of every operation (`generate --dry-run` prints them per item), and the prompt form follows that model, not the project's provider. Read the guide of the model each item resolves to before writing its prompt:
    | Resolved model | Prompt guide |
    |---|---|
-   | Plain MiniMax H3 (`tela/minimax-h3*`, every `vast` clip model) | [`h3.md`](h3.md): the `h3` object |
+   | Plain MiniMax H3 (every `tela` video and lip-sync model, every `vast` model) | [`h3.md`](h3.md): the `h3` object |
    | MiniMax H3 + Pika Flex or Pika FL2VA (`comfyui`) | the Flex and FL2VA bullets below |
    | Ideogram 4.6 (`tela`, `comfyui`) | [`ideogram.md`](ideogram.md) |
    | LTX, Wan, Qwen, cloud models | the plain-text rules below |

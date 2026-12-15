@@ -101,6 +101,18 @@ describe('the restore pass on tela', () => {
     expect(streams(result!.upscaled!)).toEqual(['video,1920,1088', 'audio']);
   });
 
+  it('a failed restore pass keeps the clip filed and names the reason', async () => {
+    const fake = fakeTela({ ...clips(), refuseUpscale: 'relayvsr: --lora is not supported' });
+    const runLocal = async () => {
+      throw new Error('tela render ran out of GPU memory');
+    };
+    const project = telaProject({ video: 'tela/minimax-h3' }, { master: MASTER });
+    const keyframe = projectFile(project, 'assets/keyframes/shot-001.png', png(1920, 1088));
+    const run = runBatch(project, BatchSchema.parse([item({ restore: 'upscale' }, keyframe)]), telaOptions(fake, modelFolder(['minimax-h3', 'relayvsr']), {}, { runLocal }));
+    await expect(run).rejects.toThrow(/^The restore pass failed; the clip is filed at assets\/clips\/shot-001\.mp4 without it: .*ran out of GPU memory/);
+    expect(streams(join(project.paths.root, 'assets/clips/shot-001.mp4'))).toEqual(['video,960,544', 'audio']);
+  });
+
   it('params.seedvr2 is refused on tela with the hint to use params.restore', async () => {
     const fake = fakeTela();
     const project = telaProject({ video: 'tela/minimax-h3' }, { master: MASTER });

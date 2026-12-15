@@ -1057,7 +1057,11 @@ async function runItems(
     ...resolved.flatMap((item) => (item.tela ? [item.tela] : [])),
     ...resolved.flatMap((item) => (item.restore?.tela ? [item.restore.tela] : [])),
   ];
-  const telaBatch = telaNeeds.length > 0 && (!options.providerFactory || options.tela) ? new TelaBatch(options.tela?.root ?? repoRoot(), { log, ...options.tela }) : undefined;
+  const telaBatch = telaNeeds.length > 0 && (!options.providerFactory || options.tela) ? new TelaBatch(options.tela?.root ?? repoRoot(), {
+          log,
+          ...(handover ? { beforeStart: () => handover.before('tela') } : {}),
+          ...options.tela,
+        }) : undefined;
   const providers = new Set([...resolved.map((item) => item.provider), ...resolved.flatMap((item) => (item.restore?.provider ? [item.restore.provider] : []))]);
   for (const provider of providers) {
     const adapter = provider === 'tela' && telaBatch ? telaBatch.provider() : (options.providerFactory ?? createProvider)(provider);
@@ -1115,7 +1119,17 @@ async function runItems(
     let upscaled: string | undefined;
     if (item.restore) {
       const restoreRunner = runners.get(item.restore.provider ?? item.provider)!;
-      upscaled = await restoreClip(restoreRunner, item, result, outputDir, project.paths.root);
+      try {
+        upscaled = await restoreClip(restoreRunner, item, result, outputDir, project.paths.root);
+      } catch (error) {
+        // On tela the clip stays filed when its restore pass fails (ST-191); the item still fails with the reason.
+        if (item.restore.provider !== 'tela' || !item.item.out || !result.files[0] || !(error instanceof Error)) throw error;
+        const out = resolveOut(project.paths.root, item.item.out, project.paths.series);
+        await ensureDir(dirname(out));
+        await copyFile(result.files[0], out);
+        error.message = `The restore pass failed; the clip is filed at ${item.item.out} without it: ${error.message}`;
+        throw error;
+      }
       log(
         `[${index + 1}/${resolved.length}] ${item.item.role}: ${item.restore.provider === 'tela' ? 'tela' : 'seedvr2'} ${item.restore.mode} x${item.restore.scale}, ` +
           `color_correction ${item.restore.colorCorrection}, seed ${result.seed} -> ${relative(project.paths.root, upscaled)}`,

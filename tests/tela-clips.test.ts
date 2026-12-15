@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { telaFrames, telaServerPaths } from '@coreslopper/core';
 import { BatchSchema, runBatch } from '../packages/cli/src/generate.ts';
 import { telaRunOrder } from '../packages/cli/src/tela-generation.ts';
-import { fakeTela, manifest, modelFolder, png, projectFile, telaOptions, telaProject } from './helpers/fake-tela.ts';
+import { GpuHandover } from '../packages/cli/src/gpu-handover.ts';
+import { TELA_URL, fakeTela, manifest, modelFolder, png, projectFile, telaOptions, telaProject } from './helpers/fake-tela.ts';
 
 const FL2VA = 'minimax_h3_fl2va_pruned_int8_convrot.safetensors';
 const REF2VA = 'minimax_h3_ref2va_pruned_int8_convrot.safetensors';
@@ -67,6 +68,33 @@ describe('the tela provider generates MiniMax H3 clips', () => {
     expect(fake.videos[0]).toMatchObject({ frames: 73 });
   });
 
+  it('ComfyUI frees its GPU memory before the Tela server starts', async () => {
+    const fake = fakeTela({ down: true });
+    const events: string[] = [];
+    const comfyUrl = 'http://127.0.0.1:8188';
+    const handoverFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith(comfyUrl)) {
+        if (url.endsWith('/free')) events.push('comfyui frees');
+        return new Response(JSON.stringify({ queue_running: [], queue_pending: [] }), { status: 200 });
+      }
+      return fake.fetchImpl(url, init);
+    }) as typeof fetch;
+    const startDeps = fake.startDeps();
+    const spawnServer = startDeps.spawnServer!;
+    startDeps.spawnServer = (launch) => {
+      events.push('tela starts');
+      return spawnServer(launch);
+    };
+    const project = telaProject({ video: 'tela/minimax-h3' });
+    const options = telaOptions(fake, modelFolder(['minimax-h3']));
+    const handover = new GpuHandover('/unused', { env: { COMFYUI_URL: comfyUrl, TELA_URL }, fetchImpl: handoverFetch, record: async () => undefined });
+    const batch = BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', prompt: 'Rain on a window.', durationSeconds: 3 }]);
+    await runBatch(project, batch, { ...options, gpuHandover: true, handover, tela: { ...options.tela, startDeps } });
+
+    expect(events.slice(0, 2)).toEqual(['comfyui frees', 'tela starts']);
+  });
+
   it('ST-185: A clip longer than 27 seconds is refused before any call', async () => {
     const fake = fakeTela();
     const project = telaProject({ video: 'tela/minimax-h3' });
@@ -94,6 +122,31 @@ describe('the tela provider generates MiniMax H3 clips', () => {
     expect(fake.spawned).toHaveLength(2);
     expect(fake.spawned[1]!.args).toContain(REF2VA);
     expect(fake.spawned[1]!.args.join(' ')).toContain('pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch');
+  });
+
+  it('a server the user started is not restarted: a batch that needs two starts is refused before any call', async () => {
+    const fake = fakeTela();
+    const project = telaProject({ video: 'tela/minimax-h3' });
+    const keyframe = projectFile(project, 'assets/keyframes/shot-001.png', png(1920, 1080));
+    const batch = BatchSchema.parse([
+      { operation: 'textToVideo', role: 'video.text_to_video', prompt: 'One.', durationSeconds: 3 },
+      { operation: 'referenceToVideo', role: 'video.reference_to_video', prompt: 'Two with <Picture 1>.', references: [keyframe], durationSeconds: 3 },
+    ]);
+    await expect(runBatch(project, batch, telaOptions(fake, modelFolder(['minimax-h3'])))).rejects.toThrow(
+      /was not started by coreslopper, so it is not restarted, and this batch needs 2 different starts: .*--lora .*; .*--lora /,
+    );
+    expect(fake.sent()).toEqual([]);
+    expect(fake.spawned).toEqual([]);
+  });
+
+  it('a server the user started gets the one start the batch needs named', async () => {
+    const fake = fakeTela();
+    const project = telaProject({ video: 'tela/minimax-h3' });
+    const lines: string[] = [];
+    const options = telaOptions(fake, modelFolder(['minimax-h3']));
+    const batch = BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', prompt: 'One.', durationSeconds: 3 }]);
+    await runBatch(project, batch, { ...options, tela: { ...options.tela, log: (line: string) => lines.push(line) } });
+    expect(lines.join('\n')).toMatch(/its LoRA and text encoder cannot be checked\. This batch needs it started with --checkpoint .*--lora /);
   });
 
   it('a group joins the place of its first item; other items keep theirs', () => {

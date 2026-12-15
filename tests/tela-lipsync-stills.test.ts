@@ -134,6 +134,16 @@ describe('stills and image edits on tela', () => {
     expect(imageSize(join(project.paths.root, 'assets/keyframes/shot-002-edit.png'))).toEqual({ width: 1344, height: 768 });
   });
 
+  it('an edit without the image to edit is refused before anything runs', async () => {
+    const fake = fakeTela();
+    const project = telaProject({ image: 'tela/ideogram-4.6' });
+    const batch = BatchSchema.parse([{ operation: 'editImage', role: 'image.edit', prompt: 'Make it night.' }]);
+    await expect(runBatch(project, batch, telaOptions(fake, modelFolder(['ideogram-4.6'])))).rejects.toThrow(
+      'editImage on tela needs the image to edit as the first reference.',
+    );
+    expect(fake.calls).toEqual([]);
+  });
+
   it('ST-190: A negative prompt is refused on Ideogram', async () => {
     const fake = fakeTela();
     const project = telaProject({ image: 'tela/ideogram-4.6' });

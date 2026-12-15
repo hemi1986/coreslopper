@@ -13,8 +13,9 @@ or `ideogram.md` (Ideogram 4.6); this file covers what differs from ComfyUI. Set
   items of a batch grouped by those settings, but a batch that mixes stills and clips, or base and reference clips,
   still restarts the server between groups. Queue stills in one batch and clips in another; keep reference-to-video
   clips together.
-- A server the user started themselves is never restarted: an item that needs other start settings fails with the
-  `tela serve` flags it needs. Tell the user; do not start a second server.
+- A server the user started themselves is never restarted, and its LoRA and text encoder cannot be checked: a
+  batch that needs several start settings is refused, one that needs one prints the `tela serve` flags. Pass that
+  to the user; split the batch by start settings rather than starting a second server.
 
 ## Clips
 
