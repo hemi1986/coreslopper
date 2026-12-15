@@ -16,7 +16,9 @@ addStrings({
     perOperation: 'Pro Operation', automatic: function (label) { return 'automatisch: ' + label; },
     noOperation: 'kein Modell', viaDefault: 'Standard des Anbieters', viaLocal: 'lokal, weil der Anbieter es nicht kann',
     perUnit: { image: '/Bild', second: '/s', request: '/Clip' }, free: { local: 'lokal – kostenlos', rented: 'Miet-GPU – pro Clip kostenlos', mock: 'Mock – kostenlos' }, noPrice: 'ohne Preis',
-    rent: function (usd, seconds) { return 'Miete ≈ $' + usd + ' pro ' + seconds + '-s-Clip'; }
+    rent: function (usd, seconds) { return 'Miete ≈ $' + usd + ' pro ' + seconds + '-s-Clip'; },
+    notInstalled: 'nicht installiert', freeLocalGpu: 'kostenlos · lokale GPU', licence: 'Lizenz',
+    installHint: function (sets) { return 'Nicht installiert – installieren mit: npm run cli -- tela install ' + sets.join(' '); }
   },
   en: {
     groupNames: { image: 'Images', video: 'Video', lipsync: 'Lip-sync', audio: 'Audio' },
@@ -29,7 +31,9 @@ addStrings({
     perOperation: 'Per operation', automatic: function (label) { return 'automatic: ' + label; },
     noOperation: 'no model', viaDefault: 'provider default', viaLocal: 'local, the provider cannot do it',
     perUnit: { image: '/image', second: '/s', request: '/clip' }, free: { local: 'local – free', rented: 'rented GPU – free per clip', mock: 'mock – free' }, noPrice: 'no price',
-    rent: function (usd, seconds) { return 'rent ≈ $' + usd + ' per ' + seconds + ' s clip'; }
+    rent: function (usd, seconds) { return 'rent ≈ $' + usd + ' per ' + seconds + ' s clip'; },
+    notInstalled: 'not installed', freeLocalGpu: 'free · local GPU', licence: 'Licence',
+    installHint: function (sets) { return 'Not installed – install with: npm run cli -- tela install ' + sets.join(' '); }
   }
 });
 
@@ -109,6 +113,39 @@ export function resolve(catalog, op, choices, providers) {
  * model shows its rent per clip from the bench: the rental carries it, not the project budget (ADR 0059).
  */
 export function modelLabel(model, op, catalog) {
+  const missing = missingSets(catalog, model);
+  return modelPrice(model, op, catalog) + (missing.length ? ' · ' + t('notInstalled') : '');
+}
+
+/** The Tela model sets a model needs that are not installed (`catalog.sets`, from the server); none for any other model. */
+export function missingSets(catalog, model) {
+  const needed = [];
+  Object.keys(model.operations).forEach(function (k) {
+    ((model.operations[k] && model.operations[k].requires) || []).forEach(function (name) { if (needed.indexOf(name) < 0) needed.push(name); });
+  });
+  return needed.filter(function (name) {
+    const set = (catalog.sets || []).filter(function (s) { return s.set === name; })[0];
+    return set && !set.installed;
+  });
+}
+
+/**
+ * What a tela model's row says under its select: "free · local GPU", the catalog's notes of the operation, the
+ * licences of the model sets it needs, and the command that installs a set that is missing. Empty for any other model.
+ */
+export function modelDetail(model, op, catalog) {
+  if (model.provider !== 'tela') return [];
+  const entry = model.operations[op] || model.operations[Object.keys(model.operations)[0]];
+  const sets = (catalog.sets || []).filter(function (s) { return ((entry && entry.requires) || []).indexOf(s.set) >= 0; });
+  const licences = [];
+  sets.forEach(function (s) { s.licences.forEach(function (l) { if (licences.indexOf(l.license) < 0) licences.push(l.license); }); });
+  const missing = missingSets(catalog, model);
+  const lines = [t('freeLocalGpu') + (entry && entry.notes ? ' · ' + entry.notes : '') + (licences.length ? ' · ' + t('licence') + ': ' + licences.join(', ') : '')];
+  if (missing.length) lines.push(t('installHint')(missing));
+  return lines;
+}
+
+function modelPrice(model, op, catalog) {
   const entry = model.operations[op] || model.operations[Object.keys(model.operations)[0]];
   const facts = catalog.providers.filter(function (p) { return p.name === model.provider; })[0];
   if (facts && facts.hosting === 'rented' && entry && entry.rent) return model.label + ' – ' + t('rent')(entry.rent.usd.toFixed(2), entry.rent.clipSeconds);

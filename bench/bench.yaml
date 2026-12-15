@@ -15,3 +15,5 @@ sets:
     description: 9:16 shots for reference-to-video and image-to-video in portrait (add your own cases)
   smoke:
     description: Quick cases to check that a target works at all
+  h3-prompt:
+    description: Three scenes as the old SHOT prompt and as an H3 prompt, for the vast H3 targets (ST-205)

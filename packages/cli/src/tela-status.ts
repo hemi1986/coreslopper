@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import {
   autoVramBudget,
+  boardCatalog,
   compareVersions,
   loadModelsConfig,
   loadTelaModels,
@@ -16,6 +17,7 @@ import {
   telaModelFolder,
   telaServerPaths,
   telaSettings,
+  type BoardCatalog,
   type ModelSetReading,
   type ModelsConfig,
 } from '@coreslopper/core';
@@ -64,6 +66,12 @@ export async function readModelSets(root: string, env: Record<string, string | u
   const sets: ModelSetReading[] = [];
   for (const [name, set] of Object.entries(config.sets)) sets.push(modelSetReading(await modelSetState(name, set, modelFolder), needs));
   return { modelFolder, sets };
+}
+
+/** The model catalog the board's pages take: `boardCatalog` plus the Tela model sets, so a page can say which tela model is not installed. */
+export async function boardModels(root: string, env: Record<string, string | undefined> = process.env): Promise<BoardCatalog> {
+  const { sets } = await readModelSets(root, env);
+  return { ...boardCatalog(modelCatalog(await loadModelsConfig(root))), sets };
 }
 
 export async function telaStatus(root: string, env: Record<string, string | undefined> = process.env, deps: TelaStatusDeps = {}): Promise<TelaStatus> {

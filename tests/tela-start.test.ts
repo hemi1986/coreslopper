@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConfigError, TELA_MINIMUM_VERSION, TelaServerRecordSchema, telaServerPaths } from '../packages/core/src/index.ts';
 import { startTela, TelaStartRefused, isTelaServeCommand, telaProcessEnvironment, type TelaStartDeps } from '../packages/cli/src/tela-server.ts';
+import { loadEvents } from '../packages/cli/src/production-watch.ts';
 
 const repo = join(import.meta.dirname, '..');
 
@@ -132,6 +133,8 @@ describe('tela start', () => {
     // Progress is printed while the server loads.
     expect(lines.join('\n')).toMatch(/loading/i);
     expect(lines.at(-1)).toContain('Tela started at http://127.0.0.1:8765');
+    // The start is a production event of the workspace (ST-202).
+    expect(await loadEvents(root)).toEqual([expect.objectContaining({ project: '', kind: 'tela-started', detail: expect.stringMatching(/^12gb · ready after \d+ min$/) })]);
   });
 
   it('ST-182: A server that already runs is used and not started again', async () => {

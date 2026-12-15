@@ -8,13 +8,13 @@
 import { addStrings, api, copyButton, el, go, pending, post, projectFile, setLang, showError, t, upload } from './lib.js';
 import { libraryPicker } from './characters.js';
 import { setsPicker } from './sets.js';
-import { GROUPS, groupModels, modelLabel, operationRows } from './models.js';
+import { GROUPS, groupModels, modelDetail, modelLabel, operationRows } from './models.js';
 
 addStrings({
   de: {
     newTitle: 'Neu anlegen', newVideo: 'Musikvideo', newVideoSub: 'Zu einem fertigen Song: Projektdaten, Lyrics, Song, Referenzen, Figuren.',
     newSeries: 'Serie', newSeriesSub: 'Der Canon einer Serie: Daten und Referenzen für Figuren, Sets, Look.', newEpisode: 'Episode', newEpisodeSub: 'Eine Episode einer Serie, deren Canon fertig ist.',
-    title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', providerVast: 'vast – MiniMax H3 auf vast.ai', audioProvider: 'Stimmen und Sounds',
+    title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', providerVast: 'vast – MiniMax H3 auf vast.ai', providerTela: 'Tela (lokale GPU)', audioProvider: 'Stimmen und Sounds',
     language: 'Gesungene Sprache (ISO, z. B. de)', rights: 'Rechte (wem gehört der Song?)', license: 'Lizenz', format: 'Hauptformat',
     models: 'Modelle', modelProvider: 'Anbieter', modelModel: 'Modell', noModel: '(kein Modell in config/models.yaml)',
     modelsHelp: 'Pro Gruppe ein Anbieter und ein Modell. Was das Modell nicht kann, übernimmt der Standard des Anbieters (sonst lokal); unter „Pro Operation“ siehst und änderst du jede einzelne.',
@@ -44,7 +44,7 @@ addStrings({
   en: {
     newTitle: 'Create', newVideo: 'Music video', newVideoSub: 'For a finished song: project data, lyrics, song, references, characters.',
     newSeries: 'Series', newSeriesSub: 'A series canon: data and references for characters, sets, and look.', newEpisode: 'Episode', newEpisodeSub: 'An episode of a series whose canon is complete.',
-    title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', providerVast: 'vast – MiniMax H3 on vast.ai', audioProvider: 'Voices and sounds',
+    title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', providerVast: 'vast – MiniMax H3 on vast.ai', providerTela: 'Tela (local GPU)', audioProvider: 'Voices and sounds',
     language: 'Sung language (ISO, e.g. en)', rights: 'Rights (who owns the song?)', license: 'License', format: 'Master format',
     models: 'Models', modelProvider: 'Provider', modelModel: 'Model', noModel: '(no model in config/models.yaml)',
     modelsHelp: 'One provider and one model per group. What the model cannot do runs on the provider’s default (else locally); “Per operation” shows and changes each one.',
@@ -106,7 +106,7 @@ export function videoDefaultProvider(opts) {
   const local = opts.models.local;
   return opts.providers[local] ? local : bestProvider(opts);
 }
-const PROVIDER_LABELS = { vast: 'providerVast' };
+const PROVIDER_LABELS = { vast: 'providerVast', tela: 'providerTela' };
 function providerSelect(kinds, selected) {
   return select(kinds, kinds.map(function (k) { return (PROVIDER_LABELS[k] ? t(PROVIDER_LABELS[k]) : k) + (options.providers[k] === false ? ' ' + t('noKey') : ''); }), selected);
 }
@@ -137,12 +137,20 @@ function modelsGroup(imageDefault, videoDefault) {
       // The provider's default for the group is preselected.
       if (models[0]) model.value = models[0].id;
       model.disabled = !models.length;
+      showDetail();
+    };
+    const detail = el('div', { class: 'sub model-detail', 'data-group': group });
+    const showDetail = function () {
+      detail.innerHTML = '';
+      const chosen = groupModels(catalog, group, provider.value).filter(function (m) { return m.id === model.value; })[0];
+      if (chosen) modelDetail(chosen, catalog.primary[group], catalog).forEach(function (line) { detail.appendChild(el('div', { text: line })); });
     };
     provider.onchange = function () { fill(); entry.operations.refresh(); };
-    model.onchange = function () { entry.operations.refresh(); };
+    model.onchange = function () { showDetail(); entry.operations.refresh(); };
     fill();
     entry.node = el('div', { class: 'model-group' }, [
       el('div', { class: 'form-row' }, [field(t('groupNames')[group] + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]),
+      detail,
       entry.operations.node
     ]);
     return entry;

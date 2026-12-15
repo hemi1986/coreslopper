@@ -62,6 +62,8 @@ npm run cli -- pose-extract projects/<slug> --input assets/references/<clip>.mp4
 5. The track lands in `assets/poses/<id>.json`; the motion component that plays it samples it as in the `remotion-motion` skill.
 6. To steer a tela clip with the track instead, `npm run cli -- pose-control projects/<slug> <id>` writes `assets/poses/<id>.control.mp4` (the skeleton on black, no pixel of the source); an item takes it as `control: { video, type: "pose" }` (`ai-clips`, tela.md).
 
+On the `tela` provider footage of the project can be the `source` of a character swap (a Clip Edit) or the **Control Video** that steers a new clip; `.claude/skills/ai-clips/tela.md` has the item fields.
+
 ## Completion criteria
 
 - The proxy is 1080p/30 fps, yuv420p, silent, and playable.

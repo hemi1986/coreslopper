@@ -9,7 +9,8 @@
 #
 # ComfyUI targets can point at another server (`comfyui_url`) and another
 # workflow folder (`comfyui_workflows_dir`). The URL is part of the cache key,
-# so a remote server never reuses a local result.
+# so a remote server never reuses a local result. A tela target can point at another server with `tela_url`; its URL is
+# part of the cache key too.
 version: 1
 targets:
   local:
@@ -161,6 +162,67 @@ targets:
     operations:
       imageToVideo: { model: minimax-h3-fhd }
       firstLastFrameToVideo: { model: minimax-h3-fhd }
+
+  # MiniMax H3 on the rented GPU with the old SHOT prompt and with the H3 prompt (ST-205): run the `h3-prompt` set on
+  # both once when a GPU is rented anyway, and record the result in docs/research/vast-minimax-h3/README.md.
+  vast-h3-shot-prompt:
+    description: vast MiniMax H3 text-to-video with the case's own (SHOT 1:) prompt
+    provider: vast
+    operations:
+      textToVideo: { params: { megapixels: 0.9 } }
+
+  vast-h3-h3-prompt:
+    description: vast MiniMax H3 text-to-video with the case's H3 prompt
+    provider: vast
+    operations:
+      textToVideo: { prompt: h3, params: { megapixels: 0.9 } }
+
+  # The tela provider on the user's GPU (ADR 0071). Local targets start the workspace's Tela server and check its model
+  # files; a target with `tela_url` uses another server as it is. A target takes the `h3` prompt of a case with
+  # `prompt: h3` (a plain MiniMax H3 model); the Pika-LoRA targets keep the case's own prompt. The first result after a
+  # model change is marked `cold` in the report (loading takes minutes) and stays out of the mean time.
+  tela-h3-ref2va:
+    description: Tela MiniMax H3 reference-to-video (the Pika Flex LoRA); i2v cases run with the start frame as <Picture 1> and the case's flex prompt
+    provider: tela
+    operations:
+      imageToVideo: { as: referenceToVideo, model: minimax-h3 }
+      referenceToVideo: { model: minimax-h3 }
+
+  tela-h3-fl2va:
+    description: Tela MiniMax H3 first-and-last-frame checkpoint (25 steps) with the H3 prompt
+    provider: tela
+    operations:
+      textToVideo: { model: minimax-h3-quality, prompt: h3 }
+      imageToVideo: { model: minimax-h3-quality, prompt: h3 }
+      firstLastFrameToVideo: { model: minimax-h3-quality, prompt: h3 }
+
+  tela-h3-anyflow:
+    description: Tela MiniMax H3 + AnyFlow 2.0 with the H3 prompt
+    provider: tela
+    operations:
+      textToVideo: { model: minimax-h3-anyflow, prompt: h3 }
+      imageToVideo: { model: minimax-h3-anyflow, prompt: h3 }
+      firstLastFrameToVideo: { model: minimax-h3-anyflow, prompt: h3 }
+
+  tela-h3-lipsync:
+    description: Tela MiniMax H3 lip-sync
+    provider: tela
+    operations:
+      lipSync: { model: minimax-h3-lipsync }
+
+  tela-ideogram-46:
+    description: Tela Ideogram 4.6 stills
+    provider: tela
+    operations:
+      generateImage: { model: ideogram-4.6 }
+      editImage: { model: ideogram-4.6 }
+
+  tela-h3-image:
+    description: Tela MiniMax H3 Image stills
+    provider: tela
+    operations:
+      generateImage: { model: minimax-h3-image }
+      editImage: { model: minimax-h3-image }
 
   mock:
     description: Mock provider for tests and dry runs; costs nothing, renders placeholders

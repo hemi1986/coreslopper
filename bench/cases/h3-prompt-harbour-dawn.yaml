@@ -1,0 +1,27 @@
+# The same scene as the old SHOT form and as an H3 prompt (ST-205): the `h3-prompt` set on the vast H3 targets
+# `vast-h3-shot-prompt` (this case's `prompt`) and `vast-h3-h3-prompt` (its `h3`).
+id: h3-prompt-harbour-dawn
+title: Fishing boat leaves the harbour at dawn
+sets:
+  - h3-prompt
+focus: "A boat that leaves, two readable shots, light from behind, as an old SHOT prompt and as an H3 prompt."
+operation: textToVideo
+role: video.text_to_video
+seed: 4242
+durationSeconds: 8
+prompt: 'SHOT 1: A small blue fishing boat pulls away from a stone harbour wall at dawn, low sun behind it, the camera on the quay follows it slowly. SHOT 2: A fisherman in an orange jacket coils a rope on the deck, steam rising from a tin mug beside him. Sound: gulls, diesel engine, water slapping the hull. No music.'
+h3:
+  shots:
+    - text: 'A small blue fishing boat pulls away from a stone harbour wall at dawn, low sun behind it; the camera on the quay follows it slowly.'
+    - at: 4
+      text: 'A fisherman in an orange jacket coils a rope on the deck, steam rising from a tin mug beside him.'
+  soundscape: 'Gulls, a diesel engine idling then rising, water slapping the hull.'
+  music: N/A
+rubric:
+  - id: scene
+    check: Both shots show what the prompt names, in order.
+    weight: 3
+  - id: motion
+    check: Motion is continuous and plausible; no melting or flicker.
+  - id: sound
+    check: The sound matches the scene (ambience, effects) and nothing foreign is added.

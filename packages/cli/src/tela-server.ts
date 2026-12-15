@@ -513,6 +513,8 @@ export async function startTela(options: TelaStartOptions): Promise<TelaStartRes
   const final = { ...record, telaVersion: version };
   await writeRecord(paths.record, final);
   log(`Tela started at ${settings.url} (version ${version}, process ${pid}, checkpoint ${record.start.checkpoint}, GPU memory budget ${budget}).`);
+  const minutes = Math.max(1, Math.round((deps.now() - started) / 60_000));
+  await appendEvents(root, [{ at: new Date(deps.now()).toISOString(), project: '', kind: 'tela-started', detail: `${budget} · ready after ${minutes} min` }]);
   return { state: 'started', url: settings.url, version, record: final, ready: true };
 }
 

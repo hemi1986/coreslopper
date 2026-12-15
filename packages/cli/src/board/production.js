@@ -41,6 +41,7 @@ addStrings({
       stalled: function (e) { return (e.stage || 'Stage') + ' hängt (keine Dateiänderung)'; }, 'needs-fix': function (e) { return e.detail + ' Queue-Element(e) brauchen einen Fix'; },
       budget: function (e) { return e.detail + ' des Budgets ausgegeben'; }, unreadable: function (e) { return 'nicht lesbar: ' + e.detail; },
       'comfyui-restarted': function (e) { return 'neu gestartet, ' + e.detail; },
+      'tela-started': function (e) { return 'gestartet · ' + e.detail.replace('ready after', 'bereit nach'); },
       'tela-stopped': function (e) { return 'gestoppt' + (e.detail ? ', ' + e.detail : ''); },
       'gpu-memory-freed': function (e) { return 'Speicher freigegeben: ' + e.detail; },
       'gpu-shut-down': function (e) { return 'heruntergefahren, ' + e.detail; },
@@ -81,6 +82,7 @@ addStrings({
       stalled: function (e) { return (e.stage || 'A stage') + ' is stalled (no file changes)'; }, 'needs-fix': function (e) { return e.detail + ' queue item(s) need a fix'; },
       budget: function (e) { return e.detail + ' of the budget spent'; }, unreadable: function (e) { return 'unreadable: ' + e.detail; },
       'comfyui-restarted': function (e) { return 'restarted, ' + e.detail; },
+      'tela-started': function (e) { return 'started · ' + e.detail; },
       'tela-stopped': function (e) { return 'stopped' + (e.detail ? ', ' + e.detail : ''); },
       'gpu-memory-freed': function (e) { return 'memory freed: ' + e.detail; },
       'gpu-shut-down': function (e) { return 'shut down, ' + e.detail; },
@@ -140,11 +142,16 @@ function stalledNote(project) {
   return el('div', { class: 'meta error', text: t('stalled')(project.lastActivity ? ago(project.lastActivity) : '?') });
 }
 
-function eventLine(e) {
+/** An event in words: "started · 12gb · ready after 13 min"; the event's kind when nothing words it. */
+export function eventWords(e) {
   const words = t('events')[e.kind];
+  return words ? words(e) : e.kind;
+}
+
+function eventLine(e) {
   return el('li', {}, [
     el('span', { class: 'when', text: local(e.at) + ' · ' }),
-    e.project ? el('a', { href: '#/p/' + e.project, text: e.project }) : e.kind === 'gpu-memory-freed' ? 'GPU' : e.kind.indexOf('gpu-') === 0 ? 'vast GPU' : e.kind.indexOf('tela-') === 0 ? 'Tela' : 'ComfyUI', ': ' + (words ? words(e) : e.kind)
+    e.project ? el('a', { href: '#/p/' + e.project, text: e.project }) : e.kind === 'gpu-memory-freed' ? 'GPU' : e.kind.indexOf('gpu-') === 0 ? 'vast GPU' : e.kind.indexOf('tela-') === 0 ? 'Tela' : 'ComfyUI', ': ' + eventWords(e)
   ]);
 }
 
