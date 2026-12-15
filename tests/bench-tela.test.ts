@@ -1,5 +1,6 @@
 // ST-205: the bench runs tela targets. The seam is `runBench` on a temporary bench directory with the fake Tela server
 // behind the provider, the memory samples and the handover.
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,7 +36,7 @@ async function benchDir(targets: Record<string, unknown>) {
   await mkdir(paths.cases, { recursive: true });
   await writeFile(paths.config, stringify({ version: 1, budget_usd: 5 }));
   await writeFile(paths.targets, stringify({ version: 1, targets }));
-  await writeFile(join(paths.cases, 'still.yaml'), stringify(stillCase));
+  await writeFile(join(paths.cases, 'still.yaml'), stringify({ ...stillCase, prompt: `${stillCase.prompt} ${randomUUID()}` }));
   return paths;
 }
 
@@ -43,7 +44,7 @@ const ideogram = { provider: 'tela', operations: { generateImage: { model: 'ideo
 
 function run(paths: ReturnType<typeof benchPaths>, targets: string[], fake: ReturnType<typeof fakeTela>, extra: Partial<Parameters<typeof runBench>[0]> = {}) {
   const tela = telaOptions(fake, modelFolder(['ideogram-4.6'])).tela!;
-  return runBench({ targets, paths, env: { TELA_URL }, deps: { fetchImpl: fake.fetchImpl, tela }, fresh: true, ...extra });
+  return runBench({ targets, paths, env: { TELA_URL }, deps: { fetchImpl: fake.fetchImpl, tela }, ...extra });
 }
 
 describe('bench targets for the tela provider (ST-205)', () => {
@@ -71,7 +72,7 @@ describe('bench targets for the tela provider (ST-205)', () => {
     expect(result.vram!.peakGb).toBeGreaterThan(result.vram!.beforeGb);
 
     // A cache hit keeps no sample: the memory belongs to the run that generated it.
-    const cached = (await run(paths, ['tela-still'], fakeTela(), { fresh: false, id: 'again' })).results[0]!;
+    const cached = (await run(paths, ['tela-still'], fakeTela(), { id: 'again' })).results[0]!;
     expect(cached.cached).toBe(true);
     expect(cached.vram).toBeUndefined();
   });
@@ -87,7 +88,7 @@ describe('bench targets for the tela provider (ST-205)', () => {
     const paths = await benchDir({ 'tela-a': ideogram, 'tela-b': { provider: 'tela', operations: { generateImage: { model: 'ideogram-4.6', params: { steps: 7 } } } }, 'tela-c': { provider: 'tela', operations: { generateImage: { model: 'minimax-h3-image' } } } });
     const fake = fakeTela();
     const tela = telaOptions(fake, modelFolder(['ideogram-4.6', 'minimax-h3-image'])).tela!;
-    const finished = await runBench({ targets: ['tela-a', 'tela-b', 'tela-c'], paths, env: { TELA_URL }, deps: { fetchImpl: fake.fetchImpl, tela }, fresh: true });
+    const finished = await runBench({ targets: ['tela-a', 'tela-b', 'tela-c'], paths, env: { TELA_URL }, deps: { fetchImpl: fake.fetchImpl, tela } });
     const results = finished.results;
     expect(results.map((entry) => [entry.target, entry.status, entry.cold ?? false])).toEqual([
       ['tela-a', 'ok', true],
