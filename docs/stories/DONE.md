@@ -184,6 +184,11 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-174](ST-174-the-user-resumes-an-ended-agent-session.md) | The user resumes an ended agent session | domain | Agent dialogue | should | – | – | ST-171 |
 | [ST-175](ST-175-an-answer-nobody-waited-for-reaches-the-session.md) | An answer nobody waited for reaches the session on the project | domain | Agent dialogue | should | – | – | ST-161, ST-163, ST-164, ST-169, ST-173 |
 | [ST-191](ST-191-the-restore-pass-on-the-tela-provider.md) | A tela clip gets the restore pass only on request, upscaled by RelayVSR | domain | Generation | should | – | – | ST-185 |
+| [ST-192](ST-192-edit-a-clip-that-exists.md) | Edit a clip that exists by a prompt, inside a mask, or as a face fix | domain | Generation | should | – | – | ST-185 |
+| [ST-193](ST-193-swap-a-character-or-carry-edited-keyframes-through-a-clip.md) | Swap the character of a clip, or carry edited keyframes through it | domain | Generation | should | – | – | ST-192 |
+| [ST-194](ST-194-continue-a-clip-with-a-clip-extension.md) | Continue a clip with a clip extension | domain | Generation | should | – | – | ST-185 |
+| [ST-195](ST-195-give-a-clip-a-new-soundtrack-with-a-clip-dub.md) | Give a clip a new soundtrack with a clip dub | domain | Generation | should | – | – | ST-185 |
+| [ST-196](ST-196-a-control-video-steers-a-clip.md) | A control video steers the motion or the layout of a clip | domain | Generation | should | – | – | ST-185 |
 | [ST-198](ST-198-a-region-patch-on-tela-sees-the-whole-image.md) | A region patch on the tela provider runs as a masked edit or a face fix | domain | Generation queue | should | – | – | ST-190 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |

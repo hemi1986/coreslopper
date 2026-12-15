@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { extname, join } from 'node:path';
-import { ConfigError, telaFrames, telaSize, telaStartOf, type TelaStartModel } from '@coreslopper/core';
+import { ConfigError, TELA_CONTROLNET_FILE, TELA_MASK_FEATHER, telaFrames, telaSize, telaStartOf, type TelaStartModel } from '@coreslopper/core';
 import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, fileToDataUri, type FetchLike } from './http.js';
 import type { Operation, Provider, ProviderInput, ProviderOutput } from './types.js';
 
@@ -15,7 +15,7 @@ import type { Operation, Provider, ProviderInput, ProviderOutput } from './types
  */
 
 /** Params of the catalog that are no request field: start settings, sizes, and the adapter's own switches. */
-const NOT_SENT = new Set(['mask', 'strength', 'face_fix', 'lora', 'text_encoder', 'megapixels', 'size_multiple', 'scale', 'width', 'height', 'snapback', 'refmods', 'upscaler', 'audio', 'restore', 'quality', 'subject', 'description', 'retention', 'vae', 'keyframes_checkpoint']);
+const NOT_SENT = new Set(['mask', 'strength', 'face_fix', 'lora', 'text_encoder', 'megapixels', 'size_multiple', 'scale', 'width', 'height', 'snapback', 'refmods', 'upscaler', 'audio', 'restore', 'quality', 'subject', 'description', 'retention', 'vae', 'keyframes_checkpoint', 'edit', 'pins', 'remake', 'source_seconds', 'extend_seconds', 'extend_frames', 'control']);
 /** Params Tela takes as top-level request fields. */
 const FIELDS = new Set(['steps', 'knots', 'sampler', 'cfg', 'shift']);
 
@@ -206,14 +206,131 @@ export class TelaProvider implements Provider {
     return this.runVideo(input, { ...this.videoBody(input), first_frame: await fileToDataUri(first), last_frame: await fileToDataUri(last) });
   }
 
+  /** A **Control Video** (ST-196) is the last reference; the patch is named in `controlnet=` and the clip travels as `control`. */
+  private async withControl(input: ProviderInput, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const control = input.params?.control as { strength?: unknown } | undefined;
+    const clip = input.references?.at(-1);
+    if (!control || !clip) return body;
+    const strength = typeof control.strength === 'number' ? control.strength : 1;
+    return { ...body, control: await fileToDataUri(clip), options: [...((body.options as string[] | undefined) ?? []), `controlnet=${TELA_CONTROLNET_FILE}:${strength}`] };
+  }
+
   async referenceToVideo(input: ProviderInput): Promise<ProviderOutput> {
-    const refs = await Promise.all((input.references ?? []).map((path) => (kindOf(path), fileToDataUri(path))));
+    const own = input.params?.control ? (input.references ?? []).slice(0, -1) : (input.references ?? []);
+    const refs = await Promise.all(own.map((path) => (kindOf(path), fileToDataUri(path))));
     const modules = Array.isArray(input.params?.refmods) ? (input.params.refmods as unknown[]).filter((name): name is string => typeof name === 'string') : [];
     await this.prepare('referenceToVideo', input);
     const body = this.videoBody(input);
     // By bare name, the form the spike ran: Tela's default strength is 1.
     const options = [...((body.options as string[] | undefined) ?? []), ...modules.map((name) => `refmod=${name}`)];
     return this.runVideo(input, { ...body, ...(refs.length ? { refs } : {}), ...(options.length ? { options } : {}) });
+  }
+
+  /** The body of a clip operation on a clip that exists: no size (Tela keeps the source's), the length, the settings. */
+  private sourceBody(input: ProviderInput, model = input.model): Record<string, unknown> {
+    if (input.durationSeconds === undefined) throw new ConfigError(`${input.params?.edit ? 'editVideo' : 'A clip operation'} on tela needs the clip's length (durationSeconds).`);
+    const { fields, options } = this.settings(input);
+    return {
+      model,
+      prompt: input.prompt,
+      frames: telaFrames(input.durationSeconds),
+      seed: input.seed,
+      ...fields,
+      ...(options.length ? { options } : {}),
+    };
+  }
+
+  /**
+   * A **Clip Edit** (ST-192, ST-193): the source is the first reference. By prompt, inside a mask or as a face fix the
+   * source is the canvas (`canvas`, `mask`, `denoise`, `facefix`: the spike); a swap and edited keyframes send the
+   * source and the images as `refs` on the Viggle Remake checkpoints with the remake switch (and the frames' `pins`).
+   */
+  async editVideo(input: ProviderInput): Promise<ProviderOutput> {
+    const [source, ...rest] = input.references ?? [];
+    const edit = input.params?.edit;
+    if (!source || typeof edit !== 'string') throw new ConfigError('editVideo on tela needs the clip to edit and its form (params.edit).');
+    await this.prepare('editVideo', input);
+    const strength = Number(input.params?.strength ?? 0.85);
+    const withOptions = (body: Record<string, unknown>, extra: string[]) => ({ ...body, options: [...((body.options as string[] | undefined) ?? []), ...extra] });
+    if (edit === 'swap' || edit === 'keyframes') {
+      const model = edit === 'keyframes' ? String(input.params?.keyframes_checkpoint ?? input.model) : input.model;
+      const pins = input.params?.pins;
+      const body = withOptions(this.sourceBody(input, model), ['remake=on']);
+      return this.runVideo(input, {
+        ...body,
+        refs: await Promise.all([source, ...rest].map(fileToDataUri)),
+        ...(edit === 'keyframes' && Array.isArray(pins) ? { pins } : {}),
+      });
+    }
+    const body = withOptions({ ...this.sourceBody(input), canvas: await fileToDataUri(source) }, [`denoise=${strength}`, ...(input.params?.face_fix ? ['facefix=on'] : [])]);
+    const [mask] = rest;
+    return this.runVideo(input, mask ? { ...body, mask: await fileToDataUri(mask), mask_feather: TELA_MASK_FEATHER } : body);
+  }
+
+  /** A server that does not know the field of a clip operation says so; this is that answer. */
+  private refusedOverHttp(error: unknown): boolean {
+    return error instanceof TelaError && ((error.status !== undefined && [400, 404, 405, 422].includes(error.status)) || /unknown_parameter|not supported|not allowed|invalid|unknown/i.test(error.message));
+  }
+
+  /**
+   * An operation Tela's server documents no field for (HS-288): asked over HTTP first, and on a server that refuses it
+   * the Tela of this machine renders it after the server freed its GPU memory. A remote server's refusal fails the item.
+   */
+  private async serverOrLocal(input: ProviderInput, operation: 'extendVideo' | 'dubVideo', body: Record<string, unknown>, flags: string[]): Promise<ProviderOutput> {
+    try {
+      return await this.runVideo(input, body);
+    } catch (error) {
+      if (!this.refusedOverHttp(error)) throw error;
+      const what = operation === 'extendVideo' ? 'extension' : 'dub';
+      if (!this.options.runLocal) {
+        throw new ConfigError(`This Tela server takes no clip ${what} over HTTP; ${operation} needs the Tela of this machine (a loopback TELA_URL)`);
+      }
+      this.log(`Tela's server refused the clip ${what} (${(error as Error).message}); it frees its GPU memory and tela render does it on this machine.`);
+      await this.request('POST', '/free', undefined, 60_000).catch(() => undefined);
+      await mkdir(input.outputDir, { recursive: true });
+      const out = join(input.outputDir, `tela-${operation === 'extendVideo' ? 'extended' : 'dubbed'}.mp4`);
+      await this.options.runLocal(this.renderArgs(input, flags, out));
+      return { files: [out], raw: { local: true } };
+    }
+  }
+
+  /** `tela render` for a clip operation: the model's start settings and sampling as flags, then the operation's own. */
+  private renderArgs(input: ProviderInput, flags: string[], out: string): string[] {
+    const start = this.start(input);
+    const { fields } = this.settings(input);
+    const knots = input.params?.knots;
+    return [
+      'render',
+      '--checkpoint', start.checkpoint,
+      ...(start.textEncoder ? ['--text-encoder', start.textEncoder] : []),
+      ...(start.lora ? ['--lora', start.lora] : []),
+      ...Object.entries(fields).flatMap(([key, value]) => [`--${key}`, String(value)]),
+      ...(typeof knots === 'string' ? ['--knots', knots] : []),
+      '--prompt', input.prompt,
+      '--frames', String(telaFrames(input.durationSeconds ?? 0)),
+      '--seed', String(input.seed),
+      ...flags,
+      '-o', out,
+    ];
+  }
+
+  /** A **Clip Extension** (ST-194): the clip continues from its last frames; its length is the whole clip's. */
+  async extendVideo(input: ProviderInput): Promise<ProviderOutput> {
+    const [source] = input.references ?? [];
+    if (!source) throw new ConfigError('extendVideo on tela needs the clip to continue.');
+    const bridge = Number(input.params?.extend_frames ?? 39);
+    await this.prepare('extendVideo', input);
+    const body: Record<string, unknown> = { ...this.sourceBody(input), extend: await fileToDataUri(source) };
+    const options = [...((body.options as string[] | undefined) ?? []), `extend_frames=${bridge}`];
+    return this.serverOrLocal(input, 'extendVideo', { ...body, options }, ['--extend', `${source}:${bridge}`]);
+  }
+
+  /** A **Clip Dub** (ST-195): new sound for the picture of the clip; every frame stays. */
+  async dubVideo(input: ProviderInput): Promise<ProviderOutput> {
+    const [source] = input.references ?? [];
+    if (!source) throw new ConfigError('dubVideo on tela needs the clip to dub.');
+    await this.prepare('dubVideo', input);
+    return this.serverOrLocal(input, 'dubVideo', { ...this.sourceBody(input), dub: await fileToDataUri(source) }, ['--dub', source]);
   }
 
   /** Lip-sync (ST-189): reference-to-video with the keyframe and the vocal segment as references and the audio forced. */
@@ -354,8 +471,9 @@ export class TelaProvider implements Provider {
   }
 
   /** Sends one job, waits for it, fetches the clip and deletes the server's copy. A job given up on is deleted and waited out. */
-  private async runVideo(input: ProviderInput, body: Record<string, unknown>): Promise<ProviderOutput> {
+  private async runVideo(input: ProviderInput, requested: Record<string, unknown>): Promise<ProviderOutput> {
     this.checkAborted();
+    const body = await this.withControl(input, requested);
     const { body: submitted } = await this.request('POST', '/v1/videos', body);
     const id = (submitted as VideoJob | undefined)?.id;
     if (typeof id !== 'string' || !id) throw new TelaError('Tela accepted the clip without a job id.');

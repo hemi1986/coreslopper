@@ -11,6 +11,9 @@ import {
   checkH3Prompt,
   isLoopbackHost,
   telaSettings,
+  CLIP_EDITS,
+  CONTROL_TYPES,
+  TELA_CONTROL_SET,
   REFMOD_RETENTIONS,
   REFMOD_SUBJECTS,
   renderH3Prompt,
@@ -79,12 +82,14 @@ import {
 import { muxOriginalAudio, probeDuration } from './media.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
+import { boxMask, type Box } from './image-ops.js';
 import { GpuHandover, isLocalProvider, withGpuHandover } from './gpu-handover.js';
 import {
   TelaBatch,
   bakeParams,
   bakePrompt,
   referenceKinds,
+  resolveControl,
   resolveTelaItem,
   telaRunOrder,
   telaStartKey,
@@ -117,6 +122,9 @@ export const BatchItemSchema = z
       'lipSync',
       'generateAudio',
       'bakeReference',
+      'editVideo',
+      'extendVideo',
+      'dubVideo',
     ]),
     role: z.string().min(1),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
@@ -160,6 +168,20 @@ export const BatchItemSchema = z
     description: z.string().min(1).optional(),
     /** bakeReference: how much of the subject a clip keeps; default fully_preserved. */
     retention: z.enum(REFMOD_RETENTIONS).optional(),
+    /** editVideo, extendVideo, dubVideo (tela): the clip or footage of this project to work on; it is never changed. */
+    source: z.string().min(1).optional(),
+    /** editVideo: how the clip is edited (ST-192, ST-193). */
+    edit: z.enum(CLIP_EDITS).optional(),
+    /** editVideo mask and face_fix: a box as fractions of the frame, drawn into a mask. */
+    box: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), width: z.number().gt(0).max(1), height: z.number().gt(0).max(1) }).strict().optional(),
+    /** editVideo mask and face_fix: a mask file instead of a box, an image or a clip; white is edited. */
+    mask: z.string().min(1).optional(),
+    /** editVideo prompt, mask and face_fix: how far the edit may move away from the source (0.05 to 0.95). */
+    strength: z.number().optional(),
+    /** editVideo keyframes: edited stills of the source and the second each belongs to. */
+    frames: z.array(z.object({ image: z.string().min(1), seconds: z.number().min(0) }).strict()).min(1).max(4).optional(),
+    /** A clip generation on a model that takes a control video: the clip that steers its motion or layout (ST-196). */
+    control: z.object({ video: z.string().min(1), type: z.enum(CONTROL_TYPES), strength: z.number().min(0).max(1).optional() }).strict().optional(),
     /** Negative prompt; reaches the provider (ComfyUI `cs_negative`, fal/Higgsfield/Topview `negative_prompt`). */
     negativePrompt: z.string().min(1).optional(),
     references: z.array(z.string()).default([]),
@@ -197,6 +219,23 @@ export const BatchItemSchema = z
   })
   .refine((item) => item.modules === undefined || item.operation === 'referenceToVideo', {
     message: '"modules" are for referenceToVideo on tela.',
+  })
+  .refine((item) => (item.operation === 'editVideo' || item.operation === 'extendVideo' || item.operation === 'dubVideo') === (item.source !== undefined), {
+    message: '"source" is the clip of an editVideo, extendVideo or dubVideo item, and they all need it.',
+  })
+  .refine((item) => (item.operation === 'editVideo') === (item.edit !== undefined), {
+    message: '"edit" (prompt, mask, face_fix, swap or keyframes) is the form of an editVideo item, which needs it.',
+  })
+  .refine(
+    (item) =>
+      item.operation === 'editVideo' || (item.box === undefined && item.mask === undefined && item.strength === undefined && item.frames === undefined),
+    { message: '"box", "mask", "strength" and "frames" are fields of an editVideo item.' },
+  )
+  .refine((item) => item.control === undefined || ['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo'].includes(item.operation), {
+    message: '"control" is for textToVideo, imageToVideo, firstLastFrameToVideo and referenceToVideo items.',
+  })
+  .refine((item) => item.operation !== 'extendVideo' || item.durationSeconds !== undefined, {
+    message: 'extendVideo needs durationSeconds: how many seconds are added.',
   })
   .refine((item) => item.operation !== 'textToVideo' || item.references.length === 0, {
     message: 'textToVideo takes no references; use imageToVideo for a start frame.',
@@ -265,6 +304,8 @@ function checkVocalSource(audio: string, projectRoot: string): void {
 export const VAST_PLAIN_PROMPT = 'vast runs plain MiniMax H3';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
+/** The operations that work on a clip that exists (tela only). */
+const CLIP_OPERATIONS_ON_SOURCE = new Set(['editVideo', 'extendVideo', 'dubVideo']);
 
 /** First and last frame of a Pika FL2VA clip may differ in aspect by at most this share (rounding to even sizes). */
 const FL2VA_ASPECT_TOLERANCE = 0.01;
@@ -325,6 +366,8 @@ export interface ResolvedItem {
   };
   /** On tela: the model sets the item needs and the server's start settings (ST-185). */
   tela?: TelaNeeds;
+  /** editVideo mask or face_fix with a box: the mask is drawn into the project before the item runs (ST-192). */
+  editMask?: { box: Box; size: { width: number; height: number } };
   /** referenceToVideo on the Tela of this computer: the modules to bake before the clip, images as absolute paths. */
   modules?: ReferenceModule[];
   /** Log lines: backend, quality, size, SeedVR2 mode. */
@@ -359,6 +402,8 @@ export interface BatchTarget {
    * Absent without a storyboard; present, an item's `shot` must be one of them.
    */
   shots?: Record<string, ModelChoice>;
+  /** The storyboard shots that are lip-sync shots: a dub does not move mouths (ST-195). */
+  lipSyncShots?: string[];
   saveState(): Promise<void>;
 }
 
@@ -377,6 +422,7 @@ export function projectTarget(project: LoadedProject): BatchTarget {
     paths: project.paths,
     characters: project.characters?.characters ?? [],
     ...(project.storyboard ? { shots: shotModelChoices(project.storyboard) } : {}),
+    ...(project.storyboard ? { lipSyncShots: project.storyboard.shots.filter((shot) => shot.lipSync).map((shot) => shot.id) } : {}),
     saveState: () => saveState(project.paths.state, project.state),
   };
 }
@@ -526,7 +572,7 @@ function resolveItem(
   characters: { id: string; name: string; description: string }[] = [],
   lipsyncOverride?: LipSyncProviderKind,
   shots: Record<string, ModelChoice> = {},
-  context: { telaLocal?: () => boolean } = {},
+  context: { telaLocal?: () => boolean; lipSyncShots?: readonly string[] } = {},
 ): ResolvedItem {
   const forced = itemOverride(item, providerOverride, lipsyncOverride);
   const quote = quoteOperation(operationOfItem(item.operation, item.role), {
@@ -825,6 +871,11 @@ function resolveItem(
 
   let telaPart: Pick<ResolvedItem, 'tela' | 'modules'> = {};
   let finalReferences = references;
+  let telaDuration: number | undefined;
+  let editMask: ResolvedItem['editMask'];
+  const control = item.control
+    ? resolveControl({ item, modelName, supported: resolved.control === true, projectRoot, seconds: item.durationSeconds })
+    : undefined;
   if (tela) {
     const part = resolveTelaItem({
       item,
@@ -837,12 +888,22 @@ function resolveItem(
       projectRoot,
       local: context.telaLocal?.() ?? true,
       upscale: () => quoteOperation('video_upscale', { models, config, ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}) }).resolved,
+      lipSyncShot: item.shot !== undefined && (context.lipSyncShots ?? []).includes(item.shot),
     });
+    telaDuration = part.durationSeconds;
+    editMask = part.editMask;
     params = part.params;
     finalReferences = part.references;
     restore = part.restore;
     notes.push(...part.notes);
     telaPart = { tela: part.tela, ...(part.modules ? { modules: part.modules } : {}) };
+    if (control && telaPart.tela) {
+      // The control clip is the last reference; the patch is a model set of its own (ST-196).
+      params = { ...params, control: control.params };
+      finalReferences = [...finalReferences, control.path];
+      telaPart.tela = { ...telaPart.tela, requires: [...telaPart.tela.requires, TELA_CONTROL_SET] };
+      notes.push(control.note);
+    }
   }
   if (item.h3 && resolved.h3) {
     const kinds = referenceKinds(finalReferences);
@@ -878,10 +939,12 @@ function resolveItem(
     ...telaPart,
     ...(localVideo ? { clip } : {}),
     ...(restore ? { restore } : {}),
+    ...(editMask ? { editMask } : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
     // A local or vast lip-sync workflow sets its clip length from the driving audio, and
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
     durationSeconds:
+      telaDuration ??
       item.durationSeconds ??
       (lengthFromAudio(provider) && item.operation === 'lipSync' && exactAudioSeconds !== undefined
         ? Number(exactAudioSeconds.toFixed(3))
@@ -1002,7 +1065,7 @@ export async function runBatch(
       project.characters,
       options.lipsyncProvider,
       project.shots,
-      { telaLocal },
+      { telaLocal, ...(project.lipSyncShots ? { lipSyncShots: project.lipSyncShots } : {}) },
     ),
   );
   const totalEstimate = resolved.reduce((sum, item) => sum + item.cost, 0);
@@ -1090,6 +1153,12 @@ async function runItems(
     const outputDir = join(project.paths.assets, item.item.role.replaceAll('.', '/'));
     await ensureDir(outputDir);
     const request = toRequest(item, project.config.formats.master, outputDir, project.paths.root);
+    if (item.editMask) {
+      // The box of an edit becomes a mask of the source's size; its content is part of the cache key as the second reference (ST-192).
+      const { box, size } = item.editMask;
+      const mask = await boxMask(size, box, join(project.paths.assets, 'masks', `edit-${box.x}_${box.y}_${box.width}x${box.height}-${size.width}x${size.height}.png`));
+      request.references = [request.references![0]!, mask, ...request.references!.slice(1)];
+    }
     for (const note of item.notes ?? []) log(`[${index + 1}/${resolved.length}] ${item.item.role}: ${note} · seed ${request.seed ?? 'auto'}`);
     if (item.modules?.length && telaBatch) {
       // Each module is baked once per set of images (a cache hit after that) and passed by name (ST-188).

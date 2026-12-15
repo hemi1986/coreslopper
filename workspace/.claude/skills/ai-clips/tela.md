@@ -25,6 +25,25 @@ or `ideogram.md` (Ideogram 4.6); this file covers what differs from ComfyUI. Set
   audio".
 - Reference-to-video takes up to 9 images, 3 videos, 3 audio files, 12 files in all.
 
+## Clips that exist
+
+Tela works on a clip of the project: `source` is a clip or footage file inside the project (never changed, at most 27 s).
+
+```json
+{ "operation": "editVideo", "role": "video.edit", "source": "assets/clips/shot-004.mp4", "edit": "mask",
+  "box": { "x": 0.3, "y": 0.1, "width": 0.3, "height": 0.4 }, "prompt": "a red scarf around her neck", "out": "assets/clips/shot-004-v2.mp4" }
+```
+
+- `edit`: `prompt` (partly regenerates the whole clip), `mask` (only the `box` or a `mask` file; white is edited),
+  `face_fix` (needs a box or mask around the face), `swap` (`references`: 1 to 4 images of the character; needs
+  `model_choice.video_edit` `tela/viggle-remake`), `keyframes` (`frames`: edited stills with their seconds; also
+  Viggle Remake). `strength` 0.05 to 0.95. Use it for a wrong hand or a soft face instead of a new seed.
+- `extendVideo` (`durationSeconds` 1 to 27, plain sentences in the prompt) and `dubVideo` (the prompt says what is
+  heard, as the soundscape and speech fields of an H3 prompt do) need a recent Tela; a lip-sync shot is generated
+  again instead of dubbed.
+- `control: { "video": "assets/poses/<id>.control.mp4", "type": "pose" }` on a clip item steers its motion; the
+  prompt describes the scene and never says "skeleton" or "guide". `pose-control` makes the file from a pose track.
+
 ## Reference modules
 
 A character, a character state, or a set that recurs across many clips can be baked once into a **Reference

@@ -827,7 +827,7 @@ Material the user hands over for the grilling and the bibles: mood boards, photo
 _Avoid_: moodboard (one kind of it), input files
 
 **Pose Track**:
-The moves of one person in a reference clip as data: per frame of a chosen window, the 17 body keypoints (COCO order) normalized to the source frame, each with a confidence, plus a quality report. Written by `pose-extract` to `assets/poses/<id>.json`; a motion component plays it on a cut-out figure. A motion source only: it holds no image or sound of the clip, and its preview video is for review, never for a render.
+The moves of one person in a reference clip as data: per frame of a chosen window, the 17 body keypoints (COCO order) normalized to the source frame, each with a confidence, plus a quality report. Written by `pose-extract` to `assets/poses/<id>.json`; a motion component plays it on a cut-out figure. A motion source only: it holds no image or sound of the clip, and its preview video is for review, never for a render. Its control clip (`pose-control`) is the motion source of a **Control Video**.
 _Avoid_: mocap, skeleton (the drawing of one), motion capture
 
 **Review Note**:

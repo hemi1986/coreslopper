@@ -117,3 +117,20 @@ size suffix on a `refs` entry, `pins` that are no whole numbers; an audio window
 - A reference module is passed by name and needs no label in the prompt (ST-188).
 - Not tested here, because Tela 0.5.20 does not have them: Ideogram 4.6, the clip extension, the clip dub (HS-288).
   Not tested for lack of inputs: a keyframe-guided remake edit, a control clip that is a real pose render.
+
+## Stage C: requests not yet run on a real server
+
+Stage C (ST-192 to ST-196, ST-206) was built against a fake server on a machine where no loopback connection could be
+made, so these forms follow the spike's table and F18 to F21 and still need one run each on a real Tela (the
+`tests/zz-real-tela.test.ts` script of the stage runs them with `REAL_TELA=1`; its output goes to a folder, and the
+frames are checked by eye):
+
+- Masked clip edit and face fix: `canvas`, `mask` (a data URI of the PNG), the top-level `mask_feather` 12, `denoise=…`,
+  `facefix=on`. The spike ran `canvas`, `mask` and `denoise`; `mask_feather` and the size left out (Tela keeps the
+  canvas's) are new.
+- Swap and keyframes: `refs` of the clip and the images with `remake=on` on the Viggle checkpoints; `pins` as an array
+  of frame numbers (the spike ran the swap only).
+- Extension and dub: `extend` and `dub` as data fields over HTTP are guesses that a server refuses with 400 until
+  Tela documents them; then `tela render --extend <clip>:39` and `--dub <clip>` run on this machine.
+- Control video with a real skeleton clip from `pose-control` (OpenPose limb colours): whether the model follows it.
+  If it does not, the colours of `OPENPOSE_LIMBS` change to the format it follows (ST-206).

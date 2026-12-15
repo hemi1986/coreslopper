@@ -36,6 +36,8 @@ export interface FakeTelaOptions {
   busy?: number;
   /** The version the server reports; default 0.5.21. */
   version?: string;
+  /** A clip request that carries one of these fields is refused as an unknown parameter (an extension or a dub, HS-288). */
+  refuseFields?: string[];
 }
 
 /** A PNG header of a size: enough for `imageSize`. */
@@ -80,6 +82,8 @@ export function fakeTela(options: FakeTelaOptions = {}) {
     if (url.pathname === '/free') return json({ ok: true });
     if (url.pathname === '/v1/videos' && method === 'POST') {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      const unknown = (options.refuseFields ?? []).find((field) => field in body);
+      if (unknown) return json({ error: { code: 'unknown_parameter', message: `unknown parameter "${unknown}"`, param: unknown, type: 'invalid_request_error' } }, 400);
       videos.push(body);
       const id = `vid_${videos.length}`;
       kinds.set(id, body.upscaler ? 'upscale' : 'clip');

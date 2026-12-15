@@ -60,6 +60,7 @@ npm run cli -- pose-extract projects/<slug> --input assets/references/<clip>.mp4
 3. Read the report: detection rate (aim for 90 % or more), mean confidence per limb (a limb under 0.35 is out of frame or hidden; the rig should hold it still), gaps, jitter before and after smoothing.
 4. Look at `assets/poses/<id>.preview.mp4`, the skeleton over the source beside the skeleton alone, at three moments or more (`npm run cli -- frame projects/<slug> --input <preview> --at <s>`): the skeleton must follow the arms and legs. The preview is for review only; never put it or the source clip in a shot.
 5. The track lands in `assets/poses/<id>.json`; the motion component that plays it samples it as in the `remotion-motion` skill.
+6. To steer a tela clip with the track instead, `npm run cli -- pose-control projects/<slug> <id>` writes `assets/poses/<id>.control.mp4` (the skeleton on black, no pixel of the source); an item takes it as `control: { video, type: "pose" }` (`ai-clips`, tela.md).
 
 ## Completion criteria
 
