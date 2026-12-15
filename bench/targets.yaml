@@ -196,6 +196,14 @@ targets:
       imageToVideo: { model: minimax-h3-quality, prompt: h3 }
       firstLastFrameToVideo: { model: minimax-h3-quality, prompt: h3 }
 
+  tela-h3-fl2va-int4:
+    description: Tela MiniMax H3 with the INT4 first-and-last-frame checkpoint (25 steps, as tela-h3-fl2va) with the H3 prompt
+    provider: tela
+    operations:
+      textToVideo: { model: minimax-h3-quality-int4, prompt: h3 }
+      imageToVideo: { model: minimax-h3-quality-int4, prompt: h3 }
+      firstLastFrameToVideo: { model: minimax-h3-quality-int4, prompt: h3 }
+
   tela-h3-anyflow:
     description: Tela MiniMax H3 + AnyFlow 2.0 with the H3 prompt
     provider: tela

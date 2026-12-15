@@ -1443,6 +1443,55 @@ catalog:
         notes: "The first-and-last-frame checkpoint at 25 steps, euler, cfg 1.0, without a LoRA: slower than the turbo
           model of minimax-h3. Files and licences as minimax-h3."
   - provider: tela
+    id: minimax-h3-quality-int4
+    label: MiniMax H3 quality, INT4 checkpoint (Tela)
+    operations:
+      text_to_video:
+        model: minimax-h3-fl2va-int4.safetensors
+        params:
+          megapixels: 0.92
+          steps: 25
+          sampler: euler
+          cfg: 1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        requires: [minimax-h3, minimax-h3-int4]
+        notes: "The INT4 first-and-last-frame checkpoint at 25 steps, euler, cfg 1.0, without a LoRA: the same settings as minimax-h3-quality, to measure the smaller checkpoints on a 16 GB card (ST-205). Files and licences as minimax-h3 plus the set minimax-h3-int4."
+      image_to_video:
+        model: minimax-h3-fl2va-int4.safetensors
+        params:
+          megapixels: 0.92
+          steps: 25
+          sampler: euler
+          cfg: 1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        requires: [minimax-h3, minimax-h3-int4]
+        notes: "The INT4 first-and-last-frame checkpoint at 25 steps, euler, cfg 1.0, without a LoRA: the same settings as minimax-h3-quality, to measure the smaller checkpoints on a 16 GB card (ST-205). Files and licences as minimax-h3 plus the set minimax-h3-int4."
+      first_last_frame:
+        model: minimax-h3-fl2va-int4.safetensors
+        params:
+          megapixels: 0.92
+          steps: 25
+          sampler: euler
+          cfg: 1.0
+          text_encoder: qwen3vl_32b_minimax_h3_int4.safetensors
+        pricing:
+          unit: request
+          usd: 0
+        maxDuration: 27
+        h3: base
+        requires: [minimax-h3, minimax-h3-int4]
+        notes: "The INT4 first-and-last-frame checkpoint at 25 steps, euler, cfg 1.0, without a LoRA: the same settings as minimax-h3-quality, to measure the smaller checkpoints on a 16 GB card (ST-205). Files and licences as minimax-h3 plus the set minimax-h3-int4."
+  - provider: tela
     id: minimax-h3-anyflow
     label: MiniMax H3 + AnyFlow 2.0 (Tela)
     operations:
