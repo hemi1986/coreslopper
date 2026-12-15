@@ -66,7 +66,8 @@ export function summarizeTargets(input: Pick<BenchReportInput, 'run' | 'cases' |
         .filter((value): value is number => value !== undefined);
       if (values.length > 0) worst.push(Math.min(...values));
     }
-    const fresh = results.filter((result) => result.status === 'ok' && result.elapsedSeconds !== undefined);
+    // A cold result's time is loading a model, not the model's speed.
+    const fresh = results.filter((result) => result.status === 'ok' && result.elapsedSeconds !== undefined && !result.cold);
     const vram = results.map((result) => result.vram?.peakGb).filter((v): v is number => v !== undefined);
     const checked = results.filter((result) => result.deterministic !== undefined);
     const stars = results.map((result) => ratings[result.key]?.stars).filter((v): v is number => typeof v === 'number');
@@ -129,7 +130,7 @@ function resultCell(input: BenchReportInput, benchCase: BenchCase, result: Bench
   }
   const main = result.review ?? result.files[0];
   const meta: string[] = [];
-  if (result.elapsedSeconds !== undefined) meta.push(`${result.elapsedSeconds.toFixed(1)} s`);
+  if (result.elapsedSeconds !== undefined) meta.push(`${result.elapsedSeconds.toFixed(1)} s${result.cold ? ' cold (loads the model)' : ''}`);
   if (result.cached) meta.push('cached');
   if (result.costUsd) meta.push(`$${result.costUsd.toFixed(3)}`);
   if (result.media?.width) meta.push(`${result.media.width}x${result.media.height}`);

@@ -7,7 +7,6 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { stringify } from 'yaml';
 import {
-  boardCatalog,
   ModelChoiceSchema,
   ReferencesSchema,
   LOCAL_PROVIDER,
@@ -39,6 +38,7 @@ import {
   type VideoProviderKind,
 } from '@coreslopper/core';
 import { providerConfigured } from '@coreslopper/providers';
+import { boardModels } from './tela-status.js';
 import { createProject } from './new-project.js';
 import { FORMAT_SIZES, createSeries, type NewSeriesOptions } from './new-series.js';
 import { collectSeriesStatus } from './series.js';
@@ -618,7 +618,7 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
       .map((entry) => ({ id: entry.id, name: entry.name }))
       .sort((a, b) => a.id.localeCompare(b.id)),
     memeDefaultBudgetUsd: MEME_DEFAULT_BUDGET_USD,
-    models: boardCatalog(modelCatalog(await loadModelsConfig(root))),
+    models: await boardModels(root, env),
     lipsyncDefaults: Object.fromEntries(VIDEO_PROVIDERS.map((provider) => [provider, defaultLipSyncProvider(provider)])),
   };
 }

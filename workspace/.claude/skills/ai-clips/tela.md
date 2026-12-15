@@ -25,6 +25,23 @@ or `ideogram.md` (Ideogram 4.6); this file covers what differs from ComfyUI. Set
   audio".
 - Reference-to-video takes up to 9 images, 3 videos, 3 audio files, 12 files in all.
 
+## Which tool
+
+| Need | Tool | Item fields |
+|---|---|---|
+| A character, a character state or a set appears in two or more reference-to-video clips | **Reference Module** | `modules` on `referenceToVideo` |
+| A local defect in one place of a good clip | **Clip Edit**, mask | `editVideo`, `edit: mask`, `box` |
+| A soft or drifting face | **Clip Edit**, face fix | `editVideo`, `edit: face_fix`, `box` |
+| The whole frame changes and the motion stays | **Clip Edit**, prompt | `editVideo`, `edit: prompt` |
+| The project's character takes over the motion of the project's own footage | **Clip Edit**, swap | `editVideo`, `edit: swap`, `references` |
+| A change made in a few frames carries through the clip | **Clip Edit**, keyframes | `editVideo`, `edit: keyframes`, `frames` |
+| A good take needs more seconds, within its storyboard slot | **Clip Extension** | `extendVideo`, `durationSeconds` |
+| The picture is good and the sound is not (never a lip-sync shot) | **Clip Dub** | `dubVideo`, prompt |
+| The motion or layout of a clip of the project decides the motion; a pose track's control clip for dance and gesture | **Control Video** | `control` on a clip item |
+| The shot needs the full master size, on request only | **Restore Pass** | `params.restore: upscale` |
+
+Every row takes `source` from the project's own clips or footage; an example item of each is below.
+
 ## Clips that exist
 
 Tela works on a clip of the project: `source` is a clip or footage file inside the project (never changed, at most 27 s).

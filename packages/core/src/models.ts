@@ -1,5 +1,6 @@
 import { ConfigError } from './errors.js';
 import { boardProviders, type ProviderFacts } from './provider-table.js';
+import type { ModelSetReading } from './tela-models.js';
 import {
   MODEL_GROUP_OPERATIONS,
   MODEL_GROUPS,
@@ -436,6 +437,8 @@ export interface BoardCatalog {
   local: string;
   /** The provider table, mock first (`provider-table.ts`): what each provider is, for the board's lists and labels. */
   providers: ProviderFacts[];
+  /** The Tela model sets as `tela status` reads them (RM-ModelSets): which a tela model needs, installed or not, and their licences. Left out where nobody reads them. */
+  sets?: ModelSetReading[];
 }
 
 export function boardCatalog(catalog: ModelCatalog): BoardCatalog {

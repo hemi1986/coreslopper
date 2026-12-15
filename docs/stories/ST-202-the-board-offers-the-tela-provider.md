@@ -11,7 +11,7 @@ depends_on: [ST-178, ST-179, ST-201]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/tela-local-provider.md]
-status: ready
+status: done
 ---
 
 ## Task
@@ -24,26 +24,26 @@ GPU)", "Clip edit", "Clip extension", "Clip dub", "not installed", "GPU memory f
 by the user – delegated.
 
 ## Acceptance Criteria
-- [ ] The wizard's provider selects (image, video, lip-sync) offer `tela` next to `comfyui`, labelled "Tela (local
+- [x] The wizard's provider selects (image, video, lip-sync) offer `tela` next to `comfyui`, labelled "Tela (local
       GPU)", with the same "free" label as ComfyUI; the lists come from the provider table of ST-178, not from a
       copy in the board's code. Choosing `tela` offers the tela catalog models of the operation; the default model
       is the catalog's default for tela.
-- [ ] A tela model whose model set is not installed is offered with the note "not installed" and the command
+- [x] A tela model whose model set is not installed is offered with the note "not installed" and the command
       `npm run cli -- tela install <set>` as its hint; the wizard does not block on it (`doctor` and `generate`
       name it again).
-- [ ] The models page lists the tela models under their operations with the label "free · local GPU", their notes
+- [x] The models page lists the tela models under their operations with the label "free · local GPU", their notes
       and licences from the catalog, and whether their model sets are installed. The new catalog operations have
       names: "Clip edit" (`video_edit`), "Clip extension" (`video_extension`), "Clip dub" (`video_dub`).
-- [ ] The models page's model choice of a project and of a shot accepts `video_edit`, `video_extension` and
+- [x] The models page's model choice of a project and of a shot accepts `video_edit`, `video_extension` and
       `video_dub` like every operation.
-- [ ] The production events `tela-started`, `tela-stopped` and `gpu-memory-freed` appear in the production view's
+- [x] The production events `tela-started`, `tela-stopped` and `gpu-memory-freed` appear in the production view's
       event list with one line each ("Tela started · 12gb · ready after 13 min", "Tela stopped", "GPU memory freed
       · comfyui · handover"), like a ComfyUI restart today. There is no chip and no button for Tela: the cost chip
       of G11 is for running cost, and a local server has none.
-- [ ] A queue run that stopped for Tela (ST-197) shows its stop message in the production view as every stop
+- [x] A queue run that stopped for Tela (ST-197) shows its stop message in the production view as every stop
       message is shown.
-- [ ] The verdict view shows a verdict's fix operation (ST-199).
-- [ ] Empty case: a workspace without Tela shows the tela models on the models page as "not installed"; nothing
+- [x] The verdict view shows a verdict's fix operation (ST-199).
+- [x] Empty case: a workspace without Tela shows the tela models on the models page as "not installed"; nothing
       else in the board changes.
-- [ ] Board tests: the wizard offers tela and its models; the models page marks an uninstalled set; the three
+- [x] Board tests: the wizard offers tela and its models; the models page marks an uninstalled set; the three
       production events render.

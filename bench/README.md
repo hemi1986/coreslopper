@@ -54,6 +54,10 @@ rubric:
 
 Export the new ComfyUI workflow with **Export (API)** into `comfyui/workflows/`, tag it as described in [`comfyui/README.md`](../comfyui/README.md), and add a target that names it per operation. See the commented examples at the end of `targets.yaml`. A remote server is a target with `comfyui_url`; its results never share the cache with local ones.
 
+A tela target (`provider: tela`) runs on the Tela server of this computer, which the bench starts and whose model files it checks; `tela_url` points a target at another server, which the bench never starts, stops or hands over from, and whose URL is part of the cache key. Between targets of the two local providers the bench frees the other one's GPU memory before the result's clock starts. A result's GPU memory comes from the health answer (every 1.5 s). The first result after a model change is marked `cold` in the report and stays out of the target's mean time, because loading a checkpoint takes minutes.
+
+A case may carry the same scene as an `h3` prompt next to its `prompt`; a target operation with `prompt: h3` sends that one (plain MiniMax H3 models on tela and vast), every other target keeps the case's `prompt`. The `h3-prompt` set compares the old `SHOT 1:` prompt with the H3 prompt on the vast targets `vast-h3-shot-prompt` and `vast-h3-h3-prompt`.
+
 A target can run an operation's cases as reference-to-video with `as: referenceToVideo` (see the `pika` target): the case's references become identity anchors (`<Picture 1>` first) and its `flex` prompt replaces `prompt`, so the same scene can be compared with an image-to-video model. Cases without `flex` are skipped on such a target.
 
 ## MiniMax H3 on vast

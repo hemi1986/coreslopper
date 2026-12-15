@@ -1,0 +1,27 @@
+# The same scene as the old SHOT form and as an H3 prompt (ST-205): the `h3-prompt` set on the vast H3 targets
+# `vast-h3-shot-prompt` (this case's `prompt`) and `vast-h3-h3-prompt` (its `h3`).
+id: h3-prompt-rain-street
+title: Courier crosses a rainy street
+sets:
+  - h3-prompt
+focus: "Rain, reflections, a stop and a gesture, as an old SHOT prompt and as an H3 prompt."
+operation: textToVideo
+role: video.text_to_video
+seed: 5151
+durationSeconds: 8
+prompt: 'SHOT 1: A courier on a bicycle crosses a wet neon-lit street at night, rain streaking through the headlights, the camera tracks beside the bike. SHOT 2: She stops at a doorway, shakes the water from her hood and rings the bell. Sound: rain, tyres on wet asphalt, a distant tram bell. No music.'
+h3:
+  shots:
+    - text: 'A courier on a bicycle crosses a wet neon-lit street at night, rain streaking through the headlights; the camera tracks beside the bike.'
+    - at: 4
+      text: 'She stops at a doorway, shakes the water from her hood and rings the bell.'
+  soundscape: 'Steady rain, tyres on wet asphalt, a distant tram bell, then the doorbell.'
+  music: N/A
+rubric:
+  - id: scene
+    check: Both shots show what the prompt names, in order.
+    weight: 3
+  - id: motion
+    check: Motion is continuous and plausible; no melting or flicker.
+  - id: sound
+    check: The sound matches the scene (ambience, effects) and nothing foreign is added.

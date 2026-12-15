@@ -1,0 +1,27 @@
+# The same scene as the old SHOT form and as an H3 prompt (ST-205): the `h3-prompt` set on the vast H3 targets
+# `vast-h3-shot-prompt` (this case's `prompt`) and `vast-h3-h3-prompt` (its `h3`).
+id: h3-prompt-rooftop-band
+title: Band plays on a rooftop at sunset
+sets:
+  - h3-prompt
+focus: "Several people, instruments, a camera move, as an old SHOT prompt and as an H3 prompt."
+operation: textToVideo
+role: video.text_to_video
+seed: 6060
+durationSeconds: 8
+prompt: 'SHOT 1: Four musicians play on a city rooftop at sunset, a slow push-in from the drummer to the singer. SHOT 2: Wide shot, the skyline glowing behind the band as the singer lifts the microphone to the sky. Sound: live drums and guitar, wind, a small crowd below. Music: the band itself.'
+h3:
+  shots:
+    - text: 'Four musicians play on a city rooftop at sunset; the camera pushes in slowly from the drummer to the singer.'
+    - at: 4
+      text: 'Wide shot, the skyline glowing behind the band as the singer lifts the microphone to the sky.'
+  soundscape: 'Live drums and a clean electric guitar, wind across the roof, a small crowd murmuring far below.'
+  music: N/A
+rubric:
+  - id: scene
+    check: Both shots show what the prompt names, in order.
+    weight: 3
+  - id: motion
+    check: Motion is continuous and plausible; no melting or flicker.
+  - id: sound
+    check: The sound matches the scene (ambience, effects) and nothing foreign is added.

@@ -18,9 +18,11 @@ import {
   loadBenchTargets,
   remainingBudget,
   renderFlexPrompt,
+  renderH3Prompt,
   readVastServer,
   repoRoot,
   selectBenchCases,
+  telaSettings,
   vastMaxPricePerHour,
   writeJsonAtomic,
   type BenchCase,
@@ -38,6 +40,8 @@ import {
   vastServerEnv,
   type ProviderKind,
 } from '@coreslopper/providers';
+import { GpuHandover, isLocalProvider } from './gpu-handover.js';
+import type { TelaBatchDeps } from './tela-generation.js';
 import { runBatch, type BatchConfig, type BatchItem, type BatchTarget, type ResolvedItem } from './generate.js';
 import { resolveBinary } from './media.js';
 import { renderBenchReport, type BenchRatings } from './bench-report.js';
@@ -67,6 +71,8 @@ export interface BenchResult {
   costUsd?: number;
   /** Wall time of the generation; for a cache hit, the time recorded when it was generated. */
   elapsedSeconds?: number;
+  /** The first generation after a model change on a local provider: its time includes loading the model, minutes, not the model's speed. */
+  cold?: boolean;
   media?: BenchMedia;
   vram?: BenchVram;
   /** Frame strip for clips, relative to the run directory. */
@@ -87,6 +93,54 @@ export interface BenchVram {
   beforeGb: number;
   /** Highest use seen while the job ran. */
   peakGb: number;
+}
+
+/**
+ * The Tela server's GPU memory (`GET /health`: `vram_free_mb`, `vram_total_mb`), polled every 1.5 s while a job runs;
+ * used is total minus free.
+ */
+export function sampleTelaVram(
+  url: string,
+  apiKey: string | undefined,
+  fetchImpl: typeof fetch = fetch,
+  intervalMs = 1_500,
+): { stop(): Promise<BenchVram | undefined> } {
+  let before: number | undefined;
+  let peak = 0;
+  let total = 0;
+  let running = true;
+  const read = async (): Promise<void> => {
+    try {
+      const response = await fetchImpl(`${url}/health`, {
+        headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {},
+        signal: AbortSignal.timeout(1_000),
+      });
+      if (!response.ok) return;
+      const health = (await response.json()) as { vram_free_mb?: unknown; vram_total_mb?: unknown };
+      if (typeof health.vram_free_mb !== 'number' || typeof health.vram_total_mb !== 'number') return;
+      const used = (health.vram_total_mb - health.vram_free_mb) / 1024;
+      before ??= used;
+      peak = Math.max(peak, used);
+      total = health.vram_total_mb / 1024;
+    } catch {
+      // a server that does not answer gives no sample
+    }
+  };
+  const loop = (async () => {
+    while (running) {
+      await read();
+      if (running) await new Promise((done) => setTimeout(done, intervalMs));
+    }
+  })();
+  return {
+    async stop() {
+      running = false;
+      await loop;
+      await read();
+      if (before === undefined) return undefined;
+      return { totalGb: Number(total.toFixed(2)), beforeGb: Number(before.toFixed(2)), peakGb: Number(peak.toFixed(2)) };
+    },
+  };
 }
 
 /** Poll the server's VRAM until stopped; ComfyUI reports no peak itself. */
@@ -124,6 +178,7 @@ export interface BenchRunTargetInfo {
   provider: ProviderKind;
   description?: string;
   comfyuiUrl?: string;
+  telaUrl?: string;
   server?: string;
 }
 
@@ -234,7 +289,7 @@ export async function listBench(paths = benchPaths()): Promise<void> {
   }
   log(`Targets (${Object.keys(targets).length}):`);
   for (const [name, target] of Object.entries(targets)) {
-    const where = target.comfyui_url ? ` @ ${target.comfyui_url}` : '';
+    const where = target.comfyui_url || target.tela_url ? ` @ ${target.comfyui_url ?? target.tela_url}` : '';
     const ops = Object.entries(target.operations).map(([op, spec]) => (spec?.as ? `${op} as ${spec.as}` : op));
     log(`  ${name.padEnd(22)} ${target.provider}${where}: ${ops.join(', ')}`);
   }
@@ -261,6 +316,8 @@ export interface BenchRunOptions {
   /** Run directory name; an existing run is extended. */
   id?: string;
   paths?: BenchPaths;
+  /** Seams for tests: the HTTP behind the Tela memory samples, the handover, and the tela provider's server and binary. */
+  deps?: { fetchImpl?: typeof fetch; handover?: GpuHandover; tela?: TelaBatchDeps };
   /** Environment with `VAST_MAX_PRICE_PER_HOUR` and the ready rental's keys; default `process.env` and the `.env`. */
   env?: Record<string, string | undefined>;
 }
@@ -366,6 +423,7 @@ export function benchSkipReason(benchCase: BenchCase, target: BenchTarget): stri
   if (effective(benchCase, target).operation === 'referenceToVideo' && !benchCase.flex) {
     return 'case has no flex prompt for reference-to-video';
   }
+  if (target.operations[benchCase.operation]?.prompt === 'h3' && !benchCase.h3) return 'case has no h3 prompt';
   return undefined;
 }
 
@@ -388,7 +446,9 @@ export function benchItem(benchCase: BenchCase, target: BenchTarget, seedIndex: 
   return {
     operation,
     role,
-    prompt: operation === 'referenceToVideo' ? renderFlexPrompt(benchCase.flex!) : benchCase.prompt,
+    ...(spec?.prompt === 'h3' && benchCase.h3
+      ? { prompt: renderH3Prompt(benchCase.h3), h3: benchCase.h3 }
+      : { prompt: operation === 'referenceToVideo' ? renderFlexPrompt(benchCase.flex!) : benchCase.prompt }),
     references: benchCase.inputs.references.map((name) => fixturePath(benchCase, name)),
     ...(benchCase.inputs.audio ? { audio: fixturePath(benchCase, benchCase.inputs.audio) } : {}),
     seed: benchSeed(benchCase, seedIndex),
@@ -399,9 +459,12 @@ export function benchItem(benchCase: BenchCase, target: BenchTarget, seedIndex: 
   };
 }
 
-function providerFactory(target: BenchTarget): (kind: ProviderKind) => ReturnType<typeof createProvider> {
+function providerFactory(target: BenchTarget, fetchImpl?: typeof fetch): (kind: ProviderKind) => ReturnType<typeof createProvider> {
   return (kind) => {
-    if (kind !== 'comfyui') return createProvider(kind);
+    if (kind === 'tela' && target.tela_url) {
+      return createProvider(kind, { env: { ...process.env, TELA_URL: target.tela_url }, ...(fetchImpl ? { fetchImpl } : {}) });
+    }
+    if (kind !== 'comfyui') return createProvider(kind, fetchImpl && kind === 'tela' ? { fetchImpl } : {});
     const workflowsDir = target.comfyui_workflows_dir
       ? isAbsolute(target.comfyui_workflows_dir)
         ? target.comfyui_workflows_dir
@@ -626,6 +689,7 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
       provider: target.provider,
       ...(target.description ? { description: target.description } : {}),
       ...(target.comfyui_url ? { comfyuiUrl: target.comfyui_url } : {}),
+      ...(target.tela_url ? { telaUrl: target.tela_url } : {}),
     };
     for (const benchCase of cases) {
       for (let seedIndex = 0; seedIndex < seeds; seedIndex += 1) {
@@ -693,6 +757,10 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
   }
 
   await ensureDir(runDir);
+  // One handover for the whole run: it hands over when the run changes from one local provider to the other, before
+  // the clock of the next result starts (ST-205).
+  const handover = options.deps?.handover ?? new GpuHandover(repoRoot(), { env, ...(options.deps?.fetchImpl ? { fetchImpl: options.deps.fetchImpl } : {}) });
+  let lastModel: string | undefined;
   for (const targetName of options.targets) {
     const target = allTargets[targetName]!;
     if (target.provider === 'comfyui') {
@@ -711,13 +779,25 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
     const outputDir = join(runDir, 'out', targetName, benchCase.id, `s${seedIndex}`);
     const cacheKey: Record<string, unknown> = {};
     if (target.comfyui_url) cacheKey.comfyuiUrl = comfyUIBaseUrl(target.comfyui_url);
+    if (target.tela_url) cacheKey.telaUrl = target.tela_url;
     if (options.fresh) cacheKey.fresh = invocation;
     const label = `[${index + 1}/${planned.length}] ${benchCase.id} on ${targetName} (seed ${plan.item.seed})`;
     const result: BenchResult = {
       key, case: benchCase.id, target: targetName, seedIndex, seed: benchSeed(benchCase, seedIndex), status: 'ok', files: [],
     };
     await rm(outputDir, { recursive: true, force: true });
-    const sampler = target.provider === 'comfyui' ? sampleVram(comfyUIBaseUrl(target.comfyui_url)) : undefined;
+    // Another server is another GPU: no handover there.
+    const remote = Boolean(target.comfyui_url || target.tela_url);
+    const local = isLocalProvider(target.provider) && !remote;
+    // The other provider's unload happens here, outside the result's time.
+    if (local && isLocalProvider(target.provider)) await handover.before(target.provider);
+    const tela = target.provider === 'tela' ? telaSettings({ ...env, ...(target.tela_url ? { TELA_URL: target.tela_url } : {}) }) : undefined;
+    const sampler =
+      target.provider === 'comfyui'
+        ? sampleVram(comfyUIBaseUrl(target.comfyui_url))
+        : tela
+          ? sampleTelaVram(tela.url, tela.apiKey, options.deps?.fetchImpl)
+          : undefined;
     const started = performance.now();
     try {
       const [generated] = await runBatch(
@@ -725,8 +805,11 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
         [plan.item],
         {
           log: false,
-          providerFactory: providerFactory(target),
-          gpuHandover: !target.comfyui_url,
+          providerFactory: providerFactory(target, options.deps?.fetchImpl),
+          gpuHandover: local,
+          ...(local ? { handover } : {}),
+          // A tela target on this computer's server starts it and checks its model files; another server is the user's.
+          ...(target.provider === 'tela' && !target.tela_url ? { tela: options.deps?.tela ?? {} } : {}),
           ...(Object.keys(cacheKey).length > 0 ? { cacheKey } : {}),
         },
       );
@@ -743,6 +826,10 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
         if (recorded !== undefined) result.elapsedSeconds = recorded;
       } else {
         result.elapsedSeconds = elapsed;
+        // The first generation after a model change loads the model: minutes that are not the model's speed.
+        const model = local ? `${plan.resolved?.provider}|${plan.resolved?.model}|${JSON.stringify(plan.resolved?.tela?.start ?? null)}` : undefined;
+        if (model !== undefined && model !== lastModel) result.cold = true;
+        if (model !== undefined) lastModel = model;
         await appendFile(paths.timings, `${JSON.stringify({ hash: generation.hash, elapsedSeconds: elapsed, target: targetName, case: benchCase.id })}\n`);
       }
       const first = generation.files[0];
@@ -765,7 +852,7 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
           const [again] = await runBatch(
             batchTarget(paths, state, plan.config, join(outputDir, 'repeat'), `bench ${targetName}`),
             [plan.item],
-            { log: false, providerFactory: providerFactory(target), gpuHandover: !target.comfyui_url, cacheKey: { ...cacheKey, repeat: 1 } },
+            { log: false, providerFactory: providerFactory(target, options.deps?.fetchImpl), gpuHandover: local, ...(local ? { handover } : {}), ...(target.provider === 'tela' && !target.tela_url ? { tela: options.deps?.tela ?? {} } : {}), cacheKey: { ...cacheKey, repeat: 1 } },
           );
           const second = again?.result?.files[0];
           if (second) result.deterministic = (await hashFile(first)) === (await hashFile(second));
