@@ -40,7 +40,7 @@ import {
 import { imageSize } from './clip-options.js';
 import type { BatchItem, ReferenceModule, ResolvedItem } from './generate.js';
 import { convertAudio, probeDuration } from './media.js';
-import { readRecord, startTela, stopTela, telaProcessEnvironment, type TelaStartDeps } from './tela-server.js';
+import { readRecord, startTela, stopTela, TelaStartRefused, telaProcessEnvironment, type TelaStartDeps } from './tela-server.js';
 
 /**
  * The batch side of the `tela` provider (ST-185, ADR 0071): the checks before the first call, the managed server with
@@ -72,6 +72,8 @@ export interface TelaBatchDeps {
   pollMs?: number;
   /** Before a server is started or reused: the other local provider frees the GPU (ST-184's handover). */
   beforeStart?: () => Promise<void>;
+  /** The caller gives up on the batch (a queue run's timeout): a running job is deleted on the server (ST-197). */
+  signal?: AbortSignal;
   log?: (line: string) => void;
 }
 
@@ -96,6 +98,17 @@ export function telaRunOrder(keys: (string | undefined)[]): number[] {
 }
 
 export { telaStartKey };
+
+/**
+ * Why no Tela can be used, as the configuration error that stops a queue run with the item back to pending (ST-197): a
+ * server below the minimum version keeps its update hint, anything else – no answer from a remote `TELA_URL`, no
+ * binary, a start that failed or timed out – says to start Tela, followed by the reason.
+ */
+export function telaNotUsable(url: string, error: unknown): ConfigError {
+  const reason = error instanceof Error ? error.message : String(error);
+  if (error instanceof TelaStartRefused && error.reason === 'version') return new ConfigError(reason, { cause: error });
+  return new ConfigError(`Tela does not answer at ${url}. Run: npm run cli -- tela start\n${reason}`, { cause: error });
+}
 
 /** One batch's work with Tela. */
 export class TelaBatch {
@@ -174,7 +187,12 @@ export class TelaBatch {
   private async ensureServer(start: TelaStartModel): Promise<void> {
     // A start loads the models into GPU memory: ComfyUI frees its own first, or the start's memory check fails.
     await this.deps.beforeStart?.();
-    const result = await startTela({ root: this.root, env: this.env, start, startedFor: 'generation', deps: this.startDeps(), log: this.log });
+    let result: Awaited<ReturnType<typeof startTela>>;
+    try {
+      result = await startTela({ root: this.root, env: this.env, start, startedFor: 'generation', deps: this.startDeps(), log: this.log });
+    } catch (error) {
+      throw telaNotUsable(this.settings.url, error);
+    }
     const record = await readRecord(telaServerPaths(this.root).record);
     this.managed = result.state === 'started' || (record !== undefined && record.url === this.settings.url);
     this.ready = true;
@@ -227,7 +245,8 @@ export class TelaBatch {
       url: this.settings.url,
       ...(this.settings.apiKey ? { apiKey: this.settings.apiKey } : {}),
       ...(this.deps.fetchImpl ? { fetchImpl: this.deps.fetchImpl } : {}),
-      ...(this.deps.pollMs !== undefined ? { pollMs: this.deps.pollMs, sleep: async () => undefined } : {}),
+      ...(this.deps.pollMs !== undefined ? { pollMs: this.deps.pollMs, ...(this.deps.pollMs === 0 ? { sleep: async () => undefined } : {}) } : {}),
+      ...(this.deps.signal ? { signal: this.deps.signal } : {}),
       prepare: (job) => this.prepare(job),
       ...(this.loopback ? { runLocal: (args: string[]) => this.runLocal(args) } : {}),
       cutAudio: (source, start, seconds, dir) => this.cutAudio(source, start, seconds, dir),
