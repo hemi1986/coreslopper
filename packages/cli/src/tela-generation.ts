@@ -40,7 +40,7 @@ import {
 import { imageSize } from './clip-options.js';
 import type { BatchItem, ReferenceModule, ResolvedItem } from './generate.js';
 import { convertAudio, probeDuration } from './media.js';
-import { readRecord, startTela, stopTela, TelaStartRefused, telaProcessEnvironment, waitForTelaReady, type TelaStartDeps } from './tela-server.js';
+import { readRecord, startTela, stopTela, TelaStartRefused, telaProcessEnvironment, waitForTelaIdle, waitForTelaReady, type TelaStartDeps } from './tela-server.js';
 
 /**
  * The batch side of the `tela` provider (ST-185, ADR 0071): the checks before the first call, the managed server with
@@ -118,6 +118,8 @@ export class TelaBatch {
   private readonly env: NodeJS.ProcessEnv;
   private readonly log: (line: string) => void;
   private ready = false;
+  /** The server showed no job of anyone else before this batch's first one. */
+  private idle = false;
   /** The server is the one this workspace started (its record), so it may be restarted with other start settings. */
   private managed = false;
 
@@ -206,6 +208,11 @@ export class TelaBatch {
    */
   async prepare(job: TelaJob): Promise<void> {
     if (!this.ready) await this.ensureServer(job.start);
+    if (!this.idle) {
+      // A job left by a stopped or killed run renders first: the batch's first job waits for it (HS-299, ST-197).
+      await waitForTelaIdle({ env: this.env, deps: this.startDeps(), log: this.log });
+      this.idle = true;
+    }
     if (!this.managed) return;
     const record = await readRecord(telaServerPaths(this.root).record);
     if (!record || telaStartServes(record.start, job.start)) return;

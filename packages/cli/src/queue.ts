@@ -16,7 +16,6 @@ import {
   repoRoot,
   resolveAnchor,
   resolveModel,
-  telaSettings,
   type ModelsConfig,
   type LoadedProject,
   type ProviderKind,
@@ -25,7 +24,7 @@ import {
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
-import { freeTela } from './gpu-handover.js';
+import { freeTelaAfterFailure } from './gpu-handover.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -638,7 +637,7 @@ export interface QueueDeps {
   /** Restart the generation backend after a failed or hung generation; undefined when none is configured. */
   restart?: () => Promise<void>;
   /** Ask Tela to free its GPU memory before a failed tela item is tried again (POL-FreeTelaOnFailure). */
-  freeTela(): Promise<void>;
+  freeTela(): Promise<unknown>;
   log(line: string): void;
 }
 
@@ -656,6 +655,11 @@ export interface QueueRunOptions {
    * itself after 90 minutes; default 100 minutes, at least `timeoutSeconds`.
    */
   telaTimeoutSeconds?: number;
+  /**
+   * Stops the run (`queue run` on SIGINT or SIGTERM): the running generation is given up on – a tela job is deleted on
+   * the server and waited out – its item goes back to pending, and the run ends with `QueueStopped`.
+   */
+  signal?: AbortSignal;
   deps?: Partial<QueueDeps>;
 }
 
@@ -698,16 +702,21 @@ function defaultDeps(): QueueDeps {
     },
     lastFrame: (clip, output) => clipFrame(clip, 'last', output),
     ...(comfyRestartCommand() ? { restart: () => comfyRestart() } : {}),
-    async freeTela() {
-      const { url, apiKey } = telaSettings(process.env);
-      // A server that does not answer has nothing to free; the next try starts one (ST-185).
-      await freeTela(url, apiKey).catch(() => undefined);
-    },
+    // A server that does not answer has nothing to free; the next try starts one (ST-185).
+    freeTela: () => freeTelaAfterFailure(repoRoot()),
     log: (line) => console.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
   };
 }
 
 class Timeout extends Error {}
+
+/** The run was stopped (`QueueRunOptions.signal`); the item it was generating is pending again. */
+export class QueueStopped extends Error {
+  constructor() {
+    super('The queue run was stopped; the item it was generating is pending again.');
+    this.name = 'QueueStopped';
+  }
+}
 
 function withTimeout<T>(promise: Promise<T>, seconds: number, onTimeout?: () => void): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -833,14 +842,21 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       let generated: Generated | undefined;
       let failure: unknown;
       for (let attempt = 1; attempt <= tries && !generated; attempt += 1) {
+        if (options.signal?.aborted) throw new QueueStopped();
         const giveUp = new AbortController();
+        const stop = () => giveUp.abort();
+        options.signal?.addEventListener('abort', stop, { once: true });
         const running = deps.generate(project, entry, giveUp.signal);
+        const stopped = new Promise<never>((_, reject) => giveUp.signal.addEventListener('abort', () => options.signal?.aborted && reject(new QueueStopped()), { once: true }));
+        stopped.catch(() => undefined);
         try {
           deps.log(`gen   ${entry.id} a${entry.attempt}${attempt > 1 ? ` (try ${attempt})` : ''}`);
-          generated = await withTimeout(running, onTela ? telaTimeoutSeconds : timeoutSeconds, () => giveUp.abort());
+          generated = await Promise.race([withTimeout(running, onTela ? telaTimeoutSeconds : timeoutSeconds, stop), stopped]);
         } catch (error) {
           // A tela job given up on is deleted and waited out before the next request (HS-299).
-          if (error instanceof Timeout && onTela) await withTimeout(running, 35 * 60).catch(() => undefined);
+          const gaveUp = error instanceof Timeout || options.signal?.aborted;
+          if (gaveUp && onTela) await withTimeout(running, 35 * 60).catch(() => undefined);
+          if (options.signal?.aborted) throw new QueueStopped();
           if (error instanceof BudgetError || error instanceof ConfigError) throw error;
           // A malformed item fails the same way every time.
           if (error instanceof ValidationError || error instanceof z.ZodError) throw error;
@@ -850,6 +866,8 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
             if (onTela) deps.log(`      ${entry.id}: Tela frees its GPU memory, then the item is tried once more`);
             await recover();
           } else if (error instanceof Timeout && !recover) break;
+        } finally {
+          options.signal?.removeEventListener('abort', stop);
         }
       }
       if (!generated) throw failure ?? new Error('generation failed');
@@ -876,6 +894,13 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       if (entry.review) startReview(entry, record);
       else deps.log(`done  ${entry.id} -> ${entry.out}`);
     } catch (error) {
+      if (error instanceof QueueStopped) {
+        patch(entry.id, (current) => {
+          current.status = 'pending';
+        });
+        deps.log(`stop  ${entry.id}: the run was stopped; the item is pending again`);
+        throw error;
+      }
       if (error instanceof BudgetError || error instanceof ConfigError) {
         patch(entry.id, (current) => {
           current.status = 'pending';

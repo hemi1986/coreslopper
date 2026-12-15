@@ -161,6 +161,18 @@ export interface TelaFreeResult {
   freeMbAfter?: number;
 }
 
+/**
+ * The free after a failed tela generation (POL-FreeTelaOnFailure): Tela frees its GPU memory, recorded as
+ * `gpu-memory-freed`. A server that does not answer has nothing to free; false then, and no event.
+ */
+export async function freeTelaAfterFailure(root: string, options: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch } = {}): Promise<boolean> {
+  const { url, apiKey } = telaSettings(options.env ?? process.env);
+  const response = await freeTela(url, apiKey, options.fetchImpl ?? ((...args) => fetch(...args))).catch(() => undefined);
+  if (!response?.ok) return false;
+  await appendEvents(root, [{ at: new Date().toISOString(), project: '', kind: 'gpu-memory-freed', detail: 'tela, failed generation' }]);
+  return true;
+}
+
 /** `tela free`: Tela frees its GPU memory on request and keeps running; the free memory before and after is reported. */
 export async function telaFree(root: string, options: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; log?: (line: string) => void } = {}): Promise<TelaFreeResult> {
   const env = options.env ?? process.env;

@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ConfigError, loadProject, type LoadedProject } from '../packages/core/src/index.ts';
-import { addToQueue, loadQueue, queueBatchItem, runQueue, type QueueDeps, type QueueItemInput } from '../packages/cli/src/queue.ts';
+import { addToQueue, loadQueue, queueBatchItem, QueueStopped, runQueue, type QueueDeps, type QueueItemInput } from '../packages/cli/src/queue.ts';
+import { freeTelaAfterFailure } from '../packages/cli/src/gpu-handover.ts';
+import { eventsPath } from '../packages/cli/src/production-watch.ts';
 import { projectTarget, runBatch } from '../packages/cli/src/generate.ts';
 import { TELA_URL, fakeTela, modelFolder, png, telaOptions, type FakeTela } from './helpers/fake-tela.ts';
 
@@ -70,8 +72,11 @@ describe('the queue run with a tela item', () => {
     const target = await project();
     addToQueue(target, [telaClip]);
     const lines: string[] = [];
+    const workspace = mkdtempSync(join(tmpdir(), 'coreslopper-queue-tela-ws-'));
+    temporary.push(workspace);
+    const freeTela = () => freeTelaAfterFailure(workspace, { env: { TELA_URL }, fetchImpl: fake.fetchImpl });
 
-    const result = await runQueue(target.paths.root, { deps: deps(fake, lines) });
+    const result = await runQueue(target.paths.root, { deps: deps(fake, lines, { freeTela }) });
 
     const jobs = fake.calls.filter((call) => call === 'POST /v1/videos' || call === 'POST /free');
     expect(jobs).toEqual(['POST /v1/videos', 'POST /free', 'POST /v1/videos']);
@@ -80,6 +85,8 @@ describe('the queue run with a tela item', () => {
     expect(entry).toMatchObject({ status: 'passed', attempt: 1 });
     expect(entry!.attempts).toEqual([expect.objectContaining({ n: 1, provider: 'tela' })]);
     expect(lines.join('\n')).toContain('CUDA out of memory');
+    // The free is recorded as EVT-GpuMemoryFreed for tela status and the board.
+    expect(readFileSync(eventsPath(workspace), 'utf8')).toContain('"kind":"gpu-memory-freed","detail":"tela, failed generation"');
   });
 
   it('ST-197: The second failure is the item\'s failed attempt and restarts nothing', async () => {
@@ -126,6 +133,30 @@ describe('the queue run with a tela item', () => {
     const [entry] = loadQueue(target.paths.assets).items;
     expect(entry).toMatchObject({ status: 'pending', attempt: 1, attempts: [] });
     expect(fake.videos).toEqual([]);
+  });
+
+  it('A stopped queue run deletes its tela job and leaves the item pending', async () => {
+    const fake = fakeTela({ hang: true });
+    const target = await project();
+    addToQueue(target, [telaClip]);
+    const stop = new AbortController();
+    const generate = generateOnTela(fake, {}, 5);
+
+    const run = runQueue(target.paths.root, {
+      signal: stop.signal,
+      deps: deps(fake, [], {
+        generate: (project, entry, signal) => {
+          setTimeout(() => stop.abort(), 100);
+          return generate(project, entry, signal);
+        },
+      }),
+    });
+
+    await expect(run).rejects.toThrow(QueueStopped);
+    expect(fake.calls).toContain('DELETE /v1/videos/vid_1');
+    expect(fake.calls.filter((call) => call === 'POST /v1/videos')).toHaveLength(1);
+    const [entry] = loadQueue(target.paths.assets).items;
+    expect(entry).toMatchObject({ status: 'pending', attempt: 1, attempts: [] });
   });
 
   it('A queue run that gives up on a tela job deletes it on the server', async () => {

@@ -32,6 +32,8 @@ export interface FakeTelaOptions {
   stillFile?: string;
   /** The server answers but loads its models for this many readiness checks, and refuses generations until then. */
   loading?: number;
+  /** The server reports a job of someone else in progress for this many health checks. */
+  busy?: number;
   /** The version the server reports; default 0.5.21. */
   version?: string;
 }
@@ -50,6 +52,7 @@ export function png(width: number, height: number): Buffer {
 export function fakeTela(options: FakeTelaOptions = {}) {
   let up = !options.down;
   let loading = options.loading ?? 0;
+  let busy = options.busy ?? 0;
   const calls: string[] = [];
   const videos: Record<string, unknown>[] = [];
   const images: Record<string, unknown>[] = [];
@@ -68,6 +71,10 @@ export function fakeTela(options: FakeTelaOptions = {}) {
       return json({ ready: false }, 503);
     }
     if (loading > 0 && url.pathname.startsWith('/v1/')) return json({ error: { code: 'service_unavailable', message: 'server is still loading weights' } }, 503);
+    if (url.pathname === '/health' && busy > 0) {
+      busy -= 1;
+      return json({ ok: true, ready: true, version: options.version ?? '0.5.21', jobs_in_progress: 1, jobs_queued: 0, vram_free_mb: 3_000 });
+    }
     if (url.pathname === '/health') return json({ ok: true, ready: loading === 0, version: options.version ?? '0.5.21', jobs_in_progress: 0, jobs_queued: 0, vram_free_mb: 15_000 });
     if (url.pathname === '/readyz') return json({ ready: true });
     if (url.pathname === '/free') return json({ ok: true });

@@ -60,6 +60,7 @@ import {
   runQueue,
   runningPid,
   waitForQueue,
+  QueueStopped,
   type QueueItemInput,
 } from './queue.js';
 import { importFootage, importSong, importTakes, normalizeAudio, extractFrame, extractAudioSegment } from './media.js';
@@ -1991,11 +1992,28 @@ queue
   .option('--timeout <s>', 'Seconds after which a generation counts as hung', '1500')
   .action((project: string | undefined, options: { maxAttempts: string; reviews: string; tries: string; timeout: string }) =>
     run(async () => {
+      // Ctrl+C or a kill of the background run: the running generation is given up on (a tela job is deleted on the
+      // server) and its item is pending again before the process ends (ST-197). A second signal ends it at once.
+      const stop = new AbortController();
+      const onSignal = (signal: NodeJS.Signals) => {
+        if (stop.signal.aborted) process.exit(130);
+        console.log(`${signal}: stopping the queue run after the running generation is given up on …`);
+        stop.abort();
+      };
+      process.on('SIGINT', onSignal);
+      process.on('SIGTERM', onSignal);
       const result = await runQueue(projectDirFromArg(project), {
         maxAttempts: Number(options.maxAttempts),
         reviews: Number(options.reviews),
         tries: Number(options.tries),
         timeoutSeconds: Number(options.timeout),
+        signal: stop.signal,
+      }).catch((error: unknown) => {
+        if (error instanceof QueueStopped) {
+          console.log(error.message);
+          process.exit(130);
+        }
+        throw error;
       });
       console.log(
         `Queue done: ${result.passed.length} passed, ${result.needsFix.length} need a fix, ${result.errors.length} error(s), ${result.blocked.length} waiting.`,
