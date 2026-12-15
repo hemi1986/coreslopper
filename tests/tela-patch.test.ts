@@ -83,7 +83,7 @@ describe('a region patch on tela', () => {
     expect(result).toMatchObject({ out: 'assets/keyframes/attempts/shot-001-a2.png', attempt: 2, box: { x: 200, y: 100, width: 160, height: 120 } });
   });
 
-  it('ST-198: Pixels outside the box stay the original\'s', async () => {
+  it("ST-198: Pixels outside the box stay the original's", async () => {
     const fake = fakeTela({ stillFile: blueStill() });
     const { root, keyframe } = project('minimax-h3-image');
     const box = { x: 200, y: 100, width: 160, height: 120 };

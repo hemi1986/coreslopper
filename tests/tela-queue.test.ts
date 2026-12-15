@@ -89,7 +89,7 @@ describe('the queue run with a tela item', () => {
     expect(readFileSync(eventsPath(workspace), 'utf8')).toContain('"kind":"gpu-memory-freed","detail":"tela, failed generation"');
   });
 
-  it('ST-197: The second failure is the item\'s failed attempt and restarts nothing', async () => {
+  it("ST-197: The second failure is the item's failed attempt and restarts nothing", async () => {
     const fake = fakeTela({ failJobs: ['CUDA out of memory (first)', 'CUDA out of memory (second)'] });
     const target = await project();
     addToQueue(target, [telaClip]);
