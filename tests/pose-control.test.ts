@@ -41,7 +41,7 @@ const lit = (pixels: Buffer) => { let count = 0; for (let i = 0; i < pixels.leng
 const at = (pixels: Buffer, width: number, x: number, y: number) => [...pixels.subarray((y * width + x) * 3, (y * width + x) * 3 + 3)];
 
 describe('a pose track is rendered as a control video (ST-206)', () => {
-  it('ST-206: the control clip of a fixture pose track has the window\'s frame count and size', async () => {
+  it('the control clip of a fixture pose track has the window\'s frame count and size', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cs-posecontrol-'));
     dirs.push(dir);
     const frames = Array.from({ length: 12 }, (_, index) => ({ t: index / 12, k: figure() }));
@@ -55,7 +55,7 @@ describe('a pose track is rendered as a control video (ST-206)', () => {
     expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', given.output], { encoding: 'utf8' }).trim()).toBe('video');
   });
 
-  it('ST-206: a low-confidence keypoint leaves no pixel', () => {
+  it('a low-confidence keypoint leaves no pixel', () => {
     const t = track([{ t: 0, k: figure() }, { t: 1 / 12, k: figure({ left_wrist: 0.1, left_elbow: 0.1 }) }]);
     const full = renderPoseFrame(t, t.frames[0]!, 128, 224);
     const without = renderPoseFrame(t, t.frames[1]!, 128, 224);
@@ -67,7 +67,7 @@ describe('a pose track is rendered as a control video (ST-206)', () => {
     expect(lit(without)).toBeLessThan(lit(full));
   });
 
-  it('ST-206: a frame without a person is black', () => {
+  it('a frame without a person is black', () => {
     const t = track([{ t: 0, k: null }]);
     expect(lit(renderPoseFrame(t, t.frames[0]!, 64, 96))).toBe(0);
   });
@@ -80,7 +80,7 @@ describe('a pose track is rendered as a control video (ST-206)', () => {
     expect(middle).toEqual([255, 170, 0]);
   });
 
-  it('ST-206: a pose track whose quality report says it is not usable is refused with the report\'s reason', async () => {
+  it('a pose track whose quality report says it is not usable is refused with the report\'s reason', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cs-posecontrol-'));
     dirs.push(dir);
     const weak = track([{ t: 0, k: null }, { t: 1 / 12, k: figure() }], { detected: 1, detectionRate: 0.3, warnings: ['person found in only 30% of frames'] });
