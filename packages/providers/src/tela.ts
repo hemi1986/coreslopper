@@ -37,6 +37,8 @@ export interface TelaProviderOptions {
   runLocal?: (args: string[]) => Promise<void>;
   /** Cuts `seconds` of an audio file from `start` into a new WAV in `dir` (a lip-sync segment of a stem). */
   cutAudio?: (source: string, start: number, seconds: number, dir: string) => Promise<string>;
+  /** A copy of a clip with exactly `frames` frames (the last one held): the server wants a canvas as long as the request. */
+  fitClip?: (source: string, frames: number, dir: string) => Promise<string>;
   log?: (line: string) => void;
   /** Ends the wait for a job: the job is deleted on the server and the adapter waits for an idle server (ST-197). */
   signal?: AbortSignal;
@@ -262,7 +264,9 @@ export class TelaProvider implements Provider {
         ...(edit === 'keyframes' && Array.isArray(pins) ? { pins } : {}),
       });
     }
-    const body = withOptions({ ...this.sourceBody(input), canvas: await fileToDataUri(source) }, [`denoise=${strength}`, ...(input.params?.face_fix ? ['facefix=on'] : [])]);
+    const sized = this.sourceBody(input);
+    const canvas = this.options.fitClip ? await this.options.fitClip(source, sized.frames as number, input.outputDir) : source;
+    const body = withOptions({ ...sized, canvas: await fileToDataUri(canvas) }, [`denoise=${strength}`, ...(input.params?.face_fix ? ['facefix=on'] : [])]);
     const [mask] = rest;
     return this.runVideo(input, mask ? { ...body, mask: await fileToDataUri(mask), mask_feather: TELA_MASK_FEATHER } : body);
   }
@@ -330,7 +334,9 @@ export class TelaProvider implements Provider {
     const [source] = input.references ?? [];
     if (!source) throw new ConfigError('dubVideo on tela needs the clip to dub.');
     await this.prepare('dubVideo', input);
-    return this.serverOrLocal(input, 'dubVideo', { ...this.sourceBody(input), dub: await fileToDataUri(source) }, ['--dub', source]);
+    const body = this.sourceBody(input);
+    const picture = this.options.fitClip ? await this.options.fitClip(source, body.frames as number, input.outputDir) : source;
+    return this.serverOrLocal(input, 'dubVideo', { ...body, dub: await fileToDataUri(picture) }, ['--dub', picture]);
   }
 
   /** Lip-sync (ST-189): reference-to-video with the keyframe and the vocal segment as references and the audio forced. */

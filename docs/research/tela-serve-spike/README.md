@@ -118,19 +118,21 @@ size suffix on a `refs` entry, `pins` that are no whole numbers; an audio window
 - Not tested here, because Tela 0.5.20 does not have them: Ideogram 4.6, the clip extension, the clip dub (HS-288).
   Not tested for lack of inputs: a keyframe-guided remake edit, a control clip that is a real pose render.
 
-## Stage C: requests not yet run on a real server
+## Stage C: run against a real server
 
-Stage C (ST-192 to ST-196, ST-206) was built against a fake server on a machine where no loopback connection could be
-made, so these forms follow the spike's table and F18 to F21 and still need one run each on a real Tela (the
-`tests/zz-real-tela.test.ts` script of the stage runs them with `REAL_TELA=1`; its output goes to a folder, and the
-frames are checked by eye):
+Tela 0.5.21 on the RTX 5070 Ti (`TELA_VRAM_BUDGET=12gb`), `tests/zz-real-tela.test.ts` with `REAL_TELA=1` (not
+committed), 640x352 / 3 s source clip, each step checked by its log and frames:
 
-- Masked clip edit and face fix: `canvas`, `mask` (a data URI of the PNG), the top-level `mask_feather` 12, `denoise=…`,
-  `facefix=on`. The spike ran `canvas`, `mask` and `denoise`; `mask_feather` and the size left out (Tela keeps the
-  canvas's) are new.
-- Swap and keyframes: `refs` of the clip and the images with `remake=on` on the Viggle checkpoints; `pins` as an array
-  of frame numbers (the spike ran the swap only).
-- Extension and dub: `extend` and `dub` as data fields over HTTP are guesses that a server refuses with 400 until
-  Tela documents them; then `tela render --extend <clip>:39` and `--dub <clip>` run on this machine.
-- Control video with a real skeleton clip from `pose-control` (OpenPose limb colours): whether the model follows it.
-  If it does not, the colours of `OPENPOSE_LIMBS` change to the format it follows (ST-206).
+- **Masked clip edit, face fix, prompt edit** (`canvas`, `mask`, `mask_feather`, `denoise`, `facefix=on`): accepted.
+  The server wants a canvas of exactly the requested frame count (`canvas has 72 frames, 73 needed`): the source is
+  padded to `telaFrames` by holding its last frame (`fitClip`) before it is sent. 13 to 27 s each once loaded.
+- **Dub**: `dub` over HTTP is accepted; the picture needs the same exact frame count (`--dub video has 72 frames,
+  73 needed`), so it is fitted the same way. The result has the soundtrack and every frame (73 f, 13 s).
+- **Extension**: the server refuses `extend-frames` (`unknown option 'extend-frames' (unknown_parameter)`), so the
+  fallback runs: the server frees its GPU, `tela render --extend <clip>:39` makes the clip (3 s to 5.2 s, 124 f);
+  about 13 min including the checkpoint change.
+- **Control video** with the `pose-control` clip (OpenPose limb colours, `controlnet=`): the woman raises her arm when
+  the skeleton does (1 s) and lowers it when it does (2 s); `OPENPOSE_LIMBS` stays. The first frame of the result
+  was a flat colour glitch (frame 0 of the control clip is not followed); the frames after it were clean. The
+  ControlNet patch loaded for about ten minutes and the clip took 95 s.
+- Not run: swap and keyframes (`refs` with `remake=on`, `pins`), which need the Viggle checkpoints.
