@@ -7,6 +7,13 @@ import {
   ConfigError,
   Fl2vaPromptSchema,
   FlexPromptSchema,
+  H3PromptSchema,
+  checkH3Prompt,
+  isLoopbackHost,
+  telaSettings,
+  REFMOD_RETENTIONS,
+  REFMOD_SUBJECTS,
+  renderH3Prompt,
   REF2VA_LIMITS,
   ValidationError,
   assertAffordable,
@@ -73,6 +80,27 @@ import { muxOriginalAudio, probeDuration } from './media.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
 import { GpuHandover, isLocalProvider, withGpuHandover } from './gpu-handover.js';
+import {
+  TelaBatch,
+  bakeParams,
+  bakePrompt,
+  referenceKinds,
+  resolveTelaItem,
+  telaRunOrder,
+  telaStartKey,
+  type TelaBatchDeps,
+  type TelaNeeds,
+} from './tela-generation.js';
+
+/** One **Reference Module** an item lists: the images of one subject, baked once (ST-187, ST-188). */
+export const ReferenceModuleSchema = z
+  .object({
+    images: z.array(z.string().min(1)).min(1).max(9),
+    subject: z.enum(REFMOD_SUBJECTS),
+    description: z.string().min(1).optional(),
+  })
+  .strict();
+export type ReferenceModule = z.infer<typeof ReferenceModuleSchema>;
 
 /** A storyboard shot id, as `ShotSchema` writes it. */
 export const SHOT_ID = /^shot-[0-9]{3}$/;
@@ -88,6 +116,7 @@ export const BatchItemSchema = z
       'referenceToVideo',
       'lipSync',
       'generateAudio',
+      'bakeReference',
     ]),
     role: z.string().min(1),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
@@ -115,6 +144,22 @@ export const BatchItemSchema = z
      * structured FL2VA prompt, rendered with its alignment line (see core/fl2va.ts).
      */
     fl2va: Fl2vaPromptSchema.optional(),
+    /**
+     * A plain MiniMax H3 model (tela, vast): the structured **H3 Prompt** in its base or reference form, checked and
+     * rendered into `prompt` (see core/h3.ts, ST-186).
+     */
+    h3: H3PromptSchema.optional(),
+    /**
+     * referenceToVideo on tela: the **Reference Modules** of recurring subjects, baked once and passed by name (ST-188).
+     * Their images take no `<Picture N>` number.
+     */
+    modules: z.array(ReferenceModuleSchema).min(1).optional(),
+    /** bakeReference: what the images show (ST-187). */
+    subject: z.enum(REFMOD_SUBJECTS).optional(),
+    /** bakeReference: a short description baked into the module. */
+    description: z.string().min(1).optional(),
+    /** bakeReference: how much of the subject a clip keeps; default fully_preserved. */
+    retention: z.enum(REFMOD_RETENTIONS).optional(),
     /** Negative prompt; reaches the provider (ComfyUI `cs_negative`, fal/Higgsfield/Topview `negative_prompt`). */
     negativePrompt: z.string().min(1).optional(),
     references: z.array(z.string()).default([]),
@@ -144,6 +189,15 @@ export const BatchItemSchema = z
   .refine((item) => item.operation !== 'generateAudio' || item.references.length === 0, {
     message: 'generateAudio takes no references.',
   })
+  .refine((item) => item.operation !== 'bakeReference' || item.subject !== undefined, {
+    message: 'bakeReference needs "subject": character, character_state or set.',
+  })
+  .refine((item) => item.operation === 'bakeReference' || (item.subject === undefined && item.retention === undefined && item.description === undefined), {
+    message: '"subject", "description" and "retention" are fields of a bakeReference item.',
+  })
+  .refine((item) => item.modules === undefined || item.operation === 'referenceToVideo', {
+    message: '"modules" are for referenceToVideo on tela.',
+  })
   .refine((item) => item.operation !== 'textToVideo' || item.references.length === 0, {
     message: 'textToVideo takes no references; use imageToVideo for a start frame.',
   })
@@ -156,9 +210,12 @@ export const BatchItemSchema = z
   .refine((item) => item.operation !== 'lipSync' || item.references.length <= REF2VA_LIMITS.images, {
     message: `lipSync takes a start frame and an optional end frame (Pika lip-sync: up to ${REF2VA_LIMITS.images} references).`,
   })
-  .refine((item) => [item.prompt, item.flex, item.fl2va].filter((value) => value !== undefined).length === 1, {
-    message: 'Give exactly one of "prompt", "flex", or "fl2va".',
-  })
+  .refine(
+    (item) =>
+      [item.prompt, item.flex, item.fl2va, item.h3].filter((value) => value !== undefined).length ===
+      (item.operation === 'bakeReference' ? 0 : 1),
+    { message: 'Give exactly one of "prompt", "flex", "fl2va", or "h3" (a bakeReference item gives none).' },
+  )
   .refine(
     (item) => item.fl2va === undefined || item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo',
     { message: '"fl2va" prompts are only for imageToVideo and firstLastFrameToVideo on pika-h3-flf2va.' },
@@ -169,14 +226,11 @@ export const BatchItemSchema = z
   .refine((item) => item.flex === undefined || item.operation === 'referenceToVideo' || item.operation === 'lipSync', {
     message: '"flex" prompts are only for referenceToVideo and Pika lipSync.',
   })
-  .refine(
-    (item) =>
-      item.operation !== 'referenceToVideo' ||
-      (item.references.length >= 1 && item.references.length <= REF2VA_LIMITS.images),
-    { message: `referenceToVideo needs 1 to ${REF2VA_LIMITS.images} reference images (<Picture 1> first).` },
-  )
+  .refine((item) => item.operation !== 'referenceToVideo' || item.references.length >= 1 || item.modules !== undefined, {
+    message: 'referenceToVideo needs at least one reference (<Picture 1> first) or a module.',
+  })
   .refine((item) => item.operation !== 'referenceToVideo' || item.audio === undefined, {
-    message: 'referenceToVideo takes no audio reference: it breaks identity. Describe the sound in overall_soundscape.',
+    message: 'referenceToVideo takes its audio references in "references" (tela) or none (Pika): not in "audio".',
   })
   .transform((item) => ({
     ...item,
@@ -184,10 +238,14 @@ export const BatchItemSchema = z
       item.prompt ??
       (item.flex
         ? renderFlexPrompt(item.flex)
-        : renderFl2vaPrompt(item.fl2va!, {
-            seconds: item.durationSeconds!,
-            lastFrame: item.operation === 'firstLastFrameToVideo',
-          })),
+        : item.h3
+          ? renderH3Prompt(item.h3)
+          : item.operation === 'bakeReference'
+            ? bakePrompt(item.subject!, item.description)
+            : renderFl2vaPrompt(item.fl2va!, {
+                seconds: item.durationSeconds!,
+                lastFrame: item.operation === 'firstLastFrameToVideo',
+              })),
   }));
 
 /** Lip-sync must be driven by isolated vocals, never by the full mix. */
@@ -203,8 +261,8 @@ function checkVocalSource(audio: string, projectRoot: string): void {
   }
 }
 
-/** Why a vast item cannot take a structured prompt (feature vast-gpu, ADR 0059). */
-export const VAST_PLAIN_PROMPT = 'vast takes a plain-text prompt';
+/** Why a vast item cannot take a Pika prompt (feature vast-gpu, ADR 0059; the h3 form since ST-186). */
+export const VAST_PLAIN_PROMPT = 'vast runs plain MiniMax H3';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
 
@@ -251,8 +309,24 @@ export interface ResolvedItem {
   prompt?: string;
   /** Local clip options (video_model, quality, SeedVR2) and what they resolved to, for the log. */
   clip?: ClipOptions;
-  /** SeedVR2 pass after a final local clip. */
-  restore?: { mode: 'restore' | 'upscale'; scale: number; colorCorrection: string; model: string; params: Record<string, unknown> };
+  /**
+   * The restore pass after a clip: SeedVR2 after a final local clip, or on tela the upscale an item asks for (ST-191),
+   * on the provider of the project's `video_upscale` model.
+   */
+  restore?: {
+    mode: 'restore' | 'upscale';
+    scale: number;
+    colorCorrection: string;
+    model: string;
+    params: Record<string, unknown>;
+    provider?: ProviderKind;
+    /** On tela: the model sets and start settings of the upscaler. */
+    tela?: TelaNeeds;
+  };
+  /** On tela: the model sets the item needs and the server's start settings (ST-185). */
+  tela?: TelaNeeds;
+  /** referenceToVideo on the Tela of this computer: the modules to bake before the clip, images as absolute paths. */
+  modules?: ReferenceModule[];
   /** Log lines: backend, quality, size, SeedVR2 mode. */
   notes?: string[];
 }
@@ -452,6 +526,7 @@ function resolveItem(
   characters: { id: string; name: string; description: string }[] = [],
   lipsyncOverride?: LipSyncProviderKind,
   shots: Record<string, ModelChoice> = {},
+  context: { telaLocal?: () => boolean } = {},
 ): ResolvedItem {
   const forced = itemOverride(item, providerOverride, lipsyncOverride);
   const quote = quoteOperation(operationOfItem(item.operation, item.role), {
@@ -462,20 +537,38 @@ function resolveItem(
   });
   const provider = quote.provider;
   const vast = provider === 'vast';
+  const tela = provider === 'tela';
+  const modelName = `${provider}/${quote.resolved.catalogId}`;
   if (vast && (item.flex || item.fl2va)) {
     throw new ValidationError(
       `${VAST_PLAIN_PROMPT}: ${item.id ?? item.role} gives "${item.flex ? 'flex' : 'fl2va'}", which is for the Pika workflows. ` +
-        'Write the prompt as plain text in the template form (ai-clips skill, vast.md).',
+        'Give an "h3" prompt or a plain one (ai-clips skill, h3.md).',
     );
   }
+  if (tela && (item.flex || item.fl2va)) {
+    throw new ValidationError(
+      `${modelName} takes a plain prompt or an "h3" prompt; "${item.flex ? 'flex' : 'fl2va'}" is for the Pika workflows of ComfyUI.`,
+    );
+  }
+  if (item.h3 && !quote.resolved.h3 && provider !== 'mock') {
+    const pikaForm = quote.resolved.pika === 'fl2va' ? 'fl2va' : quote.resolved.pika ? 'flex' : undefined;
+    throw new ValidationError(
+      pikaForm
+        ? `${modelName} is a Pika model: give "${pikaForm}" for it, not "h3".`
+        : `${modelName} takes no h3 prompt: give "prompt" for it.`,
+    );
+  }
+  if (item.operation === 'bakeReference' && provider !== 'tela' && provider !== 'mock') {
+    throw new ValidationError(`bakeReference runs on tela; this item resolves to ${modelName}. Pick a tela model for reference_to_video.`);
+  }
   if (item.operation === 'generateAudio' && item.role.startsWith('audio.voice')) checkSpokenText(item.prompt);
-  if (provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation) && item.negativePrompt) {
+  if ((provider === 'comfyui' || tela) && VIDEO_OPERATIONS.has(item.operation) && item.negativePrompt) {
     throw new ValidationError(
       'The local video workflows run distilled models at CFG 1, where a negative prompt has no effect. ' +
         'Drop negativePrompt and say what should happen instead, e.g. "her mouth stays closed", "static camera".',
     );
   }
-  if (item.audioStartSeconds !== undefined && provider !== 'comfyui' && provider !== 'vast' && provider !== 'mock') {
+  if (item.audioStartSeconds !== undefined && provider !== 'comfyui' && provider !== 'vast' && provider !== 'tela' && provider !== 'mock') {
     throw new ValidationError(
       `audioStartSeconds needs the local lip-sync workflow; ${provider} takes a cut segment. ` +
         'Cut the line with `audio-segment` and drop audioStartSeconds.',
@@ -550,6 +643,7 @@ function resolveItem(
   // For generateAudio the audio is a reference voice, not the output length.
   if (
     item.operation === 'lipSync' &&
+    !tela &&
     audioSeconds !== undefined &&
     resolved.maxDuration &&
     audioSeconds > resolved.maxDuration
@@ -584,9 +678,14 @@ function resolveItem(
     }
   }
 
-  // MiniMax H3 reference-to-video renders 16:9 or 9:16, on the local Pika graph and on vast alike.
-  if (item.operation === 'referenceToVideo' || pikaLipSync || (vast && item.operation === 'lipSync')) {
-    if (!vast) checkFlexPrompt(item.prompt, references.length);
+  // MiniMax H3 reference-to-video renders 16:9 or 9:16, on the local Pika graph and on vast alike; tela keeps the
+  // references' own aspect and sizes the clip from the master (ST-188).
+  if (!tela && (item.operation === 'referenceToVideo' || pikaLipSync || (vast && item.operation === 'lipSync'))) {
+    if (references.length > REF2VA_LIMITS.images) {
+      throw new ValidationError(`referenceToVideo needs 1 to ${REF2VA_LIMITS.images} reference images (<Picture 1> first).`);
+    }
+    if (item.modules) throw new ValidationError(`"modules" are baked by Tela; this item runs ${modelName}.`);
+    if (!vast && !item.h3) checkFlexPrompt(item.prompt, references.length);
     if (config.kind) {
       const what = vast ? `${item.operation} on vast` : pikaLipSync ? 'Pika lip-sync' : 'referenceToVideo';
       const master = config.formats.master;
@@ -724,6 +823,47 @@ function resolveItem(
     }
   }
 
+  let telaPart: Pick<ResolvedItem, 'tela' | 'modules'> = {};
+  let finalReferences = references;
+  if (tela) {
+    const part = resolveTelaItem({
+      item,
+      resolved,
+      modelName,
+      params,
+      references,
+      exactAudioSeconds,
+      master: config.formats.master,
+      projectRoot,
+      local: context.telaLocal?.() ?? true,
+      upscale: () => quoteOperation('video_upscale', { models, config, ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}) }).resolved,
+    });
+    params = part.params;
+    finalReferences = part.references;
+    restore = part.restore;
+    notes.push(...part.notes);
+    telaPart = { tela: part.tela, ...(part.modules ? { modules: part.modules } : {}) };
+  }
+  if (item.h3 && resolved.h3) {
+    const kinds = referenceKinds(finalReferences);
+    // A lip-sync item's driving audio is its <Audio 1>, though it is no entry of `references`.
+    if (item.operation === 'lipSync' && item.audio) kinds.audios += 1;
+    const seconds = item.durationSeconds ?? exactAudioSeconds;
+    checkH3Prompt(item.h3, {
+      form: resolved.h3,
+      model: modelName,
+      ...(seconds !== undefined ? { seconds } : {}),
+      references: kinds,
+      unlabelledKeyframes: tela,
+    });
+    const keyframes = item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo';
+    prompt = renderH3Prompt(item.h3, {
+      ...(vast && keyframes && resolved.h3 === 'base' && item.durationSeconds !== undefined
+        ? { alignment: { lastFrame: item.operation === 'firstLastFrameToVideo', seconds: item.durationSeconds, lastShot: item.h3.shots.length } }
+        : {}),
+    });
+  }
+
   return {
     item,
     provider,
@@ -731,10 +871,11 @@ function resolveItem(
     params,
     pricing,
     cost,
-    references,
+    references: finalReferences,
     audio,
     prompt,
     notes,
+    ...telaPart,
     ...(localVideo ? { clip } : {}),
     ...(restore ? { restore } : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
@@ -796,8 +937,12 @@ export interface BatchRunOptions {
    * off with a `providerFactory` (a fake or another server), which turns it on itself when it runs on this GPU.
    */
   gpuHandover?: boolean;
+  /** The handover itself, e.g. with fakes behind it; default one for the workspace when `gpuHandover` is on. */
+  handover?: GpuHandover;
   /** Print the per-item and summary lines; default true. */
   log?: boolean;
+  /** The tela provider's environment, server processes and local binary; default the real ones (ST-185). */
+  tela?: TelaBatchDeps;
 }
 
 export interface BatchRunResult {
@@ -839,6 +984,14 @@ export async function runBatch(
   const shots = project.shots;
   const unknown = shots ? batch.find((item) => item.shot !== undefined && !Object.hasOwn(shots, item.shot)) : undefined;
   if (unknown) throw new ConfigError(`${unknown.id ?? unknown.role}: shot "${unknown.shot}" is not in the storyboard.`);
+  // Whether the Tela of TELA_URL runs on this computer: it bakes modules and holds the model files (ST-187, ST-188).
+  const telaLocal = () => {
+    try {
+      return isLoopbackHost(new URL(telaSettings(options.tela?.env ?? process.env).url).hostname);
+    } catch {
+      return true;
+    }
+  };
   const resolved = batch.map((item) =>
     resolveItem(
       item,
@@ -849,6 +1002,7 @@ export async function runBatch(
       project.characters,
       options.lipsyncProvider,
       project.shots,
+      { telaLocal },
     ),
   );
   const totalEstimate = resolved.reduce((sum, item) => sum + item.cost, 0);
@@ -895,9 +1049,18 @@ async function runItems(
   const runners = new Map<ProviderKind, GenerationRunner>();
   // One GPU, two local providers: the other one frees its memory before a generation (ST-184).
   const handover =
-    (options.gpuHandover ?? !options.providerFactory) && resolved.some((item) => isLocalProvider(item.provider)) ? new GpuHandover(repoRoot()) : undefined;
-  for (const provider of new Set(resolved.map((item) => item.provider))) {
-    const adapter = (options.providerFactory ?? createProvider)(provider);
+    (options.gpuHandover ?? !options.providerFactory) && resolved.some((item) => isLocalProvider(item.provider))
+      ? (options.handover ?? new GpuHandover(repoRoot()))
+      : undefined;
+  // Tela: its files, its server and its version are checked before anything is generated (ST-185).
+  const telaNeeds: TelaNeeds[] = [
+    ...resolved.flatMap((item) => (item.tela ? [item.tela] : [])),
+    ...resolved.flatMap((item) => (item.restore?.tela ? [item.restore.tela] : [])),
+  ];
+  const telaBatch = telaNeeds.length > 0 && (!options.providerFactory || options.tela) ? new TelaBatch(options.tela?.root ?? repoRoot(), { log, ...options.tela }) : undefined;
+  const providers = new Set([...resolved.map((item) => item.provider), ...resolved.flatMap((item) => (item.restore?.provider ? [item.restore.provider] : []))]);
+  for (const provider of providers) {
+    const adapter = provider === 'tela' && telaBatch ? telaBatch.provider() : (options.providerFactory ?? createProvider)(provider);
     runners.set(
       provider,
       new GenerationRunner({
@@ -909,22 +1072,52 @@ async function runItems(
     );
   }
 
+  await telaBatch?.preflight(telaNeeds);
+
   const results: BatchRunResult[] = [];
   let actualSpend = 0;
   let cacheHits = 0;
-  for (const [index, item] of resolved.entries()) {
+  // Tela items run grouped by their start settings: a change of checkpoint costs minutes (HS-299).
+  const order = telaRunOrder(resolved.map((item) => (item.tela?.server ? telaStartKey(item.tela.start) : undefined)));
+  for (const index of order) {
+    const item = resolved[index]!;
     const runner = runners.get(item.provider);
     if (!runner) throw new ConfigError(`No generation runner for provider "${item.provider}".`);
     const outputDir = join(project.paths.assets, item.item.role.replaceAll('.', '/'));
     await ensureDir(outputDir);
     const request = toRequest(item, project.config.formats.master, outputDir, project.paths.root);
     for (const note of item.notes ?? []) log(`[${index + 1}/${resolved.length}] ${item.item.role}: ${note} · seed ${request.seed ?? 'auto'}`);
+    if (item.modules?.length && telaBatch) {
+      // Each module is baked once per set of images (a cache hit after that) and passed by name (ST-188).
+      const names: string[] = [];
+      for (const module of item.modules) {
+        const bake = await runner.run({
+          operation: 'bakeReference',
+          role: 'reference.module',
+          model: item.model,
+          prompt: bakePrompt(module.subject, module.description),
+          references: module.images,
+          params: bakeParams(module.subject, 'fully_preserved', module.description),
+          outputDir: join(project.paths.assets, 'reference', 'module'),
+          projectDir: project.paths.root,
+          estimatedCostUsd: 0,
+        });
+        names.push(await telaBatch.placeRefmod(bake.files[0]!, bake.hash));
+      }
+      request.params = { ...request.params, refmods: names };
+      log(`[${index + 1}/${resolved.length}] ${item.item.role}: reference module(s) ${names.join(', ')}`);
+    }
     const result = await runner.run(request);
+    if (item.item.operation === 'bakeReference' && telaBatch) {
+      const name = await telaBatch.placeRefmod(result.files[0]!, result.hash);
+      log(`[${index + 1}/${resolved.length}] ${item.item.role}: reference module ${name} in ${telaBatch.refmodPath(result.hash)}`);
+    }
     let upscaled: string | undefined;
     if (item.restore) {
-      upscaled = await restoreClip(runner, item, result, outputDir, project.paths.root);
+      const restoreRunner = runners.get(item.restore.provider ?? item.provider)!;
+      upscaled = await restoreClip(restoreRunner, item, result, outputDir, project.paths.root);
       log(
-        `[${index + 1}/${resolved.length}] ${item.item.role}: seedvr2 ${item.restore.mode} x${item.restore.scale}, ` +
+        `[${index + 1}/${resolved.length}] ${item.item.role}: ${item.restore.provider === 'tela' ? 'tela' : 'seedvr2'} ${item.restore.mode} x${item.restore.scale}, ` +
           `color_correction ${item.restore.colorCorrection}, seed ${result.seed} -> ${relative(project.paths.root, upscaled)}`,
       );
     }
@@ -936,7 +1129,7 @@ async function runItems(
       await copyFile(produced, out);
       log(`[${index + 1}/${resolved.length}] ${item.item.id ?? item.item.role}: -> ${item.item.out}`);
     }
-    results.push({ resolved: item, result, ...(upscaled ? { upscaled } : {}), ...(out ? { out } : {}) });
+    results[index] = { resolved: item, result, ...(upscaled ? { upscaled } : {}), ...(out ? { out } : {}) };
     if (result.cached) {
       cacheHits += 1;
       log(`[${index + 1}/${resolved.length}] ${item.item.role}: cache hit ${result.hash.slice(0, 12)}`);
@@ -978,7 +1171,7 @@ async function restoreClip(
     operation: 'upscaleVideo',
     role: 'video.upscale',
     model: restore.model,
-    prompt: `SeedVR2 ${restore.mode}`,
+    prompt: restore.provider === 'tela' ? `tela ${restore.mode} x${restore.scale}` : `SeedVR2 ${restore.mode}`,
     // The clip's seed, so a re-render reproduces the same restore.
     seed: clip.seed,
     references: [source],

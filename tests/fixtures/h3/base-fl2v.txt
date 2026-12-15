@@ -1,0 +1,7 @@
+How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 6.00-second mark of the target video.
+
+integrated_multimodal_description: [Shot 1] SHOT-ONE [Shot 2] At 00:03.000, SHOT-TWO
+
+overall_soundscape: SOUNDSCAPE
+
+non_diegetic_music: N/A

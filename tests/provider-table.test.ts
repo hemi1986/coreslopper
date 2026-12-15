@@ -6,11 +6,10 @@ import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createProvider, providerConfigured } from '@coreslopper/providers';
+import { TelaProvider, createProvider, providerConfigured } from '@coreslopper/providers';
 import { wizardOptions } from '../packages/cli/src/board-wizard.ts';
 import {
   AudioProviderKindSchema,
-  ConfigError,
   ImageProviderKindSchema,
   LipSyncProviderKindSchema,
   PROVIDER_TABLE,
@@ -146,9 +145,8 @@ describe('what reads the table', () => {
     }
   });
 
-  it('refuses to create a tela provider with a ConfigError, which the queue does not retry or restart ComfyUI for', () => {
-    expect(() => createProvider('tela')).toThrow(ConfigError);
-    expect(() => createProvider('tela')).toThrow(/tela provider cannot generate yet/);
+  it('creates the tela adapter for TELA_URL', () => {
+    expect(createProvider('tela')).toBeInstanceOf(TelaProvider);
   });
 
   it('knows which providers run plain MiniMax H3 models: tela and vast', () => {

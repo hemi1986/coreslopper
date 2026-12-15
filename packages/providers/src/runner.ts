@@ -130,6 +130,10 @@ export class GenerationRunner {
         }
         output = await provider.referenceToVideo(input);
       }
+      else if (request.operation === 'bakeReference') {
+        if (!provider.bakeReference) throw new Error(`The ${provider.name} provider cannot bake a reference module; it is a tela operation.`);
+        output = await provider.bakeReference(input);
+      }
       else if (request.operation === 'generateAudio') {
         if (!provider.generateAudio) throw new Error(`The ${provider.name} provider cannot generate audio.`);
         output = await provider.generateAudio(input);

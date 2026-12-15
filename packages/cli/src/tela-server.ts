@@ -16,6 +16,7 @@ import {
   telaSettings,
   telaStartModel,
   type TelaServerRecord,
+  type TelaStartModel,
   type TelaSettings,
 } from '@coreslopper/core';
 import { findTelaBinary, redactSecrets } from '@coreslopper/providers';
@@ -87,6 +88,8 @@ export interface TelaStartOptions {
   env: NodeJS.ProcessEnv;
   /** A tela model of the catalog whose files the server starts with; default `minimax-h3`. */
   model?: string;
+  /** The start settings themselves, in place of `model`: what a generation's item needs (ST-185). */
+  start?: TelaStartModel;
   /** EVT-TelaStarted's "Started for"; `generation` is the tela provider's start (ST-185). */
   startedFor?: TelaServerRecord['startedFor'];
   deps?: TelaStartDeps;
@@ -423,7 +426,7 @@ export async function startTela(options: TelaStartOptions): Promise<TelaStartRes
     if (!installed) throw new ConfigError(`"${bin} --version" names no version; coreslopper cannot tell whether this Tela is new enough.`);
     if (compareVersions(installed, TELA_MINIMUM_VERSION) < 0) throw tooOld(installed);
 
-    const startModel = telaStartModel(await loadModelsConfig(root), options.model);
+    const startModel = options.start ?? telaStartModel(await loadModelsConfig(root), options.model);
     let budget = settings.vramBudget;
     if (budget === 'auto') {
       const totalMb = await deps.readGpuMemory(bin, processEnv);

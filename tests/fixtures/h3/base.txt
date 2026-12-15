@@ -1,0 +1,5 @@
+integrated_multimodal_description: [Shot 1] SHOT-ONE [Shot 2] At 00:02.500, SHOT-TWO
+
+overall_soundscape: SOUNDSCAPE
+
+non_diegetic_music: N/A
