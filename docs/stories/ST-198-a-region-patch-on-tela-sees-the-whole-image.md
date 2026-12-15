@@ -14,7 +14,7 @@ depends_on: [ST-190]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/tela-local-provider.md, docs/research/h3-ideogram-prompting.md]
-status: ready
+status: done
 ---
 
 ## Story
