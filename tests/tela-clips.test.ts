@@ -68,6 +68,29 @@ describe('the tela provider generates MiniMax H3 clips', () => {
     expect(fake.videos[0]).toMatchObject({ frames: 73 });
   });
 
+  it('A batch waits for a Tela that answers but still loads its models', async () => {
+    const fake = fakeTela({ loading: 3 });
+    const project = telaProject({ video: 'tela/minimax-h3' });
+    const batch = BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', prompt: 'Rain on a window.', durationSeconds: 3 }]);
+    await runBatch(project, batch, telaOptions(fake, modelFolder(['minimax-h3'])));
+
+    expect(fake.calls.filter((call) => call === 'GET /readyz').length).toBeGreaterThanOrEqual(4);
+    expect(fake.videos).toHaveLength(1);
+    expect(fake.spawned).toEqual([]);
+  });
+
+  it('The first job of a batch waits until the server shows no job of anyone else', async () => {
+    const fake = fakeTela({ busy: 3 });
+    const project = telaProject({ video: 'tela/minimax-h3' });
+    const batch = BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', prompt: 'Rain on a window.', durationSeconds: 3 }]);
+    await runBatch(project, batch, telaOptions(fake, modelFolder(['minimax-h3'])));
+
+    const healths = fake.calls.map((call, index) => (call === 'GET /health' ? index : -1)).filter((index) => index >= 0);
+    // Three busy answers (the start's probe takes the first), then the idle one; only then the job.
+    expect(healths).toHaveLength(4);
+    expect(fake.calls.indexOf('POST /v1/videos')).toBeGreaterThan(healths[3]!);
+  });
+
   it('ComfyUI frees its GPU memory before the Tela server starts', async () => {
     const fake = fakeTela({ down: true });
     const events: string[] = [];

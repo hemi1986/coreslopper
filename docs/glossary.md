@@ -707,7 +707,7 @@ The structured prompt of a plain MiniMax H3 model (`h3` in a batch item, on `tel
 _Avoid_: H3 template, six-section prompt
 
 **Region Patch**:
-An edit of one box of an image that is pasted back with a soft edge (`patch`), so everything outside the box stays unchanged. The result is the next attempt of the image's queue item.
+An edit of one box of an image that is pasted back with a soft edge (`patch`), so everything outside the box stays unchanged. The result is the next attempt of the image's queue item. Most providers edit a crop of the box; on tela the model gets the whole image with a mask of the box.
 _Avoid_: inpaint, crop fix
 
 **Provider Adapter**:

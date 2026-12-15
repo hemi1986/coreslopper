@@ -109,6 +109,7 @@ export interface TelaStartResult {
 
 const POLL_MS = 2_000;
 const PROGRESS_MS = 30_000;
+const IDLE_WAIT_MS = 30 * 60_000;
 const LOG_LINES = 20;
 const STOP_GRACE_MS = 10_000;
 
@@ -513,6 +514,48 @@ export async function startTela(options: TelaStartOptions): Promise<TelaStartRes
   await writeRecord(paths.record, final);
   log(`Tela started at ${settings.url} (version ${version}, process ${pid}, checkpoint ${record.start.checkpoint}, GPU memory budget ${budget}).`);
   return { state: 'started', url: settings.url, version, record: final, ready: true };
+}
+
+/**
+ * Waits for a Tela that answers but still loads its models: until then it refuses every generation ("server is still
+ * loading weights", checked on 0.5.21). A configuration error after `TELA_START_TIMEOUT` minutes.
+ */
+export async function waitForTelaReady(options: { env: NodeJS.ProcessEnv; deps?: TelaStartDeps; log?: (line: string) => void }): Promise<void> {
+  const deps = { ...realDeps, ...options.deps };
+  const settings = telaSettings(options.env, options.deps?.home ?? (options.env.HOME?.trim() || homedir()));
+  const started = deps.now();
+  const deadline = started + settings.startTimeoutMinutes * 60_000;
+  let nextProgress = started;
+  while (!(await isReady(settings.url, deps.fetchImpl, settings.apiKey))) {
+    if (deps.now() >= deadline) {
+      throw new ConfigError(`The Tela at ${settings.url} did not finish loading within ${settings.startTimeoutMinutes} min.`);
+    }
+    if (deps.now() >= nextProgress) {
+      options.log?.(`Tela at ${settings.url} is still loading its models; the batch waits for it (${Math.round((deps.now() - started) / 1000)} s).`);
+      nextProgress += PROGRESS_MS;
+    }
+    await deps.sleep(POLL_MS);
+  }
+}
+
+/**
+ * Waits until the server shows no job in progress or waiting (HS-299): a job left by a run that was stopped or killed
+ * would otherwise render first, and the next job would queue behind it. Gives up waiting after 30 minutes.
+ */
+export async function waitForTelaIdle(options: { env: NodeJS.ProcessEnv; deps?: TelaStartDeps; log?: (line: string) => void }): Promise<void> {
+  const deps = { ...realDeps, ...options.deps };
+  const settings = telaSettings(options.env, options.deps?.home ?? (options.env.HOME?.trim() || homedir()));
+  const started = deps.now();
+  let nextProgress = started;
+  while (deps.now() < started + IDLE_WAIT_MS) {
+    const jobs = await serverJobs(settings.url, deps.fetchImpl, settings.apiKey);
+    if (jobs.running + jobs.waiting === 0) return;
+    if (deps.now() >= nextProgress) {
+      options.log?.(`Tela at ${settings.url} still has ${generations(jobs.running)} running and ${jobs.waiting} waiting that this batch did not send; it waits for them.`);
+      nextProgress += PROGRESS_MS;
+    }
+    await deps.sleep(POLL_MS);
+  }
 }
 
 export interface TelaStopOptions {

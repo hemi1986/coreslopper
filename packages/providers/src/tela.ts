@@ -15,7 +15,7 @@ import type { Operation, Provider, ProviderInput, ProviderOutput } from './types
  */
 
 /** Params of the catalog that are no request field: start settings, sizes, and the adapter's own switches. */
-const NOT_SENT = new Set(['lora', 'text_encoder', 'megapixels', 'size_multiple', 'scale', 'width', 'height', 'snapback', 'refmods', 'upscaler', 'audio', 'restore', 'quality', 'subject', 'description', 'retention', 'vae', 'keyframes_checkpoint']);
+const NOT_SENT = new Set(['mask', 'strength', 'face_fix', 'lora', 'text_encoder', 'megapixels', 'size_multiple', 'scale', 'width', 'height', 'snapback', 'refmods', 'upscaler', 'audio', 'restore', 'quality', 'subject', 'description', 'retention', 'vae', 'keyframes_checkpoint']);
 /** Params Tela takes as top-level request fields. */
 const FIELDS = new Set(['steps', 'knots', 'sampler', 'cfg', 'shift']);
 
@@ -38,6 +38,8 @@ export interface TelaProviderOptions {
   /** Cuts `seconds` of an audio file from `start` into a new WAV in `dir` (a lip-sync segment of a stem). */
   cutAudio?: (source: string, start: number, seconds: number, dir: string) => Promise<string>;
   log?: (line: string) => void;
+  /** Ends the wait for a job: the job is deleted on the server and the adapter waits for an idle server (ST-197). */
+  signal?: AbortSignal;
   /** How long a job may take, loading included: a change of checkpoint took six to eight minutes (spike). */
   jobTimeoutMs?: number;
   /** How long a still may take, loading included. */
@@ -112,12 +114,18 @@ export class TelaProvider implements Provider {
     };
   }
 
-  private async request(method: string, path: string, body?: unknown, timeoutMs = 120_000): Promise<{ status: number; body: unknown; response: Response }> {
+  private async request(
+    method: string,
+    path: string,
+    body?: unknown,
+    timeoutMs = 120_000,
+    giveUp?: AbortSignal,
+  ): Promise<{ status: number; body: unknown; response: Response }> {
     const response = await this.fetchImpl(`${this.url}${path}`, {
       method,
       headers: this.headers(body !== undefined),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: giveUp ? AbortSignal.any([AbortSignal.timeout(timeoutMs), giveUp]) : AbortSignal.timeout(timeoutMs),
     });
     if (path.endsWith('/content') && response.ok) return { status: response.status, body: undefined, response };
     const text = await response.text();
@@ -253,11 +261,39 @@ export class TelaProvider implements Provider {
   async editImage(input: ProviderInput): Promise<ProviderOutput> {
     if (!input.references?.length) throw new ConfigError('editImage on tela needs the image to edit as the first reference.');
     await this.prepare('editImage', input);
+    const mask = input.params?.mask;
+    if (typeof mask === 'string') return this.runImage(input, await this.maskedBody(input, mask), '/v1/images/edits');
     return this.runImage(input, await this.imageBody(input, input.references));
   }
 
-  private async runImage(input: ProviderInput, body: Record<string, unknown>): Promise<ProviderOutput> {
-    const { body: answer } = await this.request('POST', '/v1/images/generations', body, this.options.imageTimeoutMs ?? TELA_IMAGE_TIMEOUT_MS);
+  /**
+   * A masked edit (ST-198): the whole image as the canvas and a mask that is white where the model regenerates, at
+   * `params.strength` (denoise); `params.face_fix` asks for Tela's face fix of the masked region. Further references
+   * travel as `ref`.
+   */
+  private async maskedBody(input: ProviderInput, mask: string): Promise<Record<string, unknown>> {
+    const { fields, options } = this.settings(input);
+    const [image, ...extra] = input.references ?? [];
+    const strength = Number(input.params?.strength ?? 0.85);
+    return {
+      model: input.model,
+      prompt: input.prompt,
+      ...(this.size(input) ? { size: this.size(input) } : {}),
+      seed: input.seed,
+      ...fields,
+      image: await fileToDataUri(image!),
+      mask: await fileToDataUri(mask),
+      ...(extra.length ? { ref: await Promise.all(extra.map(fileToDataUri)) } : {}),
+      options: [...options, `denoise=${strength}`, ...(input.params?.face_fix ? ['facefix=on'] : [])],
+      response_format: 'b64_json',
+      output_format: 'png',
+    };
+  }
+
+  private async runImage(input: ProviderInput, body: Record<string, unknown>, path = '/v1/images/generations'): Promise<ProviderOutput> {
+    this.checkAborted();
+    // A still has no job to delete: giving up only ends the wait, and the server finishes the picture.
+    const { body: answer } = await this.request('POST', path, body, this.options.imageTimeoutMs ?? TELA_IMAGE_TIMEOUT_MS, this.options.signal);
     const data = (answer as { data?: { b64_json?: unknown }[] } | undefined)?.data?.[0]?.b64_json;
     if (typeof data !== 'string') throw new TelaError('Tela answered the still without an image (data[0].b64_json).');
     await mkdir(input.outputDir, { recursive: true });
@@ -319,6 +355,7 @@ export class TelaProvider implements Provider {
 
   /** Sends one job, waits for it, fetches the clip and deletes the server's copy. A job given up on is deleted and waited out. */
   private async runVideo(input: ProviderInput, body: Record<string, unknown>): Promise<ProviderOutput> {
+    this.checkAborted();
     const { body: submitted } = await this.request('POST', '/v1/videos', body);
     const id = (submitted as VideoJob | undefined)?.id;
     if (typeof id !== 'string' || !id) throw new TelaError('Tela accepted the clip without a job id.');
@@ -327,6 +364,7 @@ export class TelaProvider implements Provider {
     let nextLog = started + PROGRESS_LOG_MS;
     try {
       for (;;) {
+        this.checkAborted();
         const { body: state } = await this.request('GET', `/v1/videos/${encodeURIComponent(id)}`);
         const job = (state ?? {}) as VideoJob;
         if (job.status === 'completed') break;
@@ -352,6 +390,11 @@ export class TelaProvider implements Provider {
     await writeFile(file, Buffer.from(await response.arrayBuffer()));
     await this.request('DELETE', `/v1/videos/${encodeURIComponent(id)}`).catch(() => undefined);
     return { files: [file], raw: { job: id } };
+  }
+
+  /** The caller gave up (a queue run that timed out or stops): no new request, and a running job is given up on. */
+  private checkAborted(): void {
+    if (this.options.signal?.aborted) throw new TelaError('The generation was given up on before Tela finished it.');
   }
 
   /**

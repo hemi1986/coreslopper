@@ -24,6 +24,18 @@ export interface FakeTelaOptions {
   image?: { width: number; height: number };
   /** The upscale over HTTP is refused with this message (a server started with a LoRA). */
   refuseUpscale?: string;
+  /** The first clip jobs fail with these server messages, one per job (an out-of-memory failure, ST-197). */
+  failJobs?: string[];
+  /** Clip jobs never finish: they stay in progress until deleted. */
+  hang?: boolean;
+  /** A real image file every still and image edit answers with (for steps that decode the result). */
+  stillFile?: string;
+  /** The server answers but loads its models for this many readiness checks, and refuses generations until then. */
+  loading?: number;
+  /** The server reports a job of someone else in progress for this many health checks. */
+  busy?: number;
+  /** The version the server reports; default 0.5.21. */
+  version?: string;
 }
 
 /** A PNG header of a size: enough for `imageSize`. */
@@ -39,17 +51,31 @@ export function png(width: number, height: number): Buffer {
 
 export function fakeTela(options: FakeTelaOptions = {}) {
   let up = !options.down;
+  let loading = options.loading ?? 0;
+  let busy = options.busy ?? 0;
   const calls: string[] = [];
   const videos: Record<string, unknown>[] = [];
   const images: Record<string, unknown>[] = [];
+  const edits: Record<string, unknown>[] = [];
   const kinds = new Map<string, 'clip' | 'upscale'>();
+  const failures = [...(options.failJobs ?? [])];
+  const failing = new Map<string, string>();
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
     if (!up) return Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }));
     calls.push(`${method} ${url.pathname}`);
-    if (url.pathname === '/health') return json({ ok: true, ready: true, version: '0.5.21', jobs_in_progress: 0, jobs_queued: 0, vram_free_mb: 15_000 });
+    if (url.pathname === '/readyz' && loading > 0) {
+      loading -= 1;
+      return json({ ready: false }, 503);
+    }
+    if (loading > 0 && url.pathname.startsWith('/v1/')) return json({ error: { code: 'service_unavailable', message: 'server is still loading weights' } }, 503);
+    if (url.pathname === '/health' && busy > 0) {
+      busy -= 1;
+      return json({ ok: true, ready: true, version: options.version ?? '0.5.21', jobs_in_progress: 1, jobs_queued: 0, vram_free_mb: 3_000 });
+    }
+    if (url.pathname === '/health') return json({ ok: true, ready: loading === 0, version: options.version ?? '0.5.21', jobs_in_progress: 0, jobs_queued: 0, vram_free_mb: 15_000 });
     if (url.pathname === '/readyz') return json({ ready: true });
     if (url.pathname === '/free') return json({ ok: true });
     if (url.pathname === '/v1/videos' && method === 'POST') {
@@ -57,6 +83,8 @@ export function fakeTela(options: FakeTelaOptions = {}) {
       videos.push(body);
       const id = `vid_${videos.length}`;
       kinds.set(id, body.upscaler ? 'upscale' : 'clip');
+      const failure = body.upscaler ? undefined : failures.shift();
+      if (failure) failing.set(id, failure);
       return json({ id, status: 'queued' }, 202);
     }
     const job = /^\/v1\/videos\/([^/]+)(\/content)?$/.exec(url.pathname);
@@ -67,14 +95,18 @@ export function fakeTela(options: FakeTelaOptions = {}) {
         return new Response(file ? readFileSync(file) : Buffer.from('mp4'), { status: 200 });
       }
       // Tela 0.5.21 accepts an upscale on a server started with a LoRA and fails the job (checked 2026-12-15).
+      const failure = failing.get(job[1]!);
+      if (failure) return json({ id: job[1], status: 'failed', progress: 0.2, error: { code: 'server_error', message: failure } });
+      if (options.hang) return json({ id: job[1], status: 'in_progress', progress: 10 });
       if (kinds.get(job[1]!) === 'upscale' && options.refuseUpscale) {
         return json({ id: job[1], status: 'failed', progress: 1, error: { code: 'server_error', message: options.refuseUpscale } });
       }
       return json({ id: job[1], status: 'completed', progress: 100 });
     }
-    if (url.pathname === '/v1/images/generations') {
+    if (url.pathname === '/v1/images/generations' || url.pathname === '/v1/images/edits') {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      images.push(body);
+      (url.pathname.endsWith('/edits') ? edits : images).push(body);
+      if (options.stillFile) return json({ data: [{ b64_json: readFileSync(options.stillFile).toString('base64') }] });
       const [width, height] = String(body.size ?? '1024x1024').split('x').map(Number);
       const size = options.image ?? { width: width!, height: height! };
       return json({ data: [{ b64_json: png(size.width, size.height).toString('base64') }] });
@@ -86,7 +118,7 @@ export function fakeTela(options: FakeTelaOptions = {}) {
   const spawned: { args: string[]; env: Record<string, string | undefined> }[] = [];
   const startDeps = (): TelaStartDeps => ({
     findBinary: () => '/opt/tela/bin/tela',
-    runVersion: async () => 'sfumato tela 0.5.21 (abi v5)',
+    runVersion: async () => `sfumato tela ${options.version ?? '0.5.21'} (abi v5)`,
     readGpuMemory: async () => 16_302,
     spawnServer: (launch) => {
       spawned.push({ args: launch.args, env: launch.env });
@@ -100,7 +132,7 @@ export function fakeTela(options: FakeTelaOptions = {}) {
     isTelaProcess: async () => true,
     sleep: async () => undefined,
   });
-  return { fetchImpl, calls, videos, images, spawned, startDeps, sent: () => calls.filter((call) => call.startsWith('POST /v1/')) };
+  return { fetchImpl, calls, videos, images, edits, spawned, startDeps, sent: () => calls.filter((call) => call.startsWith('POST /v1/')) };
 }
 export type FakeTela = ReturnType<typeof fakeTela>;
 
