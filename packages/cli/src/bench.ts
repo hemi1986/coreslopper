@@ -868,6 +868,8 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
       result.error = message;
       result.elapsedSeconds = Number(((performance.now() - started) / 1000).toFixed(2));
       log(`${label}: ${result.status} (${message.split('\n')[0]?.slice(0, 160)})`);
+      // A wrapped error keeps its reason in the cause (a start that failed behind "Tela does not answer").
+      if (error instanceof Error && error.cause instanceof Error) log(`  because: ${error.cause.message.split('\n')[0]?.slice(0, 200)}`);
       if (error instanceof ConfigError && !REFUSAL.test(message)) {
         log(`  ${targetName}: configuration error; check the target in bench/targets.yaml.`);
       }
