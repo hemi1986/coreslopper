@@ -2,6 +2,7 @@ import { asErrorMessage, boardCatalog, modelCatalog, projectPaths, type BoardCat
 import { fileStamp, sheetSource, shotCard, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
 import { manifestLines, type ManifestLine } from './board-manifest.js';
 import { loadShotNotes, notesOfShot } from './board-shot-notes-file.js';
+import type { FixOperation } from './fix-operation.js';
 import { loadQueue, type QueueAttempt, type QueueEntry } from './queue.js';
 
 // A shot's details on the board (ST-083): what the contact sheet's modal shows for one shot – its card, the prompts,
@@ -21,6 +22,8 @@ export interface ShotAttempt {
   file?: ShotFile;
   verdict?: 'pass' | 'fail';
   score?: number;
+  /** The repair the verdict named for a failed clip (ST-199); the board words it ("Fix: clip edit, mask"). */
+  fix?: FixOperation;
   provider?: string;
   /** From `assets/manifest.jsonl`; missing when no generation there matches the attempt. */
   model?: string;
@@ -111,6 +114,7 @@ async function shotClip(projectDir: string, shot: ResolvedShot): Promise<NonNull
           ...(file ? { file } : {}),
           ...(attempt.verdict ? { verdict: attempt.verdict } : {}),
           ...(attempt.score !== undefined ? { score: attempt.score } : {}),
+          ...(attempt.fix_operation ? { fix: attempt.fix_operation } : {}),
           ...(attempt.provider ? { provider: attempt.provider } : {}),
           ...(model ? { model } : {}),
           filed: attempt.n === filedN,

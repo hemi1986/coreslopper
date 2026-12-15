@@ -203,3 +203,5 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-176](ST-176-an-agent-puts-a-report-on-the-projects-agent-tab.md) | An agent puts a report on the project's Agent tab | domain | Agent dialogue | could | – | – | ST-159, ST-162 |
 | [ST-177](ST-177-an-agent-report-is-removed.md) | An agent report is removed | domain | Agent dialogue | could | – | – | ST-176 |
 | [ST-206](ST-206-a-pose-track-becomes-a-control-video.md) | A pose track is rendered as a control video | task | Render | could | – | – | ST-196 |
+| [ST-199](ST-199-the-art-director-names-a-fix-operation-for-a-failed-clip.md) | The art director names a fix operation for a failed clip | task | Review | could | – | – | ST-192, ST-195 |
+| [ST-200](ST-200-a-failed-clip-is-requeued-as-a-clip-edit-or-a-clip-dub.md) | A failed clip whose verdict names a fix operation is requeued as a clip edit or a clip dub | domain | Generation queue | could | – | – | ST-192, ST-195, ST-199 |

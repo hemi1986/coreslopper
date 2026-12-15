@@ -24,6 +24,7 @@ import {
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
+import { FixOperationSchema, fixItem, fixOperationModels } from './fix-operation.js';
 import { freeTelaAfterFailure } from './gpu-handover.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
@@ -54,6 +55,8 @@ const AttemptSchema = z.object({
   score: z.number().optional(),
   issues: z.array(z.string()).optional(),
   fix_prompt: z.string().optional(),
+  /** A failed clip's repair, as the verdict named it (ST-199, ST-200). */
+  fix_operation: FixOperationSchema.optional(),
 });
 
 const EntrySchema = z.object({
@@ -631,7 +634,7 @@ export interface QueueDeps {
    */
   generate(project: LoadedProject, entry: QueueEntry, signal?: AbortSignal): Promise<Generated>;
   /** Review one attempt; default `reviewImage` (a clip by its frames). */
-  review(project: LoadedProject, entry: QueueEntry, file: string, attempt: number): Promise<Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt'>>;
+  review(project: LoadedProject, entry: QueueEntry, file: string, attempt: number): Promise<Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt' | 'fix_operation'>>;
   /** Write the last frame of a clip to `output`; default ffmpeg. */
   lastFrame(clip: string, output: string): Promise<unknown>;
   /** Restart the generation backend after a failed or hung generation; undefined when none is configured. */
@@ -772,7 +775,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         }
         patch(entry.id, (current, queue) => {
           const record = current.attempts.find((item) => item.n === attempt.n);
-          if (record) Object.assign(record, { verdict: verdict.verdict, score: verdict.score, issues: verdict.issues, fix_prompt: verdict.fix_prompt });
+          if (record) Object.assign(record, { verdict: verdict.verdict, score: verdict.score, issues: verdict.issues, fix_prompt: verdict.fix_prompt, ...(verdict.fix_operation ? { fix_operation: verdict.fix_operation } : {}) });
           if (verdict.verdict === 'pass') {
             current.status = 'passed';
             current.note = undefined;
@@ -789,6 +792,23 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
             current.order = nextOrder(queue);
             current.status = 'pending';
             deps.log(`fail  ${current.id} a${attempt.n} (${verdict.score}): requeued as a${current.attempt} with the fix prompt`);
+            return;
+          }
+          // A failed clip with a repair that a model can run is requeued as that operation on the failed attempt (ST-200).
+          const repair = verdict.fix_operation;
+          const repairModels = repair && current.kind === 'clip' ? fixOperationModels(models, project.config) : undefined;
+          const repairable = repair && repairModels && (repair.type === 'dub' ? repairModels.dub : repairModels.edit);
+          if (repair && repairable && fix !== '' && fix.toLowerCase() !== 'none' && current.attempts.length < maxAttempts) {
+            const seed = Number(current.item.seed ?? attempt.seed ?? stableSeed(current.id)) + 1;
+            current.item = fixItem(repair, { source: attempt.file, prompt: fix, seed });
+            current.provider = undefined;
+            // The repair works on the failed clip, not on a start frame chained from the clip before it.
+            current.chainFrom = undefined;
+            current.attempt = attempt.n + 1;
+            current.focus = blocking.join('; ') || undefined;
+            current.order = nextOrder(queue);
+            current.status = 'pending';
+            deps.log(`fail  ${current.id} a${attempt.n} (${verdict.score}): requeued as a clip ${repair.type === 'dub' ? 'dub' : 'edit'} of a${attempt.n}`);
             return;
           }
           current.status = 'needs-fix';

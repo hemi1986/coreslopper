@@ -1,8 +1,9 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
-import { ValidationError, ensureDir, loadProject } from '@coreslopper/core';
+import { ValidationError, ensureDir, loadModelsConfig, loadProject } from '@coreslopper/core';
 import { claudeOutput, claudeRunner } from './claude-agent.js';
+import { checkFixOperation, fixOperationModels, parseFixOperation, type FixOperation, type FixOperationModels } from './fix-operation.js';
 import { clipFrames, imagePsnr } from './image-ops.js';
 
 /**
@@ -19,6 +20,8 @@ export interface ImageVerdict {
   score: number;
   issues: string[];
   fix_prompt: string;
+  /** A failed clip: how it is repaired by a clip edit or a clip dub instead of generated again (ST-199). */
+  fix_operation?: FixOperation;
   reviewedAt: string;
   /** A clip review: the clip the frames came from. */
   clip?: string;
@@ -43,6 +46,21 @@ export const VERDICT_JSON_SCHEMA = {
     score: { type: 'number', minimum: 0, maximum: 10 },
     issues: { type: 'array', items: { type: 'string' } },
     fix_prompt: { type: 'string' },
+    fix_operation: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['edit', 'dub'] },
+        edit: { type: 'string', enum: ['prompt', 'mask', 'face_fix'] },
+        box: {
+          type: 'object',
+          properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } },
+          required: ['x', 'y', 'width', 'height'],
+          additionalProperties: false,
+        },
+      },
+      required: ['type'],
+      additionalProperties: false,
+    },
   },
   required: ['verdict', 'score', 'issues', 'fix_prompt'],
   additionalProperties: false,
@@ -77,6 +95,8 @@ export function buildReviewPrompt(input: {
   attempt?: number;
   /** A clip review: the clip, its start keyframe, and how far the first frame is from it. */
   clip?: { path: string; startFrame?: string; psnr?: number };
+  /** A clip review: which repairs the project can run (a model resolves for `video_edit` / `video_dub`). */
+  fixOperations?: FixOperationModels;
 }): string {
   const lines = [
     input.clip
@@ -113,14 +133,24 @@ export function buildReviewPrompt(input: {
   } else if (input.focus) {
     lines.push(`Check in particular: ${input.focus}`);
   }
+  if (input.clip && input.fixOperations) lines.push(...fixOperationLines(input.fixOperations));
   lines.push(
     'Judge only these image(s). Answer with the structured verdict: verdict, score 0-10, issues (each "<issue> -> <fix>"), and fix_prompt (a complete corrected edit prompt for the next attempt that fixes only the blocking defects, or "none").',
   );
   return lines.join('\n');
 }
 
+/** What the art director is told about the repairs of a failed clip: which exist here, and how to name one. */
+export function fixOperationLines(models: FixOperationModels): string[] {
+  const available = [models.edit ? 'a clip edit (`fix_operation` type "edit")' : '', models.dub ? 'a clip dub (`fix_operation` type "dub")' : ''].filter(Boolean);
+  if (available.length === 0) return ['This project has no model for a clip edit or a clip dub: name no `fix_operation`.'];
+  return [
+    `If the clip fails, you may name how it is repaired in \`fix_operation\`: ${available.join(' or ')}. Without it the clip is generated again. Name none when the clip fails as a whole (wrong action, wrong character, broken motion). The fix_prompt then says what the edited part shows or what is heard, not what was wrong.`,
+  ];
+}
+
 /** Extract the verdict from `claude -p --output-format json` output (structured or text fallback). */
-export function parseVerdict(raw: string): Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt'> {
+export function parseVerdict(raw: string): Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt' | 'fix_operation'> {
   const { record, text } = claudeOutput(raw, 'Art-director review');
   if (record) {
     const structured = record.structured_output ?? ('verdict' in record ? record : undefined);
@@ -157,12 +187,18 @@ export async function judge(run: (prompt: string) => Promise<string>, prompt: st
 /** A fail whose issues are all notes is a pass: only blocking defects stop an image. */
 export function notesOnlyPass<T extends { verdict: 'pass' | 'fail'; issues: string[]; fix_prompt: string }>(verdict: T): T {
   if (verdict.verdict === 'fail' && verdict.issues.length > 0 && verdict.issues.every((issue) => /^\W*note\b/i.test(issue))) {
-    return { ...verdict, verdict: 'pass', fix_prompt: 'none' };
+    const { fix_operation: _repair, ...rest } = verdict as T & { fix_operation?: unknown };
+    return { ...rest, verdict: 'pass', fix_prompt: 'none' } as unknown as T;
   }
   return verdict;
 }
 
-function normalise(value: Record<string, unknown>): Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt'> {
+function fixOf(value: unknown): { fix_operation?: FixOperation } {
+  const fix = parseFixOperation(value);
+  return fix ? { fix_operation: fix } : {};
+}
+
+function normalise(value: Record<string, unknown>): Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt' | 'fix_operation'> {
   const verdict = String(value.verdict).toLowerCase();
   if (verdict !== 'pass' && verdict !== 'fail') throw new ValidationError(`Unknown verdict "${verdict}".`);
   return {
@@ -170,6 +206,7 @@ function normalise(value: Record<string, unknown>): Pick<ImageVerdict, 'verdict'
     score: Number(value.score ?? 0),
     issues: Array.isArray(value.issues) ? value.issues.map(String) : [],
     fix_prompt: String(value.fix_prompt ?? 'none'),
+    ...fixOf(value.fix_operation),
   };
 }
 
@@ -230,6 +267,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     focus: options.focus,
     attempt: options.attempt,
     ...(clip ? { clip: { path: rel(clip), ...(startFrame ? { startFrame: rel(startFrame) } : {}), ...(startFramePsnr !== undefined ? { psnr: startFramePsnr } : {}) } } : {}),
+    ...(clip && project ? { fixOperations: fixOperationModels(await loadModelsConfig(), project.config) } : {}),
   });
 
   // Media linked to CORESLOPPER_MEDIA_DIR lives outside the workspace; let the reviewer read it.
@@ -237,12 +275,13 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     (dir) => relative(root, dir).startsWith('..'),
   );
   const run = options.runner ?? claudeRunner(root, extraDirs, { agent: 'art-director', label: 'Art-director review', schema: VERDICT_JSON_SCHEMA });
-  const parsed = await judge(run, prompt);
+  const parsed = notesOnlyPass(await judge(run, prompt));
+  checkFixOperation(parsed, clip ? 'clip' : 'image');
   const verdict: ImageVerdict = {
     image: rel(images[0] ?? ''),
     subject: options.shot ?? options.ref ?? '',
     attempt: options.attempt ?? 1,
-    ...notesOnlyPass(parsed),
+    ...parsed,
     reviewedAt: new Date().toISOString(),
     ...(clip ? { clip: rel(clip) } : {}),
     ...(startFramePsnr !== undefined ? { startFramePsnr } : {}),
