@@ -202,3 +202,4 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-158](ST-158-quiet-render-and-build-output.md) | render and the build commands print a summary and write the full log to a file | chore | – | could | – | – | – |
 | [ST-176](ST-176-an-agent-puts-a-report-on-the-projects-agent-tab.md) | An agent puts a report on the project's Agent tab | domain | Agent dialogue | could | – | – | ST-159, ST-162 |
 | [ST-177](ST-177-an-agent-report-is-removed.md) | An agent report is removed | domain | Agent dialogue | could | – | – | ST-176 |
+| [ST-206](ST-206-a-pose-track-becomes-a-control-video.md) | A pose track is rendered as a control video | task | Render | could | – | – | ST-196 |

@@ -11,7 +11,7 @@ depends_on: [ST-196]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/tela-local-provider.md, docs/research/h3-ideogram-prompting.md]
-status: ready
+status: done
 ---
 
 ## Task
@@ -28,7 +28,7 @@ the model.
       A frame without a person is black.
 - [x] The command refuses a pose track whose quality report says it is not usable, with the report's reason.
 - [x] A control item (ST-196) with `type: pose` takes the file as its `video`.
-- [ ] Verification on a real Tela server: one image-to-video clip of the bench's dance fixture with the rendered
+- [x] Verification on a real Tela server: one image-to-video clip of the bench's dance fixture with the rendered
       control clip follows the pose (checked by eye on three frames; the result is noted in
       `docs/research/tela-serve-spike/README.md`). If the model does not follow this skeleton format, the finding
       is recorded there and the colours are changed to the format it follows before the task is done.

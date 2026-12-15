@@ -47,7 +47,7 @@ import {
   type TelaJob,
 } from '@coreslopper/providers';
 import { imageSize } from './clip-options.js';
-import { mediaInfo, type Box } from './image-ops.js';
+import { fitClipFrames, mediaInfo, type Box } from './image-ops.js';
 import type { BatchItem, ReferenceModule, ResolvedItem } from './generate.js';
 import { convertAudio, probeDuration } from './media.js';
 import { readRecord, startTela, stopTela, TelaStartRefused, telaProcessEnvironment, waitForTelaIdle, waitForTelaReady, type TelaStartDeps } from './tela-server.js';
@@ -78,6 +78,7 @@ export interface TelaBatchDeps {
   /** Runs the `tela` binary on this machine; default the installed one with Tela's own environment. */
   runLocal?: (args: string[]) => Promise<void>;
   cutAudio?: (source: string, start: number, seconds: number, dir: string) => Promise<string>;
+  fitClip?: (source: string, frames: number, dir: string) => Promise<string>;
   /** The adapter's poll interval; tests make it 0. */
   pollMs?: number;
   /** Before a server is started or reused: the other local provider frees the GPU (ST-184's handover). */
@@ -258,6 +259,15 @@ export class TelaBatch {
     return out;
   }
 
+  private async fitClip(source: string, frames: number, dir: string): Promise<string> {
+    if (this.deps.fitClip) return this.deps.fitClip(source, frames, dir);
+    if (mediaInfo(source).frames === frames) return source;
+    await mkdir(dir, { recursive: true });
+    const out = join(dir, 'tela-canvas.mp4');
+    fitClipFrames(source, frames, out);
+    return out;
+  }
+
   /** The adapter with this batch's server, local binary and audio cutter; a refusal of a server the user started names the start it needs. */
   provider(): Provider {
     const adapter = new TelaProvider({
@@ -269,6 +279,7 @@ export class TelaBatch {
       prepare: (job) => this.prepare(job),
       ...(this.loopback ? { runLocal: (args: string[]) => this.runLocal(args) } : {}),
       cutAudio: (source, start, seconds, dir) => this.cutAudio(source, start, seconds, dir),
+      fitClip: (source, frames, dir) => this.fitClip(source, frames, dir),
       log: this.log,
     });
     return new Proxy(adapter, {

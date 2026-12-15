@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TELA_MINIMUM_VERSION, telaFrames } from '@coreslopper/core';
 import { BatchSchema, runBatch } from '../packages/cli/src/generate.ts';
+import { mediaInfo } from '../packages/cli/src/image-ops.ts';
 import { fakeTela, ffmpegFile, modelFolder, png, projectFile, telaOptions, telaProject } from './helpers/fake-tela.ts';
 
 const clipOf = (seconds: number, size = '320x192', sound = true) =>
@@ -19,6 +20,12 @@ const clipOf = (seconds: number, size = '320x192', sound = true) =>
   );
 const sha = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const dataOf = (value: unknown): Buffer => Buffer.from(String(value).replace(/^data:[^,]*,/, ''), 'base64');
+/** The server wants a canvas or a dub picture of exactly the requested frames (the real Tela refused 72 of 73). */
+const framesOf = (value: unknown): number => {
+  const file = join(mkdtempSync(join(tmpdir(), 'cs-sent-')), 'sent.mp4');
+  writeFileSync(file, dataOf(value));
+  return mediaInfo(file).frames ?? 0;
+};
 /** The grey value of one pixel of an image file. */
 function pixel(file: string, x: number, y: number): number {
   const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `crop=1:1:${x}:${y},format=gray`, '-f', 'rawvideo', '-'], { encoding: 'buffer' });
@@ -39,7 +46,7 @@ describe('a clip that exists is edited on tela (ST-192)', () => {
 
     const body = fake.videos[0]!;
     expect(body).toMatchObject({ prompt: 'a red scarf around her neck', frames: telaFrames(3), options: expect.arrayContaining(['denoise=0.85']), mask_feather: 12 });
-    expect(dataOf(body.canvas).equals(readFileSync(join(project.paths.root, source)))).toBe(true);
+    expect(framesOf(body.canvas)).toBe(telaFrames(3));
     const mask = join(mkdtempSync(join(tmpdir(), 'cs-mask-')), 'mask.png');
     writeFileSync(mask, dataOf(body.mask));
     expect(pixel(mask, 160, 96)).toBe(255);
@@ -243,7 +250,7 @@ describe('a clip gets a new soundtrack (ST-195)', () => {
     await runBatch(project, batch, telaOptions(fake, modelFolder(sets)));
     const body = fake.videos[0]!;
     expect(body).toMatchObject({ frames: telaFrames(4), prompt: 'Rain on a tin roof, a door closes in the next room' });
-    expect(dataOf(body.dub).equals(readFileSync(join(project.paths.root, source)))).toBe(true);
+    expect(framesOf(body.dub)).toBe(telaFrames(4));
     expect(sha(join(project.paths.root, source))).toBe(before);
   });
 

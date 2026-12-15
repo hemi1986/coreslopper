@@ -44,6 +44,11 @@ function ffmpeg(args: string[]): void {
   execFileSync(resolveBinary('ffmpeg'), ['-y', '-v', 'error', '-threads', '6', ...args], { stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
+/** Writes `source` with exactly `frames` video frames: the last frame is held when the clip is shorter, extra frames are cut. */
+export function fitClipFrames(source: string, frames: number, output: string): void {
+  ffmpeg(['-i', source, '-vf', `tpad=stop_mode=clone:stop=${frames}`, '-frames:v', String(frames), '-an', '-pix_fmt', 'yuv420p', output]);
+}
+
 /** Aspect ratios edit models accept (Nano Banana, Qwen, Seedream); a crop is snapped to one of them. */
 export const EDIT_ASPECTS: ReadonlyArray<readonly [number, number]> = [
   [1, 1], [4, 5], [5, 4], [3, 4], [4, 3], [2, 3], [3, 2], [9, 16], [16, 9], [21, 9],
