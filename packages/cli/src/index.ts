@@ -67,6 +67,7 @@ import { importFootage, importSong, importTakes, normalizeAudio, extractFrame, e
 import { parseMuteSpans } from './lipsync-audio.js';
 import { importRun } from './import-run.js';
 import { POSE_MODES, poseExtract } from './pose-extract.js';
+import { poseControl } from './pose-control.js';
 import { voiceTrack } from './voice-track.js';
 import { episodeTrack } from './episode-track.js';
 import { postCreditsTrack } from './post-credits-track.js';
@@ -1584,6 +1585,22 @@ program
           out: options.out,
         });
       }),
+  );
+
+program
+  .command('pose-control <project> <id>')
+  .description('Render a pose track as a control video: assets/poses/<id>.control.mp4 holds the skeleton of the 17 body keypoints on a black frame (OpenPose limb colours), no pixel of the reference clip. A tela clip takes it as control: { video, type: "pose" }.')
+  .option('--width <n>', 'Width in pixels, a multiple of 32 (with --height; default: the source aspect at about 0.9 megapixels)')
+  .option('--height <n>', 'Height in pixels, a multiple of 32')
+  .action((project: string, id: string, options: { width?: string; height?: string }) =>
+    run(async () => {
+      const result = await poseControl(projectDirFromArg(project), {
+        id,
+        ...(options.width ? { width: Number(options.width) } : {}),
+        ...(options.height ? { height: Number(options.height) } : {}),
+      });
+      console.log(`Control clip ${result.output}: ${result.frames} frames, ${result.width}x${result.height}`);
+    }),
   );
 
 program

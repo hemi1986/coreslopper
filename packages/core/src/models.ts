@@ -370,6 +370,8 @@ export interface ResolvedModel {
   h3?: 'base' | 'ref';
   /** The Model Sets a tela operation needs (ST-180, ST-185). */
   requires?: string[];
+  /** The operation takes a **Control Video** (tela, ST-196). */
+  control?: true;
   /** The catalog model's id and label, for logs and the board. */
   catalogId: string;
   label: string;
@@ -389,6 +391,7 @@ export function resolvedModel(resolution: OperationResolution): ResolvedModel {
     ...(entry.wan ? { wan: true } : {}),
     ...(entry.h3 ? { h3: entry.h3 } : {}),
     ...(entry.requires ? { requires: [...entry.requires] } : {}),
+    ...(entry.control ? { control: true as const } : {}),
     catalogId: resolution.model.id,
     label: resolution.model.label,
     operation: resolution.operation,

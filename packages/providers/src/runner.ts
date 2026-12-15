@@ -130,6 +130,11 @@ export class GenerationRunner {
         }
         output = await provider.referenceToVideo(input);
       }
+      else if (request.operation === 'editVideo' || request.operation === 'extendVideo' || request.operation === 'dubVideo') {
+        const run = provider[request.operation];
+        if (!run) throw new Error(`The ${provider.name} provider has no ${request.operation}; it is a tela operation.`);
+        output = await run.call(provider, input);
+      }
       else if (request.operation === 'bakeReference') {
         if (!provider.bakeReference) throw new Error(`The ${provider.name} provider cannot bake a reference module; it is a tela operation.`);
         output = await provider.bakeReference(input);

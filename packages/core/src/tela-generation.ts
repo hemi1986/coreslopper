@@ -90,3 +90,43 @@ export type RefmodRetention = (typeof REFMOD_RETENTIONS)[number];
 export function refmodConcept(subject: RefmodSubject): string | undefined {
   return subject === 'set' ? undefined : 'character';
 }
+
+// ------------------------------------------------------------ clip operations (ST-192 to ST-196)
+
+/** A masked edit is feathered by this many pixels (ST-192). */
+export const TELA_MASK_FEATHER = 12;
+/** The strength range Tela takes as `denoise`, for a masked edit of an image or a clip. */
+export const TELA_STRENGTH_RANGE = { min: 0.05, max: 0.95 } as const;
+/** How far an edit may move away from the source, per form (ST-192). */
+export const TELA_EDIT_STRENGTH = { prompt: 0.6, mask: 0.85, face_fix: 0.65, swap: 1, keyframes: 1 } as const;
+/** The last frames of a clip an extension continues from: Tela's example value (ST-194). */
+export const TELA_EXTEND_BRIDGE_FRAMES = 39;
+/** The forms of a **Clip Edit** (`editVideo`). */
+export const CLIP_EDITS = ['prompt', 'mask', 'face_fix', 'swap', 'keyframes'] as const;
+export type ClipEdit = (typeof CLIP_EDITS)[number];
+/** The kinds of a **Control Video**: a skeleton render, a depth map, an edge map. */
+export const CONTROL_TYPES = ['pose', 'depth', 'canny'] as const;
+export type ControlType = (typeof CONTROL_TYPES)[number];
+/** A prompt of a control item names none of these: the model draws them (F26). */
+export const CONTROL_PROMPT_WORDS = ['skeleton', 'pose overlay', 'control video', 'depth map', 'the guide', 'guide video'] as const;
+
+/** The frame a second of a clip is at 24 fps: what a keyframe is pinned to (ST-193). */
+export function telaPinFrame(seconds: number): number {
+  return Math.round(seconds * TELA_FPS);
+}
+
+/** A control clip covers a clip of `seconds` when it is at least half as long (Tela holds its last frame, F26). */
+export function controlCovers(controlSeconds: number, clipSeconds: number): boolean {
+  return controlSeconds + 0.05 >= clipSeconds / 2;
+}
+
+/** The first word of `CONTROL_PROMPT_WORDS` a prompt contains, if any. */
+export function controlPromptViolation(prompt: string): string | undefined {
+  const lower = prompt.toLowerCase();
+  return CONTROL_PROMPT_WORDS.find((word) => lower.includes(word));
+}
+
+/** The model set a **Control Video** needs on top of the sets of its clip operation (the one set with `control: true`). */
+export const TELA_CONTROL_SET = 'minimax-h3-controlnet';
+/** The patch file of that set, named in `controlnet=` (bare names resolve in `model_patches/`, F19). */
+export const TELA_CONTROLNET_FILE = 'minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors';

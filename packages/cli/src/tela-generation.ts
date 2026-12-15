@@ -1,9 +1,18 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   checkTelaLength,
+  controlCovers,
+  controlPromptViolation,
+  TELA_CONTROLNET_FILE,
+  TELA_CONTROL_SET,
+  TELA_EDIT_STRENGTH,
+  TELA_STRENGTH_RANGE,
+  TELA_EXTEND_BRIDGE_FRAMES,
+  TELA_MAX_SECONDS,
+  telaPinFrame,
   ConfigError,
   refmodConcept,
   telaFrames,
@@ -38,6 +47,7 @@ import {
   type TelaJob,
 } from '@coreslopper/providers';
 import { imageSize } from './clip-options.js';
+import { mediaInfo, type Box } from './image-ops.js';
 import type { BatchItem, ReferenceModule, ResolvedItem } from './generate.js';
 import { convertAudio, probeDuration } from './media.js';
 import { readRecord, startTela, stopTela, TelaStartRefused, telaProcessEnvironment, waitForTelaIdle, waitForTelaReady, type TelaStartDeps } from './tela-server.js';
@@ -322,6 +332,7 @@ export function bakeParams(subject: RefmodSubject, retention: RefmodRetention, d
   return { subject, ...(concept ? { concept } : {}), retention, ...(description ? { description } : {}) };
 }
 
+const SOURCE_OPERATIONS = new Set(['editVideo', 'extendVideo', 'dubVideo']);
 const CLIP_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
 const SPEAKER_ID = /\(S\d+(?:\s*,\s*S\d+)*\)/;
 
@@ -359,6 +370,8 @@ export interface TelaItemInput {
   local: boolean;
   /** The project's `video_upscale` model, for the restore pass. */
   upscale: () => ResolvedModel;
+  /** The shot the item belongs to is a lip-sync shot (a dub does not move mouths, ST-195). */
+  lipSyncShot?: boolean;
 }
 
 export interface TelaItemResolution {
@@ -368,6 +381,10 @@ export interface TelaItemResolution {
   notes: string[];
   tela: TelaNeeds;
   modules?: ReferenceModule[];
+  /** The length the request asks for, when the item's own is not it: the whole clip of an extension, the source's of an edit. */
+  durationSeconds?: number;
+  /** A box mask that is drawn into the project before the item runs; its file becomes the second reference. */
+  editMask?: { box: Box; size: { width: number; height: number } };
 }
 
 /**
@@ -401,6 +418,8 @@ export function resolveTelaItem(input: TelaItemInput): TelaItemResolution {
     );
   }
   if (restoreAsked && !CLIP_OPERATIONS.has(operation)) throw new ValidationError('params.restore "upscale" is for clips; stills are not upscaled.');
+
+  if (SOURCE_OPERATIONS.has(operation)) return resolveSourceItem(input, needs);
 
   if (operation === 'bakeReference') {
     if (!input.local) throw new ConfigError('A reference module is baked by the Tela of this computer; TELA_URL names another one.');
@@ -546,4 +565,180 @@ export function resolveTelaItem(input: TelaItemInput): TelaItemResolution {
   params = { ...params, width: size.width, height: size.height };
   notes.push(`${modelName} · ${operation === 'editImage' ? `edit of ${basename(references[0]!)}, ` : ''}${size.width}x${size.height}`);
   return { params, references, notes, tela: needs(true) };
+}
+
+// ------------------------------------------------------------ clips that exist (ST-192 to ST-195)
+
+const VERB: Record<string, string> = { editVideo: 'edits', extendVideo: 'extends', dubVideo: 'dubs' };
+
+/** The path of `file` inside the project, or a refusal: the source of a clip operation is a clip or footage of this project (Q11). */
+function projectFile(operation: string, file: string, projectRoot: string): string {
+  const path = resolve(isAbsolute(file) ? file : join(projectRoot, file));
+  const real = (value: string) => {
+    try {
+      return realpathSync(value);
+    } catch {
+      return value;
+    }
+  };
+  const inside = relative(real(projectRoot), real(path));
+  if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) {
+    throw new ValidationError(`${operation} ${VERB[operation] ?? 'takes'} a clip or footage of this project; the source is outside it`);
+  }
+  return path;
+}
+
+function strengthOf(item: BatchItem, fallback: number): number {
+  const strength = item.strength ?? fallback;
+  if (!(strength >= TELA_STRENGTH_RANGE.min && strength <= TELA_STRENGTH_RANGE.max)) {
+    throw new ValidationError(`The strength of an editVideo is ${TELA_STRENGTH_RANGE.min} to ${TELA_STRENGTH_RANGE.max}; this item has ${String(item.strength)}.`);
+  }
+  return strength;
+}
+
+/**
+ * The rules of `editVideo`, `extendVideo` and `dubVideo` on tela before any call: a source of this project that is a
+ * clip of at most 27 s, and the fields of the form of the edit. The source is the first reference; a mask file, the
+ * character images or the edited frames follow it.
+ */
+function resolveSourceItem(input: TelaItemInput, needs: (server: boolean) => TelaNeeds): TelaItemResolution {
+  const { item, resolved, modelName } = input;
+  const operation = item.operation;
+  let params: Record<string, unknown> = { ...input.params };
+  const notes: string[] = [];
+  const source = projectFile(operation, item.source!, input.projectRoot);
+  if (!existsSync(source)) throw new ValidationError(`Missing source clip: ${source}`);
+  const info = mediaInfo(source);
+  if (info.kind !== 'video' || info.seconds === undefined) throw new ValidationError(`${operation} needs a clip as its source`);
+  const seconds = info.seconds;
+  const rounded = (value: number) => Number(value.toFixed(3));
+  const viggle = typeof resolved.params.keyframes_checkpoint === 'string';
+
+  if (operation === 'dubVideo') {
+    if (input.lipSyncShot) throw new ValidationError('dubVideo does not move mouths: generate the lip-sync clip again with the new audio');
+    checkTelaLength(modelName, seconds, resolved.maxDuration);
+    params = { ...params, source_seconds: rounded(seconds) };
+    notes.push(`${modelName} · a new soundtrack for ${basename(source)} (${rounded(seconds)} s), every frame stays`);
+    return { params, references: [source], notes, tela: needs(true), durationSeconds: rounded(seconds) };
+  }
+
+  if (operation === 'extendVideo') {
+    const added = item.durationSeconds!;
+    if (!(added >= 1 && added <= TELA_MAX_SECONDS)) {
+      throw new ValidationError(`extendVideo adds 1 to ${TELA_MAX_SECONDS} s; this item asks for ${rounded(added)} s`);
+    }
+    const total = seconds + added;
+    checkTelaLength(modelName, total, resolved.maxDuration);
+    params = { ...params, source_seconds: rounded(seconds), extend_seconds: added, extend_frames: TELA_EXTEND_BRIDGE_FRAMES };
+    notes.push(`${modelName} · ${basename(source)} (${rounded(seconds)} s) continued by ${added} s from its last ${TELA_EXTEND_BRIDGE_FRAMES} frames`);
+    return { params, references: [source], notes, tela: needs(true), durationSeconds: rounded(total) };
+  }
+
+  // editVideo
+  const edit = item.edit!;
+  checkTelaLength(modelName, seconds, resolved.maxDuration);
+  const needsViggle = edit === 'swap' || edit === 'keyframes';
+  if (needsViggle && !viggle) {
+    throw new ValidationError(`editVideo ${edit} runs on tela/viggle-remake; this item resolves to ${modelName}. Pick it in model_choice.video_edit.`);
+  }
+  if (!needsViggle && viggle) {
+    throw new ValidationError(`editVideo ${edit} runs on tela/minimax-h3; this item resolves to ${modelName}. Pick it in model_choice.video_edit.`);
+  }
+  const maskForms = edit === 'mask' || edit === 'face_fix';
+  if (!maskForms && (item.box || item.mask)) throw new ValidationError(`editVideo ${edit} takes no box and no mask file.`);
+  if (edit !== 'keyframes' && item.frames) throw new ValidationError(`editVideo ${edit} takes no frames; "frames" are for edit "keyframes".`);
+  if (needsViggle && item.strength !== undefined) throw new ValidationError(`editVideo ${edit} takes no strength.`);
+  if (edit !== 'swap' && item.references.length > 0) throw new ValidationError(`editVideo ${edit} takes no references; "references" are the character images of edit "swap".`);
+  let references = [source];
+  let editMask: TelaItemResolution['editMask'];
+  params = { ...params, edit, source_seconds: rounded(seconds) };
+
+  if (maskForms) {
+    if (!item.box && !item.mask) {
+      throw new ValidationError(edit === 'face_fix' ? 'editVideo face_fix needs a box or a mask around the face' : 'editVideo mask needs a box or a mask file');
+    }
+    if (item.box && item.mask) throw new ValidationError(`editVideo ${edit} takes a box or a mask file, not both.`);
+    params = { ...params, strength: strengthOf(item, TELA_EDIT_STRENGTH[edit]), ...(edit === 'face_fix' ? { face_fix: true } : {}) };
+    if (item.mask) {
+      const mask = projectFile(operation, item.mask, input.projectRoot);
+      if (!existsSync(mask)) throw new ValidationError(`Missing mask: ${mask}`);
+      if (mediaInfo(mask).kind === 'audio') throw new ValidationError('The mask of an editVideo is an image or a clip; white is edited.');
+      references = [source, mask];
+    } else {
+      const { x, y, width, height } = item.box!;
+      const frame = { width: info.width!, height: info.height! };
+      const box = {
+        x: Math.min(Math.round(x * frame.width), frame.width - 2),
+        y: Math.min(Math.round(y * frame.height), frame.height - 2),
+        width: Math.max(2, Math.round(width * frame.width)),
+        height: Math.max(2, Math.round(height * frame.height)),
+      };
+      box.width = Math.min(box.width, frame.width - box.x);
+      box.height = Math.min(box.height, frame.height - box.y);
+      editMask = { box, size: frame };
+    }
+  } else if (edit === 'prompt') {
+    params = { ...params, strength: strengthOf(item, TELA_EDIT_STRENGTH.prompt) };
+  } else if (edit === 'swap') {
+    const images = item.references.map((reference) => resolve(reference.startsWith('/') ? reference : join(input.projectRoot, reference)));
+    if (images.length < 1 || images.length > 4 || images.some((path) => !isImage(path))) {
+      throw new ValidationError('editVideo swap needs 1 to 4 reference images of the character');
+    }
+    references = [source, ...images];
+    params = { ...params, remake: 'on' };
+  } else {
+    const frames = item.frames;
+    if (!frames) throw new ValidationError('editVideo keyframes needs "frames": 1 to 4 edited stills of the source, each with the second it belongs to.');
+    const pins: number[] = [];
+    const images: string[] = [];
+    for (const frame of frames) {
+      if (frame.seconds > seconds + 1e-6) {
+        throw new ValidationError(`editVideo keyframes: ${rounded(frame.seconds)} s is outside the ${rounded(seconds)} s source clip`);
+      }
+      const path = resolve(frame.image.startsWith('/') ? frame.image : join(input.projectRoot, frame.image));
+      if (!existsSync(path)) throw new ValidationError(`Missing keyframe: ${path}`);
+      if (!isImage(path)) throw new ValidationError(`A keyframe of an editVideo is an image; ${frame.image} is not.`);
+      pins.push(telaPinFrame(frame.seconds));
+      images.push(path);
+    }
+    references = [source, ...images];
+    params = { ...params, remake: 'on', pins };
+  }
+  notes.push(
+    `${modelName} · edit ${edit} of ${basename(source)} (${rounded(seconds)} s)` +
+      `${params.strength !== undefined ? ` · strength ${String(params.strength)}` : ''}${editMask ? ' · mask from the box' : item.mask ? ' · mask file' : ''}`,
+  );
+  return { params, references, notes, tela: needs(true), durationSeconds: rounded(seconds), ...(editMask ? { editMask } : {}) };
+}
+
+/** What a control video adds to an item (ST-196): the checks, the model set of the patch, and the params. */
+export interface ControlInput {
+  item: BatchItem;
+  modelName: string;
+  /** Whether the item's catalog operation says `control: true`. */
+  supported: boolean;
+  projectRoot: string;
+  seconds: number | undefined;
+}
+
+export function resolveControl(input: ControlInput): { path: string; params: { type: string; strength: number }; note: string } {
+  const { item, modelName } = input;
+  const control = item.control!;
+  if (!input.supported) {
+    throw new ValidationError(`${modelName} takes no control video; pick a tela MiniMax H3 video model for this item in model_choice.`);
+  }
+  const path = projectFile(item.operation, control.video, input.projectRoot);
+  if (!existsSync(path)) throw new ValidationError(`Missing control video: ${path}`);
+  const info = mediaInfo(path);
+  if (info.kind !== 'video' || info.seconds === undefined) throw new ValidationError('The control video of an item is a clip.');
+  if (input.seconds !== undefined && !controlCovers(info.seconds, input.seconds)) {
+    const clip = Number(input.seconds.toFixed(3));
+    throw new ValidationError(
+      `The control video is ${Number(info.seconds.toFixed(3))} s for ${/^(8|11|18)(\D|$)/.test(String(clip)) ? 'an' : 'a'} ${clip} s clip; it must cover at least half of it`,
+    );
+  }
+  const word = controlPromptViolation(item.prompt ?? '');
+  if (word) throw new ValidationError('With a control video the prompt describes the scene and never names the skeleton or the guide');
+  const strength = control.strength ?? 1;
+  return { path, params: { type: control.type, strength }, note: `control video ${basename(path)} (${control.type}, strength ${strength})` };
 }
