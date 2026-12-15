@@ -7,7 +7,8 @@ import { HiggsfieldProvider, resolveHiggsfieldCredentials } from './higgsfield.j
 import { ComfyUIProvider } from './comfyui.js';
 import { TopviewProvider, resolveTopviewApiKey } from './topview.js';
 import { VastProvider } from './vast.js';
-import { ConfigError, providerFacts, type ProviderName } from '@coreslopper/core';
+import { TelaProvider } from './tela.js';
+import { providerFacts, telaSettings, type ProviderName } from '@coreslopper/core';
 import type { FetchLike } from './http.js';
 import type { Provider } from './types.js';
 
@@ -19,6 +20,7 @@ export * from './higgsfield.js';
 export * from './comfyui.js';
 export * from './topview.js';
 export * from './vast.js';
+export * from './tela.js';
 export * from './openverse.js';
 export * from './runner.js';
 export * from './duration.js';
@@ -39,9 +41,11 @@ export function createProvider(kind: ProviderKind, options: CreateProviderOption
   if (kind === 'higgsfield') return new HiggsfieldProvider();
   if (kind === 'topview') return new TopviewProvider();
   if (kind === 'comfyui') return new ComfyUIProvider(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {});
-  // The adapter of `tela` comes with ST-185; until then a batch must not run it as the mock by accident. A ConfigError
-  // stops the batch and the queue at once: the queue counts any other error as a failed try and restarts ComfyUI (ADR 0071 d).
-  if (kind === 'tela') throw new ConfigError('The tela provider cannot generate yet: its adapter is not built.');
+  // Bare HTTP to TELA_URL; a batch builds it with the hooks that start the server and run the local binary (cli).
+  if (kind === 'tela') {
+    const { url, apiKey } = telaSettings(options.env ?? process.env);
+    return new TelaProvider({ url, ...(apiKey ? { apiKey } : {}), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+  }
   if (kind === 'vast') return new VastProvider({ ...(options.env ? { env: options.env } : {}), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
   return new MockProvider();
 }

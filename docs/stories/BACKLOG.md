@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 86 of 101 domain stories done** · scenarios 311 of 371
+**Progress: 93 of 101 domain stories done** · scenarios 339 of 371
 
-**200 stories** · In Progress: 0 · Ready: 21 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 179 · Superseded: 0
+**200 stories** · In Progress: 0 · Ready: 13 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 187 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,16 +14,8 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-185](ST-185-the-tela-provider-generates-minimax-h3-clips.md) | The tela provider generates MiniMax H3 clips from text, a keyframe, or a first and last frame | domain | Generation | must | – | – | ST-179, ST-180, ST-182, ST-184 |
-| [ST-186](ST-186-an-h3-prompt-is-checked-and-rendered-for-plain-minimax-h3-models.md) | An H3 prompt is checked and rendered for plain MiniMax H3 models | domain | Generation | must | – | – | ST-179 |
-| [ST-187](ST-187-bake-a-reference-module.md) | Bake a reference module from a character's, a character state's or a set's references | domain | Generation | must | – | – | ST-185 |
-| [ST-188](ST-188-reference-to-video-on-the-tela-provider.md) | Reference-to-video clips run on the tela provider, with reference modules for recurring subjects | domain | Generation | must | – | – | ST-185, ST-186, ST-187 |
-| [ST-189](ST-189-lip-sync-on-the-tela-provider.md) | Lip-sync clips run on the tela provider | domain | Generation | must | – | – | ST-185 |
-| [ST-190](ST-190-stills-and-edits-on-the-tela-provider.md) | Stills and image edits run on the tela provider | domain | Generation | must | – | – | ST-185 |
 | [ST-197](ST-197-the-queue-run-handles-a-failed-tela-generation.md) | The queue run retries a failed tela item after a free and stops when Tela is not usable | domain | Generation queue | must | – | – | ST-184, ST-185 |
 | [ST-202](ST-202-the-board-offers-the-tela-provider.md) | The board offers the tela provider and its models | chore | Board | must | – | – | ST-178, ST-179, ST-201 |
-| [ST-203](ST-203-prompt-guides-for-minimax-h3-and-ideogram.md) | Prompt guides for MiniMax H3 and Ideogram 4.6, picked by the model an item runs on | task | Generation | must | – | – | ST-186 |
-| [ST-191](ST-191-the-restore-pass-on-the-tela-provider.md) | A tela clip gets the restore pass only on request, upscaled by RelayVSR | domain | Generation | should | – | – | ST-185 |
 | [ST-192](ST-192-edit-a-clip-that-exists.md) | Edit a clip that exists by a prompt, inside a mask, or as a face fix | domain | Generation | should | – | – | ST-185 |
 | [ST-193](ST-193-swap-a-character-or-carry-edited-keyframes-through-a-clip.md) | Swap the character of a clip, or carry edited keyframes through it | domain | Generation | should | – | – | ST-192 |
 | [ST-194](ST-194-continue-a-clip-with-a-clip-extension.md) | Continue a clip with a clip extension | domain | Generation | should | – | – | ST-185 |

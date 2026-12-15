@@ -31,6 +31,8 @@ export * from './release-plan.js';
 export * from './short-form.js';
 export * from './flex.js';
 export * from './fl2va.js';
+export * from './h3.js';
+export * from './tela-generation.js';
 export * from './calendar.js';
 export * from './autopilot.js';
 export * from './production.js';

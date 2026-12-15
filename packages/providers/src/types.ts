@@ -7,7 +7,9 @@ export type Operation =
   | 'referenceToVideo'
   | 'lipSync'
   | 'generateAudio'
-  | 'upscaleVideo';
+  | 'upscaleVideo'
+  /** Bake a **Reference Module** from reference images (tela, ST-187). */
+  | 'bakeReference';
 
 export interface ProviderInput {
   model: string;
@@ -61,6 +63,11 @@ export interface Provider {
    * Optional: the Pika H3 Flex workflow (ComfyUI, vast) and Higgsfield implement it.
    */
   referenceToVideo?(input: ProviderInput): Promise<ProviderOutput>;
+  /**
+   * Bake the reference images (`references`) of one subject into a **Reference Module** (ST-187). Optional: only the
+   * tela provider implements it.
+   */
+  bakeReference?(input: ProviderInput): Promise<ProviderOutput>;
   /**
    * Extra cache-key material that is not in the request, such as the content of
    * a local workflow file. Return undefined when the model name is enough.

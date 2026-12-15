@@ -147,7 +147,7 @@ describe('the vast provider', () => {
         providerFactory: factory(vast.fetchImpl, local.fetchImpl),
         cacheKey: { test: randomUUID() },
       }),
-    ).rejects.toThrow('vast takes a plain-text prompt');
+    ).rejects.toThrow('vast runs plain MiniMax H3');
     expect(vast.calls).toEqual([]);
     expect(local.calls).toEqual([]);
     expect(existsSync(project.paths.manifest)).toBe(false);

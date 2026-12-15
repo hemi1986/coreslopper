@@ -1,0 +1,23 @@
+subject_definitions:
+<Subject 1> is SUBJECT-ONE in <Picture 1>.
+<Subject 2> is SUBJECT-TWO in <Picture 2>.
+<Audio 1> is AUDIO-ONE.
+
+summary:
+[reference generation + audio reference] SUMMARY
+
+retention_analysis:
+<Subject 1> (appears in [Shot 1], [Shot 2]): fully_preserved - KEPT-ONE
+<Subject 2> (appears in [Shot 2]): partially_preserved - KEPT-TWO
+<Audio 1>: reference - KEPT-AUDIO
+
+detailed_description:
+STYLE
+[Shot 1] SHOT-ONE
+[Shot 2] At 01:05.250, SHOT-TWO
+
+overall_soundscape:
+SOUNDSCAPE
+
+non_diegetic_music:
+N/A

@@ -21,7 +21,7 @@ import {
 const VAST_DIR = join(__dirname, '..', 'comfyui', 'vast');
 
 /** The shipped exports and the operation each one runs (ST-076). */
-const EXPORTS: [string, Operation][] = [
+const EXPORTS: [string, 'textToVideo' | 'imageToVideo' | 'firstLastFrameToVideo' | 'referenceToVideo' | 'lipSync'][] = [
   ['h3-t2v', 'textToVideo'],
   ['h3-i2v', 'imageToVideo'],
   ['h3-flf2v', 'firstLastFrameToVideo'],

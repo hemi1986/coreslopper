@@ -366,6 +366,10 @@ export interface ResolvedModel {
   maxDuration?: number;
   pika?: 'fl2va' | 'ref2va';
   wan?: boolean;
+  /** A plain MiniMax H3 model and the H3 Prompt form it takes (ST-186). */
+  h3?: 'base' | 'ref';
+  /** The Model Sets a tela operation needs (ST-180, ST-185). */
+  requires?: string[];
   /** The catalog model's id and label, for logs and the board. */
   catalogId: string;
   label: string;
@@ -383,6 +387,8 @@ export function resolvedModel(resolution: OperationResolution): ResolvedModel {
     ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
     ...(entry.pika ? { pika: entry.pika } : {}),
     ...(entry.wan ? { wan: true } : {}),
+    ...(entry.h3 ? { h3: entry.h3 } : {}),
+    ...(entry.requires ? { requires: [...entry.requires] } : {}),
     catalogId: resolution.model.id,
     label: resolution.model.label,
     operation: resolution.operation,

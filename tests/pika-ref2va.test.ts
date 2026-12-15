@@ -366,8 +366,9 @@ describe('referenceToVideo batch items', () => {
   });
 
   it('rejects audio, too many images, both prompt kinds, and a prompt that misses a picture', async () => {
-    expect(() => BatchSchema.parse([{ ...item, audio: 'a.wav' }])).toThrow(/no audio reference/);
-    expect(() => BatchSchema.parse([{ ...item, references: Array(10).fill('ref0.png') }])).toThrow(/1 to 9/);
+    expect(() => BatchSchema.parse([{ ...item, audio: 'a.wav' }])).toThrow(/\(tela\) or none \(Pika\)/);
+    const tenRefs = BatchSchema.parse([{ ...item, references: Array(10).fill('ref0.png') }]);
+    await expect(runBatch(target('music-video'), tenRefs, { dryRun: true, log: false })).rejects.toThrow(/1 to 9/);
     expect(() => BatchSchema.parse([{ ...item, prompt: 'x' }])).toThrow(/exactly one of/);
     const untimed = BatchSchema.parse([{ ...item, durationSeconds: undefined }]);
     await expect(runBatch(target('music-video'), untimed, { dryRun: true, log: false })).rejects.toThrow(/needs durationSeconds/);
