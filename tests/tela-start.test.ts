@@ -368,11 +368,25 @@ describe('tela start: what a review of ST-182 pinned down', () => {
     fakes.deps.fetchImpl = (async () => {
       throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
     }) as typeof fetch;
+    fakes.deps.portFree = async () => false;
     const refusal = await attempt(fakes);
     expect(refusal).toMatchObject({ reason: 'no-answer' });
     expect((refusal as Error).message).toContain('within 5 s – is the server busy?');
     expect((refusal as Error).message).not.toContain('taken by another program');
     expect(fakes.spawned).toHaveLength(0);
+  });
+
+  it('starts the server when a silent loopback port is free: a firewall that drops connections is no busy server', async () => {
+    const fakes = setup(root);
+    const answering = fakes.deps.fetchImpl!;
+    fakes.deps.fetchImpl = (async (input: string | URL | Request) => {
+      if (fakes.spawned.length === 0) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      return answering(input);
+    }) as typeof fetch;
+    fakes.deps.portFree = async () => true;
+    const result = await startTela({ root, env: {}, deps: fakes.deps, log: () => {} });
+    expect(result.state).toBe('started');
+    expect(fakes.spawned).toHaveLength(1);
   });
 
   it('reports a remote TELA_URL that does not answer as the user\'s server, not as a taken port', async () => {

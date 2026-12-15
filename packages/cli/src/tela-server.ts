@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { relative } from 'node:path';
 import {
@@ -76,6 +77,8 @@ export interface TelaStartDeps {
   isAlive?: (pid: number) => boolean;
   /** Whether a live process is a Tela (its command line): a recorded pid may have been reused after a reboot. */
   isTelaProcess?: (pid: number) => Promise<boolean>;
+  /** Whether nothing listens on the port: the way to tell a free port that drops connections from a busy server. */
+  portFree?: (host: string, port: number) => Promise<boolean>;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   /** The home folder for `TELA_MODELS`'s default. */
@@ -303,9 +306,19 @@ export const realDeps: Required<Omit<TelaStartDeps, 'home'>> = {
   },
   isAlive: processAlive,
   isTelaProcess: commandLineIsTela,
+  portFree: bindable,
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms)),
 };
+
+/** True when this program can listen on the port, so nothing else does. */
+function bindable(host: string, port: number): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    const probe = createServer();
+    probe.once('error', () => resolvePromise(false));
+    probe.listen(port, host, () => probe.close(() => resolvePromise(true)));
+  });
+}
 
 /** Why a server that is gone ended, from the end of its log. */
 function exitRefusal(lines: string[]): { reason: TelaStartRefusal; head: string } {
@@ -390,7 +403,10 @@ export async function startTela(options: TelaStartOptions): Promise<TelaStartRes
     if (found.kind === 'other') {
       throw refuse(`The port of ${settings.url} is taken by another program (${found.detail}). Free it or change TELA_URL.`, 'port');
     }
-    if (found.kind === 'silent') {
+    // A computer whose firewall drops connections to a free port answers a probe with silence too. A port this
+    // program can listen on is free, so the start goes on; a busy server holds it.
+    const freePort = found.kind === 'silent' && (await deps.portFree(url.hostname, Number(url.port) || 80));
+    if (found.kind === 'silent' && !freePort) {
       throw refuse(
         `Nothing answered the health check at ${settings.url} within ${PROBE_MS / 1000} s – is the server busy? If it is a Tela, wait and run tela start again; if not, free the port or change TELA_URL.`,
         'no-answer',

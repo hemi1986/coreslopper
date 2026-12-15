@@ -2181,7 +2181,7 @@ bench
       run(async () => {
         const seeds = Number(options.seeds);
         if (!Number.isInteger(seeds) || seeds < 1) throw new ValidationError('--seeds must be a positive integer.');
-        await runBench({
+        const finished = await runBench({
           targets: parseCsv(options.targets),
           set: options.set,
           cases: parseCsv(options.cases),
@@ -2192,6 +2192,8 @@ bench
           id: options.id,
           dryRun: options.dryRun,
         });
+        // A run in which nothing generated is a failed run, not a finished one.
+        if (!options.dryRun && finished.results.length > 0 && finished.results.every((result) => result.status === 'error')) process.exitCode = 1;
       }),
   );
 
