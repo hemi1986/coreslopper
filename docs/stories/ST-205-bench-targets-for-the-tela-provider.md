@@ -38,7 +38,7 @@ rented GPU (Q8: a bench case on vast as a non-blocking safeguard).
       `docs/research/vast-minimax-h3/README.md`. It does not block this feature.
 - [x] `workspace/.claude/skills/model-bench/SKILL.md` names the tela targets and the cold mark (load
       `writing-for-agents` first).
-- [ ] The weight-set recommendation for 16 GB – INT8 checkpoints with the INT4 text encoder (HS-291) – is checked
+- [x] The weight-set recommendation for 16 GB – INT8 checkpoints with the INT4 text encoder (HS-291) – is checked
       by one bench run on a 16 GB card against the INT4 checkpoints (model set `minimax-h3-int4`), and the result
       with its times goes into `docs/providers.md`.
 - [x] Tests with the mock provider and a fake Tela server: a tela target plans and runs; the memory samples come
@@ -47,4 +47,4 @@ rented GPU (Q8: a bench case on vast as a non-blocking safeguard).
 ## Delivery note
 - Built: the targets (`tela-ideogram-46` – a target name takes no dot), `tela_url`, the memory samples, the handover before the clock, the `cold` mark, the `h3` prompt in a case, and the `h3-prompt` set with its two vast targets. The repository ships no clip cases besides the two examples, so there are no variants to add; a workspace adds `h3:` to its own cases.
 - Open, because they need hardware: the `h3-prompt` run on a rented GPU (result into `docs/research/vast-minimax-h3/README.md`), and the INT4 run on a 16 GB card – no catalog model requires `minimax-h3-int4` yet, so a model entry comes first.
-
+- Measured 2026-12-15 on a 16 GB card: INT8 and INT4 checkpoints took the same time (about 620 s per 25-step clip) and the same GPU memory (`docs/providers.md`). Open: the `h3-prompt` run on the rented GPU (`vast-h3-shot-prompt` against `vast-h3-h3-prompt`); the story is `done` after it.

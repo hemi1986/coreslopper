@@ -225,6 +225,7 @@ describe('tela catalog: the tela models of the catalog', () => {
     expect(tela.map((model) => model.id)).toEqual([
       'minimax-h3',
       'minimax-h3-quality',
+      'minimax-h3-quality-int4',
       'minimax-h3-anyflow',
       'viggle-remake',
       'minimax-h3-lipsync',
@@ -361,7 +362,7 @@ describe('tela catalog: config/tela-models.yaml', () => {
     expect(Object.entries(sets.sets).filter(([, set]) => set.control).map(([name]) => name)).toEqual(['minimax-h3-controlnet']);
   });
 
-  it('is required by no catalog model for the INT4 set, and every set a tela operation requires exists', () => {
+  it('is required by the INT4 bench model only for the INT4 set, and every set a tela operation requires exists', () => {
     const required = new Set<string>();
     for (const model of tela) {
       for (const [operation, entry] of Object.entries(model.operations)) {
@@ -371,10 +372,11 @@ describe('tela catalog: config/tela-models.yaml', () => {
         }
       }
     }
-    expect(required.has('minimax-h3-int4')).toBe(false);
+    // The INT4 checkpoints are the set of one model, minimax-h3-quality-int4, which measures them against the INT8 ones (ST-205).
+    expect(tela.filter((model) => Object.values(model.operations).some((entry) => entry!.requires?.includes('minimax-h3-int4'))).map((model) => model.id)).toEqual(['minimax-h3-quality-int4']);
     // A set only a control video needs is no clip operation's requirement; the catalog says control: true instead.
     expect(required.has('minimax-h3-controlnet')).toBe(false);
-    expect([...required].sort()).toEqual(setNames.filter((name) => !['minimax-h3-int4', 'minimax-h3-controlnet'].includes(name)).sort());
+    expect([...required].sort()).toEqual(setNames.filter((name) => name !== 'minimax-h3-controlnet').sort());
     expect(tela.some((model) => Object.values(model.operations).some((entry) => entry!.control))).toBe(true);
   });
 
