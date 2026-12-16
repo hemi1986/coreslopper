@@ -41,7 +41,9 @@ providers:
 
 Pick `comfyui` for a group to render on your own GPU. Each ComfyUI model of the catalog names workflows in `comfyui/workflows/`, which ship with the workspace; `doctor` reports a workflow the catalog names that is missing, and one no catalog model runs. A local generation costs $0 against the budget. Setup, title tags, params, server variables, and how to add a workflow are in [comfyui/README.md](../comfyui/README.md).
 
-Per batch item, `params` choose how a local clip is made: `quality` (`draft` or `final`), and after a final clip the **Restore Pass** (`seedvr2`: `restore`, `upscale`, or `off`; `color_correction`: `lab` or `wavelet`), which runs on the project's `video_upscale` model. Cloud providers ignore these keys. The model itself (LTX, its quality variant, Wan 2.2, MiniMax H3 + Pika) is the video choice.
+Per batch item, `params` choose how a local clip is made: `quality` (`draft` or `final`), and after a final clip the **Restore Pass** (`seedvr2`: `restore`, `upscale`, or `off`; `color_correction`: `lab` or `wavelet`), which runs on the project's `video_upscale` model. Cloud providers ignore these keys. The model itself (LTX, its quality variant, Wan 2.2, MiniMax H3 + Pika, plain MiniMax H3) is the video choice.
+
+**Plain MiniMax H3 locally** (`minimax-h3`, "MiniMax H3 (local)", ST-209) runs vast's template graphs on your own server: text-, image- and reference-to-video and first/last frame, with the same model files (`comfyui_locks.h3-*`), the **H3 Prompt** and the same rules as on vast (0.9 MP in the master format's aspect, 24 fps, 17n+5 frames, at most 10 s, the clip keeps its sound). `quality`, `seedvr2` and `color_correction` do not apply to it. Pick it in the model choice; MiniMax H3 + Pika stays the local default.
 
 ### Local images: which model for which shot
 

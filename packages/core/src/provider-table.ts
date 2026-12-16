@@ -11,8 +11,9 @@ import type { ModelGroup } from './schema.js';
  * - `freePerGeneration`: a generation on it costs nothing on its own (a rental carries its cost as a rental).
  * - `groups`: the model groups it may be picked for.
  * - `lengthFromAudio`: a lip-sync clip's length is the length of its audio, told to it as `durationSeconds`.
- * - `plainH3`: it runs plain MiniMax H3 models, whose catalog operations may name an **H3 Prompt** form (`h3`); the Pika
- *   models of `comfyui` take a Flex or FL2VA prompt instead.
+ * - `plainH3`: it runs plain MiniMax H3 models, whose catalog operations may name an **H3 Prompt** form (`h3`): vast's
+ *   template graphs on the rental, and the same graphs on the local `comfyui` server (ST-209); the Pika models of
+ *   `comfyui` take a Flex or FL2VA prompt instead.
  * - `needsKey`: it cannot run without a secret; `env` is the `.env` name that says it is set up (the board's
  *   "no access in .env" hint). `comfyui` needs no key – `COMFYUI_URL` only says where it runs.
  *
@@ -22,7 +23,7 @@ export const PROVIDER_TABLE = [
   { name: 'fal', label: 'fal.ai', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: false, needsKey: true, plainH3: false, env: 'FAL_KEY' },
   { name: 'higgsfield', label: 'Higgsfield', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: false, env: 'HIGGSFIELD_API_KEY' },
   { name: 'topview', label: 'Topview', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: false, env: 'TOPVIEW_API_PLATFORM_KEY' },
-  { name: 'comfyui', label: 'ComfyUI', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: true, needsKey: false, plainH3: false, env: 'COMFYUI_URL' },
+  { name: 'comfyui', label: 'ComfyUI', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: true, needsKey: false, plainH3: true, env: 'COMFYUI_URL' },
   { name: 'vast', label: 'vast.ai', hosting: 'rented', freePerGeneration: true, groups: ['video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: true, env: 'VAST_API_KEY' },
   { name: 'mock', label: 'Mock provider', hosting: 'mock', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: false, needsKey: false, plainH3: false },
 ] as const;
