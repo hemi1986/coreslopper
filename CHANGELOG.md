@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.24.0](https://github.com/hemi1986/coreslopper/compare/v0.23.0...v0.24.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* the tela provider and its commands are removed. A workspace that uses tela switches providers.<group> and its model choices to comfyui, vast or a cloud provider; clip edits, extensions and dubs have no replacement.
+
+### Features
+
+* remove the tela provider (ST-207) ([6970db9](https://github.com/hemi1986/coreslopper/commit/6970db93e5d2ce5c5319411e7f6220322ee5acc0))
+
 ## [0.23.0](https://github.com/hemi1986/coreslopper/compare/v0.22.0...v0.23.0) (2026-12-15)
 
 
