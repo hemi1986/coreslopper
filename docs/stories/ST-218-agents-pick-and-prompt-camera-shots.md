@@ -34,7 +34,7 @@ happened. Load `writing-for-agents` before editing any skill or agent.
       and sets `clipIn` on a shot shorter than the clip.
 - [ ] `art-director` agent: a clip with a camera shot is judged against the recipe's "what a viewer sees"; a move
       that did not happen is a blocking defect; the `h3-shot-iteration` skill's failure modes guide the fix prompt.
-- [ ] The board's shot card and the contact sheet show a shot's camera shot by name.
+- [x] The board's shot card and the contact sheet show a shot's camera shot by name.
 - [ ] `workspace/AGENTS.md`, `docs/glossary.md` (Camera Shot, Shot Library, Clip In-Point – done in discovery),
       `comfyui/README.md` (the new tags) and `docs/providers.md` name the feature where they list H3 behaviour.
 - [ ] `npm test`, `npm run typecheck` and the gate are green.

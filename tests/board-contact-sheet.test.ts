@@ -225,6 +225,20 @@ describe('the contact sheet read model', () => {
     expect(cards[2]!.used).toEqual({ video: { provider: 'comfyui', model: 'pika-h3-flf2va', label: 'MiniMax H3 + Pika Flex' } });
   });
 
+  it('a card names the shot\'s camera shot by name, and others leave it out', async () => {
+    const { dir } = await workspace();
+    await writeFile(join(dir, 'characters.yaml'), stringify({
+      version: 1,
+      characters: [{ id: 'mara', name: 'Mara', description: 'A woman in a raincoat.' }],
+    }));
+    await editShots(dir, (shots) => {
+      Object.assign(shots[1]!, { ...aiClip, cameraShot: 'dolly-zoom', refs: { characters: ['mara'] } });
+    });
+    const cards = ok(await contactSheet(dir)).cards;
+    expect(cards[1]!.cameraShot).toBe('dolly zoom');
+    expect(cards[0]).not.toHaveProperty('cameraShot');
+  });
+
   it('a motion card and a footage card show no model', async () => {
     const { dir } = await workspace();
     await editShots(dir, (shots) => { shots[1]!.source = 'footage'; shots[1]!.asset = 'assets/footage/street.mp4'; });
@@ -402,6 +416,13 @@ describe('the contact sheet tab', () => {
     const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [opener, card('shot-002')] });
     const marks = nodes(body).filter((node) => node.className.includes('short-opener'));
     expect(marks.map((node) => node.text())).toEqual(['Short opener']);
+  });
+
+  it('names a shot\'s camera shot on its card and leaves the others alone', () => {
+    const camera = { ...card('shot-001'), cameraShot: 'dolly zoom' };
+    const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [camera, card('shot-002')] });
+    const marks = nodes(body).filter((node) => node.className.includes('camera-shot'));
+    expect(marks.map((node) => node.text())).toEqual(['Camera shot: dolly zoom']);
   });
 
   it('names the scene in German, on the sheet and on the project card', async () => {
