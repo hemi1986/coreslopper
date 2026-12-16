@@ -19,6 +19,7 @@ export function MediaLayer({
   description,
   focus,
   hold = 1,
+  clipIn,
 }: {
   asset?: string;
   style: StyleBible;
@@ -32,6 +33,8 @@ export function MediaLayer({
    * picture and the slow zoom both step with it. Default 1, every frame its own.
    */
   hold?: number;
+  /** The second of the clip the shot starts showing (ST-217); the clip plays from its start without it. */
+  clipIn?: number;
 }) {
   const live = useCurrentFrame();
   const frame = heldFrame(live, hold);
@@ -41,7 +44,9 @@ export function MediaLayer({
   const fx = cropped ? (focus?.x ?? 0.5) : 0.5;
   const fy = cropped ? (focus?.y ?? 0.5) : 0.5;
   const position = `${(fx * 100).toFixed(2)}% ${(fy * 100).toFixed(2)}%`;
-  const { durationInFrames } = useVideoConfig();
+  const { durationInFrames, fps } = useVideoConfig();
+  // A clip in-point skips the source frames before it; the shot's first frame is the clip's frame at `clipIn`.
+  const trimBefore = clipIn !== undefined && clipIn > 0 ? Math.round(clipIn * fps) : undefined;
   const zoom = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.02, 1.09], {
     extrapolateRight: 'clamp',
   });
@@ -85,6 +90,7 @@ export function MediaLayer({
           <OffthreadVideo
             src={src}
             muted
+            trimBefore={trimBefore}
             style={{
               width: '100%',
               height: '100%',
