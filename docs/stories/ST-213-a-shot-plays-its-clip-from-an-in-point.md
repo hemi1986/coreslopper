@@ -13,7 +13,7 @@ events: [EVT-StoryboardValidated]
 depends_on: []
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
-status: ready-for-human-review
+status: ready
 ---
 
 ## Story
