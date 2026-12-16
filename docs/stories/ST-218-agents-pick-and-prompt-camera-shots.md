@@ -37,7 +37,7 @@ happened. Load `writing-for-agents` before editing any skill or agent.
 - [x] The board's shot card and the contact sheet show a shot's camera shot by name.
 - [x] `workspace/AGENTS.md`, `docs/glossary.md` (Camera Shot, Shot Library, Clip In-Point – done in discovery),
       `comfyui/README.md` (the new tags) and `docs/providers.md` name the feature where they list H3 behaviour.
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - New camera shots beyond the library
