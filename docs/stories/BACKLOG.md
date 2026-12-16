@@ -4,7 +4,7 @@
 
 **Progress: 101 of 107 domain stories done** · scenarios 371 of 391
 
-**213 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 204 · Superseded: 0
+**213 stories** · In Progress: 0 · Ready: 8 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 205 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,7 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-211](ST-211-vendor-the-shot-library.md) | The workspace ships the shot library of H3 camera shots | task | – | should | – | – | – |
 | [ST-212](ST-212-a-storyboard-shot-names-a-camera-shot.md) | A storyboard shot names a camera shot of the shot library | domain | Storyboard | should | – | – | ST-211 |
 | [ST-213](ST-213-a-shot-plays-its-clip-from-an-in-point.md) | A shot names the clip in-point it plays its clip from | domain | Storyboard | should | – | – | – |
 | [ST-214](ST-214-the-queue-makes-a-camera-shot-clip.md) | The queue makes a camera-shot clip a reference-to-video item without a keyframe | domain | Generation queue | should | – | – | ST-212 |
