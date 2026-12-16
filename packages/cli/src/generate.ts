@@ -94,6 +94,8 @@ export const BatchItemSchema = z
       'generateAudio',
     ]),
     role: z.string().min(1),
+    /** Camera shot of the shot library (`camera-shots.ts`) a clip renders (ADR 0072). */
+    cameraShot: z.string().optional(),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
     /**

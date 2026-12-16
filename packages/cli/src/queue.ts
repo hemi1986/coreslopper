@@ -7,6 +7,7 @@ import {
   BudgetError,
   ConfigError,
   ValidationError,
+  cameraShot,
   ensureDir,
   loadModelsConfig,
   loadProject,
@@ -250,7 +251,7 @@ export function expandShotIds(values: string[]): string[] {
  * the plate (image 1), then per character its state reference (its sheet when
  * the shot names no state), then the props. Paths are relative to the project.
  */
-export function shotReferences(project: LoadedProject, shot: Shot): string[] {
+export function shotReferences(project: LoadedProject, shot: Shot, options: { includePlate?: boolean } = {}): string[] {
   const canon = project.paths.series ?? project.paths.root;
   const missing: string[] = [];
   const references: string[] = [];
@@ -260,7 +261,7 @@ export function shotReferences(project: LoadedProject, shot: Shot): string[] {
     if (!existsSync(path)) return void missing.push(`${label}: ${relative(project.paths.root, path)} does not exist`);
     references.push(relative(project.paths.root, path));
   };
-  if (shot.refs.plate) {
+  if (options.includePlate !== false && shot.refs.plate) {
     const [setId, plateId] = shot.refs.plate.split('/');
     const plate = project.sets?.sets.find((set) => set.id === setId)?.plates.find((entry) => entry.id === plateId);
     if (!plate) missing.push(`plate ${shot.refs.plate} is not in sets.yaml`);
@@ -298,6 +299,19 @@ function clipSeconds(project: LoadedProject, shot: Shot, cues?: SoundCues): numb
   if (!project.effectiveTiming) throw new ValidationError(`${shot.id}: set motion.props.clipSeconds, or run the timing stage first.`);
   const seconds = resolveAnchor(shot.end, project.effectiveTiming, cues) - resolveAnchor(shot.start, project.effectiveTiming, cues);
   return Math.min(10, Math.max(2, Math.ceil(seconds)));
+}
+
+/** The clip length of a camera shot: the library's 124 or 192 frames at 24 fps, unless the shot plans a longer one. */
+function cameraClipSeconds(shot: Shot, slug: string, frames: 124 | 192): number {
+  const librarySeconds = Math.round((frames / 24) * 100) / 100;
+  const planned = Number(shot.motion?.props.clipSeconds);
+  if (Number.isFinite(planned) && planned > 0) {
+    if (planned < librarySeconds) {
+      throw new ValidationError(`${shot.id}: the camera shot ${slug} needs a clip of at least ${librarySeconds} s`);
+    }
+    return planned;
+  }
+  return librarySeconds;
 }
 
 /**
@@ -408,22 +422,44 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         skip(`its asset is ${shot.asset}: a still or another shot's clip, nothing to generate`);
         continue;
       }
-      const start = chained ? `assets/keyframes/chain/${shot.id}-start.png` : `assets/keyframes/${shot.id}.png`;
-      const role = options.role ?? 'video.image_to_video.quality';
-      const fl2va = clipIsFl2va(project, shot, models);
-      item = {
-        id: `clip:${shot.id}`,
-        out: `assets/clips/${shot.id}.mp4`,
-        review: { shot: shot.id },
-        after: chained ? [] : [`keyframe:${shot.id}`],
-        ...(chained ? { chainFrom: `clip:${chained}` } : {}),
-        operation: 'imageToVideo',
-        role,
-        ...(fl2va ? { fl2va: fl2vaFromPlain(shot.prompts.video) } : { prompt: shot.prompts.video }),
-        references: [start],
-        durationSeconds: clipSeconds(project, shot, cues),
-        seed: 2000 + number,
-      };
+      const chosenCamera = shot.cameraShot ? cameraShot(shot.cameraShot) : undefined;
+      if (shot.cameraShot && !chosenCamera) {
+        throw new ValidationError(`${shot.id}: unknown camera shot ${shot.cameraShot}`);
+      }
+      if (chosenCamera) {
+        const references = shotReferences(project, shot, { includePlate: false });
+        const operation = references.length > 0 ? 'referenceToVideo' : 'textToVideo';
+        item = {
+          id: `clip:${shot.id}`,
+          out: `assets/clips/${shot.id}.mp4`,
+          review: { shot: shot.id },
+          after: [],
+          operation,
+          role: options.role ?? (references.length > 0 ? 'video.reference_to_video' : 'video.text_to_video'),
+          cameraShot: chosenCamera.slug,
+          prompt: shot.prompts.video,
+          references,
+          durationSeconds: cameraClipSeconds(shot, chosenCamera.slug, chosenCamera.frames),
+          seed: 2000 + number,
+        };
+      } else {
+        const start = chained ? `assets/keyframes/chain/${shot.id}-start.png` : `assets/keyframes/${shot.id}.png`;
+        const role = options.role ?? 'video.image_to_video.quality';
+        const fl2va = clipIsFl2va(project, shot, models);
+        item = {
+          id: `clip:${shot.id}`,
+          out: `assets/clips/${shot.id}.mp4`,
+          review: { shot: shot.id },
+          after: chained ? [] : [`keyframe:${shot.id}`],
+          ...(chained ? { chainFrom: `clip:${chained}` } : {}),
+          operation: 'imageToVideo',
+          role,
+          ...(fl2va ? { fl2va: fl2vaFromPlain(shot.prompts.video) } : { prompt: shot.prompts.video }),
+          references: [start],
+          durationSeconds: clipSeconds(project, shot, cues),
+          seed: 2000 + number,
+        };
+      }
     }
     const override = options.overrides?.[item.id] ?? options.overrides?.[shot.id];
     if (override) {
@@ -431,7 +467,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
       item = { ...item, ...rest } as QueueItemInput;
       if (params && typeof params === 'object') item.params = { ...((item.params as object) ?? {}), ...params };
       // A structured prompt replaces the storyboard's plain one.
-      if (rest.flex !== undefined || rest.fl2va !== undefined) delete (item as Record<string, unknown>).prompt;
+      if (rest.flex !== undefined || rest.fl2va !== undefined || rest.h3 !== undefined) delete (item as Record<string, unknown>).prompt;
     }
     items.push(item);
   }
@@ -484,7 +520,7 @@ export function retryItem(assetsDir: string, id: string, options: RetryOptions =
       const { params, ...rest } = options.item;
       Object.assign(entry.item, rest);
       if (params && typeof params === 'object') entry.item.params = { ...((entry.item.params as object) ?? {}), ...params };
-      if (rest.flex !== undefined || rest.fl2va !== undefined) delete entry.item.prompt;
+      if (rest.flex !== undefined || rest.fl2va !== undefined || rest.h3 !== undefined) delete entry.item.prompt;
     }
     if (options.prompt !== undefined) {
       entry.item.prompt = options.prompt;
