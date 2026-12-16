@@ -985,6 +985,32 @@ catalog:
           Prompt on it renders almost the same image as ideogram-edit at about 1.5x the time (model bench
           2026-12-12, docs/providers.md). License as ideogram-4.6.'
   - provider: comfyui
+    id: minimax-h3-image
+    label: MiniMax H3 Image (int8)
+    operations:
+      text_to_image:
+        model: h3-image-t2i
+        params:
+          megapixels: 4
+          size_multiple: 32
+        notes: 'Local MiniMax-H3-Image, int8, 6 steps (ST-210). The model works at about 4 to 20 MP and is best at about
+          16 MP: raise params.megapixels for hero stills. A Qwen3.5 9B prompt enhancer rewrites the prompt into a
+          caption first; turn it off with params.node_inputs {"61.value": false} for text that must appear exactly
+          as written. License: the MiniMax-H3-Image Community License excludes the EU, the UK, South Korea and the
+          US (a licence there on request from MiniMax), needs written authorization above USD 1 million annual
+          revenue or for a hosted service, and a commercial product shows "MiniMax-H3-Image" in its interface;
+          coreslopper ships no weights, you are responsible for your own license.'
+      image_edit:
+        model: h3-image-edit
+        notes: 'Local MiniMax-H3-Image edit, int8, 6 steps (ST-210). The first reference is the image to edit, <Picture
+          1>; it is scaled to about 4 MP in multiples of 32 (node 56 in the file), which sets the output size.
+          Further references join both the model and the prompt enhancer as <Picture 2>, ... The enhancer is on
+          (node 61); params.node_inputs {"61.value": false} turns it off. License: the MiniMax-H3-Image Community
+          License excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax), needs
+          written authorization above USD 1 million annual revenue or for a hosted service, and a commercial product
+          shows "MiniMax-H3-Image" in its interface; coreslopper ships no weights, you are responsible for your own
+          license.'
+  - provider: comfyui
     id: minimax-h3
     label: MiniMax H3 (local)
     operations:

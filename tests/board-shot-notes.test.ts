@@ -298,7 +298,7 @@ describe('shot notes in the shot modal', () => {
     keyframeProvider.value = 'comfyui';
     await keyframeProvider.fire('change');
     const keyframeModel = one('shot-model-model', keyframe);
-    expect(options(keyframeModel).map(([value]) => value)).toEqual(['ideogram-4.6', 'qwen-image', 'qwen-image-quality', 'ideogram-4.6-quality']);
+    expect(options(keyframeModel).map(([value]) => value)).toEqual(['ideogram-4.6', 'qwen-image', 'qwen-image-quality', 'ideogram-4.6-quality', 'minimax-h3-image']);
     expect(keyframeModel.value).toBe('ideogram-4.6');
   });
 

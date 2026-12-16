@@ -59,6 +59,7 @@ Model bench of 2026-12-12 on a 16 GB GPU: eight keyframe edits from a music vide
 - **Text** (signs, posters, lettering) and **environments**: `ideogram-4.6`. It spelled every word right; Qwen dropped a letter in the sign edit.
 - **Groups** at a counter: Ideogram counted people right (95 %), Qwen doubled or dropped one (50 %).
 - **Ideogram settings**: with Magic Prompt on, 24 steps and Snapback off render almost the same image as the default, so neither steps nor Snapback cause the pasted look; the model keeps the first reference as its canvas. Magic Prompt off made person shots worse (58 %). A fresh latent with every reference at 1 MP did not fix identity either (64 %) and was dropped.
+- `minimax-h3-image` (MiniMax-H3-Image, ST-210) is not in this bench yet: it generates 4–20 MP stills (best at 16 MP) and edits with several references. Its licence excludes the EU, the UK, South Korea and the US (comfyui/README.md).
 - The defaults stay: `ideogram-4.6` for `text_to_image` and `image_edit`, chosen for its license, Qwen for `character_sheet`. For person keyframes, pick `qwen-image-quality` as the project's image model if the Qwen Research License fits your use (comfyui/README.md).
 
 ## Tela was removed

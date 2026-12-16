@@ -86,6 +86,7 @@ describe('the catalog offers several models per provider', () => {
       ['qwen-image', 'qwen-t2i', 'qwen-edit'],
       ['qwen-image-quality', 'qwen-t2i-quality', 'qwen-edit-quality'],
       ['ideogram-4.6-quality', 'ideogram-t2i-quality', 'ideogram-edit-quality'],
+      ['minimax-h3-image', 'h3-image-t2i', 'h3-image-edit'],
     ]);
     expect(groupModels(catalog, 'lipsync', 'comfyui').map((model) => model.id)).toEqual(['minimax-h3-pika-lipsync', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
   });

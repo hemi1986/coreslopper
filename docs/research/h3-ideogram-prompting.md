@@ -189,7 +189,7 @@ reported by that tool. Items marked "not read" were not fully read. Not read: th
 
 ### F9 – Licences
 - **Statement:**
-  - H3 weights and repo: "MiniMax H3 Community License Agreement". `QA-about-License.md` covers territory only (open weights limited to the EU, UK, South Korea and the US, with an application form). The licence text is at platform.minimax.io/h3-license and was not read. No source states whether the guides or the skill text may be redistributed.
+  - H3 weights and repo: "MiniMax H3 Community License Agreement". `QA-about-License.md` covers territory only (with an application form). The licence text is at platform.minimax.io/h3-license and was not read. Correction 2026-12-16 (ST-210): the licence text (huggingface.co/MiniMaxAI/MiniMax-H3/raw/main/LICENSE, read that day) grants use worldwide *excluding* the EU, the UK, South Korea and the US ("Excluded Territories"); there a licence is on request. No source states whether the guides or the skill text may be redistributed.
   - The guides and the `h3-prompt-writing` skill carry no stated licence in the content read.
   - Tela: BSL 1.1 with an Additional Use Grant (change date 2030-12-07 to Apache-2.0), copyright Sfumato AI. It covers the software and does not separately address the docs. A displayed copy must carry the licence. Production use is free below US$1M Total Finances. GitHub reports the SPDX id as NOASSERTION. Whether `skills/tela/*.md` is covered by the licence is unclear.
   - Ideogram 4.6 dev: code Apache-2.0, weights "Ideogram 4.6 Non-Commercial" (commercial use allowed for organisations under US$1M annual revenue; API or hosting needs a separate agreement; gated).
