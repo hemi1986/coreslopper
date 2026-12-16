@@ -24,7 +24,7 @@ happened. Load `writing-for-agents` before editing any skill or agent.
       library's needs (opening framing, subjects, a place with foreground or a horizon); the clip is 5.17 s or 8 s, so
       a shorter shot gets `clipIn` after the clip is watched; no camera shot on lip-sync shots; `storyboard.md` lists
       each camera shot with its reason.
-- [ ] `ai-clips` `h3.md`: a section on camera-shot clips – read the shot's recipe, map `references/scaffold.md` onto
+- [x] `ai-clips` `h3.md`: a section on camera-shot clips – read the shot's recipe, map `references/scaffold.md` onto
       the `h3` reference object (`subjects`, `summary` with `reference generation`, `retention`, `style`, the shot line
       in `shots[0]`, `soundscape`), set the opening framing, follow the four rules (type + amplitude + speed, open
       where the subject is largest, observable result, nothing the model cannot do), keep gear cosmetic, write the
