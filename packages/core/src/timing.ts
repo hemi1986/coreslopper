@@ -651,9 +651,17 @@ function validateCameraShot(shot: Shot): void {
   if (shot.source !== 'ai-clip' || shot.lipSync) {
     throw new ValidationError(`${shot.id}: only an AI clip without lip-sync takes a camera shot`);
   }
-  if (!cameraShot(shot.cameraShot)) {
+  const chosen = cameraShot(shot.cameraShot);
+  if (!chosen) {
     const known = CAMERA_SHOTS.map((candidate) => candidate.slug).join(', ');
     throw new ValidationError(`${shot.id}: unknown camera shot ${shot.cameraShot}. Known camera shots: ${known}`);
+  }
+  const onScreen = new Set(shot.refs.characters).size;
+  if (chosen.subjects > onScreen) {
+    const noun = chosen.subjects === 1 ? 'character' : 'characters';
+    throw new ValidationError(
+      `${shot.id}: the camera shot ${shot.cameraShot} needs ${chosen.subjects} ${noun} on screen, the shot has ${onScreen}`,
+    );
   }
 }
 

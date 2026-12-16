@@ -87,4 +87,12 @@ describe('storyboard camera shots', () => {
     );
     expect(motion).toContain('shot-002: only an AI clip without lip-sync takes a camera shot');
   });
+
+  it('ST-212: A camera shot of two subjects needs two characters on screen', () => {
+    const text = message(() =>
+      resolveShot({ id: 'shot-009', cameraShot: 'whip-pan', refs: { characters: ['mara'] } }),
+    );
+
+    expect(text).toContain('shot-009: the camera shot whip-pan needs 2 characters on screen, the shot has 1');
+  });
 });
