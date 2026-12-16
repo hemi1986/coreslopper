@@ -150,7 +150,9 @@ Upstream, a new workflow is the file plus its catalog entry in one change; a wor
 | `cs_scale` | Resize node | `resize_type.multiplier`, set to the `scale` param |
 | `cs_color_correction` | SeedVR2 post-processing | `color_correction_method`, set to the `color_correction` param |
 | `cs_split` | Boolean primitive that splits the latent into temporal chunks | `value`, set to the `split_latent` param |
-| `cs_turbo` | Boolean primitive that switches a fast-sampling LoRA | `value`, set to the `turbo` param |
+| `cs_turbo` | Boolean primitive that switches a fast-sampling LoRA (the H3 graphs' `cs:lightning` is an alias) | `value`, set to the `turbo` param |
+| `cs_steps` | Steps primitive | `value`, set to the `steps` param |
+| `cs_ref_image_size` | MiniMax H3 reference-to-video node | `ref_image_size`, set to the `ref_image_size` param (`max` for camera shots) |
 | `cs_output` | The save node | `filename_prefix` is set to `coreslopper/<workflow>/<request hash>`. Only its outputs are downloaded. Its class decides the output kind: `Save…Image` = image, `Save…Audio` = audio, anything else = video. |
 
 Tags may be written `cs_prompt` or `cs:prompt`; both are the same tag. A node can carry several tags separated by spaces, for example `cs_width cs_height cs_frames` on an LTX latent node. Tag the node that holds the value. If the input is connected to another node, tag that source node instead.
@@ -187,7 +189,9 @@ Set these under an operation's `params` in `config/models.yaml`, or per batch it
 | `lyrics` | Lyrics for `cs_lyrics` (music workflows). |
 | `transcript` | Exact text of the reference voice for `cs_transcript` (voice clone). |
 | `scale`, `color_correction`, `split_latent` | SeedVR2: resize multiplier, color transfer method, temporal chunking. Set by `generate` from the clip options. |
-| `turbo` | Boolean for `cs_turbo`, e.g. Wan's 4-step LoRAs. |
+| `turbo` | Boolean for `cs_turbo`, e.g. Wan's 4-step LoRAs and the H3 turbo switch. |
+| `steps` | Sampling steps for `cs_steps`, e.g. 20 for camera shots. |
+| `ref_image_size` | H3 `ref_image_size` for `cs_ref_image_size`, e.g. `max` for camera shots. |
 | `max_references` | Reference-to-video: images allowed per item. Default 4, hard limit 9. |
 | `node_inputs` | Set any other value: `{"cs_sampler.steps": 30, "12.cfg": 3.5}`. Keys are `<node title tag or node id>.<input>`. |
 
@@ -205,7 +209,7 @@ Any other param is an error, so typos do not pass silently.
 | `h3-ref2va.json` | `reference_to_video` (1–4 reference images, up to 9) | `minimax-h3` | `video_minimax_h3_r2v` |
 | `h3-ref2va-lipsync.json` | `lipsync` | `minimax-h3-lipsync` (`providers.lipsync: vast`), `minimax-h3-fhd-lipsync` | `video_minimax_h3_r2v` with one reference slot, plus `LoadAudio` (`cs:audio`), `TrimAudioDuration` (`cs:audio_start`, its duration linked to `cs:duration`), and a `MiniMaxH3AddGuide` at `frame_idx` 0 between the reference-to-video conditioning and the guider: ADR 0027's graph without the Pika LoRA |
 
-Tags: `cs:prompt` on the MiniMax H3 node (t2v, i2v) or the prompt string (r2v), `cs:seed` on `RandomNoise`, `cs:duration` on the duration float, `cs:aspect` on `ResolutionSelector`, `cs:output` on `SaveVideo`, `cs:start_image`/`cs:end_image` on the frames, `cs:ref_<n>` on the reference images, `cs:lightning` on the template's Lightning switch. A reference-to-video graph with `cs:start_image` is a first/last-frame graph: it needs both frame tags instead of `cs:ref_0`, and the adapter rejects it unless the start frame is `ref_image_0` with a guide at `frame_idx` 0 and the end frame `ref_image_1` with a guide at `-1`, chained into the guider. Its prompt takes the reference form, the frames as `<Picture 1>` and `<Picture 2>`.
+Tags: `cs:prompt` on the MiniMax H3 node (t2v, i2v) or the prompt string (r2v), `cs:seed` on `RandomNoise`, `cs:duration` on the duration float, `cs:aspect` on `ResolutionSelector`, `cs:output` on `SaveVideo`, `cs:start_image`/`cs:end_image` on the frames, `cs:ref_<n>` on the reference images, `cs:lightning` (also tagged `cs_turbo`) on the template's Lightning switch, `cs_steps` on the full-step Int, and `cs_ref_image_size` on the MiniMax H3 reference-to-video node. The graphs keep their template defaults; a camera shot sets `turbo: false`, `steps: 20` and `ref_image_size: "max"` through the tags while every other clip keeps its workflow. A reference-to-video graph with `cs:start_image` is a first/last-frame graph: it needs both frame tags instead of `cs:ref_0`, and the adapter rejects it unless the start frame is `ref_image_0` with a guide at `frame_idx` 0 and the end frame `ref_image_1` with a guide at `-1`, chained into the guider. Its prompt takes the reference form, the frames as `<Picture 1>` and `<Picture 2>`.
 
 The adapter tells these graphs from Pika's by their sigmas: a MiniMax H3 graph without `ManualSigmas` is plain H3. It checks their tags like Pika's (a frame tag only where the graph loads that frame), keeps sampler `res_multistep` on one `BasicScheduler` `simple`, and loads only the files in `comfyui_locks.h3-ref2va` and `h3-fl2va` of `config/models.yaml`: the diffusion models, text encoder, VAEs, and Lightning LoRAs the template downloads. The Lightning switch is on only in the catalog's Full HD clips (`minimax-h3-fhd`); it is `node_inputs: { "cs:lightning.value": true }` (8 steps for the FL2VA graphs, 4 for the reference-to-video graphs, first/last frame included, instead of 20), which a bench target can set as well. A lip-sync graph needs the vocal on the frame-0 guide into the guider, never on `ref_audios`. Size: `ResolutionSelector` in the master format's aspect at `params.megapixels` (0.9 in the default models, as ST-070 ran it; 2.07, Full HD, in `minimax-h3-fhd` and `minimax-h3-fhd-lipsync`, rendered as 1952x1120; the template exports 0.4); length: the shot's `durationSeconds`, rounded by the graph to 17n+5 frames at 24 fps, at most the catalog model's `maxDuration` (10 s, 15 s for the Full HD clips). `node_inputs` reach only `cs:` tags.
 

@@ -112,6 +112,11 @@ export function h3FormOf(prompt: H3Prompt): H3Form {
   return 'subjects' in prompt ? 'ref' : 'base';
 }
 
+/** The task types a reference-form prompt's summary asks for; empty for the base form. */
+export function h3SummaryTasks(prompt: H3Prompt): readonly string[] {
+  return h3FormOf(prompt) === 'ref' ? (prompt as H3RefPrompt).summary.tasks : [];
+}
+
 /** A cut time as the guides write it: `MM:SS.mmm`. */
 export function h3Time(seconds: number): string {
   const millis = Math.round(seconds * 1000);

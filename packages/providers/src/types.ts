@@ -71,6 +71,8 @@ export interface Provider {
 export interface GenerationRequest extends Omit<ProviderInput, 'seed'> {
   operation: Operation;
   role: string;
+  /** The camera shot of the shot library an item renders (ADR 0072); part of the cache key and the manifest. */
+  cameraShot?: string;
   seed?: number;
   estimatedCostUsd: number;
   projectDir?: string;
@@ -81,6 +83,7 @@ export interface GenerationResult {
   hash: string;
   operation: Operation;
   role: string;
+  cameraShot?: string;
   provider: string;
   model: string;
   prompt: string;

@@ -9,10 +9,12 @@ import {
   FlexPromptSchema,
   H3PromptSchema,
   checkH3Prompt,
+  h3SummaryTasks,
   renderH3Prompt,
   REF2VA_LIMITS,
   ValidationError,
   assertAffordable,
+  cameraShot as cameraShotBySlug,
   isFreePerGeneration,
   lengthFromAudio,
   checkFl2vaPrompt,
@@ -232,6 +234,12 @@ function checkVocalSource(audio: string, projectRoot: string): void {
 export const PLAIN_H3_PROMPT = 'runs plain MiniMax H3';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
+
+/** Plain MiniMax H3's frame count: round(seconds × 24), snapped to 17n+5 at 24 fps, at least 5. */
+function h3Frames(seconds: number): number {
+  const target = Math.max(5, Math.round(seconds * 24));
+  return target + ((5 - (target % 17) + 17) % 17);
+}
 
 /** First and last frame of a Pika FL2VA clip may differ in aspect by at most this share (rounding to even sizes). */
 const FL2VA_ASPECT_TOLERANCE = 0.01;
@@ -479,17 +487,82 @@ function resolveItem(
   shots: Record<string, ModelChoice> = {},
 ): ResolvedItem {
   const forced = itemOverride(item, providerOverride, lipsyncOverride);
-  const quote = quoteOperation(operationOfItem(item.operation, item.role), {
+  const operation = operationOfItem(item.operation, item.role);
+  let quote = quoteOperation(operation, {
     models,
     config,
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
     ...(forced ? { provider: forced } : {}),
   });
+  const notes: string[] = [];
+  const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
+  if (item.cameraShot !== undefined && !camera) {
+    throw new ValidationError(`${item.id ?? item.role}: unknown camera shot ${item.cameraShot}`);
+  }
+  if (camera) {
+    // A camera shot renders at least the library's length: 124 frames (about 5.2 s) or 192 (8 s) at 24 fps (ADR 0072).
+    const librarySeconds = Math.round((camera.frames / 24) * 100) / 100;
+    if (item.durationSeconds === undefined || item.durationSeconds < librarySeconds) {
+      item = { ...item, durationSeconds: librarySeconds };
+    }
+    if (item.h3 && h3SummaryTasks(item.h3).includes('keyframe completion')) {
+      throw new ValidationError(
+        `camera shot ${camera.slug}: keyframe completion suppresses the camera move; use reference generation`,
+      );
+    }
+    const plainH3Provider =
+      quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
+    // Pika H3 Flex is on probation: a camera-shot item switches to the plain MiniMax H3 model of its provider
+    // until a bench shows the shot works there (ADR 0072).
+    if (quote.resolved.pika !== undefined && plainH3Provider) {
+      const plain = modelCatalog(models).models.find(
+        (candidate) => candidate.provider === quote.provider && candidate.operations[operation]?.h3 !== undefined,
+      );
+      if (plain) {
+        const entry = plain.operations[operation]!;
+        const local = isFreePerGeneration(quote.provider);
+        const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : entry.pricing;
+        if (!pricing) {
+          throw new ConfigError(`${quote.provider}/${plain.id} has no price for ${operation}. Add pricing to config/models.yaml.`);
+        }
+        const from = quote.resolved.catalogId;
+        quote = {
+          provider: quote.provider,
+          operation,
+          resolved: {
+            provider: quote.provider,
+            model: entry.model,
+            params: { ...entry.params },
+            ...(entry.pricing ? { pricing: entry.pricing } : {}),
+            ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
+            ...(entry.h3 ? { h3: entry.h3 } : {}),
+            catalogId: plain.id,
+            label: plain.label,
+            operation,
+            source: quote.resolved.source,
+          },
+          pricing,
+          cost: (units: number) => (local ? 0 : estimateCost(units, pricing)),
+        };
+        notes.push(`camera shot ${camera.slug}: ${from} → ${plain.id} (Pika is not benched for camera shots)`);
+      }
+    }
+    if (quote.resolved.h3 === undefined || !plainH3Provider) {
+      throw new ValidationError(
+        `camera shot ${camera.slug} runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
+      );
+    }
+    if (item.operation !== 'referenceToVideo' && item.operation !== 'textToVideo') {
+      throw new ValidationError(
+        `camera shot ${camera.slug} needs a reference-to-video item (or reference-less text-to-video); ${item.operation} takes no camera shot`,
+      );
+    }
+  }
   const provider = quote.provider;
   const vast = provider === 'vast';
-  // A plain MiniMax H3 model (vast's template graphs, on the rental or the local server): its catalog operation names
-  // the H3 Prompt form. The mock answers every model alike.
-  const plainH3 = quote.resolved.h3 !== undefined && provider !== 'mock';
+  // A plain MiniMax H3 model (vast's template graphs, on the rental or the local server, and the mock's copy): its
+  // catalog operation names the H3 Prompt form.
+  const plainH3 = quote.resolved.h3 !== undefined;
   const modelName = `${provider}/${quote.resolved.catalogId}`;
   if (plainH3 && (item.flex || item.fl2va)) {
     throw new ValidationError(
@@ -527,6 +600,23 @@ function resolveItem(
   }
   const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
+  if (camera) {
+    // Camera shots run 20 steps without the turbo LoRA, with the reference images at full size (ADR 0072).
+    params = { ...params, turbo: false, steps: 20 };
+    if (item.operation === 'referenceToVideo') params = { ...params, ref_image_size: 'max' };
+    if (params.node_inputs && typeof params.node_inputs === 'object' && !Array.isArray(params.node_inputs)) {
+      const nodeInputs = { ...(params.node_inputs as Record<string, unknown>) };
+      for (const key of Object.keys(nodeInputs)) {
+        if (/^cs[:_](lightning|turbo|steps|ref_image_size)(\.|$)/.test(key)) delete nodeInputs[key];
+      }
+      params = { ...params, node_inputs: nodeInputs };
+    }
+    const frames = h3Frames(item.durationSeconds ?? camera.frames / 24);
+    notes.push(
+      `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
+        `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'} · ${frames} frames`,
+    );
+  }
   const local = provider === 'comfyui';
   const wan = local && resolved.wan === true;
   // A Pika graph says so in the catalog; the mock and the cloud run none.
@@ -645,7 +735,6 @@ function resolveItem(
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
   let prompt = item.prompt;
   let restore: ResolvedItem['restore'];
-  const notes: string[] = [];
   // Plain MiniMax H3 sizes and times itself like on vast: no LTX sizes, no draft/final, no SeedVR2 pass.
   const localVideo = provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation) && !plainH3;
   const setOptions = Object.keys(item.params).filter((key) =>
@@ -814,6 +903,7 @@ export function toRequest(
   return {
     operation: item.item.operation as Operation,
     role: item.item.role,
+    ...(item.item.cameraShot ? { cameraShot: item.item.cameraShot } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),

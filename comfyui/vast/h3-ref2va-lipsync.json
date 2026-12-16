@@ -290,7 +290,7 @@
     },
     "class_type": "MiniMaxH3ReferenceToVideo",
     "_meta": {
-      "title": "MiniMax H3 Reference to Video",
+      "title": "MiniMax H3 Reference to Video cs_ref_image_size",
       "cnr_id": "comfy-core",
       "ver": "0.33.0"
     }
@@ -367,7 +367,7 @@
     },
     "class_type": "PrimitiveInt",
     "_meta": {
-      "title": "Int (Full)",
+      "title": "Int (Full) cs_steps",
       "cnr_id": "comfy-core",
       "ver": "0.33.0"
     }
@@ -405,7 +405,7 @@
     },
     "class_type": "PrimitiveBoolean",
     "_meta": {
-      "title": "cs:lightning",
+      "title": "cs:lightning cs_turbo",
       "cnr_id": "comfy-core",
       "ver": "0.33.0"
     }

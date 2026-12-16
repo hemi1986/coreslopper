@@ -63,6 +63,8 @@ export const COMFYUI_TITLES = {
   colorCorrection: 'cs_color_correction',
   splitLatent: 'cs_split',
   turbo: 'cs_turbo',
+  steps: 'cs_steps',
+  refImageSize: 'cs_ref_image_size',
   output: 'cs_output',
 } as const;
 
@@ -91,6 +93,8 @@ const INPUT_CANDIDATES: Record<ComfyTag, string[]> = {
   colorCorrection: ['color_correction_method', 'color_correction', 'value'],
   splitLatent: ['value'],
   turbo: ['value'],
+  steps: ['value'],
+  refImageSize: ['ref_image_size'],
   output: [],
 };
 
@@ -108,6 +112,8 @@ const ADAPTER_PARAMS = new Set([
   'color_correction',
   'split_latent',
   'turbo',
+  'steps',
+  'ref_image_size',
   'max_references',
   'node_inputs',
 ]);
@@ -220,8 +226,9 @@ export function nodesWithTitle(workflow: ComfyWorkflow, title: string): string[]
     .map(([id]) => id);
 }
 
-/** Older names a tag is also found by: the Pika H3 export calls its ResolutionSelector cs:aspect. */
-const TAG_ALIASES: Record<string, string> = { cs_aspect: 'cs_resolution' };
+/** Older names a tag is also found by: the Pika H3 export calls its ResolutionSelector cs:aspect, and the H3
+ * Lightning switch is the turbo LoRA switch. */
+const TAG_ALIASES: Record<string, string> = { cs_aspect: 'cs_resolution', cs_lightning: 'cs_turbo' };
 
 /** `cs:prompt` and `cs_prompt` are the same tag; aliases map to their canonical name. */
 export function normalizeTag(token: string): string {
@@ -1008,6 +1015,21 @@ export class ComfyUIProvider implements Provider {
       if (typeof params[param] !== 'boolean') throw new ConfigError(`ComfyUI param ${param} must be true or false.`);
       if (!setTitled(workflow, tag, params[param], label)) {
         throw new ConfigError(`ComfyUI workflow ${label} has no node titled ${COMFYUI_TITLES[tag]} for param ${param}.`);
+      }
+    }
+    if (params.steps !== undefined) {
+      if (!setTitled(workflow, 'steps', positiveInt(params.steps, 'steps', 1), label)) {
+        throw new ConfigError(`ComfyUI workflow ${label} has no node titled ${COMFYUI_TITLES.steps} for param steps.`);
+      }
+    }
+    if (params.ref_image_size !== undefined) {
+      if (typeof params.ref_image_size !== 'string' || params.ref_image_size.trim() === '') {
+        throw new ConfigError('ComfyUI param ref_image_size must be a string, e.g. "max" or "match".');
+      }
+      if (!setTitled(workflow, 'refImageSize', params.ref_image_size, label)) {
+        throw new ConfigError(
+          `ComfyUI workflow ${label} has no node titled ${COMFYUI_TITLES.refImageSize} for param ref_image_size.`,
+        );
       }
     }
     if (input.negativePrompt) setTitled(workflow, 'negative', input.negativePrompt, label);
