@@ -406,6 +406,11 @@ export const ShotSchema = z.object({
    * shot names one, and a camera shot of two or three subjects needs that many characters in `refs.characters`.
    */
   cameraShot: z.string().optional(),
+  /**
+   * The second inside the shot's clip (`clipIn`) where the shot starts showing it (ADR 0072): an AI clip or footage
+   * shot, zero or more. Without it the clip plays from 0.
+   */
+  clipIn: z.number().optional(),
   text: z.string().optional(),
   highlights: z.array(z.string()).default([]),
   transition: TransitionSchema.default({ type: 'cut', duration: 0 }),
