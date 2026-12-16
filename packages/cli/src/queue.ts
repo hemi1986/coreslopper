@@ -658,6 +658,8 @@ export interface Generated {
   file: string;
   seed?: number;
   provider: string;
+  /** Resolution notes worth the queue log, e.g. a camera shot switching from Pika to plain H3. */
+  notes?: string[];
 }
 
 export interface QueueDeps {
@@ -714,7 +716,12 @@ function defaultDeps(): QueueDeps {
       });
       const file = done?.upscaled ?? done?.result?.files[0];
       if (!file) throw new ValidationError(`${entry.id}: the generation returned no file.`);
-      return { file, seed: done?.result?.seed, provider: done?.resolved.provider ?? 'unknown' };
+      return {
+        file,
+        seed: done?.result?.seed,
+        provider: done?.resolved.provider ?? 'unknown',
+        ...(done?.resolved.notes?.length ? { notes: done.resolved.notes } : {}),
+      };
     },
     review(project, entry, file, attempt) {
       const target = { shot: entry.review?.shot, ref: entry.review?.ref, attempt, focus: entry.focus };
@@ -858,6 +865,9 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         }
       }
       if (!generated) throw failure ?? new Error('generation failed');
+      for (const note of generated.notes ?? []) {
+        if (note.startsWith('camera shot ')) deps.log(note);
+      }
 
       const out = resolveOut(project.paths.root, entry.out, project.paths.series);
       const attemptFile = attemptPath(out, entry.attempt, extname(generated.file) || extname(out));

@@ -486,7 +486,8 @@ function resolveItem(
   shots: Record<string, ModelChoice> = {},
 ): ResolvedItem {
   const forced = itemOverride(item, providerOverride, lipsyncOverride);
-  const quote = quoteOperation(operationOfItem(item.operation, item.role), {
+  const operation = operationOfItem(item.operation, item.role);
+  let quote = quoteOperation(operation, {
     models,
     config,
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
@@ -502,6 +503,41 @@ function resolveItem(
     const librarySeconds = Math.round((camera.frames / 24) * 100) / 100;
     if (item.durationSeconds === undefined || item.durationSeconds < librarySeconds) {
       item = { ...item, durationSeconds: librarySeconds };
+    }
+    // Pika H3 Flex is on probation: a camera-shot item switches to the plain MiniMax H3 model of its provider
+    // until a bench shows the shot works there (ADR 0072).
+    if (quote.resolved.pika !== undefined && (quote.provider === 'comfyui' || quote.provider === 'vast')) {
+      const plain = modelCatalog(models).models.find(
+        (candidate) => candidate.provider === quote.provider && candidate.operations[operation]?.h3 !== undefined,
+      );
+      if (plain) {
+        const entry = plain.operations[operation]!;
+        const local = isFreePerGeneration(quote.provider);
+        const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : entry.pricing;
+        if (!pricing) {
+          throw new ConfigError(`${quote.provider}/${plain.id} has no price for ${operation}. Add pricing to config/models.yaml.`);
+        }
+        const from = quote.resolved.catalogId;
+        quote = {
+          provider: quote.provider,
+          operation,
+          resolved: {
+            provider: quote.provider,
+            model: entry.model,
+            params: { ...entry.params },
+            ...(entry.pricing ? { pricing: entry.pricing } : {}),
+            ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
+            ...(entry.h3 ? { h3: entry.h3 } : {}),
+            catalogId: plain.id,
+            label: plain.label,
+            operation,
+            source: quote.resolved.source,
+          },
+          pricing,
+          cost: (units: number) => (local ? 0 : estimateCost(units, pricing)),
+        };
+        notes.push(`camera shot ${camera.slug}: ${from} → ${plain.id} (Pika is not benched for camera shots)`);
+      }
     }
   }
   const provider = quote.provider;

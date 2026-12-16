@@ -132,6 +132,25 @@ describe('camera-shot generation', () => {
     expect(sizeNode.inputs.ref_image_size).toBe('max');
   });
 
+  it('ST-215: A Pika model switches to plain MiniMax H3', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-pika' } });
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+    const [done] = await runBatch(target, BatchSchema.parse([referenceItem('orbit-360')]), {
+      providerFactory: factory(comfy.fetchImpl),
+      cacheKey: { test: randomUUID() },
+    });
+
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va' });
+    expect(Object.values(comfy.submitted()!).some((node) => node.class_type === 'MiniMaxH3ReferenceToVideo')).toBe(true);
+    expect(
+      lines.some((line) =>
+        line.includes('camera shot orbit-360: minimax-h3-pika → minimax-h3 (Pika is not benched for camera shots)'),
+      ),
+    ).toBe(true);
+  });
+
   it('a camera-shot clip does not reuse a fast clip of the same prompt', async () => {
     const comfy = fakeComfy();
     const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
