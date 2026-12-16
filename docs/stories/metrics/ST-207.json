@@ -1,0 +1,3 @@
+{"version":1,"target":"ST-207","entries":[
+{"key":"unknown|manual|main|ST-207|kontext|2026-12-16T13:57:07.906Z|unknown|manual|main|/","target":"ST-207","phase":"kontext","harness":"unknown","run":"manual","session":"manual","agent":"main","agentType":"main","model":null,"provider":null,"start":"2026-12-16T13:57:07.906Z","end":"2026-12-16T13:57:08.008Z","messages":0,"tokens":{"input":0,"output":0,"reasoning":0,"cacheRead":0,"cacheWrite":0,"cacheWrite1h":0},"harnessCostUsd":null,"agentMs":102,"userWaitMs":0,"recorded":"2026-12-16T13:57:08.301Z"}
+]}

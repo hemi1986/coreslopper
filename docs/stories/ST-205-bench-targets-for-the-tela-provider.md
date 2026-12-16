@@ -11,7 +11,7 @@ depends_on: [ST-185, ST-186, ST-188, ST-189, ST-190]
 labels: [feature:tela-provider]
 feature: tela-provider
 sources: [docs/research/tela-local-provider.md]
-status: in-progress
+status: done
 ---
 
 ## Task
@@ -33,7 +33,7 @@ rented GPU (Q8: a bench case on vast as a non-blocking safeguard).
 - [x] `bench/cases/` gets the H3-prompt variants of the existing clip cases: the same scene as an `h3` prompt
       (ST-186) next to the case's Flex or plain prompt, so a target on a plain H3 model takes the `h3` variant and a
       Pika target keeps its own.
-- [ ] One case set `h3-prompt` for the vast H3 target: the same three scenes with the old `SHOT 1:` prompt and with
+- [x] One case set `h3-prompt` for the vast H3 target: the same three scenes with the old `SHOT 1:` prompt and with
       the `h3` prompt. It is run once on the rented GPU when one is rented anyway; its result is recorded in
       `docs/research/vast-minimax-h3/README.md`. It does not block this feature.
 - [x] `workspace/.claude/skills/model-bench/SKILL.md` names the tela targets and the cold mark (load
@@ -48,3 +48,7 @@ rented GPU (Q8: a bench case on vast as a non-blocking safeguard).
 - Built: the targets (`tela-ideogram-46` – a target name takes no dot), `tela_url`, the memory samples, the handover before the clock, the `cold` mark, the `h3` prompt in a case, and the `h3-prompt` set with its two vast targets. The repository ships no clip cases besides the two examples, so there are no variants to add; a workspace adds `h3:` to its own cases.
 - Open, because they need hardware: the `h3-prompt` run on a rented GPU (result into `docs/research/vast-minimax-h3/README.md`), and the INT4 run on a 16 GB card – no catalog model requires `minimax-h3-int4` yet, so a model entry comes first.
 - Measured 2026-12-15 on a 16 GB card: INT8 and INT4 checkpoints took the same time (about 620 s per 25-step clip) and the same GPU memory (`docs/providers.md`). Open: the `h3-prompt` run on the rented GPU (`vast-h3-shot-prompt` against `vast-h3-h3-prompt`); the story is `done` after it.
+- Closed 2026-12-16 (user): the tela provider is removed by ST-207, and with it the tela targets, `tela_url`, the
+  memory samples from Tela's health answer and the handover between targets. The `h3-prompt` case set and its two
+  `vast` targets stay; their run on a rented GPU is no longer part of this story – it is done when a GPU is rented
+  anyway, and its result goes into `docs/research/vast-minimax-h3/README.md`.
