@@ -113,4 +113,20 @@ describe('camera-shot clips in the queue', () => {
     });
     expect(item.after).toEqual([]);
   });
+
+  it('ST-214: A three-phase camera shot gets 192 frames', async () => {
+    const project = await cameraProject([
+      {
+        id: 'shot-006',
+        cameraShot: 'yoyo-zoom',
+        refs: { style: [], characters: ['mara'], sets: [], props: [], states: {} },
+      },
+    ]);
+
+    const { items } = await buildShotItems(project, { kind: 'clip', shots: ['006'] });
+    addToQueue(project, items);
+
+    const item = loadQueue(project.paths.assets).items.find((entry) => entry.id === 'clip:shot-006')!;
+    expect(item.item).toMatchObject({ operation: 'referenceToVideo', cameraShot: 'yoyo-zoom', durationSeconds: 8 });
+  });
 });
