@@ -51,6 +51,12 @@ describe('buildReviewPrompt', () => {
     expect(prompt).toContain('shot-001.png');
     expect(prompt).toContain('hatch lid present');
   });
+
+  it('tells the art director to read a shot\'s cameraShot and that a move that did not happen is a blocking defect', () => {
+    const prompt = buildReviewPrompt({ projectDir: 'p', images: ['a.png'], shot: 'shot-002', neighbours: [] });
+    expect(prompt).toContain('cameraShot');
+    expect(prompt).toMatch(/a camera shot whose move did not happen/i);
+  });
 });
 
 describe('reviewImage', () => {

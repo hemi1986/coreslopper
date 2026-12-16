@@ -32,7 +32,7 @@ happened. Load `writing-for-agents` before editing any skill or agent.
 - [ ] `ai-clips` `SKILL.md`: the queue builds camera-shot clips without keyframe (ST-214), `generate` renders them
       slow (about four to five times a fast clip) and ramps crash zooms; after the verdict, the agent watches the clip
       and sets `clipIn` on a shot shorter than the clip.
-- [ ] `art-director` agent: a clip with a camera shot is judged against the recipe's "what a viewer sees"; a move
+- [x] `art-director` agent: a clip with a camera shot is judged against the recipe's "what a viewer sees"; a move
       that did not happen is a blocking defect; the `h3-shot-iteration` skill's failure modes guide the fix prompt.
 - [x] The board's shot card and the contact sheet show a shot's camera shot by name.
 - [ ] `workspace/AGENTS.md`, `docs/glossary.md` (Camera Shot, Shot Library, Clip In-Point – done in discovery),
