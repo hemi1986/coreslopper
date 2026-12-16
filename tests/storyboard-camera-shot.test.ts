@@ -67,4 +67,12 @@ describe('storyboard camera shots', () => {
     expect(resolved.shots).toHaveLength(1);
     expect(resolved.shots[0]!.cameraShot).toBe('dolly-zoom');
   });
+
+  it('ST-212: An unknown camera shot is refused with the known ones', () => {
+    const text = message(() => resolveShot({ cameraShot: 'bullet-time' }));
+
+    expect(text).toContain('shot-004: unknown camera shot bullet-time');
+    expect(text).toMatch(/known camera shots/i);
+    expect(text).toContain('dolly-zoom');
+  });
 });

@@ -14,6 +14,7 @@ import {
   type TimingOverrides,
 } from './schema.js';
 import { ValidationError } from './errors.js';
+import { CAMERA_SHOTS, cameraShot } from './camera-shots.js';
 import { kindProfile } from './kind-profile.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
@@ -641,6 +642,18 @@ function validateMotionFx(
   }
 }
 
+/**
+ * A shot's camera shot (ADR 0072, ST-212): one slug of the shot library, only on an AI clip that is no lip-sync shot,
+ * with enough characters on screen for the camera shot's subjects.
+ */
+function validateCameraShot(shot: Shot): void {
+  if (shot.cameraShot === undefined) return;
+  if (!cameraShot(shot.cameraShot)) {
+    const known = CAMERA_SHOTS.map((candidate) => candidate.slug).join(', ');
+    throw new ValidationError(`${shot.id}: unknown camera shot ${shot.cameraShot}. Known camera shots: ${known}`);
+  }
+}
+
 function validateSource(shot: Shot, registry: MotionManifest): void {
   const known = motionComponentNames(registry);
   if (shot.source === 'motion') {
@@ -959,6 +972,7 @@ export function resolveStoryboard(
     validateContinuity(shot, characters, sets, episode);
     validatePlanned(shot, planned, registry, context.assetsPending === true, warnings);
     validateSource(shot, shotRegistry);
+    validateCameraShot(shot);
     validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);
     checkMotionPropsOwnership(shot, warnings);
