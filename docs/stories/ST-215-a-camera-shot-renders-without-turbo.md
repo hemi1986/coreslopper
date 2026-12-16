@@ -14,7 +14,7 @@ depends_on: [ST-211]
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
 sources: [https://github.com/loopforge0/minimaxh3-shots-skills]
-status: ready
+status: in-progress
 ---
 
 ## Story
