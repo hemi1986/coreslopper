@@ -390,6 +390,9 @@
             "default": "static",
             "type": "string"
           },
+          "cameraShot": {
+            "type": "string"
+          },
           "text": {
             "type": "string"
           },

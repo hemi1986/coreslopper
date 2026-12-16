@@ -401,6 +401,11 @@ export const ShotSchema = z.object({
   source: ShotSourceSchema,
   description: z.string().min(1),
   camera: z.string().default('static'),
+  /**
+   * A camera shot of the shot library (`camera-shots.ts`), by slug (ADR 0072): only an AI clip that is no lip-sync
+   * shot names one, and a camera shot of two or three subjects needs that many characters in `refs.characters`.
+   */
+  cameraShot: z.string().optional(),
   text: z.string().optional(),
   highlights: z.array(z.string()).default([]),
   transition: TransitionSchema.default({ type: 'cut', duration: 0 }),
