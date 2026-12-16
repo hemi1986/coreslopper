@@ -18,7 +18,7 @@ video, the ai-clips agent writes its H3 prompt from the recipe, and the art dire
 happened. Load `writing-for-agents` before editing any skill or agent.
 
 ## Acceptance Criteria
-- [ ] `storyboard` skill: in the grilling of the shot list (step 2), the agent asks where a camera shot carries the
+- [x] `storyboard` skill: in the grilling of the shot list (step 2), the agent asks where a camera shot carries the
       moment – the theme, the song's or script's peaks, the genre – picks from `shots/INDEX.md` by what a viewer sees,
       and writes `cameraShot` on AI clips only. Rules: a camera shot is a highlight, not every shot's default; mind the
       library's needs (opening framing, subjects, a place with foreground or a horizon); the clip is 5.17 s or 8 s, so
