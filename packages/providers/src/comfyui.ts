@@ -278,6 +278,15 @@ export function isRef2vaLipSync(workflow: ComfyWorkflow): boolean {
   return isRef2va(workflow) && nodesWithTitle(workflow, COMFYUI_TITLES.audio).length > 0;
 }
 
+/**
+ * A plain MiniMax H3 reference-to-video graph that runs first/last frame (vast's multiframe template, ST-208): the
+ * frames `cs:start_image`/`cs:end_image` are `<Picture 1>`/`<Picture 2>` and are anchored with MiniMax H3 AddGuide
+ * nodes at the first and the last frame, instead of indexed identity references.
+ */
+export function isRef2vaKeyframes(workflow: ComfyWorkflow): boolean {
+  return isRef2va(workflow) && nodesWithTitle(workflow, COMFYUI_TITLES.startImage).length > 0;
+}
+
 export type PikaVariant = 'ref2va' | 'fl2va';
 
 /**
@@ -343,7 +352,7 @@ function pikaTagName(tag: ComfyTag): string {
  */
 function plainRequiredTags(workflow: ComfyWorkflow, variant: PikaVariant): ComfyTag[] {
   const tags: ComfyTag[] = ['prompt', 'seed', 'duration', 'resolution', 'output'];
-  if (variant === 'ref2va') return tags;
+  if (variant === 'ref2va') return isRef2vaKeyframes(workflow) ? [...tags, 'startImage', 'endImage'] : tags;
   const h3 = Object.values(workflow).find((node) => node.class_type === 'MiniMaxH3ImageToVideo')!;
   if (isLink(h3.inputs.first_frame)) tags.push('startImage');
   if (isLink(h3.inputs.last_frame)) tags.push('endImage');
@@ -362,7 +371,7 @@ export function checkPikaTags(workflow: ComfyWorkflow, label: string): void {
   const missing = required
     .filter((tag) => nodesWithTitle(workflow, COMFYUI_TITLES[tag]).length === 0)
     .map(pikaTagName);
-  if (variant === 'ref2va' && !indexedReferenceNodes(workflow).has(0)) missing.push('cs:ref_0');
+  if (variant === 'ref2va' && !isRef2vaKeyframes(workflow) && !indexedReferenceNodes(workflow).has(0)) missing.push('cs:ref_0');
   if (isRef2vaLipSync(workflow) && nodesWithTitle(workflow, COMFYUI_TITLES.audioStart).length === 0) {
     missing.push('cs:audio_start');
   }
@@ -373,6 +382,47 @@ export function checkPikaTags(workflow: ComfyWorkflow, label: string): void {
     );
   }
   if (isRef2vaLipSync(workflow)) checkAudioGuide(workflow, label);
+  else if (isRef2vaKeyframes(workflow)) checkKeyframeGuides(workflow, label);
+}
+
+/**
+ * The frames of a reference-to-video first/last-frame graph must be anchored, not only referenced: the start frame
+ * by a MiniMaxH3AddGuide at frame_idx 0, the end frame by one at -1 (the last frame), on one chain from the
+ * reference-to-video conditioning into the guider. Both frames are also its `<Picture 1>` and `<Picture 2>`.
+ */
+function checkKeyframeGuides(workflow: ComfyWorkflow, label: string): void {
+  const problems: string[] = [];
+  const ref2va = Object.entries(workflow).find(([, node]) => node.class_type === 'MiniMaxH3ReferenceToVideo')!;
+  const frames = [
+    ['start', nodesWithTitle(workflow, COMFYUI_TITLES.startImage)[0]!, 0, 'ref_images.ref_image_0'],
+    ['end', nodesWithTitle(workflow, COMFYUI_TITLES.endImage)[0]!, -1, 'ref_images.ref_image_1'],
+  ] as const;
+  // Walk the conditioning from the reference-to-video node through the guides to the guider.
+  const chain: Record<string, unknown>[] = [];
+  let source = ref2va[0];
+  for (;;) {
+    const next = linksTo(workflow, source).find(
+      ([id, name]) => name === 'positive' && workflow[id]!.class_type === 'MiniMaxH3AddGuide',
+    );
+    if (!next) break;
+    chain.push(workflow[next[0]]!.inputs);
+    source = next[0];
+  }
+  if (!linksTo(workflow, source).some(([id, name]) => name === 'conditioning' && workflow[id]!.class_type === 'BasicGuider')) {
+    problems.push('the guides must feed the guider');
+  }
+  for (const [name, id, index, slot] of frames) {
+    const guided = chain.some((inputs) => sameLink(inputs.image, [id, 0]) && Number(inputs.frame_idx) === index);
+    if (!guided) problems.push(`the ${name} frame needs a MiniMaxH3AddGuide at frame_idx ${index}`);
+    if (!sameLink(ref2va[1].inputs[slot], [id, 0])) problems.push(`the ${name} frame must be ${slot}`);
+  }
+  if (problems.length > 0) {
+    throw new ConfigError(`ComfyUI workflow ${label} (MiniMax H3 first/last frame): ${problems.join('; ')}.`);
+  }
+}
+
+function sameLink(value: unknown, link: [string, number]): boolean {
+  return isLink(value) && (value as [string, number])[0] === link[0] && (value as [string, number])[1] === link[1];
 }
 
 /**

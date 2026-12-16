@@ -10,8 +10,9 @@ stage never does; without a ready rental the batch stops with that hint.
 
 A vast clip runs plain MiniMax H3: write its prompt as an `h3` object by [`h3.md`](h3.md), or one to three plain
 sentences where `h3.md` allows them. Flex (`flex`) and FL2VA (`fl2va`) objects are for the Pika workflows only;
-`generate` refuses them here. For an `h3` prompt of image-to-video and first-and-last frame, `generate` adds the line that aligns
-the keyframes to the clip's seconds; the prompt itself describes what the frames show.
+`generate` refuses them here. For an `h3` prompt of image-to-video, `generate` adds the line that aligns the keyframe
+to the clip's first second. First-and-last frame takes the reference form, its frames as `<Picture 1>` and
+`<Picture 2>`.
 
 ## Lip-sync (`providers.lipsync: vast`)
 
@@ -46,6 +47,7 @@ other seeds before you change the prompt.
   2.07 MP with the Lightning LoRA, up to 15 s; a 15 s clip takes about half an hour. A clip past its model's limit
   is refused before it runs: keep the shot within it.
 - Reference-to-video takes 1–4 reference images (up to 9 with `params.max_references`), no audio reference.
-- First/last frame on plain H3 is unproven: one ST-070 clip cross-faded into the end frame. Check it with the art
-  director's verdict before relying on it.
+- First/last frame runs on the reference-to-video model with both frames anchored (`h3-flf2v`, since ST-208) and
+  is not benched yet; the FL2VA graph before it cross-faded into the end frame. Check it with the art director's
+  verdict before relying on it.
 - Stills, the restore pass, and audio stay on the local `comfyui` provider.

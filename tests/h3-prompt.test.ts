@@ -91,6 +91,50 @@ describe('the layout of an H3 prompt', () => {
     expect(renderH3Prompt(REF)).toBe(fixture('ref.txt'));
   });
 
+  it('(ST-208) the frames a clip is anchored to are defined after the subjects and kept in the retention analysis', () => {
+    const text = renderH3Prompt({
+      subjects: ['the woman in <Picture 1>.'],
+      pictures: [
+        { picture: 1, text: 'the first frame of [Shot 1], showing FIRST.' },
+        { picture: 2, text: 'the last frame of [Shot 1], showing LAST.' },
+      ],
+      summary: { tasks: ['keyframe completion'], text: 'SUMMARY' },
+      retention: [
+        { subject: 1, shots: [1], marker: 'fully_preserved', text: 'KEPT-ONE' },
+        { picture: 1, marker: 'fully_preserved', text: 'KEPT-FIRST' },
+        { picture: 2, marker: 'fully_preserved', text: 'KEPT-LAST' },
+      ],
+      shots: [{ text: 'SHOT-ONE' }],
+      soundscape: 'SOUNDSCAPE',
+    });
+    expect(text.split('\n\n')[0]).toBe(
+      [
+        'subject_definitions:',
+        '<Subject 1> is the woman in <Picture 1>.',
+        '<Picture 1> is the first frame of [Shot 1], showing FIRST.',
+        '<Picture 2> is the last frame of [Shot 1], showing LAST.',
+      ].join('\n'),
+    );
+    expect(text).toContain('<Picture 1>: fully_preserved - KEPT-FIRST\n<Picture 2>: fully_preserved - KEPT-LAST');
+  });
+
+  it('(ST-208) a picture entry needs its definition, a subject marker and a reference', () => {
+    const context = { form: 'ref' as const, model: 'vast/minimax-h3', references: { images: 2, videos: 0, audios: 0 } };
+    const frames: H3Prompt = {
+      subjects: ['the woman in <Picture 1>.'],
+      pictures: [{ picture: 1, text: 'the first frame of [Shot 1].' }, { picture: 2, text: 'the last frame of [Shot 1].' }],
+      summary: { tasks: ['keyframe completion'], text: 'SUMMARY' },
+      retention: [{ picture: 2, marker: 'fully_preserved', text: 'x' }],
+      shots: [{ text: 'SHOT-ONE' }],
+      soundscape: 'SOUNDSCAPE',
+    };
+    expect(() => checkH3Prompt(frames, context)).not.toThrow();
+    expect(() => checkH3Prompt({ ...frames, pictures: [frames.pictures![0]!] }, context)).toThrow('which "pictures" does not define');
+    expect(() => checkH3Prompt({ ...frames, retention: [{ picture: 2, marker: 'fully_copy', text: 'x' }] }, context)).toThrow('takes one of fully_preserved');
+    expect(() => checkH3Prompt({ ...frames, retention: [{ picture: 2, subject: 1, marker: 'fully_preserved', text: 'x' }] }, context)).toThrow('one subject, one audio or one picture');
+    expect(() => checkH3Prompt(frames, { ...context, references: { images: 1, videos: 0, audios: 0 } })).toThrow('defines <Picture 2>, but the item has 1 image reference');
+  });
+
   it('markers, speaker ids and language tags are checked', () => {
     const context = { form: 'ref' as const, model: 'vast/minimax-h3-lipsync', references: { images: 2, videos: 0, audios: 1 } };
     expect(() => checkH3Prompt(REF, context)).not.toThrow();
@@ -151,6 +195,29 @@ describe('an H3 prompt in a batch', () => {
     ]);
     await expect(runBatch(target, batch, options)).rejects.toThrow('The h3 prompt names <Picture 2>, but the item has 1 image reference');
     expect(calls).toEqual([]);
+  });
+
+  it('(ST-208) A first/last-frame clip on vast takes the reference form, its frames as <Picture 1> and <Picture 2>', async () => {
+    const { calls, options } = recording();
+    const target = project({ video: 'vast/minimax-h3' });
+    writeFileSync(join(target.paths.root, 'assets', 'refs', 'end.png'), 'png');
+    const frames = { operation: 'firstLastFrameToVideo', role: 'video.first_last_frame', references: ['assets/refs/hero.png', 'assets/refs/end.png'], durationSeconds: 5 };
+    const h3 = {
+      subjects: ['the hero in <Picture 1>.'],
+      pictures: [{ picture: 1, text: 'the first frame of [Shot 1].' }, { picture: 2, text: 'the last frame of [Shot 1].' }],
+      summary: { tasks: ['keyframe completion'], text: 'The hero walks from <Picture 1> to <Picture 2>.' },
+      retention: [{ picture: 1, marker: 'fully_preserved', text: 'the opening frame' }, { picture: 2, marker: 'fully_preserved', text: 'the closing frame' }],
+      shots: [{ text: 'The shot begins from <Picture 1>; <Subject 1> walks to the door and ends on <Picture 2>.' }],
+      soundscape: 'Steps on wood.',
+    };
+    await runBatch(target, BatchSchema.parse([{ ...frames, h3 }]), options);
+    expect(calls[0]!.model).toBe('h3-flf2v');
+    expect(String(calls[0]!.prompt)).toMatch(/^subject_definitions:\n<Subject 1> is the hero in <Picture 1>\.\n<Picture 1> is the first frame/);
+
+    const base = { shots: [{ text: 'The hero walks to the door.' }], soundscape: 'Steps on wood.' };
+    await expect(runBatch(target, BatchSchema.parse([{ ...frames, h3: base }]), recording().options)).rejects.toThrow(
+      'takes the reference form of the h3 prompt here',
+    );
   });
 
   it('ST-186: A shot outside the clip is refused', async () => {

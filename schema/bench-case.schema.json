@@ -225,6 +225,28 @@
                 "minLength": 1
               }
             },
+            "pictures": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "picture": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "picture",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
             "audios": {
               "type": "array",
               "items": {
@@ -273,6 +295,11 @@
                     "maximum": 9007199254740991
                   },
                   "audio": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "picture": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9007199254740991
