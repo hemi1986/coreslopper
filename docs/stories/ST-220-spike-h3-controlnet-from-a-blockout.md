@@ -30,8 +30,12 @@ One working day, about three hours of render time; the scene and its renders are
 - [ ] One hand-built scene of 5.17 s (124 frames, 24 fps, 16:9 near 0.4 MP): two mannequins walk towards each other
       and stop, a box as a table, the camera dollies in. Rendered with `@remotion/three` into a grey preview, a depth
       video (near is bright) and a pose video (OpenPose body format with its limb colours, joints from the bones).
-- [ ] Three clips each on local `comfyui` and on `vast`, same reference image, prompt and seed, reference-to-video
-      without turbo: control depth, control pose, and both through two chained apply nodes. Strength 1.
+- [ ] The clips run on the parked template export `docs/research/vast-minimax-h3/h3-fun-controlnet-union.json`
+      (reference-to-video, no turbo): with its SDPose and RT-DETR subgraph bypassed, `LoadVideo` feeds
+      `MiniMaxH3FunControlNetApply` directly. Four clips each on local `comfyui` and on `vast`, same reference image,
+      prompt and seed, strength 1: control depth, control pose, both through two chained apply nodes, and the grey
+      preview through the export unchanged (SDPose finds the mannequins' poses). If the last one follows as well as
+      the drawn pose, ST-223 drops its own pose drawing.
 - [ ] For each clip: whether the figures stand and move where the blockout puts them, whether the camera move
       follows, whether the first frame is followed, whether grey or skeleton shows through; judged by eye on the
       first, middle and last frame. Peak VRAM and time on the local GPU, and whether the patch fits beside the int8
