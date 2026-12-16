@@ -10,7 +10,7 @@ depends_on: []
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
 sources: [https://github.com/loopforge0/minimaxh3-shots-skills, https://loopforge.cc/projects/h3-camera-shots/]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Task
