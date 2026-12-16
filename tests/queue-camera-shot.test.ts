@@ -129,4 +129,20 @@ describe('camera-shot clips in the queue', () => {
     const item = loadQueue(project.paths.assets).items.find((entry) => entry.id === 'clip:shot-006')!;
     expect(item.item).toMatchObject({ operation: 'referenceToVideo', cameraShot: 'yoyo-zoom', durationSeconds: 8 });
   });
+
+  it('ST-214: A planned clip shorter than the camera shot is refused', async () => {
+    const project = await cameraProject([
+      {
+        id: 'shot-004',
+        cameraShot: 'dolly-zoom',
+        motion: { props: { clipSeconds: 3 } },
+        refs: { style: [], characters: ['mara'], sets: [], props: [], states: {} },
+      },
+    ]);
+
+    await expect(buildShotItems(project, { kind: 'clip', shots: ['004'] })).rejects.toThrow(
+      'shot-004: the camera shot dolly-zoom needs a clip of at least 5.17 s',
+    );
+    expect(loadQueue(project.paths.assets).items).toEqual([]);
+  });
 });
