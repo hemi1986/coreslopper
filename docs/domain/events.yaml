@@ -286,6 +286,8 @@ aggregates:
       - No Short opener lies in a music video's post-credits scene – a Short is song only (user, 2026-12-06, feature short-hooks)
       - The storyboard of a project that cuts Shorts and is released publicly marks at least three Short openers on three different lines (user, 2026-12-06, feature short-hooks)
       - A motion shot may name a planned component – an entry of the storyboard's `components` list (name, purpose, optional craft) – that is not in the motion registry yet, until the assets stage is done; from then on every component a shot names is in the registry. A planned name that is no entry of the list is an unknown component, a planned name equal to a built-in component in any case of its letters is refused, and so is a name planned twice in any case of its letters; a skipped assets stage counts as done (user, 2026-12-12, feature stage-context-budget; the case rules, the duplicate rule and the skipped stage decided in review, 2026-12-12)
+      - A shot may name one camera shot of the shot library; only an AI clip that is no lip-sync shot names one, and a camera shot of two or three subjects needs that many characters on screen (user, 2026-12-16, feature h3-camera-shots)
+      - A clip in-point is a second inside the shot's clip, zero or more; only an AI clip or footage shot has one (user, 2026-12-16, feature h3-camera-shots)
   - id: AGG-CachedGeneration
     name: Cached generation
     context: BC-Generation
@@ -1942,6 +1944,7 @@ commands:
       - Items come from storyboard.yaml (keyframes, clips) or a hand-written batch with id and out; a known id is skipped unless replace is asked for
       - Replacing a passed item returns every passed item after it to pending, as a stage reset does (HS-38; missing – gap register)
       - A generating or reviewing item cannot be replaced (the code refuses, queue.ts:179)
+      - A clip of a shot with a camera shot is a reference-to-video item from the shot's character and prop references – no keyframe, no plate – carrying the camera shot, with the clip length of the shot library (124 or 192 frames) unless the shot plans a longer one (user, 2026-12-16, feature h3-camera-shots)
   - id: CMD-RunQueue
     name: Run the queue
     actor: ACT-StageRunner
@@ -2091,6 +2094,7 @@ commands:
       - A known motion component is one of the motion registry's; a shot's local components take their props from motion.local, checked only by their own schemas, and motion.props stays upstream's – its shot keys (overlay, world, onTwos, frameHold, lyrics, postfx, chimes) mean what the built-in kit says, and a local overlay in motion.props.overlay is checked by its own schema (user, 2026-11-30, feature local-motion-registry)
       - A project data file a component of the registry declares is read from the project folder and checked by its schema when the project has it; a project-relative file a local component's props or data file names must exist (user, 2026-11-30, feature local-motion-registry)
       - A Terminal shot's recording is read from terminal/ of the project and checked by the terminal recording schema – every entry has a recorded ISO time, a kind (command or output) and a text, optionally a tone (ok, error, muted); a missing or malformed recording, a range outside it, an unknown layout or an inset without a media layer refuses the storyboard naming the shot; a range that plays longer than its shot is a warning naming the overrun in seconds, and the shot cuts it off; no limit on the number of entries or the length of a text (user, 2026-12-05, feature terminal-motion)
+      - The shot library is the catalog of camera shots the workspace ships (`h3-camera-shots`); an unknown camera shot is refused with the known ones listed (user, 2026-12-16, feature h3-camera-shots)
   - id: CMD-ImportTerminalRecording
     name: Import terminal recording
     actor: ACT-User
@@ -2139,6 +2143,8 @@ commands:
       - The vast provider runs the video operations of plain MiniMax H3 on the GPU rental's ComfyUI server with the tagged workflows from comfyui/vast/ and a plain-text prompt (a Flex prompt is rejected); it costs nothing per clip, the rental carries the cost (user, 2026-11-28, feature vast-gpu)
       - "An item of a role a model choice covers (image.keyframe*, video.image_to_video.*, video.lipsync) runs on the choice, whatever tier it names: the batch's --provider, else the shot's model_choice, else the project's, else the role as before; params and price come from the chosen model's catalog entry (user, 2026-11-29, feature model-choice, ADR 0060)"
       - "A plain MiniMax H3 model (on vast) takes an H3 prompt in place of a plain prompt: generate checks it and writes the text form of the model's prompt guide. A Pika model takes a Flex or FL2VA prompt and refuses an H3 prompt; an Ideogram model takes a plain prompt and refuses a negative prompt (user, 2026-12-14, Q8; F1–F4, F7 in docs/research/h3-ideogram-prompting.md)"
+      - "A camera-shot item runs on plain MiniMax H3 reference-to-video without the turbo LoRA: 20 steps, the reference images at their full size, at least 124 frames; a Pika model switches to the plain MiniMax H3 model of its provider until a bench shows the camera shot works on Pika; any other model refuses the item, and so does an H3 prompt whose summary asks for keyframe completion (user, 2026-12-16, feature h3-camera-shots)"
+      - "A crash zoom's clip is ramped after the render so that the zoom lasts three frames; the clip gets shorter by the time saved, and the zoom's window is logged (user, 2026-12-16, feature h3-camera-shots)"
   - id: CMD-EstimateGeneration
     name: Estimate a generation
     actor: ACT-StageRunner
@@ -2556,6 +2562,7 @@ commands:
       - Every asset of a shot lies inside the workspace (the code does this, render.ts:88-96)
       - The render runs in segments of 60 s that resume after an interruption; a 3D shot renders with concurrency 1 and software GL (the code does this, render.ts:344-380)
       - Derivatives come after the master passes, one at a time; a shot whose subject leaves a vertical or square frame gets a focus point (skill rule, assembly-render step 6)
+      - A shot with a clip in-point plays its clip from that second; a clip that ends before the shot does is refused, naming the shot and the missing seconds (user, 2026-12-16, feature h3-camera-shots)
   - id: CMD-RenderStill
     name: Render a still
     actor: ACT-StageRunner
@@ -5253,6 +5260,10 @@ flows:
     name: From a terminal recording to an explainer shot in every format
     description: "The user puts a terminal recording into terminal/ of a project, the storyboard agent names ranges of it in Terminal shots – a full window by default, now and then a camera in landscape, an inset only for short passages – validation checks recording and ranges, and every format renders it in its own layout (user, 2026-12-05, feature terminal-motion)"
     sequence: [ACT-User, ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-RenderFormat, EVT-FormatRendered]
+  - id: FLOW-CameraShot
+    name: From a camera shot in the storyboard to a cinematic move in the render
+    description: "The storyboard agent picks camera shots from the shot library while it grills the shot list, validation checks them, the queue makes each a reference-to-video clip without a keyframe, generate renders it on plain MiniMax H3 without the turbo LoRA and ramps a crash zoom, the art director judges whether the move happened, and the render plays the clip from its in-point (user, 2026-12-16, feature h3-camera-shots)"
+    sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-AddQueueItem, EVT-QueueItemAdded, CMD-RunGenerationBatch, EVT-GenerationCompleted, CMD-GiveVerdict, EVT-VerdictGiven, CMD-RenderFormat, EVT-FormatRendered]
   - id: FLOW-ImportTerminalRecording
     name: From a recorded agent session to a terminal recording
     description: "The user imports a kataster.run file into a project; the result is an ordinary terminal recording that validation and the Terminal component already know (user, 2026-12-06, feature kataster-run-import)"

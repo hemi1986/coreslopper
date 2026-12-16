@@ -670,6 +670,18 @@ _Avoid_: retry, version
 The structured prompt of a plain MiniMax H3 model (`h3` in a batch item; every `vast` model and the local `minimax-h3`): the shots with their start times, the soundscape, the music, and for reference-to-video the subjects and what each reference keeps. `generate` checks it and writes the text form the model was trained on. A Pika model takes a Flex or FL2VA prompt and an Ideogram model a plain prompt.
 _Avoid_: H3 template, six-section prompt
 
+**Camera Shot**:
+A named cinematic camera move from the shot library – a dolly zoom, a whip pan, a crash zoom – that a storyboard shot names in `cameraShot`. Its clip is rendered on plain MiniMax H3 reference-to-video without a keyframe and without the turbo LoRA, with the camera clause of its recipe in the H3 prompt.
+_Avoid_: camera move (alone: the free-text `camera` direction of a shot), shot type
+
+**Shot Library**:
+The camera shots the workspace ships in the `h3-camera-shots` skill: one recipe each with what a viewer sees, the camera clause, the opening framing, the clip length and its pitfalls. Vendored from loopforge's MIT-licensed `minimaxh3-shots-skills`.
+_Avoid_: shot catalog, shot presets
+
+**Clip In-Point**:
+The second inside a shot's clip where the shot starts showing it (`clipIn`), so a clip longer than its shot plays its best window instead of its beginning.
+_Avoid_: offset, trim, start frame
+
 **Region Patch**:
 An edit of one box of an image that is pasted back with a soft edge (`patch`), so everything outside the box stays unchanged. The result is the next attempt of the image's queue item.
 _Avoid_: inpaint, crop fix
