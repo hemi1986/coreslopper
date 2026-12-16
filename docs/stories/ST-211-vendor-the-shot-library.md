@@ -30,7 +30,7 @@ catalog of its camera shots, so that validation, the queue and `generate` read t
 - [x] A test reads the `Machine-readable` block of every vendored shot file and fails when the catalog and the files
       differ (slug, length, subjects), so an update of the vendored skill cannot leave the catalog behind.
 - [x] `docs/third-party.md` (or the existing licence list) names the library, its licence and the pinned commit.
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - Using the catalog (ST-212 to ST-216) and the agents' instructions (ST-218)

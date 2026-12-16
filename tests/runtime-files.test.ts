@@ -232,6 +232,8 @@ describe('the runtime of this repository', () => {
       if (!/^\.claude\/(skills|commands|agents)\/.*\.md$/.test(path)) continue;
       const text = readFileSync(plan.get(path) as string, 'utf8');
       for (const [, name] of text.matchAll(/\.claude\/skills\/([\w-]+)\//g)) {
+        // MiniMax's h3-prompt-writing is not vendored for licence reasons (h3.md); the shot library only points at it.
+        if (name === 'h3-prompt-writing') continue;
         expect(skills.has(name), `${path} → ${name}`).toBe(true);
       }
     }
