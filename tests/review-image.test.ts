@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parse, stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { buildReviewPrompt, parseVerdict, reviewImage } from '../packages/cli/src/review-image.ts';
 
@@ -105,6 +106,48 @@ describe('reviewImage', () => {
       reviewImage(dir, { images: [image], ref: 'plate:yard/wide', runner: async () => (calls++, 'prose only') }),
     ).rejects.toThrow(/No verdict/);
     expect(calls).toBe(2);
+  });
+
+  it("reviews a camera-shot clip against its recipe without a keyframe or plate", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'review-camera-shot-'));
+    const project = join(dir, 'demo');
+    cpSync(join(process.cwd(), 'projects/demo'), project, {
+      recursive: true,
+      filter: (source) => !/\/(assets|renders|\.cache)(\/|$)/.test(source),
+    });
+    const storyboardPath = join(project, 'storyboard.yaml');
+    const storyboard = parse(readFileSync(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
+    storyboard.shots[0]!.cameraShot = 'dolly-zoom';
+    writeFileSync(storyboardPath, stringify(storyboard));
+    mkdirSync(join(project, 'assets', 'keyframes'), { recursive: true });
+    writeFileSync(join(project, 'assets', 'keyframes', 'shot-001.png'), 'keyframe');
+    const clip = join(project, 'assets', 'clips', 'shot-001.mp4');
+    mkdirSync(join(project, 'assets', 'clips'), { recursive: true });
+    writeFileSync(clip, 'clip');
+    const frameDir = join(project, 'assets', 'review', 'frames');
+    mkdirSync(frameDir, { recursive: true });
+    const frames = ['first', 'middle', 'last'].map((name) => {
+      const path = join(frameDir, `shot-001-${name}.png`);
+      writeFileSync(path, 'frame');
+      return path;
+    });
+    let seen = '';
+    const verdict = await reviewImage(project, {
+      clip,
+      shot: 'shot-001',
+      frames: async () => frames,
+      runner: async (prompt) => {
+        seen = prompt;
+        return JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
+      },
+    });
+    expect(seen).toContain('.claude/skills/h3-camera-shots/shots/dolly-zoom.md');
+    expect(seen).toMatch(/without a keyframe or plate/i);
+    expect(seen).toMatch(/background and framing may differ/i);
+    expect(seen).not.toContain('clip starts from the keyframe');
+    expect(seen).not.toContain('approved keyframe');
+    expect(seen).not.toContain('refs.plate');
+    expect(verdict).not.toHaveProperty('startFramePsnr');
   });
 
   it('rejects an unknown shot', async () => {
