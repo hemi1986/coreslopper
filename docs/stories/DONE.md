@@ -194,6 +194,9 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-196](ST-196-a-control-video-steers-a-clip.md) | A control video steers the motion or the layout of a clip | domain | Generation | should | – | – | ST-185 |
 | [ST-198](ST-198-a-region-patch-on-tela-sees-the-whole-image.md) | A region patch on the tela provider runs as a masked edit or a face fix | domain | Generation queue | should | – | – | ST-190 |
 | [ST-204](ST-204-the-media-agents-use-the-tela-operations.md) | The media agents know when to use a clip edit, an extension, a dub, a control video and a reference module | task | Pipeline | should | – | – | ST-187, ST-188, ST-192, ST-193, ST-194, ST-195, ST-196, ST-203 |
+| [ST-208](ST-208-first-last-frame-on-vast-runs-the-multiframe-graph.md) | First/last frame on vast runs the multiframe reference graph | chore | – | should | – | – | ST-207 |
+| [ST-209](ST-209-plain-minimax-h3-on-the-local-server.md) | Plain MiniMax H3 runs on the local ComfyUI server | chore | – | should | – | – | ST-208 |
+| [ST-210](ST-210-minimax-h3-image-on-the-local-server.md) | MiniMax H3 Image runs on the local ComfyUI server | chore | – | should | – | – | ST-209 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
