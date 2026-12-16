@@ -54,7 +54,7 @@ describe('contact sheet', () => {
     expect(render(false)).not.toContain('SHORT OPENER');
   });
 
-  it('shows a shot\'s camera shot by name', async () => {
+  it("shows a shot's camera shot by name", async () => {
     const project = await loadProject(join(process.cwd(), 'projects/demo'));
     const shot = {
       ...project.storyboard!.shots[0]!,

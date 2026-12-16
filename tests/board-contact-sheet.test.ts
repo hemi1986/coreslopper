@@ -225,7 +225,7 @@ describe('the contact sheet read model', () => {
     expect(cards[2]!.used).toEqual({ video: { provider: 'comfyui', model: 'pika-h3-flf2va', label: 'MiniMax H3 + Pika Flex' } });
   });
 
-  it('a card names the shot\'s camera shot by name, and others leave it out', async () => {
+  it("a card names the shot's camera shot by name, and others leave it out", async () => {
     const { dir } = await workspace();
     await writeFile(join(dir, 'characters.yaml'), stringify({
       version: 1,
@@ -418,7 +418,7 @@ describe('the contact sheet tab', () => {
     expect(marks.map((node) => node.text())).toEqual(['Short opener']);
   });
 
-  it('names a shot\'s camera shot on its card and leaves the others alone', () => {
+  it("names a shot's camera shot on its card and leaves the others alone", () => {
     const camera = { ...card('shot-001'), cameraShot: 'dolly zoom' };
     const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [camera, card('shot-002')] });
     const marks = nodes(body).filter((node) => node.className.includes('camera-shot'));
