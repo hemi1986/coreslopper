@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
 ---
 
 # Camera shots from a vendored shot library, rendered without keyframe and turbo
 
-Proposed – 2026-12-16 (feature `h3-camera-shots`). The four decisions below are the user's, taken on 2026-12-16.
+Accepted – 2026-12-16 (user). Proposed the same day (feature `h3-camera-shots`); the four decisions below are the user's.
 
 MiniMax H3 documents twelve camera primitives and no named shots. loopforge's MIT-licensed
 [`minimaxh3-shots-skills`](https://github.com/loopforge0/minimaxh3-shots-skills) composes 29 verified named shots
