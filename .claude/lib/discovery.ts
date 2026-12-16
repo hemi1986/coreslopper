@@ -13,7 +13,7 @@
  * and are checked with the small built-in validator in json-schema.ts.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parse as parseYaml, YAMLError } from "yaml";
 import {
   invalidSentencePatterns,
@@ -26,6 +26,17 @@ import {
   type SentenceForm,
 } from "./config.ts";
 import { isType, schemaErrors as schemaErrorsOf } from "./json-schema.ts";
+import {
+  checkFeature,
+  isSlug,
+  lateStories,
+  parseFeature,
+  type FeatureSpec,
+  type FeatureStory,
+  type Finding,
+  type Rules,
+} from "./feature-spec.ts";
+import { storyLane } from "./lane.ts";
 import * as research from "./research.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,6 +49,7 @@ const EVENTS_SCHEMA = join(SKILLS, "event-storming", "schema", "events.schema.js
 const EVENT_STORMING_MD = join(ROOT, "docs", "domain", "event-storming.md");
 export const STORIES_DIR = join(ROOT, "docs", "stories");
 const STORY_SCHEMA = join(SKILLS, "user-stories", "schema", "story.schema.json");
+export const FEATURES_DIR = join(ROOT, "docs", "features");
 const BACKLOG_MD = join(STORIES_DIR, "BACKLOG.md");
 const DONE_MD = join(STORIES_DIR, "DONE.md");
 const NON_STORY_FILES = new Set(["OPEN_QUESTIONS.md", "README.md", "BACKLOG.md", "DONE.md"]);
@@ -77,10 +89,13 @@ export const MAX_SCENARIOS = 4;
  *   chore/task – fast lane: UI tweaks, refactorings, dependencies, setup; no Gherkin matching, no formal reviews
  *   tech-task  – deliberate technical groundwork with a checklist
  *   spike      – a timeboxed question
+ *   feature-check – the one closing story of a feature: Gherkin scenarios for what only the finished feature shows;
+ *                the scenarios need tests, the dependencies are derived (`dependenciesOf`), always the full lane
  *   story      – the legacy name of `domain`; still valid, reported as a warning
  */
 export const DOMAIN_TYPES = new Set(["domain", "story"]);
 export const FAST_TYPES = new Set(["chore", "task"]);
+export const FEATURE_CHECK = "feature-check";
 export const LEGACY_TYPES: Record<string, string> = { story: "domain" };
 const PRIORITIES = ["must", "should", "could", "wont"];
 
@@ -132,6 +147,8 @@ const prefix = (id: string): string => id.split("-", 1)[0];
 
 /** Domain story: full DDD/TDD path. `story` is the legacy name of `domain`. */
 export const isDomain = (meta: Obj): boolean => DOMAIN_TYPES.has(String(meta.type));
+/** A story whose scenarios need tests titled `ST-NNN: <scenario>`: a domain story or a closing story of a feature. */
+export const hasScenarios = (meta: Obj): boolean => isDomain(meta) || meta.type === FEATURE_CHECK;
 /** Fast lane: chore or task – no Gherkin matching, no formal subagent reviews. */
 export const isFastLane = (meta: Obj): boolean => FAST_TYPES.has(String(meta.type));
 /** A story with a frontend part: the explicit `ui: true` flag, or the legacy `ui` label. */
@@ -149,6 +166,25 @@ export function featureOf(meta: Obj): string | null {
   if (typeof meta.feature === "string" && meta.feature) return meta.feature;
   const labels = [...new Set(featureLabels(meta))];
   return labels.length === 1 ? labels[0] : null;
+}
+
+/**
+ * The dependencies of a story as every check reads them. For any type but `feature-check` this is `depends_on`. A
+ * closing story also depends on every other story of its feature that is not `superseded` (a second closing story
+ * of the feature is left out): nobody maintains that list, so a story added later holds the closing story back
+ * without an edit to it. The result has no duplicates, not the story itself, and is in ID order.
+ *
+ * The tracker is the exception: `backlog.ts` and `backlog-jira.ts` send what the file says (`depends_on`).
+ */
+export function dependenciesOf(story: Story, stories: Map<string, Story>): string[] {
+  const written = list(story.meta.depends_on);
+  if (story.meta.type !== FEATURE_CHECK) return written;
+  const self = storyId(story);
+  const feature = featureOf(story.meta);
+  const derived = feature === null ? [] : [...stories.values()]
+    .filter((o) => storyId(o) && storyId(o) !== self && featureOf(o.meta) === feature && o.meta.status !== "superseded" && o.meta.type !== FEATURE_CHECK)
+    .map(storyId);
+  return [...new Set([...written, ...derived])].filter((id) => id !== self).sort();
 }
 
 /** Resolves symlinks where possible so paths from hooks and from ROOT compare equal. */
@@ -524,7 +560,7 @@ function checkBody(r: Report, where: string, meta: Obj, body: string, forms: Sen
     }
   }
   if (type === "spike" && section(secs, "question") === null) r.error(where, "spike needs a '## Question' section");
-  if (type === "tech-task" || type === "task" || type === "chore") {
+  if (type === "tech-task" || type === "task" || type === "chore" || type === FEATURE_CHECK) {
     if (section(secs, "task") === null) r.error(where, `${type} needs a '## Task' section`);
   }
 
@@ -538,8 +574,14 @@ function checkBody(r: Report, where: string, meta: Obj, body: string, forms: Sen
   const titles = scenarios.map((sc) => sc.split("\n")[0].trim().toLowerCase());
   const dupes = titles.filter((t, n) => t && titles.indexOf(t) !== n);
   if (dupes.length) r.error(where, `scenario titles must be unique within the story: ${[...new Set(dupes)].join(", ")}`);
-  if (isDomain(meta)) {
-    if (scenarios.length < 2) r.error(where, "at least 2 Gherkin scenarios required (happy path + error/edge case)");
+  if (meta.type === FEATURE_CHECK) {
+    if (!scenarios.length) r.error(where, "at least 1 Gherkin scenario required – a closing story states what only the finished feature shows");
+    if (/^\s*[-*]\s*\[[ xX]\]/m.test(ac)) {
+      r.error(where, "a closing story has scenarios, not a checklist ('- [ ]') – a checklist accepts a note as evidence, a scenario needs a test");
+    }
+  }
+  if (hasScenarios(meta)) {
+    if (isDomain(meta) && scenarios.length < 2) r.error(where, "at least 2 Gherkin scenarios required (happy path + error/edge case)");
     scenarios.forEach((sc, n) => {
       const missing = ["Given", "When", "Then"].filter((step) => !new RegExp(`^\\s*${step}\\b`, "m").test(sc));
       if (missing.length) r.error(where, `scenario ${n + 1}: ${missing.join(", ")} required (Gherkin Given/When/Then)`);
@@ -619,6 +661,141 @@ export function completenessWarnings(story: Story): string[] {
   return out;
 }
 
+// --------------------------------------------------------------------------
+// Feature specs (docs/features/<slug>.md, rules in lib/feature-spec.ts)
+// --------------------------------------------------------------------------
+/** The spec files: `*.md` in `docs/features/`, not `README.md` and not `_…`. */
+export function featureFiles(): string[] {
+  if (!existsSync(FEATURES_DIR)) return [];
+  return readdirSync(FEATURES_DIR)
+    .filter((n) => n.endsWith(".md") && n !== "README.md" && !n.startsWith("_"))
+    .sort()
+    .map((n) => join(FEATURES_DIR, n));
+}
+
+/** The spec file of a feature, or null for a slug that cannot be a file name. */
+export const featurePath = (slug: string): string | null => (isSlug(slug) ? join(FEATURES_DIR, `${slug}.md`) : null);
+
+/** The rule IDs of the model; a hotspot is open unless its status says `resolved`. */
+export function featureRules(model: Obj | null): Rules | null {
+  if (model === null) return null;
+  const rules: Rules = new Map();
+  for (const key of LIST_KEYS) {
+    for (const item of items(model, key)) {
+      if (isType(item, "object") && typeof item.id === "string") rules.set(item.id, { open: key === "hotspots" && item.status !== "resolved" });
+    }
+  }
+  return rules;
+}
+
+/**
+ * The stories as the feature rules see them (`FeatureStory`): feature, type, status and the dependencies from
+ * `dependenciesOf`. The text of a story is read only for the IDs in `withText` (P3 needs it for the ones a spec names).
+ * `featureCheck` and the context pack read the stories through this one view. `q` reads no files: `featureView` in
+ * `query.ts` builds the same shape from its `StoryRows`.
+ */
+export function featureStories(stories: Map<string, Story>, withText: Set<string> = new Set()): Map<string, FeatureStory> {
+  const view = new Map<string, FeatureStory>();
+  for (const [id, s] of stories) {
+    view.set(id, {
+      id,
+      feature: featureOf(s.meta),
+      type: String(s.meta.type),
+      status: String(s.meta.status),
+      deps: dependenciesOf(s, stories),
+      text: withText.has(id) ? readFileSync(s.path, "utf8") : "",
+    });
+  }
+  return view;
+}
+
+export interface FeatureResult {
+  /** null when the file cannot be read as a spec. */
+  spec: FeatureSpec | null;
+  /** The grammar, E3 to E9. A closed feature has E9 only. */
+  errors: Finding[];
+  /** P1 to P4: warnings while every story of the feature is draft or review, errors after. */
+  pending: Finding[];
+  closed: boolean;
+}
+
+/**
+ * Reads, parses and checks the spec of one feature; null when there is no file. `stories` is every story, and the
+ * model is read by the caller (null: E7 and P4 are skipped). The text of a story is read only for the ones the spec names.
+ */
+export function featureCheck(slug: string, stories: Map<string, Story>, model: Obj | null): FeatureResult | null {
+  const path = featurePath(slug);
+  if (path === null || !existsSync(path)) return null;
+  const { spec, errors } = parseFeature(slug, readFileSync(path, "utf8"));
+  const view = featureStories(stories, new Set(spec?.interactions.flatMap((i) => i.stories) ?? []));
+  if (spec === null) {
+    const closed = lateStories(slug, view);
+    const isClosed = [...view.values()].some((s) => s.feature === slug && s.type === FEATURE_CHECK && s.status === "done");
+    return { spec, errors: isClosed ? closed : errors.map((message) => ({ message })), pending: [], closed: isClosed };
+  }
+  const check = checkFeature(spec, view, featureRules(model));
+  return { spec, errors: check.closed ? check.errors : [...errors.map((message) => ({ message })), ...check.errors], pending: check.pending, closed: check.closed };
+}
+
+/**
+ * The feature rules for `validateStories`. `only` null: every spec file and the two rules of 3.5; a spec file: that file
+ * alone; a story: E9 for this story and the first rule of 3.5.
+ */
+function validateFeatures(report: Report, stories: Map<string, Story>, model: Obj | null, onlyRes: string | null): void {
+  const featuresRes = realPath(FEATURES_DIR);
+  const onlyFile = onlyRes !== null && onlyRes.endsWith(".md") && dirname(onlyRes) === featuresRes;
+  const onlyStory = onlyRes === null || onlyFile ? null : [...stories.values()].find((s) => realPath(s.path) === onlyRes) ?? null;
+  if (onlyRes !== null && !onlyFile && onlyStory === null) return;
+
+  const results = new Map<string, FeatureResult | null>();
+  const resultOf = (slug: string): FeatureResult | null => {
+    if (!results.has(slug)) results.set(slug, featureCheck(slug, stories, model));
+    return results.get(slug) ?? null;
+  };
+  const ownStories = (slug: string): Story[] => [...stories.values()].filter((s) => featureOf(s.meta) === slug);
+  const mine = (path: string): boolean => onlyRes === null || realPath(path) === onlyRes;
+  const put = (kind: "error" | "warn", slug: string, finding: Finding): void => {
+    const story = finding.story ? stories.get(finding.story) : undefined;
+    const path = story?.path ?? featurePath(slug) ?? join(FEATURES_DIR, `${slug}.md`);
+    if (mine(path)) report[kind](rel(path), finding.message);
+  };
+
+  const slugs = onlyStory
+    ? [featureOf(onlyStory.meta)].filter((s): s is string => s !== null)
+    : featureFiles().filter(mine).map((f) => basename(f, ".md"));
+  for (const slug of slugs) {
+    // No story can name such a feature, so `featureCheck` never reads the file: without this it would pass unchecked.
+    if (!onlyStory && !isSlug(slug)) put("error", slug, { message: `the file name '${slug}.md' must be lowercase kebab-case, as in the stories' 'feature:'` });
+    const result = resultOf(slug);
+    if (!result) continue;
+    for (const f of result.errors) put("error", slug, f);
+    const committed = ownStories(slug).some((s) => COMMITTED.has(s.meta.status));
+    for (const f of result.pending) put(committed ? "error" : "warn", slug, f);
+  }
+
+  // 3.5 – without a readable spec
+  if (onlyFile) return;
+  for (const s of onlyStory ? [onlyStory] : stories.values()) {
+    const slug = featureOf(s.meta);
+    if (s.meta.type !== FEATURE_CHECK || s.meta.status === "superseded" || slug === null || !mine(s.path)) continue;
+    if (resultOf(slug)?.spec == null) {
+      report.error(rel(s.path), `its feature spec ${rel(featurePath(slug) ?? join(FEATURES_DIR, `${slug}.md`))} is missing or cannot be read – a closing story belongs to a spec`);
+    }
+  }
+  if (onlyRes !== null) return;
+  const open = new Map<string, number>();
+  for (const s of stories.values()) {
+    const slug = featureOf(s.meta);
+    if (slug !== null && ["draft", "review", "ready-for-human-review"].includes(s.meta.status)) open.set(slug, (open.get(slug) ?? 0) + 1);
+  }
+  for (const [slug, n] of [...open].sort()) {
+    const path = featurePath(slug);
+    if (n >= 2 && (path === null || !existsSync(path))) {
+      report.warn(rel(path ?? join(FEATURES_DIR, `${slug}.md`)), `the feature '${slug}' has ${n} stories in draft or review and no spec – /feature writes docs/features/${slug}.md`);
+    }
+  }
+}
+
 export function validateStories(report: Report, only: string | null = null, lenientDeps = false): Map<string, Story> {
   const model = loadEventsModel();
   const idx = model ? indexModel(model) : null;
@@ -678,8 +855,14 @@ export function validateStories(report: Report, only: string | null = null, leni
     if (LEGACY_TYPES[type]) {
       r.warn(where, `type '${type}' is the legacy name of '${LEGACY_TYPES[type]}' – use '${LEGACY_TYPES[type]}'`);
     }
-    if (!isDomain(m) && !isFastLane(m) && type !== "spike" && type !== "tech-task") {
-      r.error(where, `unknown type '${type}' (domain, chore, task, tech-task, spike)`);
+    if (!isDomain(m) && !isFastLane(m) && type !== "spike" && type !== "tech-task" && type !== FEATURE_CHECK) {
+      r.error(where, `unknown type '${type}' (domain, chore, task, tech-task, spike, ${FEATURE_CHECK})`);
+    }
+    if (type === FEATURE_CHECK) {
+      if (!featureOf(m)) r.error(where, "a closing story needs the feature it closes ('feature: <slug>')");
+      if (m.aggregate !== undefined) r.error(where, "a closing story names no aggregate – it checks the whole feature");
+      if (m.command !== undefined) r.error(where, "a closing story names no command – it checks the whole feature");
+      if (list(m.events).length) r.error(where, "a closing story names no events – it checks the whole feature");
     }
     if (strict) {
       if (!m.context) r.error(where, "domain story needs a bounded context ('context: BC-…')");
@@ -779,13 +962,26 @@ export function validateStories(report: Report, only: string | null = null, leni
       r.warn(where, `label 'feature:${labelSlugs[0]}' without the field – add 'feature: ${labelSlugs[0]}'`);
     }
 
+    // The lane follows `type` and `risk` (lib/lane.ts). Asked for while the story is still being written – a story
+    // that is approved or built keeps the lane it has.
+    if (status === "draft" || status === "review" || status === "ready-for-human-review") {
+      const gate = research.researchGateRequired(m, researchCfg);
+      if (m.risk === undefined || m.risk === null || m.risk === "") {
+        r.warn(where, `no 'risk' – it decides the review lane: low, medium or high. Without it the story counts as medium (${storyLane(m, gate).lane} lane)`);
+      } else if (String(m.risk).toLowerCase() === "low" && gate) {
+        r.warn(where, `'risk: low' with ${gate} – a gated story is never low: it takes the ${storyLane(m, gate).lane} lane`);
+      }
+    }
+
     if (m.size === "XL") r.warn(where, "size XL – split the story");
     // Every scenario is a red → green cycle in /implement; past four the story merges commands or restates UX
     // guideline patterns. Domain stories must obey it; legacy `story` files get a warning until migrated.
     const scenarioTotal = scenarioTitlesIn(s.body).length;
-    if (isDomain(m) && scenarioTotal > MAX_SCENARIOS && (status === "draft" || status === "review" || status === "ready-for-human-review")) {
-      const msg = `${scenarioTotal} scenarios, at most ${MAX_SCENARIOS} – split the story (one command, one aggregate), or reference the UX guideline (G-number) instead of restating its pattern as scenarios`;
-      if (strict && status !== "draft") r.error(where, msg);
+    if (hasScenarios(m) && scenarioTotal > MAX_SCENARIOS && (status === "draft" || status === "review" || status === "ready-for-human-review")) {
+      const msg = type === FEATURE_CHECK
+        ? `${scenarioTotal} scenarios, at most ${MAX_SCENARIOS} – keep what only the finished feature shows; a single story's case belongs to that story`
+        : `${scenarioTotal} scenarios, at most ${MAX_SCENARIOS} – split the story (one command, one aggregate), or reference the UX guideline (G-number) instead of restating its pattern as scenarios`;
+      if ((strict || type === FEATURE_CHECK) && status !== "draft") r.error(where, msg);
       else r.warn(where, msg);
     }
 
@@ -817,11 +1013,13 @@ export function validateStories(report: Report, only: string | null = null, leni
     }
   }
 
+  validateFeatures(report, stories, model, onlyRes);
+
   // Cycles in depends_on
   const state = new Map<string, 1 | 2>();
   const visit = (i: string, trail: string[]): void => {
     state.set(i, 1);
-    for (const dep of list(stories.get(i)!.meta.depends_on)) {
+    for (const dep of dependenciesOf(stories.get(i)!, stories)) {
       if (!stories.has(dep)) continue;
       if (state.get(dep) === 1) {
         const cyc = trail.includes(dep) ? [...trail.slice(trail.indexOf(dep)), dep] : [i, dep];
@@ -852,7 +1050,7 @@ const STATUS_TITLES: [string, string][] = [
 ];
 
 /** Orders stories by priority, then id – but always after the stories they depend on. */
-export function backlogOrder(group: Story[]): Story[] {
+export function backlogOrder(group: Story[], all: Map<string, Story> = new Map(group.map((s) => [storyId(s), s]))): Story[] {
   const rank = (s: Story) => {
     const p = PRIORITIES.indexOf(s.meta.priority);
     return p === -1 ? PRIORITIES.length : p;
@@ -864,7 +1062,7 @@ export function backlogOrder(group: Story[]): Story[] {
   const visit = (s: Story): void => {
     if (seen.has(s)) return;
     seen.add(s);
-    for (const dep of list(s.meta.depends_on)) {
+    for (const dep of dependenciesOf(s, all)) {
       const d = byId.get(dep);
       if (d) visit(d);
     }
@@ -956,13 +1154,22 @@ function renderTables(stories: Story[], model: Obj | null, finished: boolean): s
   for (const [title, group] of groups) {
     if (!group.length) continue;
     out.push(`## ${title}`, "", "| ID | Title | Type | Context | Priority | Size | Risk | Depends on |", "|---|---|---|---|---|---|---|---|");
-    for (const s of backlogOrder(group)) {
+    for (const s of backlogOrder(group, byId)) {
       const m = s.meta;
-      const deps = list(m.depends_on).map((dep) => {
-        const d = byId.get(dep);
-        if (!d) return `${dep} (missing)`;
-        return COMMITTED.has(d.meta.status) ? dep : `${dep} (${d.meta.status})`;
-      });
+      // A closing story depends on its whole feature; the table says so, then lists the written ones outside it.
+      const closes = m.type === FEATURE_CHECK ? featureOf(m) : null;
+      const covered = (dep: string): boolean => {
+        const o = byId.get(dep);
+        return closes !== null && !!o && featureOf(o.meta) === closes && o.meta.status !== "superseded" && o.meta.type !== FEATURE_CHECK;
+      };
+      const deps = [
+        ...(closes === null ? [] : [`all of \`${closes}\``]),
+        ...list(m.depends_on).filter((dep) => !covered(dep)).map((dep) => {
+          const d = byId.get(dep);
+          if (!d) return `${dep} (missing)`;
+          return COMMITTED.has(d.meta.status) ? dep : `${dep} (${d.meta.status})`;
+        }),
+      ];
       const ctx = typeof m.context === "string" ? ctxNames.get(m.context) ?? m.context : m.context;
       out.push(
         `| [${cell(storyId(s) || basename(s.path))}](${basename(s.path)}) | ${cell(m.title)} | ${cell(m.type)} | ${cell(ctx)} | ` +

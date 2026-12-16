@@ -20,7 +20,7 @@
  *
  * This module is read by a hook on every tool call: node built-ins only, no YAML, no git.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // KATASTER_STATE_DIR moves the state – for tests only.
@@ -167,6 +167,24 @@ export function runningRun(path = RUN_FILE): string | null {
 }
 
 /**
+ * The orchestrator run (`kataster run`) that is `running`, or null: `<state>/orchestrator/<run>/run.json`. A marathon
+ * or an adopt run does not start while one is – both would work on the same stories and the same files.
+ */
+export function runningOrchestratorRun(dir = join(STATE_DIR, "orchestrator")): string | null {
+  let runs: string[];
+  try {
+    runs = readdirSync(dir);
+  } catch {
+    return null;
+  }
+  for (const run of runs.sort()) {
+    const found = runningRun(join(dir, run, "run.json"));
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
  * Tool calls that schedule work for later – it would run outside the run's control, after the session that made it:
  * Claude Code's cron, remote triggers and wakeups, OpenCode's automations (a tool of their own, or created from a
  * Code Mode script).
@@ -192,6 +210,26 @@ export interface KeptReport {
   head: string | null;
   result: string;
   report: Record<string, unknown>;
+  /**
+   * What the reports of the story's earlier passes in this run decided and proposed – a pass replaces the report,
+   * so what a fix pass does not repeat would be lost otherwise (`carryReports`).
+   */
+  earlier?: { pass: number; decisions: unknown[]; newTerms: unknown[]; adrProposals: unknown[] }[];
+}
+
+/**
+ * The `earlier` of a new report: what the kept report before it carries, plus that report itself when it is from an
+ * earlier pass of the same run. A second report of the same pass replaces the first.
+ */
+export function carryReports(prev: KeptReport | null, run: string, pass: number): NonNullable<KeptReport["earlier"]> {
+  if (!prev || prev.run !== run) return [];
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  const earlier = (prev.earlier ?? []).filter((x) => x.pass < pass);
+  if (prev.pass < pass) {
+    const own = { pass: prev.pass, decisions: list(prev.report?.decisions), newTerms: list(prev.report?.newTerms), adrProposals: list(prev.report?.adrProposals) };
+    if (own.decisions.length || own.newTerms.length || own.adrProposals.length) earlier.push(own);
+  }
+  return earlier;
 }
 
 export function readReport(story: string, dir = REPORTS_DIR): KeptReport | null {

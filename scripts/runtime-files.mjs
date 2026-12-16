@@ -33,6 +33,7 @@ export const NOT_SHIPPED = [
   'docs/architecture/',
   'docs/domain/',
   'docs/engineering/',
+  'docs/features/',
   'docs/product/',
   'docs/prototypes/',
   'docs/research/',
