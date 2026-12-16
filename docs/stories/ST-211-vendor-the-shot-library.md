@@ -24,7 +24,7 @@ catalog of its camera shots, so that validation, the queue and `generate` read t
       hash), like `grill-me`. Vendored skills keep their frontmatter (`compatibility`).
 - [x] The upstream files the skills point to but the workspace does not ship (`prompts/`, `scripts/`, `docs/`) are
       not copied; `scripts/runtime-files.mjs` classifies the new paths as shipped from `workspace/`.
-- [ ] `packages/core/src/camera-shots.ts` holds the catalog: per camera shot its slug, name, clip length in frames
+- [x] `packages/core/src/camera-shots.ts` holds the catalog: per camera shot its slug, name, clip length in frames
       (124 or 192), number of subjects and whether it is a crash zoom that is ramped after the render. `bullet-time`
       is not in it (the library says it cannot be done).
 - [ ] A test reads the `Machine-readable` block of every vendored shot file and fails when the catalog and the files
