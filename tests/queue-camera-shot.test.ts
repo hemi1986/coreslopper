@@ -145,4 +145,25 @@ describe('camera-shot clips in the queue', () => {
     );
     expect(loadQueue(project.paths.assets).items).toEqual([]);
   });
+
+  it('ST-214: A camera shot without references is text-to-video', async () => {
+    const project = await cameraProject([
+      {
+        id: 'shot-011',
+        cameraShot: 'aerial-pullback',
+        refs: { style: [], characters: [], sets: [], props: [], states: {} },
+      },
+    ]);
+
+    const { items } = await buildShotItems(project, { kind: 'clip', shots: ['011'] });
+    addToQueue(project, items);
+
+    const item = loadQueue(project.paths.assets).items.find((entry) => entry.id === 'clip:shot-011')!;
+    expect(item.item).toMatchObject({
+      operation: 'textToVideo',
+      cameraShot: 'aerial-pullback',
+      references: [],
+    });
+    expect(item.after).toEqual([]);
+  });
 });
