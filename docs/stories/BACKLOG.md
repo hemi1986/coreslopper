@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 102 of 107 domain stories done** · scenarios 375 of 391
+**Progress: 103 of 107 domain stories done** · scenarios 378 of 391
 
-**213 stories** · In Progress: 0 · Ready: 7 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 206 · Superseded: 0
+**213 stories** · In Progress: 0 · Ready: 6 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 207 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,7 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-213](ST-213-a-shot-plays-its-clip-from-an-in-point.md) | A shot names the clip in-point it plays its clip from | domain | Storyboard | should | – | – | – |
 | [ST-214](ST-214-the-queue-makes-a-camera-shot-clip.md) | The queue makes a camera-shot clip a reference-to-video item without a keyframe | domain | Generation queue | should | – | – | ST-212 |
 | [ST-215](ST-215-a-camera-shot-renders-without-turbo.md) | A camera-shot item renders on plain MiniMax H3 without the turbo LoRA | domain | Generation | should | – | – | ST-211 |
 | [ST-217](ST-217-the-render-plays-a-clip-from-its-in-point.md) | The render plays a shot's clip from its clip in-point | domain | Render | should | – | – | ST-213 |
