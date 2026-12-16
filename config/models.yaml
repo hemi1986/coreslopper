@@ -985,6 +985,50 @@ catalog:
           Prompt on it renders almost the same image as ideogram-edit at about 1.5x the time (model bench
           2026-12-12, docs/providers.md). License as ideogram-4.6.'
   - provider: comfyui
+    id: minimax-h3
+    label: MiniMax H3 (local)
+    operations:
+      text_to_video:
+        model: h3-t2v
+        params:
+          megapixels: 0.9
+        maxDuration: 10
+        h3: base
+        notes: "MiniMax H3 text-to-video (FL2VA without a frame). Plain MiniMax H3 on the local ComfyUI server (ST-209): vast's template graph
+          comfyui/workflows/h3-t2v.json, the same as comfyui/vast/h3-t2v.json. H3 Prompt in its base form
+          (ai-clips skill, h3.md). 0.9 MP, aspect from the master format, 24 fps, 17n+5 frames, clip sound kept;
+          sampler, scheduler, and model files are fixed (comfyui_locks.h3-*)."
+      image_to_video:
+        model: h3-i2v
+        params:
+          megapixels: 0.9
+        maxDuration: 10
+        h3: base
+        notes: "MiniMax H3 image-to-video (FL2VA, start frame only). Plain MiniMax H3 on the local ComfyUI server (ST-209): vast's template graph
+          comfyui/workflows/h3-i2v.json, the same as comfyui/vast/h3-i2v.json. H3 Prompt in its base form
+          (ai-clips skill, h3.md). 0.9 MP, aspect from the master format, 24 fps, 17n+5 frames, clip sound kept;
+          sampler, scheduler, and model files are fixed (comfyui_locks.h3-*)."
+      first_last_frame:
+        model: h3-flf2v
+        params:
+          megapixels: 0.9
+        maxDuration: 10
+        h3: ref
+        notes: "MiniMax H3 first/last frame on the reference-to-video model: the start frame is <Picture 1>, the end frame <Picture 2>, each anchored by a guide at the first and the last frame (ST-208). Plain MiniMax H3 on the local ComfyUI server (ST-209): vast's template graph
+          comfyui/workflows/h3-flf2v.json, the same as comfyui/vast/h3-flf2v.json. H3 Prompt in its ref form
+          (ai-clips skill, h3.md). 0.9 MP, aspect from the master format, 24 fps, 17n+5 frames, clip sound kept;
+          sampler, scheduler, and model files are fixed (comfyui_locks.h3-*)."
+      reference_to_video:
+        model: h3-ref2va
+        params:
+          megapixels: 0.9
+        maxDuration: 10
+        h3: ref
+        notes: "MiniMax H3 reference-to-video, 1-4 reference images (up to 9 with params.max_references), references[0] is <Picture 1>; no audio references. Plain MiniMax H3 on the local ComfyUI server (ST-209): vast's template graph
+          comfyui/workflows/h3-ref2va.json, the same as comfyui/vast/h3-ref2va.json. H3 Prompt in its ref form
+          (ai-clips skill, h3.md). 0.9 MP, aspect from the master format, 24 fps, 17n+5 frames, clip sound kept;
+          sampler, scheduler, and model files are fixed (comfyui_locks.h3-*)."
+  - provider: comfyui
     id: minimax-h3-pika
     label: MiniMax H3 + Pika Flex
     operations:

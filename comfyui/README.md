@@ -21,6 +21,7 @@ The file name is the workflow the catalog model sends. Picking the model in the 
 | `ltx-t2v-quality.json`, `ltx-i2v-quality.json`, `ltx-flf2v-quality.json` | as the base workflow | `ltx-2.5-quality` | The same graphs with the int8 UNet (`…-comfy-int8-convrot`) and the full video VAE (`ltx-2.5-video-vae-bf16`) instead of nvfp4 and the conv VAE |
 | `wan22-i2v.json` | `image_to_video` | `wan-2.2` | Template *Wan2.2 14B I2V* plus a RIFE VFI node (×3) before the save |
 | `seedvr2-upscale.json` | `video_upscale` | `seedvr2` *default*; runs after a clip with `params.quality: "final"` | Template *Video Upscale: SeedVR2 3B Int8* |
+| `h3-t2v.json`, `h3-i2v.json`, `h3-flf2v.json`, `h3-ref2va.json` | `text_to_video`, `image_to_video`, `first_last_frame`, `reference_to_video` | `minimax-h3` (local) | vast's MiniMax H3 template graphs, byte for byte the files in `vast/` (ST-209; a test keeps them equal); tags and rules as in *vast's MiniMax H3 workflows* below |
 | `pika-h3-ref2va-lipsync.json` | `lipsync` (1–4 reference images, up to 9) | `minimax-h3-pika-lipsync` *default* | `pika-h3-ref2va.json` plus the vocal anchored as the soundtrack from frame 0; tagging below |
 | `ltx25-lipsync-flf2v.json`, `ltx25-lipsync-flf2v-quality.json` | `lipsync` | `ltx-2.5-lipsync`, `ltx-2.5-lipsync-quality` | The community graph *LTX2.5_FLF2V_Lipsync_SinglePass_HQ*: start + end frame + vocal stem, one pass; the quality one with the int8 UNet and full VAE |
 | `voxcpm-clone.json` | `voice` (reference voice + transcript) | `voxcpm` *default* | A VoxCPM2 voice-cloning graph (ComfyUI-VoxCPM nodes) |
@@ -192,7 +193,7 @@ Any other param is an error, so typos do not pass silently.
 
 ## vast's MiniMax H3 workflows
 
-`vast/` holds the workflows of the `vast` provider ([ADR 0059](../docs/adr/0059-rented-gpu-on-vast.md)), which runs vast.ai's MiniMax H3 ComfyUI template on a rented GPU. They ship with the workspace like `workflows/`: the template's own graphs (Export API from a rental of template `6c54167e40e8ceed220393d585126a1c`, ComfyUI 0.44.0, workflow templates 0.11.101), unchanged except for their `cs:` title tags. When vast changes its template, export and tag them again.
+`vast/` holds the workflows of the `vast` provider ([ADR 0059](../docs/adr/0059-rented-gpu-on-vast.md)), which runs vast.ai's MiniMax H3 ComfyUI template on a rented GPU. They ship with the workspace like `workflows/`: the template's own graphs (Export API from a rental of template `6c54167e40e8ceed220393d585126a1c`, ComfyUI 0.44.0, workflow templates 0.11.101), unchanged except for their `cs:` title tags. When vast changes its template, export and tag them again. The local `minimax-h3` runs copies of four of them from `workflows/` (ST-209): change both files together.
 
 | File | Operations | Catalog model | Built from |
 |---|---|---|---|

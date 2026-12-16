@@ -286,6 +286,7 @@ describe('shot notes in the shot modal', () => {
     const clipModel = one('shot-model-model', clip);
     expect(options(clipModel)).toEqual([
       ['minimax-h3-pika', 'MiniMax H3 + Pika Flex (minimax-h3-pika)'],
+      ['minimax-h3', 'MiniMax H3 (local) (minimax-h3)'],
       ['ltx-2.5', 'LTX 2.5 (draft) (ltx-2.5)'],
       ['ltx-2.5-quality', 'LTX 2.5 (quality) (ltx-2.5-quality)'],
       ['wan-2.2', 'Wan 2.2 (no sound) (wan-2.2)'],

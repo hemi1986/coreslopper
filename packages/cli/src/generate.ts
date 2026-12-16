@@ -226,8 +226,8 @@ function checkVocalSource(audio: string, projectRoot: string): void {
   }
 }
 
-/** Why a vast item cannot take a Pika prompt (feature vast-gpu, ADR 0059; the h3 form since ST-186). */
-export const VAST_PLAIN_PROMPT = 'vast runs plain MiniMax H3';
+/** Why a plain MiniMax H3 item (vast, or the local H3 graphs since ST-209) cannot take a Pika prompt (ADR 0059, ST-186). */
+export const PLAIN_H3_PROMPT = 'runs plain MiniMax H3';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
 
@@ -485,10 +485,13 @@ function resolveItem(
   });
   const provider = quote.provider;
   const vast = provider === 'vast';
+  // A plain MiniMax H3 model (vast's template graphs, on the rental or the local server): its catalog operation names
+  // the H3 Prompt form. The mock answers every model alike.
+  const plainH3 = quote.resolved.h3 !== undefined && provider !== 'mock';
   const modelName = `${provider}/${quote.resolved.catalogId}`;
-  if (vast && (item.flex || item.fl2va)) {
+  if (plainH3 && (item.flex || item.fl2va)) {
     throw new ValidationError(
-      `${VAST_PLAIN_PROMPT}: ${item.id ?? item.role} gives "${item.flex ? 'flex' : 'fl2va'}", which is for the Pika workflows. ` +
+      `${modelName} ${PLAIN_H3_PROMPT}: ${item.id ?? item.role} gives "${item.flex ? 'flex' : 'fl2va'}", which is for the Pika workflows. ` +
         'Give an "h3" prompt or a plain one (ai-clips skill, h3.md).',
     );
   }
@@ -548,14 +551,14 @@ function resolveItem(
   if (pika && item.durationSeconds === undefined && !(pikaLipSync && item.audio)) {
     throw new ValidationError(`${resolved.model} needs durationSeconds; it would fall back to the template's length.`);
   }
-  if (vast && item.durationSeconds === undefined && !(item.operation === 'lipSync' && item.audio)) {
+  if (plainH3 && item.durationSeconds === undefined && !(item.operation === 'lipSync' && item.audio)) {
     throw new ValidationError(`${resolved.model} needs durationSeconds; it would fall back to the template's length.`);
   }
   // The template renders any length, so the catalog model's limit is the only one: 10 s at 0.9 MP, 15 s in Full HD.
-  if (vast && item.durationSeconds !== undefined && resolved.maxDuration && item.durationSeconds > resolved.maxDuration) {
+  if (plainH3 && item.durationSeconds !== undefined && resolved.maxDuration && item.durationSeconds > resolved.maxDuration) {
     throw new ValidationError(
       `${item.id ?? item.role}: ${item.durationSeconds} s is longer than ${resolved.label} allows (${resolved.maxDuration} s). ` +
-        'Shorten the shot or pick a vast model with a longer limit in model_choice.',
+        `Shorten the shot or pick a ${vast ? 'vast ' : ''}model with a longer limit in model_choice.`,
     );
   }
 
@@ -617,10 +620,10 @@ function resolveItem(
   }
 
   // MiniMax H3 reference-to-video renders 16:9 or 9:16, on the local Pika graph and on vast alike.
-  if (item.operation === 'referenceToVideo' || pikaLipSync || (vast && item.operation === 'lipSync')) {
-    if (!vast && !item.h3) checkFlexPrompt(item.prompt, references.length);
+  if (item.operation === 'referenceToVideo' || pikaLipSync || (plainH3 && item.operation === 'lipSync')) {
+    if (!plainH3 && !item.h3) checkFlexPrompt(item.prompt, references.length);
     if (config.kind) {
-      const what = vast ? `${item.operation} on vast` : pikaLipSync ? 'Pika lip-sync' : 'referenceToVideo';
+      const what = plainH3 ? `${item.operation} on ${modelName}` : pikaLipSync ? 'Pika lip-sync' : 'referenceToVideo';
       const master = config.formats.master;
       const want = ref2vaAspect(master.width, master.height);
       if (!want) {
@@ -641,7 +644,8 @@ function resolveItem(
   let prompt = item.prompt;
   let restore: ResolvedItem['restore'];
   const notes: string[] = [];
-  const localVideo = provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation);
+  // Plain MiniMax H3 sizes and times itself like on vast: no LTX sizes, no draft/final, no SeedVR2 pass.
+  const localVideo = provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation) && !plainH3;
   const setOptions = Object.keys(item.params).filter((key) =>
     ['quality', 'seedvr2', 'color_correction', 'turbo'].includes(key),
   );
@@ -764,7 +768,7 @@ function resolveItem(
     checkH3Prompt(item.h3, { form: resolved.h3, model: modelName, ...(seconds !== undefined ? { seconds } : {}), references: kinds });
     const keyframes = item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo';
     prompt = renderH3Prompt(item.h3, {
-      ...(vast && keyframes && resolved.h3 === 'base' && item.durationSeconds !== undefined
+      ...(plainH3 && keyframes && resolved.h3 === 'base' && item.durationSeconds !== undefined
         ? { alignment: { lastFrame: item.operation === 'firstLastFrameToVideo', seconds: item.durationSeconds, lastShot: item.h3.shots.length } }
         : {}),
     });

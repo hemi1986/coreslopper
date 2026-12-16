@@ -105,8 +105,8 @@ describe('what reads the table', () => {
     expect(providerConfigured('mock', { MOCK: '1' })).toBe(false);
   });
 
-  it('knows which providers run plain MiniMax H3 models: vast', () => {
-    expect(PROVIDER_TABLE.filter((row) => row.plainH3).map((row) => row.name)).toEqual(['vast']);
+  it('knows which providers run plain MiniMax H3 models: the local server and vast', () => {
+    expect(PROVIDER_TABLE.filter((row) => row.plainH3).map((row) => row.name)).toEqual(['comfyui', 'vast']);
   });
 });
 

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ValidationError } from './errors.js';
 
 /**
- * The **H3 Prompt** (ST-186): the structured prompt of plain MiniMax H3 models on `vast`, as an item's `h3` object next to `prompt`, `flex` and `fl2va`. Two forms, by the catalog operation's `h3`
+ * The **H3 Prompt** (ST-186): the structured prompt of plain MiniMax H3 models (`vast`, and `comfyui/minimax-h3` since ST-209), as an item's `h3` object next to `prompt`, `flex` and `fl2va`. Two forms, by the catalog operation's `h3`
  * field (ST-179):
  *
  * - **base** (text-to-video, image-to-video, first-and-last-frame): shots, a soundscape and optional music, rendered

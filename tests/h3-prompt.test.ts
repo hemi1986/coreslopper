@@ -50,6 +50,17 @@ function recording(): { calls: ProviderInput[]; options: BatchRunOptions } {
   return { calls, options: { log: false, providerFactory: factory, cacheKey: { test: Math.random() } } };
 }
 
+/** A Pika Flex prompt, which a plain H3 model refuses. */
+const FLEX = {
+  subjects: [{ is: 'the hero', picture: 1, role: 'identity anchor', features: 'red cape', avoid: 'the white backdrop of <Picture 1>' }],
+  summary: 'A four-second single shot: he lifts his head.',
+  retention: [{ subject: 1, appears: '[Shot 1]', label: 'fully_preserved', note: 'face, cape' }],
+  backgrounds: [{ picture: 1, label: 'weak_reference', note: 'its backdrop is discarded' }],
+  style: 'Realistic live-action look, cool night light.',
+  shots: [['The camera holds on <Subject 1>.', 'At about three seconds he lifts his head.']],
+  soundscape: 'Soft room tone.',
+};
+
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', 'h3', name), 'utf8').trimEnd();
 
 const REF: H3Prompt = {
@@ -218,6 +229,20 @@ describe('an H3 prompt in a batch', () => {
     await expect(runBatch(target, BatchSchema.parse([{ ...frames, h3: base }]), recording().options)).rejects.toThrow(
       'takes the reference form of the h3 prompt here',
     );
+  });
+
+  it('(ST-209) the local plain H3 model takes the h3 prompt like vast and refuses a Pika prompt', async () => {
+    const { calls, options } = recording();
+    const target = project({ video: 'comfyui/minimax-h3' });
+    const h3 = { shots: [{ text: 'Live-action, a lighthouse keeper climbs the stairs.' }], soundscape: 'Wind.' };
+    await runBatch(target, BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', durationSeconds: 5, h3 }]), options);
+    expect(calls[0]!.model).toBe('h3-t2v');
+    expect(String(calls[0]!.prompt)).toMatch(/^integrated_multimodal_description: \[Shot 1\] Live-action/);
+
+    const flex = BatchSchema.parse([{ operation: 'referenceToVideo', role: 'video.reference_to_video', references: ['assets/refs/hero.png'], durationSeconds: 4, flex: FLEX }]);
+    await expect(runBatch(target, flex, recording().options)).rejects.toThrow('comfyui/minimax-h3 runs plain MiniMax H3');
+    const untimed = BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', h3 }]);
+    await expect(runBatch(target, untimed, recording().options)).rejects.toThrow('h3-t2v needs durationSeconds');
   });
 
   it('ST-186: A shot outside the clip is refused', async () => {
