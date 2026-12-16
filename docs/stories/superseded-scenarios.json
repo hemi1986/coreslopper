@@ -1,0 +1,116 @@
+{
+  "ST-180": {
+    "The default model sets are installed into the Tela model folder": "ST-207",
+    "Only missing files are downloaded": "ST-207",
+    "A file kept in another folder of its repository lands where Tela reads it": "ST-207",
+    "An unknown model set is refused with the known ones": "ST-207"
+  },
+  "ST-181": {
+    "A gated set without an accepted licence is refused": "ST-207",
+    "Too little disk space is refused before the first download": "ST-207",
+    "A missing download tool is named": "ST-207",
+    "A failed download leaves the set not installed and names what is missing": "ST-207"
+  },
+  "ST-182": {
+    "The server starts with the workspace's settings and is recorded": "ST-207",
+    "A server that already runs is used and not started again": "ST-207",
+    "A Tela that is too old is refused with the update hint": "ST-207",
+    "A server that is not ready in time is stopped and its log is shown": "ST-207"
+  },
+  "ST-183": {
+    "The managed server is stopped and its record removed": "ST-207",
+    "A server the user started is left running": "ST-207",
+    "A stale record stops nothing": "ST-207",
+    "Stopping names the generations it interrupts": "ST-207"
+  },
+  "ST-184": {
+    "ComfyUI frees its GPU memory before a generation on tela": "ST-207",
+    "Tela frees its GPU memory before a generation on comfyui": "ST-207",
+    "A server that does not answer is skipped": "ST-207",
+    "The handover waits while the other provider generates": "ST-207"
+  },
+  "ST-185": {
+    "An image-to-video clip runs on Tela at no cost": "ST-207",
+    "A missing model file fails the batch with the install command": "ST-207",
+    "A generation starts the Tela server when none runs": "ST-207",
+    "A clip longer than 27 seconds is refused before any call": "ST-207"
+  },
+  "ST-187": {
+    "A character's references are baked once and reused": "ST-207",
+    "A changed reference image bakes a new module": "ST-207",
+    "A module missing in the Tela model folder is put back": "ST-207",
+    "A reference that is no image fails the item before anything is baked": "ST-207"
+  },
+  "ST-188": {
+    "A clip is generated from two image references and a voice reference": "ST-207",
+    "A module is baked once and used by two clips": "ST-207",
+    "More references than the model takes are refused": "ST-207",
+    "With a remote Tela the module's images are sent as references": "ST-207"
+  },
+  "ST-189": {
+    "A lip-sync clip is generated from the keyframe and the vocal segment": "ST-207",
+    "A prompt that writes out the words is refused": "ST-207",
+    "A vocal segment longer than 27 seconds is refused": "ST-207",
+    "A tela video project lip-syncs on tela without a lip-sync provider": "ST-207"
+  },
+  "ST-190": {
+    "A keyframe is generated on Ideogram 4.6 through Tela": "ST-207",
+    "An edit keeps the size of the image it edits": "ST-207",
+    "A negative prompt is refused on Ideogram": "ST-207",
+    "A character sheet of a tela image project runs on the local default": "ST-207"
+  },
+  "ST-191": {
+    "A tela clip that asks for it is rendered at half size and upscaled to the master": "ST-207",
+    "Without the request no restore pass runs": "ST-207",
+    "A same-size restore is refused on tela": "ST-207",
+    "A missing upscaler model set is named": "ST-207"
+  },
+  "ST-192": {
+    "A masked edit regenerates only the box and keeps the sound": "ST-207",
+    "A face fix needs a mask": "ST-207",
+    "A source outside the project is refused": "ST-207",
+    "A project without a clip-edit model names where one is": "ST-207"
+  },
+  "ST-193": {
+    "A character replaces the person in a clip": "ST-207",
+    "A swap without a character reference is refused": "ST-207",
+    "Edited keyframes are carried through the clip": "ST-207",
+    "A keyframe outside the clip is refused": "ST-207"
+  },
+  "ST-194": {
+    "A clip is continued by the seconds the item asks for": "ST-207",
+    "An extension on a Tela without it is refused with the version": "ST-207",
+    "An extension by more than 27 seconds is refused": "ST-207",
+    "A remote server that refuses the extension fails the item with the reason": "ST-207"
+  },
+  "ST-195": {
+    "A clip gets a generated soundtrack and keeps its picture": "ST-207",
+    "A dub of a lip-sync shot is refused": "ST-207",
+    "A source without a picture stream is refused": "ST-207",
+    "A project without a dub model names where one is": "ST-207"
+  },
+  "ST-196": {
+    "A pose clip steers an image-to-video clip": "ST-207",
+    "A model without control refuses the control video": "ST-207",
+    "A control clip that is too short is refused": "ST-207",
+    "A prompt that names the skeleton is refused": "ST-207"
+  },
+  "ST-197": {
+    "A failed tela item succeeds on the retry after a free": "ST-207",
+    "The second failure is the item's failed attempt and restarts nothing": "ST-207",
+    "An unreachable Tela puts the item back and stops the run": "ST-207",
+    "A Tela that is too old stops the run with the update hint": "ST-207"
+  },
+  "ST-198": {
+    "A region patch on tela sends the whole image with a mask": "ST-207",
+    "Pixels outside the box stay the original's": "ST-207",
+    "A face fix patches the box at the face-fix strength": "ST-207",
+    "An Ideogram project without the H3 Image set patches as a crop edit": "ST-207"
+  },
+  "ST-200": {
+    "A failed clip with a masked edit as its fix is requeued as a clip edit": "ST-207",
+    "A clip with good picture and bad sound is requeued as a clip dub": "ST-207",
+    "Without a clip-edit model the item needs a fix": "ST-207",
+    "The attempt limit ends the repair": "ST-207"
+  }
+}

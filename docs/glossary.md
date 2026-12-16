@@ -29,7 +29,7 @@ The interactive `npx coreslopper init` on a terminal: it asks for the directory,
 _Avoid_: wizard (the board's **+ New**), setup (a **Stage**)
 
 **Doctor**:
-`doctor`: the check of a workspace, its layout, the files it needs, the keys, the tools, ComfyUI, and Tela. Only a required check fails it; the rest warn.
+`doctor`: the check of a workspace, its layout, the files it needs, the keys, the tools, and ComfyUI. Only a required check fails it; the rest warn.
 _Avoid_: health check, validate (the **validate** command checks projects)
 
 **Legacy Layout**:
@@ -207,7 +207,7 @@ A still image that establishes a shot's look and serves as the start frame for i
 _Avoid_: still, frame
 
 **Restore Pass**:
-An upscaler run on a finished local clip: SeedVR2 on `comfyui` for a clip at `quality: final`, where `restore` sharpens at the same size and `upscale` scales a half-size render up to the master; RelayVSR (or SeedVR2) on `tela`, only when the item asks for it, as an `upscale`. The result sits next to the clip as `<clip>_upscaled.mp4` with the clip's audio; the clip itself stays unchanged.
+A SeedVR2 run on a finished local clip at `quality: final`: `restore` sharpens at the same size, `upscale` scales a half-size render up to the master. The result sits next to the clip as `<clip>_upscaled.mp4` with the clip's audio; the clip itself stays unchanged.
 _Avoid_: upscale step, enhancer
 
 **AI Clip**:
@@ -609,7 +609,7 @@ One request of a batch item run on the model its operation resolves to: a new re
 _Avoid_: job, call, request (the batch item it comes from)
 
 **Generation Operation**:
-The kind of a generation: `generateImage`, `editImage`, `textToVideo`, `imageToVideo`, `firstLastFrameToVideo`, `referenceToVideo`, `lipSync`, `generateAudio`, `upscaleVideo` (the **Restore Pass**), `editVideo` (a **Clip Edit**), `extendVideo` (a **Clip Extension**), `dubVideo` (a **Clip Dub**), or `bakeReference` (a **Reference Module**). It decides which references, audio, source clip, and duration an item needs.
+The kind of a generation: `generateImage`, `editImage`, `textToVideo`, `imageToVideo`, `firstLastFrameToVideo`, `referenceToVideo`, `lipSync`, `generateAudio`, or `upscaleVideo` (the **Restore Pass**). It decides which references, audio, and duration an item needs.
 _Avoid_: endpoint, task, mode
 
 **Model Choice**:
@@ -617,7 +617,7 @@ The models a production runs on: per **Model Group** a provider and a catalog mo
 _Avoid_: model preset, model role
 
 **Model Catalog**:
-The list in `config/models.yaml` of every model coreslopper runs: per model a provider, an id, a label, and per **Catalog Operation** the slug, **ComfyUI Workflow**, or Tela checkpoint it sends with its params, price, and length limit, one of them `default: true` per provider and operation. A **Model Choice** picks from it; what the chosen provider cannot do runs on the local default.
+The list in `config/models.yaml` of every model coreslopper runs: per model a provider, an id, a label, and per **Catalog Operation** the slug or **ComfyUI Workflow** it sends with its params, price, and length limit, one of them `default: true` per provider and operation. A **Model Choice** picks from it; what the chosen provider cannot do runs on the local default.
 _Avoid_: model list, tier
 
 **Model Group**:
@@ -626,7 +626,7 @@ _UI (en)_: Images, Video, Lip-sync, Audio
 _Avoid_: purpose, kind
 
 **Catalog Operation**:
-What a model does, the unit a **Model Choice** resolves: `text_to_image`, `image_edit`, `character_sheet`, `background_removal` (image); `text_to_video`, `image_to_video`, `first_last_frame`, `reference_to_video`, `video_upscale`, `video_edit`, `video_extension`, `video_dub` (video); `lipsync`; `voice`, `voice_design`, `sfx`, `music` (audio). A batch item's **Generation Operation** and role decide its catalog operation; `npm run cli -- models <project>` shows what each one runs on.
+What a model does, the unit a **Model Choice** resolves: `text_to_image`, `image_edit`, `character_sheet`, `background_removal` (image); `text_to_video`, `image_to_video`, `first_last_frame`, `reference_to_video`, `video_upscale` (video); `lipsync`; `voice`, `voice_design`, `sfx`, `music` (audio). A batch item's **Generation Operation** and role decide its catalog operation; `npm run cli -- models <project>` shows what each one runs on.
 _Avoid_: purpose, tier
 
 **Model Role**:
@@ -634,24 +634,8 @@ The name in a batch item of what it is for, such as `image.keyframe`, `image.cha
 _Avoid_: model, preset, tier
 
 **Provider**:
-What runs the generations of one kind for a project, set in `project.yaml` `providers` (`image`, `video`, `lipsync`, `audio`): a cloud provider (`fal`, `higgsfield`, `topview`), a **Local Provider** (`comfyui` or `tela`), the rented provider `vast` (MiniMax H3 on a **GPU Rental**), or `mock`. Lip-sync runs on the video provider, except that a Topview project lip-syncs on fal.ai. What the chosen provider has no model for runs on `comfyui`.
+What runs the generations of one kind for a project, set in `project.yaml` `providers` (`image`, `video`, `lipsync`, `audio`): a cloud provider (`fal`, `higgsfield`, `topview`), the local provider `comfyui`, the rented provider `vast` (MiniMax H3 on a **GPU Rental**), or `mock`. Lip-sync runs on the video provider, except that a Topview project lip-syncs on fal.ai. What the chosen provider has no model for runs on `comfyui`.
 _Avoid_: backend, vendor, engine
-
-**Local Provider**:
-A provider that runs on the user's own GPU: `comfyui` (the local default every operation falls back to) or `tela`. Its generations cost nothing. Both share one GPU, so a **GPU Handover** happens before a generation runs on the other one.
-_Avoid_: local backend, local engine
-
-**Tela**:
-The `tela` provider: the Tela server (`tela serve`) on the user's GPU, which runs MiniMax H3 and Ideogram 4.6 without ComfyUI. coreslopper starts and stops it (`tela start`, `tela stop`) and installs its **Model Sets** (`tela install`). It is the only provider for a **Clip Edit**, a **Clip Extension**, and a **Clip Dub**.
-_Avoid_: engine, backend, Tela backend
-
-**Model Set**:
-A named group of model files for the `tela` provider – a checkpoint with its text encoder, VAEs and LoRAs, or one add-on such as an upscaler – each file with its source repository, and the set with its licence. A tela catalog operation lists the sets it needs; `tela install` downloads a set into the Tela model folder. The files never enter the workspace.
-_Avoid_: weights, model download, checkpoint pack
-
-**GPU Handover**:
-The step before a local generation in which the other **Local Provider** frees its GPU memory, so ComfyUI and Tela never hold the one GPU at the same time. Neither server is stopped for it.
-_Avoid_: VRAM swap, unload
 
 **GPU Rental**:
 One GPU the workspace rents on vast.ai, from renting to shutdown, running vast's MiniMax H3 ComfyUI template for the `vast` provider. A workspace has at most one; shutting it down destroys it. It costs its hourly price for its running time, which is the workspace's cost, not a project's budget; a clip made on it costs nothing on its own. The user's own ComfyUI server stays the `comfyui` provider.
@@ -682,36 +666,16 @@ _Avoid_: worker, job list
 One generated or patched version of a queue item, kept as `attempts/<name>-a<n>` next to its `out` path with its verdict. An item has at most three local attempts and one cloud attempt since it was last replaced. An attempt is approved by a pass verdict or an accept; only an approved attempt is filed. Putting an item back for its next attempt is a requeue.
 _Avoid_: retry, version
 
-**Clip Edit**:
-A generation that changes a clip that exists (`editVideo`): by a prompt, inside a mask, as a face fix, or as a character swap. The source clip stays unchanged; the result is a new clip of the same length. Only the project's own clips and footage are edited, and the rule for real people holds as for every generation.
-_Avoid_: video-to-video, v2v, remake (Tela's word for the character swap)
-
-**Clip Extension**:
-A generation that continues a clip that exists with picture and sound (`extendVideo`). The result is a new clip that starts with the source clip.
-_Avoid_: continuation, outpaint in time
-
-**Clip Dub**:
-A generation that gives a clip that exists a new soundtrack and leaves its picture unchanged (`dubVideo`).
-_Avoid_: re-voice, audio swap
-
-**Control Video**:
-A pose, depth, or edge video (or one such image) that a clip item names as `control` to steer the motion and composition of the clip. Only a model whose catalog entry allows it takes one.
-_Avoid_: ControlNet input, guide video, driving video
-
-**Reference Module**:
-The references of one character, character state, or set, baked once into a file that MiniMax H3 on `tela` reads in place of the raw images (`bakeReference`; Tela calls it a RefMod). Reference-to-video on `tela` bakes it when it is missing or its references changed and reuses it from the **Generation Cache**.
-_Avoid_: RefMod, embedding, LoRA
-
 **H3 Prompt**:
-The structured prompt of a plain MiniMax H3 model (`h3` in a batch item, on `tela` and `vast`): the shots with their start times, the soundscape, the music, and for reference-to-video the subjects and what each reference keeps. `generate` checks it and writes the text form the model was trained on. A Pika model takes a Flex or FL2VA prompt and an Ideogram model a plain prompt.
+The structured prompt of a plain MiniMax H3 model (`h3` in a batch item, on `vast`): the shots with their start times, the soundscape, the music, and for reference-to-video the subjects and what each reference keeps. `generate` checks it and writes the text form the model was trained on. A Pika model takes a Flex or FL2VA prompt and an Ideogram model a plain prompt.
 _Avoid_: H3 template, six-section prompt
 
 **Region Patch**:
-An edit of one box of an image that is pasted back with a soft edge (`patch`), so everything outside the box stays unchanged. The result is the next attempt of the image's queue item. Most providers edit a crop of the box; on tela the model gets the whole image with a mask of the box.
+An edit of one box of an image that is pasted back with a soft edge (`patch`), so everything outside the box stays unchanged. The result is the next attempt of the image's queue item.
 _Avoid_: inpaint, crop fix
 
 **Provider Adapter**:
-The small implementation of a **Provider** behind the generation operations. The cloud adapters for fal.ai, Higgsfield, and Topview make stills, edits, text-, image-, and first-last-frame-to-video clips, and lip-sync. The ComfyUI adapter runs tagged workflows on the user's GPU for stills, edits, every clip operation including reference-to-video, lip-sync, audio, and the restore pass. The Tela adapter sends the same operations except audio to the Tela server, and adds the clip edit, the clip extension, the clip dub, and the reference module. Mock is the deterministic test adapter.
+The small implementation of a **Provider** behind the generation operations. The cloud adapters for fal.ai, Higgsfield, and Topview make stills, edits, text-, image-, and first-last-frame-to-video clips, and lip-sync. The ComfyUI adapter runs tagged workflows on the user's GPU for stills, edits, every clip operation including reference-to-video, lip-sync, audio, and the restore pass. Mock is the deterministic test adapter.
 _Avoid_: client, SDK, backend
 
 **ComfyUI Workflow**:
@@ -827,7 +791,7 @@ Material the user hands over for the grilling and the bibles: mood boards, photo
 _Avoid_: moodboard (one kind of it), input files
 
 **Pose Track**:
-The moves of one person in a reference clip as data: per frame of a chosen window, the 17 body keypoints (COCO order) normalized to the source frame, each with a confidence, plus a quality report. Written by `pose-extract` to `assets/poses/<id>.json`; a motion component plays it on a cut-out figure. A motion source only: it holds no image or sound of the clip, and its preview video is for review, never for a render. Its control clip (`pose-control`) is the motion source of a **Control Video**.
+The moves of one person in a reference clip as data: per frame of a chosen window, the 17 body keypoints (COCO order) normalized to the source frame, each with a confidence, plus a quality report. Written by `pose-extract` to `assets/poses/<id>.json`; a motion component plays it on a cut-out figure. A motion source only: it holds no image or sound of the clip, and its preview video is for review, never for a render.
 _Avoid_: mocap, skeleton (the drawing of one), motion capture
 
 **Review Note**:

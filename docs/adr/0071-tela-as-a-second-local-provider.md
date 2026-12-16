@@ -1,9 +1,19 @@
 ---
-status: proposed
-date: 2026-12-14
+status: rejected
+date: 2026-12-16
 ---
 
 # Tela as a second Local Provider beside ComfyUI
+
+**Rejected — 2026-12-16 (user decision).** The `tela` provider was built (ST-178 to ST-206) and then removed
+completely by ST-207. The reason: a second local server costs more upkeep than it returns. Tela is beta and ships
+several releases a week (F8), so every raise of its minimum version is a change of its own; the server start, the
+GPU Handover and the Model Set installs are code that only this provider needs; and the Clip Edit, the Clip
+Extension and the Clip Dub existed only there. The bench on the 16 GB card gave no speed reason to keep it: about
+620 s per 25-step clip with the INT8 and the INT4 checkpoints alike (ST-205). ComfyUI stays the one Local Provider.
+What does not depend on Tela stays: the provider table (ST-178), the **H3 Prompt** for plain MiniMax H3 models on
+`vast` (ST-186), the prompt guides for MiniMax H3 and Ideogram (ST-203) and the `h3-prompt` bench cases on `vast`.
+The text below is the record of the proposal as it was.
 
 Proposed — 2026-12-14 (feature `tela-provider`). The scope decisions under *Decided by the user* are the user's,
 taken on 2026-12-14; every point under *Delegated* is a recommendation, not reviewed by the user – delegated.

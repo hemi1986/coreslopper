@@ -110,8 +110,6 @@ Completion: schema, anchors, coverage, references (including plates, props, and 
 - Input: storyboard, style, characters, model config
 - Output: components, keyframes, clips, footage proxies, `assets/manifest.jsonl`
 
-On the `tela` provider the stage has four more generation operations for clips that exist, each through `generate` and the queue: a **Clip Edit** (`editVideo`, catalog operation `video_edit`), a **Clip Extension** (`extendVideo`, `video_extension`), a **Clip Dub** (`dubVideo`, `video_dub`) and a **Reference Module** (`bakeReference`, baked on the first clip that lists `modules`). Their source is a clip or footage of the project; `ai-clips/tela.md` says when each applies.
-
 ```bash
 npm run cli -- estimate --role image.keyframe --units 8 --project projects/my-video
 npm run cli -- generate projects/my-video --batch assets/batches/scene-01.json

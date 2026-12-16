@@ -1,12 +1,54 @@
 // ST-186: an H3 prompt is checked and rendered for plain MiniMax H3 models. The layout is pinned by the skeletons in
 // tests/fixtures/h3/, copied from MiniMax's two prompt-writing guides without their text (HS-300); the scenarios run
-// through `runBatch` against the fake Tela server.
-import { readFileSync } from 'node:fs';
+// through `runBatch` on the vast models of the catalog, with a recording provider in place of the rented GPU.
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkH3Prompt, renderH3Prompt, type H3Prompt } from '@coreslopper/core';
-import { BatchSchema, runBatch } from '../packages/cli/src/generate.ts';
-import { fakeTela, modelFolder, png, projectFile, telaOptions, telaProject } from './helpers/fake-tela.ts';
+import { MockProvider, type Provider, type ProviderInput } from '@coreslopper/providers';
+import { BatchSchema, runBatch, type BatchRunOptions, type BatchTarget } from '../packages/cli/src/generate.ts';
+
+/** A project whose model choice names `provider/model` per group. */
+function project(choice: Record<string, string>): BatchTarget {
+  const root = mkdtempSync(join(tmpdir(), 'cs-h3-'));
+  mkdirSync(join(root, 'assets', 'refs'), { recursive: true });
+  writeFileSync(join(root, 'assets', 'refs', 'hero.png'), 'png');
+  const model_choice = Object.fromEntries(Object.entries(choice).map(([group, pick]) => [group, { provider: pick.split('/')[0], model: pick.split('/')[1] }]));
+  return {
+    label: 'project',
+    config: {
+      providers: { image: 'mock', video: 'mock' },
+      models: {},
+      formats: { master: { id: 'master', aspect: '16:9', width: 1920, height: 1080, fps: 24 }, derivatives: [] },
+      batch_cap_usd: undefined,
+      kind: 'music-video',
+      model_choice,
+    } as unknown as BatchTarget['config'],
+    state: { budget: { totalUsd: 10, spentUsd: 1.25, reservedUsd: 0 }, updatedAt: '' },
+    paths: { root, assets: join(root, 'assets'), manifest: join(root, 'assets', 'manifest.jsonl') },
+    saveState: async () => undefined,
+  };
+}
+
+/** Batch options whose provider records every generation and answers like the mock. */
+function recording(): { calls: ProviderInput[]; options: BatchRunOptions } {
+  const calls: ProviderInput[] = [];
+  const factory = (): Provider => {
+    const mock = new MockProvider();
+    return new Proxy(mock, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver);
+        if (typeof value !== 'function' || key === 'cacheKey') return value;
+        return (input: ProviderInput) => {
+          calls.push(input);
+          return value.call(target, input);
+        };
+      },
+    });
+  };
+  return { calls, options: { log: false, providerFactory: factory, cacheKey: { test: Math.random() } } };
+}
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', 'h3', name), 'utf8').trimEnd();
 
@@ -50,7 +92,7 @@ describe('the layout of an H3 prompt', () => {
   });
 
   it('markers, speaker ids and language tags are checked', () => {
-    const context = { form: 'ref' as const, model: 'tela/minimax-h3', references: { images: 2, videos: 0, audios: 1 } };
+    const context = { form: 'ref' as const, model: 'vast/minimax-h3-lipsync', references: { images: 2, videos: 0, audios: 1 } };
     expect(() => checkH3Prompt(REF, context)).not.toThrow();
     expect(() => checkH3Prompt({ ...REF, retention: [{ subject: 1, marker: 'fully_copy', text: 'x' }] }, context)).toThrow('takes one of fully_preserved');
     expect(() => checkH3Prompt({ ...REF, retention: [{ audio: 1, marker: 'fully_preserved', text: 'x' }] }, context)).toThrow('takes one of fully_copy');
@@ -62,21 +104,12 @@ describe('the layout of an H3 prompt', () => {
     expect(() => checkH3Prompt({ ...REF, shots: [{ text: 'One.', at: 1 }, second] }, context)).toThrow('shot 1 has no "at"');
     expect(() => checkH3Prompt({ ...REF, shots: [{ text: 'One.' }, { text: 'Two.', at: 3 }, { text: 'Three.', at: 2 }] }, context)).toThrow('rise strictly');
   });
-
-  it('a base prompt on tela names no <Picture N>: the keyframes are unlabelled', () => {
-    expect(() =>
-      checkH3Prompt(
-        { shots: [{ text: 'The woman of <Picture 1> turns.' }], soundscape: 'Rain.' },
-        { form: 'base', model: 'tela/minimax-h3', references: { images: 1, videos: 0, audios: 0 }, unlabelledKeyframes: true },
-      ),
-    ).toThrow('unlabelled');
-  });
 });
 
 describe('an H3 prompt in a batch', () => {
   it('ST-186: A base-form prompt with two shots is rendered into the three fields', async () => {
-    const fake = fakeTela();
-    const project = telaProject({ video: 'tela/minimax-h3' });
+    const { calls, options } = recording();
+    const target = project({ video: 'vast/minimax-h3' });
     const batch = BatchSchema.parse([
       {
         operation: 'textToVideo',
@@ -88,8 +121,8 @@ describe('an H3 prompt in a batch', () => {
         },
       },
     ]);
-    await runBatch(project, batch, telaOptions(fake, modelFolder(['minimax-h3'])));
-    const prompt = String(fake.videos[0]!.prompt);
+    await runBatch(target, batch, options);
+    const prompt = String(calls[0]!.prompt);
     const lines = prompt.split('\n').filter(Boolean);
     expect(lines.map((line) => line.split(':')[0])).toEqual(['integrated_multimodal_description', 'overall_soundscape', 'non_diegetic_music']);
     expect(lines[0]).toMatch(/^integrated_multimodal_description: \[Shot 1\] /);
@@ -98,9 +131,9 @@ describe('an H3 prompt in a batch', () => {
   });
 
   it('ST-186: A label without a reference is refused', async () => {
-    const fake = fakeTela();
-    const project = telaProject({ video: 'tela/minimax-h3' });
-    const image = projectFile(project, 'assets/refs/hero.png', png(1024, 1024));
+    const { calls, options } = recording();
+    const target = project({ video: 'vast/minimax-h3' });
+    const image = 'assets/refs/hero.png';
     const batch = BatchSchema.parse([
       {
         operation: 'referenceToVideo',
@@ -116,15 +149,13 @@ describe('an H3 prompt in a batch', () => {
         },
       },
     ]);
-    await expect(runBatch(project, batch, telaOptions(fake, modelFolder(['minimax-h3'])))).rejects.toThrow(
-      'The h3 prompt names <Picture 2>, but the item has 1 image reference',
-    );
-    expect(fake.calls).toEqual([]);
+    await expect(runBatch(target, batch, options)).rejects.toThrow('The h3 prompt names <Picture 2>, but the item has 1 image reference');
+    expect(calls).toEqual([]);
   });
 
   it('ST-186: A shot outside the clip is refused', async () => {
-    const fake = fakeTela();
-    const project = telaProject({ video: 'tela/minimax-h3' });
+    const { calls, options } = recording();
+    const target = project({ video: 'vast/minimax-h3' });
     const batch = BatchSchema.parse([
       {
         operation: 'textToVideo',
@@ -133,26 +164,17 @@ describe('an H3 prompt in a batch', () => {
         h3: { shots: [{ text: 'One.' }, { text: 'Two.', at: 4.5 }], soundscape: 'Rain.' },
       },
     ]);
-    await expect(runBatch(project, batch, telaOptions(fake, modelFolder(['minimax-h3'])))).rejects.toThrow('h3 shot 2 starts at 4.5 s, outside the 4 s clip');
-    expect(fake.calls).toEqual([]);
+    await expect(runBatch(target, batch, options)).rejects.toThrow('h3 shot 2 starts at 4.5 s, outside the 4 s clip');
+    expect(calls).toEqual([]);
   });
 
   it('ST-186: An h3 prompt on a Pika model is refused with the right object', async () => {
-    const project = telaProject({ video: 'comfyui/minimax-h3-pika' });
-    const image = projectFile(project, 'assets/refs/hero.png', png(1024, 1024));
+    const { calls, options } = recording();
+    const target = project({ video: 'comfyui/minimax-h3-pika' });
     const batch = BatchSchema.parse([
-      { operation: 'referenceToVideo', role: 'video.reference_to_video', references: [image], durationSeconds: 4, h3: REF },
+      { operation: 'referenceToVideo', role: 'video.reference_to_video', references: ['assets/refs/hero.png'], durationSeconds: 4, h3: REF },
     ]);
-    const generated: string[] = [];
-    await expect(
-      runBatch(project, batch, {
-        log: false,
-        gpuHandover: false,
-        providerFactory: () => {
-          throw new Error('nothing is generated');
-        },
-      }),
-    ).rejects.toThrow('comfyui/minimax-h3-pika is a Pika model: give "flex" for it, not "h3".');
-    expect(generated).toEqual([]);
+    await expect(runBatch(target, batch, options)).rejects.toThrow('comfyui/minimax-h3-pika is a Pika model: give "flex" for it, not "h3".');
+    expect(calls).toEqual([]);
   });
 });

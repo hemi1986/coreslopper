@@ -78,7 +78,7 @@ export const BenchCaseSchema = z
     flex: FlexPromptSchema.optional(),
     /**
      * The same scene as an **H3 Prompt** (ST-186): a target operation with `prompt: h3` sends this instead of `prompt`
-     * (a plain MiniMax H3 model on tela or vast); a target without it keeps the case's own prompt.
+     * (a plain MiniMax H3 model on vast); a target without it keeps the case's own prompt.
      */
     h3: H3PromptSchema.optional(),
     seed: z.number().int().min(0),
@@ -159,16 +159,13 @@ export const BenchTargetSchema = z
     comfyui_url: z.string().url().optional(),
     /** Directory with this target's workflow exports; default COMFYUI_WORKFLOWS_DIR or comfyui/workflows. */
     comfyui_workflows_dir: z.string().optional(),
-    /** Tela server for this target; default TELA_URL. Another server is never started or stopped by the bench. */
-    tela_url: z.string().url().optional(),
     /** Only the listed operations run on this target; every other case is skipped. */
     operations: z.partialRecord(BenchOperationSchema, BenchOperationSpecSchema),
   })
   .refine((value) => Object.keys(value.operations).length > 0, { message: 'a target needs at least one operation' })
   .refine((value) => value.provider === 'comfyui' || (!value.comfyui_url && !value.comfyui_workflows_dir), {
     message: 'comfyui_url and comfyui_workflows_dir are only for comfyui targets',
-  })
-  .refine((value) => value.provider === 'tela' || !value.tela_url, { message: 'tela_url is only for tela targets' });
+  });
 export type BenchTarget = z.infer<typeof BenchTargetSchema>;
 
 export const BenchTargetsFileSchema = z.object({

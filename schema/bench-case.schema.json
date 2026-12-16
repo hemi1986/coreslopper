@@ -212,6 +212,188 @@
       ],
       "additionalProperties": false
     },
+    "h3": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "subjects": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "audios": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "summary": {
+              "type": "object",
+              "properties": {
+                "tasks": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "keyframe completion",
+                      "reference generation",
+                      "video editing",
+                      "video continuation",
+                      "audio reuse",
+                      "audio reference"
+                    ]
+                  }
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "tasks",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "retention": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "subject": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "audio": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "marker": {
+                    "type": "string",
+                    "enum": [
+                      "fully_preserved",
+                      "partially_preserved",
+                      "attribute_transfer",
+                      "weak_reference",
+                      "fully_copy",
+                      "partially_copy",
+                      "reference"
+                    ]
+                  },
+                  "shots": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "marker",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "style": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shots": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "soundscape": {
+              "type": "string",
+              "minLength": 1
+            },
+            "music": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "subjects",
+            "summary",
+            "retention",
+            "shots",
+            "soundscape"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "shots": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "soundscape": {
+              "type": "string",
+              "minLength": 1
+            },
+            "music": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "shots",
+            "soundscape"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "seed": {
       "type": "integer",
       "minimum": 0,

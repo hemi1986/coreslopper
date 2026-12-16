@@ -53,9 +53,6 @@ export type WatchEventKind =
   | 'budget'
   | 'unreadable'
   | 'comfyui-restarted'
-  | 'tela-started'
-  | 'tela-stopped'
-  | 'gpu-memory-freed'
   | 'gpu-shut-down'
   | 'gpu-config-invalid';
 

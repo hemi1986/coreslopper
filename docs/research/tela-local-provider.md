@@ -9,6 +9,8 @@ stack: ["tela@0.5.20 (abi v5)", "node@22"]
 
 # Research: tela-local-provider
 
+> Historical: the tela provider was removed by ST-207 (ADR 0071 rejected, 2026-12-16).
+
 ## Question
 How can a Node/TypeScript CLI drive Tela (sfumato-ai/tela), which runs models on the local GPU, as a provider next
 to ComfyUI: which interfaces does it offer (CLI `tela render`, HTTP `tela serve`), which models and operations does

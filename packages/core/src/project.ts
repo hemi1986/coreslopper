@@ -9,8 +9,7 @@ import { mergeSplitOverrides, mergeTiming, postCreditsIdClashes, splitOverrides,
 import {
   BrandKitSchema,
   CharacterBibleSchema,
-  TelaModelsConfigSchema,
-  modelsConfigWithSets,
+  ModelsConfigSchema,
   ProjectConfigSchema,
   ReleaseStatusSchema,
   ScriptSchema,
@@ -26,7 +25,6 @@ import {
   type BrandKit,
   type CharacterBible,
   type ModelsConfig,
-  type TelaModelsConfig,
   type Format,
   type ProjectConfig,
   type ProjectKind,
@@ -437,18 +435,8 @@ export async function writeEffectiveTiming(project: LoadedProject): Promise<void
   await writeJsonAtomic(project.paths.effectiveTiming, project.effectiveTiming);
 }
 
-/** `config/tela-models.yaml`: the model sets of the `tela` provider. */
-export async function loadTelaModels(root = repoRoot()): Promise<TelaModelsConfig> {
-  return readYamlFile(join(root, 'config', 'tela-models.yaml'), TelaModelsConfigSchema);
-}
-
-/**
- * `config/models.yaml`. A model set a tela operation requires must be one `config/tela-models.yaml` lists; without
- * that file (an older workspace) the load fails with one error that names the missing file.
- */
 export async function loadModelsConfig(root = repoRoot()): Promise<ModelsConfig> {
-  const sets = pathExists(join(root, 'config', 'tela-models.yaml')) ? (await loadTelaModels(root)).sets : undefined;
-  return readYamlFile(join(root, 'config', 'models.yaml'), modelsConfigWithSets(sets));
+  return readYamlFile(join(root, 'config', 'models.yaml'), ModelsConfigSchema);
 }
 
 export const DefaultsSchema = z.object({

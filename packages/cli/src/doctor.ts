@@ -14,12 +14,11 @@ import {
   linkedinTokenDaysLeft,
   instagramTokenDaysLeft,
 } from '@coreslopper/providers';
-import { loadModelsConfig, loadReleaseSchedule, modelCatalog, scheduleZoneWarning } from '@coreslopper/core';
+import { loadModelsConfig, loadReleaseSchedule, modelCatalog, removedProviderMessage, scheduleZoneWarning } from '@coreslopper/core';
 import { detectTools, type ToolCheck } from './tools.js';
 import { isWorkspace, loadWorkspaceEnv } from './workspace.js';
 import { LEGACY_LAYOUT_HINT, legacySeries } from './migrate-layout.js';
 import { vastProjects } from './gpu-watch.js';
-import { telaChecks } from './tela-status.js';
 
 export interface DoctorCheck {
   id: string;
@@ -275,6 +274,25 @@ async function scheduleZoneCheck(root: string): Promise<DoctorCheck> {
   };
 }
 
+/**
+ * Settings of the removed tela provider (ST-207) still in the environment: they do nothing, so doctor names them for
+ * deletion. No check when there are none.
+ */
+export function removedSettingsChecks(env: NodeJS.ProcessEnv = process.env): DoctorCheck[] {
+  const names = Object.keys(env).filter((name) => name.startsWith('TELA_') && env[name]?.trim());
+  if (names.length === 0) return [];
+  return [
+    {
+      id: 'removed-settings',
+      name: 'Removed provider settings',
+      ok: false,
+      detail: `${names.sort().join(', ')} in .env belong to the removed tela provider and do nothing; delete them (${removedProviderMessage('tela')})`,
+      required: false,
+      group: 'workspace',
+    },
+  ];
+}
+
 export async function runDoctor(root: string, options: DoctorOptions = {}): Promise<DoctorResult> {
   loadWorkspaceEnv(root);
   const higgsfield = resolveHiggsfieldCredentials();
@@ -291,6 +309,7 @@ export async function runDoctor(root: string, options: DoctorOptions = {}): Prom
       group: 'workspace',
     },
     layoutCheck(root),
+    ...removedSettingsChecks(),
     await scheduleZoneCheck(root),
     fileCheck(root, 'templates', 'Project template', 'templates/project/README.md'),
     fileCheck(root, 'config', 'Defaults', 'config/defaults.yaml'),
@@ -335,7 +354,6 @@ export async function runDoctor(root: string, options: DoctorOptions = {}): Prom
     ...publishChecks(),
     ...detectTools(root).map(toolCheck),
     ...(await comfyUIChecks(root)),
-    ...(await telaChecks(root)),
   ];
 
   const ok = checks.every((check) => check.ok || !check.required);

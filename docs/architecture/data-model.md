@@ -13,8 +13,8 @@
 > **Target** additions from feature `a2ui-board` (user, 2026-12-13; ADR 0069, accepted): `AGG-BoardQuestion`,
 > `AGG-AgentSession` and `AGG-AgentReport` of BC-Dialogue. No code exists for them yet.
 >
-> **Target** additions from feature `tela-provider` (user, 2026-12-14; ADR 0071, proposed): `AGG-TelaServer` and
-> `AGG-ModelSet` of BC-Generation. No code exists for them yet.
+> `AGG-TelaServer` and `AGG-ModelSet` of feature `tela-provider` were built and removed again by ST-207 (ADR 0071
+> rejected, 2026-12-16); `docs/domain/events.yaml` keeps them as the record of their done stories.
 
 ## Aggregates
 
@@ -364,73 +364,6 @@ it in its `data`, deliberately, because it is a secret. It lives only as long as
 to `gpu up` and the board's click, not a stored attribute.
 
 **A vast clip** costs $0 in its manifest line and cache record (Provider `vast`); the rental carries the cost.
-
-### AGG-TelaServer – Tela server (target)
-
-The one Tela server (`EXT-Tela`, `tela serve`) a workspace manages for the `tela` provider, from its start to its
-stop (feature `tela-provider`, ADR 0071, proposed). It is written by three commands:
-- `CMD-StartTela`: the user with `tela start`, or the queue run when a tela generation finds no server at a
-  loopback `TELA_URL`, or needs other start settings than the managed server has.
-- `CMD-StopTela`: the user.
-- `CMD-FreeGpuMemory`: the queue run before a local generation and after a failed tela generation
-  (`POL-FreeTelaOnFailure`), or the user with `tela free`.
-
-The record is `.cache/tela/server.json`, and the server's log is `.cache/tela/server.log` (ST-182). A server at
-`TELA_URL` that the workspace did not start is used and may be asked to free its memory, but it has no record and is
-never started, restarted or stopped. The aggregate references no other aggregate. It also holds the GPU Handover
-invariant, although one side of the handover is the ComfyUI server (`EXT-ComfyUI`), which has no aggregate of its own.
-Lifecycle: *A Tela server* under Lifecycle.
-
-| Attribute | Type | Required | Source |
-|---|---|---|---|
-| Server URL | URL, `TELA_URL` (default `http://127.0.0.1:8765`); a loopback address for a managed server | yes | EVT-TelaStarted, EVT-TelaStopped, RM-TelaStatus |
-| Process | process id of the managed server | yes | EVT-TelaStarted |
-| Tela version | Version, at or above the minimum coreslopper names | yes | EVT-TelaStarted, RM-TelaStatus |
-| Start settings | Checkpoint, Text encoder, LoRA (optional), GPU memory budget (a Size; from `TELA_VRAM_BUDGET`, for `auto` three quarters of the GPU's total memory in whole GB) | yes | EVT-TelaStarted, RM-TelaStatus |
-| Started for | `user` (`tela start`) \| a generation on the tela provider | yes | EVT-TelaStarted |
-| Managed by the workspace | Boolean; false for a server the user started | yes | RM-TelaStatus |
-| Reachable, Ready | Boolean each: the server answers; its readiness check answers | yes | RM-TelaStatus |
-| Generations running and waiting | two counts, from the server's health answer | yes | RM-TelaStatus |
-| Free and total GPU memory | Size each, from the health answer; the free memory after a free | no | RM-TelaStatus, EVT-GpuMemoryFreed |
-| Stop reason | `user` \| `other start settings` \| `not ready in time` | once stopped | EVT-TelaStopped |
-
-**Refused start**: `EVT-TelaStartRefused` (Reason, Installed version, Needed version) writes no record. A server
-process that was started but not ready in time is stopped again. Its data is the answer to `tela start` or the
-generation's error, not a stored attribute.
-
-**GPU memory freed**: `EVT-GpuMemoryFreed` (Local provider `comfyui` \| `tela`, Reason – GPU handover, failed tela
-generation or the user –, Free GPU memory) changes no stored attribute: freeing stops no server. Each one is a
-production event (`gpu-memory-freed`, ST-184).
-
-**API key**: `TELA_API_KEY` is sent with every request and given to a managed server. No event carries it in its
-`data`, deliberately, because it is a secret.
-
-`RM-TelaStatus` also shows the needed version (coreslopper's minimum) and the installed checkpoints (from
-`AGG-ModelSet`). Neither is an attribute of this aggregate.
-
-### AGG-ModelSet – Model set (target)
-
-A named group of model files for the `tela` provider (feature `tela-provider`, ADR 0071, proposed). Its definition
-is data in `config/tela-models.yaml`, shipped with the workspace (ST-179). Its installed state is read from the files
-in the Tela model folder (`TELA_MODELS`, default `~/.tela/models`), which lies outside the workspace, the repository
-and the generation cache. It is written by `CMD-InstallModelSet` (the user with `tela install`, or the agent at the
-user's request). A tela catalog operation names the sets it needs in `requires` (ST-179). The aggregate references
-no other aggregate. Lifecycle: *A model set* under Lifecycle.
-
-| Attribute | Type | Required | Source |
-|---|---|---|---|
-| Model set | Name, unique in `config/tela-models.yaml` (`minimax-h3`, `ideogram-4.6`, …) | yes | EVT-ModelSetInstalled, EVT-ModelSetInstallRefused, RM-ModelSets |
-| Files | list of model files, at least one; each with source repository, path there, folder in the model folder, size, licence, licence page and gated flag (invariant 3); each present or missing in the model folder | yes | EVT-ModelSetInstalled, EVT-ModelSetInstallRefused (Missing files), RM-ModelSets |
-| Size | Size of the set's files | yes | EVT-ModelSetInstalled, RM-ModelSets |
-| Licences and licence pages | every licence the set's files have | yes | EVT-ModelSetInstalled, RM-ModelSets |
-| Sources | the source repositories on the Hugging Face Hub (`EXT-HuggingFace`) | yes | EVT-ModelSetInstalled, RM-ModelSets |
-| Gated | Boolean: a repository of the set answers only after the user accepted its licence | yes | RM-ModelSets |
-| Model folder | path, `TELA_MODELS` (default `~/.tela/models`) | yes | EVT-ModelSetInstalled |
-| Installed | Boolean, derived: every file exists in the model folder at the size its source names | yes | RM-ModelSets |
-| Catalog models that need it | list of catalog model ids, derived from the catalog's `requires` | default empty | RM-ModelSets |
-
-**Refused install**: `EVT-ModelSetInstallRefused` (Model set, Reason, Missing files) deletes and overwrites nothing.
-Its data is the answer to `tela install`, not a stored attribute.
 
 ### AGG-Series – Series (as-is)
 
@@ -1226,34 +1159,6 @@ stateDiagram-v2
 A refused rental (no fitting offer, or a configuration error before vast.ai is asked) creates no rental. In
 `RM-GpuStatus`, `rented` reads as `starting`, a shutdown in progress as `stopping`, and no active rental as `off`.
 
-### A Tela server (feature tela-provider, target)
-
-```mermaid
-stateDiagram-v2
-  [*] --> running: Tela started (managed; the readiness check answers)
-  running --> freed: GPU memory freed (GPU handover, failed tela generation, tela free)
-  freed --> running: the next tela generation loads its model again (no event)
-  running --> [*]: Tela stopped (record removed)
-  freed --> [*]: Tela stopped (record removed)
-```
-
-A refused start writes no record. Other start settings stop the managed server and start it again: Tela stopped,
-then Tela started. A server the workspace did not start has no record: it is used and freed, never started or
-stopped, and `RM-TelaStatus` shows it as not managed. `tela stop` removes a record whose process is gone without
-stopping anything (ST-183).
-
-### A model set (feature tela-provider, target)
-
-```mermaid
-stateDiagram-v2
-  [*] --> not_installed: listed in config/tela-models.yaml
-  not_installed --> not_installed: Model set install refused (missing files named)
-  not_installed --> installed: Model set installed (every file at the size its source names)
-  installed --> not_installed: a file removed or changed outside coreslopper (read from the folder, no event)
-```
-
-A partly downloaded set is not installed. No model file is deleted or overwritten by an install.
-
 ### A bench result (model bench)
 
 ```mermaid
@@ -1440,8 +1345,6 @@ erDiagram
   EPISODE_TRACK }o--|{ TAKE : "mixed from"
   WORKSPACE ||--o{ LIBRARY_SOUND : "library/sounds/"
   WORKSPACE ||--o{ GPU_RENTAL : "at most one active, found by rental label"
-  WORKSPACE ||--o| TELA_SERVER : "at most one managed, .cache/tela/server.json"
-  WORKSPACE ||--o{ MODEL_SET : "config/tela-models.yaml"
   PROJECT ||--o{ BOARD_QUESTION : "review/questions/"
   BOARD_QUESTION ||--|| SURFACE : "shows"
   BOARD_QUESTION ||--o| BOARD_ANSWER : "answered once"

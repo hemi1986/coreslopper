@@ -92,6 +92,8 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-201](ST-201-tela-status-and-doctor-say-what-works.md) | tela status and doctor say what works on the tela provider and what is missing | task | Generation | must | – | – | ST-180, ST-182 |
 | [ST-202](ST-202-the-board-offers-the-tela-provider.md) | The board offers the tela provider and its models | chore | Board | must | – | – | ST-178, ST-179, ST-201 |
 | [ST-203](ST-203-prompt-guides-for-minimax-h3-and-ideogram.md) | Prompt guides for MiniMax H3 and Ideogram 4.6, picked by the model an item runs on | task | Generation | must | – | – | ST-186 |
+| [ST-205](ST-205-bench-targets-for-the-tela-provider.md) | Bench targets for the tela provider and a bench case for the H3 prompt on the rented GPU | task | Model bench | could | – | – | ST-185, ST-186, ST-188, ST-189, ST-190 |
+| [ST-207](ST-207-remove-the-tela-provider.md) | Remove the tela provider | chore | – | must | – | – | ST-205 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |

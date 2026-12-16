@@ -5,6 +5,7 @@ import { Command, Option } from 'commander';
 import {
   DEFAULT_MAX_OUTPUT_LINES,
   ValidationError,
+  removedProviderMessage,
   effectiveBatchCap,
   formatUsd,
   loadModelsConfig,
@@ -44,7 +45,6 @@ import { applyShotRound } from './review-apply.js';
 import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
 import { formatMediaInfo, makeSheet, mediaInfo } from './image-ops.js';
-import { telaInstall } from './tela-install.js';
 import { comfyRestart, comfyRestartIfStuck, comfyStatus, formatComfyStatus } from './comfy.js';
 import { GpuShutDownElsewhere, gpuDown, gpuDownUnrecorded, gpuUp } from './gpu.js';
 import {
@@ -60,14 +60,12 @@ import {
   runQueue,
   runningPid,
   waitForQueue,
-  QueueStopped,
   type QueueItemInput,
 } from './queue.js';
 import { importFootage, importSong, importTakes, normalizeAudio, extractFrame, extractAudioSegment } from './media.js';
 import { parseMuteSpans } from './lipsync-audio.js';
 import { importRun } from './import-run.js';
 import { POSE_MODES, poseExtract } from './pose-extract.js';
-import { poseControl } from './pose-control.js';
 import { voiceTrack } from './voice-track.js';
 import { episodeTrack } from './episode-track.js';
 import { postCreditsTrack } from './post-credits-track.js';
@@ -1588,22 +1586,6 @@ program
   );
 
 program
-  .command('pose-control <project> <id>')
-  .description('Render a pose track as a control video: assets/poses/<id>.control.mp4 holds the skeleton of the 17 body keypoints on a black frame (OpenPose limb colours), no pixel of the reference clip. A tela clip takes it as control: { video, type: "pose" }.')
-  .option('--width <n>', 'Width in pixels, a multiple of 32 (with --height; default: the source aspect at about 0.9 megapixels)')
-  .option('--height <n>', 'Height in pixels, a multiple of 32')
-  .action((project: string, id: string, options: { width?: string; height?: string }) =>
-    run(async () => {
-      const result = await poseControl(projectDirFromArg(project), {
-        id,
-        ...(options.width ? { width: Number(options.width) } : {}),
-        ...(options.height ? { height: Number(options.height) } : {}),
-      });
-      console.log(`Control clip ${result.output}: ${result.frames} frames, ${result.width}x${result.height}`);
-    }),
-  );
-
-program
   .command('review-image [project]')
   .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon, or on a motion component from one sheet of rendered stills; appends to verdicts.jsonl and prints the verdict as JSON.')
   .option('--image <paths>', 'Image to judge; comma-separated for several')
@@ -1707,7 +1689,7 @@ program
 
 program
   .command('patch [project]')
-  .description('Edit one region of an image and paste it back: crop the box (on tela: the whole image with a mask of the box), run it as an image.edit generation (cache, manifest, budget), blend the result in with a soft edge, and file it as the next attempt.')
+  .description('Edit one region of an image and paste it back: crop the box, run it as an image.edit generation (cache, manifest, budget), blend the result in with a soft edge, and file it as the next attempt.')
   .requiredOption('--image <png>', 'Image to repair')
   .requiredOption('--box <x,y,w,h>', 'Region to edit: fractions of the image (0-1) or pixels')
   .requiredOption('--prompt <text>', 'Edit prompt; the crop is image 1, --refs follow as image 2, 3, …')
@@ -1720,8 +1702,6 @@ program
   .option('--feather <px>', 'Soft edge in pixels', '24')
   .option('--size <px>', 'Long side the crop is scaled to for the edit', '1024')
   .option('--seed <n>', 'Seed of the edit')
-  .option('--face-fix', 'On tela: a face fix of the box (a soft or off-model face) instead of a masked edit')
-  .option('--strength <0.05-0.95>', 'On tela: how strongly the box is regenerated; default 0.85, a face fix 0.65')
   .addOption(new Option('--workflow <name>').hideHelp())
   .option('--provider <name>', `Override the provider for this edit: ${IMAGE_HELP}`)
   .option('--series <series>', 'Patch an image of this series canon against the series budget')
@@ -1731,7 +1711,6 @@ program
       options: {
         image: string; box: string; prompt: string; refs?: string; shot?: string; ref?: string; attempt?: string; out?: string;
         replace?: boolean; feather: string; size: string; seed?: string; workflow?: string; provider?: string; series?: string;
-        faceFix?: boolean; strength?: string;
       },
     ) =>
       run(async () => {
@@ -1751,8 +1730,6 @@ program
           feather: Number(options.feather),
           size: Number(options.size),
           ...(options.seed ? { seed: Number(options.seed) } : {}),
-          ...(options.faceFix ? { faceFix: true } : {}),
-          ...(options.strength !== undefined ? { strength: Number(options.strength) } : {}),
           provider,
           ...(options.series ? { seriesDir: seriesDirFromArg(options.series) } : {}),
         });
@@ -1830,81 +1807,14 @@ comfy
     }),
   );
 
-const tela = program.command('tela').description('The Tela server on your own GPU for the tela provider (ADR 0071): its model sets and its server.');
-
-tela
-  .command('start [model]')
-  .description(
-    'Start the Tela server on the loopback address of TELA_URL with the files of a tela catalog model (default minimax-h3) and a GPU memory budget, and wait until it is ready. A server that already answers is used as it is. Settings: TELA_* in .env.',
-  )
-  .option('--json', 'Print the result as machine-readable JSON')
-  .action((model: string | undefined, options: { json?: boolean }) =>
-    run(async () => {
-      const { startTela } = await import('./tela-server.js');
-      const result = await startTela({
-        root: workspaceRoot ?? repoRoot(),
-        env: process.env,
-        ...(model ? { model } : {}),
-        log: options.json ? () => undefined : console.log,
-      });
-      if (options.json) console.log(JSON.stringify(result));
-    }),
-  );
-
-tela
-  .command('status')
-  .description('Whether the tela provider can run: the server (reachable, started by this workspace, version, ready, generations, GPU memory, checkpoints) and the model sets.')
-  .option('--json', 'Print the status as machine-readable JSON')
-  .action((options: { json?: boolean }) =>
-    run(async () => {
-      const { telaStatus, formatTelaStatus } = await import('./tela-status.js');
-      const status = await telaStatus(workspaceRoot ?? repoRoot());
-      if (options.json) console.log(JSON.stringify(status));
-      else for (const line of formatTelaStatus(status)) console.log(line);
-    }),
-  );
-
-tela
-  .command('stop')
-  .description('Stop the Tela server this workspace started (.cache/tela/server.json). A Tela server you started yourself keeps running.')
-  .option('--json', 'Print the result as machine-readable JSON')
-  .action((options: { json?: boolean }) =>
-    run(async () => {
-      const { stopTela } = await import('./tela-server.js');
-      const result = await stopTela({ root: workspaceRoot ?? repoRoot(), env: process.env, log: options.json ? () => undefined : console.log });
-      if (options.json) console.log(JSON.stringify(result));
-    }),
-  );
-
-tela
-  .command('free')
-  .description("Ask the Tela server to free its GPU memory (it keeps running) and report the free memory before and after.")
-  .option('--json', 'Print the result as machine-readable JSON')
-  .action((options: { json?: boolean }) =>
-    run(async () => {
-      const { telaFree } = await import('./gpu-handover.js');
-      const result = await telaFree(workspaceRoot ?? repoRoot(), { log: options.json ? () => undefined : console.log });
-      if (options.json) console.log(JSON.stringify(result));
-    }),
-  );
-
-tela
-  .command('install [sets...]')
-  .description(
-    'Download the model files of the tela model sets into the Tela model folder (TELA_MODELS, default ~/.tela/models) with the hf command. ' +
-      'Without a name: the sets the default tela models need. Only missing files are downloaded; nothing is deleted or overwritten.',
-  )
-  .option('--all', 'Every model set of config/tela-models.yaml')
-  .option('--list', 'Show the model sets (files present and missing, size, licence, source, gated, installed) and download nothing')
-  .option('--dry-run', 'Print what a run would download and download nothing')
-  .option('--json', 'Print the result as machine-readable JSON (with --list: every set as RM-ModelSets reads it)')
-  .action((sets: string[], options: { all?: boolean; list?: boolean; dryRun?: boolean; json?: boolean }) =>
-    run(async () => {
-      const { json, ...rest } = options;
-      const result = await telaInstall({ names: sets, ...rest }, json ? { log: () => undefined } : {});
-      if (json) console.log(JSON.stringify(result));
-    }),
-  );
+// The tela provider was removed (ST-207): its commands say so instead of "unknown command".
+program
+  .command('tela', { hidden: true })
+  .argument('[args...]')
+  .allowUnknownOption()
+  .action(() => run(async () => {
+    throw new ValidationError(`The tela commands are gone: ${removedProviderMessage('tela')}.`);
+  }));
 
 const gpu = program.command('gpu').description('The rented vast GPU (MiniMax H3 on vast.ai) for the vast provider.');
 
@@ -2009,28 +1919,11 @@ queue
   .option('--timeout <s>', 'Seconds after which a generation counts as hung', '1500')
   .action((project: string | undefined, options: { maxAttempts: string; reviews: string; tries: string; timeout: string }) =>
     run(async () => {
-      // Ctrl+C or a kill of the background run: the running generation is given up on (a tela job is deleted on the
-      // server) and its item is pending again before the process ends (ST-197). A second signal ends it at once.
-      const stop = new AbortController();
-      const onSignal = (signal: NodeJS.Signals) => {
-        if (stop.signal.aborted) process.exit(130);
-        console.log(`${signal}: stopping the queue run after the running generation is given up on …`);
-        stop.abort();
-      };
-      process.on('SIGINT', onSignal);
-      process.on('SIGTERM', onSignal);
       const result = await runQueue(projectDirFromArg(project), {
         maxAttempts: Number(options.maxAttempts),
         reviews: Number(options.reviews),
         tries: Number(options.tries),
         timeoutSeconds: Number(options.timeout),
-        signal: stop.signal,
-      }).catch((error: unknown) => {
-        if (error instanceof QueueStopped) {
-          console.log(error.message);
-          process.exit(130);
-        }
-        throw error;
       });
       console.log(
         `Queue done: ${result.passed.length} passed, ${result.needsFix.length} need a fix, ${result.errors.length} error(s), ${result.blocked.length} waiting.`,

@@ -19,8 +19,7 @@ addStrings({
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
     shotUnknown: 'Dieser Shot ist nicht im Storyboard', shotClose: 'Schließen', shotClip: 'Clip', shotNoClip: 'noch kein Clip abgelegt',
     shotAttempts: 'Versuche', shotNoAttempts: 'keine Versuche in der Queue', shotFiled: 'abgelegt', shotNotJudged: 'nicht bewertet',
-    shotVerdicts: { pass: 'bestanden', fail: 'durchgefallen' },
-    shotFix: function (fix) { return fix.type === 'dub' ? 'Fix: Clip-Dub' : 'Fix: Clip-Edit, ' + { prompt: 'Prompt', mask: 'Maske', face_fix: 'Gesichtskorrektur' }[fix.edit]; }, shotNoModel: 'Modell unbekannt', shotNoFile: 'Datei fehlt',
+    shotVerdicts: { pass: 'bestanden', fail: 'durchgefallen' }, shotNoModel: 'Modell unbekannt', shotNoFile: 'Datei fehlt',
     shotQueueError: 'Die Queue lässt sich nicht lesen:', shotPrompts: 'Prompts', shotNoPrompt: 'kein Prompt',
     shotPromptKinds: { keyframe: 'Keyframe', video: 'Video' },
     shotNotes: 'Notizen', shotNoNotes: 'Noch keine Notiz zu diesem Shot.', shotNoteText: 'Notiz', shotMarks: 'Markierungen',
@@ -48,8 +47,7 @@ addStrings({
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
     shotUnknown: 'This shot is not in the storyboard', shotClose: 'Close', shotClip: 'Clip', shotNoClip: 'no clip filed yet',
     shotAttempts: 'Attempts', shotNoAttempts: 'no attempts in the queue', shotFiled: 'filed', shotNotJudged: 'not judged',
-    shotVerdicts: { pass: 'pass', fail: 'fail' },
-    shotFix: function (fix) { return fix.type === 'dub' ? 'Fix: clip dub' : 'Fix: clip edit, ' + { prompt: 'prompt', mask: 'mask', face_fix: 'face fix' }[fix.edit]; }, shotNoModel: 'model unknown', shotNoFile: 'file missing',
+    shotVerdicts: { pass: 'pass', fail: 'fail' }, shotNoModel: 'model unknown', shotNoFile: 'file missing',
     shotQueueError: 'The queue cannot be read:', shotPrompts: 'Prompts', shotNoPrompt: 'no prompt',
     shotPromptKinds: { keyframe: 'Keyframe', video: 'Video' },
     shotNotes: 'Notes', shotNoNotes: 'No note on this shot yet.', shotNoteText: 'Note', shotMarks: 'Marks',
@@ -272,7 +270,6 @@ function attemptButton(attempt, play) {
     el('b', { text: 'a' + attempt.n }),
     el('span', { class: 'shot-attempt-verdict' + (attempt.verdict ? ' ' + attempt.verdict : ''), text: (attempt.score !== undefined ? attempt.score + ' · ' : '') + verdict }),
     el('span', { class: 'sub', text: (attempt.provider || '–') + ' · ' + (attempt.model || t('shotNoModel')) }),
-    attempt.fix ? el('span', { class: 'sub shot-attempt-fix', text: t('shotFix')(attempt.fix) }) : null,
     attempt.filed ? el('span', { class: 'chip filed', text: t('shotFiled') }) : null,
     attempt.file ? null : el('span', { class: 'sub', text: t('shotNoFile') })
   ]);
