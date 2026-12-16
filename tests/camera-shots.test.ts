@@ -8,29 +8,29 @@ import { CAMERA_SHOTS, cameraShot } from '../packages/core/src/index.ts';
 const SKILLS = existsSync('workspace/.claude/skills/h3-camera-shots') ? 'workspace/.claude/skills' : '.claude/skills';
 const LOCK = existsSync('workspace/skills-lock.json') ? 'workspace/skills-lock.json' : 'skills-lock.json';
 
-/** The documented hash of an installed skill folder (skills-lock.json `computedHash`, version 2). */
+/**
+ * The v1 `computedHash` of skills-lock.json: regular files except under .git/ and node_modules/, sorted with
+ * localeCompare, each fed as relative path then content with no framing. The test checks it against the
+ * lock's existing grill-me and grilling entries before trusting it for the shot library.
+ */
 function skillHash(dir: string): string {
   const files: { path: string; bytes: Buffer }[] = [];
   const walk = (rel: string): void => {
     for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
       const path = rel ? `${rel}/${entry.name}` : entry.name;
-      if (['metadata.json', '.git', '__pycache__', '__pypackages__'].includes(entry.name)) continue;
-      if (entry.isDirectory()) walk(path);
-      else if (entry.isFile()) {
-        const raw = readFileSync(join(dir, path));
-        const bytes = raw.includes(0) ? raw : Buffer.from(raw.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
-        files.push({ path, bytes });
+      if (entry.isDirectory()) {
+        if (entry.name === '.git' || entry.name === 'node_modules') continue;
+        walk(path);
+      } else if (entry.isFile()) {
+        files.push({ path, bytes: readFileSync(join(dir, path)) });
       }
     }
   };
   walk('');
-  files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
+  files.sort((a, b) => a.path.localeCompare(b.path));
   const hash = createHash('sha256');
   for (const file of files) {
-    hash.update(Buffer.from(file.path));
-    hash.update(Buffer.from([0]));
-    hash.update(Buffer.from(String(file.bytes.byteLength)));
-    hash.update(Buffer.from([0]));
+    hash.update(file.path);
     hash.update(file.bytes);
   }
   return hash.digest('hex');
@@ -66,6 +66,19 @@ describe('the vendored shot library', () => {
       version: number;
       skills: Record<string, { source: string; sourceType: string; skillPath: string; computedHash: string }>;
     };
+    // The two existing entries are known-good fixtures for the hash algorithm the lock was written with.
+    expect(skillHash(join(SKILLS, 'grill-me')), 'grill-me fixture').toBe(
+      '9cdbb4b8f7a3aeaef82e6230c9e823500d4a8a1214c726cf342cf9829d34fc7d',
+    );
+    expect(skillHash(join(SKILLS, 'grilling')), 'grilling fixture').toBe(
+      'e40cc1d348f6d935e28f1e24474302d7368f0a400429271a43b35fe154891dc5',
+    );
+    expect(lock.skills['grill-me']?.computedHash).toBe(
+      '9cdbb4b8f7a3aeaef82e6230c9e823500d4a8a1214c726cf342cf9829d34fc7d',
+    );
+    expect(lock.skills['grilling']?.computedHash).toBe(
+      'e40cc1d348f6d935e28f1e24474302d7368f0a400429271a43b35fe154891dc5',
+    );
     for (const skill of ['h3-camera-shots', 'h3-shot-iteration']) {
       const dir = join(SKILLS, skill);
       const skillFile = readFileSync(join(dir, 'SKILL.md'), 'utf8');

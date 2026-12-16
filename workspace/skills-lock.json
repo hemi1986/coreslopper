@@ -17,13 +17,13 @@
       "source": "loopforge0/minimaxh3-shots-skills",
       "sourceType": "github",
       "skillPath": ".claude/skills/h3-camera-shots/SKILL.md",
-      "computedHash": "50562a51d33a569156a10cdebe1312b7218b74793a9a5842afa0a368fc896168"
+      "computedHash": "8c926b569630cc16b1be60c281a30cd934e5ee60aadd8f4021bcbc3ea8ccd082"
     },
     "h3-shot-iteration": {
       "source": "loopforge0/minimaxh3-shots-skills",
       "sourceType": "github",
       "skillPath": ".claude/skills/h3-shot-iteration/SKILL.md",
-      "computedHash": "3df4941513a407670a67f61ca670ce5e9674f25b40e52356c7ada6b6d225f0b5"
+      "computedHash": "02b54b0122891500ae52d6f4bbfba54f22a68a21d8f88823cc1ffeda8902aec1"
     }
   }
 }
