@@ -205,6 +205,25 @@ describe('the runtime of this repository', () => {
     expect(craft.filter((path) => /\.(mp4|webm|mov|wav|mp3|ogg|flac|m4a|aac|png|jpe?g|webp)$/i.test(path))).toEqual([]);
   });
 
+  it('ships the shot library skills from the workspace payload without their upstream prompts, scripts or docs', () => {
+    for (const path of [
+      '.claude/skills/h3-camera-shots/SKILL.md',
+      '.claude/skills/h3-camera-shots/LICENSE',
+      '.claude/skills/h3-camera-shots/shots/INDEX.md',
+      '.claude/skills/h3-camera-shots/shots/dolly-zoom.md',
+      '.claude/skills/h3-camera-shots/shots/bullet-time.md',
+      '.claude/skills/h3-camera-shots/references/scaffold.md',
+      '.claude/skills/h3-shot-iteration/SKILL.md',
+      '.claude/skills/h3-shot-iteration/LICENSE',
+      '.claude/skills/h3-shot-iteration/references/failure-modes.md',
+    ]) {
+      expect(plan.get(path), path).toBe(`workspace/${path}`);
+    }
+    expect(
+      [...shipped].filter((path) => /^\.claude\/skills\/h3-(camera-shots|shot-iteration)\/(prompts|scripts|docs)\//.test(path)),
+    ).toEqual([]);
+  });
+
   it('ships every skill a shipped skill, command, or agent names', () => {
     const skills = new Set(
       [...shipped].map((path) => /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]).filter(Boolean),

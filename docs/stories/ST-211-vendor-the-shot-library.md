@@ -22,7 +22,7 @@ catalog of its camera shots, so that validation, the queue and `generate` read t
       `workspace/.claude/skills/h3-shot-iteration/` are copied byte for byte from one pinned commit of the upstream
       repository, with its `LICENSE` beside each `SKILL.md`; `workspace/skills-lock.json` pins both (source, path,
       hash), like `grill-me`. Vendored skills keep their frontmatter (`compatibility`).
-- [ ] The upstream files the skills point to but the workspace does not ship (`prompts/`, `scripts/`, `docs/`) are
+- [x] The upstream files the skills point to but the workspace does not ship (`prompts/`, `scripts/`, `docs/`) are
       not copied; `scripts/runtime-files.mjs` classifies the new paths as shipped from `workspace/`.
 - [ ] `packages/core/src/camera-shots.ts` holds the catalog: per camera shot its slug, name, clip length in frames
       (124 or 192), number of subjects and whether it is a crash zoom that is ramped after the render. `bullet-time`
