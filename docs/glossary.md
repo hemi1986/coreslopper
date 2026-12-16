@@ -682,6 +682,22 @@ _Avoid_: shot catalog, shot presets
 The second inside a shot's clip where the shot starts showing it (`clipIn`), so a clip longer than its shot plays its best window instead of its beginning.
 _Avoid_: offset, trim, start frame
 
+**Blockout**:
+A shot planned in 3D before its clip is generated: grey mannequins that stand for the shot's characters and extras, simple props and a camera path, written by the agent as a file per shot (`assets/blockouts/<shot>.json`) and rendered locally into a grey preview and a control video. A storyboard shot plans one with `blockout: true` when a prompt alone cannot place the figures, their moves or the camera reliably.
+_Avoid_: previs, layout pass, 3D storyboard
+
+**Mannequin**:
+A grey jointed figure of the blockout that stands for one character of the shot or an extra. It moves by mannequin moves along the path the blockout gives it.
+_Avoid_: dummy, puppet, avatar
+
+**Mannequin Move**:
+A named movement of the workspace's mannequin library – walk, run, sit down, point – that a mannequin plays from a given second in a blockout.
+_Avoid_: animation clip, clip (a generated video), action
+
+**Control Video**:
+A video rendered from a blockout that steers how a generated clip is laid out and moves, without any of its pixels showing in the clip: a depth video (near is bright) or a pose video (the mannequins' skeletons). The clip is generated on MiniMax H3 with the Fun ControlNet patch.
+_Avoid_: control map, guide video, driving video
+
 **Region Patch**:
 An edit of one box of an image that is pasted back with a soft edge (`patch`), so everything outside the box stays unchanged. The result is the next attempt of the image's queue item.
 _Avoid_: inpaint, crop fix
