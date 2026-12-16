@@ -151,6 +151,36 @@ describe('camera-shot generation', () => {
     ).toBe(true);
   });
 
+  it('ST-215: Another video model refuses a camera-shot item', async () => {
+    const comfy = fakeComfy();
+    const target = project(
+      { video: { provider: 'fal', model: 'kling-4' } },
+      { image: 'comfyui', video: 'fal' },
+    );
+    let created = 0;
+    const providerFactory = (kind: ProviderKind): Provider => {
+      created += 1;
+      return factory(comfy.fetchImpl)(kind);
+    };
+    const item = {
+      ...referenceItem('whip-pan'),
+      id: 'clip:shot-009',
+      operation: 'imageToVideo',
+      role: 'video.image_to_video.fast',
+    };
+    await expect(
+      runBatch(target, BatchSchema.parse([item]), {
+        log: false,
+        providerFactory,
+        cacheKey: { test: randomUUID() },
+      }),
+    ).rejects.toThrow(
+      'camera shot whip-pan runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not fal/kling-4',
+    );
+    expect(created).toBe(0);
+    expect(comfy.calls).toHaveLength(0);
+  });
+
   it('a camera-shot clip does not reuse a fast clip of the same prompt', async () => {
     const comfy = fakeComfy();
     const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });

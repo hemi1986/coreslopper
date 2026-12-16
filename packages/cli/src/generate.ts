@@ -539,6 +539,11 @@ function resolveItem(
         notes.push(`camera shot ${camera.slug}: ${from} → ${plain.id} (Pika is not benched for camera shots)`);
       }
     }
+    if (quote.resolved.h3 === undefined || (quote.provider !== 'comfyui' && quote.provider !== 'vast')) {
+      throw new ValidationError(
+        `camera shot ${camera.slug} runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
+      );
+    }
   }
   const provider = quote.provider;
   const vast = provider === 'vast';
