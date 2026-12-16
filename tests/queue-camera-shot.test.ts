@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadProject, type LoadedProject } from '../packages/core/src/index.ts';
-import { addToQueue, buildShotItems, loadQueue } from '../packages/cli/src/queue.ts';
+import { addToQueue, buildShotItems, loadQueue, retryItem } from '../packages/cli/src/queue.ts';
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -140,10 +140,29 @@ describe('camera-shot clips in the queue', () => {
       },
     ]);
 
-    await expect(buildShotItems(project, { kind: 'clip', shots: ['004'] })).rejects.toThrow(
-      'shot-004: the camera shot dolly-zoom needs a clip of at least 5.17 s',
-    );
-    expect(loadQueue(project.paths.assets).items).toEqual([]);
+    addToQueue(project, [
+      {
+        id: 'keyframe:shot-001',
+        out: 'assets/keyframes/shot-001.png',
+        review: { shot: 'shot-001' },
+        operation: 'generateImage',
+        role: 'image.keyframe',
+        prompt: 'existing keyframe',
+        seed: 10,
+      },
+    ]);
+    const before = loadQueue(project.paths.assets);
+
+    await expect(
+      (async () => {
+        const { items } = await buildShotItems(project, { kind: 'clip', shots: ['004'] });
+        addToQueue(project, items);
+      })(),
+    ).rejects.toThrow('shot-004: the camera shot dolly-zoom needs a clip of at least 5.17 s');
+
+    const after = loadQueue(project.paths.assets);
+    expect(after).toEqual(before);
+    expect(after.items.some((entry) => entry.id === 'clip:shot-004')).toBe(false);
   });
 
   it('ST-214: A camera shot without references is text-to-video', async () => {
@@ -165,5 +184,40 @@ describe('camera-shot clips in the queue', () => {
       references: [],
     });
     expect(item.after).toEqual([]);
+  });
+
+  it('refuses an empty camera shot slug instead of building a keyframe clip', async () => {
+    const project = await cameraProject([
+      {
+        id: 'shot-004',
+        cameraShot: '',
+        refs: { style: [], characters: ['mara'], sets: [], props: [], states: {} },
+      },
+    ]);
+
+    await expect(buildShotItems(project, { kind: 'clip', shots: ['004'] })).rejects.toThrow(
+      /shot-004: unknown camera shot/,
+    );
+  });
+
+  it('retrying an h3 camera-shot clip with a prompt replaces the h3 prompt', async () => {
+    const project = await cameraProject([
+      {
+        id: 'shot-004',
+        cameraShot: 'dolly-zoom',
+        refs: { style: [], characters: ['mara'], sets: [], props: [], states: {} },
+      },
+    ]);
+    const { items } = await buildShotItems(project, {
+      kind: 'clip',
+      shots: ['004'],
+      overrides: { 'shot-004': { h3: { shots: [{ text: 'The camera dollies while zooming out.' }], soundscape: 'Rain.' } } },
+    });
+    addToQueue(project, items);
+
+    const retried = retryItem(project.paths.assets, 'clip:shot-004', { prompt: 'A plain retry prompt.' });
+
+    expect(retried.item).toMatchObject({ prompt: 'A plain retry prompt.' });
+    expect(retried.item).not.toHaveProperty('h3');
   });
 });

@@ -422,8 +422,8 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         skip(`its asset is ${shot.asset}: a still or another shot's clip, nothing to generate`);
         continue;
       }
-      const chosenCamera = shot.cameraShot ? cameraShot(shot.cameraShot) : undefined;
-      if (shot.cameraShot && !chosenCamera) {
+      const chosenCamera = shot.cameraShot !== undefined ? cameraShot(shot.cameraShot) : undefined;
+      if (shot.cameraShot !== undefined && !chosenCamera) {
         throw new ValidationError(`${shot.id}: unknown camera shot ${shot.cameraShot}`);
       }
       if (chosenCamera) {
@@ -526,6 +526,7 @@ export function retryItem(assetsDir: string, id: string, options: RetryOptions =
       entry.item.prompt = options.prompt;
       delete entry.item.flex;
       delete entry.item.fl2va;
+      delete entry.item.h3;
     }
     BatchItemSchema.parse(entry.item);
     if (last) {
