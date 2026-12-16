@@ -36,3 +36,14 @@ Lightning switch resolved to off, `ResolutionSelector` at 0.9 MP, one reference,
 `TrimAudioDuration` (`cs:audio_start`, duration from `cs:duration`) and `MiniMaxH3AddGuide` at `frame_idx` 0 between
 the reference-to-video conditioning and the guider, as in ADR 0027, without the Pika LoRA. Built by hand from the
 template files, not exported.
+
+## Later exports (ST-208, 2026-12-16)
+
+Four more graphs of the template, exported by the user with **Export (API)** on 2026-12-16. The t2v, i2v and r2v
+exports of the same day matched the files above node for node and are not kept twice.
+
+| File | What it is | Status |
+|---|---|---|
+| `video_minimax_h3_multiframe_reference.json` | Reference-to-video (`minimax_h3_ref2va_…`) with `<Picture 1>` as a reference and three images anchored by `MiniMaxH3AddGuide` at 1.5 s, 3 s and 5 s | Source of `comfyui/vast/h3-flf2v.json` since ST-208: start frame as reference and guide at frame 0, end frame as reference and guide at `-1` (counted from the end, `comfy_extras/nodes_minimax_h3.py`) |
+| `h3-fun-controlnet-union.json` | Reference-to-video driven by a pose video: `LoadVideo` → SDPose keypoints (RT-DETR person boxes) → `MiniMaxH3FunControlNetApply` (`minimax_h3_fun_controlnet_union_…` model patch) | Parked: no operation runs a control video since ST-207. Tagged (`cs:prompt`, `cs:seed`, `cs:duration`, `cs:aspect`, `cs:lightning`, `cs:output`, the control video `cs:video`); the export linked `control_video` to a `PreviewImage` (a flattened subgraph output), fixed to the `SDPoseDrawKeypoints` output, and an unconnected second Lightning switch is removed. Whether the template downloads the SDPose and RT-DETR files is unchecked |
+| `image_minimax_h3_image_t2i.json`, `image_minimax_h3_image_edit.json` | MiniMax H3 Image (`minimax_h3_image_pruned_int8_convrot`, `MiniMaxH3ImageConditioning`, 6 steps) with a Qwen3.5 9B prompt enhancer (`TextGenerateV2`, JSON caption) behind a switch | Parked: `vast` runs clips and lip-sync only (ADR 0059), and the 32B text encoder does not fit a 16 GB local GPU |

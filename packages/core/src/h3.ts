@@ -7,8 +7,9 @@ import { ValidationError } from './errors.js';
  *
  * - **base** (text-to-video, image-to-video, first-and-last-frame): shots, a soundscape and optional music, rendered
  *   as the three fields `integrated_multimodal_description`, `overall_soundscape`, `non_diegetic_music`;
- * - **ref** (reference-to-video, lip-sync): subject definitions, a summary with its task types, the
- *   retention analysis, shots after an optional style sentence, soundscape and music, rendered as six sections.
+ * - **ref** (reference-to-video, lip-sync, first-and-last-frame on `vast`): subject definitions (and the frames a
+ *   clip is anchored to), a summary with its task types, the retention analysis, shots after an optional style
+ *   sentence, soundscape and music, rendered as six sections.
  *
  * The layout follows MiniMax's two prompt-writing guides (`docs/research/h3-ideogram-prompting.md` F11–F17); it is
  * pinned by the skeletons in `tests/fixtures/h3/` (HS-300). The words inside the fields are the agent's work
@@ -60,6 +61,8 @@ export const H3RetentionSchema = z
     subject: z.number().int().min(1).optional(),
     /** The `<Audio N>` the entry is about (1-based); or `subject`. */
     audio: z.number().int().min(1).optional(),
+    /** The `<Picture N>` frame the entry is about (1-based), one of the prompt's `pictures`. */
+    picture: z.number().int().min(1).optional(),
     marker: z.enum([...new Set([...H3_SUBJECT_MARKERS, ...H3_AUDIO_MARKERS])] as [string, ...string[]]),
     /** The shots (1-based) a subject appears in; an audio entry has none. */
     shots: z.array(z.number().int().min(1)).min(1).optional(),
@@ -71,6 +74,14 @@ export const H3RefPromptSchema = z
   .object({
     /** One definition per subject, numbered `<Subject 1>`, `<Subject 2>`, … in this order: "the woman in <Picture 1>, …". */
     subjects: z.array(Text).min(1),
+    /**
+     * The references that are concrete frames of the clip (first frame, keyframe, last frame), each with its
+     * `<Picture N>`: "the first frame of [Shot 1], showing …". A reference that only gives a subject's look is cited
+     * in the subject's definition instead.
+     */
+    pictures: z
+      .array(z.object({ picture: z.number().int().min(1), text: Text }).strict())
+      .optional(),
     /** Definitions of the audio references, numbered `<Audio 1>`, … in this order: "the vocal the singer lip-syncs". */
     audios: z.array(Text).optional(),
     summary: z
@@ -135,6 +146,7 @@ function alignmentLine(alignment: H3Alignment): string {
 
 function retentionLine(entry: z.infer<typeof H3RetentionSchema>): string {
   if (entry.audio !== undefined) return `<Audio ${entry.audio}>: ${entry.marker} - ${entry.text}`;
+  if (entry.picture !== undefined) return `<Picture ${entry.picture}>: ${entry.marker} - ${entry.text}`;
   const shots = entry.shots ? ` (appears in ${entry.shots.map((shot) => `[Shot ${shot}]`).join(', ')})` : '';
   return `<Subject ${entry.subject}>${shots}: ${entry.marker} - ${entry.text}`;
 }
@@ -157,6 +169,7 @@ export function renderH3Prompt(prompt: H3Prompt, options: { alignment?: H3Alignm
       'subject_definitions',
       [
         ...ref.subjects.map((subject, index) => `<Subject ${index + 1}> is ${subject}`),
+        ...(ref.pictures ?? []).map((frame) => `<Picture ${frame.picture}> is ${frame.text}`),
         ...(ref.audios ?? []).map((audio, index) => `<Audio ${index + 1}> is ${audio}`),
       ],
     ],
@@ -178,6 +191,7 @@ function texts(prompt: H3Prompt): string[] {
   const ref = prompt as H3RefPrompt;
   return [
     ...ref.subjects,
+    ...(ref.pictures ?? []).map((frame) => frame.text),
     ...(ref.audios ?? []),
     ref.summary.text,
     ...ref.retention.map((entry) => entry.text),
@@ -254,11 +268,28 @@ export function checkH3Prompt(prompt: H3Prompt, context: H3CheckContext): void {
     if (used > ref.subjects.length) {
       throw new ValidationError(`The h3 prompt names <Subject ${used}>, but defines ${ref.subjects.length} subject${ref.subjects.length === 1 ? '' : 's'}.`);
     }
-    for (const entry of ref.retention) {
-      if ((entry.subject === undefined) === (entry.audio === undefined)) {
-        throw new ValidationError('An h3 retention entry is about one subject or one audio: give "subject" or "audio".');
+    const frames = (ref.pictures ?? []).map((frame) => frame.picture);
+    const twice = frames.find((picture, index) => frames.indexOf(picture) !== index);
+    if (twice !== undefined) throw new ValidationError(`The h3 prompt defines <Picture ${twice}> twice.`);
+    for (const picture of frames) {
+      if (picture > context.references.images) {
+        throw new ValidationError(`The h3 prompt defines <Picture ${picture}>, but the item has ${context.references.images} image reference(s).`);
       }
-      if (entry.subject !== undefined) {
+    }
+    for (const entry of ref.retention) {
+      const about = [entry.subject, entry.audio, entry.picture].filter((value) => value !== undefined).length;
+      if (about !== 1) {
+        throw new ValidationError('An h3 retention entry is about one subject, one audio or one picture: give "subject", "audio" or "picture".');
+      }
+      if (entry.picture !== undefined) {
+        if (!frames.includes(entry.picture)) {
+          throw new ValidationError(`An h3 retention entry is about <Picture ${entry.picture}>, which "pictures" does not define.`);
+        }
+        if (!(H3_SUBJECT_MARKERS as readonly string[]).includes(entry.marker)) {
+          throw new ValidationError(`<Picture ${entry.picture}> takes one of ${H3_SUBJECT_MARKERS.join(', ')}, not ${entry.marker}.`);
+        }
+        if (entry.shots) throw new ValidationError(`The retention entry of <Picture ${entry.picture}> names no shots; its definition says which shot it anchors.`);
+      } else if (entry.subject !== undefined) {
         if (entry.subject > ref.subjects.length) throw new ValidationError(`An h3 retention entry is about <Subject ${entry.subject}>, which is not defined.`);
         if (!(H3_SUBJECT_MARKERS as readonly string[]).includes(entry.marker)) {
           throw new ValidationError(`<Subject ${entry.subject}> takes one of ${H3_SUBJECT_MARKERS.join(', ')}, not ${entry.marker}.`);

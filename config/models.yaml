@@ -771,13 +771,15 @@ catalog:
           usd: 0.11
           clipSeconds: 5
         maxDuration: 10
-        h3: base
-        notes: "MiniMax H3 first/last frame (FL2VA with both frames); unverified on plain H3: one ST-070 clip
-          cross-faded into the end frame. Plain MiniMax H3 on the rented vast GPU (providers.video: vast, ADR
-          0059), workflow comfyui/vast/h3-flf2v.json; $0 per clip, the rental carries the cost. Plain- text
-          prompt in the template form (ai-clips skill), no Flex or FL2VA sections. 0.9 MP as ST-070 ran it
-          (the template exports 0.4 MP), aspect from the master format, 24 fps, 17n+5 frames, clip sound kept;
-          sampler, scheduler, and model files are fixed (comfyui_locks.h3-*)."
+        h3: ref
+        notes: "MiniMax H3 first/last frame on the reference-to-video model (vast's multiframe template, ST-208):
+          the start frame is <Picture 1>, the end frame <Picture 2>, each anchored by a guide at the first and
+          the last frame; not benched yet (the FL2VA graph before it cross-faded into the end frame in ST-070).
+          Plain MiniMax H3 on the rented vast GPU (providers.video: vast, ADR 0059), workflow
+          comfyui/vast/h3-flf2v.json; $0 per clip, the rental carries the cost. Reference form of the H3 prompt
+          (ai-clips skill). 0.9 MP as ST-070 ran it (the template exports 0.4 MP), aspect from the master
+          format, 24 fps, 17n+5 frames, clip sound kept; sampler, scheduler, and model files are fixed
+          (comfyui_locks.h3-ref2va)."
         default: true
       reference_to_video:
         model: h3-ref2va
@@ -862,12 +864,12 @@ catalog:
           usd: 0.22
           clipSeconds: 6
         maxDuration: 15
-        h3: base
-        notes: "MiniMax H3 first/last frame in Full HD: 2.07 MP with the Lightning LoRA (8 steps), workflow
-          comfyui/vast/h3-flf2v.json. Bench ST-095: 6 s in 530 s ($0.22, first job with the model load), 4 s
-          in 284 s; one 9:16 case shrank into a window and cross-faded into the end frame, as plain H3 does at
-          0.9 MP too. A 15 s clip takes about half an hour. $0 per clip, the rental carries the cost (ADR
-          0059)."
+        h3: ref
+        notes: "MiniMax H3 first/last frame in Full HD: 2.07 MP with the reference-to-video Lightning LoRA (4
+          steps), workflow comfyui/vast/h3-flf2v.json (ST-208: start and end frame as <Picture 1>/<Picture 2>,
+          anchored at the first and the last frame). The rent is ST-095's figure for the FL2VA graph before it
+          (6 s in 530 s, $0.22, first job with the model load), which cross-faded into the end frame; the new
+          graph is not benched yet. $0 per clip, the rental carries the cost (ADR 0059)."
   - provider: vast
     id: minimax-h3-fhd-lipsync
     label: H3 Full HD lip-sync (rented GPU)

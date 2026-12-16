@@ -174,10 +174,20 @@ describe('the vast MiniMax H3 workflows', () => {
     const comfy = new ComfyUIProvider({ workflowsDir: VAST_DIR, fetchImpl: server.fetchImpl, pollIntervalMs: 1 });
     await comfy.firstLastFrameToVideo(request('h3-flf2v', {}, paths, 'firstLastFrameToVideo'));
     const flf = server.submitted();
-    const h3 = Object.values(flf).find((node) => node.class_type === 'MiniMaxH3ImageToVideo')!;
-    expect(h3.inputs.first_frame).toEqual([nodesWithTitle(flf, 'cs:start_image')[0], 0]);
-    expect(h3.inputs.last_frame).toEqual([nodesWithTitle(flf, 'cs:end_image')[0], 0]);
+    // ST-208: the reference-to-video model, the frames as <Picture 1>/<Picture 2>, anchored at the first and last frame.
+    const start = nodesWithTitle(flf, 'cs:start_image')[0]!;
+    const end = nodesWithTitle(flf, 'cs:end_image')[0]!;
+    const ref2va = Object.values(flf).find((node) => node.class_type === 'MiniMaxH3ReferenceToVideo')!;
+    expect(ref2va.inputs['ref_images.ref_image_0']).toEqual([start, 0]);
+    expect(ref2va.inputs['ref_images.ref_image_1']).toEqual([end, 0]);
+    const guides = Object.values(flf).filter((node) => node.class_type === 'MiniMaxH3AddGuide');
+    expect(guides.map((guide) => [guide.inputs.image, guide.inputs.frame_idx])).toEqual([
+      [[start, 0], 0],
+      [[end, 0], -1],
+    ]);
     expect(server.uploads).toHaveLength(2);
+    expect(flf[start]!.inputs.image).toBe(`coreslopper/${server.uploads[0]}`);
+    expect(flf[end]!.inputs.image).toBe(`coreslopper/${server.uploads[1]}`);
 
     await comfy.textToVideo(request('h3-t2v', {}, paths, 'textToVideo'));
     const t2v = server.submitted();
@@ -204,6 +214,30 @@ describe('the vast MiniMax H3 workflows', () => {
     ] as const) {
       await expect(
         comfy.buildPrompt(request(model, {}, paths, operation), operation, { start: 'f.png', indexedReferences: ['f.png'] }),
+        model,
+      ).rejects.toThrow(message);
+    }
+  });
+
+  it('rejects a first/last-frame graph whose frames are not anchored at the first and the last frame', async () => {
+    const shifted = read('h3-flf2v');
+    shifted['169']!.inputs.frame_idx = 120;
+    const unguided = read('h3-flf2v');
+    unguided['126']!.inputs.conditioning = ['147', 0];
+    const unreferenced = read('h3-flf2v');
+    delete unreferenced['136']!.inputs['ref_images.ref_image_1'];
+    const untagged = read('h3-flf2v');
+    untagged['167']!._meta = { title: 'Load Image' };
+    const paths = await scratch({ shifted, unguided, unreferenced, untagged });
+    const comfy = new ComfyUIProvider({ workflowsDir: paths.dir, fetchImpl: fakeServer().fetchImpl });
+    for (const [model, message] of [
+      ['shifted', /\(MiniMax H3 first\/last frame\): the end frame needs a MiniMaxH3AddGuide at frame_idx -1/],
+      ['unguided', /: the guides must feed the guider\.$/],
+      ['unreferenced', /the end frame must be ref_images\.ref_image_1/],
+      ['untagged', /\(MiniMax H3 Ref2VA\) has no node titled cs:end_image/],
+    ] as const) {
+      await expect(
+        comfy.buildPrompt(request(model, {}, paths, 'firstLastFrameToVideo'), 'firstLastFrameToVideo', { start: 'f.png', end: 'e.png' }),
         model,
       ).rejects.toThrow(message);
     }
