@@ -666,10 +666,14 @@ function validateCameraShot(shot: Shot): void {
 }
 
 /**
- * A shot's clip in-point (ADR 0072, ST-213): zero or more seconds inside the shot's clip.
+ * A shot's clip in-point (ADR 0072, ST-213): zero or more seconds inside the shot's clip, only on an AI clip or
+ * footage shot.
  */
 function validateClipIn(shot: Shot): void {
   if (shot.clipIn === undefined) return;
+  if (shot.source !== 'ai-clip' && shot.source !== 'footage') {
+    throw new ValidationError(`${shot.id}: only an AI clip or footage shot takes clipIn`);
+  }
   if (shot.clipIn < 0) {
     throw new ValidationError(`${shot.id}: clipIn must be zero or more, got ${shot.clipIn}`);
   }

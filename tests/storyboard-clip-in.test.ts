@@ -74,4 +74,12 @@ describe('storyboard clip in-points', () => {
     expect(text).toContain('shot-004');
     expect(text).toContain('clipIn');
   });
+
+  it('ST-213: A motion shot has no clip in-point', () => {
+    const text = message(() =>
+      resolveShot({ id: 'shot-002', source: 'motion', motion: { component: 'TitleCard' }, clipIn: 1 }),
+    );
+
+    expect(text).toContain('shot-002: only an AI clip or footage shot takes clipIn');
+  });
 });
