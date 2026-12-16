@@ -14,6 +14,7 @@ import { BatchSchema, runBatch, type BatchTarget } from '../packages/cli/src/gen
 import {
   ComfyUIProvider,
   createProvider,
+  nodesWithTitle,
   vastServerEnv,
   type ComfyWorkflow,
   type FetchLike,
@@ -375,7 +376,7 @@ describe('vast clips in Full HD (ST-095)', () => {
     });
     expect(entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-i2v' });
     const prompt = vast.submitted()!;
-    const byTag = (tag: string) => Object.values(prompt).find((node) => node._meta?.title === tag)!.inputs;
+    const byTag = (tag: string) => prompt[nodesWithTitle(prompt, tag)[0]!]!.inputs;
     return { byTag, local };
   }
 
@@ -426,7 +427,7 @@ describe('H3 Full HD as its own vast model (ST-096)', () => {
       cacheKey: { test: randomUUID() },
     });
     const prompt = vast.submitted()!;
-    const byTag = (tag: string) => Object.values(prompt).find((node) => node._meta?.title === tag)!.inputs;
+    const byTag = (tag: string) => prompt[nodesWithTitle(prompt, tag)[0]!]!.inputs;
     return { entry, byTag };
   }
 

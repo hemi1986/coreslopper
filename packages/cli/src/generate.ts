@@ -13,6 +13,7 @@ import {
   REF2VA_LIMITS,
   ValidationError,
   assertAffordable,
+  cameraShot as cameraShotBySlug,
   isFreePerGeneration,
   lengthFromAudio,
   checkFl2vaPrompt,
@@ -232,6 +233,12 @@ function checkVocalSource(audio: string, projectRoot: string): void {
 export const PLAIN_H3_PROMPT = 'runs plain MiniMax H3';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
+
+/** Plain MiniMax H3's frame count: round(seconds × 24), snapped to 17n+5 at 24 fps, at least 5. */
+function h3Frames(seconds: number): number {
+  const target = Math.max(5, Math.round(seconds * 24));
+  return target + ((5 - (target % 17) + 17) % 17);
+}
 
 /** First and last frame of a Pika FL2VA clip may differ in aspect by at most this share (rounding to even sizes). */
 const FL2VA_ASPECT_TOLERANCE = 0.01;
@@ -485,6 +492,18 @@ function resolveItem(
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
     ...(forced ? { provider: forced } : {}),
   });
+  const notes: string[] = [];
+  const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
+  if (item.cameraShot !== undefined && !camera) {
+    throw new ValidationError(`${item.id ?? item.role}: unknown camera shot ${item.cameraShot}`);
+  }
+  if (camera) {
+    // A camera shot renders at least the library's length: 124 frames (about 5.2 s) or 192 (8 s) at 24 fps (ADR 0072).
+    const librarySeconds = Math.round((camera.frames / 24) * 100) / 100;
+    if (item.durationSeconds === undefined || item.durationSeconds < librarySeconds) {
+      item = { ...item, durationSeconds: librarySeconds };
+    }
+  }
   const provider = quote.provider;
   const vast = provider === 'vast';
   // A plain MiniMax H3 model (vast's template graphs, on the rental or the local server): its catalog operation names
@@ -527,6 +546,23 @@ function resolveItem(
   }
   const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
+  if (camera) {
+    // Camera shots run 20 steps without the turbo LoRA, with the reference images at full size (ADR 0072).
+    params = { ...params, turbo: false, steps: 20 };
+    if (item.operation === 'referenceToVideo') params = { ...params, ref_image_size: 'max' };
+    if (params.node_inputs && typeof params.node_inputs === 'object' && !Array.isArray(params.node_inputs)) {
+      const nodeInputs = { ...(params.node_inputs as Record<string, unknown>) };
+      for (const key of Object.keys(nodeInputs)) {
+        if (/^cs[:_](lightning|turbo|steps|ref_image_size)(\.|$)/.test(key)) delete nodeInputs[key];
+      }
+      params = { ...params, node_inputs: nodeInputs };
+    }
+    const frames = h3Frames(item.durationSeconds ?? camera.frames / 24);
+    notes.push(
+      `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
+        `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'} · ${frames} frames`,
+    );
+  }
   const local = provider === 'comfyui';
   const wan = local && resolved.wan === true;
   // A Pika graph says so in the catalog; the mock and the cloud run none.
@@ -645,7 +681,6 @@ function resolveItem(
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
   let prompt = item.prompt;
   let restore: ResolvedItem['restore'];
-  const notes: string[] = [];
   // Plain MiniMax H3 sizes and times itself like on vast: no LTX sizes, no draft/final, no SeedVR2 pass.
   const localVideo = provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation) && !plainH3;
   const setOptions = Object.keys(item.params).filter((key) =>
@@ -814,6 +849,7 @@ export function toRequest(
   return {
     operation: item.item.operation as Operation,
     role: item.item.role,
+    ...(item.item.cameraShot ? { cameraShot: item.item.cameraShot } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),
