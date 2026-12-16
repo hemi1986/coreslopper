@@ -181,6 +181,39 @@ describe('camera-shot generation', () => {
     expect(comfy.calls).toHaveLength(0);
   });
 
+  it('ST-215: Keyframe completion is refused for a camera shot', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    let created = 0;
+    const providerFactory = (kind: ProviderKind): Provider => {
+      created += 1;
+      return factory(comfy.fetchImpl)(kind);
+    };
+    const { prompt: _prompt, ...withoutPrompt } = referenceItem('crane-rise');
+    const item = {
+      ...withoutPrompt,
+      id: 'clip:shot-010',
+      h3: {
+        subjects: ['the hero in <Picture 1>.'],
+        summary: { tasks: ['keyframe completion'], text: 'A single shot.' },
+        retention: [{ subject: 1, shots: [1], marker: 'fully_preserved', text: 'face and coat' }],
+        shots: [{ text: 'The hero turns.' }],
+        soundscape: 'Room tone.',
+      },
+    };
+    await expect(
+      runBatch(target, BatchSchema.parse([item]), {
+        log: false,
+        providerFactory,
+        cacheKey: { test: randomUUID() },
+      }),
+    ).rejects.toThrow(
+      'camera shot crane-rise: keyframe completion suppresses the camera move; use reference generation',
+    );
+    expect(created).toBe(0);
+    expect(comfy.calls).toHaveLength(0);
+  });
+
   it('a camera-shot clip does not reuse a fast clip of the same prompt', async () => {
     const comfy = fakeComfy();
     const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });

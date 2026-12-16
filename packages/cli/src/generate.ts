@@ -9,6 +9,7 @@ import {
   FlexPromptSchema,
   H3PromptSchema,
   checkH3Prompt,
+  h3SummaryTasks,
   renderH3Prompt,
   REF2VA_LIMITS,
   ValidationError,
@@ -503,6 +504,11 @@ function resolveItem(
     const librarySeconds = Math.round((camera.frames / 24) * 100) / 100;
     if (item.durationSeconds === undefined || item.durationSeconds < librarySeconds) {
       item = { ...item, durationSeconds: librarySeconds };
+    }
+    if (item.h3 && h3SummaryTasks(item.h3).includes('keyframe completion')) {
+      throw new ValidationError(
+        `camera shot ${camera.slug}: keyframe completion suppresses the camera move; use reference generation`,
+      );
     }
     // Pika H3 Flex is on probation: a camera-shot item switches to the plain MiniMax H3 model of its provider
     // until a bench shows the shot works there (ADR 0072).
