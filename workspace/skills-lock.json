@@ -12,6 +12,18 @@
       "sourceType": "github",
       "skillPath": "skills/productivity/grilling/SKILL.md",
       "computedHash": "e40cc1d348f6d935e28f1e24474302d7368f0a400429271a43b35fe154891dc5"
+    },
+    "h3-camera-shots": {
+      "source": "loopforge0/minimaxh3-shots-skills",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/h3-camera-shots/SKILL.md",
+      "computedHash": "8c926b569630cc16b1be60c281a30cd934e5ee60aadd8f4021bcbc3ea8ccd082"
+    },
+    "h3-shot-iteration": {
+      "source": "loopforge0/minimaxh3-shots-skills",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/h3-shot-iteration/SKILL.md",
+      "computedHash": "02b54b0122891500ae52d6f4bbfba54f22a68a21d8f88823cc1ffeda8902aec1"
     }
   }
 }

@@ -51,6 +51,40 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Loopforge H3 camera shots (Shot Library, vendored)
+
+- **Source:** <https://github.com/loopforge0/minimaxh3-shots-skills>
+- **License:** MIT License (Copyright (c) 2026 Loop Forge); the license text ships beside each `SKILL.md` as `LICENSE`
+- **Pinned commit:** `91cf6e2b6ee793b054f1754b2a0f316371fa558c` (2026-10-28), vendored 2026-12-16 (ST-211)
+- **Vendored location:** `workspace/.claude/skills/h3-camera-shots/` (`SKILL.md`, `shots/`, `references/`) and `workspace/.claude/skills/h3-shot-iteration/` (`SKILL.md`, `references/`) ship to workspaces from `workspace/.claude/skills/`; `workspace/skills-lock.json` pins both skills.
+- **Left out on purpose:** `prompts/`, `scripts/` and `docs/` of the upstream repository are not copied. MiniMax's own `h3-prompt-writing` skill is not vendored (`h3.md`).
+
+### MIT license text
+
+```text
+MIT License
+
+Copyright (c) 2026 Loop Forge
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Onboarding and build dependencies
 
 The published `coreslopper` package uses these MIT-licensed libraries in addition to the runtime dependencies:

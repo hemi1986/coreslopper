@@ -26,7 +26,7 @@ These packages are layers of the application, not domain slices. Their concepts 
 
 | Package | Path | Why |
 |---|---|---|
-| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 48 concept stems in this package; 33 shared with other packages |
+| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 50 concept stems in this package; 34 shared with other packages |
 | @coreslopper/providers | `packages/providers` | generic package name (@coreslopper/providers); 18 concept stems in this package; 3 shared with other packages |
 
 ## Slice suggestions (shared concepts)
@@ -43,7 +43,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | board | cli, core, tests | 61 | – | 3 layers: cli, core, tests; 3 packages; 61 files | yes |
 | episode | cli, core, tests | 6 | – | 3 layers: cli, core, tests; 3 packages; 6 files | – |
 | gpu | cli, core, tests | 11 | – | 3 layers: cli, core, tests; 3 packages; 11 files | – |
-| local | cli, remotion, tests | 12 | – | 3 layers: cli, remotion, tests; 3 packages; 12 files | – |
+| local | cli, remotion, tests | 13 | – | 3 layers: cli, remotion, tests; 3 packages; 13 files | – |
 | post | cli, remotion, tests | 6 | – | 3 layers: cli, remotion, tests; 3 packages; 6 files | – |
 | release | cli, core, tests | 44 | – | 3 layers: cli, core, tests; 3 packages; 44 files | yes |
 | review | cli, core, tests | 9 | – | 3 layers: cli, core, tests; 3 packages; 9 files | yes |
@@ -82,12 +82,12 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
-| 2 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
-| 3 | `packages/cli` (@coreslopper/cli) | 0.06 | shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 308 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
+| 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
 | 4 | `packages/remotion` (@coreslopper/remotion) | 0.06 | shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.01 | shared library; layer package – hosts many concepts, not a domain slice |
-| 6 | `packages/providers` (@coreslopper/providers) | 0.01 | shared library; layer package – hosts many concepts, not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.04 | 128 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 23 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice
 

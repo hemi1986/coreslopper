@@ -14,6 +14,7 @@ import {
   type TimingOverrides,
 } from './schema.js';
 import { ValidationError } from './errors.js';
+import { CAMERA_SHOTS, cameraShot } from './camera-shots.js';
 import { kindProfile } from './kind-profile.js';
 import { modelChoiceProblems, type ModelCatalog } from './models.js';
 import { VFX_MAX_SECONDS, postFxProblem } from './motion-fx.js';
@@ -641,6 +642,43 @@ function validateMotionFx(
   }
 }
 
+/**
+ * A shot's camera shot (ADR 0072, ST-212): one slug of the shot library, only on an AI clip that is no lip-sync shot,
+ * with enough characters on screen for the camera shot's subjects.
+ */
+function validateCameraShot(shot: Shot): void {
+  if (shot.cameraShot === undefined) return;
+  if (shot.source !== 'ai-clip' || shot.lipSync) {
+    throw new ValidationError(`${shot.id}: only an AI clip without lip-sync takes a camera shot`);
+  }
+  const chosen = cameraShot(shot.cameraShot);
+  if (!chosen) {
+    const known = CAMERA_SHOTS.map((candidate) => candidate.slug).join(', ');
+    throw new ValidationError(`${shot.id}: unknown camera shot ${shot.cameraShot}. Known camera shots: ${known}`);
+  }
+  const onScreen = new Set(shot.refs.characters).size;
+  if (chosen.subjects > onScreen) {
+    const noun = chosen.subjects === 1 ? 'character' : 'characters';
+    throw new ValidationError(
+      `${shot.id}: the camera shot ${shot.cameraShot} needs ${chosen.subjects} ${noun} on screen, the shot has ${onScreen}`,
+    );
+  }
+}
+
+/**
+ * A shot's clip in-point (ADR 0072, ST-213): zero or more seconds inside the shot's clip, only on an AI clip or
+ * footage shot.
+ */
+function validateClipIn(shot: Shot): void {
+  if (shot.clipIn === undefined) return;
+  if (shot.source !== 'ai-clip' && shot.source !== 'footage') {
+    throw new ValidationError(`${shot.id}: only an AI clip or footage shot takes clipIn`);
+  }
+  if (shot.clipIn < 0) {
+    throw new ValidationError(`${shot.id}: clipIn must be zero or more, got ${shot.clipIn}`);
+  }
+}
+
 function validateSource(shot: Shot, registry: MotionManifest): void {
   const known = motionComponentNames(registry);
   if (shot.source === 'motion') {
@@ -959,6 +997,8 @@ export function resolveStoryboard(
     validateContinuity(shot, characters, sets, episode);
     validatePlanned(shot, planned, registry, context.assetsPending === true, warnings);
     validateSource(shot, shotRegistry);
+    validateCameraShot(shot);
+    validateClipIn(shot);
     validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);
     checkMotionPropsOwnership(shot, warnings);
