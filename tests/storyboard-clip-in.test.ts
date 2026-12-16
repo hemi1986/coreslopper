@@ -67,4 +67,11 @@ describe('storyboard clip in-points', () => {
     expect(resolved.shots).toHaveLength(1);
     expect(resolved.shots[0]!.clipIn).toBe(2.5);
   });
+
+  it('ST-213: A negative clip in-point is refused', () => {
+    const text = message(() => resolveShot({ clipIn: -1 }));
+
+    expect(text).toContain('shot-004');
+    expect(text).toContain('clipIn');
+  });
 });
