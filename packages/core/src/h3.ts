@@ -2,13 +2,12 @@ import { z } from 'zod';
 import { ValidationError } from './errors.js';
 
 /**
- * The **H3 Prompt** (ST-186, feature `tela-provider`): the structured prompt of plain MiniMax H3 models on `tela` and
- * `vast`, as an item's `h3` object next to `prompt`, `flex` and `fl2va`. Two forms, by the catalog operation's `h3`
+ * The **H3 Prompt** (ST-186): the structured prompt of plain MiniMax H3 models on `vast`, as an item's `h3` object next to `prompt`, `flex` and `fl2va`. Two forms, by the catalog operation's `h3`
  * field (ST-179):
  *
  * - **base** (text-to-video, image-to-video, first-and-last-frame): shots, a soundscape and optional music, rendered
  *   as the three fields `integrated_multimodal_description`, `overall_soundscape`, `non_diegetic_music`;
- * - **ref** (reference-to-video, lip-sync, clip edits): subject definitions, a summary with its task types, the
+ * - **ref** (reference-to-video, lip-sync): subject definitions, a summary with its task types, the
  *   retention analysis, shots after an optional style sentence, soundscape and music, rendered as six sections.
  *
  * The layout follows MiniMax's two prompt-writing guides (`docs/research/h3-ideogram-prompting.md` F11–F17); it is
@@ -117,7 +116,6 @@ function shotLine(shot: H3Shot, index: number): string {
 /**
  * The alignment line of the base guide that opens an image-to-video or first-and-last-frame prompt on a model whose
  * keyframes are labelled (`vast`): the first frame at 0.00 s, the last frame at the clip's length to two decimals.
- * On `tela` the keyframes are unlabelled and no line is written (F21).
  */
 export interface H3Alignment {
   lastFrame: boolean;
@@ -207,14 +205,12 @@ const KIND_NOUN: Record<string, [string, string]> = {
 export interface H3CheckContext {
   /** The form the item's catalog operation takes. */
   form: H3Form;
-  /** The model, for the message: `tela/minimax-h3`. */
+  /** The model, for the message: `vast/minimax-h3`. */
   model: string;
   /** The clip's length in seconds, when known before the call. */
   seconds?: number;
   /** The item's references per kind, in the order the labels count them (F19). */
   references: { images: number; videos: number; audios: number };
-  /** The keyframes are unlabelled (tela, F21): a base-form prompt names no `<Picture N>`. */
-  unlabelledKeyframes?: boolean;
 }
 
 const SPEAKER_ID = /\(S\d+(?:\s*,\s*S\d+)*\)/;
@@ -288,11 +284,6 @@ export function checkH3Prompt(prompt: H3Prompt, context: H3CheckContext): void {
   };
   for (const kind of ['Picture', 'Video', 'Audio'] as const) {
     const used = labelMax(all, kind);
-    if (form === 'base' && kind === 'Picture' && used > 0 && context.unlabelledKeyframes) {
-      throw new ValidationError(
-        `On ${context.model} the first and the last frame are unlabelled: an h3 base prompt names no <Picture ${used}>. Describe what the frame shows instead.`,
-      );
-    }
     const have = counts[kind]!;
     if (used > have) {
       const [one, many] = KIND_NOUN[kind]!;

@@ -14,9 +14,7 @@ import type { ModelGroup } from './schema.js';
  * - `plainH3`: it runs plain MiniMax H3 models, whose catalog operations may name an **H3 Prompt** form (`h3`); the Pika
  *   models of `comfyui` take a Flex or FL2VA prompt instead.
  * - `needsKey`: it cannot run without a secret; `env` is the `.env` name that says it is set up (the board's
- *   "no access in .env" hint). `comfyui` needs no key – `COMFYUI_URL` only says where it runs; `tela` neither –
- *   `TELA_URL` says where its server runs, and a `tela` binary on the computer also counts as set up
- *   (`providerConfigured`).
+ *   "no access in .env" hint). `comfyui` needs no key – `COMFYUI_URL` only says where it runs.
  *
  * The array order is the order of the schema enums; `providerChoices` lists the mock first, as the CLI and the board do.
  */
@@ -25,7 +23,6 @@ export const PROVIDER_TABLE = [
   { name: 'higgsfield', label: 'Higgsfield', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: false, env: 'HIGGSFIELD_API_KEY' },
   { name: 'topview', label: 'Topview', hosting: 'cloud', freePerGeneration: false, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: false, env: 'TOPVIEW_API_PLATFORM_KEY' },
   { name: 'comfyui', label: 'ComfyUI', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: true, needsKey: false, plainH3: false, env: 'COMFYUI_URL' },
-  { name: 'tela', label: 'Tela', hosting: 'local', freePerGeneration: true, groups: ['image', 'video', 'lipsync'], lengthFromAudio: true, needsKey: false, plainH3: true, env: 'TELA_URL' },
   { name: 'vast', label: 'vast.ai', hosting: 'rented', freePerGeneration: true, groups: ['video', 'lipsync'], lengthFromAudio: true, needsKey: true, plainH3: true, env: 'VAST_API_KEY' },
   { name: 'mock', label: 'Mock provider', hosting: 'mock', freePerGeneration: true, groups: ['image', 'video', 'lipsync', 'audio'], lengthFromAudio: false, needsKey: false, plainH3: false },
 ] as const;
@@ -61,6 +58,25 @@ export interface ProviderFacts {
 }
 
 const FACTS: readonly ProviderFacts[] = PROVIDER_TABLE;
+
+/**
+ * Providers coreslopper had and removed, with what to choose instead (ST-207). A workspace file, a CLI option or a
+ * wizard answer that still names one gets this message, not the bare list of valid names.
+ */
+const REMOVED_PROVIDERS: Readonly<Record<string, string>> = {
+  tela:
+    'the provider "tela" was removed from coreslopper (ADR 0071, rejected): choose comfyui for your own GPU, vast for a rented GPU, or a cloud provider instead',
+};
+
+/** What to tell a user who names a removed provider; `undefined` for every other value. */
+export function removedProviderMessage(name: unknown): string | undefined {
+  return typeof name === 'string' && Object.hasOwn(REMOVED_PROVIDERS, name) ? REMOVED_PROVIDERS[name] : undefined;
+}
+
+/** Whether a message is one of `removedProviderMessage`'s. */
+export function isRemovedProviderMessage(message: string): boolean {
+  return Object.values(REMOVED_PROVIDERS).includes(message);
+}
 
 /** The facts of one provider. */
 export function providerFacts(name: ProviderName): ProviderFacts {

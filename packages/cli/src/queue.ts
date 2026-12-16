@@ -24,8 +24,6 @@ import {
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
-import { FixOperationSchema, fixItem, fixOperationModels } from './fix-operation.js';
-import { freeTelaAfterFailure } from './gpu-handover.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -55,8 +53,6 @@ const AttemptSchema = z.object({
   score: z.number().optional(),
   issues: z.array(z.string()).optional(),
   fix_prompt: z.string().optional(),
-  /** A failed clip's repair, as the verdict named it (ST-199, ST-200). */
-  fix_operation: FixOperationSchema.optional(),
 });
 
 const EntrySchema = z.object({
@@ -628,19 +624,14 @@ export interface Generated {
 }
 
 export interface QueueDeps {
-  /**
-   * Generate one item; default `runBatch` (estimate, budget, cache, manifest). `signal` aborts when the run gives up on
-   * the generation: a tela job is then deleted on the server (ST-197).
-   */
-  generate(project: LoadedProject, entry: QueueEntry, signal?: AbortSignal): Promise<Generated>;
+  /** Generate one item; default `runBatch` (estimate, budget, cache, manifest). */
+  generate(project: LoadedProject, entry: QueueEntry): Promise<Generated>;
   /** Review one attempt; default `reviewImage` (a clip by its frames). */
-  review(project: LoadedProject, entry: QueueEntry, file: string, attempt: number): Promise<Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt' | 'fix_operation'>>;
+  review(project: LoadedProject, entry: QueueEntry, file: string, attempt: number): Promise<Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt'>>;
   /** Write the last frame of a clip to `output`; default ffmpeg. */
   lastFrame(clip: string, output: string): Promise<unknown>;
   /** Restart the generation backend after a failed or hung generation; undefined when none is configured. */
   restart?: () => Promise<void>;
-  /** Ask Tela to free its GPU memory before a failed tela item is tried again (POL-FreeTelaOnFailure). */
-  freeTela(): Promise<unknown>;
   log(line: string): void;
 }
 
@@ -653,16 +644,6 @@ export interface QueueRunOptions {
   tries?: number;
   /** Seconds after which a generation counts as hung; default 1500. */
   timeoutSeconds?: number;
-  /**
-   * The same for a tela item, whose server may first load its models for minutes and whose adapter gives up on a job
-   * itself after 90 minutes; default 100 minutes, at least `timeoutSeconds`.
-   */
-  telaTimeoutSeconds?: number;
-  /**
-   * Stops the run (`queue run` on SIGINT or SIGTERM): the running generation is given up on – a tela job is deleted on
-   * the server and waited out – its item goes back to pending, and the run ends with `QueueStopped`.
-   */
-  signal?: AbortSignal;
   deps?: Partial<QueueDeps>;
 }
 
@@ -687,12 +668,11 @@ export function queueBatchItem(entry: Pick<QueueEntry, 'id' | 'item' | 'review'>
 
 function defaultDeps(): QueueDeps {
   return {
-    async generate(project, entry, signal) {
+    async generate(project, entry) {
       const item = queueBatchItem(entry);
       const fresh = await loadProject(project.paths.root);
       const [done] = await runBatch(projectTarget(fresh), [item], {
         ...(entry.provider ? { provider: entry.provider as ProviderKind } : {}),
-        ...(signal ? { tela: { signal } } : {}),
         log: false,
       });
       const file = done?.upscaled ?? done?.result?.files[0];
@@ -705,29 +685,16 @@ function defaultDeps(): QueueDeps {
     },
     lastFrame: (clip, output) => clipFrame(clip, 'last', output),
     ...(comfyRestartCommand() ? { restart: () => comfyRestart() } : {}),
-    // A server that does not answer has nothing to free; the next try starts one (ST-185).
-    freeTela: () => freeTelaAfterFailure(repoRoot()),
     log: (line) => console.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
   };
 }
 
 class Timeout extends Error {}
 
-/** The run was stopped (`QueueRunOptions.signal`); the item it was generating is pending again. */
-export class QueueStopped extends Error {
-  constructor() {
-    super('The queue run was stopped; the item it was generating is pending again.');
-    this.name = 'QueueStopped';
-  }
-}
-
-function withTimeout<T>(promise: Promise<T>, seconds: number, onTimeout?: () => void): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, seconds: number): Promise<T> {
   let timer: NodeJS.Timeout;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      onTimeout?.();
-      reject(new Timeout(`no result after ${seconds} s`));
-    }, seconds * 1000);
+    timer = setTimeout(() => reject(new Timeout(`no result after ${seconds} s`)), seconds * 1000);
   });
   promise.catch(() => undefined);
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
@@ -748,7 +715,6 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
   const maxReviews = Math.max(1, options.reviews ?? 2);
   const tries = Math.max(1, options.tries ?? 2);
   const timeoutSeconds = options.timeoutSeconds ?? 1500;
-  const telaTimeoutSeconds = options.telaTimeoutSeconds ?? Math.max(timeoutSeconds, 100 * 60);
 
   const other = runningPid(assets);
   if (other && other !== process.pid) throw new ValidationError(`A queue run is already working on this project (pid ${other}). Follow it with \`queue wait\`.`);
@@ -775,7 +741,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         }
         patch(entry.id, (current, queue) => {
           const record = current.attempts.find((item) => item.n === attempt.n);
-          if (record) Object.assign(record, { verdict: verdict.verdict, score: verdict.score, issues: verdict.issues, fix_prompt: verdict.fix_prompt, ...(verdict.fix_operation ? { fix_operation: verdict.fix_operation } : {}) });
+          if (record) Object.assign(record, { verdict: verdict.verdict, score: verdict.score, issues: verdict.issues, fix_prompt: verdict.fix_prompt });
           if (verdict.verdict === 'pass') {
             current.status = 'passed';
             current.note = undefined;
@@ -792,23 +758,6 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
             current.order = nextOrder(queue);
             current.status = 'pending';
             deps.log(`fail  ${current.id} a${attempt.n} (${verdict.score}): requeued as a${current.attempt} with the fix prompt`);
-            return;
-          }
-          // A failed clip with a repair that a model can run is requeued as that operation on the failed attempt (ST-200).
-          const repair = verdict.fix_operation;
-          const repairModels = repair && current.kind === 'clip' ? fixOperationModels(models, project.config) : undefined;
-          const repairable = repair && repairModels && (repair.type === 'dub' ? repairModels.dub : repairModels.edit);
-          if (repair && repairable && fix !== '' && fix.toLowerCase() !== 'none' && current.attempts.length < maxAttempts) {
-            const seed = Number(current.item.seed ?? attempt.seed ?? stableSeed(current.id)) + 1;
-            current.item = fixItem(repair, { source: attempt.file, prompt: fix, seed });
-            current.provider = undefined;
-            // The repair works on the failed clip, not on a start frame chained from the clip before it.
-            current.chainFrom = undefined;
-            current.attempt = attempt.n + 1;
-            current.focus = blocking.join('; ') || undefined;
-            current.order = nextOrder(queue);
-            current.status = 'pending';
-            deps.log(`fail  ${current.id} a${attempt.n} (${verdict.score}): requeued as a clip ${repair.type === 'dub' ? 'dub' : 'edit'} of a${attempt.n}`);
             return;
           }
           current.status = 'needs-fix';
@@ -830,14 +779,14 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     reviews.set(entry.id, task);
   };
 
-  const providerOf = (entry: QueueEntry): string | undefined => {
+  const onVast = (entry: QueueEntry): boolean => {
     let item: BatchItem;
     try {
       item = queueBatchItem(entry);
     } catch {
-      return undefined;
+      return false;
     }
-    return itemProvider(models, project.config, item, entry.provider as ProviderKind | undefined, undefined, shots);
+    return itemProvider(models, project.config, item, entry.provider as ProviderKind | undefined, undefined, shots) === 'vast';
   };
 
   const generate = async (entry: QueueEntry): Promise<void> => {
@@ -853,41 +802,22 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         const first = (entry.item.references as string[])[0]!;
         await deps.lastFrame(clip, resolve(project.paths.root, first));
       }
-      const provider = providerOf(entry);
-      const onTela = provider === 'tela';
-      // The restart command is the local ComfyUI's: the rented GPU has none (ST-075), and a failed tela item is tried
-      // again after Tela freed its GPU memory (ST-197).
-      const restart = provider === 'vast' || onTela ? undefined : deps.restart;
-      const recover = onTela ? () => deps.freeTela() : restart;
+      // The restart command is the local ComfyUI's; the rented GPU has none (ST-075).
+      const restart = onVast(entry) ? undefined : deps.restart;
       let generated: Generated | undefined;
       let failure: unknown;
       for (let attempt = 1; attempt <= tries && !generated; attempt += 1) {
-        if (options.signal?.aborted) throw new QueueStopped();
-        const giveUp = new AbortController();
-        const stop = () => giveUp.abort();
-        options.signal?.addEventListener('abort', stop, { once: true });
-        const running = deps.generate(project, entry, giveUp.signal);
-        const stopped = new Promise<never>((_, reject) => giveUp.signal.addEventListener('abort', () => options.signal?.aborted && reject(new QueueStopped()), { once: true }));
-        stopped.catch(() => undefined);
         try {
           deps.log(`gen   ${entry.id} a${entry.attempt}${attempt > 1 ? ` (try ${attempt})` : ''}`);
-          generated = await Promise.race([withTimeout(running, onTela ? telaTimeoutSeconds : timeoutSeconds, stop), stopped]);
+          generated = await withTimeout(deps.generate(project, entry), timeoutSeconds);
         } catch (error) {
-          // A tela job given up on is deleted and waited out before the next request (HS-299).
-          const gaveUp = error instanceof Timeout || options.signal?.aborted;
-          if (gaveUp && onTela) await withTimeout(running, 35 * 60).catch(() => undefined);
-          if (options.signal?.aborted) throw new QueueStopped();
           if (error instanceof BudgetError || error instanceof ConfigError) throw error;
           // A malformed item fails the same way every time.
           if (error instanceof ValidationError || error instanceof z.ZodError) throw error;
           failure = error;
           deps.log(`      ${entry.id}: ${error instanceof Error ? error.message.slice(0, 300) : String(error)}`);
-          if (attempt < tries && recover) {
-            if (onTela) deps.log(`      ${entry.id}: Tela frees its GPU memory, then the item is tried once more`);
-            await recover();
-          } else if (error instanceof Timeout && !recover) break;
-        } finally {
-          options.signal?.removeEventListener('abort', stop);
+          if (attempt < tries && restart) await restart();
+          else if (error instanceof Timeout && !restart) break;
         }
       }
       if (!generated) throw failure ?? new Error('generation failed');
@@ -914,13 +844,6 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       if (entry.review) startReview(entry, record);
       else deps.log(`done  ${entry.id} -> ${entry.out}`);
     } catch (error) {
-      if (error instanceof QueueStopped) {
-        patch(entry.id, (current) => {
-          current.status = 'pending';
-        });
-        deps.log(`stop  ${entry.id}: the run was stopped; the item is pending again`);
-        throw error;
-      }
       if (error instanceof BudgetError || error instanceof ConfigError) {
         patch(entry.id, (current) => {
           current.status = 'pending';

@@ -44,11 +44,6 @@ function ffmpeg(args: string[]): void {
   execFileSync(resolveBinary('ffmpeg'), ['-y', '-v', 'error', '-threads', '6', ...args], { stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
-/** Writes `source` with exactly `frames` video frames: the last frame is held when the clip is shorter, extra frames are cut. */
-export function fitClipFrames(source: string, frames: number, output: string): void {
-  ffmpeg(['-i', source, '-vf', `tpad=stop_mode=clone:stop=${frames}`, '-frames:v', String(frames), '-an', '-pix_fmt', 'yuv420p', output]);
-}
-
 /** Aspect ratios edit models accept (Nano Banana, Qwen, Seedream); a crop is snapped to one of them. */
 export const EDIT_ASPECTS: ReadonlyArray<readonly [number, number]> = [
   [1, 1], [4, 5], [5, 4], [3, 4], [4, 3], [2, 3], [3, 2], [9, 16], [16, 9], [21, 9],
@@ -100,30 +95,6 @@ export async function cropImage(
   const filters = [`crop=${box.width}:${box.height}:${box.x}:${box.y}`];
   if (scale) filters.push(`scale=${scale.width}:${scale.height}:flags=lanczos`);
   ffmpeg(['-i', source, '-vf', filters.join(','), '-frames:v', '1', '-update', '1', output]);
-  return output;
-}
-
-/** A mask of an image's size: white inside the box (the region a model regenerates), black outside (ST-198). */
-export async function boxMask(size: { width: number; height: number }, box: Box, output: string): Promise<string> {
-  await ensureDir(dirname(output));
-  ffmpeg([
-    '-f', 'lavfi', '-i', `color=c=black:s=${size.width}x${size.height}`,
-    '-vf', `drawbox=x=${box.x}:y=${box.y}:w=${box.width}:h=${box.height}:color=white:t=fill,format=gray`,
-    '-frames:v', '1', '-update', '1',
-    output,
-  ]);
-  return output;
-}
-
-/** The box of an edited whole image, scaled to the original's size first: the patch a whole-image edit gives back. */
-export async function cropScaled(source: string, size: { width: number; height: number }, box: Box, output: string): Promise<string> {
-  await ensureDir(dirname(output));
-  ffmpeg([
-    '-i', source,
-    '-vf', `scale=${size.width}:${size.height}:flags=lanczos,crop=${box.width}:${box.height}:${box.x}:${box.y}`,
-    '-frames:v', '1', '-update', '1',
-    output,
-  ]);
   return output;
 }
 

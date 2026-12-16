@@ -7,15 +7,7 @@ export type Operation =
   | 'referenceToVideo'
   | 'lipSync'
   | 'generateAudio'
-  | 'upscaleVideo'
-  /** Edit a clip that exists (tela, ST-192, ST-193). */
-  | 'editVideo'
-  /** Continue a clip from its last frames (tela, ST-194). */
-  | 'extendVideo'
-  /** Give a clip a new soundtrack (tela, ST-195). */
-  | 'dubVideo'
-  /** Bake a **Reference Module** from reference images (tela, ST-187). */
-  | 'bakeReference';
+  | 'upscaleVideo';
 
 export interface ProviderInput {
   model: string;
@@ -64,25 +56,11 @@ export interface Provider {
    */
   upscaleVideo?(input: ProviderInput): Promise<ProviderOutput>;
   /**
-   * Edit the clip `references[0]` by prompt, inside a mask (`references[1]`), as a face fix, as a character swap or
-   * through edited keyframes (`params.edit`). Optional: only the tela provider implements the clip operations.
-   */
-  editVideo?(input: ProviderInput): Promise<ProviderOutput>;
-  /** Continue the clip `references[0]` by `durationSeconds`. */
-  extendVideo?(input: ProviderInput): Promise<ProviderOutput>;
-  /** Generate a new soundtrack for the clip `references[0]`; every frame stays. */
-  dubVideo?(input: ProviderInput): Promise<ProviderOutput>;
-  /**
    * Generate a clip, with sound, from 1–n reference images (`references[k]` is
    * `<Picture k+1>` in the prompt): identity anchors, not a start frame.
    * Optional: the Pika H3 Flex workflow (ComfyUI, vast) and Higgsfield implement it.
    */
   referenceToVideo?(input: ProviderInput): Promise<ProviderOutput>;
-  /**
-   * Bake the reference images (`references`) of one subject into a **Reference Module** (ST-187). Optional: only the
-   * tela provider implements it.
-   */
-  bakeReference?(input: ProviderInput): Promise<ProviderOutput>;
   /**
    * Extra cache-key material that is not in the request, such as the content of
    * a local workflow file. Return undefined when the model name is enough.

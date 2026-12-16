@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-205]
 labels: [feature:tela-provider]
 feature: tela-provider
-status: in-progress
+status: done
 ---
 
 ## Context
@@ -26,20 +26,21 @@ bench targets and its documentation for the user. A workspace that still names `
 what to change instead of a schema dump.
 
 ## Acceptance Criteria
-- [ ] `tela` is no row of the provider table; `tela start`, `tela stop`, `tela install`, `tela status`, `tela free`,
+- [x] `tela` is no row of the provider table; `tela start`, `tela stop`, `tela install`, `tela status`, `tela free`,
       the Tela group of `doctor`, the GPU handover, `config/tela-models.yaml` and its schema are gone
-- [ ] The catalog operations `video_edit`, `video_extension`, `video_dub`, the generation operations `editVideo`,
+- [x] The catalog operations `video_edit`, `video_extension`, `video_dub`, the generation operations `editVideo`,
       `extendVideo`, `dubVideo`, `bakeReference`, the catalog fields `control` and `requires`, the pose control
       video and the art director's `fix_operation` are gone; the catalog field `h3` stays for `vast`
-- [ ] A workspace that names `tela` – as a provider in `.env`, in a project, a series or a model choice, as a
-      catalog provider in `config/models.yaml` or as a bench target – fails with one message that names the file
-      and says to choose another provider (`comfyui` locally, `vast` on a rented GPU, or a cloud provider)
-- [ ] The prompt guides `ai-clips/h3.md` and `ai-clips/ideogram.md` and the provider table stay, without `tela`;
+- [x] A workspace that names `tela` – as a provider in a project, a series or a model choice, as a catalog provider
+      in `config/models.yaml`, as a bench target or in a `--…-provider` option – fails with one message that names
+      the file and says to choose another provider (`comfyui` locally, `vast` on a rented GPU, or a cloud
+      provider); `doctor` names `TELA_*` settings left in `.env`, and the old `tela` commands say they are gone
+- [x] The prompt guides `ai-clips/h3.md` and `ai-clips/ideogram.md` and the provider table stay, without `tela`;
       `ai-clips/tela.md` is gone; the media agents and skills name no tela operation
-- [ ] ST-205 is `done`: the `h3-prompt` cases and their `vast` targets stay, the tela targets are gone
-- [ ] ADR 0071 is `rejected` with its reason; the domain model, the glossary, `docs/providers.md` and
+- [x] ST-205 is `done`: the `h3-prompt` cases and their `vast` targets stay, the tela targets are gone
+- [x] ADR 0071 is `rejected` with its reason; the domain model, the glossary, `docs/providers.md` and
       `.env.example` name no Tela that a user could still reach
-- [ ] The scenarios of the done tela stories are recorded as superseded by ST-207; `npm test`,
+- [x] The scenarios of the done tela stories are recorded as superseded by ST-207; `npm test`,
       `npm run typecheck` and the gate are green, `npm run schema` leaves no diff
 
 ## Out of Scope

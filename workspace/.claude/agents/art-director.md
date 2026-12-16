@@ -45,15 +45,6 @@ ISSUES:
 FIX_PROMPT: <a corrected generation or layout prompt, or "none">
 ```
 
-A failed clip may carry a **`fix_operation`** when the request says a model for it exists; the queue then repairs the clip instead of generating it again. Name the repair that fits the defect:
-
-- `{"type":"edit","edit":"mask","box":{"x":..,"y":..,"width":..,"height":..}}` for a local defect that stays in one place of the frame (a hand, an object, a sign); the box is in fractions of the frame, 0 to 1.
-- `{"type":"edit","edit":"face_fix","box":{...}}` for a soft or drifting face.
-- `{"type":"edit","edit":"prompt"}` for a defect of the whole frame that keeps the motion (colour, weather, time of day).
-- `{"type":"dub"}` for wrong, missing or garbled sound under a good picture.
-
-A clip that fails as a whole (wrong action, wrong character, broken motion) carries no `fix_operation`; neither does a pass, an image or an audio file. `FIX_PROMPT` then describes what the edited part shows (edit) or what is heard (dub).
-
 A blocking defect fails; the Short opener rule above is one (glossary, **Blocking Defect**).
 
 Be strict. A pretty image that breaks character consistency is a fail. If a still is only a placeholder, say so instead of scoring it.

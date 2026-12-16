@@ -148,18 +148,9 @@ accept is final.
 
 ### BC-Generation – Generation
 Purpose: turns batch items into provider calls for a model role, budget-checked, cached and billed at the planned
-cost. Core terms: Model Role, Generation Cache, Manifest, Batch Cap, GPU Rental, Local Provider, Tela, Model Set,
-GPU Handover, Reference Module. Owner role: the agent changes model roles at the user's request; the user rents the
-GPU rental (`AGG-GpuRental`, target), the user or the watchdog round shuts it down; the user starts and stops the
-Tela server (`AGG-TelaServer`, target) – a tela generation that finds none at a loopback `TELA_URL` starts it too –
-and installs the model sets (`AGG-ModelSet`, target).
-External systems added by feature `tela-provider` (ADR 0071, proposed):
-- Tela server (`EXT-Tela`), Anti-Corruption Layer: the `tela` provider adapter speaks the HTTP API of `tela serve`
-  and uses the `tela` CLI on the same machine only for what the server does not offer. coreslopper starts and stops
-  only a loopback server it started, and asks any server that answers to free its GPU memory for a GPU handover.
-- Hugging Face Hub (`EXT-HuggingFace`), Conformist: model set files are downloaded by their source repository with
-  the user's own login into the Tela model folder, never into the workspace; a gated repository answers only after
-  the user has accepted its licence.
+cost. Core terms: Model Role, Generation Cache, Manifest, Batch Cap, GPU Rental. Owner role: the agent changes
+model roles at the user's request; the user rents the GPU rental (`AGG-GpuRental`, target), the user or the watchdog round
+shuts it down.
 
 ### BC-Render – Render
 Purpose: renders every format from one composition, cuts Shorts, composes images, keeps media in the media

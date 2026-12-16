@@ -60,9 +60,9 @@ describe("the wizard's providers", () => {
 
   it('offers each group the providers of the table, mock first', () => {
     const all = options({});
-    expect(wizard.providersFor(all, 'image')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'tela']);
-    expect(wizard.providersFor(all, 'video')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast']);
-    expect(wizard.providersFor(all, 'lipsync')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'tela', 'vast']);
+    expect(wizard.providersFor(all, 'image')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui']);
+    expect(wizard.providersFor(all, 'video')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'vast']);
+    expect(wizard.providersFor(all, 'lipsync')).toEqual(['mock', 'fal', 'higgsfield', 'topview', 'comfyui', 'vast']);
     expect(wizard.providersFor(all, 'audio')).toEqual(['mock', 'comfyui']);
   });
 

@@ -1,6 +1,5 @@
 import { ConfigError } from './errors.js';
 import { boardProviders, type ProviderFacts } from './provider-table.js';
-import type { ModelSetReading } from './tela-models.js';
 import {
   MODEL_GROUP_OPERATIONS,
   MODEL_GROUPS,
@@ -69,15 +68,6 @@ export function operationOfItem(operation: string, role: string): ModelOperation
       return 'lipsync';
     case 'upscaleVideo':
       return 'video_upscale';
-    case 'editVideo':
-      return 'video_edit';
-    case 'extendVideo':
-      return 'video_extension';
-    case 'dubVideo':
-      return 'video_dub';
-    // A reference module is baked with the settings of the item's reference_to_video model: it has no operation of its own.
-    case 'bakeReference':
-      return 'reference_to_video';
     case 'generateAudio':
       if (role === 'audio.music') return 'music';
       if (role === 'audio.sfx') return 'sfx';
@@ -369,10 +359,6 @@ export interface ResolvedModel {
   wan?: boolean;
   /** A plain MiniMax H3 model and the H3 Prompt form it takes (ST-186). */
   h3?: 'base' | 'ref';
-  /** The Model Sets a tela operation needs (ST-180, ST-185). */
-  requires?: string[];
-  /** The operation takes a **Control Video** (tela, ST-196). */
-  control?: true;
   /** The catalog model's id and label, for logs and the board. */
   catalogId: string;
   label: string;
@@ -391,8 +377,6 @@ export function resolvedModel(resolution: OperationResolution): ResolvedModel {
     ...(entry.pika ? { pika: entry.pika } : {}),
     ...(entry.wan ? { wan: true } : {}),
     ...(entry.h3 ? { h3: entry.h3 } : {}),
-    ...(entry.requires ? { requires: [...entry.requires] } : {}),
-    ...(entry.control ? { control: true as const } : {}),
     catalogId: resolution.model.id,
     label: resolution.model.label,
     operation: resolution.operation,
@@ -437,8 +421,6 @@ export interface BoardCatalog {
   local: string;
   /** The provider table, mock first (`provider-table.ts`): what each provider is, for the board's lists and labels. */
   providers: ProviderFacts[];
-  /** The Tela model sets as `tela status` reads them (RM-ModelSets): which a tela model needs, installed or not, and their licences. Left out where nobody reads them. */
-  sets?: ModelSetReading[];
 }
 
 export function boardCatalog(catalog: ModelCatalog): BoardCatalog {

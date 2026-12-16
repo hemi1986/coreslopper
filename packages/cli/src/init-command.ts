@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { ValidationError } from '@coreslopper/core';
+import { ValidationError, removedProviderMessage } from '@coreslopper/core';
 import { checkComfyUI, resolveHiggsfieldCredentials, resolveTopviewApiKey } from '@coreslopper/providers';
 import {
   defaultProjectSlug,
@@ -36,7 +36,8 @@ export interface InitCommandOptions extends PublishClientOptions {
 
 export function validateChoice<T extends string>(value: string, choices: readonly T[], label: string): T {
   if (!choices.includes(value as T)) {
-    throw new ValidationError(`Invalid ${label}: ${value}. Use one of: ${choices.join(', ')}.`);
+    const removed = removedProviderMessage(value);
+    throw new ValidationError(`Invalid ${label}: ${removed ?? `${value}. Use one of: ${choices.join(', ')}.`}`);
   }
   return value as T;
 }

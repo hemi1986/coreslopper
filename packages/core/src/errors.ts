@@ -1,4 +1,5 @@
 import { ZodError } from 'zod';
+import { isRemovedProviderMessage } from './provider-table.js';
 
 export class ValidationError extends Error {
   constructor(
@@ -24,8 +25,13 @@ export class ConfigError extends Error {
   }
 }
 
+/**
+ * One line per issue, `path: message`. When a file names a removed provider, only those lines are kept: the other
+ * issues (fields that only that provider had) follow from it and would hide what to change (ST-207).
+ */
 export function formatZodError(error: ZodError): string[] {
-  return error.issues.map((issue) => {
+  const removed = error.issues.filter((issue) => isRemovedProviderMessage(issue.message));
+  return (removed.length ? removed : error.issues).map((issue) => {
     const path = issue.path.length ? issue.path.join('.') : '(root)';
     return `${path}: ${issue.message}`;
   });

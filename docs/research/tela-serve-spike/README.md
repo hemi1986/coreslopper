@@ -1,5 +1,7 @@
 # Tela server spike (feature tela-provider)
 
+> Historical: the tela provider was removed by ST-207 (ADR 0071 rejected, 2026-12-16).
+
 Measurements of our own on one machine, taken on 2026-12-14 while the feature `tela-provider` was specified. They
 are evidence for ADR 0071 and for the stories ST-178 to ST-206, next to the researcher's findings in
 `docs/research/tela-local-provider.md`. Nothing here is a shipped file, and no generated media is kept.

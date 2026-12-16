@@ -212,7 +212,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "mock"
                             ]
                           },
@@ -237,7 +236,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -263,7 +261,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -310,7 +307,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -336,7 +332,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -362,7 +357,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -388,7 +382,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -414,7 +407,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -440,7 +432,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -466,7 +457,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -492,7 +482,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -518,85 +507,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
-                              "vast",
-                              "mock"
-                            ]
-                          },
-                          "model": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "required": [
-                          "provider",
-                          "model"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "video_edit": {
-                        "type": "object",
-                        "properties": {
-                          "provider": {
-                            "type": "string",
-                            "enum": [
-                              "fal",
-                              "higgsfield",
-                              "topview",
-                              "comfyui",
-                              "tela",
-                              "vast",
-                              "mock"
-                            ]
-                          },
-                          "model": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "required": [
-                          "provider",
-                          "model"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "video_extension": {
-                        "type": "object",
-                        "properties": {
-                          "provider": {
-                            "type": "string",
-                            "enum": [
-                              "fal",
-                              "higgsfield",
-                              "topview",
-                              "comfyui",
-                              "tela",
-                              "vast",
-                              "mock"
-                            ]
-                          },
-                          "model": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "required": [
-                          "provider",
-                          "model"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "video_dub": {
-                        "type": "object",
-                        "properties": {
-                          "provider": {
-                            "type": "string",
-                            "enum": [
-                              "fal",
-                              "higgsfield",
-                              "topview",
-                              "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -622,7 +532,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -648,7 +557,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -674,7 +582,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]
@@ -700,7 +607,6 @@
                               "higgsfield",
                               "topview",
                               "comfyui",
-                              "tela",
                               "vast",
                               "mock"
                             ]

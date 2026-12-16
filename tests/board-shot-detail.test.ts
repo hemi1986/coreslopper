@@ -54,7 +54,7 @@ async function threeAttempts(dir: string, entry: Record<string, unknown> = {}): 
       id: 'clip:shot-002', kind: 'clip', out: 'assets/clips/shot-002.mp4', review: { shot: 'shot-002' }, status: 'passed', attempt: 3,
       item: { operation: 'imageToVideo', role: 'video.image_to_video.quality', prompt: 'the camera drifts', references },
       attempts: [
-        attempt(1, { verdict: 'fail', score: 4, issues: ['melting hands'], fix_operation: { type: 'edit', edit: 'mask', box: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 } } }),
+        attempt(1, { verdict: 'fail', score: 4, issues: ['melting hands'] }),
         attempt(2, { verdict: 'pass', score: 8, issues: [] }),
         attempt(3, { provider: 'fal', verdict: 'fail', score: 6, issues: ['wrong face'] }),
       ],
@@ -120,14 +120,6 @@ describe('a shot\'s details', () => {
       { n: 2, score: 8, verdict: 'pass', provider: 'comfyui', model: 'wan-2.2' },
       { n: 3, score: 6, verdict: 'fail', provider: 'fal', model: 'kling/v4/image-to-video' },
     ]);
-  });
-
-  it('an attempt shows the repair its verdict named', async () => {
-    const { dir } = await workspace();
-    await threeAttempts(dir);
-    const attempts = ok(await shotDetail(dir, 'shot-002')).clip!.attempts;
-    expect(attempts[0]!.fix).toMatchObject({ type: 'edit', edit: 'mask' });
-    expect(attempts[1]!.fix).toBeUndefined();
   });
 
   it('pairs attempts of a replaced item that repeat seed, provider and reference with the manifest lines in order', async () => {

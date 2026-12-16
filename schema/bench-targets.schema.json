@@ -25,7 +25,6 @@
               "higgsfield",
               "topview",
               "comfyui",
-              "tela",
               "vast",
               "mock"
             ]
@@ -58,6 +57,10 @@
                 "as": {
                   "type": "string",
                   "const": "referenceToVideo"
+                },
+                "prompt": {
+                  "type": "string",
+                  "const": "h3"
                 },
                 "model": {
                   "type": "string",
