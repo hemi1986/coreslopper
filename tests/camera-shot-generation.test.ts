@@ -10,6 +10,7 @@ import {
   ComfyUIProvider,
   MockProvider,
   nodesWithTitle,
+  silentWav,
   type ComfyWorkflow,
   type FetchLike,
   type Provider,
@@ -212,6 +213,84 @@ describe('camera-shot generation', () => {
     );
     expect(created).toBe(0);
     expect(comfy.calls).toHaveLength(0);
+  });
+
+  it('refuses a camera shot on an image-to-video, first-and-last-frame or lip-sync item', async () => {
+    const refused = async (target: BatchTarget, item: Record<string, unknown>) => {
+      const comfy = fakeComfy();
+      let created = 0;
+      const providerFactory = (kind: ProviderKind): Provider => {
+        created += 1;
+        return factory(comfy.fetchImpl)(kind);
+      };
+      await expect(
+        runBatch(target, BatchSchema.parse([item]), {
+          log: false,
+          providerFactory,
+          cacheKey: { test: randomUUID() },
+        }),
+      ).rejects.toThrow(
+        `camera shot ${String(item.cameraShot)} needs a reference-to-video item (or reference-less text-to-video); ${String(item.operation)} takes no camera shot`,
+      );
+      expect(created).toBe(0);
+      expect(comfy.calls).toHaveLength(0);
+    };
+
+    const local = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    await refused(local, {
+      ...referenceItem('dolly-zoom'),
+      id: 'clip:shot-020',
+      operation: 'imageToVideo',
+      role: 'video.image_to_video.quality',
+    });
+    await refused(local, {
+      ...referenceItem('dolly-zoom'),
+      id: 'clip:shot-021',
+      operation: 'firstLastFrameToVideo',
+      role: 'video.first_last_frame',
+      references: ['assets/refs/hero.png', 'assets/refs/hero.png'],
+    });
+
+    const vast = project({}, { image: 'comfyui', video: 'vast', lipsync: 'vast' });
+    writeFileSync(join(vast.paths.root, 'assets/refs/vocal.wav'), silentWav(1));
+    await refused(vast, {
+      operation: 'lipSync',
+      role: 'video.lipsync',
+      id: 'clip:shot-022',
+      cameraShot: 'dolly-zoom',
+      prompt: 'Sing.',
+      references: ['assets/refs/hero.png'],
+      audio: 'assets/refs/vocal.wav',
+      seed: 5,
+    });
+  });
+
+  it('a mock project dry-runs a camera-shot batch, switching mock Pika to plain H3', async () => {
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+
+    const target = project({}, { image: 'mock', video: 'mock' });
+    const [done] = await runBatch(target, BatchSchema.parse([referenceItem('orbit-360')]), { dryRun: true });
+    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-ref2va', durationSeconds: 5.17 });
+    expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });
+    expect(
+      done!.resolved.notes?.some((note) =>
+        note.includes('camera shot orbit-360: minimax-h3-pika → minimax-h3 (Pika is not benched for camera shots)'),
+      ),
+    ).toBe(true);
+    const output = lines.join('\n');
+    expect(output).toContain('mock/minimax-h3');
+    expect(output).toContain('20 steps');
+    expect(output).toContain('turbo off');
+    expect(output).toContain('124 frames');
+
+    const explicit = project({ video: { provider: 'mock', model: 'minimax-h3' } }, { image: 'mock', video: 'mock' });
+    const [plain] = await runBatch(explicit, BatchSchema.parse([referenceItem('dolly-zoom')]), {
+      dryRun: true,
+      log: false,
+    });
+    expect(plain!.resolved).toMatchObject({ provider: 'mock', model: 'h3-ref2va' });
+    expect(plain!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });
   });
 
   it('a camera-shot clip does not reuse a fast clip of the same prompt', async () => {

@@ -510,9 +510,11 @@ function resolveItem(
         `camera shot ${camera.slug}: keyframe completion suppresses the camera move; use reference generation`,
       );
     }
+    const plainH3Provider =
+      quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
     // Pika H3 Flex is on probation: a camera-shot item switches to the plain MiniMax H3 model of its provider
     // until a bench shows the shot works there (ADR 0072).
-    if (quote.resolved.pika !== undefined && (quote.provider === 'comfyui' || quote.provider === 'vast')) {
+    if (quote.resolved.pika !== undefined && plainH3Provider) {
       const plain = modelCatalog(models).models.find(
         (candidate) => candidate.provider === quote.provider && candidate.operations[operation]?.h3 !== undefined,
       );
@@ -545,17 +547,22 @@ function resolveItem(
         notes.push(`camera shot ${camera.slug}: ${from} → ${plain.id} (Pika is not benched for camera shots)`);
       }
     }
-    if (quote.resolved.h3 === undefined || (quote.provider !== 'comfyui' && quote.provider !== 'vast')) {
+    if (quote.resolved.h3 === undefined || !plainH3Provider) {
       throw new ValidationError(
         `camera shot ${camera.slug} runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
+      );
+    }
+    if (item.operation !== 'referenceToVideo' && item.operation !== 'textToVideo') {
+      throw new ValidationError(
+        `camera shot ${camera.slug} needs a reference-to-video item (or reference-less text-to-video); ${item.operation} takes no camera shot`,
       );
     }
   }
   const provider = quote.provider;
   const vast = provider === 'vast';
-  // A plain MiniMax H3 model (vast's template graphs, on the rental or the local server): its catalog operation names
-  // the H3 Prompt form. The mock answers every model alike.
-  const plainH3 = quote.resolved.h3 !== undefined && provider !== 'mock';
+  // A plain MiniMax H3 model (vast's template graphs, on the rental or the local server, and the mock's copy): its
+  // catalog operation names the H3 Prompt form.
+  const plainH3 = quote.resolved.h3 !== undefined;
   const modelName = `${provider}/${quote.resolved.catalogId}`;
   if (plainH3 && (item.flex || item.fl2va)) {
     throw new ValidationError(
