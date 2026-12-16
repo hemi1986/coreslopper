@@ -14,7 +14,7 @@ depends_on: [ST-225, ST-226]
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md, docs/research/tela-local-provider.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Story

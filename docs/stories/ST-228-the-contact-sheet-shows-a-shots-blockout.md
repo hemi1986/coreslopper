@@ -9,7 +9,7 @@ risk: low
 depends_on: [ST-224]
 labels: [feature:blockout-control]
 feature: blockout-control
-status: ready-for-human-review
+status: ready
 ---
 
 ## Task

@@ -13,7 +13,7 @@ events: [EVT-QueueItemAdded, EVT-QueueItemReplaced]
 depends_on: [ST-224, ST-214]
 labels: [feature:blockout-control]
 feature: blockout-control
-status: ready-for-human-review
+status: ready
 ---
 
 ## Story

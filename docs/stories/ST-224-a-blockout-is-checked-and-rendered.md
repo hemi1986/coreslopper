@@ -14,7 +14,7 @@ depends_on: [ST-222, ST-223]
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/blockout-mannequins.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Story
