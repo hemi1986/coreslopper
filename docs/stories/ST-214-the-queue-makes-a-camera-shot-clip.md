@@ -13,7 +13,7 @@ events: [EVT-QueueItemAdded, EVT-QueueItemReplaced]
 depends_on: [ST-212]
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
-status: in-progress
+status: done
 ---
 
 ## Story
