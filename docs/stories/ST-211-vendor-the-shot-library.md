@@ -18,7 +18,7 @@ Vendor loopforge's MIT-licensed `minimaxh3-shots-skills` as the **Shot Library**
 catalog of its camera shots, so that validation, the queue and `generate` read the same list the agents read.
 
 ## Acceptance Criteria
-- [ ] `workspace/.claude/skills/h3-camera-shots/` (SKILL.md, `shots/`, `references/`) and
+- [x] `workspace/.claude/skills/h3-camera-shots/` (SKILL.md, `shots/`, `references/`) and
       `workspace/.claude/skills/h3-shot-iteration/` are copied byte for byte from one pinned commit of the upstream
       repository, with its `LICENSE` beside each `SKILL.md`; `workspace/skills-lock.json` pins both (source, path,
       hash), like `grill-me`. Vendored skills keep their frontmatter (`compatibility`).
