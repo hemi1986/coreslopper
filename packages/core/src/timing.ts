@@ -648,6 +648,9 @@ function validateMotionFx(
  */
 function validateCameraShot(shot: Shot): void {
   if (shot.cameraShot === undefined) return;
+  if (shot.source !== 'ai-clip' || shot.lipSync) {
+    throw new ValidationError(`${shot.id}: only an AI clip without lip-sync takes a camera shot`);
+  }
   if (!cameraShot(shot.cameraShot)) {
     const known = CAMERA_SHOTS.map((candidate) => candidate.slug).join(', ');
     throw new ValidationError(`${shot.id}: unknown camera shot ${shot.cameraShot}. Known camera shots: ${known}`);

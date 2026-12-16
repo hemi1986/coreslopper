@@ -75,4 +75,16 @@ describe('storyboard camera shots', () => {
     expect(text).toMatch(/known camera shots/i);
     expect(text).toContain('dolly-zoom');
   });
+
+  it('ST-212: A motion or lip-sync shot cannot name a camera shot', () => {
+    const lipSync = message(() =>
+      resolveShot({ id: 'shot-007', cameraShot: 'orbit-360', lipSync: { character: 'mara' } }),
+    );
+    expect(lipSync).toContain('shot-007: only an AI clip without lip-sync takes a camera shot');
+
+    const motion = message(() =>
+      resolveShot({ id: 'shot-002', source: 'motion', motion: { component: 'TitleCard' }, cameraShot: 'orbit-360' }),
+    );
+    expect(motion).toContain('shot-002: only an AI clip without lip-sync takes a camera shot');
+  });
 });
