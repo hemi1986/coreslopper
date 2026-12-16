@@ -629,6 +629,63 @@ thumbnails and TikTok covers beside the Short, the cover at `renders/cover-3000x
 | Accent, font | a style-bible palette key or role (default `accent`); a typography key (default `display`) | no | EVT-ImageComposed |
 | Recipe | version 1 and every input above | yes | EVT-ImageComposed |
 
+### AGG-Blockout – Blockout (target)
+
+One file per shot that plans a blockout (`blockout: true` in the storyboard), `assets/blockouts/<shot>.json`, written
+whole by the ai-clips agent (CMD-WriteBlockout) and rendered locally by `blockout <project> <shot>`
+(CMD-RenderBlockout) into `<shot>.preview.mp4`, `<shot>.depth.mp4` and `<shot>.pose.mp4` beside it. It never calls a
+provider and costs nothing. Declarative only – never three.js code. Feature `blockout-control` (user, 2026-12-16).
+
+**Blockout (root)**
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Shot | ShotId of a shot that plans a blockout; one blockout per shot | yes | EVT-BlockoutWritten |
+| Mannequins | Mannequin (value object, below); at most 3 named mannequins and 6 in all; every character on screen in the shot is a named mannequin | yes, may be empty without characters on screen | EVT-BlockoutWritten |
+| Props | Prop (value object, below); at most 20 | no, default empty | EVT-BlockoutWritten |
+| Camera keys | Camera Key (value object, below), in time order, at least one; every key inside the length | yes | EVT-BlockoutWritten |
+| Control | Control (value object, below) | default depth, strength 1 | EVT-BlockoutWritten (Control type, Strength) |
+| Length | Duration: the shot's length rounded up to the next MiniMax H3 length, 17n+5 frames at 24 fps | yes | EVT-BlockoutWritten |
+| Rendered blockout | Rendered blockout (value object, below); replaced whole by each render | after the first render | EVT-BlockoutRendered |
+
+**Mannequin** (value object)
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Character | CharacterId of a character on screen in the shot; without one the mannequin is an extra | no | EVT-BlockoutWritten (Mannequins) |
+| Moves | Mannequin Move (value object, below); the moves of one mannequin do not overlap in time | no, default empty | EVT-BlockoutWritten (Mannequins) |
+| Path | path points, each a floor position at a second inside the length | no | EVT-BlockoutWritten (Mannequins) |
+| Facing | direction the mannequin faces, degrees | yes | EVT-BlockoutWritten (Mannequins) |
+
+**Mannequin Move** (value object): Library name (a move of the workspace's mannequin library – walk, run, sit down,
+point), Start second (inside the length) – EVT-BlockoutWritten (Mannequins).
+
+**Prop** (value object): Kind (`box` \| `cylinder` \| `sphere` \| `plane` \| `stairs`), Placement (position, size and
+rotation in the scene; the schema of ST-223 fixes the form) – EVT-BlockoutWritten (Props).
+
+**Camera Key** (value object): Second (inside the length), Position, Target (the point it looks at), Focal length
+(millimetres) – EVT-BlockoutWritten (Camera keys).
+
+**Control** (value object): Type (`depth` – near is bright, the default – \| `pose` – the mannequins' skeletons in the
+OpenPose body format), Strength (0–1.5, default 1) – EVT-BlockoutWritten (Control type, Strength). It names which
+control video the shot's clip carries.
+
+**Rendered blockout** (value object; all three files come from one run on one blockout file)
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Blockout hash | SHA-256 of the blockout file the run rendered | yes | EVT-BlockoutRendered |
+| Characters | the shot's characters on screen at the render | yes | EVT-BlockoutRendered |
+| Preview | the grey preview video `<shot>.preview.mp4` | yes | EVT-BlockoutRendered |
+| Depth video, Pose video | the two control videos `<shot>.depth.mp4`, `<shot>.pose.mp4`; no pixel of the preview's grey shading | yes | EVT-BlockoutRendered |
+| Frames | frame count, 17n+5 at 24 fps | yes | EVT-BlockoutRendered |
+| Width, Height | pixels at the aspect of the project's first format, near 0.4 megapixels, both multiples of 32 | yes | EVT-BlockoutRendered |
+
+**Derived, not stored**: whether a rendered blockout is current (its Blockout hash equals the hash of the file now and
+its Characters equal the shot's characters on screen now), and the Blockout field of a contact sheet card
+(RM-ContactSheet). A refusal (EVT-BlockoutRefused: Shot, Reason) writes nothing and leaves the files of an earlier
+render in place. Which control types the Fun ControlNet follows from a synthetic blockout is open (HS-304).
+
 ### AGG-MotionRegistry – Motion registry (target)
 
 Not stored: built per run from the built-in manifest in core and, when it exists, the workspace's
@@ -1093,6 +1150,22 @@ stateDiagram-v2
   manual --> waiting: Calendar event given back
 ```
 
+### A blockout (blockout control, target)
+
+```mermaid
+stateDiagram-v2
+  [*] --> written: Blockout written
+  written --> written: Blockout written (the agent edits it) / Blockout refused (nothing rendered)
+  written --> rendered: Blockout rendered
+  rendered --> rendered: Blockout rendered (the same file again)
+  rendered --> stale: Blockout written, or the shot's characters change in the storyboard
+  stale --> stale: Blockout written / Blockout refused (the earlier render stays, still not current)
+  stale --> rendered: Blockout rendered
+```
+
+`stale` is derived: the render's Blockout hash or Characters differ from the file and the shot now. A shot whose
+blockout is `written` or `stale` cannot queue its clip; the refusal names the command that renders it.
+
 ### A Short (target, feature short-hooks)
 
 ```mermaid
@@ -1289,6 +1362,13 @@ erDiagram
   SHOT }o--o| PLATE : "keyframe is an edit of"
   SHOT }o--o{ PROP_REFERENCE : "shows"
   SHOT }o--o{ CHARACTER_STATE : "names"
+  SHOT ||--o| BLOCKOUT : "plans at most one"
+  BLOCKOUT ||--o{ MANNEQUIN : "at most 6, 3 named"
+  MANNEQUIN }o--o| CHARACTER : "stands for (none: an extra)"
+  MANNEQUIN ||--o{ MANNEQUIN_MOVE : "no overlap"
+  BLOCKOUT ||--o{ PROP : "simple solids, at most 20"
+  BLOCKOUT ||--|{ CAMERA_KEY : "in time order"
+  BLOCKOUT ||--o| RENDERED_BLOCKOUT : "preview, depth and pose video"
   PROJECT ||--o{ RENDER : "one per format and variant"
   RENDER }o--|| SHOT : "renders every resolved"
   RENDER ||--o{ SHORT : "the 9:16 render is cut into"

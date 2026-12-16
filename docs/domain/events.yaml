@@ -288,6 +288,7 @@ aggregates:
       - A motion shot may name a planned component – an entry of the storyboard's `components` list (name, purpose, optional craft) – that is not in the motion registry yet, until the assets stage is done; from then on every component a shot names is in the registry. A planned name that is no entry of the list is an unknown component, a planned name equal to a built-in component in any case of its letters is refused, and so is a name planned twice in any case of its letters; a skipped assets stage counts as done (user, 2026-12-12, feature stage-context-budget; the case rules, the duplicate rule and the skipped stage decided in review, 2026-12-12)
       - A shot may name one camera shot of the shot library; only an AI clip that is no lip-sync shot names one, and a camera shot of two or three subjects needs that many characters on screen (user, 2026-12-16, feature h3-camera-shots)
       - A clip in-point is a second inside the shot's clip, zero or more; only an AI clip or footage shot has one (user, 2026-12-16, feature h3-camera-shots)
+      - A shot may plan a blockout; only an AI clip that is no lip-sync shot and names no camera shot plans one (user, 2026-12-16, feature blockout-control)
   - id: AGG-CachedGeneration
     name: Cached generation
     context: BC-Generation
@@ -531,6 +532,18 @@ aggregates:
       - The same image, text and options give the same pixels on the same machine with the pinned Remotion version (the code does this as far as the browser's font measurement is stable, packages/remotion/src/Thumbnail.tsx:28-89; tests/thumbnail-render.test.ts, opt-in)
       - Every composed image has its recipe, so release can compose more images from the same source (the code does this, thumbnail.ts:213; release.ts reads it)
       - It reads at a quarter of its size, a cover at 64 px – the art director judges this, no code checks it (decided 2026-11-22, HS-152)
+  - id: AGG-Blockout
+    name: Blockout
+    context: BC-Render
+    status: target
+    invariants:
+      - A blockout belongs to one shot that plans one and lies at assets/blockouts/<shot>.json; it never calls a provider and costs nothing (user, 2026-12-16, feature blockout-control)
+      - Every named mannequin is a character on screen in the shot and every character on screen is a named mannequin; a mannequin without a character is an extra; at most 3 named mannequins and 6 mannequins in all (user, 2026-12-16, feature blockout-control)
+      - Props are simple solids – box, cylinder, sphere, plane, stairs – at most 20 (user, 2026-12-16, feature blockout-control)
+      - Every mannequin move is a move of the mannequin library, and the moves of one mannequin do not overlap in time (user, 2026-12-16, feature blockout-control)
+      - The blockout lasts the shot's length rounded up to the next MiniMax H3 length (17n+5 frames at 24 fps), and every move, path point and camera key lies inside it (user, 2026-12-16, feature blockout-control)
+      - The control video is of one type – depth (near is bright, the default) or pose (the mannequins' skeletons in the OpenPose body format) – with a strength from 0 to 1.5, default 1 (user, 2026-12-16, feature blockout-control)
+      - The preview, the depth video and the pose video are written in one run from one blockout file and record its hash and the shot's characters on screen; a rendered blockout is current only while its file and the shot's characters on screen are unchanged (user, 2026-12-16, feature blockout-control)
   - id: AGG-MotionRegistry
     name: Motion registry
     context: BC-Render
@@ -1317,6 +1330,22 @@ events:
     context: BC-Render
     data: [Image, Reason]
     description: "Too many lines or words, a layout for a vertical or square format, a cover text with a tag, URL, handle, price or platform name, or no JPEG quality under the limit (thumbnail.ts:117-148,206-213)"
+  - id: EVT-BlockoutWritten
+    name: Blockout written
+    aggregate: AGG-Blockout
+    data: [Shot, Mannequins, Props, Camera keys, Control type, Strength, Length]
+    description: "The ai-clips agent wrote assets/blockouts/<shot>.json for a shot that plans a blockout (user, 2026-12-16, feature blockout-control)"
+  - id: EVT-BlockoutRendered
+    name: Blockout rendered
+    aggregate: AGG-Blockout
+    pivotal: true
+    data: [Shot, Blockout hash, Characters, Preview, Depth video, Pose video, Frames, Width, Height]
+    description: "blockout <project> <shot> rendered the grey preview and both control videos from one blockout file (user, 2026-12-16, feature blockout-control)"
+  - id: EVT-BlockoutRefused
+    name: Blockout refused
+    context: BC-Render
+    data: [Shot, Reason]
+    description: "The blockout breaks a rule – a shot that plans none, a character missing or unknown, too many mannequins or props, an unknown mannequin move, overlapping moves, a key outside the length, an unknown control type or a strength out of range; nothing is rendered and the files of an earlier render stay (user, 2026-12-16, feature blockout-control)"
   - id: EVT-ProjectMediaLinked
     name: Project media linked
     context: BC-Render
@@ -1945,6 +1974,7 @@ commands:
       - Replacing a passed item returns every passed item after it to pending, as a stage reset does (HS-38; missing – gap register)
       - A generating or reviewing item cannot be replaced (the code refuses, queue.ts:179)
       - A clip of a shot with a camera shot is a reference-to-video item from the shot's character and prop references – no keyframe, no plate – carrying the camera shot, with the clip length of the shot library (124 or 192 frames) unless the shot plans a longer one (user, 2026-12-16, feature h3-camera-shots)
+      - A clip of a shot with a blockout is a reference-to-video item from the shot's character and prop references – a text-to-video item without any – with no keyframe and no plate, carrying a control video – the rendered blockout's video of its control type, the type and the strength – and the blockout's length; a shot whose blockout is not rendered, or not current, is refused with the command that renders it (user, 2026-12-16, feature blockout-control)
   - id: CMD-RunQueue
     name: Run the queue
     actor: ACT-StageRunner
@@ -1964,6 +1994,8 @@ commands:
       - A clip is judged by its first, middle and last frame; a first frame below 20 dB PSNR against its keyframe is pointed out for comparison
       - From attempt 2 on, the art director checks the focus and new blocking defects and raises no new verdict notes
       - A motion component is judged by one sheet of rendered stills – the first, middle and last frame of each shot that names it, in 16:9, 9:16 and 1:1; its verdict subject is component:<name>. Clipped text, an element outside the safe area of a format, an empty or broken frame, and a break with the style bible are blocking defects (user, 2026-12-12, feature stage-context-budget)
+      - A blockout is judged by its preview's first, middle and last frame against the shot's description before its clip is queued; its verdict subject is blockout:<shot>. A character missing or out of frame, a move the shot does not ask for and a camera that does not show the action are blocking defects (user, 2026-12-16, feature blockout-control)
+      - A clip with a control video is judged against its blockout preview at the same three frames; a mannequin's place, a move or a camera move the clip does not follow is a blocking defect, and the fix names a new prompt, a changed blockout or a higher strength (up to 1.5) (user, 2026-12-16, feature blockout-control)
   - id: CMD-ApplyVerdict
     name: Apply a verdict
     actor: ACT-QueueRun
@@ -2095,6 +2127,7 @@ commands:
       - A project data file a component of the registry declares is read from the project folder and checked by its schema when the project has it; a project-relative file a local component's props or data file names must exist (user, 2026-11-30, feature local-motion-registry)
       - A Terminal shot's recording is read from terminal/ of the project and checked by the terminal recording schema – every entry has a recorded ISO time, a kind (command or output) and a text, optionally a tone (ok, error, muted); a missing or malformed recording, a range outside it, an unknown layout or an inset without a media layer refuses the storyboard naming the shot; a range that plays longer than its shot is a warning naming the overrun in seconds, and the shot cuts it off; no limit on the number of entries or the length of a text (user, 2026-12-05, feature terminal-motion)
       - The shot library is the catalog of camera shots the workspace ships (`h3-camera-shots`); an unknown camera shot is refused with the known ones listed (user, 2026-12-16, feature h3-camera-shots)
+      - A shot that plans a blockout and names a camera shot, or is a lip-sync shot, or is no AI clip, is refused naming the shot (user, 2026-12-16, feature blockout-control)
   - id: CMD-ImportTerminalRecording
     name: Import terminal recording
     actor: ACT-User
@@ -2145,6 +2178,9 @@ commands:
       - "A plain MiniMax H3 model (on vast) takes an H3 prompt in place of a plain prompt: generate checks it and writes the text form of the model's prompt guide. A Pika model takes a Flex or FL2VA prompt and refuses an H3 prompt; an Ideogram model takes a plain prompt and refuses a negative prompt (user, 2026-12-14, Q8; F1–F4, F7 in docs/research/h3-ideogram-prompting.md)"
       - "A camera-shot item runs on plain MiniMax H3 reference-to-video without the turbo LoRA: 20 steps, the reference images at their full size, at least 124 frames; a Pika model switches to the plain MiniMax H3 model of its provider until a bench shows the camera shot works on Pika; any other model refuses the item, and so does an H3 prompt whose summary asks for keyframe completion (user, 2026-12-16, feature h3-camera-shots)"
       - "A crash zoom's clip is ramped after the render so that the zoom lasts three frames; the clip gets shorter by the time saved, and the zoom's window is logged (user, 2026-12-16, feature h3-camera-shots)"
+      - "An item with a control video runs on plain MiniMax H3 with the Fun ControlNet Union 2.0 patch, 20 steps without the turbo LoRA, on the local comfyui provider and on vast; a Pika model switches to the plain MiniMax H3 model of its provider; any other model refuses the item naming the model (user, 2026-12-16, feature blockout-control)"
+      - "The prompt of an item with a control video describes the scene and never names the control: a prompt with mannequin, grey figure, depth map, skeleton, pose overlay or control video is refused (user, 2026-12-16, feature blockout-control; F26 of docs/research/tela-local-provider.md)"
+      - "The cache key of an item with a control video includes the control video's content, its type and its strength (user, 2026-12-16, feature blockout-control)"
   - id: CMD-EstimateGeneration
     name: Estimate a generation
     actor: ACT-StageRunner
@@ -2602,6 +2638,24 @@ commands:
     rules:
       - The source is a generated image – a keyframe or a reference image – never a frame of a clip (skill rule, thumbnails.md)
       - The three thumbnails of a video show three different subjects; the user takes one of them as it is (skill rule; user, 2026-11-22)
+  - id: CMD-WriteBlockout
+    name: Write a blockout
+    actor: ACT-StageRunner
+    aggregate: AGG-Blockout
+    produces: [EVT-BlockoutWritten]
+    description: "The ai-clips agent writes assets/blockouts/<shot>.json from the shot's description and the storyboard's reason for the blockout, before it queues the shot's clip (user, 2026-12-16, feature blockout-control)"
+    rules:
+      - The agent writes a declarative blockout – mannequins with their moves, paths and facing, props, camera keys with focal length, the control type and strength – never three.js code (user, 2026-12-16, feature blockout-control)
+  - id: CMD-RenderBlockout
+    name: Render a blockout
+    actor: ACT-StageRunner
+    aggregate: AGG-Blockout
+    produces: [EVT-BlockoutRendered, EVT-BlockoutRefused]
+    description: "blockout <project> <shot> checks the blockout against the validated storyboard and renders it locally with Remotion into assets/blockouts/<shot>.preview.mp4, <shot>.depth.mp4 and <shot>.pose.mp4 (user, 2026-12-16, feature blockout-control)"
+    rules:
+      - Reads the validated storyboard; the shot must plan a blockout (user, 2026-12-16, feature blockout-control)
+      - Renders at the aspect of the project's first format, near 0.4 megapixels, both sides multiples of 32, 24 fps; the control videos hold no pixel of the preview's grey shading (user, 2026-12-16, feature blockout-control)
+      - The same blockout file gives the same frames on the same machine with the pinned Remotion version (user, 2026-12-16, feature blockout-control)
   - id: CMD-LinkProjectMedia
     name: Link a project's media
     actor: ACT-User
@@ -3428,9 +3482,9 @@ read_models:
     description: "storyboard.md, derived from storyboard.yaml (skill step 6); the board lists it as a production document"
   - id: RM-ContactSheet
     name: Contact sheet
-    fed_by: [EVT-ContactSheetWritten, EVT-StoryboardValidated, EVT-AttemptFiled]
+    fed_by: [EVT-ContactSheetWritten, EVT-StoryboardValidated, EVT-AttemptFiled, EVT-BlockoutRendered]
     used_by: [ACT-User]
-    fields: [Shot, Source, Section, Start, End, Description, Text, Keyframe, Model choice]
+    fields: [Shot, Source, Section, Start, End, Description, Text, Keyframe, Model choice, Blockout]
     description: "Target (feature model-choice): each card names the provider and model of its purposes and marks a shot override. Target: a tab of the board's project page that builds the grid from the resolved storyboard and the keyframes in assets/keyframes/, so a keyframe shows as soon as it is filed; a shot without one shows its source instead (user, 2026-11-27, G-70). As-is (ST-058): built on every read by contactSheet() (packages/cli/src/board-contact-sheet.ts) from validateProject's resolved storyboard and shown in the project's Contact sheet tab; review/contact-sheet.svg stays the storyboard stage's output and is embedded nowhere (HS-71)"
   - id: RM-Manifest
     name: Manifest
@@ -5167,6 +5221,10 @@ hotspots:
     refs: [AGG-TelaServer, CMD-StartTela, CMD-StopTela]
     status: resolved
     resolution: "The record holds the process, the URL and the start settings (checkpoint, text encoder, LoRA, GPU memory budget). Other start settings stop the managed server (stop reason: other start settings) and start it again with them; both are production events. The stop reasons are: the user, other start settings, a start that was not ready in time (recommendation, not reviewed by the user – delegated, 2026-12-14)"
+  - id: HS-304
+    question: "Which control types does the Fun ControlNet follow from a synthetic blockout – depth, pose, both at once – does it fit a 16 GB GPU, and is the first frame of the clip followed?"
+    refs: [AGG-Blockout, CMD-RunGenerationBatch]
+    status: open
 
 flows:
   - id: FLOW-AutonomousStage
@@ -5263,7 +5321,7 @@ flows:
   - id: FLOW-CameraShot
     name: From a camera shot in the storyboard to a cinematic move in the render
     description: "The storyboard agent picks camera shots from the shot library while it grills the shot list, validation checks them, the queue makes each a reference-to-video clip without a keyframe, generate renders it on plain MiniMax H3 without the turbo LoRA and ramps a crash zoom, the art director judges whether the move happened, and the render plays the clip from its in-point (user, 2026-12-16, feature h3-camera-shots)"
-    sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-AddQueueItem, EVT-QueueItemAdded, CMD-RunGenerationBatch, EVT-GenerationCompleted, CMD-GiveVerdict, EVT-VerdictGiven, CMD-RenderFormat, EVT-FormatRendered]
+    sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-AddQueueItem, EVT-QueueItemAdded, CMD-RunGenerationBatch, EVT-GenerationCompleted, CMD-ApplyVerdict, EVT-AttemptFiled, CMD-RenderFormat, EVT-FormatRendered]
   - id: FLOW-ImportTerminalRecording
     name: From a recorded agent session to a terminal recording
     description: "The user imports a kataster.run file into a project; the result is an ordinary terminal recording that validation and the Terminal component already know (user, 2026-12-06, feature kataster-run-import)"
@@ -5295,3 +5353,7 @@ flows:
     name: From installed model sets to a clip made on Tela
     description: "Removed by ST-207 (ADR 0071 rejected, 2026-12-16); kept as the record of the done stories that name it. The user installs the model sets and picks tela in the model choice. The queue run generates on the Tela server – started when none runs, after ComfyUI freed the GPU – and bakes reference modules on the way. A failed generation frees Tela's memory and is tried once more; a failed clip may come back as a clip edit (user, 2026-12-14, feature tela-provider)"
     sequence: [ACT-User, RM-ModelSets, CMD-InstallModelSet, EVT-ModelSetInstalled, CMD-StartTela, EVT-TelaStarted, RM-TelaStatus, ACT-QueueRun, CMD-FreeGpuMemory, EVT-GpuMemoryFreed, CMD-BakeReferenceModule, EVT-ReferenceModuleBaked, CMD-RunGenerationBatch, EVT-GenerationCompleted, EVT-GenerationFailed, POL-FreeTelaOnFailure, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-ApplyVerdict, EVT-QueueItemRequeued, CMD-StopTela, EVT-TelaStopped]
+  - id: FLOW-Blockout
+    name: From a shot that plans a blockout to a clip that follows it
+    description: "The storyboard agent plans a blockout where a prompt alone cannot place the figures, their moves or the camera, the ai-clips agent writes it, blockout renders a grey preview and the control videos locally, the art director judges the preview, the queue makes the clip a reference-to-video item with the control video, generate renders it on plain MiniMax H3 with the Fun ControlNet patch, the art director judges the clip against the preview, and the render plays it from its in-point (user, 2026-12-16, feature blockout-control)"
+    sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-WriteBlockout, EVT-BlockoutWritten, CMD-RenderBlockout, EVT-BlockoutRendered, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-AddQueueItem, EVT-QueueItemAdded, CMD-RunGenerationBatch, EVT-GenerationCompleted, CMD-ApplyVerdict, EVT-AttemptFiled, CMD-RenderFormat, EVT-FormatRendered]
