@@ -665,6 +665,20 @@ function validateCameraShot(shot: Shot): void {
   }
 }
 
+/**
+ * A shot's clip in-point (ADR 0072, ST-213): zero or more seconds inside the shot's clip, only on an AI clip or
+ * footage shot.
+ */
+function validateClipIn(shot: Shot): void {
+  if (shot.clipIn === undefined) return;
+  if (shot.source !== 'ai-clip' && shot.source !== 'footage') {
+    throw new ValidationError(`${shot.id}: only an AI clip or footage shot takes clipIn`);
+  }
+  if (shot.clipIn < 0) {
+    throw new ValidationError(`${shot.id}: clipIn must be zero or more, got ${shot.clipIn}`);
+  }
+}
+
 function validateSource(shot: Shot, registry: MotionManifest): void {
   const known = motionComponentNames(registry);
   if (shot.source === 'motion') {
@@ -984,6 +998,7 @@ export function resolveStoryboard(
     validatePlanned(shot, planned, registry, context.assetsPending === true, warnings);
     validateSource(shot, shotRegistry);
     validateCameraShot(shot);
+    validateClipIn(shot);
     validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);
     checkMotionPropsOwnership(shot, warnings);

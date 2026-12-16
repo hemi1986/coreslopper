@@ -393,6 +393,9 @@
           "cameraShot": {
             "type": "string"
           },
+          "clipIn": {
+            "type": "number"
+          },
           "text": {
             "type": "string"
           },
