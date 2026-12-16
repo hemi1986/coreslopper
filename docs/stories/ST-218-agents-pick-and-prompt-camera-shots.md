@@ -29,7 +29,7 @@ happened. Load `writing-for-agents` before editing any skill or agent.
       in `shots[0]`, `soundscape`), set the opening framing, follow the four rules (type + amplitude + speed, open
       where the subject is largest, observable result, nothing the model cannot do), keep gear cosmetic, write the
       environment in text; base form for a text-to-video camera shot. One worked example.
-- [ ] `ai-clips` `SKILL.md`: the queue builds camera-shot clips without keyframe (ST-214), `generate` renders them
+- [x] `ai-clips` `SKILL.md`: the queue builds camera-shot clips without keyframe (ST-214), `generate` renders them
       slow (about four to five times a fast clip) and ramps crash zooms; after the verdict, the agent watches the clip
       and sets `clipIn` on a shot shorter than the clip.
 - [x] `art-director` agent: a clip with a camera shot is judged against the recipe's "what a viewer sees"; a move
