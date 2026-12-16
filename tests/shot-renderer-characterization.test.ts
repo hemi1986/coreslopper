@@ -131,6 +131,17 @@ describe('motion layers', () => {
       }),
     ).toEqual(['Grid', 'MediaLayer', 'Scanlines']);
   });
+
+  it("gives a shot's media its clip in-point, and none to a mixed shot's layers", () => {
+    const single = draw({ source: 'footage', asset: 'a.mp4', clipIn: 2 });
+    expect(single.find((entry) => entry.name === 'MediaLayer')!.props.clipIn).toBe(2);
+
+    const mixed = draw({
+      source: 'mixed',
+      layers: [{ type: 'footage', asset: 'a.mp4', zIndex: 0, blend: 'normal' }],
+    });
+    expect(mixed.find((entry) => entry.name === 'MediaLayer')!.props.clipIn).toBeUndefined();
+  });
 });
 
 describe('overlays', () => {
