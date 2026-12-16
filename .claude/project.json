@@ -102,5 +102,27 @@
   "glossary": [
     "CONTEXT.md",
     "docs/glossary.md"
-  ]
+  ],
+  "orchestrator": {
+    "steps": {
+      "implement": {
+        "opencode": {
+          "model": "opencode-go/deepseek-v4.1-flash",
+          "effort": "high"
+        }
+      },
+      "code-reviewer": {
+        "opencode": {
+          "model": "opencode-go/deepseek-v4.1-flash",
+          "effort": "high"
+        }
+      },
+      "acceptance-tester": {
+        "opencode": {
+          "model": "opencode-go/deepseek-v4.1-flash",
+          "effort": "high"
+        }
+      }
+    }
+  }
 }
