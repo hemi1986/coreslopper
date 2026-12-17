@@ -29,7 +29,7 @@ async function put(root: string, path: string, content: string): Promise<void> {
 /** A runtime with the template and what a workspace's Vitest run reads. */
 async function runtimeFixture(): Promise<string> {
   const runtime = await temporaryDir('coreslopper-runtime-');
-  for (const path of ['config/defaults.yaml', 'templates/project', 'templates/local-motion', 'vitest.config.ts', 'tsconfig.json']) {
+  for (const path of ['config/defaults.yaml', 'templates/project', 'templates/local-motion', 'vitest.config.ts', 'tests/helpers/temp-root.ts', 'tsconfig.json']) {
     await mkdir(dirname(join(runtime, path)), { recursive: true });
     await cp(join(repository, path), join(runtime, path), { recursive: true });
   }
