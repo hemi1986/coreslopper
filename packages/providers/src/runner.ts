@@ -76,6 +76,7 @@ export class GenerationRunner {
       height: request.height,
       durationSeconds: request.durationSeconds,
       ...(request.cameraShot ? { cameraShot: request.cameraShot } : {}),
+      ...(request.postProcessKey ? { postProcessKey: request.postProcessKey } : {}),
       params,
       references: referenceHashes,
       ...(audioHash ? { audio: audioHash } : {}),
@@ -166,6 +167,18 @@ export class GenerationRunner {
       if (!(await fileExists(file))) throw new Error(`Provider reported a missing file: ${file}`);
     }
 
+    let files = output.files;
+    let zoomWindow: [number, number] | undefined;
+    let zoomFactor: number | undefined;
+    if (request.postProcess) {
+      const processed = await request.postProcess(files);
+      if (processed) {
+        files = processed.files;
+        zoomWindow = processed.zoomWindow;
+        zoomFactor = processed.zoomFactor;
+      }
+    }
+
     const cachedResult: Omit<GenerationResult, 'cached'> = {
       id: `gen_${hash.slice(0, 12)}`,
       hash,
@@ -180,12 +193,14 @@ export class GenerationRunner {
       ...(request.audio ? { audio: request.audio } : {}),
       params,
       costUsd: request.estimatedCostUsd,
-      files: output.files,
+      files,
       createdAt: new Date().toISOString(),
+      ...(zoomWindow ? { zoomWindow } : {}),
+      ...(zoomFactor !== undefined ? { zoomFactor } : {}),
     };
     await writeFile(cacheRecordPath, `${JSON.stringify({ result: cachedResult }, null, 2)}\n`, 'utf8');
 
-    const copied = await copyOutputs(output.files, request.outputDir, hash);
+    const copied = await copyOutputs(files, request.outputDir, hash);
     const result: GenerationResult = {
       ...cachedResult,
       files: copied,
