@@ -70,4 +70,10 @@ describe('storyboard blockout', () => {
     expect(resolved.shots).toHaveLength(1);
     expect(resolved.shots[0]!.blockout).toBe(true);
   });
+
+  it('ST-222: A blockout and a camera shot on one shot are refused', () => {
+    const text = message(() => resolveShot({ blockout: true, cameraShot: 'dolly-zoom' }));
+
+    expect(text).toBe('shot-004: a shot plans a blockout or names a camera shot, not both');
+  });
 });
