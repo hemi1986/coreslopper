@@ -15,7 +15,7 @@ touches: ["packages/core/src/schema.ts", "packages/core/src/h3.ts", "packages/pr
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md, docs/research/tela-local-provider.md]
-status: in-progress
+status: done
 ---
 
 ## Story

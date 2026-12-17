@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 110 of 111 domain stories done** · scenarios 403 of 407
+**Progress: 111 of 111 domain stories done** · scenarios 407 of 407
 
-**224 stories** · In Progress: 0 · Ready: 4 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 220 · Superseded: 0
+**224 stories** · In Progress: 0 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 221 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,7 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-227](ST-227-an-item-with-a-control-video-runs-on-h3-controlnet.md) | An item with a control video runs on plain MiniMax H3 with the Fun ControlNet patch | domain | Generation | should | – | medium | ST-225, ST-226 |
 | [ST-229](ST-229-agents-plan-write-and-judge-blockouts.md) | The storyboard, ai-clips and art-director agents plan, write and judge blockouts | task | – | should | – | medium | ST-224, ST-226, ST-227, ST-218 |
 | [ST-230](ST-230-blockout-control-feature-check.md) | A blockout shot goes from the storyboard to the render with its control video | feature-check | – | should | – | medium | all of `blockout-control` |
 | [ST-219](ST-219-bench-camera-shots-on-pika.md) | Bench whether camera shots work on Pika H3 Flex | spike | – | could | – | – | ST-215, ST-218 |
