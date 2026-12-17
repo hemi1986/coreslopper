@@ -222,4 +222,14 @@ describe('blockout clips in the queue', () => {
       durationSeconds: 73 / 24,
     });
   });
+
+  it('refuses a blockout whose characters on screen changed since its render', async () => {
+    const project = await blockoutProject([{ id: 'shot-004' }]);
+    await renderBlockoutFixture(project, 'shot-004', BLOCKOUT({ mannequins: [] }), ['mara']);
+
+    const error = await buildShotItems(project, { kind: 'clip', shots: ['004'] }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe('shot-004: the blockout changed since its render (blockout <project> shot-004)');
+  });
 });
