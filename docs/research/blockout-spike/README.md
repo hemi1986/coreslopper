@@ -171,3 +171,35 @@ rental). The 3-minute boot provisioning is unchanged; the extra downloads took a
 **Caveat.** The fixed prompt names the broad action, the table and the dolly-in, so the prompt alone asks for a
 similar shot. What the control visibly adds is the exact frame-0 placement, the table silhouette and the exact
 timing/framing across frames 0, 62 and 123; a no-control baseline was not run.
+
+## 5. Verdict, HS-304 and revisions
+
+**HS-304 resolved (spike 2026-12-17, `docs/research/blockout-spike/README.md`).** From a synthetic grey three.js
+blockout, MiniMax H3 with the Fun ControlNet Union 2.0 int8 patch follows depth, pose and both at strength 1, on a
+16 GB local GPU and on vast; depth's near-bright polarity is right; both conditions combine through two chained
+`MiniMaxH3FunControlNetApply` nodes; the 2.0 int8 patch fits beside the int8 model on 16 GB (peak 14.21 GiB of
+15.92 GiB, no v1 fallback); the clip's first frame follows the blockout in every mode; and the grey preview through
+the parked export's SDPose subgraph follows as well as a three.js-drawn pose. The combined clip at strength 1 is
+much darker, so depth or pose alone is the default unless both are needed until strength is tuned.
+
+**For ST-221:** ship the free UAL2 Standard and UAL1 Standard packs (both CC0, same 65-joint rig, both mannequin
+meshes, in-place and `_RM` root-motion GLBs). Move list from the table in §1: neutral `Walk_Loop` / `Idle_Loop`
+and the missing run, sit, point, fall, punch and dance moves come from UAL1 Standard; UAL2 Standard contributes
+`Zombie_Walk_Fwd_Loop`/`Walk_Carry_Loop`, its idle variants, `Hit_Knockback`, `LayToIdle` and `Melee_Hook`; no
+free Standard pack has a turn move, so turn by rotating the mannequin in the blockout.
+
+**For ST-223:** the blockout offers depth (near bright, linear), pose (OpenPose COCO-18, 18 keypoints, DWPose's 18
+limb colours, from the bones; head points derived from the `Head` bone) and both (depth apply then pose apply,
+chained, strength 1 each, or a blended stream); the grey preview through the export's SDPose finds grey mannequins,
+so the story may drop its own pose drawing.
+
+**For ST-225:** use the 2.0 int8 patch (`minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors`,
+4.53 GB); it fits on 16 GB local and on vast. For both, chain two `MiniMaxH3FunControlNetApply` nodes (second
+`model` = first output). Vast provisioning needs the patch, `sdpose_wholebody_fp16.safetensors` and
+`rt_detr_v4-x-hgnet_fp16.safetensors` added to the template's boot downloads.
+
+**Stories of the feature to revise before ready:** ST-221 (mannequin packs and move list), ST-223 (control types,
+near-bright depth, COCO-18 pose, dropping the drawn pose), ST-225 (2.0 int8 patch, chained apply nodes, vast
+provisioning of the patch/SDPose/RT-DETR), and ST-224/ST-229/ST-230 where they name the list of control types or the
+move list. This worker does not edit other story files (build rules); the orchestrator/user applies these revisions
+before those stories become ready. HS-304 is set to resolved in `docs/domain/events.yaml` with this result.

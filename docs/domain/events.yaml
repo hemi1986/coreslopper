@@ -5224,7 +5224,8 @@ hotspots:
   - id: HS-304
     question: "Which control types does the Fun ControlNet follow from a synthetic blockout – depth, pose, both at once – does it fit a 16 GB GPU, and is the first frame of the clip followed?"
     refs: [AGG-Blockout, CMD-RunGenerationBatch]
-    status: open
+    status: resolved
+    resolution: "From a synthetic grey three.js blockout at strength 1, Fun ControlNet Union 2.0 int8 follows depth, pose and both (two chained apply nodes); depth's near-bright polarity is right; the 4.53 GB 2.0 int8 patch fits beside the int8 model on 16 GB local (peak 14.21 GiB of 15.92 GiB, no v1 fallback) and on vast; the first frame follows in every mode. The grey preview through the export's SDPose also follows as well as a drawn pose; the combined clip at strength 1 is much darker, so single-type control is the default (spike 2026-12-17, docs/research/blockout-spike/README.md; recommendation, not reviewed by the user – delegated)"
 
 flows:
   - id: FLOW-AutonomousStage
