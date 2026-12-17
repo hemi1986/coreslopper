@@ -1,7 +1,7 @@
 {
   "tool": "kataster",
   "version": "0.15.0",
-  "installedAt": "2026-12-17T18:55:45.793Z",
+  "installedAt": "2026-12-17T23:27:36.204Z",
   "files": {
     ".claude/agents/acceptance-tester.md": "481b6efacce29dc49934db7ddd3f08d0fa7a1d3aeae93ce8a700170af43f7d9b",
     ".claude/agents/code-reviewer.md": "057cc7a2aa52ec100a9b868e801ee49d193b7da349cb1bb36f023f83ad15b5b1",
@@ -83,7 +83,7 @@
     ".claude/orchestrator/harness/opencode.ts": "957fb659e8d0b23510496441dcea11e252732d56b95f1d28d304c2072975c3b0",
     ".claude/orchestrator/harness/types.ts": "fe153613dd9f747da9dd58baa52a836faac59f1559290c9d6373d7e1c824d0d2",
     ".claude/orchestrator/machine.ts": "54c4a2ae3ef62a2a2ecd451c5f46f98e82bbe20df386209e2e5eaacfbe361fa2",
-    ".claude/orchestrator/main.ts": "4e7caa74f3a8886165c92f666c444c0abe2290bd06eaf2a5799bf1e68809c9a0",
+    ".claude/orchestrator/main.ts": "03ffeb260926e2df3a1fc8305dbb012e94c0985f9c33c22291ac29f35ddf9af0",
     ".claude/orchestrator/merge.ts": "6ed40fc5b8751651ae2e5600ac09ea724fb25a40bf810349d267136e447473e4",
     ".claude/orchestrator/metrics.ts": "69d9f316de62e507d345f3717addc3fc7d81e98204572031df501adf39ba4148",
     ".claude/orchestrator/mutex.ts": "4620a61ae32c9a6f563962ae404e75d417f6d914c6501eaeda0bd4ab4247dcb1",
@@ -99,7 +99,7 @@
     ".claude/orchestrator/scheduler.ts": "425210fc6371ea8554ec914166125f60b3e26c118383e909a3acd0941c86517b",
     ".claude/orchestrator/schemas.ts": "f04a3304721bd2928fe4fd67014d44dd24c8b638b3c66f3aa214dac19ab1e77d",
     ".claude/orchestrator/step.ts": "911e11e6b8a210f1e1400276fc07a6f7012f03bf02280186a6781a847f7bf314",
-    ".claude/orchestrator/store.ts": "76b74ace98bc0b77fa48c79c787f58fc6108f17cc13fe8c3f6d5d55853168a2a",
+    ".claude/orchestrator/store.ts": "bc6d631add1998614fbb3645a6faa543b9ac00a1db6c51083f9d981d927a7041",
     ".claude/orchestrator/summary.ts": "b257bad496b5933c38ac4b16d9a6dcca7aafab784bc6893e246e9ee189d457e7",
     ".claude/orchestrator/types.ts": "9b32337d068496c211888461110e90514a6eb29faad473d4d100f43057b300a0",
     ".claude/orchestrator/worktree.ts": "66086f49b9c8e320ed1542bcaf2c39d8096a89b627b510cab0a84a2384923d03",
@@ -180,7 +180,7 @@
     ".claude/skills/marathon/RESUME.md": "d53934b099105dadae2cd2b6ff12ca88cd8661a70907cd3d045f1b88eedce271",
     ".claude/skills/marathon/scripts/marathon-plan.ts": "6fd4d8fca46c84c37334e7c39f2988c3f53bdd7e7aa4173a94a292180b28e023",
     ".claude/skills/marathon/scripts/marathon-state.ts": "e3a1095b008a04e97655d5fbf4251780e878d3e665e4ea6f2947f4b5c417d61c",
-    ".claude/skills/marathon/SKILL.md": "25a493dacd08e55a015bf8f171a78f9ee0086abd40728d8f3098788c563147ef",
+    ".claude/skills/marathon/SKILL.md": "c0d679cbb0a7a34d3636b92c1f2db9fac6a6d4e771ee5fbfdbcf6d60c6a753b8",
     ".claude/skills/metrics/export/export-run.ts": "951a41fc92fdcaef8f374c5b3ceba5d457d68d814eded54706adf2a306466c94",
     ".claude/skills/metrics/schema/run-export.schema.json": "229bf93647bfee88c8e9ac53ab5083c785c07cea670059da20992a210d80baaa",
     ".claude/skills/metrics/scripts/story-metrics.ts": "e7000e0863a7ea0cdc9dbc8dfcd1e2d75a0b6154cafefbf103d59632e5afedf8",
@@ -203,7 +203,7 @@
     ".claude/skills/user-stories/scripts/lint-story.ts": "a0ca47ddf165101f8a515325105a1e1ce3a3b9ef0dbb4ae2e02fc55da3fbe58a",
     ".claude/skills/user-stories/scripts/render-backlog.ts": "98fd2c92f6b08d7f6560e60cec9e7459c8eb45add8d063d9ac57cd0b68e1cb69",
     ".claude/skills/user-stories/scripts/validate-stories.ts": "f5b11c2941bd591bd0a574a58e0e58e2d8a8b452be9b9be5c489d4b350b8f2b9",
-    ".claude/skills/user-stories/SKILL.md": "a627bbc2e9352aeac64fd07819183de9a50917499401e41553113cd4c858d59a",
+    ".claude/skills/user-stories/SKILL.md": "c0567c31247ed3be1970d0461ec82f328390367645ec261ccbd919ec7ebf9080",
     ".claude/skills/user-stories/templates/feature-template.md": "d66c12f6603698e1e62c8ae97a05d929bf36ef5c0cfdb8e5720a91dbfb5fd9bb",
     ".claude/skills/user-stories/templates/story-template.md": "fa9246fe281f86456808aa9425f9c38d3a93507c977f2954d2c7a5c6de84ee9a",
     ".claude/skills/ux-design/SKILL.md": "726204ca60e251eda5cf9a38d8b78e06c51dbdb8a2ea33c5f6a2a4e0db71c4bc",
@@ -237,10 +237,10 @@
     ".opencode/commands/shape.md": "76bb7ebd39f86e9cfcb1b86026ded8555f999a49b1785fb6e28d1f7ade38947b",
     ".opencode/opencode.jsonc": "50971350c101277eb79105ea21d28e0d346790587b6721d98965956a74672f1f",
     ".opencode/plugins/kataster/index.ts": "b65e484543ddab489ff2a030d912ef05e4d0b32a964baaff8424c1667c195f32",
-    "AGENTS.md": "8bce803ffffac5797ef7767bb70921ba3453359d0fb8b26ded0b34bdc4b3203e"
+    "AGENTS.md": "4a9779322c39d5693ef5f5237c92d63949c7c772da4a56e22db915f8616b0f26"
   },
   "blocks": {
-    "AGENTS.md": "ea6618dd8d8ecedff2be0c7c6fbe9c6d4099cf2695eaff8e7d651081165dd626"
+    "AGENTS.md": "bd2924bcabd0c1ba736130ccd9f3c383b1e51f33e856c6df7f33a3ba99bb2dee"
   },
   "offered": {
     ".claude/skills/implement/FINISH.md": "f646915d7d65026afbc7d938c915c13dd0e6862164c0a15e7b98581f97b27b71",
