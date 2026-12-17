@@ -110,12 +110,22 @@ export async function checkBlockout(options: BlockoutOptions): Promise<CheckedBl
   };
 }
 
-async function replaceFile(source: string, target: string): Promise<void> {
-  await ensureDir(dirname(target));
-  const temporary = `${target}.tmp-${process.pid}-${Date.now()}`;
-  const { copyFile, rename } = await import('node:fs/promises');
-  await copyFile(source, temporary);
-  await rename(temporary, target);
+/** Copy every rendered file beside its target first, then rename all of them, so a failed copy leaves the old files. */
+async function installFiles(files: Array<{ source: string; target: string }>): Promise<void> {
+  const { copyFile, rename, rm } = await import('node:fs/promises');
+  const staged: Array<{ temporary: string; target: string }> = [];
+  try {
+    for (const [index, { source, target }] of files.entries()) {
+      await ensureDir(dirname(target));
+      const temporary = `${target}.tmp-${process.pid}-${Date.now()}-${index}`;
+      await copyFile(source, temporary);
+      staged.push({ temporary, target });
+    }
+    for (const { temporary, target } of staged) await rename(temporary, target);
+  } catch (error) {
+    for (const { temporary } of staged) await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
 }
 
 /**
@@ -137,12 +147,7 @@ export async function renderBlockout(options: BlockoutOptions): Promise<{
   ]);
   const workDir = join(root, '.cache', 'blockout', `${project.config.slug}-${shot.id}`);
   await ensureDir(workDir);
-  const serveUrl = await bundle({
-    entryPoint: join(root, 'packages/remotion/src/index.ts'),
-    publicDir: join(root, 'packages/remotion/public'),
-    symlinkPublicDir: true,
-    webpackOverride: webpackOverrideFor(root),
-  });
+  let serveUrl: string | undefined;
   const baseProps: BlockoutProps = {
     blockout,
     pass: 'preview',
@@ -152,6 +157,12 @@ export async function renderBlockout(options: BlockoutOptions): Promise<{
   };
   const limits = renderLimits();
   try {
+    serveUrl = await bundle({
+      entryPoint: join(root, 'packages/remotion/src/index.ts'),
+      publicDir: join(root, 'packages/remotion/public'),
+      symlinkPublicDir: true,
+      webpackOverride: webpackOverrideFor(root),
+    });
     const composition = await selectComposition({ serveUrl, id: 'Blockout', inputProps: baseProps });
     const previewTemp = join(workDir, `${shot.id}.preview.mp4`);
     const depthTemp = join(workDir, `${shot.id}.depth.mp4`);
@@ -160,7 +171,7 @@ export async function renderBlockout(options: BlockoutOptions): Promise<{
     const render = (inputProps: BlockoutProps, outputLocation: string) =>
       renderMedia({
         composition,
-        serveUrl,
+        serveUrl: serveUrl!,
         codec: 'h264',
         outputLocation,
         inputProps,
@@ -175,8 +186,10 @@ export async function renderBlockout(options: BlockoutOptions): Promise<{
       });
     await render(previewProps, previewTemp);
     await render(depthProps, depthTemp);
-    await replaceFile(previewTemp, paths.preview);
-    await replaceFile(depthTemp, paths.depth);
+    await installFiles([
+      { source: previewTemp, target: paths.preview },
+      { source: depthTemp, target: paths.depth },
+    ]);
     await writeJsonAtomic(
       paths.record,
       BlockoutRenderRecordSchema.parse({
@@ -194,7 +207,7 @@ export async function renderBlockout(options: BlockoutOptions): Promise<{
     return { preview: paths.preview, depth: paths.depth, record: paths.record };
   } finally {
     const { rm } = await import('node:fs/promises');
-    await rm(serveUrl, { recursive: true, force: true }).catch(() => undefined);
+    if (serveUrl) await rm(serveUrl, { recursive: true, force: true }).catch(() => undefined);
     await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
   }
 }
