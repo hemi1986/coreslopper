@@ -26,7 +26,7 @@ a turn is a change of facing in the blockout, not a move.
 Paid tiers and Mixamo files are never shipped (F4).
 
 ## Acceptance Criteria
-- [ ] The in-place GLBs `UAL1_Standard.glb` and `UAL2_Standard.glb` and the female mesh
+- [x] The in-place GLBs `UAL1_Standard.glb` and `UAL2_Standard.glb` and the female mesh
       `Female Mannequin/Unreal-Godot/Mannequin_F.glb` lie under `packages/remotion/public/mannequin/` (or the path the
       runtime build serves to Remotion), with each pack's licence text beside it; the root-motion `_RM` GLBs are not
       shipped. `docs/THIRD_PARTY.md` names both packs, the tier, the licence and the download date, and
