@@ -524,6 +524,89 @@ export const StoryboardSchema = z.object({
   shots: z.array(ShotSchema).min(1),
 });
 
+/**
+ * A blockout (ADR 0073, ST-223): a shot planned in 3D as grey mannequins, simple props and a camera path
+ * (`assets/blockouts/<shot>.json`). Scene units are metres, the floor is y = 0, positions are solid centres, rotations
+ * and facing are in degrees around the axes (XYZ Euler), facing 0 looks along +Z, and focal length is in millimetres on
+ * three.js' default 35 mm film gauge.
+ */
+const BlockoutVec3Schema = z.tuple([z.number(), z.number(), z.number()]);
+
+/** One move of a mannequin: a catalog move name and the second it starts (`mannequin-moves.ts`). */
+export const BlockoutMoveSchema = z.object({
+  move: z.string().min(1),
+  at: z.number(),
+});
+
+/** One path key in the floor plane: the mannequin's x and z at a second. */
+export const BlockoutPathKeySchema = z.object({
+  at: z.number(),
+  x: z.number(),
+  z: z.number(),
+});
+
+export const BlockoutMannequinSchema = z
+  .object({
+    /** The character id this mannequin stands for; absent when `extra: true`. */
+    character: z.string().min(1).optional(),
+    /** An extra figure of the shot that is no named character. */
+    extra: z.literal(true).optional(),
+    /** `female` uses the female mesh (`Mannequin_F.glb`); the default `male` uses the `Mannequin` mesh. */
+    body: z.enum(['male', 'female']).default('male'),
+    moves: z.array(BlockoutMoveSchema).min(1).default([{ move: 'idle', at: 0 }]),
+    path: z.array(BlockoutPathKeySchema).min(1).default([{ at: 0, x: 0, z: 0 }]),
+    /** Which way the mannequin faces in degrees around Y (0 faces +Z, 90 faces +X). */
+    facing: z.number().default(0),
+  })
+  .superRefine((mannequin, context) => {
+    const named = mannequin.character !== undefined;
+    const extra = mannequin.extra === true;
+    if (named === extra) {
+      context.addIssue({
+        code: 'custom',
+        message: 'a mannequin names a character or is extra: true, not both',
+      });
+    }
+  });
+
+export const BlockoutPropSchema = z.object({
+  kind: z.enum(['box', 'cylinder', 'sphere', 'plane', 'stairs']),
+  /** Centre of the solid in metres. */
+  position: BlockoutVec3Schema,
+  /** Width, height and depth in metres. */
+  size: BlockoutVec3Schema,
+  /** XYZ Euler rotation in degrees. */
+  rotation: BlockoutVec3Schema.default([0, 0, 0]),
+});
+
+export const BlockoutCameraKeySchema = z.object({
+  at: z.number(),
+  position: BlockoutVec3Schema,
+  target: BlockoutVec3Schema,
+  /** Focal length in millimetres (35 mm film gauge). */
+  focalLength: z.number().positive(),
+});
+
+/** The control type and strength the blockout asks for; the range of strength is CMD-RenderBlockout's (ST-224). */
+export const BlockoutControlSchema = z.object({
+  type: z.enum(['depth', 'pose']),
+  strength: z.number().default(1),
+});
+
+export const BlockoutSchema = z.object({
+  seconds: z.number().positive(),
+  mannequins: z.array(BlockoutMannequinSchema).default([]),
+  props: z.array(BlockoutPropSchema).default([]),
+  camera: z.array(BlockoutCameraKeySchema).min(1),
+  control: BlockoutControlSchema.default({ type: 'depth', strength: 1 }),
+});
+
+export type Blockout = z.infer<typeof BlockoutSchema>;
+export type BlockoutMannequin = z.infer<typeof BlockoutMannequinSchema>;
+export type BlockoutProp = z.infer<typeof BlockoutPropSchema>;
+export type BlockoutCameraKey = z.infer<typeof BlockoutCameraKeySchema>;
+export type BlockoutControl = z.infer<typeof BlockoutControlSchema>;
+
 export const TypographyStyleSchema = z.object({
   family: z.string().min(1),
   weight: z.number().int().min(100).max(900).optional(),

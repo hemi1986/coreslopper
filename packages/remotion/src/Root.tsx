@@ -1,8 +1,17 @@
 import { Composition, type CalculateMetadataFunction } from 'remotion';
+import { Blockout } from './Blockout';
 import { MusicVideo } from './MusicVideo';
 import { Thumbnail } from './Thumbnail';
+import { BLOCKOUT_FPS, BLOCKOUT_HEIGHT, BLOCKOUT_WIDTH, blockoutDurationInFrames } from './lib/blockout';
 import { THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, thumbnailSize } from './lib/thumbnail';
-import { defaultThumbnailProps, defaultVideoProps, type ThumbnailProps, type VideoProps } from './types';
+import {
+  defaultBlockoutProps,
+  defaultThumbnailProps,
+  defaultVideoProps,
+  type BlockoutProps,
+  type ThumbnailProps,
+  type VideoProps,
+} from './types';
 
 const calculateMetadata: CalculateMetadataFunction<VideoProps> = ({ props }) => ({
   durationInFrames: Math.max(1, props.durationInFrames),
@@ -15,6 +24,13 @@ const thumbnailMetadata: CalculateMetadataFunction<ThumbnailProps> = ({ props })
   ...thumbnailSize(props.format ?? '16x9'),
   durationInFrames: 1,
   fps: 30,
+});
+
+const blockoutMetadata: CalculateMetadataFunction<BlockoutProps> = ({ props }) => ({
+  durationInFrames: blockoutDurationInFrames(props.blockout),
+  fps: BLOCKOUT_FPS,
+  width: BLOCKOUT_WIDTH,
+  height: BLOCKOUT_HEIGHT,
 });
 
 export function RemotionRoot() {
@@ -39,6 +55,16 @@ export function RemotionRoot() {
         height={THUMBNAIL_HEIGHT}
         defaultProps={defaultThumbnailProps}
         calculateMetadata={thumbnailMetadata}
+      />
+      <Composition
+        id="Blockout"
+        component={Blockout}
+        durationInFrames={blockoutDurationInFrames(defaultBlockoutProps.blockout)}
+        fps={BLOCKOUT_FPS}
+        width={BLOCKOUT_WIDTH}
+        height={BLOCKOUT_HEIGHT}
+        defaultProps={defaultBlockoutProps}
+        calculateMetadata={blockoutMetadata}
       />
     </>
   );
