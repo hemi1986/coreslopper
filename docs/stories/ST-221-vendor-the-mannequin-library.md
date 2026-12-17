@@ -31,7 +31,7 @@ Paid tiers and Mixamo files are never shipped (F4).
       runtime build serves to Remotion), with each pack's licence text beside it; the root-motion `_RM` GLBs are not
       shipped. `docs/THIRD_PARTY.md` names both packs, the tier, the licence and the download date, and
       `scripts/runtime-files.mjs` classifies the new paths.
-- [ ] `packages/core/src/mannequin-moves.ts` holds the catalog: per move its name in the workspace's words (`walk`,
+- [x] `packages/core/src/mannequin-moves.ts` holds the catalog: per move its name in the workspace's words (`walk`,
       `run`, `idle`, `sit-down`, `point`, …), the GLB file and the clip name in it, its length in seconds as
       three.js reads it (`AnimationClip.duration`), and whether it loops. At least: `walk` `Walk_Loop`, `run`
       `Jog_Fwd_Loop`, `sprint` `Sprint_Loop`, `idle` `Idle_Loop`, `talk` `Idle_Talking_Loop`, `sit-down`

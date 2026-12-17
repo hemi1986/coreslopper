@@ -1,8 +1,29 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MANNEQUIN_MOVES, mannequinMove } from '../packages/core/src/index.ts';
+import * as browser from '../packages/core/src/browser.ts';
 
 const MANNEQUIN_DIR = join(process.cwd(), 'packages/remotion/public/mannequin');
+
+const REQUIRED_MOVES = [
+  { name: 'walk', glb: 'mannequin/UAL1_Standard.glb', clip: 'Walk_Loop', seconds: 1.333, loops: true },
+  { name: 'run', glb: 'mannequin/UAL1_Standard.glb', clip: 'Jog_Fwd_Loop', seconds: 0.933, loops: true },
+  { name: 'sprint', glb: 'mannequin/UAL1_Standard.glb', clip: 'Sprint_Loop', seconds: 0.667, loops: true },
+  { name: 'idle', glb: 'mannequin/UAL1_Standard.glb', clip: 'Idle_Loop', seconds: 2.5, loops: true },
+  { name: 'talk', glb: 'mannequin/UAL1_Standard.glb', clip: 'Idle_Talking_Loop', seconds: 2.933, loops: true },
+  { name: 'sit-down', glb: 'mannequin/UAL1_Standard.glb', clip: 'Sitting_Enter', seconds: 1.3, loops: false },
+  { name: 'sit', glb: 'mannequin/UAL1_Standard.glb', clip: 'Sitting_Idle_Loop', seconds: 1.667, loops: true },
+  { name: 'stand-up', glb: 'mannequin/UAL1_Standard.glb', clip: 'Sitting_Exit', seconds: 1.033, loops: false },
+  { name: 'point', glb: 'mannequin/UAL1_Standard.glb', clip: 'Interact', seconds: 2, loops: false },
+  { name: 'fall', glb: 'mannequin/UAL1_Standard.glb', clip: 'Death01', seconds: 2.4, loops: false },
+  { name: 'punch', glb: 'mannequin/UAL1_Standard.glb', clip: 'Punch_Cross', seconds: 1, loops: false },
+  { name: 'dance', glb: 'mannequin/UAL1_Standard.glb', clip: 'Dance_Loop', seconds: 1, loops: true },
+  { name: 'carry', glb: 'mannequin/UAL2_Standard.glb', clip: 'Walk_Carry_Loop', seconds: 2, loops: true },
+  { name: 'fold-arms', glb: 'mannequin/UAL2_Standard.glb', clip: 'Idle_FoldArms_Loop', seconds: 2.5, loops: true },
+  { name: 'phone', glb: 'mannequin/UAL2_Standard.glb', clip: 'Idle_TalkingPhone_Loop', seconds: 2.933, loops: true },
+  { name: 'knocked-back', glb: 'mannequin/UAL2_Standard.glb', clip: 'Hit_Knockback', seconds: 0.833, loops: false },
+];
 
 const MANNEQUIN_FILES = [
   'UAL1_Standard.glb',
@@ -48,5 +69,21 @@ describe('the vendored mannequin library', () => {
     expect(notices).toMatch(/Standard \(free\)/);
     expect(notices).toContain('CC0 1.0 Universal');
     expect(notices).toContain('2026-12-17');
+  });
+
+  it('catalogues the required moves with their GLB file, clip name, length and loop flag', () => {
+    expect(MANNEQUIN_MOVES.length).toBeGreaterThanOrEqual(REQUIRED_MOVES.length);
+    expect(new Set(MANNEQUIN_MOVES.map((move) => move.name)).size).toBe(MANNEQUIN_MOVES.length);
+    for (const required of REQUIRED_MOVES) {
+      expect(mannequinMove(required.name), required.name).toEqual(required);
+      expect(MANNEQUIN_MOVES.find((move) => move.name === required.name), required.name).toEqual(required);
+    }
+    expect(mannequinMove('moonwalk')).toBeUndefined();
+  });
+
+  it('exports the catalog to browser code and to core', () => {
+    expect(MANNEQUIN_MOVES.length).toBeGreaterThanOrEqual(REQUIRED_MOVES.length);
+    expect(browser.MANNEQUIN_MOVES).toBe(MANNEQUIN_MOVES);
+    expect(browser.mannequinMove).toBe(mannequinMove);
   });
 });
