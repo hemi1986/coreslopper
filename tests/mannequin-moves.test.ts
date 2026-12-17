@@ -72,6 +72,11 @@ describe('the vendored mannequin library', () => {
     expect(notices).toContain('2026-12-17');
   });
 
+  it('adds at most 20 MB of files to the npm package', () => {
+    const bytes = filesUnder(MANNEQUIN_DIR).reduce((sum, file) => sum + statSync(join(MANNEQUIN_DIR, file)).size, 0);
+    expect(bytes).toBeLessThanOrEqual(20 * 1024 * 1024);
+  });
+
   it('catalogues the required moves with their GLB file, clip name, length and loop flag', () => {
     expect(MANNEQUIN_MOVES.length).toBeGreaterThanOrEqual(REQUIRED_MOVES.length);
     expect(new Set(MANNEQUIN_MOVES.map((move) => move.name)).size).toBe(MANNEQUIN_MOVES.length);

@@ -40,7 +40,7 @@ Paid tiers and Mixamo files are never shipped (F4).
       `Idle_FoldArms_Loop`, `phone` `Idle_TalkingPhone_Loop`, `knocked-back` `Hit_Knockback` (UAL2).
 - [x] A test loads the GLB and fails when a catalog move has no clip of that name or its length differs by more than
       one frame.
-- [ ] The files add at most 20 MB to the npm package (`npm run pack:check`).
+- [x] The files add at most 20 MB to the npm package (`npm run pack:check`).
 - [ ] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
