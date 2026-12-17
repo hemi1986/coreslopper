@@ -27,7 +27,7 @@ English like the rest of the board.
 ## Acceptance Criteria
 - [x] A card of a shot with a current blockout render shows the label "Blockout" and the preview's middle frame; a
       click plays the preview, the toggle plays the control video of the blockout's type.
-- [ ] A card of a shot that plans a blockout without a render shows "Blockout not rendered yet"; with a stale render
+- [x] A card of a shot that plans a blockout without a render shows "Blockout not rendered yet"; with a stale render
       "Blockout changed since its render".
 - [ ] A shot without a blockout shows no blockout element.
 - [ ] The board serves the blockout videos through its whitelist of project files and nothing else of

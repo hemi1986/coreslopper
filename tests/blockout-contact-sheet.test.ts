@@ -141,6 +141,30 @@ describe('the contact sheet blockout read model', () => {
       control: { path: 'assets/blockouts/shot-002.preview.mp4' },
     });
   });
+
+  it('a shot that plans a blockout without a render is not rendered', async () => {
+    const { dir } = await workspace();
+    await writeBlockout(dir);
+    const card = ok(await contactSheet(dir)).cards[1]!;
+    expect(card.blockout).toEqual({ status: 'not-rendered' });
+  });
+
+  it('a render whose blockout file changed is stale', async () => {
+    const { dir } = await workspace();
+    const raw = await writeBlockout(dir);
+    await writeRender(dir, raw);
+    await writeBlockout(dir, { ...BLOCKOUT, camera: [...BLOCKOUT.camera, { at: 2, position: [0, 1, 4], target: [0, 1, 0], focalLength: 50 }] });
+    const card = ok(await contactSheet(dir)).cards[1]!;
+    expect(card.blockout).toEqual({ status: 'changed' });
+  });
+
+  it('a render whose shot characters on screen changed is stale', async () => {
+    const { dir } = await workspace();
+    const raw = await writeBlockout(dir);
+    await writeRender(dir, raw, { characters: ['mara'] });
+    const card = ok(await contactSheet(dir)).cards[1]!;
+    expect(card.blockout).toEqual({ status: 'changed' });
+  });
 });
 
 // ---- the tab's module ----
@@ -237,5 +261,22 @@ describe('the contact sheet blockout card', () => {
     toggle.listeners.get('click')!({ stopPropagation: vi.fn() });
     expect(video.getAttribute('src')).toBe('/files/demo/assets/blockouts/shot-002.preview.mp4?v=2026-12-17T10%3A00%3A00.000Z');
     expect(video.played).toBe(1);
+  });
+
+  it('a planned blockout without a render says "Blockout not rendered yet" and has no video', () => {
+    const body = sheets(card('shot-002', { blockout: { status: 'not-rendered' } }));
+    const panel = nodes(body).find((node) => node.className === 'sheet-blockout')!;
+    expect(panel.getAttribute('data-blockout')).toBe('not-rendered');
+    expect(panel.text()).toContain('Blockout');
+    expect(panel.text()).toContain('Blockout not rendered yet');
+    expect(panel.all().some((node) => node.tagName === 'VIDEO' || node.className === 'sheet-blockout-toggle')).toBe(false);
+  });
+
+  it('a stale blockout render says "Blockout changed since its render" and has no video', () => {
+    const body = sheets(card('shot-002', { blockout: { status: 'changed' } }));
+    const panel = nodes(body).find((node) => node.className === 'sheet-blockout')!;
+    expect(panel.getAttribute('data-blockout')).toBe('changed');
+    expect(panel.text()).toContain('Blockout changed since its render');
+    expect(panel.all().some((node) => node.tagName === 'VIDEO' || node.className === 'sheet-blockout-toggle')).toBe(false);
   });
 });

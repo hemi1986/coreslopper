@@ -123,7 +123,12 @@ function keepInSheet(event) { if (event && event.stopPropagation) event.stopProp
 function blockoutPart(slug, blockout) {
   if (!blockout) return null;
   const label = el('span', { class: 'chip blockout', text: t('sheetBlockout') });
-  if (blockout.status !== 'current') return null;
+  if (blockout.status === 'not-rendered' || blockout.status === 'changed') {
+    return el('div', { class: 'sheet-blockout', 'data-blockout': blockout.status, onclick: keepInSheet }, [
+      el('div', { class: 'sheet-blockout-head' }, [label]),
+      el('p', { class: 'sub', text: t(blockout.status === 'not-rendered' ? 'sheetBlockoutNotRendered' : 'sheetBlockoutChanged') })
+    ]);
+  }
   const video = el('video', {
     class: 'sheet-blockout-video', src: fileOf(slug, blockout.preview), preload: 'metadata', muted: true, playsinline: true, 'data-view': 'preview'
   });
