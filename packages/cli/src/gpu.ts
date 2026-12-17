@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import {
+  ConfigError,
   GPU_ALREADY_ACTIVE,
   GPU_BOOT_LIMIT_MS,
   GPU_NONE_ACTIVE,
@@ -16,7 +17,7 @@ import {
   type GpuRentalRecord,
   type GpuShutdownReason,
 } from '@coreslopper/core';
-import { VastApiError, VastClient, VastUncertainError, type FetchLike, type VastInstance } from '@coreslopper/providers';
+import { H3_CONTROL_FILES, VastApiError, VastClient, VastUncertainError, type FetchLike, type VastInstance } from '@coreslopper/providers';
 import { readGpuRental, readGpuRentals, recordGpuReady, recordGpuRented, recordGpuShutDown } from './gpu-rentals.js';
 import { processAlive, removeVastServer, writeVastServer } from './gpu-server.js';
 
@@ -183,6 +184,29 @@ export class GpuShutDownElsewhere extends Error {
 /** A boot failure whose rental was already shut down (or tried to be); its message is final. */
 class BootEnded extends Error {}
 
+/** The largest on-start script vast.ai takes (F4 in docs/research/vast-gpu-rental.md). */
+export const VAST_ONSTART_LIMIT = 4048;
+
+/** The shell commands that download the Fun ControlNet patch, SDPose and RT-DETR into the rental's ComfyUI. */
+export function controlProvisioningLines(modelsDir = '${WORKSPACE:-/workspace}/ComfyUI/models'): string[] {
+  const lines = [
+    `MODELS="${modelsDir}"`,
+    'mkdir -p "$MODELS/model_patches" "$MODELS/checkpoints" "$MODELS/diffusion_models"',
+  ];
+  for (const hint of H3_CONTROL_FILES) {
+    const target = `$MODELS/${hint.folder}/${hint.file}`;
+    lines.push(`[ -f "${target}" ] || curl -L --fail --create-dirs -o "${target}" "${hint.url}"`);
+  }
+  return lines;
+}
+
+/** The template's on-start script with the Fun ControlNet downloads before its original commands. */
+export function provisionedOnstart(original: string): string {
+  const lines = original.split('\n');
+  const shebang = lines[0]?.startsWith('#!') ? `${lines.shift()!}\n` : '';
+  return `${shebang}set -e\n${controlProvisioningLines().join('\n')}\n${lines.join('\n')}`;
+}
+
 export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
   const config = readVastConfig(options.env ?? process.env);
   const now = options.now ?? (() => new Date());
@@ -244,9 +268,15 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
 
     try {
       const token = randomBytes(32).toString('base64url');
+      const onstart = provisionedOnstart(await client.templateOnstart(config.template));
+      if (onstart.length > VAST_ONSTART_LIMIT) {
+        throw new ConfigError(
+          `The provisioned on-start script is ${onstart.length} characters; vast.ai allows at most ${VAST_ONSTART_LIMIT}.`,
+        );
+      }
       let instanceId: string;
       try {
-        instanceId = await client.createInstance(offer.id, { template: config.template, label, diskGb: config.diskGb, token });
+        instanceId = await client.createInstance(offer.id, { template: config.template, label, diskGb: config.diskGb, token, onstart });
       } catch (error) {
         if (isCreditRefusal(error)) throw new ValidationError(gpuCreditMessage(error.vastMessage ?? ''));
         if (error instanceof VastUncertainError) {

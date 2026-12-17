@@ -317,3 +317,26 @@ describe('gpu up – round 2', () => {
   });
 });
 
+
+describe('gpu up – Fun ControlNet provisioning (ST-225)', () => {
+  it('adds the patch, SDPose and RT-DETR downloads to the template on-start script before its entrypoint', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await up(vast);
+    const onstart = String(vast.created[0]!.body.onstart);
+    for (const url of [
+      'https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors',
+      'https://huggingface.co/Comfy-Org/SDPose/resolve/main/checkpoints/sdpose_wholebody_fp16.safetensors',
+      'https://huggingface.co/Comfy-Org/SDPose/resolve/main/diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors',
+    ]) {
+      expect(onstart).toContain(url);
+    }
+    expect(onstart).toContain('PROVISIONING_COMFYUI_WORKFLOWS');
+    expect(onstart.indexOf('curl -L --fail')).toBeLessThan(onstart.indexOf('entrypoint.sh'));
+  });
+
+  it('refuses to rent when the template has no on-start script', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)], templateMissing: true });
+    await expect(up(vast)).rejects.toThrow(/has no on-start script/);
+    expect(vast.created).toEqual([]);
+  });
+});

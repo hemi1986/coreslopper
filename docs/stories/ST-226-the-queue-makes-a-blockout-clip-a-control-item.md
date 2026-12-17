@@ -14,7 +14,7 @@ depends_on: [ST-224, ST-214]
 touches: ["packages/core/src/schema.ts", "packages/cli/src/queue.ts", "packages/cli/src/generate.ts"]
 labels: [feature:blockout-control]
 feature: blockout-control
-status: ready
+status: done
 ---
 
 ## Story

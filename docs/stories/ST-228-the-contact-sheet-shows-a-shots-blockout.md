@@ -10,7 +10,7 @@ depends_on: [ST-224]
 touches: ["packages/cli/src/board/**", "packages/cli/src/board-contact-sheet.ts", "packages/cli/src/board-http.ts", "packages/cli/src/contact-sheet.ts", "packages/core/src/board-files.ts"]
 labels: [feature:blockout-control]
 feature: blockout-control
-status: ready
+status: done
 ---
 
 ## Task
@@ -25,14 +25,14 @@ with a stale one, the card says "Blockout not rendered yet" or "Blockout changed
 English like the rest of the board.
 
 ## Acceptance Criteria
-- [ ] A card of a shot with a current blockout render shows the label "Blockout" and the preview's middle frame; a
+- [x] A card of a shot with a current blockout render shows the label "Blockout" and the preview's middle frame; a
       click plays the preview, the toggle plays the control video of the blockout's type.
-- [ ] A card of a shot that plans a blockout without a render shows "Blockout not rendered yet"; with a stale render
+- [x] A card of a shot that plans a blockout without a render shows "Blockout not rendered yet"; with a stale render
       "Blockout changed since its render".
-- [ ] A shot without a blockout shows no blockout element.
-- [ ] The board serves the blockout videos through its whitelist of project files and nothing else of
+- [x] A shot without a blockout shows no blockout element.
+- [x] The board serves the blockout videos through its whitelist of project files and nothing else of
       `assets/blockouts/`.
-- [ ] Tests for the read model (the three card states) and the whitelist; `npm test`, `npm run typecheck` and the
+- [x] Tests for the read model (the three card states) and the whitelist; `npm test`, `npm run typecheck` and the
       gate are green.
 
 ## Out of Scope

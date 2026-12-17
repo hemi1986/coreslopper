@@ -24,7 +24,7 @@ license: MIT
 ## Process
 
 1. Read the treatment, effective timing, style bible, and character bible.
-2. Use the `grilling` skill to sharpen the shot list before writing it: what each shot must accomplish, which lyric or beat it lands on, why its source is motion, AI clip, footage, or mixed, and – for AI clips – where a camera shot carries the moment (the theme, the song's or script's peaks, the genre). Pick it from the Shot Library's `shots/INDEX.md` by what a viewer sees. A camera shot is a highlight, not every shot's default; mind what the library's shots need (opening framing, subjects, a place with foreground or a horizon); only an AI clip without lip-sync takes one (see **Camera shots**).
+2. Use the `grilling` skill to sharpen the shot list before writing it: what each shot must accomplish, which lyric or beat it lands on, why its source is motion, AI clip, footage, or mixed, and – for AI clips – where a camera shot carries the moment (the theme, the song's or script's peaks, the genre) and where a blockout is needed because a prompt cannot place the shot reliably (several characters moving against each other, exact blocking, a camera path the shot library lacks or that follows the figures, action H3 would read freely). Pick a camera shot from the Shot Library's `shots/INDEX.md` by what a viewer sees. A camera shot is a highlight, not every shot's default; mind what the library's shots need (opening framing, subjects, a place with foreground or a horizon); only an AI clip without lip-sync takes one (see **Camera shots**). A blockout is likewise a highlight, never every shot's default, and only an AI clip without lip-sync and without a camera shot takes one (see **Blockouts**).
 3. Write `storyboard.yaml`:
    - Shots ordered by start time, IDs `shot-001`, `shot-002`, …
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
@@ -37,6 +37,7 @@ license: MIT
    - A local entry's flags change what the shot draws: `wrapsMedia` makes a motion layer of a mixed shot take the media layers below it (`zIndex`) as its children, and `drawsText` shows the shot's `text` itself, so the text overlay is left out. Every option: `docs/motion-kits.md`.
    - Lip-sync shots: `source: ai-clip` plus `lipSync: { character: <id> }`. Anchor start/end tightly to the sung line (word timestamps), keep each ≤ 30 s, and write `prompts.keyframe` for a frontal face shot.
    - Camera shots: an AI clip whose moment a camera move carries names `cameraShot: <slug>` of the Shot Library; a shorter shot gets `clipIn` once its clip is watched (**Camera shots**, below).
+   - Blockouts: an AI clip whose action, exact blocking or camera path a prompt cannot place reliably gets `blockout: true` and no `cameraShot`; `ai-clips` writes `assets/blockouts/<shot>.json` (`blockout.md`).
    - Text, highlights, transition, style refs, character refs, and chaining when relevant.
    - Every component a motion shot, motion layer, or overlay names that the registry does not hold gets an entry in the top-level `components` list: `{ name, purpose, craft? }`, the PascalCase name the shots use, its purpose in one sentence (the art director judges it by that), and the craft style it is built in. The assets stage builds each entry as its own asset package (`assets-plan`); until then `validate` warns that the component is not built yet. A component the list leaves out gets no package, so nothing builds it.
    - A motion shot of a production whose `style.yaml` sets `motion.craft` names a component already built in that craft, or plans a new one with that `craft` in its `components` entry.
@@ -46,7 +47,7 @@ license: MIT
    - AI shots follow the composition rules below and name their continuity references (next section).
 4. Run `npm run cli -- validate projects/<slug>`. Fix schema errors, unresolved anchors, gaps, overlaps, missing references, and source-rule violations.
 5. Run `npm run cli -- contact-sheet projects/<slug>`.
-6. Write `storyboard.md` with a human-readable table, the "Short openers" table, the "Camera shots" table (below, when any shot names a camera shot) and the coverage notes. Keep it derived from the YAML; do not invent shots there.
+6. Write `storyboard.md` with a human-readable table, the "Short openers" table, the "Camera shots" table (below, when any shot names a camera shot), the "Blockouts" table (when any shot plans a blockout) and the coverage notes. Keep it derived from the YAML; do not invent shots there.
 7. Ask the art-director or a storyboard critic to review the visual flow. Make at most three automatic revisions, then stop and record the remaining concerns in the review report.
 8. Update the state with `npm run cli -- stage-done <project> storyboard --outputs storyboard.yaml,storyboard.md,review/contact-sheet.svg`.
 
@@ -124,6 +125,23 @@ An AI clip whose moment a camera move carries names a **Camera Shot** (ADR 0072)
 | Shot | Camera shot | Why it carries the moment |
 |---|---|---|
 
+## Blockouts
+
+A shot a prompt cannot place reliably plans a **Blockout** (`blockout: true`, ADR 0073): grey mannequins, simple props
+and a camera path that `blockout <project> <shot>` renders into a preview and a control video, and that steers the
+clip through MiniMax H3's Fun ControlNet (`ai-clips`, `blockout.md`).
+
+- **Plan one where a prompt cannot place the shot reliably:** several characters moving against each other, exact
+  blocking, a camera path the Shot Library lacks or that follows the figures, action H3 would read freely. A blockout
+  is a highlight, never every shot's default; most AI clips keep their ordinary `camera` direction and prompts.
+- **AI clips only, one plan per shot:** only an AI clip that is no lip-sync shot and names no camera shot takes
+  `blockout: true`; `validate` refuses the rest. The shot keeps its keyframe prompt for the contact sheet; its clip is
+  generated without a keyframe.
+- **In `storyboard.md`,** list each blockout with its reason in a "Blockouts" table:
+
+| Shot | Why a prompt cannot place it |
+|---|---|
+
 ## Short openers
 
 A project that cuts Shorts (ADR 0066) opens each Short on a hook line chosen here, before any shot is written.
@@ -154,6 +172,7 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - Every AI shot after a story change names the character's state.
 - Every source-specific rule is satisfied.
 - Every camera shot is an AI clip without lip-sync with the library's subjects on screen, has its reason in `storyboard.md`, and its shorter shot has `clipIn` set after the clip is watched.
+- Every blockout shot is an AI clip without lip-sync or camera shot, has its reason in `storyboard.md`, and writes the scene the blockout plans in its description and prompts.
 - Every Terminal overrun warning of `validate` is fixed, or its cut-off is meant.
 - A project that cuts Shorts has at least three Short openers on three different lines, each composed as above, and its "Short openers" table in `storyboard.md`, each row with its "Applies" cell.
 - `storyboard.md` and the contact sheet reflect the YAML.
@@ -168,4 +187,5 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - A Short opener on a wide establishing shot, a title card or a fade-in; a hook line picked because it is the chorus.
 - A storyboard that ignores a whole section of the song.
 - A camera shot on every AI clip, on a lip-sync shot, or without the recipe's opening framing or foreground.
+- A blockout on every AI clip, on a lip-sync shot, or on a shot with a camera shot.
 - Continuity kept only in prose: a state change described in one shot's description and forgotten in the next shots' refs.

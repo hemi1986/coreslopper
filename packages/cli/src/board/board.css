@@ -276,6 +276,12 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sheet-log:empty { display: none; }
 .sheet-still { position: relative; }
 .sheet-still .chip.still { position: absolute; top: 6px; left: 6px; }
+/* A shot's blockout (ST-228): the preview's middle frame with its label and the control-video toggle. */
+.sheet-blockout { border-top: var(--border); padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; cursor: default; }
+.sheet-blockout-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sheet-blockout-video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--sheet-bg); cursor: pointer; }
+.sheet-blockout p { margin: 0; }
+.sheet-blockout .chip.blockout { background: var(--tint-accent); color: var(--accent); font-weight: 600; }
 /* The models of a card (ST-081): one line per purpose; a shot's own override is the highlighted chip. */
 .sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
 .sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }

@@ -2,7 +2,13 @@ import { Composition, type CalculateMetadataFunction } from 'remotion';
 import { Blockout } from './Blockout';
 import { MusicVideo } from './MusicVideo';
 import { Thumbnail } from './Thumbnail';
-import { BLOCKOUT_FPS, BLOCKOUT_HEIGHT, BLOCKOUT_WIDTH, blockoutDurationInFrames } from './lib/blockout';
+import {
+  BLOCKOUT_FPS,
+  BLOCKOUT_HEIGHT,
+  BLOCKOUT_WIDTH,
+  blockoutCompositionMetadata,
+  blockoutDurationInFrames,
+} from './lib/blockout';
 import { THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, thumbnailSize } from './lib/thumbnail';
 import {
   defaultBlockoutProps,
@@ -26,12 +32,8 @@ const thumbnailMetadata: CalculateMetadataFunction<ThumbnailProps> = ({ props })
   fps: 30,
 });
 
-const blockoutMetadata: CalculateMetadataFunction<BlockoutProps> = ({ props }) => ({
-  durationInFrames: blockoutDurationInFrames(props.blockout),
-  fps: BLOCKOUT_FPS,
-  width: BLOCKOUT_WIDTH,
-  height: BLOCKOUT_HEIGHT,
-});
+const blockoutMetadata: CalculateMetadataFunction<BlockoutProps> = ({ props }) =>
+  blockoutCompositionMetadata(props);
 
 export function RemotionRoot() {
   return (

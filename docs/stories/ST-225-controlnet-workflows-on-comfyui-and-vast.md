@@ -11,7 +11,7 @@ touches: ["comfyui/**", "config/models.yaml", "packages/providers/src/**", "pack
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md]
-status: ready
+status: done
 ---
 
 ## Task
@@ -28,22 +28,22 @@ pose graph that keeps the export's SDPose and RT-DETR subgraph over the grey pre
 pose are never chained. The vast template downloads none of the three files.
 
 ## Acceptance Criteria
-- [ ] Depth graphs `comfyui/workflows/h3-ref2va-control.json`, `h3-t2v-control.json` and pose graphs
+- [x] Depth graphs `comfyui/workflows/h3-ref2va-control.json`, `h3-t2v-control.json` and pose graphs
       `h3-ref2va-control-pose.json`, `h3-t2v-control-pose.json`, and the same four under `comfyui/vast/`: the H3
       graphs of ST-215 (no turbo, 20 steps) with `ModelPatchLoader` and one `MiniMaxH3FunControlNetApply` between
       the model and the guider; tags `cs:control_video` and `cs:control_strength` besides the existing ones (README
       tag table).
-- [ ] `config/models.yaml` `comfyui_locks` lists the patch file for all control graphs and the SDPose and RT-DETR
+- [x] `config/models.yaml` `comfyui_locks` lists the patch file for all control graphs and the SDPose and RT-DETR
       files for the pose graphs; the adapter refuses another file.
-- [ ] Local: `doctor` names each of the three files that is missing, with its download command; a missing file
+- [x] Local: `doctor` names each of the three files that is missing, with its download command; a missing file
       refuses a control item that needs it before any call with the same hint.
-- [ ] vast: the rental gets the patch, and for a pose item SDPose and RT-DETR, before the first control item –
+- [x] vast: the rental gets the patch, and for a pose item SDPose and RT-DETR, before the first control item –
       downloaded at boot or on demand – and a rental without them refuses the item with a message that says how to
       get them.
-- [ ] `tests/vast-workflows.test.ts` (or a sibling) checks every control graph: the tags exist; in a depth graph the
+- [x] `tests/vast-workflows.test.ts` (or a sibling) checks every control graph: the tags exist; in a depth graph the
       control video reaches the apply node and no SDPose node is in it; in a pose graph the control video reaches
       SDPose and SDPose's drawn pose reaches the apply node; the files are in the locks.
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - Turbo with a control video, Pika with a control video

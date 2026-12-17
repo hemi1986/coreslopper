@@ -593,6 +593,17 @@ export const BlockoutControlSchema = z.object({
   strength: z.number().default(1),
 });
 
+/**
+ * The control video of a clip item (ADR 0073, ST-226): a video that steers layout and motion without showing in the
+ * clip, its type (depth or pose) and its strength (0 to 1.5, default 1).
+ */
+export const ControlVideoSchema = z.object({
+  video: z.string().min(1),
+  type: z.enum(['depth', 'pose']),
+  strength: z.number().min(0).max(1.5).default(1),
+});
+export type ControlVideo = z.infer<typeof ControlVideoSchema>;
+
 export const BlockoutSchema = z.object({
   seconds: z.number().positive(),
   mannequins: z.array(BlockoutMannequinSchema).default([]),
@@ -1075,7 +1086,7 @@ export const ModelPricingSchema = z.object({
 });
 
 /** Loader inputs that name a model file in a ComfyUI workflow. */
-export const COMFYUI_MODEL_INPUTS = ['unet_name', 'clip_name', 'vae_name', 'lora_name', 'ckpt_name', 'model_name'] as const;
+export const COMFYUI_MODEL_INPUTS = ['unet_name', 'clip_name', 'vae_name', 'lora_name', 'ckpt_name', 'model_name', 'name'] as const;
 
 /**
  * The model files a fixed ComfyUI workflow family may load, per loader input,
@@ -1124,6 +1135,8 @@ export const CatalogModelSchema = z
     provider: ProviderKindSchema.exclude(['mock']),
     id: z.string().min(1),
     label: z.string().min(1),
+    /** A workflow variant chosen by an item field, not a model the user picks (not listed in the board or model_choice). */
+    hidden: z.boolean().optional(),
     operations: z
       .object(
         Object.fromEntries(MODEL_OPERATIONS.map((operation) => [operation, CatalogOperationSchema.optional()])) as Record<

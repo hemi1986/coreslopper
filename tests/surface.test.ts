@@ -539,4 +539,22 @@ describe('boardServesFile', () => {
     expect(boardServesFile('series', 'series.yaml')).toBe(false);
     expect(boardServesFile('series', 'renders/a.mp4')).toBe(false);
   });
+
+  it('serves only the preview and depth videos of assets/blockouts, nothing else in that folder', () => {
+    for (const path of ['assets/blockouts/shot-004.preview.mp4', 'assets/blockouts/shot-004.depth.mp4']) {
+      expect(boardServesFile('project', path), path).toBe(true);
+    }
+    for (const path of [
+      'assets/blockouts/shot-004.json',
+      'assets/blockouts/shot-004.render.json',
+      'assets/blockouts/shot-004.pose.mp4',
+      'assets/blockouts/shot-004.txt',
+      'assets/blockouts/other.preview.mp4',
+      'assets/blockouts/shot-04.preview.mp4',
+      'assets/blockouts/nested/shot-004.preview.mp4',
+      'assets/blockouts/../project.yaml',
+    ]) {
+      expect(boardServesFile('project', path), path).toBe(false);
+    }
+  });
 });

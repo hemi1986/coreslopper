@@ -62,6 +62,7 @@ export class GenerationRunner {
       throw new Error('lipSync requires an audio file.');
     }
     const audioHash = request.audio ? await hashFile(request.audio) : undefined;
+    const controlHash = request.control ? await hashFile(request.control.video) : undefined;
     const seed = request.seed ?? defaultSeed(request);
     const params = request.params ?? {};
     const fingerprint = await this.options.provider.fingerprint?.(request.operation, request.model);
@@ -79,6 +80,9 @@ export class GenerationRunner {
       ...(request.postProcessKey ? { postProcessKey: request.postProcessKey } : {}),
       params,
       references: referenceHashes,
+      ...(controlHash && request.control
+        ? { control: { video: controlHash, type: request.control.type, strength: request.control.strength } }
+        : {}),
       ...(audioHash ? { audio: audioHash } : {}),
       ...(request.audioStartSeconds !== undefined ? { audioStartSeconds: request.audioStartSeconds } : {}),
       ...(fingerprint ? { fingerprint } : {}),
@@ -110,6 +114,7 @@ export class GenerationRunner {
         prompt: request.prompt,
         negativePrompt: request.negativePrompt,
         references,
+        ...(request.control ? { control: request.control } : {}),
         audio: request.audio,
         audioStartSeconds: request.audioStartSeconds,
         seed,

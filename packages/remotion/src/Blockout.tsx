@@ -199,6 +199,7 @@ function Scene({
   fps,
   width,
   height,
+  durationInFrames,
 }: {
   blockout: BlockoutSpec;
   pass: BlockoutPass;
@@ -206,8 +207,12 @@ function Scene({
   fps: number;
   width: number;
   height: number;
+  durationInFrames: number;
 }) {
-  const range = useMemo(() => depthRange(blockout, { fps, width, height }), [blockout, fps, width, height]);
+  const range = useMemo(
+    () => depthRange(blockout, { fps, width, height, frames: durationInFrames }),
+    [blockout, fps, width, height, durationInFrames],
+  );
   const depthMaterial = useMemo(() => makeDepthMaterial(range), [range]);
   const mannequinMaterial = useMemo(
     () => (pass === 'depth' ? depthMaterial : greyMaterial(0x9a9a9a)),
@@ -254,7 +259,7 @@ function Scene({
  */
 export function Blockout({ blockout, pass }: BlockoutProps) {
   const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
+  const { fps, width, height, durationInFrames } = useVideoConfig();
   const time = frame / fps;
   const initial = cameraAt(blockout.camera, time);
   const background = pass === 'depth' ? '#000000' : '#d8d8d8';
@@ -273,7 +278,15 @@ export function Blockout({ blockout, pass }: BlockoutProps) {
         gl={{ antialias: true }}
         style={{ position: 'absolute', inset: 0 }}
       >
-        <Scene blockout={blockout} pass={pass} time={time} fps={fps} width={width} height={height} />
+        <Scene
+          blockout={blockout}
+          pass={pass}
+          time={time}
+          fps={fps}
+          width={width}
+          height={height}
+          durationInFrames={durationInFrames}
+        />
       </ThreeCanvas>
     </AbsoluteFill>
   );

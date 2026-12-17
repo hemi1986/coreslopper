@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
+import { h3Frames } from './h3.js';
 
 /**
  * The Flex prompt schema of the Pika H3 Flex reference-to-video workflow
@@ -42,12 +43,6 @@ export const REF2VA_LIMITS = {
 /** Pika H3 Flex clips (Ref2VA and FL2VA) render at 24 fps. */
 export const PIKA_FPS = 24;
 
-/** Python's round(): halves go to the even neighbour, as the graph's math expression evaluates it. */
-function roundHalfEven(value: number): number {
-  const rounded = Math.round(value);
-  return Math.abs(value % 1) === 0.5 && rounded % 2 !== 0 ? rounded - 1 : rounded;
-}
-
 /**
  * Frames a Pika H3 Flex graph renders for a duration: `round(seconds × 24)`, at
  * least 5, rounded up to 17n+5. It mirrors the graph's own expression
@@ -57,8 +52,7 @@ export function pikaFrames(seconds: number): number {
   if (!Number.isFinite(seconds) || seconds <= 0) {
     throw new ValidationError(`A Pika H3 Flex clip needs a positive duration, got ${seconds}.`);
   }
-  const target = Math.max(5, roundHalfEven(seconds * PIKA_FPS));
-  return target + ((((5 - (target % 17)) % 17) + 17) % 17);
+  return h3Frames(seconds);
 }
 
 /** The second mark of the last rendered frame, as the FL2VA alignment line names it: 5 s → "5.17". */

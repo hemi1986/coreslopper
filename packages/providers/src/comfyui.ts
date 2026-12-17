@@ -65,6 +65,8 @@ export const COMFYUI_TITLES = {
   turbo: 'cs_turbo',
   steps: 'cs_steps',
   refImageSize: 'cs_ref_image_size',
+  controlVideo: 'cs_control_video',
+  controlStrength: 'cs_control_strength',
   output: 'cs_output',
 } as const;
 
@@ -95,6 +97,8 @@ const INPUT_CANDIDATES: Record<ComfyTag, string[]> = {
   turbo: ['value'],
   steps: ['value'],
   refImageSize: ['ref_image_size'],
+  controlVideo: ['file', 'video'],
+  controlStrength: ['strength', 'value'],
   output: [],
 };
 
@@ -120,6 +124,55 @@ const ADAPTER_PARAMS = new Set([
 
 /** Loader inputs that name a model file; checked against GET /object_info before a run. */
 const MODEL_FILE_INPUTS: readonly string[] = COMFYUI_MODEL_INPUTS;
+
+/** A model file the Fun ControlNet H3 graphs load, with its download command (`doctor` and the adapter name it). */
+export interface ComfyModelFileHint {
+  file: string;
+  /** The ComfyUI `models/` subfolder it belongs in. */
+  folder: string;
+  repo: string;
+  /** The path of the file in the Hugging Face repository. */
+  repoPath: string;
+  url: string;
+}
+
+export const H3_CONTROL_MODEL_FILES = {
+  patch: {
+    file: 'minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors',
+    folder: 'model_patches',
+    repo: 'Comfy-Org/MiniMax-H3',
+    repoPath: 'model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors',
+    url: 'https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors',
+  },
+  sdpose: {
+    file: 'sdpose_wholebody_fp16.safetensors',
+    folder: 'checkpoints',
+    repo: 'Comfy-Org/SDPose',
+    repoPath: 'checkpoints/sdpose_wholebody_fp16.safetensors',
+    url: 'https://huggingface.co/Comfy-Org/SDPose/resolve/main/checkpoints/sdpose_wholebody_fp16.safetensors',
+  },
+  rtDetr: {
+    file: 'rt_detr_v4-x-hgnet_fp16.safetensors',
+    folder: 'diffusion_models',
+    repo: 'Comfy-Org/SDPose',
+    repoPath: 'diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors',
+    url: 'https://huggingface.co/Comfy-Org/SDPose/resolve/main/diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors',
+  },
+} as const satisfies Record<string, ComfyModelFileHint>;
+
+/** The three files the Fun ControlNet H3 graphs need besides the MiniMax H3 models. */
+export const H3_CONTROL_FILES: readonly ComfyModelFileHint[] = [
+  H3_CONTROL_MODEL_FILES.patch,
+  H3_CONTROL_MODEL_FILES.sdpose,
+  H3_CONTROL_MODEL_FILES.rtDetr,
+];
+
+/** The download command `doctor` and the adapter print for a missing model file. */
+export function comfyDownloadCommand(hint: ComfyModelFileHint, modelsDir = '<ComfyUI>/models'): string {
+  return `hf download ${hint.repo} ${hint.repoPath} --local-dir ${modelsDir}`;
+}
+
+const MODEL_FILE_HINTS = new Map(H3_CONTROL_FILES.map((hint) => [hint.file, hint]));
 
 /** A ComfyUI failure that means the GPU ran out of memory. */
 export function isOutOfMemory(error: unknown): boolean {
@@ -156,6 +209,8 @@ export interface ComfyUploads {
   video?: string;
   /** Reference-to-video images for cs_ref_0 … cs_ref_<n-1>, in prompt order (<Picture 1> first). */
   indexedReferences?: string[];
+  /** Uploaded control video for cs_control_video. */
+  control?: string;
 }
 
 export interface ComfyUIProviderOptions {
@@ -319,6 +374,22 @@ export function pikaVariant(workflow: ComfyWorkflow): PikaVariant | undefined {
   return h3Family(workflow) === 'pika' ? h3Variant(workflow) : undefined;
 }
 
+/** Whether an H3 graph runs the Fun ControlNet patch: depth (control video straight into the apply node) or pose. */
+export type H3ControlKind = 'depth' | 'pose';
+
+/** The control type of an H3 graph with a MiniMaxH3FunControlNetApply node; undefined for a graph without one. */
+export function h3ControlKind(workflow: ComfyWorkflow): H3ControlKind | undefined {
+  const nodes = Object.values(workflow);
+  if (!nodes.some((node) => node.class_type === 'MiniMaxH3FunControlNetApply')) return undefined;
+  const pose = nodes.some(
+    (node) =>
+      node.class_type === 'SDPoseKeypointExtractor' ||
+      node.class_type === 'SDPoseDrawKeypoints' ||
+      node.class_type === 'RTDETR_detect',
+  );
+  return pose ? 'pose' : 'depth';
+}
+
 /**
  * The Pika H3 Flex variant of a workflow by its model name, read from the
  * workflows folder; undefined when the file is missing (the adapter reports it)
@@ -359,10 +430,14 @@ function pikaTagName(tag: ComfyTag): string {
  */
 function plainRequiredTags(workflow: ComfyWorkflow, variant: PikaVariant): ComfyTag[] {
   const tags: ComfyTag[] = ['prompt', 'seed', 'duration', 'resolution', 'output'];
-  if (variant === 'ref2va') return isRef2vaKeyframes(workflow) ? [...tags, 'startImage', 'endImage'] : tags;
-  const h3 = Object.values(workflow).find((node) => node.class_type === 'MiniMaxH3ImageToVideo')!;
-  if (isLink(h3.inputs.first_frame)) tags.push('startImage');
-  if (isLink(h3.inputs.last_frame)) tags.push('endImage');
+  if (variant === 'ref2va') {
+    if (isRef2vaKeyframes(workflow)) tags.push('startImage', 'endImage');
+  } else {
+    const h3 = Object.values(workflow).find((node) => node.class_type === 'MiniMaxH3ImageToVideo')!;
+    if (isLink(h3.inputs.first_frame)) tags.push('startImage');
+    if (isLink(h3.inputs.last_frame)) tags.push('endImage');
+  }
+  if (h3ControlKind(workflow)) tags.push('controlVideo', 'controlStrength');
   return tags;
 }
 
@@ -525,6 +600,12 @@ function modelFileProblems(workflow: ComfyWorkflow, key: string, allowed: NonNul
 /** The `comfyui_locks` key of a plain MiniMax H3 variant (vast's template, ADR 0059). */
 export const PLAIN_H3_LOCK_KEYS: Record<PikaVariant, string> = { ref2va: 'h3-ref2va', fl2va: 'h3-fl2va' };
 
+/** The `comfyui_locks` key of a plain MiniMax H3 graph with the Fun ControlNet patch (depth or pose). */
+export function plainH3LockKey(variant: PikaVariant, control: H3ControlKind | undefined): string {
+  if (!control) return PLAIN_H3_LOCK_KEYS[variant];
+  return `h3-${variant}-control${control === 'pose' ? '-pose' : ''}`;
+}
+
 const PLAIN_SAMPLER = 'res_multistep';
 const PLAIN_SCHEDULER = 'simple';
 
@@ -536,7 +617,8 @@ const PLAIN_SCHEDULER = 'simple';
  * loads anything else is rejected.
  */
 export function checkPlainH3Locks(workflow: ComfyWorkflow, label: string, variant: PikaVariant, locks: ComfyUILocks): void {
-  const key = PLAIN_H3_LOCK_KEYS[variant];
+  const control = h3ControlKind(workflow);
+  const key = plainH3LockKey(variant, control);
   const allowed = locks[key];
   if (!allowed) {
     throw new ConfigError(
@@ -553,6 +635,30 @@ export function checkPlainH3Locks(workflow: ComfyWorkflow, label: string, varian
   const schedulers = nodes.filter((node) => node.class_type === 'BasicScheduler');
   if (schedulers.length !== 1 || schedulers[0]!.inputs.scheduler !== PLAIN_SCHEDULER) {
     problems.push(`exactly one BasicScheduler ${PLAIN_SCHEDULER}`);
+  }
+  if (control) {
+    const applies = Object.entries(workflow).filter(([, node]) => node.class_type === 'MiniMaxH3FunControlNetApply');
+    if (applies.length !== 1) problems.push('exactly one MiniMaxH3FunControlNetApply (depth and pose are never chained)');
+    const patches = nodes.filter((node) => node.class_type === 'ModelPatchLoader');
+    if (patches.length !== 1) problems.push('exactly one ModelPatchLoader');
+    const [applyId, apply] = applies[0] ?? [];
+    if (applyId && apply) {
+      if (!isLink(apply.inputs.model) || (apply.inputs.model as [string, number])[0] === applyId) {
+        problems.push('MiniMaxH3FunControlNetApply needs a model input of its own (not chained)');
+      }
+      if (
+        !isLink(apply.inputs.model_patch) ||
+        workflow[(apply.inputs.model_patch as [string, number])[0]]?.class_type !== 'ModelPatchLoader'
+      ) {
+        problems.push('MiniMaxH3FunControlNetApply model_patch must load through ModelPatchLoader');
+      }
+      for (const node of nodes.filter((candidate) => candidate.class_type === 'BasicGuider')) {
+        if (!sameLink(node.inputs.model, [applyId, 0])) {
+          problems.push('MiniMaxH3FunControlNetApply must feed the guider');
+          break;
+        }
+      }
+    }
   }
   problems.push(...modelFileProblems(workflow, key, allowed));
   if (problems.length > 0) {
@@ -998,6 +1104,23 @@ export class ComfyUIProvider implements Provider {
       throw new ConfigError(`ComfyUI workflow ${label} needs a node titled ${COMFYUI_TITLES.prompt}.`);
     }
     if (uploads.video) setTitled(workflow, 'video', uploads.video, label);
+    if (input.control) {
+      const kind = h3ControlKind(workflow);
+      if (!kind) {
+        throw new ConfigError(`ComfyUI workflow ${label} takes no control video.`);
+      }
+      if (kind !== input.control.type) {
+        throw new ConfigError(
+          `ComfyUI workflow ${label} is a ${kind} control graph; the item's control video is ${input.control.type}.`,
+        );
+      }
+      const strength = input.control.strength;
+      if (typeof strength !== 'number' || !Number.isFinite(strength) || strength < 0 || strength > 1.5) {
+        throw new ConfigError('The control strength must be a number from 0 to 1.5.');
+      }
+      setTitled(workflow, 'controlStrength', strength, label);
+      if (uploads.control) setTitled(workflow, 'controlVideo', uploads.control, label);
+    }
     if (params.scale !== undefined) {
       setTitled(workflow, 'scale', positiveNumber(params.scale, 'scale', 1), label);
     }
@@ -1157,6 +1280,11 @@ export class ComfyUIProvider implements Provider {
         throw new ConfigError('ComfyUI param node_inputs must map "<node title or id>.<input>" to a value.');
       }
       for (const [key, value] of Object.entries(nodeInputs)) {
+        if (input.control && /^cs[:_](control_video|control_strength)(\.|$)/i.test(key)) {
+          throw new ConfigError(
+            `ComfyUI workflow ${label}: node_inputs "${key}" cannot change the control video or its strength.`,
+          );
+        }
         // The fixed part of a MiniMax H3 graph is only reachable by node ID; keep it out of reach.
         if (h3 && !key.startsWith('cs:') && !key.startsWith('cs_')) {
           throw new ConfigError(
@@ -1217,6 +1345,7 @@ export class ComfyUIProvider implements Provider {
       references: extra.map(() => 'check.png'),
       audio: 'check.wav',
       video: 'check.mp4',
+      ...(input.control ? { control: 'check.mp4' } : {}),
       indexedReferences: indexed ? references.map(() => 'check.png') : [],
     });
     const inspection = inspectWorkflow(check);
@@ -1238,6 +1367,7 @@ export class ComfyUIProvider implements Provider {
       ...(indexed
         ? { indexedReferences: await Promise.all(references.map((path) => this.upload(path))) }
         : {}),
+      ...(input.control ? { control: await this.upload(input.control.video) } : {}),
     };
     if (inspection.titles.audio) {
       // Lip-sync: the driving vocals. Voice clone: the reference voice.
@@ -1327,7 +1457,7 @@ export class ComfyUIProvider implements Provider {
 
   /** Stop before queueing when a model file the workflow loads is not installed. */
   private async checkModelFiles(workflow: ComfyWorkflow, label: string): Promise<void> {
-    const missing: string[] = [];
+    const missing: { file: string; classType: string; input: string }[] = [];
     for (const node of Object.values(workflow)) {
       const inputs = MODEL_FILE_INPUTS.filter((name) => typeof node.inputs[name] === 'string');
       if (inputs.length === 0) continue;
@@ -1336,15 +1466,28 @@ export class ComfyUIProvider implements Provider {
       for (const name of inputs) {
         const value = node.inputs[name] as string;
         const list = options[name];
-        if (list && list.length > 0 && !list.includes(value)) missing.push(`${value} (${node.class_type}.${name})`);
+        if (list && !list.includes(value)) {
+          if (!missing.some((entry) => entry.file === value)) missing.push({ file: value, classType: node.class_type, input: name });
+        }
       }
     }
     if (missing.length > 0) {
+      const described = missing.map((entry) => {
+        const hint = MODEL_FILE_HINTS.get(entry.file);
+        return hint
+          ? `${entry.file} (${entry.classType}.${entry.input}) – download it with: ${comfyDownloadCommand(hint)}`
+          : `${entry.file} (${entry.classType}.${entry.input})`;
+      });
       throw new ConfigError(
-        `ComfyUI at ${this.baseUrl} is missing model files for ${label}: ${[...new Set(missing)].join(', ')}. ` +
-          'Install them into the matching ComfyUI models folder and restart ComfyUI.',
+        `ComfyUI at ${this.baseUrl} is missing model files for ${label}: ${described.join('; ')}. ` +
+          this.modelFilesInstallHint(),
       );
     }
+  }
+
+  /** The way out after missing model files; the vast provider names its own rental provisioning. */
+  protected modelFilesInstallHint(): string {
+    return 'Install them into the matching ComfyUI models folder and restart ComfyUI.';
   }
 
   /** A request that did not reach ComfyUI becomes a `ConfigError` with the way out; other errors pass through. */

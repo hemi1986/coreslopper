@@ -87,7 +87,9 @@ if (!file) process.exit(0);
 const isReplies = /^\d{3,}\.replies\.json$/.test(basename(file)) && basename(dirname(resolve(file))) === 'rounds';
 // The provenance sidecar of an Openverse image or a Lottie file: assets/openverse|lottie/<name>.source.yaml.
 const isProvenanceSidecar = /\.source\.yaml$/.test(basename(file)) && ['openverse', 'lottie'].includes(basename(dirname(resolve(file)))) && basename(dirname(dirname(resolve(file)))) === 'assets';
-if (!TRACKED.has(basename(file)) && !isReplies && !isProvenanceSidecar) process.exit(0);
+// A shot's blockout: assets/blockouts/<shot>.json (ST-224); its render record and videos are outputs.
+const isBlockout = /^shot-[0-9]{3}\.json$/.test(basename(file)) && basename(dirname(resolve(file))) === 'blockouts' && basename(dirname(dirname(resolve(file)))) === 'assets';
+if (!TRACKED.has(basename(file)) && !isReplies && !isProvenanceSidecar && !isBlockout) process.exit(0);
 
 // config/channel.yaml and config/release-schedule.yaml belong to the workspace, not to a project or series;
 // so do library/characters/<id>/character.yaml, library/sets/<id>/set.yaml, and library/sounds/<id>/sound.yaml of the libraries.

@@ -4,3 +4,6 @@
 {"at":"2026-12-17T14:12:07.240Z","file":"tests/board-agent-panel.test.ts","branch":"st-220-spike-h3-controlnet-from-a-blockout","commit":"07eb0741"}
 {"at":"2026-12-17T14:12:07.240Z","file":"tests/board-agent-start.test.ts","branch":"st-220-spike-h3-controlnet-from-a-blockout","commit":"07eb0741"}
 {"at":"2026-12-17T14:12:07.240Z","file":"tests/set-library.test.ts","branch":"st-220-spike-h3-controlnet-from-a-blockout","commit":"07eb0741"}
+{"at":"2026-12-17T23:22:17.594Z","file":"tests/board-agent-start.test.ts","branch":"staffellauf/2026-12-17-4","commit":"59c3ddf8518ba387d5ca170c8602b86ccb7e95b9"}
+{"at":"2026-12-17T23:22:17.594Z","file":"tests/set-library.test.ts","branch":"staffellauf/2026-12-17-4","commit":"59c3ddf8518ba387d5ca170c8602b86ccb7e95b9"}
+{"at":"2026-12-17T23:22:17.594Z","file":"tests/episode-track.test.ts","branch":"staffellauf/2026-12-17-4","commit":"59c3ddf8518ba387d5ca170c8602b86ccb7e95b9"}

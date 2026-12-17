@@ -50,8 +50,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "52 concept stems in this package",
-        "34 shared with other packages"
+        "53 concept stems in this package",
+        "35 shared with other packages"
       ]
     },
     {
@@ -160,9 +160,9 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.09,
+      "score": 0.1,
       "reasons": [
-        "14 changed files in recent history",
+        "20 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.04,
       "reasons": [
-        "109 changed files in recent history",
+        "110 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -180,13 +180,59 @@
       "path": "packages/providers",
       "score": 0.02,
       "reasons": [
-        "28 changed files in recent history",
+        "34 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
     }
   ],
   "slices": [
+    {
+      "name": "blockout",
+      "terms": [
+        "blockout",
+        "check",
+        "command",
+        "contact",
+        "frame",
+        "project",
+        "render",
+        "sheet"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/blockout.ts",
+        "packages/core/src/blockout.ts",
+        "packages/remotion/src/Blockout.tsx",
+        "packages/remotion/src/lib/blockout.ts",
+        "tests/blockout-checks.test.ts",
+        "tests/blockout-command.test.ts",
+        "tests/blockout-contact-sheet.test.ts",
+        "tests/blockout-frames.test.ts",
+        "tests/blockout-hook.test.ts",
+        "tests/blockout-render.test.ts",
+        "tests/blockout-schema.test.ts",
+        "tests/helpers/blockout-project.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "remotion",
+        "tests"
+      ],
+      "score": 22,
+      "reasons": [
+        "4 layers: cli, core, remotion, tests",
+        "4 packages",
+        "12 files"
+      ]
+    },
     {
       "name": "terminal",
       "terms": [

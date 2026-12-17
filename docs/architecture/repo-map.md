@@ -26,7 +26,7 @@ These packages are layers of the application, not domain slices. Their concepts 
 
 | Package | Path | Why |
 |---|---|---|
-| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 52 concept stems in this package; 34 shared with other packages |
+| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 53 concept stems in this package; 35 shared with other packages |
 | @coreslopper/providers | `packages/providers` | generic package name (@coreslopper/providers); 18 concept stems in this package; 3 shared with other packages |
 
 ## Slice suggestions (shared concepts)
@@ -35,6 +35,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 
 | Concept | Layers | Files | Tables | Why | Adopted |
 |---|---|---|---|---|---|
+| blockout | cli, core, remotion, tests | 12 | – | 4 layers: cli, core, remotion, tests; 4 packages; 12 files | – |
 | terminal | cli, core, remotion, tests | 10 | – | 4 layers: cli, core, remotion, tests; 4 packages; 10 files | – |
 | timing | core, remotion, scripts, tests | 6 | – | 4 layers: core, remotion, scripts, tests; 4 packages; 6 files | yes |
 | pose | cli, core, scripts, tests | 5 | – | 4 layers: cli, core, scripts, tests; 4 packages; 5 files | – |
@@ -85,20 +86,20 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 | 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 286 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
-| 4 | `packages/remotion` (@coreslopper/remotion) | 0.09 | 14 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.04 | 109 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
-| 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 28 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 4 | `packages/remotion` (@coreslopper/remotion) | 0.10 | 20 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.04 | 110 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 34 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice
 
-- **Concept:** `terminal` – cli, core, remotion, tests (10 file(s))
-  Start with `node .claude/skills/adopt/scripts/slice.ts --cluster terminal`.
+- **Concept:** `blockout` – cli, core, remotion, tests (12 file(s))
+  Start with `node .claude/skills/adopt/scripts/slice.ts --cluster blockout`.
 - **Package:** `scripts/audio-analysis` (coreslopper-audio-analysis)
 - **Shared library:** `packages/cli` (@coreslopper/cli)
 
 Adopt one concept or domain plus at most one shared library per session. Then mark it adopted:
 
 ```bash
-node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice terminal
+node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice blockout
 node .claude/skills/adopt/scripts/repo-map.ts --adopt scripts/audio-analysis
 ```
