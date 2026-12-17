@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { copyFile, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -10,6 +10,7 @@ import {
   FlexPromptSchema,
   H3PromptSchema,
   checkH3Prompt,
+  controlPromptViolation,
   h3Frames,
   h3SummaryTasks,
   renderH3Prompt,
@@ -187,6 +188,9 @@ export const BatchItemSchema = z
   .refine((item) => item.flex === undefined || item.operation === 'referenceToVideo' || item.operation === 'lipSync', {
     message: '"flex" prompts are only for referenceToVideo and Pika lipSync.',
   })
+  .refine((item) => item.control === undefined || item.operation === 'textToVideo' || item.operation === 'referenceToVideo', {
+    message: '"control" is only for textToVideo and referenceToVideo items.',
+  })
   .refine(
     (item) =>
       item.operation !== 'referenceToVideo' ||
@@ -285,6 +289,8 @@ export interface ResolvedItem {
   clip?: ClipOptions;
   /** SeedVR2 pass after a final local clip. */
   restore?: { mode: 'restore' | 'upscale'; scale: number; colorCorrection: string; model: string; params: Record<string, unknown> };
+  /** A control video that steers the clip's layout and motion, resolved to an absolute path (ADR 0073). */
+  control?: { video: string; type: 'depth' | 'pose'; strength: number };
   /** Log lines: backend, quality, size, SeedVR2 mode. */
   notes?: string[];
 }
@@ -475,6 +481,96 @@ export function itemProvider(
   }).provider as ProviderKind;
 }
 
+/** The plain MiniMax H3 catalog model of a provider for an operation, used when a Pika model switches. */
+function switchPikaQuote(
+  quote: OperationQuote,
+  models: Awaited<ReturnType<typeof loadModelsConfig>>,
+  operation: ModelOperation,
+): { quote: OperationQuote; from: string; to: string } | undefined {
+  if (quote.resolved.pika === undefined) return undefined;
+  const plain = modelCatalog(models).models.find(
+    (candidate) => candidate.provider === quote.provider && candidate.operations[operation]?.h3 !== undefined,
+  );
+  if (!plain) return undefined;
+  const entry = plain.operations[operation]!;
+  const local = isFreePerGeneration(quote.provider);
+  const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : entry.pricing;
+  if (!pricing) {
+    throw new ConfigError(`${quote.provider}/${plain.id} has no price for ${operation}. Add pricing to config/models.yaml.`);
+  }
+  return {
+    quote: {
+      provider: quote.provider,
+      operation,
+      resolved: {
+        provider: quote.provider,
+        model: entry.model,
+        params: { ...entry.params },
+        ...(entry.pricing ? { pricing: entry.pricing } : {}),
+        ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
+        ...(entry.h3 ? { h3: entry.h3 } : {}),
+        catalogId: plain.id,
+        label: plain.label,
+        operation,
+        source: quote.resolved.source,
+      },
+      pricing,
+      cost: (units: number) => (local ? 0 : estimateCost(units, pricing)),
+    },
+    from: quote.resolved.catalogId,
+    to: plain.id,
+  };
+}
+
+/** The quote of a plain MiniMax H3 item with a control video: its type picks the Fun ControlNet graph of ST-225. */
+function controlQuote(
+  quote: OperationQuote,
+  models: Awaited<ReturnType<typeof loadModelsConfig>>,
+  operation: ModelOperation,
+  itemOperation: string,
+  type: 'depth' | 'pose',
+): OperationQuote {
+  if (quote.provider === 'vast') {
+    const workflow =
+      itemOperation === 'referenceToVideo'
+        ? `h3-ref2va-control${type === 'pose' ? '-pose' : ''}`
+        : `h3-t2v-control${type === 'pose' ? '-pose' : ''}`;
+    return { ...quote, resolved: { ...quote.resolved, model: workflow } };
+  }
+  const control = modelCatalog(models).models.find(
+    (candidate) => candidate.provider === quote.provider && candidate.id === `minimax-h3-control-${type}`,
+  );
+  const entry = control?.operations[operation];
+  if (!control || !entry) {
+    throw new ConfigError(
+      `${quote.provider} has no minimax-h3-control-${type} model for ${operation} in config/models.yaml.`,
+    );
+  }
+  const local = isFreePerGeneration(quote.provider);
+  const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : entry.pricing;
+  if (!pricing) {
+    throw new ConfigError(`${quote.provider}/${control.id} has no price for ${operation}. Add pricing to config/models.yaml.`);
+  }
+  return {
+    provider: quote.provider,
+    operation,
+    resolved: {
+      provider: quote.provider,
+      model: entry.model,
+      params: { ...entry.params },
+      ...(entry.pricing ? { pricing: entry.pricing } : {}),
+      ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
+      ...(entry.h3 ? { h3: entry.h3 } : {}),
+      catalogId: control.id,
+      label: control.label,
+      operation,
+      source: quote.resolved.source,
+    },
+    pricing,
+    cost: (units: number) => (local ? 0 : estimateCost(units, pricing)),
+  };
+}
+
 function resolveItem(
   item: z.infer<typeof BatchItemSchema>,
   config: BatchConfig,
@@ -494,6 +590,7 @@ function resolveItem(
     ...(forced ? { provider: forced } : {}),
   });
   const notes: string[] = [];
+  let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
   if (item.cameraShot !== undefined && !camera) {
     throw new ValidationError(`${item.id ?? item.role}: unknown camera shot ${item.cameraShot}`);
@@ -514,36 +611,10 @@ function resolveItem(
     // Pika H3 Flex is on probation: a camera-shot item switches to the plain MiniMax H3 model of its provider
     // until a bench shows the shot works there (ADR 0072).
     if (quote.resolved.pika !== undefined && plainH3Provider) {
-      const plain = modelCatalog(models).models.find(
-        (candidate) => candidate.provider === quote.provider && candidate.operations[operation]?.h3 !== undefined,
-      );
-      if (plain) {
-        const entry = plain.operations[operation]!;
-        const local = isFreePerGeneration(quote.provider);
-        const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : entry.pricing;
-        if (!pricing) {
-          throw new ConfigError(`${quote.provider}/${plain.id} has no price for ${operation}. Add pricing to config/models.yaml.`);
-        }
-        const from = quote.resolved.catalogId;
-        quote = {
-          provider: quote.provider,
-          operation,
-          resolved: {
-            provider: quote.provider,
-            model: entry.model,
-            params: { ...entry.params },
-            ...(entry.pricing ? { pricing: entry.pricing } : {}),
-            ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
-            ...(entry.h3 ? { h3: entry.h3 } : {}),
-            catalogId: plain.id,
-            label: plain.label,
-            operation,
-            source: quote.resolved.source,
-          },
-          pricing,
-          cost: (units: number) => (local ? 0 : estimateCost(units, pricing)),
-        };
-        notes.push(`camera shot ${camera.slug}: ${from} → ${plain.id} (Pika is not benched for camera shots)`);
+      const switched = switchPikaQuote(quote, models, operation);
+      if (switched) {
+        quote = switched.quote;
+        notes.push(`camera shot ${camera.slug}: ${switched.from} → ${switched.to} (Pika is not benched for camera shots)`);
       }
     }
     if (quote.resolved.h3 === undefined || !plainH3Provider) {
@@ -555,6 +626,47 @@ function resolveItem(
       throw new ValidationError(
         `camera shot ${camera.slug} needs a reference-to-video item (or reference-less text-to-video); ${item.operation} takes no camera shot`,
       );
+    }
+  }
+  if (item.control) {
+    if (item.operation !== 'referenceToVideo' && item.operation !== 'textToVideo') {
+      throw new ValidationError(
+        `${item.id ?? item.role}: a control video needs a reference-to-video or text-to-video item; ${item.operation} takes no control video`,
+      );
+    }
+    const plainH3Provider = quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
+    // A Pika model switches to the plain MiniMax H3 model of its provider (ADR 0073 decision 5).
+    if (quote.resolved.pika !== undefined && plainH3Provider) {
+      const switched = switchPikaQuote(quote, models, operation);
+      if (switched) {
+        quote = switched.quote;
+        notes.push(`control video: ${switched.from} → ${switched.to} (Pika takes no control video; runs plain MiniMax H3)`);
+      }
+    }
+    if (!plainH3Provider || (quote.resolved.h3 === undefined && quote.provider !== 'mock')) {
+      throw new ValidationError(
+        `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.model} takes no control video`,
+      );
+    }
+    quote = controlQuote(quote, models, operation, item.operation, item.control.type);
+    const controlWord = controlPromptViolation(item.prompt ?? '');
+    if (controlWord) {
+      throw new ValidationError(
+        `${item.id ?? item.role}: the prompt names the control (${controlWord}); describe the scene instead`,
+      );
+    }
+    controlPath = resolve(item.control.video.startsWith('/') ? item.control.video : join(projectRoot, item.control.video));
+    let controlStat: ReturnType<typeof statSync> | undefined;
+    try {
+      controlStat = statSync(controlPath);
+    } catch {
+      controlStat = undefined;
+    }
+    if (!controlStat) {
+      throw new ValidationError(`${item.id ?? item.role}: Missing control video: ${controlPath}`);
+    }
+    if (!controlStat.isFile()) {
+      throw new ValidationError(`${item.id ?? item.role}: The control video is not a file: ${controlPath}`);
     }
   }
   const provider = quote.provider;
@@ -614,6 +726,24 @@ function resolveItem(
     notes.push(
       `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
         `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'} · ${frames} frames`,
+    );
+  }
+  if (item.control && controlPath) {
+    // A control clip runs 20 steps without the turbo LoRA (ADR 0073 decision 5).
+    params = { ...params, turbo: false, steps: 20 };
+    if (params.node_inputs && typeof params.node_inputs === 'object' && !Array.isArray(params.node_inputs)) {
+      const nodeInputs = { ...(params.node_inputs as Record<string, unknown>) };
+      for (const key of Object.keys(nodeInputs)) {
+        if (/^cs[:_](lightning|turbo|steps|control_strength|control_video)(\.|$)/i.test(key)) delete nodeInputs[key];
+      }
+      params = { ...params, node_inputs: nodeInputs };
+    }
+    const frames = item.durationSeconds !== undefined ? h3Frames(item.durationSeconds) : undefined;
+    notes.push(
+      `control video ${basename(controlPath)} (${item.control.type}, strength ${item.control.strength}) · ` +
+        `${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ${String(params.steps)} steps · ` +
+        `turbo ${params.turbo === true ? 'on' : 'off'}` +
+        (frames !== undefined ? ` · ${frames} frames` : ''),
     );
   }
   const local = provider === 'comfyui';
@@ -877,6 +1007,9 @@ function resolveItem(
     notes,
     ...(localVideo ? { clip } : {}),
     ...(restore ? { restore } : {}),
+    ...(item.control && controlPath
+      ? { control: { video: controlPath, type: item.control.type, strength: item.control.strength } }
+      : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
     // A local or vast lip-sync workflow sets its clip length from the driving audio, and
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
@@ -903,6 +1036,7 @@ export function toRequest(
     operation: item.item.operation as Operation,
     role: item.item.role,
     ...(item.item.cameraShot ? { cameraShot: item.item.cameraShot } : {}),
+    ...(item.control ? { control: item.control } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),

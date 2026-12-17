@@ -9,11 +9,21 @@ export type Operation =
   | 'generateAudio'
   | 'upscaleVideo';
 
+/** A control video and how strongly it steers a clip (ADR 0073). */
+export interface ProviderControl {
+  /** Absolute path of the control video file. */
+  video: string;
+  type: 'depth' | 'pose';
+  strength: number;
+}
+
 export interface ProviderInput {
   model: string;
   prompt: string;
   negativePrompt?: string;
   references?: string[];
+  /** A control video that steers the clip's layout and motion (ADR 0073). */
+  control?: ProviderControl;
   /** Audio file that drives a lipSync generation (vocal stem or a cut vocal segment). */
   audio?: string;
   /** Where the driving audio starts in `audio`, in seconds (local lip-sync cuts the stem itself). */

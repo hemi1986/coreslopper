@@ -129,6 +129,25 @@ export function h3SummaryTasks(prompt: H3Prompt): readonly string[] {
   return h3FormOf(prompt) === 'ref' ? (prompt as H3RefPrompt).summary.tasks : [];
 }
 
+/**
+ * Words a prompt of an item with a Control Video must never name (ADR 0073, F26 of tela-local-provider research): the
+ * prompt describes the scene, and the model draws the control.
+ */
+export const CONTROL_PROMPT_WORDS = [
+  'mannequin',
+  'grey figure',
+  'depth map',
+  'skeleton',
+  'pose overlay',
+  'control video',
+] as const;
+
+/** The first control word a prompt contains (case-insensitive, with whitespace and hyphen/underscore runs normalized), if any. */
+export function controlPromptViolation(prompt: string): string | undefined {
+  const normalized = prompt.toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+  return CONTROL_PROMPT_WORDS.find((word) => normalized.includes(word));
+}
+
 /** A cut time as the guides write it: `MM:SS.mmm`. */
 export function h3Time(seconds: number): string {
   const millis = Math.round(seconds * 1000);
