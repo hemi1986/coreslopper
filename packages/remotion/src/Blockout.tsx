@@ -13,7 +13,7 @@ import {
   cameraAt,
   cameraFov,
   depthRange,
-  mannequinActionAt,
+  mannequinMoveAt,
   mannequinPositionAt,
   mannequinRotationY,
   propRotationEuler,
@@ -71,13 +71,13 @@ function MannequinView({
   mannequin,
   time,
   source,
-  clips,
+  animations,
   material,
 }: {
   mannequin: BlockoutMannequin;
   time: number;
   source: GLTF;
-  clips: ReadonlyMap<string, THREE.AnimationClip>;
+  animations: ReadonlyMap<string, THREE.AnimationClip>;
   material: THREE.Material;
 }) {
   const object = useMemo(() => {
@@ -93,17 +93,17 @@ function MannequinView({
   }, [source, material]);
   const mixer = useMemo(() => new THREE.AnimationMixer(object), [object]);
 
-  const action = mannequinActionAt(mannequin, time);
-  const clip = clips.get(action.clip);
-  if (!clip) throw new Error(`mannequin clip ${action.clip} is missing from the library`);
+  const moveState = mannequinMoveAt(mannequin, time);
+  const animation = animations.get(moveState.clip);
+  if (!animation) throw new Error(`mannequin animation ${moveState.clip} is missing from the library`);
   mixer.stopAllAction();
-  const running = mixer.clipAction(clip);
+  const running = mixer.clipAction(animation);
   running.reset();
   running.setLoop(THREE.LoopRepeat, Number.POSITIVE_INFINITY);
   running.clampWhenFinished = false;
   running.play();
-  // A one-shot clip holds its last pose; stay a hair inside its end so a looping action does not wrap to the start.
-  const elapsed = action.loops ? action.elapsed : Math.min(action.elapsed, Math.max(0, action.seconds - 1e-4));
+  // A one-shot move holds its last pose; stay a hair inside its end so a looping animation does not wrap to the start.
+  const elapsed = moveState.loops ? moveState.elapsed : Math.min(moveState.elapsed, Math.max(0, moveState.seconds - 1e-4));
   mixer.setTime(elapsed);
 
   const [x, z] = mannequinPositionAt(mannequin, time);
@@ -125,10 +125,10 @@ function Mannequins({
   const ual1 = useLoader(GLTFLoader, staticFile('mannequin/UAL1_Standard.glb'));
   const ual2 = useLoader(GLTFLoader, staticFile('mannequin/UAL2_Standard.glb'));
   const female = useLoader(GLTFLoader, staticFile('mannequin/Female Mannequin/Unreal-Godot/Mannequin_F.glb'));
-  const clips = useMemo(
+  const animations = useMemo(
     () =>
       new Map<string, THREE.AnimationClip>(
-        [...ual1.animations, ...ual2.animations].map((clip) => [clip.name, clip]),
+        [...ual1.animations, ...ual2.animations].map((animation) => [animation.name, animation]),
       ),
     [ual1, ual2],
   );
@@ -140,7 +140,7 @@ function Mannequins({
           mannequin={mannequin}
           time={time}
           source={mannequin.body === 'female' ? female : ual1}
-          clips={clips}
+          animations={animations}
           material={material}
         />
       ))}

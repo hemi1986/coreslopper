@@ -12,7 +12,7 @@ import {
   cameraFov,
   depthBrightness,
   depthRange,
-  mannequinActionAt,
+  mannequinMoveAt,
   mannequinPositionAt,
   mannequinRotationY,
   projectPoint,
@@ -79,14 +79,14 @@ describe('blockout frame maths', () => {
       path: [{ at: 0, x: 0, z: 0 }],
       facing: 0,
     };
-    expect(mannequinActionAt(mannequin, 0)).toMatchObject({ name: 'walk', clip: 'Walk_Loop', elapsed: 0 });
-    expect(mannequinActionAt(mannequin, 1).elapsed).toBeCloseTo(1);
-    expect(mannequinActionAt(mannequin, 1.333 + 0.25).elapsed).toBeCloseTo(0.25, 3);
-    expect(mannequinActionAt(mannequin, 2)).toMatchObject({ name: 'idle', clip: 'Idle_Loop', elapsed: 0 });
-    expect(mannequinActionAt(mannequin, 3.5).elapsed).toBeCloseTo(1.5);
+    expect(mannequinMoveAt(mannequin, 0)).toMatchObject({ name: 'walk', clip: 'Walk_Loop', elapsed: 0 });
+    expect(mannequinMoveAt(mannequin, 1).elapsed).toBeCloseTo(1);
+    expect(mannequinMoveAt(mannequin, 1.333 + 0.25).elapsed).toBeCloseTo(0.25, 3);
+    expect(mannequinMoveAt(mannequin, 2)).toMatchObject({ name: 'idle', clip: 'Idle_Loop', elapsed: 0 });
+    expect(mannequinMoveAt(mannequin, 3.5).elapsed).toBeCloseTo(1.5);
     const oneShot = { ...mannequin, moves: [{ move: 'point', at: 0 }] };
-    expect(mannequinActionAt(oneShot, 5).elapsed).toBeCloseTo(2);
-    expect(() => mannequinActionAt({ ...mannequin, moves: [{ move: 'moonwalk', at: 0 }] }, 0)).toThrow(
+    expect(mannequinMoveAt(oneShot, 5).elapsed).toBeCloseTo(2);
+    expect(() => mannequinMoveAt({ ...mannequin, moves: [{ move: 'moonwalk', at: 0 }] }, 0)).toThrow(
       /unknown mannequin move moonwalk/,
     );
   });
@@ -182,6 +182,78 @@ describe('blockout frame maths', () => {
     const later = new THREE.Vector3();
     wrist.getWorldPosition(later);
     expect(atStart.distanceTo(later)).toBeGreaterThan(0.05);
+  });
+
+  it('takes near and far depth from the floor edge and a visible wall, not from off-frame corners', () => {
+    const horizontal: Blockout = {
+      ...base,
+      seconds: 1 / 24,
+      mannequins: [],
+      props: [],
+      camera: [{ at: 0, position: [0, 1.2, 6], target: [0, 1.2, 0], focalLength: 35 }],
+    };
+    const floorRange = depthRange(horizontal);
+    // Bottom-centre ray: forward depth = eye height / tan(half vertical fov) = 1.2 / (35 / 1.8 / 70).
+    expect(floorRange.near).toBeCloseTo(4.32, 2);
+    expect(floorRange.far).toBeGreaterThan(15);
+
+    const wallRange = depthRange({
+      ...horizontal,
+      props: [{ kind: 'plane', position: [0, 5, -5], size: [20, 10, 0], rotation: [0, 0, 0] }],
+    });
+    expect(wallRange.near).toBeCloseTo(4.32, 2);
+    // The wall covers the frame at view depth 11 and occludes the far floor, so it is the far end.
+    expect(wallRange.far).toBeCloseTo(11, 2);
+    expect(depthBrightness(11, wallRange)).toBeCloseTo(0, 2);
+  });
+
+  it('includes a close mannequin surface in the depth range instead of clipping it to white', () => {
+    const blockout: Blockout = {
+      ...base,
+      seconds: 1 / 24,
+      mannequins: [
+        {
+          character: 'mara',
+          body: 'male',
+          moves: [{ move: 'idle', at: 0 }],
+          path: [{ at: 0, x: 0, z: 0 }],
+          facing: 0,
+        },
+      ],
+      props: [],
+      camera: [{ at: 0, position: [0, 0.6, 1.2], target: [0, 1.2, 0], focalLength: 50 }],
+    };
+    const range = depthRange(blockout);
+    expect(range.near).toBeGreaterThan(0.5);
+    expect(range.near).toBeLessThan(1.5);
+    expect(range.far).toBeGreaterThan(1.5);
+    expect(depthBrightness(range.near, range)).toBeCloseTo(1);
+    expect(depthBrightness(range.far, range)).toBeCloseTo(0);
+  });
+
+  it('extends the depth range to a fallen mannequin limb outside a standing box', () => {
+    const camera = [{ at: 0, position: [0, 0.5, -3] as [number, number, number], target: [0, 0.5, 0] as [number, number, number], focalLength: 35 }];
+    const withMove = (move: string): Blockout => ({
+      ...base,
+      seconds: 2.4,
+      mannequins: [
+        {
+          character: 'mara',
+          body: 'male',
+          moves: [{ move, at: 0 }],
+          path: [{ at: 0, x: 0, z: 0 }],
+          facing: 0,
+        },
+      ],
+      props: [],
+      camera,
+    });
+    const idle = depthRange(withMove('idle'));
+    const fallen = depthRange(withMove('fall'));
+    // The idle near surface is the floor at 1.8 m; the fallen figure reaches towards the camera (z = -1.81).
+    expect(idle.near).toBeCloseTo(1.8, 2);
+    expect(fallen.near).toBeLessThan(1.5);
+    expect(fallen.near).toBeLessThan(idle.near);
   });
 
   it('normalises depth once for the whole blockout, near bright and linear', () => {
