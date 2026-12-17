@@ -217,5 +217,18 @@ describe.skipIf(!ffmpeg || !ffprobe)('crash-zoom ramp after the render', () => {
     });
   });
 
+  it('ST-216: A clip without a clear zoom is filed unchanged', async () => {
+    const target = project();
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+    await runBatch(target, BatchSchema.parse([cameraItem('crash-zoom-out', 'assets/clips/shot-001.mp4')]), {
+      providerFactory: factory(stillClip),
+      cacheKey: { test: randomUUID() },
+    });
+
+    const filed = join(target.paths.root, 'assets/clips/shot-001.mp4');
+    expect(readFileSync(filed).equals(readFileSync(stillClip))).toBe(true);
+    expect(lines).toContain('crash-zoom-out: no zoom window found, clip left as rendered');
+  });
 
 });

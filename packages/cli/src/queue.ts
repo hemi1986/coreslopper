@@ -866,7 +866,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       }
       if (!generated) throw failure ?? new Error('generation failed');
       for (const note of generated.notes ?? []) {
-        if (note.startsWith('camera shot ')) deps.log(note);
+        if (note.startsWith('camera shot ') || note.startsWith('crash-zoom-')) deps.log(note);
       }
 
       const out = resolveOut(project.paths.root, entry.out, project.paths.series);
