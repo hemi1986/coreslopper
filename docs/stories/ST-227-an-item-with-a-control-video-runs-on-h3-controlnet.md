@@ -25,7 +25,8 @@ the clip takes the blockout's layout, moves and camera.
 Feature `blockout-control`, ADR 0073 decision 5. A batch item gets the optional field `control: { video, type,
 strength }` – `type` depth or pose, `strength` 0 to 1.5, default 1 – on `referenceToVideo` and `textToVideo`.
 Rules of CMD-RunGenerationBatch: it runs on plain MiniMax H3 (local `comfyui/minimax-h3` or `vast`) with the control
-graphs of ST-225, 20 steps without turbo; a Pika model switches to plain H3 of its provider; any other model refuses
+graphs of ST-225 – the depth graph for type depth, the pose graph (SDPose over the preview) for type pose – 20 steps
+without turbo; a Pika model switches to plain H3 of its provider; any other model refuses
 it naming the model. The prompt never names the control – a prompt with "mannequin", "grey figure", "depth map",
 "skeleton", "pose overlay" or "control video" is refused (F26 of `docs/research/tela-local-provider.md`). The cache
 key includes the control video's content, type and strength. On the mock provider the item completes as any other.

@@ -13,7 +13,7 @@ events: [EVT-FormatRendered, EVT-RenderFailed]
 depends_on: [ST-213]
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
-status: ready
+status: done
 ---
 
 ## Story

@@ -542,8 +542,8 @@ aggregates:
       - Props are simple solids – box, cylinder, sphere, plane, stairs – at most 20 (user, 2026-12-16, feature blockout-control)
       - Every mannequin move is a move of the mannequin library, and the moves of one mannequin do not overlap in time (user, 2026-12-16, feature blockout-control)
       - The blockout lasts the shot's length rounded up to the next MiniMax H3 length (17n+5 frames at 24 fps), and every move, path point and camera key lies inside it (user, 2026-12-16, feature blockout-control)
-      - The control video is of one type – depth (near is bright, the default) or pose (the mannequins' skeletons in the OpenPose body format) – with a strength from 0 to 1.5, default 1 (user, 2026-12-16, feature blockout-control)
-      - The preview, the depth video and the pose video are written in one run from one blockout file and record its hash and the shot's characters on screen; a rendered blockout is current only while its file and the shot's characters on screen are unchanged (user, 2026-12-16, feature blockout-control)
+      - The control video is of one type – depth (near is bright, the default) or pose (the grey preview, from which the pose graph's SDPose finds the mannequins' poses) – with a strength from 0 to 1.5, default 1 (user, 2026-12-16, feature blockout-control; pose through SDPose and one type only since the spike, ADR 0074, user 2026-12-17)
+      - The preview and the depth video are written in one run from one blockout file and record its hash and the shot's characters on screen; a rendered blockout is current only while its file and the shot's characters on screen are unchanged (user, 2026-12-16, feature blockout-control)
   - id: AGG-MotionRegistry
     name: Motion registry
     context: BC-Render
@@ -1339,8 +1339,8 @@ events:
     name: Blockout rendered
     aggregate: AGG-Blockout
     pivotal: true
-    data: [Shot, Blockout hash, Characters, Preview, Depth video, Pose video, Frames, Width, Height]
-    description: "blockout <project> <shot> rendered the grey preview and both control videos from one blockout file (user, 2026-12-16, feature blockout-control)"
+    data: [Shot, Blockout hash, Characters, Preview, Depth video, Frames, Width, Height]
+    description: "blockout <project> <shot> rendered the grey preview and the depth video from one blockout file; the preview is the pose control video (user, 2026-12-16, feature blockout-control; ADR 0074, user 2026-12-17)"
   - id: EVT-BlockoutRefused
     name: Blockout refused
     context: BC-Render
@@ -2651,10 +2651,10 @@ commands:
     actor: ACT-StageRunner
     aggregate: AGG-Blockout
     produces: [EVT-BlockoutRendered, EVT-BlockoutRefused]
-    description: "blockout <project> <shot> checks the blockout against the validated storyboard and renders it locally with Remotion into assets/blockouts/<shot>.preview.mp4, <shot>.depth.mp4 and <shot>.pose.mp4 (user, 2026-12-16, feature blockout-control)"
+    description: "blockout <project> <shot> checks the blockout against the validated storyboard and renders it locally with Remotion into assets/blockouts/<shot>.preview.mp4 and <shot>.depth.mp4 (user, 2026-12-16, feature blockout-control; no pose pass since ADR 0074, user 2026-12-17)"
     rules:
       - Reads the validated storyboard; the shot must plan a blockout (user, 2026-12-16, feature blockout-control)
-      - Renders at the aspect of the project's first format, near 0.4 megapixels, both sides multiples of 32, 24 fps; the control videos hold no pixel of the preview's grey shading (user, 2026-12-16, feature blockout-control)
+      - Renders at the aspect of the project's first format, near 0.4 megapixels, both sides multiples of 32, 24 fps; the depth video holds no pixel of the preview's grey shading (user, 2026-12-16, feature blockout-control)
       - The same blockout file gives the same frames on the same machine with the pinned Remotion version (user, 2026-12-16, feature blockout-control)
   - id: CMD-LinkProjectMedia
     name: Link a project's media
@@ -5224,7 +5224,8 @@ hotspots:
   - id: HS-304
     question: "Which control types does the Fun ControlNet follow from a synthetic blockout – depth, pose, both at once – does it fit a 16 GB GPU, and is the first frame of the clip followed?"
     refs: [AGG-Blockout, CMD-RunGenerationBatch]
-    status: open
+    status: resolved
+    resolution: "From a synthetic grey three.js blockout at strength 1, Fun ControlNet Union 2.0 int8 follows depth, pose and both (two chained apply nodes); depth's near-bright polarity is right; the 4.53 GB 2.0 int8 patch fits beside the int8 model on 16 GB local (peak 14.21 GiB of 15.92 GiB, no v1 fallback) and on vast; the first frame follows in every mode. The grey preview through the export's SDPose also follows as well as a drawn pose; the combined clip at strength 1 is much darker, so single-type control is the default (spike 2026-12-17, docs/research/blockout-spike/README.md; recommendation, not reviewed by the user – delegated)"
 
 flows:
   - id: FLOW-AutonomousStage

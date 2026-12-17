@@ -23,8 +23,9 @@ be steered by a control video and the art director sees the plan before a GPU ru
 
 ## Context
 Feature `blockout-control`, ADR 0073. `npm run cli -- blockout <project> <shot>` reads the validated storyboard and
-`assets/blockouts/<shot>.json`, checks the invariants of AGG-Blockout, and renders the composition of ST-223 three
-times into `assets/blockouts/<shot>.preview.mp4`, `<shot>.depth.mp4` and `<shot>.pose.mp4`, then writes
+`assets/blockouts/<shot>.json`, checks the invariants of AGG-Blockout, and renders the composition of ST-223 twice
+into `assets/blockouts/<shot>.preview.mp4` and `<shot>.depth.mp4` (the preview is also the pose control video, ADR
+0074), then writes
 `<shot>.render.json` with the blockout file's hash, the shot's characters on screen, frames, width and height. Rules
 of CMD-RenderBlockout: the size is the aspect of the project's first format near 0.4 MP, both sides multiples of 32,
 24 fps; the length is the shot's length rounded up to 17n+5 frames. A refusal names every broken rule at once and
@@ -36,11 +37,11 @@ checks `assets/blockouts/*.json` on edit with the same checks, without rendering
 
 ## Acceptance Criteria
 
-Scenario: A blockout is rendered into a preview and two control videos
+Scenario: A blockout is rendered into a preview and a depth video
   Given the AI clip "shot-004" of 3 seconds plans a blockout and shows "mara" and "teo"
   And its blockout has the mannequins "mara" and "teo" with the moves "walk" at 0 s and "idle" at 2 s, a box and two camera keys
   When the stage runner renders the blockout of "shot-004"
-  Then the preview, the depth video and the pose video of "shot-004" are written with 73 frames each
+  Then the preview and the depth video of "shot-004" are written with 73 frames each
   And the render record holds the blockout file's hash and the characters "mara" and "teo"
 
 Scenario: A character on screen without a mannequin is refused

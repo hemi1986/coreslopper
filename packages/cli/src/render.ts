@@ -35,7 +35,7 @@ import {
 } from '@coreslopper/core';
 import type { BrandFont, ChatMessage, FormatId, VideoProps } from '../../remotion/src/types.js';
 import { webpackOverrideFor } from '../../remotion/webpack-override.js';
-import { resolveBinary, truePeakLimiter } from './media.js';
+import { probeDuration, resolveBinary, truePeakLimiter } from './media.js';
 import { startProgress } from './render-progress.js';
 import { validateProject } from './validate.js';
 
@@ -189,6 +189,25 @@ function postCreditsSound(project: LoadedProject, root: string, fps: number): Vi
   return { src: publicAsset(file, paths.root, root)!, fromFrame: Math.round(timing.audio.duration * fps) };
 }
 
+/**
+ * A shot with a clip in-point (ST-217, ADR 0072): its clip must run from the in-point until the shot ends. The clip's
+ * length is read from the file before the render starts; without `clipIn` nothing is read.
+ */
+function assertClipInPoints(shots: ResolvedShot[], projectRoot: string, fps: number): void {
+  for (const shot of shots) {
+    if (shot.clipIn === undefined || !shot.asset) continue;
+    const file = isAbsolute(shot.asset) ? shot.asset : resolve(projectRoot, shot.asset);
+    if (!existsSync(file)) throw new ValidationError(`${shot.id}: its clip ${shot.asset} is missing`);
+    const clipSeconds = probeDuration(file);
+    const missing = shot.clipIn + shot.durationInFrames / fps - clipSeconds;
+    if (missing > 0) {
+      throw new ValidationError(
+        `${shot.id}: its clip ends ${missing.toFixed(2)} s before the shot does (clipIn ${shot.clipIn})`,
+      );
+    }
+  }
+}
+
 export async function buildVideoProps(
   options: RenderOptions,
 ): Promise<{ props: VideoProps; resolved: ResolvedStoryboard; paths: ProjectPaths; motion: MotionManifest }> {
@@ -197,6 +216,7 @@ export async function buildVideoProps(
   const format = options.format ?? masterFormatId(project.config);
   const size = formatConfig(project.config, format);
   const paths = project.paths;
+  assertClipInPoints(resolved.shots, paths.root, size.fps);
 
   const audioPath = join(paths.root, projectAudioPath(project.config));
   const hasAudio = existsSync(audioPath);

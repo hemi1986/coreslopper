@@ -10,6 +10,7 @@ import { projectPaths } from '@coreslopper/core';
 /** A line of the manifest; a line that does not parse is left out, and its fields are checked where they are read. */
 export interface ManifestLine {
   operation?: unknown;
+  cameraShot?: unknown;
   provider?: unknown;
   model?: unknown;
   seed?: unknown;

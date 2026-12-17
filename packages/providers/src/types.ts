@@ -68,12 +68,32 @@ export interface Provider {
   fingerprint?(operation: Operation, model: string): Promise<string | undefined>;
 }
 
+/** The files after a local post-process of a generation, with what the manifest records about it. */
+export interface PostProcessedOutput {
+  files: string[];
+  /** A crash zoom's ramp after the render: the zoom window as [start, end) frames and the speed factor. */
+  zoomWindow?: [number, number];
+  zoomFactor?: number;
+}
+
 export interface GenerationRequest extends Omit<ProviderInput, 'seed'> {
   operation: Operation;
   role: string;
+  /** The camera shot of the shot library an item renders (ADR 0072); part of the cache key and the manifest. */
+  cameraShot?: string;
   seed?: number;
   estimatedCostUsd: number;
   projectDir?: string;
+  /**
+   * Identifies a local post-process in the cache key (e.g. the crash-zoom ramp version), so a cached clip from an
+   * older post-process or from before it is not reused.
+   */
+  postProcessKey?: string;
+  /**
+   * A local edit of the provider's files before they are cached and recorded, e.g. the crash-zoom ramp after the
+   * render (ADR 0072). Undefined leaves the files as generated.
+   */
+  postProcess?: (files: string[]) => PostProcessedOutput | undefined | Promise<PostProcessedOutput | undefined>;
 }
 
 export interface GenerationResult {
@@ -81,6 +101,7 @@ export interface GenerationResult {
   hash: string;
   operation: Operation;
   role: string;
+  cameraShot?: string;
   provider: string;
   model: string;
   prompt: string;
@@ -92,6 +113,9 @@ export interface GenerationResult {
   cached: boolean;
   files: string[];
   createdAt: string;
+  /** A crash zoom's ramp after the render: the zoom window as [start, end) frames and the speed factor. */
+  zoomWindow?: [number, number];
+  zoomFactor?: number;
 }
 
 export interface GenerationRunnerOptions {

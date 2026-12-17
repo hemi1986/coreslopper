@@ -695,7 +695,7 @@ A named movement of the workspace's mannequin library – walk, run, sit down, p
 _Avoid_: animation clip, clip (a generated video), action
 
 **Control Video**:
-A video rendered from a blockout that steers how a generated clip is laid out and moves, without any of its pixels showing in the clip: a depth video (near is bright) or a pose video (the mannequins' skeletons). The clip is generated on MiniMax H3 with the Fun ControlNet patch.
+A video rendered from a blockout that steers how a generated clip is laid out and moves, without any of its pixels showing in the clip: a depth video (near is bright), or for pose the blockout's grey preview, from which the workflow's SDPose finds the mannequins' skeletons. The clip is generated on MiniMax H3 with the Fun ControlNet patch.
 _Avoid_: control map, guide video, driving video
 
 **Region Patch**:
@@ -759,7 +759,7 @@ The art director's judgement of one attempt or image: pass or fail, a score from
 _Avoid_: review, rating
 
 **Blocking Defect**:
-An issue that fails a verdict, from a fixed list: a wrong or drifted character identity, wrong anatomy, a wrong continuity state or attachment or something physically impossible, a missing or wrong named prop, character, or plate, misspelled screen text, a break with an approved neighbouring frame, a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop.
+An issue that fails a verdict, from a fixed list: a wrong or drifted character identity, wrong anatomy, a wrong continuity state or attachment or something physically impossible, a missing or wrong named prop, character, or plate, misspelled screen text, a break with an approved neighbouring frame, a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe's "what a viewer sees" describes.
 _Avoid_: error, fail reason
 
 **Verdict Note**:

@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "308 changed files in recent history",
+        "289 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -162,6 +162,7 @@
       "path": "packages/remotion",
       "score": 0.06,
       "reasons": [
+        "2 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -170,7 +171,7 @@
       "path": "packages/core",
       "score": 0.04,
       "reasons": [
-        "128 changed files in recent history",
+        "117 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -179,7 +180,7 @@
       "path": "packages/providers",
       "score": 0.02,
       "reasons": [
-        "23 changed files in recent history",
+        "28 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -459,6 +460,7 @@
         "tests/board-live-page.test.ts",
         "tests/board-live.test.ts",
         "tests/board-look.test.ts",
+        "tests/board-manifest-characterization.test.ts",
         "tests/board-nav.test.ts",
         "tests/board-production.test.ts",
         "tests/board-projects.test.ts",
@@ -494,7 +496,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "61 files"
+        "62 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -851,6 +853,47 @@
       ]
     },
     {
+      "name": "shot",
+      "terms": [
+        "characterization",
+        "chime",
+        "clip",
+        "image",
+        "mark",
+        "playback",
+        "render",
+        "renderer",
+        "shot"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/shot-marks-image.ts",
+        "packages/remotion/src/components/ShotChimes.tsx",
+        "packages/remotion/src/components/ShotRenderer.tsx",
+        "tests/helpers/shot-clip-in.ts",
+        "tests/shot-clip-in-render.test.ts",
+        "tests/shot-clip-in.test.ts",
+        "tests/shot-clip-playback.test.ts",
+        "tests/shot-renderer-characterization.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "remotion",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, remotion, tests",
+        "3 packages",
+        "8 files"
+      ]
+    },
+    {
       "name": "surface",
       "terms": [
         "file",
@@ -993,6 +1036,41 @@
       ]
     },
     {
+      "name": "media",
+      "terms": [
+        "characterization",
+        "dir",
+        "layer",
+        "media"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/media-dir.ts",
+        "packages/cli/src/media.ts",
+        "packages/remotion/src/components/MediaLayer.tsx",
+        "tests/media-dir.test.ts",
+        "tests/media-layer-characterization.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/remotion"
+      ],
+      "layers": [
+        "cli",
+        "remotion",
+        "tests"
+      ],
+      "score": 17,
+      "reasons": [
+        "3 layers: cli, remotion, tests",
+        "3 packages",
+        "5 files"
+      ],
+      "adopted": true,
+      "adoptedAt": "2026-11-22"
+    },
+    {
       "name": "render",
       "terms": [
         "characterization",
@@ -1025,70 +1103,6 @@
         "3 layers: cli, remotion, tests",
         "3 packages",
         "5 files"
-      ],
-      "adopted": true,
-      "adoptedAt": "2026-11-22"
-    },
-    {
-      "name": "lottie",
-      "terms": [
-        "file",
-        "layer",
-        "lottie"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/lottie.ts",
-        "packages/core/src/lottie-file.ts",
-        "packages/remotion/src/components/LottieLayer.tsx",
-        "packages/remotion/src/lib/lottie.ts"
-      ],
-      "packages": [
-        "packages/cli",
-        "packages/core",
-        "packages/remotion"
-      ],
-      "layers": [
-        "cli",
-        "core",
-        "remotion"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: cli, core, remotion",
-        "3 packages",
-        "4 files"
-      ]
-    },
-    {
-      "name": "media",
-      "terms": [
-        "dir",
-        "layer",
-        "media"
-      ],
-      "tables": [],
-      "files": [
-        "packages/cli/src/media-dir.ts",
-        "packages/cli/src/media.ts",
-        "packages/remotion/src/components/MediaLayer.tsx",
-        "tests/media-dir.test.ts"
-      ],
-      "packages": [
-        "?",
-        "packages/cli",
-        "packages/remotion"
-      ],
-      "layers": [
-        "cli",
-        "remotion",
-        "tests"
-      ],
-      "score": 16,
-      "reasons": [
-        "3 layers: cli, remotion, tests",
-        "3 packages",
-        "4 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"

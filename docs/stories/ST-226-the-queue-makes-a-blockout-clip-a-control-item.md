@@ -24,8 +24,8 @@ the clip follows the blockout and no keyframe pulls against it.
 Feature `blockout-control`, ADR 0073 decision 4. Rule of CMD-AddQueueItem: the clip of a shot with a blockout is a
 `referenceToVideo` item from the shot's character references (state reference, else sheet) and prop references, in
 that order – a `textToVideo` item without any – with no keyframe, no plate and no `after: keyframe:<shot>`, the
-blockout's length, and `control: { video, type, strength }`: the rendered blockout's depth or pose video by the
-blockout's control type, and its strength. A blockout that is not rendered, or not current (AGG-Blockout: file or
+blockout's length, and `control: { video, type, strength }`: the rendered blockout's depth video for type depth, its grey
+preview for type pose (the pose graph finds the poses, ADR 0074), and its strength. A blockout that is not rendered, or not current (AGG-Blockout: file or
 characters on screen changed since the render), is refused with the command that renders it. The keyframe item of
 the shot is still built for the contact sheet. As for camera shots (ST-214), the `h3` prompt comes in through
 `--overrides`.
@@ -52,7 +52,7 @@ Scenario: A blockout changed after its render is refused
 Scenario: A blockout shot without references is text-to-video with its control video
   Given the AI clip "shot-011" plans a blockout with control type "pose", rendered and current, and shows no character or prop
   When the stage runner adds the clips of "shot-011" to the queue
-  Then the item "clip:shot-011" has the operation textToVideo and the control video "assets/blockouts/shot-011.pose.mp4" of type "pose"
+  Then the item "clip:shot-011" has the operation textToVideo and the control video "assets/blockouts/shot-011.preview.mp4" of type "pose"
 
 ## Out of Scope
 - Running the item (ST-227)

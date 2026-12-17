@@ -1,5 +1,5 @@
 import type { ResolvedShot, StyleBible } from '@coreslopper/core';
-import { writeTextAtomic } from '@coreslopper/core';
+import { cameraShot as cameraShotBySlug, writeTextAtomic } from '@coreslopper/core';
 import { formatSeconds } from './utils.js';
 
 function escapeXml(value: string): string {
@@ -78,6 +78,7 @@ export function renderContactSheetSvg(
       const accent = sourceColor(shot.source, style);
       const description = wrap(shot.description, 42, 4);
       const textLine = shot.text ? wrap(shot.text, 38, 1)[0] ?? '' : '';
+      const camera = shot.cameraShot === undefined ? undefined : cameraShotBySlug(shot.cameraShot);
       return `<g transform="translate(${x} ${y})">
   <rect width="${cardWidth}" height="${cardHeight}" rx="14" fill="${palette.surface}" stroke="${accent}" stroke-opacity="0.55"/>
   <rect width="${cardWidth}" height="5" rx="2.5" fill="${accent}"/>
@@ -95,6 +96,11 @@ export function renderContactSheetSvg(
         `<text x="18" y="${86 + lineIndex * 20}" fill="${palette.text}" font-family="Space Grotesk, sans-serif" font-size="15" opacity="0.9">${escapeXml(line)}</text>`,
     )
     .join('\n  ')}
+  ${
+    camera
+      ? `<text x="18" y="172" fill="${palette.primary}" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">CAMERA SHOT: ${escapeXml(camera.name)}</text>`
+      : ''
+  }
   ${
     textLine
       ? `<text x="18" y="${cardHeight - 22}" fill="${palette.accent}" font-family="Space Grotesk, sans-serif" font-size="14" font-weight="700">“${escapeXml(textLine)}”</text>`

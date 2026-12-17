@@ -168,6 +168,7 @@ export function ShotRenderer({
         description={shot.description}
         focus={shot.focus}
         hold={hold}
+        clipIn={shot.clipIn}
       />,
     );
   }

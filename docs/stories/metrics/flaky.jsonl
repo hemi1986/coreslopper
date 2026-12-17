@@ -1,0 +1,6 @@
+{"at":"2026-12-17T02:05:21.788Z","file":"tests/board-agent-start.test.ts","branch":"st-216-a-crash-zoom-is-ramped-after-the-render","commit":"a8d7ea3966135d0f0bad717bc3bd2fb5897e06be"}
+{"at":"2026-12-17T02:05:21.788Z","file":"tests/set-library.test.ts","branch":"st-216-a-crash-zoom-is-ramped-after-the-render","commit":"a8d7ea3966135d0f0bad717bc3bd2fb5897e06be"}
+{"at":"2026-12-17T02:05:21.788Z","file":"tests/queue.test.ts","branch":"st-216-a-crash-zoom-is-ramped-after-the-render","commit":"a8d7ea3966135d0f0bad717bc3bd2fb5897e06be"}
+{"at":"2026-12-17T14:12:07.240Z","file":"tests/board-agent-panel.test.ts","branch":"st-220-spike-h3-controlnet-from-a-blockout","commit":"07eb0741"}
+{"at":"2026-12-17T14:12:07.240Z","file":"tests/board-agent-start.test.ts","branch":"st-220-spike-h3-controlnet-from-a-blockout","commit":"07eb0741"}
+{"at":"2026-12-17T14:12:07.240Z","file":"tests/set-library.test.ts","branch":"st-220-spike-h3-controlnet-from-a-blockout","commit":"07eb0741"}

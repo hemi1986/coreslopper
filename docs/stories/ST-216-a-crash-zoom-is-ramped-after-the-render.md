@@ -14,7 +14,7 @@ depends_on: [ST-215]
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
 sources: [https://github.com/loopforge0/minimaxh3-shots-skills/blob/main/scripts/snap.py]
-status: ready
+status: done
 ---
 
 ## Story

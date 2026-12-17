@@ -411,6 +411,10 @@ export const ShotSchema = z.object({
    * shot, zero or more. Without it the clip plays from 0.
    */
   clipIn: z.number().optional(),
+  /**
+   * Plans a blockout (ADR 0073, ST-222): only an AI clip that is no lip-sync shot and names no camera shot.
+   */
+  blockout: z.boolean().optional(),
   text: z.string().optional(),
   highlights: z.array(z.string()).default([]),
   transition: TransitionSchema.default({ type: 'cut', duration: 0 }),

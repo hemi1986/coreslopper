@@ -1,0 +1,13 @@
+# Code review – ST-217: The render plays a shot's clip from its clip in-point
+Base: marathon/2026-12-16-2 · Round: 1 · Reviewed commit: 92ea548b03cf · Date: 2026-12-16
+
+_Rendered by `kataster run` from the run's state; the findings in it are the reviewer's JSON._
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| CR-1 | minor | Asset handling | packages/cli/src/render.ts:199 | assertClipInPoints resolves and runs ffprobe on shot.asset before the workspace containment check (publicAsset at render.ts:98-106) ever runs, and duplicates publicAsset's relative/absolute path resolution. An asset path pointing outside the workspace is read before it is refused, and the resolution logic exists twice. | CMD-RenderFormat rule: every asset of a shot lies inside the workspace; Duplicated Code (path resolution in publicAsset) | Resolve the clip path through publicAsset (or a small shared helper used by both publicAsset and assertClipInPoints) so containment is verified before ffprobe reads the file. |
+| CR-2 | minor | Error message / boundary precision | packages/cli/src/render.ts:202 | Validation compares the unrounded clipIn in seconds (clipIn + durationInFrames / fps - clipSeconds) while MediaLayer plays from round(clipIn * fps), and the message prints missing.toFixed(2). A clip that reaches the shot end at frame precision (e.g. 155-frame 30 fps clip = 5.1667 s, 3 s shot, clipIn 2.17: trimBefore = 65 frames, frames 65-154 exist) is refused with 'shot-004: its clip ends 0.00 s before the shot does (clipIn 2.17)'. | CMD-RenderFormat rule: a clip that ends before the shot does is refused, naming the shot and the missing seconds; scenario 'A clip too short for its in-point is refused' | Compare in the same frame units MediaLayer uses (round(clipIn * fps) * 1/fps + shot duration against the clip length, with a small epsilon for ffprobe rounding) and avoid printing '0.00 s' for a positive shortfall; the scenario's 1.83 s message stays unchanged. |
+
+Verdict: ready to merge
+
+ST-217 is implemented cleanly: buildVideoProps reads each clip's duration and refuses a clip that is too short for its clipIn before bundling, MediaLayer trims the video to the clip in-point for the master, derivatives and previews, and both scenarios have exact-title tests (the opt-in real render test passes). Only minor notes remain: the asset path is probed before the workspace containment check, and a sub-centisecond shortfall is refused with the misleading text '0.00 s' because validation compares exact seconds while playback rounds clipIn to frames.
