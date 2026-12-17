@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { buildReviewPrompt, parseVerdict, reviewImage } from '../packages/cli/src/review-image.ts';
@@ -214,11 +215,42 @@ describe('reviewImage', () => {
     expect(calls).toEqual([preview]);
     expect(seen).toContain('blockout preview');
     expect(seen).toContain('shot-001.preview.mp4');
+    expect(seen).toContain(`${relative(process.cwd(), project)}/assets/blockouts/shot-001.json`);
     expect(seen).toMatch(/missing a character or putting a character out of frame/i);
     expect(seen).toMatch(/camera that does not show the action/i);
     expect(verdict).toMatchObject({ verdict: 'pass', subject: 'blockout:shot-001' });
     expect(verdict).not.toHaveProperty('clip');
     expect(verdict).not.toHaveProperty('startFramePsnr');
+  });
+
+  it("keeps a blockout shot's keyframe review against its approved neighbouring frames", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'review-blockout-keyframe-'));
+    const project = join(dir, 'demo');
+    cpSync(join(process.cwd(), 'projects/demo'), project, {
+      recursive: true,
+      filter: (source) => !/\/(assets|renders|\.cache)(\/|$)/.test(source),
+    });
+    const storyboardPath = join(project, 'storyboard.yaml');
+    const storyboard = parse(readFileSync(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
+    storyboard.shots[0]!.blockout = true;
+    writeFileSync(storyboardPath, stringify(storyboard));
+    const keyframesDir = join(project, 'assets', 'keyframes');
+    mkdirSync(keyframesDir, { recursive: true });
+    const keyframe = join(keyframesDir, 'shot-001.png');
+    writeFileSync(keyframe, 'keyframe');
+    const neighbour = join(keyframesDir, 'shot-002.png');
+    writeFileSync(neighbour, 'neighbour');
+    let seen = '';
+    await reviewImage(project, {
+      images: [keyframe],
+      shot: 'shot-001',
+      runner: async (prompt) => {
+        seen = prompt;
+        return JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
+      },
+    });
+    expect(seen).toMatch(/Neighbouring frames already approved/);
+    expect(seen).toContain(`${relative(process.cwd(), neighbour)}`);
   });
 
   it('judges a clip with a control video against its blockout preview at the same frames', async () => {
@@ -280,6 +312,8 @@ describe('reviewImage', () => {
     });
     expect(calls).toEqual([clip, preview]);
     for (const frame of [...clipFrames, ...previewFrames]) expect(seen).toContain(frame.split('/').pop()!);
+    expect(seen).toContain(`${relative(process.cwd(), project)}/assets/blockouts/shot-001.json`);
+    expect(seen).toMatch(/control type and strength/i);
     expect(seen).toMatch(/clip with a control video against its blockout preview/i);
     expect(seen).toMatch(/at the same frames/i);
     expect(seen).toMatch(/mannequin's place, a move or a camera move the clip does not follow is a blocking defect/i);
@@ -299,6 +333,26 @@ describe('reviewImage', () => {
         runner: async () => '',
       }),
     ).rejects.toThrow(/plans no blockout/);
+  });
+
+  it('refuses --blockout with --start-frame or a conflicting --shot', async () => {
+    const project = join(process.cwd(), 'projects/demo');
+    await expect(
+      reviewImage(project, {
+        blockout: 'shot-001',
+        shot: 'shot-002',
+        frames: async () => [],
+        runner: async () => '',
+      }),
+    ).rejects.toThrow(/--blockout.*--shot/);
+    await expect(
+      reviewImage(project, {
+        blockout: 'shot-001',
+        startFrame: 'x.png',
+        frames: async () => [],
+        runner: async () => '',
+      }),
+    ).rejects.toThrow(/--blockout.*--start-frame/);
   });
 
   it('rejects an unknown shot', async () => {
@@ -323,6 +377,18 @@ describe('reviewImage on a series canon', () => {
     expect(verdict.verdict).toBe('fail');
     expect(existsSync(join(dir, 'review', 'verdicts.jsonl'))).toBe(true);
     await expect(reviewImage(dir, { images: [image], shot: 'shot-001', runner })).rejects.toThrow(/no shots/);
+  });
+});
+
+describe('review-image CLI conflicts', () => {
+  it('refuses --component together with --blockout', () => {
+    const result = spawnSync(
+      join(process.cwd(), 'node_modules', '.bin', 'tsx'),
+      [join(process.cwd(), 'packages', 'cli', 'src', 'index.ts'), 'review-image', 'projects/demo', '--component', 'NoSuchComponent', '--blockout', 'shot-001'],
+      { cwd: process.cwd(), encoding: 'utf8' },
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stderr + result.stdout).toMatch(/Pass --component alone.*--blockout/);
   });
 });
 

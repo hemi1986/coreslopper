@@ -1616,8 +1616,8 @@ program
     ) =>
       run(async () => {
         if (options.component !== undefined) {
-          if (options.image || options.clip || options.startFrame || options.shot || options.ref) {
-            throw new ValidationError('Pass --component alone, without --image, --clip, --start-frame, --shot, or --ref.');
+          if (options.image || options.clip || options.startFrame || options.shot || options.blockout || options.ref) {
+            throw new ValidationError('Pass --component alone, without --image, --clip, --start-frame, --shot, --blockout, or --ref.');
           }
           const { reviewComponent } = await import('./component-review.js');
           const verdict = await reviewComponent(projectDirFromArg(project), {

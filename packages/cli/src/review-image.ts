@@ -103,12 +103,12 @@ export function buildReviewPrompt(input: {
   if (input.shot) {
     if (input.blockout !== undefined) {
       lines.push(
-        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (description, camera, refs.characters) and judge the blockout preview against it: grey 3D mannequins, simple props and camera keys in assets/blockouts/${input.shot}.json, planned before its clip is queued.`,
+        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (description, camera, refs.characters) and judge the blockout preview against it: grey 3D mannequins, simple props and camera keys in ${input.projectDir}/assets/blockouts/${input.shot}.json, planned before its clip is queued.`,
         'A character missing or not in frame, a move the shot does not ask for, and a camera that does not show the action are blocking defects.',
       );
     } else if (input.controlPreview !== undefined) {
       lines.push(
-        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (description, camera, refs.props, refs.states) and judge this clip with a control video against its blockout preview ${input.controlPreview.preview} at the same frames (first, middle, last): ${input.controlPreview.frames.join(', ')}.`,
+        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (description, camera, refs.props, refs.states) and its blockout plan in ${input.projectDir}/assets/blockouts/${input.shot}.json (mannequins, moves, props, camera keys, control type and strength); judge this clip with a control video against its blockout preview ${input.controlPreview.preview} at the same frames (first, middle, last): ${input.controlPreview.frames.join(', ')}.`,
         "A mannequin's place, a move or a camera move the clip does not follow is a blocking defect.",
         'The fix prompt names a new prompt, a changed blockout, or a higher control strength (up to 1.5); the ai-clips agent applies it with `queue add --replace`.',
       );
@@ -234,6 +234,10 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     throw new ValidationError('Pass --blockout or --image/--clip, not both.');
   }
   if (options.blockout && options.ref) throw new ValidationError('A blockout review takes no --ref.');
+  if (options.blockout && options.startFrame) throw new ValidationError('Pass --blockout without --start-frame.');
+  if (options.blockout && options.shot !== undefined && options.shot !== options.blockout) {
+    throw new ValidationError(`Pass --blockout ${options.blockout} or --shot ${options.shot}, not both a blockout and another shot.`);
+  }
   if (options.clip && options.images?.length) throw new ValidationError('Pass --image or --clip, not both.');
   if (!options.blockout && !options.clip && !options.images?.length) throw new ValidationError('Pass --image <png> or --clip <mp4>.');
   if (options.clip && !options.shot) throw new ValidationError('A clip review needs --shot <id>.');
@@ -276,7 +280,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   }
 
   const keyframesDir = join(project?.paths.assets ?? projectDir, 'keyframes');
-  const neighbours = options.shot && !blockoutShot ? neighbourKeyframes(shotIds, options.shot, keyframesDir) : [];
+  const neighbours = options.shot && !options.blockout && !(clip && blockoutShot) ? neighbourKeyframes(shotIds, options.shot, keyframesDir) : [];
   const rel = (path: string) => relative(root, path) || path;
   // Only the clip is reference-to-video: the shot's keyframe is still reviewed against its prompt and plate.
   const cameraShot = clip && options.shot ? project?.storyboard?.shots.find((shot) => shot.id === options.shot)?.cameraShot : undefined;
