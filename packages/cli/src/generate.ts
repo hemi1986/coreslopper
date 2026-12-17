@@ -77,6 +77,7 @@ import {
   type ClipOptions,
 } from './clip-options.js';
 import { muxOriginalAudio, probeDuration } from './media.js';
+import { snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
 
@@ -1051,6 +1052,37 @@ async function runItems(
     const outputDir = join(project.paths.assets, item.item.role.replaceAll('.', '/'));
     await ensureDir(outputDir);
     const request = toRequest(item, project.config.formats.master, outputDir, project.paths.root);
+    const camera = item.item.cameraShot === undefined ? undefined : cameraShotBySlug(item.item.cameraShot);
+    if (camera?.crashZoom) {
+      const slug = camera.slug;
+      request.postProcess = async (files) => {
+        const source = files.find((file) => VIDEO_EXTENSIONS.has(extname(file).toLowerCase()));
+        if (!source) return undefined;
+        const extension = extname(source) || '.mp4';
+        const destination = join(dirname(source), `${basename(source, extension)}_ramped${extension}`);
+        const ramped = snapClip(source, destination);
+        if (!ramped.ramped) {
+          const note =
+            ramped.reason === 'already-short' && ramped.window
+              ? `${slug}: zoom window ${ramped.window[0]}-${ramped.window[1]} is already short, clip left as rendered`
+              : `${slug}: no zoom window found, clip left as rendered`;
+          item.notes = [...(item.notes ?? []), note];
+          log(note);
+          return undefined;
+        }
+        const note =
+          `${slug}: zoom window ${ramped.window![0]}-${ramped.window![1]} frames, ` +
+          `sped up ${ramped.factor}x to ${TARGET_ZOOM_FRAMES} frames`;
+        item.notes = [...(item.notes ?? []), note];
+        log(note);
+        await rm(source, { force: true });
+        return {
+          files: files.map((file) => (file === source ? ramped.file : file)),
+          zoomWindow: ramped.window!,
+          zoomFactor: ramped.factor!,
+        };
+      };
+    }
     for (const note of item.notes ?? []) log(`[${index + 1}/${resolved.length}] ${item.item.role}: ${note} · seed ${request.seed ?? 'auto'}`);
     const result = await runner.run(request);
     let upscaled: string | undefined;
