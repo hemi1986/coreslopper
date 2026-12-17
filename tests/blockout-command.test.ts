@@ -126,4 +126,22 @@ describe('blockout command', () => {
     expect(await readFile(earlier.depth, 'utf8')).toBe('earlier depth');
     expect(await readFile(earlier.record, 'utf8')).toBe('{"earlier":true}\n');
   });
+
+  it('ST-224: An unknown mannequin move is refused with the known ones', async () => {
+    const blockout = {
+      ...BLOCKOUT,
+      mannequins: BLOCKOUT.mannequins.map((mannequin) =>
+        mannequin.character === 'mara' ? { ...mannequin, moves: [{ move: 'moonwalk', at: 0 }] } : mannequin,
+      ),
+    };
+    const target = await workspace({ blockout });
+
+    const error = await rendered(target).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    const text = (error as ValidationError).message;
+    expect(text).toContain('shot-004: unknown mannequin move moonwalk');
+    expect(text).toMatch(/known mannequin moves:.*\bwalk\b/);
+    expect(renderer.media).toEqual([]);
+  });
 });

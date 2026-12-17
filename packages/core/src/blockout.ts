@@ -4,6 +4,7 @@
  * without rendering.
  */
 import { z } from 'zod';
+import { MANNEQUIN_MOVES, mannequinMove } from './mannequin-moves.js';
 import type { Blockout, Format } from './schema.js';
 
 /** Blockouts render at MiniMax H3's 24 fps. */
@@ -68,6 +69,14 @@ export function blockoutProblems(input: BlockoutCheckInput): string[] {
   for (const character of charactersOnScreen) {
     if (!named.has(character)) {
       problems.push(`${shotId}: the character ${character} is on screen but has no mannequin`);
+    }
+  }
+  const knownMoves = MANNEQUIN_MOVES.map((move) => move.name).join(', ');
+  for (const mannequin of blockout.mannequins) {
+    for (const move of mannequin.moves) {
+      if (!mannequinMove(move.move)) {
+        problems.push(`${shotId}: unknown mannequin move ${move.move} (known mannequin moves: ${knownMoves})`);
+      }
     }
   }
   return problems;
