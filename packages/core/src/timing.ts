@@ -666,6 +666,19 @@ function validateCameraShot(shot: Shot): void {
 }
 
 /**
+ * A shot's blockout (ADR 0073, ST-222): only an AI clip that is no lip-sync shot and names no camera shot plans one.
+ */
+function validateBlockout(shot: Shot): void {
+  if (!shot.blockout) return;
+  if (shot.cameraShot !== undefined) {
+    throw new ValidationError(`${shot.id}: a shot plans a blockout or names a camera shot, not both`);
+  }
+  if (shot.source !== 'ai-clip' || shot.lipSync) {
+    throw new ValidationError(`${shot.id}: only an AI clip without lip-sync plans a blockout`);
+  }
+}
+
+/**
  * A shot's clip in-point (ADR 0072, ST-213): zero or more seconds inside the shot's clip, only on an AI clip or
  * footage shot.
  */
@@ -998,6 +1011,7 @@ export function resolveStoryboard(
     validatePlanned(shot, planned, registry, context.assetsPending === true, warnings);
     validateSource(shot, shotRegistry);
     validateCameraShot(shot);
+    validateBlockout(shot);
     validateClipIn(shot);
     validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);
