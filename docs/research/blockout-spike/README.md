@@ -182,34 +182,22 @@ blockout, MiniMax H3 with the Fun ControlNet Union 2.0 int8 patch follows depth,
 the parked export's SDPose subgraph follows as well as a three.js-drawn pose. The combined clip at strength 1 is
 much darker, so depth or pose alone is the default unless both are needed until strength is tuned.
 
-**For ST-221:** ship the free UAL2 Standard and UAL1 Standard packs (both CC0, same 65-joint rig, both mannequin
-meshes, in-place and `_RM` root-motion GLBs). Move list from the table in §1: neutral `Walk_Loop` / `Idle_Loop`
-and the missing run, sit, point, fall, punch and dance moves come from UAL1 Standard; UAL2 Standard contributes
-`Zombie_Walk_Fwd_Loop`/`Walk_Carry_Loop`, its idle variants, `Hit_Knockback`, `LayToIdle` and `Melee_Hook`; no
-free Standard pack has a turn move, so turn by rotating the mannequin in the blockout.
+**Decided by the user (2026-12-17, ADR 0074, amending ADR 0073 decisions 2 and 3):**
 
-**For ST-223:** the blockout offers depth (near bright, linear), pose (OpenPose COCO-18, 18 keypoints, DWPose's 18
-limb colours, from the bones; head points derived from the `Head` bone) and both (depth apply then pose apply,
-chained, strength 1 each, or a blended stream); because the grey preview through the export's SDPose finds grey
-mannequins and follows as well as the drawn pose, ST-223 drops its own drawn pose pass and uses the grey preview
-through SDPose for pose control.
+- **Packs (ST-221):** both free Standard packs ship – `UAL1_Standard.glb`, `UAL2_Standard.glb` and
+  `Mannequin_F.glb`, in-place only (about 16.8 MB); the `_RM` root-motion GLBs stay out. The neutral walk, idle,
+  run, sit, point, fall, punch and dance moves come from UAL1 Standard; UAL2 Standard adds `Walk_Carry_Loop`, its idle
+  variants and `Hit_Knockback`. No free Standard pack has a turn: a turn is a change of facing in the blockout.
+- **Passes (ST-223, ST-224):** the renderer writes the grey preview and the linear near-bright depth video only. Pose
+  control uses the grey preview through the export's SDPose and RT-DETR subgraph; the drawn pose pass is dropped.
+- **Control types (ST-223, ST-225–ST-227, ST-229):** one per blockout, depth or pose. Both chained is a measured
+  capability only, not offered, until a strength keeps the clip's colours.
+- **Graphs and provisioning (ST-225):** the Fun ControlNet Union 2.0 int8 patch
+  (`minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors`, 4.53 GB) with one apply node; a depth graph
+  feeds `LoadVideo` straight into the apply node, a pose graph keeps SDPose and RT-DETR. The local server and vast
+  need the patch, `sdpose_wholebody_fp16.safetensors` and `rt_detr_v4-x-hgnet_fp16.safetensors`; the vast template
+  downloads none of them.
+- **Baseline:** the result stands without a no-control clip, with the caveat in §4.
 
-**For ST-225:** use the 2.0 int8 patch (`minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors`,
-4.53 GB); it fits on 16 GB local and on vast. For both, chain two `MiniMaxH3FunControlNetApply` nodes (second
-`model` = first output). Vast provisioning needs the patch, `sdpose_wholebody_fp16.safetensors` and
-`rt_detr_v4-x-hgnet_fp16.safetensors` added to the template's boot downloads.
-
-**Exact revisions handed to the main session (the worker may not edit other story files or the feature file):**
-- ST-221: name both free CC0 packs (UAL2 Standard and UAL1 Standard, same 65-joint rig), the dual-pack move list and
-  exact clip durations from §1, the female mannequin path, in-place vs `_RM` GLBs, and the 20 MB package subset.
-- ST-223: control types depth, pose and both; near-bright linear depth; OpenPose COCO-18/DWPose pose with head
-  offsets from the `Head` bone; drop the renderer-drawn pose pass and use the grey preview through SDPose; require
-  the SDPose/RT-DETR post-processing and its extra ~1.5–2 minutes.
-- ST-225: Fun ControlNet Union 2.0 int8 patch (4.53 GB), chained two apply nodes for both, and vast provisioning of
-  the patch, SDPose and RT-DETR at boot or on demand (the template ships none of them), with refusal when missing.
-- ST-224, ST-229, ST-230: update their control-type list, pose-pass assumption and move-list mentions accordingly.
-- Feature file `docs/features/blockout-control.md`: replace the three ST-220/221/223/225 temporary interactions with
-  the settled values once the dependent stories are revised (and the user amends the ADR/model decisions if chosen).
-
-HS-304 is set to resolved in `docs/domain/events.yaml` with this result. ST-220's acceptance item 5 stays unticked
-until the dependent stories and feature interaction above are revised by the main session.
+ST-221, ST-223, ST-224, ST-225, ST-226, ST-227, ST-229 and `docs/features/blockout-control.md` were revised to this
+on 2026-12-17; HS-304 is resolved in `docs/domain/events.yaml`.

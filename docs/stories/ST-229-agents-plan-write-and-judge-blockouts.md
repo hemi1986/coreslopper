@@ -24,7 +24,8 @@ or agent.
       never together with a camera shot or on a lip-sync shot; `storyboard.md` lists each blockout with its reason.
 - [ ] `ai-clips`: a reference `blockout.md` – how to write `assets/blockouts/<shot>.json` (CMD-WriteBlockout):
       scene units (metres, floor at y = 0, camera focal length in mm), the mannequin moves of the catalog, paths and
-      facing, props, camera keys, depth as default and pose for body motion on a free background, strength 1; one
+      facing, props, camera keys, depth as default and pose for body motion on a free background (pose reads the grey preview through SDPose,
+      about 2 minutes more per clip; never both), strength 1; turns as a change of facing; one
       worked example; then `blockout <project> <shot>`, the art director's verdict on the preview, `queue add`. The
       `h3` prompt of a blockout clip describes the real scene and never names the control.
 - [ ] `art-director` agent: judges a blockout's preview (subject `blockout:<shot>`, first, middle and last frame)
