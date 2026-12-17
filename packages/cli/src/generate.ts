@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { copyFile, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -643,7 +643,7 @@ function resolveItem(
         notes.push(`control video: ${switched.from} → ${switched.to} (Pika takes no control video; runs plain MiniMax H3)`);
       }
     }
-    if (quote.resolved.h3 === undefined || !plainH3Provider) {
+    if (!plainH3Provider || (quote.resolved.h3 === undefined && quote.provider !== 'mock')) {
       throw new ValidationError(
         `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.model} takes no control video`,
       );
@@ -656,8 +656,17 @@ function resolveItem(
       );
     }
     controlPath = resolve(item.control.video.startsWith('/') ? item.control.video : join(projectRoot, item.control.video));
-    if (!existsSync(controlPath)) {
-      throw new ValidationError(`Missing control video: ${controlPath}`);
+    let controlStat: ReturnType<typeof statSync> | undefined;
+    try {
+      controlStat = statSync(controlPath);
+    } catch {
+      controlStat = undefined;
+    }
+    if (!controlStat) {
+      throw new ValidationError(`${item.id ?? item.role}: Missing control video: ${controlPath}`);
+    }
+    if (!controlStat.isFile()) {
+      throw new ValidationError(`${item.id ?? item.role}: The control video is not a file: ${controlPath}`);
     }
   }
   const provider = quote.provider;
@@ -725,7 +734,7 @@ function resolveItem(
     if (params.node_inputs && typeof params.node_inputs === 'object' && !Array.isArray(params.node_inputs)) {
       const nodeInputs = { ...(params.node_inputs as Record<string, unknown>) };
       for (const key of Object.keys(nodeInputs)) {
-        if (/^cs[:_](lightning|turbo|steps)(\.|$)/.test(key)) delete nodeInputs[key];
+        if (/^cs[:_](lightning|turbo|steps|control_strength|control_video)(\.|$)/i.test(key)) delete nodeInputs[key];
       }
       params = { ...params, node_inputs: nodeInputs };
     }

@@ -142,10 +142,10 @@ export const CONTROL_PROMPT_WORDS = [
   'control video',
 ] as const;
 
-/** The first control word a prompt contains (case-insensitive), if any. */
+/** The first control word a prompt contains (case-insensitive, with whitespace and hyphen/underscore runs normalized), if any. */
 export function controlPromptViolation(prompt: string): string | undefined {
-  const lower = prompt.toLowerCase();
-  return CONTROL_PROMPT_WORDS.find((word) => lower.includes(word));
+  const normalized = prompt.toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+  return CONTROL_PROMPT_WORDS.find((word) => normalized.includes(word));
 }
 
 /** A cut time as the guides write it: `MM:SS.mmm`. */

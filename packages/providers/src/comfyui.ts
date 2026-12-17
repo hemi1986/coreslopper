@@ -1280,6 +1280,11 @@ export class ComfyUIProvider implements Provider {
         throw new ConfigError('ComfyUI param node_inputs must map "<node title or id>.<input>" to a value.');
       }
       for (const [key, value] of Object.entries(nodeInputs)) {
+        if (input.control && /^cs[:_](control_video|control_strength)(\.|$)/i.test(key)) {
+          throw new ConfigError(
+            `ComfyUI workflow ${label}: node_inputs "${key}" cannot change the control video or its strength.`,
+          );
+        }
         // The fixed part of a MiniMax H3 graph is only reachable by node ID; keep it out of reach.
         if (h3 && !key.startsWith('cs:') && !key.startsWith('cs_')) {
           throw new ConfigError(
