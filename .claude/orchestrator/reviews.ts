@@ -59,12 +59,14 @@ const REVIEW_STEPS: readonly string[] = ["code-reviewer", "acceptance-tester"];
 
 /**
  * The round the story's next review belongs to. The reviewers of one review phase share a round; the first review after a
- * pass of the builder takes the highest round so far plus one (`decideReview` judges the highest).
+ * pass of the builder takes the highest round so far plus one (`decideReview` judges the highest). A review the run
+ * stopped in the middle of (`result: "stopped: …"`) gave no verdict and is not the last review: counted, it would hide
+ * the builder pass before it, and the review after `resume` would join the round that asked for the fix.
  */
 export function nextRound(story: Pick<StoryRun, "reviews" | "steps">): number {
   const top = Math.max(0, ...story.reviews.map((r) => r.round));
   if (top === 0) return 1;
-  const lastReview = Math.max(0, ...story.steps.filter((s) => REVIEW_STEPS.includes(s.step)).map((s) => s.n));
+  const lastReview = Math.max(0, ...story.steps.filter((s) => REVIEW_STEPS.includes(s.step) && !s.result.startsWith("stopped:")).map((s) => s.n));
   return story.steps.some((s) => s.step === "implement" && s.n > lastReview) ? top + 1 : top;
 }
 
@@ -96,7 +98,7 @@ const areaCell = (f: Finding): string => (f.mergeBlocker ? `merge-blocker: ${f.m
 
 const where = (f: Finding): string => `${cell(f.file)}${f.line === null ? "" : `:${f.line}`}`;
 
-const verdictWords = (record: ReviewRecord): string => {
+export const verdictWords = (record: ReviewRecord): string => {
   if (record.agent === "code-reviewer") return record.verdict === "pass" ? "ready to merge" : "fix blockers first";
   if (record.verdict !== "pass") return "not accepted";
   return record.findings.length ? "accepted with remarks" : "accepted";
@@ -109,7 +111,7 @@ export function renderReview(record: ReviewRecord, story: Pick<StoryRun, "id" | 
     `# ${title} – ${story.id}: ${story.title}`,
     `Base: ${base} · Round: ${record.round} · Reviewed commit: ${record.commit.slice(0, 12)} · Date: ${record.at.slice(0, 10)}`,
     "",
-    "_Rendered by `kataster run` from the run's state; the findings in it are the reviewer's JSON._",
+    "_Rendered by `kataster staffellauf` from the run's state; the findings in it are the reviewer's JSON._",
     "",
   ];
   out.push("| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |", "|---|---|---|---|---|---|---|");

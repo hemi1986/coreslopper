@@ -72,6 +72,7 @@ Template: `templates/story-template.md`. Schema: `schema/story.schema.json`.
 | `ui` (`true`) | no | story has a frontend part; triggers the on-demand UX utility |
 | `risk` (`low/medium/high`) | set when the story is written | decides the review lane – *Risk decides the lane* |
 | `size`, `depends_on` | no | optional planning hints; no sizing gate |
+| `touches` (paths or globs) | while the story is written | where the story is expected to change code, relative to the repo, e.g. `src/orders/**` – a module folder rather than single files. Planning, not a specification: no review holds the story to it. The linter warns when it is missing or a directory does not exist (a new module is fine) and fails on an absolute path, `..` or a backslash |
 | `labels` | no | lowercase, e.g. `mvp`, `feature:<slug>` |
 | `feature` | from `/feature` | the kebab-case slug of the feature that derived the story; the metrics report shares the feature's spec cost across its stories. Keep the `feature:<slug>` label beside it for trackers – the linter refuses a mismatch and more than one feature label, and warns about a label without the field |
 | `external` | with a tracker | backlog sync – never by hand |
@@ -99,6 +100,11 @@ criteria – it is neither the user's language nor a testable outcome, and it hi
 `chore` and `task` have a `## Task` section and acceptance as a short checklist (`- [ ] …`) or, if they really have
 observable behaviour, at most 4 scenarios. They do not need `aggregate`, `command`, `context` or `events`.
 
+Work only a person can do (a check on a real device, a contract, a deployment by hand, content) is a story of its own:
+mark each such checklist item `- [ ] (human) …`, and let the stories that need the result depend on it. `kataster staffellauf`
+never starts a story with the marker; a person finishes it with `/implement`. The marker is `(human)` in every language, at
+the start of the item – nothing else is recognised.
+
 `story` is the legacy name of `domain` and still validates. The linter reports it as a warning and relaxes the strict rules
 (missing `aggregate`/`command`, more than 4 scenarios) so an upgrade does not turn an existing backlog red – new work
 uses `domain`.
@@ -118,7 +124,7 @@ stories, bugs and chores have none.
   same aggregate). It finds candidates, not every interaction.
 - The **closing story** (`type: feature-check`, `feature` set) holds the criteria of the whole feature: a `## Task`
   section in place of `## Story`, 1 to 4 scenarios, no checklist, no `aggregate`, `command` or `events`. Its tests
-  are titled `ST-NNN: <scenario>`; a skipped test does not count. Where a scenario is red it fixes the code as far as the
+  are titled `ST-NNN: <scenario>`; a skipped test does not count. A simulation may prove a scenario (`tdd/simulation.md`); its test carries the scenario's title like any other. Where a scenario is red it fixes the code as far as the
   documented rules say what is right; else it is `blocked`.
 - The user approves the spec with the stories. It is final when the closing story is `done`; a later change is a new feature.
 

@@ -1,7 +1,7 @@
 ---
 name: acceptance-tester
 description: Checks one story against its acceptance criteria before merge – every Gherkin scenario has a real test, tests pass, definition of done holds. Reports gaps, never writes tests. Used by /implement.
-tools: Read, Glob, Grep, Bash, Write, Edit
+tools: Read, Glob, Grep, Bash, Write, Edit, StructuredOutput
 model: sonnet
 effort: high
 color: cyan
@@ -67,4 +67,4 @@ When the task says *Re-review*, a fix pass ran on the gaps of your review file. 
 Reply to the main session with the verdict, the gaps, the number of merge blockers and the file path.
 
 ## Structured output
-When the task's `## Output` section asks for one JSON object, `kataster run` is driving: write **no** file under `docs/reviews/` – your last message is the JSON and nothing else. Severities, `fixNow` and the merge-blocker kinds mean what they mean above; `mergeBlocker` is the kind, `null` for any other finding. A gap is a `major` finding, a remark a `minor` one; `fix` means "not accepted". A re-review names every earlier finding in `previous` and lists only new findings in `findings`.
+When the task's `## Output` section asks for one JSON object, `kataster staffellauf` is driving: write **no** file under `docs/reviews/` – your last message is the JSON and nothing else. Severities, `fixNow` and the merge-blocker kinds mean what they mean above; `mergeBlocker` is the kind, `null` for any other finding. A gap is a `major` finding, a remark a `minor` one; `fix` means "not accepted". A re-review names every earlier finding in `previous` and lists only new findings in `findings`.

@@ -21,6 +21,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { trackChild } from "../store.ts";
 import type { HarnessName } from "../types.ts";
 import type {
   FailureKind, HarnessAdapter, ModelChoice, PreflightIssue, StepReply, StepRequest, StepUsage,
@@ -38,14 +39,18 @@ export interface OpenCodeOptions {
   args?: string[];
   /** Between two looks at a running step. Default 1 s. */
   pollMs?: number;
-  /** How long a server may take to say where it listens. Default 30 s. */
+  /** How long `--version` may take – the first call, so a cold start has to load the whole program. Default 120 s: 18 s measured with 2.5.1. */
+  versionTimeoutMs?: number;
+  /** How long a server may take to say where it listens. Default 90 s: the first start after hours took 26 s (2.5.1). */
   startTimeoutMs?: number;
   /** After SIGTERM, before SIGKILL. Default 5 s. */
   closeGraceMs?: number;
   /** One HTTP call that is not a step. Default 30 s. */
   requestTimeoutMs?: number;
-  /** How long a fresh server may take to list the project's agents (it loads them after its first request). Default 30 s. */
+  /** How long the list of agents may stay short after the server's first answer (it loads them late). Default 30 s. */
   agentWaitMs?: number;
+  /** How long a fresh server may leave the question for its agents unanswered altogether – a cold start. Default 120 s. */
+  agentAnswerMs?: number;
   /** Between two looks at that list. Default 0.5 s. */
   agentPollMs?: number;
 }
@@ -64,6 +69,8 @@ const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const clipText = (s: string, max = 500): string => (s.length > max ? `${s.slice(0, max)}…` : s);
+/** One line: every run of white space, line breaks included (a heredoc), becomes one space – then the text is clipped. */
+const oneLine = (s: string, max: number): string => clipText(s.replace(/\s+/g, " ").trim(), max);
 
 /** `provider/model` split at the first `/` – a model ID may carry slashes itself. */
 export function parseModel(choice: ModelChoice): { providerID: string; id: string; variant: string } | null {
@@ -149,7 +156,7 @@ export function describePermission(request: Json): string {
   const action = str(request.action) || str(request.permission) || str(request.tool) || "request";
   const resource = request.resource ?? request.pattern ?? request.patterns ?? request.target ?? request.title;
   const target = Array.isArray(resource) ? resource.map(String).join(", ") : typeof resource === "string" ? resource : "";
-  return clipText(target ? `${action}: ${target}` : action, 300);
+  return oneLine(target ? `${action}: ${target}` : action, 300);
 }
 
 /** Seconds in a `Retry-After` header to milliseconds; a date or nothing is null. */
@@ -158,6 +165,13 @@ function retryAfter(value: unknown): number | null {
   return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : null;
 }
 
+/**
+ * Error types of a provider that is down for now. Measured with 2.5.1: an outage of the console is `provider.internal`
+ * without a `status` (the 503 stands only in the response body), a broken stream is `provider.internal` with status 200.
+ * The text is no sign: a refused request (400) can carry `server_error` in its body too.
+ */
+const UNAVAILABLE_TYPES: readonly string[] = ["provider.internal", "provider.transport", "provider.timeout"];
+
 /** What the error of a failed message makes of the step. */
 export function classifyError(error: Json): { failure: FailureKind; detail: string; retryAfterMs: number | null } {
   const type = str(error.type);
@@ -165,12 +179,13 @@ export function classifyError(error: Json): { failure: FailureKind; detail: stri
   const message = str(error.message) || type || "the model call failed";
   const detail = clipText(type ? `${type}: ${message}` : message);
   if (type === "provider.auth" || status === 401 || status === 403) return { failure: "auth", detail, retryAfterMs: null };
-  if (status === 429) {
-    const headers = asObject(asObject(error.response).headers);
-    const header = Object.entries(headers).find(([k]) => k.toLowerCase() === "retry-after")?.[1];
-    return { failure: "rate-limit", detail, retryAfterMs: retryAfter(header) };
-  }
+  const headers = asObject(asObject(error.response).headers);
+  const header = Object.entries(headers).find(([k]) => k.toLowerCase() === "retry-after")?.[1];
+  if (status === 429) return { failure: "rate-limit", detail, retryAfterMs: retryAfter(header) };
   if (type === "aborted") return { failure: "aborted", detail, retryAfterMs: null };
+  if (status >= 500 || (UNAVAILABLE_TYPES.includes(type) && status < 400)) {
+    return { failure: "unavailable", detail, retryAfterMs: retryAfter(header) };
+  }
   return { failure: "crash", detail, retryAfterMs: null };
 }
 
@@ -184,16 +199,20 @@ interface Server {
   exited: Promise<void>;
   /** What the server printed last, for an error message. */
   tail: () => string;
+  /** Takes the server out of the driver's records once its group is gone. */
+  untrack: () => void;
 }
 
 interface Settings {
   bin: string;
   args: string[];
   pollMs: number;
+  versionTimeoutMs: number;
   startTimeoutMs: number;
   closeGraceMs: number;
   requestTimeoutMs: number;
   agentWaitMs: number;
+  agentAnswerMs: number;
   agentPollMs: number;
 }
 
@@ -214,6 +233,7 @@ function startServer(settings: Settings, root: string, env: Record<string, strin
     detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe"],
   });
+  const untrack = trackChild(proc.pid);
   let output = "";
   let listening = false;
   const exited = new Promise<void>((resolve) => { proc.once("exit", () => resolve()); proc.once("error", () => resolve()); });
@@ -221,6 +241,7 @@ function startServer(settings: Settings, root: string, env: Record<string, strin
   return new Promise<Server>((resolve, reject) => {
     const fail = (message: string) => {
       killGroup(proc, "SIGKILL");
+      untrack();
       reject(new Error(`${message}${tail() ? `: ${tail()}` : ""}`));
     };
     const timer = setTimeout(
@@ -235,14 +256,16 @@ function startServer(settings: Settings, root: string, env: Record<string, strin
       listening = true;
       clearTimeout(timer);
       const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
-      resolve({ url: m[1].replace(/\/+$/, ""), authorization, proc, exited, tail });
+      resolve({ url: m[1].replace(/\/+$/, ""), authorization, proc, exited, tail, untrack });
     };
     proc.stdout?.on("data", onData);
     proc.stderr?.on("data", onData);
-    proc.once("error", (e) => { clearTimeout(timer); reject(new Error(`cannot start ${settings.bin}: ${e.message}`)); });
+    proc.once("error", (e) => { clearTimeout(timer); untrack(); reject(new Error(`cannot start ${settings.bin}: ${e.message}`)); });
     proc.once("exit", (code, signal) => {
       if (listening) return;
       clearTimeout(timer);
+      killGroup(proc, "SIGKILL");
+      untrack();
       reject(new Error(`opencode serve ended before it listened (${signal ?? `exit ${code}`})${tail() ? `: ${tail()}` : ""}`));
     });
   });
@@ -270,6 +293,7 @@ async function stopServer(server: Server, graceMs: number): Promise<void> {
   // right after the leader's exit its group ID cannot belong to anyone else yet.
   killGroup(server.proc, "SIGKILL");
   if (timedOut) await Promise.race([server.exited, sleep(2000)]);
+  server.untrack();
   server.proc.stdout?.destroy();
   server.proc.stderr?.destroy();
 }
@@ -323,10 +347,12 @@ export function createOpenCodeAdapter(options: OpenCodeOptions = {}): HarnessAda
     bin: options.bin ?? "opencode",
     args: options.args ?? [],
     pollMs: options.pollMs ?? 1000,
-    startTimeoutMs: options.startTimeoutMs ?? 30_000,
+    versionTimeoutMs: options.versionTimeoutMs ?? 120_000,
+    startTimeoutMs: options.startTimeoutMs ?? 90_000,
     closeGraceMs: options.closeGraceMs ?? 5000,
     requestTimeoutMs: options.requestTimeoutMs ?? 30_000,
     agentWaitMs: options.agentWaitMs ?? 30_000,
+    agentAnswerMs: options.agentAnswerMs ?? 120_000,
     agentPollMs: options.agentPollMs ?? 500,
   };
   let server: Server | null = null;
@@ -335,12 +361,21 @@ export function createOpenCodeAdapter(options: OpenCodeOptions = {}): HarnessAda
   /**
    * A fresh server answers `[]` to its first request and lists the project's agents a few seconds later (measured with
    * 2.4.1: ~3 s). Ask again until the required three are there; only a list that stays short is a finding.
+   * After a cold start a request can stay unanswered longer than one call may take (measured with 2.5.1: over 30 s): as
+   * long as the server runs, no answer is a reason to ask again. An HTTP error is an answer and reported at once.
    */
   const awaitAgents = async (srv: Server): Promise<{ missing: string[]; error: string | null }> => {
-    const deadline = Date.now() + settings.agentWaitMs;
+    const giveUp = Date.now() + settings.agentAnswerMs;
+    let deadline: number | null = null;
     for (;;) {
       const a = await call(srv, "GET", "/api/agent", undefined, settings.requestTimeoutMs);
+      const running = srv.proc.exitCode === null && srv.proc.signalCode === null;
+      if (a.status === 0 && running && Date.now() < giveUp) {
+        await new Promise((r) => setTimeout(r, settings.agentPollMs));
+        continue;
+      }
       if (!ok(a)) return { missing: [], error: errorText(a) };
+      deadline ??= Date.now() + settings.agentWaitMs;
       const known = new Set(asArray(data(a)).map((x) => str(asObject(x).id)));
       const missing: string[] = REQUIRED_AGENTS.filter((agent) => !known.has(agent));
       if (missing.length === 0 || Date.now() >= deadline) return { missing, error: null };
@@ -352,20 +387,31 @@ export function createOpenCodeAdapter(options: OpenCodeOptions = {}): HarnessAda
     session: string | null, failure: FailureKind, detail: string, usage: StepUsage = ZERO, retryAfterMs: number | null = null,
   ): StepReply => ({ ok: false, session, failure, detail, retryAfterMs, usage });
 
-  /** A call that did not succeed, as the failure it means for a step. */
-  const callFailure = (session: string | null, what: string, a: Answer, usage: StepUsage = ZERO): StepReply => {
+  /**
+   * A call that did not succeed, as the failure it means for a step. `prompted`: the session has the prompt of this step
+   * – only then does an `unavailable` name it.
+   */
+  const callFailure = async (session: string | null, what: string, a: Answer, prompted = false): Promise<StepReply> => {
     const tag = str(asObject(a.body)._tag);
     if (a.status === 404 && session !== null && tag !== "PermissionNotFoundError") {
-      return failed(session, "session-not-found", `${what}: ${errorText(a)}`, usage);
+      return failed(session, "session-not-found", `${what}: ${errorText(a)}`);
     }
     if (a.status === 429) {
-      return failed(session, "rate-limit", `${what}: ${errorText(a)}`, usage, retryAfter(a.headers?.get("retry-after")));
+      return failed(session, "rate-limit", `${what}: ${errorText(a)}`, ZERO, retryAfter(a.headers?.get("retry-after")));
     }
     if (a.status === 0) {
-      const gone = server && (server.proc.exitCode !== null || server.proc.signalCode !== null);
-      return failed(session, "crash", `${what}: ${gone ? `the opencode server ended (${server?.tail() || "no output"})` : errorText(a)}`, usage);
+      // A lost connection is often the first sign of a server that just ended: its exit arrives a moment later.
+      if (server) await Promise.race([server.exited, sleep(500)]);
+      // Waiting brings no server back that ended, so that stays a crash.
+      if (!server || server.proc.exitCode !== null || server.proc.signalCode !== null) {
+        return failed(session, "crash", `${what}: the opencode server ended (${server?.tail() || "no output"})`);
+      }
+      return failed(prompted ? session : null, "unavailable", `${what}: ${errorText(a)}`);
     }
-    return failed(session, "crash", `${what}: ${errorText(a)} (HTTP ${a.status})`, usage);
+    if (a.status >= 500) {
+      return failed(prompted ? session : null, "unavailable", `${what}: ${errorText(a)} (HTTP ${a.status})`, ZERO, retryAfter(a.headers?.get("retry-after")));
+    }
+    return failed(session, "crash", `${what}: ${errorText(a)} (HTTP ${a.status})`);
   };
 
   /** All assistant messages since `sentAt`, newest first, across pages. */
@@ -441,7 +487,12 @@ export function createOpenCodeAdapter(options: OpenCodeOptions = {}): HarnessAda
       Math.max(1000, deadline - sentAt), request.signal,
     );
     if (request.signal.aborted) { await interrupt(srv, session); return failed(session, "aborted", "the run was stopped"); }
-    if (!ok(prompt)) return callFailure(session, "send prompt", prompt);
+    if (!ok(prompt)) {
+      // The answer may be lost and the prompt not: nothing of it may run on beside the next attempt.
+      if (prompt.status === 0) await interrupt(srv, session);
+      if (Date.now() >= deadline) return failed(session, "timeout", `send prompt: ${errorText(prompt)}`);
+      return callFailure(session, "send prompt", prompt);
+    }
 
     const denials: string[] = [];
     const answered = new Set<string>();
@@ -473,14 +524,18 @@ export function createOpenCodeAdapter(options: OpenCodeOptions = {}): HarnessAda
         }
       }
       const looked = await call(srv, "GET", `/api/session/${session}`, undefined, settings.requestTimeoutMs);
-      if (!ok(looked)) return callFailure(session, "read session", looked);
+      if (!ok(looked)) {
+        await interrupt(srv, session);
+        await settle(srv, session, sentAt);
+        return callFailure(session, "read session", looked, true);
+      }
       state = asObject(data(looked));
       if (finished(state, sentAt)) break;
       await sleep(settings.pollMs, request.signal);
     }
 
     const read = await messagesSince(srv, session, sentAt);
-    if (!Array.isArray(read)) return callFailure(session, "read messages", read);
+    if (!Array.isArray(read)) return callFailure(session, "read messages", read, true);
     const usage = sumUsage(read, sentAt);
     const outcome = str(state.outcome);
 
@@ -502,7 +557,14 @@ export function createOpenCodeAdapter(options: OpenCodeOptions = {}): HarnessAda
 
     async preflight(root) {
       const issues: PreflightIssue[] = [];
-      const v = spawnSync(settings.bin, [...settings.args, "--version"], { cwd: root, encoding: "utf8", timeout: 15_000 });
+      const v = spawnSync(settings.bin, [...settings.args, "--version"], { cwd: root, encoding: "utf8", timeout: settings.versionTimeoutMs });
+      if ((v.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
+        issues.push({
+          level: "error",
+          message: `\`${settings.bin} --version\` gave no answer within ${Math.round(settings.versionTimeoutMs / 1000)} s – the program is there but does not start; run it by hand to see why`,
+        });
+        return issues;
+      }
       if (v.error || v.status !== 0) {
         issues.push({
           level: "error",
