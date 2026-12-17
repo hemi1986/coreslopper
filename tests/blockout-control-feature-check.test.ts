@@ -166,4 +166,44 @@ describe('blockout-control feature check', () => {
       expect(videos[0]!.trimBefore).toBeUndefined();
     });
   }, 30_000);
+
+  it('ST-230: A changed cast stops the clip until the blockout is rendered again', async () => {
+    const target = await sandbox();
+
+    await inWorkspace(target, async () => {
+      await renderBlockout({ projectDir: target.projectDir, shot: 'shot-004' });
+
+      const storyboardPath = join(target.projectDir, 'storyboard.yaml');
+      const storyboard = parse(await readFile(storyboardPath, 'utf8')) as {
+        shots: Array<{ refs: { characters: string[] } }>;
+      };
+      storyboard.shots[0]!.refs.characters = ['mara', 'teo', 'lena'];
+      await writeFile(storyboardPath, stringify(storyboard));
+
+      const error = await (async () => {
+        const loaded = await loadProject(target.projectDir);
+        const { items } = await buildShotItems(loaded, { kind: 'clip', shots: ['004'] });
+        addToQueue(loaded, items);
+      })().catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toBe(
+        'shot-004: the blockout changed since its render (blockout <project> shot-004)',
+      );
+
+      const blockoutPath = target.blockoutPath('shot-004');
+      const blockout = JSON.parse(await readFile(blockoutPath, 'utf8')) as { mannequins: unknown[] };
+      blockout.mannequins.push({
+        character: 'lena',
+        moves: [{ move: 'idle', at: 0 }],
+        path: [{ at: 0, x: 0, z: 1 }],
+        facing: 0,
+      });
+      await writeFile(blockoutPath, `${JSON.stringify(blockout, null, 2)}\n`);
+      await renderBlockout({ projectDir: target.projectDir, shot: 'shot-004' });
+
+      const reloaded = await loadProject(target.projectDir);
+      const { items } = await buildShotItems(reloaded, { kind: 'clip', shots: ['004'] });
+      expect(addToQueue(reloaded, items).added).toEqual(['clip:shot-004']);
+    });
+  }, 30_000);
 });
