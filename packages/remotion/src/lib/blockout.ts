@@ -49,6 +49,21 @@ export function blockoutDurationInFrames(blockout: Pick<Blockout, 'seconds'>, fp
   return Math.max(1, Math.round(blockout.seconds * fps));
 }
 
+/** The Blockout composition's metadata: the command's explicit frame size and length win over the ST-223 defaults. */
+export function blockoutCompositionMetadata(props: {
+  blockout: Blockout;
+  width?: number;
+  height?: number;
+  durationInFrames?: number;
+}): { durationInFrames: number; fps: number; width: number; height: number } {
+  return {
+    durationInFrames: props.durationInFrames ?? blockoutDurationInFrames(props.blockout),
+    fps: BLOCKOUT_FPS,
+    width: props.width ?? BLOCKOUT_WIDTH,
+    height: props.height ?? BLOCKOUT_HEIGHT,
+  };
+}
+
 const DEG_TO_RAD = Math.PI / 180;
 
 export function mannequinRotationY(facingDegrees: number): number {

@@ -9,6 +9,7 @@ import {
   FlexPromptSchema,
   H3PromptSchema,
   checkH3Prompt,
+  h3Frames,
   h3SummaryTasks,
   renderH3Prompt,
   REF2VA_LIMITS,
@@ -235,12 +236,6 @@ function checkVocalSource(audio: string, projectRoot: string): void {
 export const PLAIN_H3_PROMPT = 'runs plain MiniMax H3';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
-
-/** Plain MiniMax H3's frame count: round(seconds × 24), snapped to 17n+5 at 24 fps, at least 5. */
-function h3Frames(seconds: number): number {
-  const target = Math.max(5, Math.round(seconds * 24));
-  return target + ((5 - (target % 17) + 17) % 17);
-}
 
 /** First and last frame of a Pika FL2VA clip may differ in aspect by at most this share (rounding to even sizes). */
 const FL2VA_ASPECT_TOLERANCE = 0.01;

@@ -4,6 +4,7 @@
  * without rendering.
  */
 import { z } from 'zod';
+import { h3Frames } from './h3.js';
 import { MANNEQUIN_MOVES, mannequinMove } from './mannequin-moves.js';
 import type { Blockout, Format } from './schema.js';
 
@@ -14,10 +15,9 @@ export const BLOCKOUT_TARGET_PIXELS = 400_000;
 /** Both sides of the blockout frame are multiples of 32, as MiniMax H3 sizes ask. */
 export const BLOCKOUT_SIZE_MULTIPLE = 32;
 
-/** The H3 frame count: round shot seconds to 24 fps, then up to the next 17n+5, at least 5. */
+/** The H3 frame count of a shot, shared with the generated clip so both always have the same length. */
 export function blockoutFramesForShot(seconds: number): number {
-  const target = Math.max(5, Math.round(seconds * BLOCKOUT_FPS));
-  return target + ((5 - (target % 17) + 17) % 17);
+  return h3Frames(seconds);
 }
 
 /** Width and height at the aspect of `format`, near 0.4 MP, both sides multiples of 32. */

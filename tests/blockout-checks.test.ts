@@ -10,6 +10,7 @@ import {
   blockoutSize,
   type Blockout,
 } from '@coreslopper/core';
+import { blockoutCompositionMetadata } from '../packages/remotion/src/lib/blockout.ts';
 import { BLOCKOUT } from './helpers/blockout-project.ts';
 
 function blockout(mutator: (value: Record<string, any>) => void = () => undefined): Blockout {
@@ -49,7 +50,25 @@ describe('the blockout render size and length', () => {
     expect(blockoutFramesForShot(5)).toBe(124);
     expect(blockoutFramesForShot(124 / 24)).toBe(124);
     expect(blockoutFramesForShot(0.01)).toBe(5);
+    expect(blockoutFramesForShot(56.5 / 24)).toBe(56);
     for (const seconds of [0.01, 1, 3, 5, 10]) expect(blockoutFramesForShot(seconds) % 17).toBe(5);
+  });
+
+  it('lets the command frame size and length override the Blockout composition metadata', () => {
+    const value = BlockoutSchema.parse(BLOCKOUT);
+    expect(blockoutCompositionMetadata({ blockout: value, width: 864, height: 480, durationInFrames: 73 })).toEqual({
+      durationInFrames: 73,
+      fps: 24,
+      width: 864,
+      height: 480,
+    });
+    // Without the command's overrides the composition keeps the blockout file's own length (3 s = 72 frames).
+    expect(blockoutCompositionMetadata({ blockout: value })).toEqual({
+      durationInFrames: 72,
+      fps: 24,
+      width: 864,
+      height: 480,
+    });
   });
 });
 

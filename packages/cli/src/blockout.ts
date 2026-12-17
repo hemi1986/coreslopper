@@ -9,8 +9,8 @@ import {
   blockoutSize,
   ensureDir,
   formatZodError,
-  hashFile,
   repoRoot,
+  sha256,
   writeJsonAtomic,
   type Blockout,
   type LoadedProject,
@@ -71,15 +71,15 @@ export async function checkBlockout(options: BlockoutOptions): Promise<CheckedBl
     throw new ValidationError(`${shotId}: the shot plans no blockout (blockout: true in the storyboard)`);
   }
   const paths = blockoutPaths(project.paths.root, shotId);
-  let raw: string;
+  let raw: Buffer;
   try {
-    raw = await readFile(paths.file, 'utf8');
+    raw = await readFile(paths.file);
   } catch {
     throw new ValidationError(`${shotId}: assets/blockouts/${shotId}.json is missing`);
   }
   let data: unknown;
   try {
-    data = JSON.parse(raw);
+    data = JSON.parse(raw.toString('utf8'));
   } catch (error) {
     throw new ValidationError(`${shotId}: invalid blockout JSON in assets/blockouts/${shotId}.json: ${(error as Error).message}`);
   }
@@ -102,7 +102,7 @@ export async function checkBlockout(options: BlockoutOptions): Promise<CheckedBl
     shot,
     blockout: parsed.data,
     paths,
-    blockoutHash: await hashFile(paths.file),
+    blockoutHash: sha256(raw),
     characters,
     frames,
     width,

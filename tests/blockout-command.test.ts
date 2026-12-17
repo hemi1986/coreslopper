@@ -3,8 +3,9 @@
  * The Remotion bundler and renderer are stubbed: they record what the command asks them to render and write a
  * placeholder file where the renderer would write the video, so no browser or GPU runs in the unit tests.
  */
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ValidationError, hashFile } from '@coreslopper/core';
@@ -17,13 +18,14 @@ const { renderer } = vi.hoisted(() => ({
     bundles: [] as string[],
     compositions: [] as Record<string, unknown>[],
     media: [] as Record<string, unknown>[],
+    serveUrl: '',
   },
 }));
 
 vi.mock('@remotion/bundler', () => ({
   bundle: async (options: Record<string, unknown>) => {
     renderer.bundles.push(String(options.entryPoint));
-    return '/tmp/opencode/coreslopper-no-serve';
+    return renderer.serveUrl;
   },
 }));
 
@@ -54,14 +56,16 @@ async function workspace(options: Parameters<typeof blockoutWorkspace>[0] = {}):
   return created;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   renderer.bundles.length = 0;
   renderer.compositions.length = 0;
   renderer.media.length = 0;
+  renderer.serveUrl = await mkdtemp(join(tmpdir(), 'coreslopper-blockout-serve-'));
 });
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  if (renderer.serveUrl) await rm(renderer.serveUrl, { recursive: true, force: true });
   for (const workspace of workspaces.splice(0)) await rm(workspace.root, { recursive: true, force: true });
 });
 
