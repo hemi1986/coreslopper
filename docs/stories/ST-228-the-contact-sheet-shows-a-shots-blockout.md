@@ -32,7 +32,7 @@ English like the rest of the board.
 - [x] A shot without a blockout shows no blockout element.
 - [x] The board serves the blockout videos through its whitelist of project files and nothing else of
       `assets/blockouts/`.
-- [ ] Tests for the read model (the three card states) and the whitelist; `npm test`, `npm run typecheck` and the
+- [x] Tests for the read model (the three card states) and the whitelist; `npm test`, `npm run typecheck` and the
       gate are green.
 
 ## Out of Scope
