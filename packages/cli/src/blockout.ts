@@ -67,6 +67,9 @@ export async function checkBlockout(options: BlockoutOptions): Promise<CheckedBl
   const { project, resolved } = await validateProject(projectDir, { write: false });
   const shot = resolved.shots.find((candidate) => candidate.id === shotId);
   if (!shot) throw new ValidationError(`No shot "${shotId}" in the storyboard.`);
+  if (shot.blockout !== true) {
+    throw new ValidationError(`${shotId}: the shot plans no blockout (blockout: true in the storyboard)`);
+  }
   const paths = blockoutPaths(project.paths.root, shotId);
   let raw: string;
   try {

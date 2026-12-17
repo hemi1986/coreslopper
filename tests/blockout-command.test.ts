@@ -144,4 +144,16 @@ describe('blockout command', () => {
     expect(text).toMatch(/known mannequin moves:.*\bwalk\b/);
     expect(renderer.media).toEqual([]);
   });
+
+  it('ST-224: A shot that plans no blockout is refused', async () => {
+    const target = await workspace({ shot: 'shot-005', plansBlockout: false });
+
+    const error = await inWorkspace(target, () => renderBlockout({ projectDir: target.projectDir, shot: 'shot-005' })).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe('shot-005: the shot plans no blockout (blockout: true in the storyboard)');
+    expect(renderer.media).toEqual([]);
+  });
 });
