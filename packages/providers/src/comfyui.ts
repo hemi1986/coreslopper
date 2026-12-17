@@ -209,6 +209,8 @@ export interface ComfyUploads {
   video?: string;
   /** Reference-to-video images for cs_ref_0 … cs_ref_<n-1>, in prompt order (<Picture 1> first). */
   indexedReferences?: string[];
+  /** Uploaded control video for cs_control_video. */
+  control?: string;
 }
 
 export interface ComfyUIProviderOptions {
@@ -1102,6 +1104,23 @@ export class ComfyUIProvider implements Provider {
       throw new ConfigError(`ComfyUI workflow ${label} needs a node titled ${COMFYUI_TITLES.prompt}.`);
     }
     if (uploads.video) setTitled(workflow, 'video', uploads.video, label);
+    if (input.control) {
+      const kind = h3ControlKind(workflow);
+      if (!kind) {
+        throw new ConfigError(`ComfyUI workflow ${label} takes no control video.`);
+      }
+      if (kind !== input.control.type) {
+        throw new ConfigError(
+          `ComfyUI workflow ${label} is a ${kind} control graph; the item's control video is ${input.control.type}.`,
+        );
+      }
+      const strength = input.control.strength;
+      if (typeof strength !== 'number' || !Number.isFinite(strength) || strength < 0 || strength > 1.5) {
+        throw new ConfigError('The control strength must be a number from 0 to 1.5.');
+      }
+      setTitled(workflow, 'controlStrength', strength, label);
+      if (uploads.control) setTitled(workflow, 'controlVideo', uploads.control, label);
+    }
     if (params.scale !== undefined) {
       setTitled(workflow, 'scale', positiveNumber(params.scale, 'scale', 1), label);
     }
@@ -1321,6 +1340,7 @@ export class ComfyUIProvider implements Provider {
       references: extra.map(() => 'check.png'),
       audio: 'check.wav',
       video: 'check.mp4',
+      ...(input.control ? { control: 'check.mp4' } : {}),
       indexedReferences: indexed ? references.map(() => 'check.png') : [],
     });
     const inspection = inspectWorkflow(check);
@@ -1342,6 +1362,7 @@ export class ComfyUIProvider implements Provider {
       ...(indexed
         ? { indexedReferences: await Promise.all(references.map((path) => this.upload(path))) }
         : {}),
+      ...(input.control ? { control: await this.upload(input.control.video) } : {}),
     };
     if (inspection.titles.audio) {
       // Lip-sync: the driving vocals. Voice clone: the reference voice.
