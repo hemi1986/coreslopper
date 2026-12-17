@@ -32,6 +32,7 @@ export * from './flex.js';
 export * from './fl2va.js';
 export * from './camera-shots.js';
 export * from './mannequin-moves.js';
+export * from './blockout.js';
 export * from './h3.js';
 export * from './calendar.js';
 export * from './autopilot.js';

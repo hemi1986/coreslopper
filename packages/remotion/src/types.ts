@@ -184,10 +184,14 @@ export const defaultThumbnailProps: ThumbnailProps = {
 /** Which pass of a blockout is rendered: the grey preview (also the pose control video) or the depth map. */
 export type BlockoutPass = 'preview' | 'depth';
 
-/** Props of the Blockout composition (ST-223). */
+/** Props of the Blockout composition (ST-223, ST-224). */
 export interface BlockoutProps extends Record<string, unknown> {
   blockout: Blockout;
   pass: BlockoutPass;
+  /** Frame size and count the command renders at; without them the ST-223 defaults apply. */
+  width?: number;
+  height?: number;
+  durationInFrames?: number;
 }
 
 export const defaultBlockoutProps: BlockoutProps = {

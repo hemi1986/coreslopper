@@ -1,6 +1,18 @@
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
 
+/** Python's round(): halves go to the even neighbour, as the H3 graphs' math expression evaluates it. */
+function roundHalfEven(value: number): number {
+  const rounded = Math.round(value);
+  return Math.abs(value % 1) === 0.5 && rounded % 2 !== 0 ? rounded - 1 : rounded;
+}
+
+/** MiniMax H3's 24 fps frame count: `round(seconds × 24)` (halves to even), at least 5, rounded up to 17n+5. */
+export function h3Frames(seconds: number): number {
+  const target = Math.max(5, roundHalfEven(seconds * 24));
+  return target + ((((5 - (target % 17)) % 17) + 17) % 17);
+}
+
 /**
  * The **H3 Prompt** (ST-186): the structured prompt of plain MiniMax H3 models (`vast`, and `comfyui/minimax-h3` since ST-209), as an item's `h3` object next to `prompt`, `flex` and `fl2va`. Two forms, by the catalog operation's `h3`
  * field (ST-179):

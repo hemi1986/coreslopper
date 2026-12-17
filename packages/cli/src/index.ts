@@ -25,6 +25,7 @@ import { validateProject } from './validate.js';
 import { validateChangedFile } from './validate-file.js';
 import { writeContactSheet } from './contact-sheet.js';
 import { renderProject } from './render.js';
+import { renderBlockout } from './blockout.js';
 import { withCommandLog } from './command-log.js';
 import { renderThumbnail } from './thumbnail.js';
 import { cutShort, probeVideo } from './short.js';
@@ -299,6 +300,17 @@ program
           if (log.quiet) log.print(`✔ Written ${relative(process.cwd(), output) || output}`);
         });
       }),
+  );
+
+program
+  .command('blockout <project> <shot>')
+  .description("Check a shot's blockout and render its preview and depth videos.")
+  .action((project: string, shot: string) =>
+    run(async () => {
+      const projectDir = projectDirFromArg(project);
+      const result = await renderBlockout({ projectDir, shot });
+      console.log(`✔ Blockout ${shot} written to ${relative(process.cwd(), result.preview) || result.preview} and ${relative(process.cwd(), result.depth) || result.depth}`);
+    }),
   );
 
 program
