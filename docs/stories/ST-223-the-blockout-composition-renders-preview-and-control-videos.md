@@ -10,7 +10,7 @@ depends_on: [ST-220, ST-221]
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/blockout-mannequins.md, docs/research/h3-controlnet-blockout.md]
-status: ready
+status: in-progress
 ---
 
 ## Task
