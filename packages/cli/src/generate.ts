@@ -10,6 +10,7 @@ import {
   FlexPromptSchema,
   H3PromptSchema,
   checkH3Prompt,
+  controlPromptViolation,
   h3Frames,
   h3SummaryTasks,
   renderH3Prompt,
@@ -632,6 +633,12 @@ function resolveItem(
       );
     }
     quote = controlQuote(quote, models, operation, item.operation, item.control.type);
+    const controlWord = controlPromptViolation(item.prompt ?? '');
+    if (controlWord) {
+      throw new ValidationError(
+        `${item.id ?? item.role}: the prompt names the control (${controlWord}); describe the scene instead`,
+      );
+    }
     controlPath = resolve(item.control.video.startsWith('/') ? item.control.video : join(projectRoot, item.control.video));
     if (!existsSync(controlPath)) {
       throw new ValidationError(`Missing control video: ${controlPath}`);

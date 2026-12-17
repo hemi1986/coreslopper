@@ -178,4 +178,23 @@ describe('control video generation', () => {
     expect(created).toBe(0);
     expect(comfy.calls).toHaveLength(0);
   });
+
+  it('ST-227: A prompt that names the control is refused', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    let created = 0;
+    const providerFactory = (kind: ProviderKind): Provider => {
+      created += 1;
+      return factory(comfy.fetchImpl)(kind);
+    };
+    await expect(
+      runBatch(target, BatchSchema.parse([controlItem({ prompt: 'two grey mannequins walk' })]), {
+        log: false,
+        providerFactory,
+        cacheKey: { test: randomUUID() },
+      }),
+    ).rejects.toThrow('clip:shot-004: the prompt names the control (mannequin); describe the scene instead');
+    expect(created).toBe(0);
+    expect(comfy.calls).toHaveLength(0);
+  });
 });
