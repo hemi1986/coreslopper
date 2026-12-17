@@ -205,4 +205,21 @@ describe('blockout clips in the queue', () => {
     expect((error as ValidationError).message).toBe('shot-004: the blockout changed since its render (blockout <project> shot-004)');
     expect(loadQueue(project.paths.assets).items).toEqual([]);
   });
+
+  it('ST-226: A blockout shot without references is text-to-video with its control video', async () => {
+    const project = await blockoutProject([{ id: 'shot-011' }]);
+    await renderBlockoutFixture(project, 'shot-011', BLOCKOUT({ mannequins: [], control: { type: 'pose' } }), []);
+
+    const { items } = await buildShotItems(project, { kind: 'clip', shots: ['011'] });
+    addToQueue(project, items);
+
+    const item = loadQueue(project.paths.assets).items.find((entry) => entry.id === 'clip:shot-011')!;
+    expect(item.after).toEqual([]);
+    expect(item.item).toMatchObject({
+      operation: 'textToVideo',
+      references: [],
+      control: { video: 'assets/blockouts/shot-011.preview.mp4', type: 'pose', strength: 1 },
+      durationSeconds: 73 / 24,
+    });
+  });
 });
