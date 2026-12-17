@@ -396,6 +396,9 @@
           "clipIn": {
             "type": "number"
           },
+          "blockout": {
+            "type": "boolean"
+          },
           "text": {
             "type": "string"
           },
