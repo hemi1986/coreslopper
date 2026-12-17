@@ -1,7 +1,7 @@
 /**
  * ST-226: the queue builds the clip of a blockout shot as an item with its control video, at the blockout's length.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -149,7 +149,14 @@ describe('blockout clips in the queue', () => {
     const project = await blockoutProject([
       {
         id: 'shot-004',
-        refs: { style: [], characters: ['mara'], sets: [], props: ['lantern'], states: { mara: 'rain' } },
+        refs: {
+          style: [],
+          characters: ['mara'],
+          sets: [],
+          plate: 'yard/wide',
+          props: ['lantern'],
+          states: { mara: 'rain' },
+        },
       },
     ]);
     await renderBlockoutFixture(project, 'shot-004', BLOCKOUT(), ['mara']);
@@ -226,6 +233,19 @@ describe('blockout clips in the queue', () => {
   it('refuses a blockout whose characters on screen changed since its render', async () => {
     const project = await blockoutProject([{ id: 'shot-004' }]);
     await renderBlockoutFixture(project, 'shot-004', BLOCKOUT({ mannequins: [] }), ['mara']);
+
+    const error = await buildShotItems(project, { kind: 'clip', shots: ['004'] }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe('shot-004: the blockout changed since its render (blockout <project> shot-004)');
+  });
+
+  it('refuses a render record belonging to another shot', async () => {
+    const project = await blockoutProject([{ id: 'shot-004' }]);
+    await renderBlockoutFixture(project, 'shot-004', BLOCKOUT({ mannequins: [] }), []);
+    const recordPath = join(project.paths.root, 'assets', 'blockouts', 'shot-004.render.json');
+    const record = JSON.parse(readFileSync(recordPath, 'utf8')) as Record<string, unknown>;
+    writeFileSync(recordPath, `${JSON.stringify({ ...record, shot: 'shot-011' }, null, 2)}\n`);
 
     const error = await buildShotItems(project, { kind: 'clip', shots: ['004'] }).catch((caught: unknown) => caught);
 

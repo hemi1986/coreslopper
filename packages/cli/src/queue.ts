@@ -307,22 +307,24 @@ function clipSeconds(project: LoadedProject, shot: Shot, cues?: SoundCues): numb
 }
 
 /**
- * The clip length of a blockout shot: the shot's length rounded up to the blockout's 17n+5 frames at 24 fps, as
- * `blockout <project> <shot>` rendered it.
+ * The clip length of a blockout shot: the shot's length converted by `blockoutFramesForShot` to the blockout's
+ * 17n+5 frames at 24 fps, as `blockout <project> <shot>` rendered it.
  */
-function blockoutShotSeconds(project: LoadedProject, shot: Shot, cues?: SoundCues): number {
-  if (!project.effectiveTiming) throw new ValidationError(`${shot.id}: set motion.props.clipSeconds, or run the timing stage first.`);
-  return resolveAnchor(shot.end, project.effectiveTiming, cues) - resolveAnchor(shot.start, project.effectiveTiming, cues);
+function blockoutShotFrames(project: LoadedProject, shot: Shot, cues?: SoundCues): number {
+  if (!project.effectiveTiming) throw new ValidationError(`${shot.id}: run the timing stage first.`);
+  const seconds = resolveAnchor(shot.end, project.effectiveTiming, cues) - resolveAnchor(shot.start, project.effectiveTiming, cues);
+  return blockoutFramesForShot(seconds);
 }
 
 /**
- * A shot's rendered blockout while its render is current: the blockout file's hash and the shot's characters on
- * screen equal the render record, and the control video exists. Refuses a blockout never rendered or changed since.
+ * A shot's rendered blockout while its render is current: the render record belongs to the shot, the blockout file's
+ * hash and the shot's characters on screen equal the record, and the control video exists. Refuses a blockout never
+ * rendered or changed since.
  */
 async function currentBlockout(
   project: LoadedProject,
   shot: Shot,
-  seconds: number,
+  frames: number,
 ): Promise<{ blockout: Blockout; video: string; frames: number }> {
   const dir = join(project.paths.root, 'assets', 'blockouts');
   const recordPath = join(dir, `${shot.id}.render.json`);
@@ -340,6 +342,7 @@ async function currentBlockout(
   const blockoutHash = await hashFile(blockoutPath);
   const characters = [...new Set(shot.refs.characters)];
   if (
+    record.shot !== shot.id ||
     blockoutHash !== record.blockoutHash ||
     characters.length !== record.characters.length ||
     characters.some((character, index) => record.characters[index] !== character)
@@ -349,7 +352,7 @@ async function currentBlockout(
   const blockout = BlockoutSchema.parse(JSON.parse(readFileSync(blockoutPath, 'utf8')));
   const video = blockout.control.type === 'depth' ? record.depth : record.preview;
   if (!existsSync(join(project.paths.root, video))) throw renderFirst();
-  return { blockout, video, frames: blockoutFramesForShot(seconds) };
+  return { blockout, video, frames };
 }
 
 /** The clip length of a camera shot: the library's 124 or 192 frames at 24 fps, unless the shot plans a longer one. */
@@ -495,8 +498,8 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         };
       } else if (shot.blockout) {
         const references = shotReferences(project, shot, { includePlate: false });
-        const seconds = blockoutShotSeconds(project, shot, cues);
-        const { blockout, video, frames } = await currentBlockout(project, shot, seconds);
+        const blockoutFrames = blockoutShotFrames(project, shot, cues);
+        const { blockout, video, frames } = await currentBlockout(project, shot, blockoutFrames);
         item = {
           id: `clip:${shot.id}`,
           out: `assets/clips/${shot.id}.mp4`,
