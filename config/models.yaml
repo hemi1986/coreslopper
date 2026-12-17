@@ -1057,6 +1057,7 @@ catalog:
   - provider: comfyui
     id: minimax-h3-control-depth
     label: MiniMax H3 + Fun ControlNet (depth, local)
+    hidden: true
     operations:
       text_to_video:
         model: h3-t2v-control
@@ -1082,6 +1083,7 @@ catalog:
   - provider: comfyui
     id: minimax-h3-control-pose
     label: MiniMax H3 + Fun ControlNet (pose, local)
+    hidden: true
     operations:
       text_to_video:
         model: h3-t2v-control-pose

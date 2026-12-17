@@ -134,6 +134,8 @@ export interface CatalogModel {
   provider: string;
   id: string;
   label: string;
+  /** Internal variant chosen by an item field, never offered as a user pick. */
+  hidden?: boolean;
   operations: Partial<Record<ModelOperation, CatalogOperation>>;
 }
 
@@ -146,6 +148,7 @@ function copyModel(model: CatalogModel, provider = model.provider): CatalogModel
     provider,
     id: model.id,
     label: model.label,
+    ...(model.hidden ? { hidden: true } : {}),
     operations: Object.fromEntries(
       Object.entries(model.operations).filter(([, entry]) => entry !== undefined).map(([operation, entry]) => [operation, { ...entry!, params: { ...entry!.params } }]),
     ) as CatalogModel['operations'],
@@ -178,7 +181,7 @@ export function catalogProviders(catalog: ModelCatalog): string[] {
 export function groupModels(catalog: ModelCatalog, group: ModelGroup, provider: string): CatalogModel[] {
   const operations = MODEL_GROUP_OPERATIONS[group] as readonly ModelOperation[];
   const models = catalog.models.filter(
-    (model) => model.provider === provider && operations.some((operation) => model.operations[operation]),
+    (model) => model.provider === provider && !model.hidden && operations.some((operation) => model.operations[operation]),
   );
   const preset = groupDefault(catalog, group, provider);
   return preset ? [preset, ...models.filter((model) => model !== preset)] : models;
@@ -186,12 +189,14 @@ export function groupModels(catalog: ModelCatalog, group: ModelGroup, provider: 
 
 /** The providers that offer a model for an operation, in file order. */
 export function providersFor(catalog: ModelCatalog, operation: ModelOperation): string[] {
-  return catalogProviders(catalog).filter((provider) => catalog.models.some((model) => model.provider === provider && model.operations[operation]));
+  return catalogProviders(catalog).filter((provider) =>
+    catalog.models.some((model) => model.provider === provider && !model.hidden && model.operations[operation]),
+  );
 }
 
 /** The model a provider runs an operation on when nothing picks another (`default: true`). */
 export function defaultModelAt(catalog: ModelCatalog, provider: string, operation: ModelOperation): CatalogModel | undefined {
-  return catalog.models.find((model) => model.provider === provider && model.operations[operation]?.default);
+  return catalog.models.find((model) => model.provider === provider && !model.hidden && model.operations[operation]?.default);
 }
 
 /** The model the board preselects for a group at a provider: the default of the group's primary operation, else of any. */
@@ -233,9 +238,9 @@ export function modelPickProblem(key: ModelGroup | ModelOperation, pick: ModelPi
   const operations = isModelOperation(key) && key !== 'lipsync' ? [key] : ([...MODEL_GROUP_OPERATIONS[key as ModelGroup]] as ModelOperation[]);
   const model = findCatalogModel(catalog, pick.provider, pick.model, operations[0]);
   const offered = catalog.models
-    .filter((candidate) => candidate.provider === pick.provider && operations.some((operation) => candidate.operations[operation]))
+    .filter((candidate) => candidate.provider === pick.provider && !candidate.hidden && operations.some((operation) => candidate.operations[operation]))
     .map((candidate) => candidate.id);
-  if (model && operations.some((operation) => model.operations[operation])) return undefined;
+  if (model && !model.hidden && operations.some((operation) => model.operations[operation])) return undefined;
   const what = operations.length === 1 ? operations[0]! : `${key} model`;
   return (
     `model_choice.${key}: ${pick.provider} has no ${what} "${pick.model}" in config/models.yaml; ` +
@@ -424,5 +429,11 @@ export interface BoardCatalog {
 }
 
 export function boardCatalog(catalog: ModelCatalog): BoardCatalog {
-  return { models: catalog.models, groups: MODEL_GROUP_OPERATIONS, primary: GROUP_PRIMARY, local: LOCAL_PROVIDER, providers: boardProviders() };
+  return {
+    models: catalog.models.filter((model) => !model.hidden),
+    groups: MODEL_GROUP_OPERATIONS,
+    primary: GROUP_PRIMARY,
+    local: LOCAL_PROVIDER,
+    providers: boardProviders(),
+  };
 }

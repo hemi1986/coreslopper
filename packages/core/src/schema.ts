@@ -1124,6 +1124,8 @@ export const CatalogModelSchema = z
     provider: ProviderKindSchema.exclude(['mock']),
     id: z.string().min(1),
     label: z.string().min(1),
+    /** A workflow variant chosen by an item field, not a model the user picks (not listed in the board or model_choice). */
+    hidden: z.boolean().optional(),
     operations: z
       .object(
         Object.fromEntries(MODEL_OPERATIONS.map((operation) => [operation, CatalogOperationSchema.optional()])) as Record<
