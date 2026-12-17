@@ -38,7 +38,7 @@ Paid tiers and Mixamo files are never shipped (F4).
       `Sitting_Enter`, `sit` `Sitting_Idle_Loop`, `stand-up` `Sitting_Exit`, `point` `Interact`, `fall` `Death01`,
       `punch` `Punch_Cross`, `dance` `Dance_Loop` (UAL1), and `carry` `Walk_Carry_Loop`, `fold-arms`
       `Idle_FoldArms_Loop`, `phone` `Idle_TalkingPhone_Loop`, `knocked-back` `Hit_Knockback` (UAL2).
-- [ ] A test loads the GLB and fails when a catalog move has no clip of that name or its length differs by more than
+- [x] A test loads the GLB and fails when a catalog move has no clip of that name or its length differs by more than
       one frame.
 - [ ] The files add at most 20 MB to the npm package (`npm run pack:check`).
 - [ ] `npm test`, `npm run typecheck` and the gate are green.

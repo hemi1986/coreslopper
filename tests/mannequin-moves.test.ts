@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MANNEQUIN_MOVES, mannequinMove } from '../packages/core/src/index.ts';
 import * as browser from '../packages/core/src/browser.ts';
 
@@ -85,5 +86,50 @@ describe('the vendored mannequin library', () => {
     expect(MANNEQUIN_MOVES.length).toBeGreaterThanOrEqual(REQUIRED_MOVES.length);
     expect(browser.MANNEQUIN_MOVES).toBe(MANNEQUIN_MOVES);
     expect(browser.mannequinMove).toBe(mannequinMove);
+  });
+});
+
+describe('the mannequin move clips', () => {
+  const loading = new Map<string, Promise<Map<string, { duration: number }>>>();
+
+  function clips(file: string): Promise<Map<string, { duration: number }>> {
+    let pending = loading.get(file);
+    if (!pending) {
+      const glb = join(process.cwd(), 'packages/remotion/public', file);
+      const buffer = readFileSync(glb);
+      const array = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+      pending = new Promise((resolve, reject) => {
+        new GLTFLoader().parse(
+          array,
+          '',
+          (gltf) => resolve(new Map(gltf.animations.map((clip) => [clip.name, { duration: clip.duration }]))),
+          reject,
+        );
+      });
+      loading.set(file, pending);
+    }
+    return pending;
+  }
+
+  it('has every catalog clip in its GLB with a length within one frame', async () => {
+    for (const move of MANNEQUIN_MOVES) {
+      const loaded = await clips(move.glb);
+      const clip = loaded.get(move.clip);
+      expect(clip, `${move.name}: no clip ${move.clip} in ${move.glb}`).toBeDefined();
+      const frames = Math.abs(clip!.duration - move.seconds) * 24;
+      expect(
+        frames,
+        `${move.name}: ${move.clip} is ${clip!.duration.toFixed(4)} s in ${move.glb}, catalog says ${move.seconds} s`,
+      ).toBeLessThanOrEqual(1 + 1e-9);
+    }
+  });
+
+  it('marks looping clips as looping', async () => {
+    for (const move of MANNEQUIN_MOVES) {
+      const loaded = await clips(move.glb);
+      const loopName = /_Loop$/i.test(move.clip);
+      expect(move.loops, `${move.name} (${move.clip})`).toBe(loopName);
+      expect(loaded.has(move.clip), `${move.name}: ${move.clip}`).toBe(true);
+    }
   });
 });
