@@ -4,7 +4,7 @@
  * without rendering.
  */
 import { z } from 'zod';
-import type { Format } from './schema.js';
+import type { Blockout, Format } from './schema.js';
 
 /** Blockouts render at MiniMax H3's 24 fps. */
 export const BLOCKOUT_FPS = 24;
@@ -42,3 +42,33 @@ export const BlockoutRenderRecordSchema = z.object({
   height: z.number().int().positive(),
 });
 export type BlockoutRenderRecord = z.infer<typeof BlockoutRenderRecordSchema>;
+
+/** What the blockout checks read: the shot, its characters on screen and the blockout's length. */
+export interface BlockoutCheckInput {
+  shotId: string;
+  /** Characters on screen in the shot, in the storyboard's order. */
+  charactersOnScreen: readonly string[];
+  blockout: Blockout;
+  /** Effective blockout length in seconds (the shot length rounded up to 17n+5 frames at 24 fps). */
+  lengthSeconds: number;
+}
+
+/**
+ * Every broken invariant of AGG-Blockout for one blockout, each naming the shot and its numbers. Empty when the
+ * blockout is valid for rendering.
+ */
+export function blockoutProblems(input: BlockoutCheckInput): string[] {
+  const problems: string[] = [];
+  const { shotId, charactersOnScreen, blockout } = input;
+  const named = new Set(
+    blockout.mannequins
+      .map((mannequin) => mannequin.character)
+      .filter((character): character is string => character !== undefined),
+  );
+  for (const character of charactersOnScreen) {
+    if (!named.has(character)) {
+      problems.push(`${shotId}: the character ${character} is on screen but has no mannequin`);
+    }
+  }
+  return problems;
+}

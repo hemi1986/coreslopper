@@ -7,7 +7,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hashFile, type ValidationError } from '@coreslopper/core';
+import { ValidationError, hashFile } from '@coreslopper/core';
 import { renderBlockout } from '../packages/cli/src/blockout.ts';
 import { BLOCKOUT, blockoutWorkspace, type BlockoutWorkspace } from './helpers/blockout-project.ts';
 import { inWorkspace } from './helpers/local-motion-workspace.ts';
@@ -99,5 +99,31 @@ describe('blockout command', () => {
     expect(record.height).toBe(480);
     expect(record.preview).toBe('assets/blockouts/shot-004.preview.mp4');
     expect(record.depth).toBe('assets/blockouts/shot-004.depth.mp4');
+  });
+
+  it('ST-224: A character on screen without a mannequin is refused', async () => {
+    const blockout = {
+      ...BLOCKOUT,
+      mannequins: BLOCKOUT.mannequins.filter((mannequin) => mannequin.character === 'mara'),
+    };
+    const target = await workspace({ blockout });
+    const dir = join(target.projectDir, 'assets', 'blockouts');
+    const earlier = {
+      preview: join(dir, 'shot-004.preview.mp4'),
+      depth: join(dir, 'shot-004.depth.mp4'),
+      record: join(dir, 'shot-004.render.json'),
+    };
+    await writeFile(earlier.preview, 'earlier preview');
+    await writeFile(earlier.depth, 'earlier depth');
+    await writeFile(earlier.record, '{"earlier":true}\n');
+
+    const error = await rendered(target).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe('shot-004: the character teo is on screen but has no mannequin');
+    expect(renderer.media).toEqual([]);
+    expect(await readFile(earlier.preview, 'utf8')).toBe('earlier preview');
+    expect(await readFile(earlier.depth, 'utf8')).toBe('earlier depth');
+    expect(await readFile(earlier.record, 'utf8')).toBe('{"earlier":true}\n');
   });
 });

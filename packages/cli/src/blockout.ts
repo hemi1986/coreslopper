@@ -5,6 +5,7 @@ import {
   BlockoutSchema,
   ValidationError,
   blockoutFramesForShot,
+  blockoutProblems,
   blockoutSize,
   ensureDir,
   formatZodError,
@@ -85,13 +86,21 @@ export async function checkBlockout(options: BlockoutOptions): Promise<CheckedBl
   }
   const frames = blockoutFramesForShot(shot.endSeconds - shot.startSeconds);
   const { width, height } = blockoutSize(project.config.formats.master);
+  const characters = [...new Set(shot.refs.characters)];
+  const problems = blockoutProblems({
+    shotId,
+    charactersOnScreen: characters,
+    blockout: parsed.data,
+    lengthSeconds: frames / 24,
+  });
+  if (problems.length > 0) throw new ValidationError(problems.join('\n'));
   return {
     project,
     shot,
     blockout: parsed.data,
     paths,
     blockoutHash: await hashFile(paths.file),
-    characters: [...new Set(shot.refs.characters)],
+    characters,
     frames,
     width,
     height,
