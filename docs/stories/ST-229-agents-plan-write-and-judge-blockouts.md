@@ -29,7 +29,7 @@ or agent.
       about 2 minutes more per clip; never both), strength 1; turns as a change of facing; one
       worked example; then `blockout <project> <shot>`, the art director's verdict on the preview, `queue add`. The
       `h3` prompt of a blockout clip describes the real scene and never names the control.
-- [ ] `art-director` agent: judges a blockout's preview (subject `blockout:<shot>`, first, middle and last frame)
+- [x] `art-director` agent: judges a blockout's preview (subject `blockout:<shot>`, first, middle and last frame)
       against the shot; judges a clip with a control video against its preview at the same frames; a mannequin's
       place, move or camera move the clip does not follow is a blocking defect; the fix names a new prompt, a changed
       blockout, or a higher strength up to 1.5, which the ai-clips agent applies with `queue add --replace`.

@@ -1605,13 +1605,14 @@ program
   .option('--clip <mp4>', 'Clip to judge: its first, middle, and last frame are extracted and reviewed, and the first frame is measured against the start keyframe')
   .option('--start-frame <png>', 'With --clip: the keyframe the clip starts from (default assets/keyframes/<shot>.png)')
   .option('--shot <id>', 'Storyboard shot the keyframe or clip belongs to')
+  .option('--blockout <shot>', 'Blockout preview to judge: its first, middle, and last frame against the shot; subject blockout:<shot>')
   .option('--ref <kind:id>', 'Continuity reference instead of a shot, e.g. state:hf7/walkman-shared, plate:house-ruin/yard-wide, prop:scarf')
   .option('--attempt <n>', 'Attempt number of this image', '1')
   .option('--focus <text>', 'Extra checks, e.g. the issues the previous attempt failed on')
   .action(
     (
       project: string | undefined,
-      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; component?: string; attempt: string; focus?: string },
+      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; blockout?: string; component?: string; attempt: string; focus?: string },
     ) =>
       run(async () => {
         if (options.component !== undefined) {
@@ -1633,6 +1634,7 @@ program
           clip: options.clip,
           startFrame: options.startFrame,
           shot: options.shot,
+          blockout: options.blockout,
           ref: options.ref,
           attempt: Number(options.attempt),
           focus: options.focus,

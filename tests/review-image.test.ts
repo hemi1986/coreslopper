@@ -177,6 +177,130 @@ describe('reviewImage', () => {
     expect(seen).not.toMatch(/without a keyframe or plate/i);
   });
 
+  it('reviews a blockout preview with subject blockout:<shot> against the shot', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'review-blockout-preview-'));
+    const project = join(dir, 'demo');
+    cpSync(join(process.cwd(), 'projects/demo'), project, {
+      recursive: true,
+      filter: (source) => !/\/(assets|renders|\.cache)(\/|$)/.test(source),
+    });
+    const storyboardPath = join(project, 'storyboard.yaml');
+    const storyboard = parse(readFileSync(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
+    storyboard.shots[0]!.blockout = true;
+    writeFileSync(storyboardPath, stringify(storyboard));
+    const preview = join(project, 'assets', 'blockouts', 'shot-001.preview.mp4');
+    mkdirSync(join(project, 'assets', 'blockouts'), { recursive: true });
+    writeFileSync(preview, 'preview');
+    const frameDir = join(project, 'assets', 'review', 'frames');
+    mkdirSync(frameDir, { recursive: true });
+    const previewFrames = ['first', 'middle', 'last'].map((name) => {
+      const path = join(frameDir, `shot-001.preview-${name}.png`);
+      writeFileSync(path, 'frame');
+      return path;
+    });
+    const calls: string[] = [];
+    let seen = '';
+    const verdict = await reviewImage(project, {
+      blockout: 'shot-001',
+      frames: async (file) => {
+        calls.push(file);
+        return previewFrames;
+      },
+      runner: async (prompt) => {
+        seen = prompt;
+        return JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
+      },
+    });
+    expect(calls).toEqual([preview]);
+    expect(seen).toContain('blockout preview');
+    expect(seen).toContain('shot-001.preview.mp4');
+    expect(seen).toMatch(/missing a character or putting a character out of frame/i);
+    expect(seen).toMatch(/camera that does not show the action/i);
+    expect(verdict).toMatchObject({ verdict: 'pass', subject: 'blockout:shot-001' });
+    expect(verdict).not.toHaveProperty('clip');
+    expect(verdict).not.toHaveProperty('startFramePsnr');
+  });
+
+  it('judges a clip with a control video against its blockout preview at the same frames', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'review-blockout-clip-'));
+    const project = join(dir, 'demo');
+    cpSync(join(process.cwd(), 'projects/demo'), project, {
+      recursive: true,
+      filter: (source) => !/\/(assets|renders|\.cache)(\/|$)/.test(source),
+    });
+    const storyboardPath = join(project, 'storyboard.yaml');
+    const storyboard = parse(readFileSync(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
+    storyboard.shots[0]!.blockout = true;
+    writeFileSync(storyboardPath, stringify(storyboard));
+    mkdirSync(join(project, 'assets', 'blockouts'), { recursive: true });
+    const preview = join(project, 'assets', 'blockouts', 'shot-001.preview.mp4');
+    writeFileSync(preview, 'preview');
+    writeFileSync(
+      join(project, 'assets', 'blockouts', 'shot-001.render.json'),
+      JSON.stringify({
+        version: 1,
+        shot: 'shot-001',
+        blockoutHash: 'a'.repeat(64),
+        characters: [],
+        preview: 'assets/blockouts/shot-001.preview.mp4',
+        depth: 'assets/blockouts/shot-001.depth.mp4',
+        frames: 73,
+        width: 864,
+        height: 480,
+      }),
+    );
+    const clip = join(project, 'assets', 'clips', 'shot-001-a1.mp4');
+    mkdirSync(join(project, 'assets', 'clips'), { recursive: true });
+    writeFileSync(clip, 'clip');
+    const frameDir = join(project, 'assets', 'review', 'frames');
+    mkdirSync(frameDir, { recursive: true });
+    const clipFrames = ['first', 'middle', 'last'].map((name) => {
+      const path = join(frameDir, `shot-001-a1-${name}.png`);
+      writeFileSync(path, 'frame');
+      return path;
+    });
+    const previewFrames = ['first', 'middle', 'last'].map((name) => {
+      const path = join(frameDir, `shot-001.preview-${name}.png`);
+      writeFileSync(path, 'frame');
+      return path;
+    });
+    const calls: string[] = [];
+    let seen = '';
+    const verdict = await reviewImage(project, {
+      clip,
+      shot: 'shot-001',
+      frames: async (file) => {
+        calls.push(file);
+        return file.includes('.preview') ? previewFrames : clipFrames;
+      },
+      runner: async (prompt) => {
+        seen = prompt;
+        return JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
+      },
+    });
+    expect(calls).toEqual([clip, preview]);
+    for (const frame of [...clipFrames, ...previewFrames]) expect(seen).toContain(frame.split('/').pop()!);
+    expect(seen).toMatch(/clip with a control video against its blockout preview/i);
+    expect(seen).toMatch(/at the same frames/i);
+    expect(seen).toMatch(/mannequin's place, a move or a camera move the clip does not follow is a blocking defect/i);
+    expect(seen).toMatch(/new prompt, a changed blockout, or a higher control strength \(up to 1\.5\)/i);
+    expect(seen).toContain('queue add --replace');
+    expect(seen).not.toMatch(/clip starts from the keyframe/i);
+    expect(seen).not.toMatch(/approved keyframe/i);
+    expect(verdict).toMatchObject({ verdict: 'pass', subject: 'shot-001', clip: expect.stringContaining('shot-001-a1.mp4') });
+    expect(verdict).not.toHaveProperty('startFramePsnr');
+  });
+
+  it('refuses a blockout preview review for a shot that plans no blockout', async () => {
+    await expect(
+      reviewImage(join(process.cwd(), 'projects/demo'), {
+        blockout: 'shot-001',
+        frames: async () => [],
+        runner: async () => '',
+      }),
+    ).rejects.toThrow(/plans no blockout/);
+  });
+
   it('rejects an unknown shot', async () => {
     await expect(
       reviewImage(join(process.cwd(), 'projects/demo'), {
