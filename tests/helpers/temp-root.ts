@@ -8,10 +8,14 @@ import { join } from 'node:path';
  * or times out mid-write, leaves nothing behind in the system's temp folder.
  */
 export default function setup(): () => void {
+  // Each Vitest project runs the setup, and a test may start a nested Vitest run: the first root serves them all.
+  if (process.env.CORESLOPPER_TEST_TMP) return () => {};
   const root = mkdtempSync(join(tmpdir(), 'coreslopper-test-'));
   const previous = process.env.TMPDIR;
   process.env.TMPDIR = root;
+  process.env.CORESLOPPER_TEST_TMP = root;
   return () => {
+    delete process.env.CORESLOPPER_TEST_TMP;
     if (previous === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previous;
     if (process.env.CORESLOPPER_KEEP_TEST_TMP) return;
