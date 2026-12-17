@@ -85,7 +85,7 @@ export async function checkBlockout(options: BlockoutOptions): Promise<CheckedBl
   }
   const parsed = BlockoutSchema.safeParse(data);
   if (!parsed.success) {
-    throw new ValidationError(`${shotId}: invalid blockout`, formatZodError(parsed.error));
+    throw new ValidationError(`${shotId}: ${formatZodError(parsed.error).join('; ')}`);
   }
   const frames = blockoutFramesForShot(shot.endSeconds - shot.startSeconds);
   const { width, height } = blockoutSize(project.config.formats.master);

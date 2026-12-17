@@ -156,4 +156,38 @@ describe('blockout command', () => {
     expect((error as ValidationError).message).toBe('shot-005: the shot plans no blockout (blockout: true in the storyboard)');
     expect(renderer.media).toEqual([]);
   });
+
+  it('refuses every broken rule at once and keeps an earlier render', async () => {
+    const blockout = {
+      ...BLOCKOUT,
+      mannequins: [
+        {
+          ...BLOCKOUT.mannequins[0]!,
+          moves: [
+            { move: 'walk', at: 0 },
+            { move: 'idle', at: 1 },
+          ],
+        },
+        BLOCKOUT.mannequins[1]!,
+      ],
+      props: Array.from({ length: 21 }, () => BLOCKOUT.props[0]!),
+      camera: [BLOCKOUT.camera[0]!, { ...BLOCKOUT.camera[1]!, at: 4 }],
+      control: { type: 'depth', strength: 1.6 },
+    };
+    const target = await workspace({ blockout });
+    const dir = join(target.projectDir, 'assets', 'blockouts');
+    const earlier = join(dir, 'shot-004.preview.mp4');
+    await writeFile(earlier, 'earlier preview');
+
+    const error = await rendered(target).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    const text = (error as ValidationError).message;
+    expect(text).toContain('shot-004: a blockout has at most 20 props, this one has 21');
+    expect(text).toContain('overlap');
+    expect(text).toContain('shot-004: the camera key at 4 s is outside the blockout length');
+    expect(text).toContain('shot-004: the control strength 1.6 is outside 0 to 1.5');
+    expect(renderer.media).toEqual([]);
+    expect(await readFile(earlier, 'utf8')).toBe('earlier preview');
+  });
 });
