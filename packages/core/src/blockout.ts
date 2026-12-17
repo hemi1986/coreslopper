@@ -1,0 +1,44 @@
+/**
+ * The pure parts of CMD-RenderBlockout (ST-224): the frame size and length a blockout is rendered at, and the render
+ * record written beside it. The CLI reads and renders; the workspace hook checks a blockout with the same rules
+ * without rendering.
+ */
+import { z } from 'zod';
+import type { Format } from './schema.js';
+
+/** Blockouts render at MiniMax H3's 24 fps. */
+export const BLOCKOUT_FPS = 24;
+/** The blockout frame size targets 0.4 megapixels. */
+export const BLOCKOUT_TARGET_PIXELS = 400_000;
+/** Both sides of the blockout frame are multiples of 32, as MiniMax H3 sizes ask. */
+export const BLOCKOUT_SIZE_MULTIPLE = 32;
+
+/** The H3 frame count: round shot seconds to 24 fps, then up to the next 17n+5, at least 5. */
+export function blockoutFramesForShot(seconds: number): number {
+  const target = Math.max(5, Math.round(seconds * BLOCKOUT_FPS));
+  return target + ((5 - (target % 17) + 17) % 17);
+}
+
+/** Width and height at the aspect of `format`, near 0.4 MP, both sides multiples of 32. */
+export function blockoutSize(format: Pick<Format, 'width' | 'height'>): { width: number; height: number } {
+  const scale = Math.sqrt(BLOCKOUT_TARGET_PIXELS / (format.width * format.height));
+  const side = (value: number): number =>
+    Math.max(BLOCKOUT_SIZE_MULTIPLE, Math.ceil((value * scale) / BLOCKOUT_SIZE_MULTIPLE) * BLOCKOUT_SIZE_MULTIPLE);
+  return { width: side(format.width), height: side(format.height) };
+}
+
+/** The render record written beside a rendered blockout, `<shot>.render.json`. */
+export const BlockoutRenderRecordSchema = z.object({
+  version: z.literal(1).default(1),
+  shot: z.string().regex(/^shot-[0-9]{3}$/),
+  /** SHA-256 of the blockout file the run rendered. */
+  blockoutHash: z.string().regex(/^[0-9a-f]{64}$/),
+  /** The shot's characters on screen at the render. */
+  characters: z.array(z.string().min(1)),
+  preview: z.string().min(1),
+  depth: z.string().min(1),
+  frames: z.number().int().positive(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type BlockoutRenderRecord = z.infer<typeof BlockoutRenderRecordSchema>;

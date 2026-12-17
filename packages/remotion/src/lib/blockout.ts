@@ -481,8 +481,9 @@ function visibleDepthRange(
   fps: number,
   width: number,
   height: number,
+  durationFrames?: number,
 ): DepthRange {
-  const frames = blockoutDurationInFrames(blockout, fps);
+  const frames = durationFrames ?? blockoutDurationInFrames(blockout, fps);
   const staticPrimitives = blockout.props.flatMap(propPrimitives);
   const aspect = width / height;
   const local: LocalRay = { ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 0 };
@@ -581,15 +582,16 @@ const depthRangeCache = new Map<string, DepthRange>();
  */
 export function depthRange(
   blockout: Blockout,
-  options: { fps?: number; width?: number; height?: number } = {},
+  options: { fps?: number; width?: number; height?: number; frames?: number } = {},
 ): DepthRange {
   const fps = options.fps ?? BLOCKOUT_FPS;
   const width = options.width ?? BLOCKOUT_WIDTH;
   const height = options.height ?? BLOCKOUT_HEIGHT;
-  const key = `${fps}:${width}:${height}:${JSON.stringify(blockout)}`;
+  const frames = options.frames;
+  const key = `${fps}:${width}:${height}:${frames ?? ''}:${JSON.stringify(blockout)}`;
   const cached = depthRangeCache.get(key);
   if (cached) return cached;
-  const range = visibleDepthRange(blockout, fps, width, height);
+  const range = visibleDepthRange(blockout, fps, width, height, frames);
   depthRangeCache.set(key, range);
   return range;
 }

@@ -1,0 +1,198 @@
+import { readFile } from 'node:fs/promises';
+import { basename, dirname, join, relative, sep } from 'node:path';
+import {
+  BlockoutRenderRecordSchema,
+  BlockoutSchema,
+  ValidationError,
+  blockoutFramesForShot,
+  blockoutSize,
+  ensureDir,
+  formatZodError,
+  hashFile,
+  repoRoot,
+  writeJsonAtomic,
+  type Blockout,
+  type LoadedProject,
+  type ResolvedShot,
+} from '@coreslopper/core';
+import type { BlockoutProps } from '../../remotion/src/types.js';
+import { webpackOverrideFor } from '../../remotion/webpack-override.js';
+import { validateProject } from './validate.js';
+
+export interface BlockoutOptions {
+  projectDir: string;
+  shot: string;
+}
+
+export interface BlockoutPaths {
+  dir: string;
+  file: string;
+  preview: string;
+  depth: string;
+  record: string;
+}
+
+/** The files of one shot's blockout: the input, both videos and the render record beside them. */
+export function blockoutPaths(projectDir: string, shot: string): BlockoutPaths {
+  const dir = join(projectDir, 'assets', 'blockouts');
+  return {
+    dir,
+    file: join(dir, `${shot}.json`),
+    preview: join(dir, `${shot}.preview.mp4`),
+    depth: join(dir, `${shot}.depth.mp4`),
+    record: join(dir, `${shot}.render.json`),
+  };
+}
+
+interface CheckedBlockout {
+  project: LoadedProject;
+  shot: ResolvedShot;
+  blockout: Blockout;
+  paths: BlockoutPaths;
+  blockoutHash: string;
+  characters: string[];
+  frames: number;
+  width: number;
+  height: number;
+}
+
+function relativeToProject(root: string, file: string): string {
+  return relative(root, file).split(sep).join('/');
+}
+
+/** Validate the storyboard, read the shot's blockout and compute the render's frame size and length. */
+export async function checkBlockout(options: BlockoutOptions): Promise<CheckedBlockout> {
+  const { projectDir, shot: shotId } = options;
+  const { project, resolved } = await validateProject(projectDir, { write: false });
+  const shot = resolved.shots.find((candidate) => candidate.id === shotId);
+  if (!shot) throw new ValidationError(`No shot "${shotId}" in the storyboard.`);
+  const paths = blockoutPaths(project.paths.root, shotId);
+  let raw: string;
+  try {
+    raw = await readFile(paths.file, 'utf8');
+  } catch {
+    throw new ValidationError(`${shotId}: assets/blockouts/${shotId}.json is missing`);
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch (error) {
+    throw new ValidationError(`${shotId}: invalid blockout JSON in assets/blockouts/${shotId}.json: ${(error as Error).message}`);
+  }
+  const parsed = BlockoutSchema.safeParse(data);
+  if (!parsed.success) {
+    throw new ValidationError(`${shotId}: invalid blockout`, formatZodError(parsed.error));
+  }
+  const frames = blockoutFramesForShot(shot.endSeconds - shot.startSeconds);
+  const { width, height } = blockoutSize(project.config.formats.master);
+  return {
+    project,
+    shot,
+    blockout: parsed.data,
+    paths,
+    blockoutHash: await hashFile(paths.file),
+    characters: [...new Set(shot.refs.characters)],
+    frames,
+    width,
+    height,
+  };
+}
+
+async function replaceFile(source: string, target: string): Promise<void> {
+  await ensureDir(dirname(target));
+  const temporary = `${target}.tmp-${process.pid}-${Date.now()}`;
+  const { copyFile, rename } = await import('node:fs/promises');
+  await copyFile(source, temporary);
+  await rename(temporary, target);
+}
+
+/**
+ * CMD-RenderBlockout: check a shot's blockout, render the preview and the depth video from it in one run and write
+ * `<shot>.render.json`. A refusal or a failed render leaves an earlier render in place.
+ */
+export async function renderBlockout(options: BlockoutOptions): Promise<{
+  preview: string;
+  depth: string;
+  record: string;
+}> {
+  const checked = await checkBlockout(options);
+  const { project, shot, blockout, paths, blockoutHash, characters, frames, width, height } = checked;
+  const root = repoRoot();
+  const [{ bundle }, { renderMedia, selectComposition }, { renderLimits }] = await Promise.all([
+    import('@remotion/bundler'),
+    import('@remotion/renderer'),
+    import('./render.js'),
+  ]);
+  const workDir = join(root, '.cache', 'blockout', `${project.config.slug}-${shot.id}`);
+  await ensureDir(workDir);
+  const serveUrl = await bundle({
+    entryPoint: join(root, 'packages/remotion/src/index.ts'),
+    publicDir: join(root, 'packages/remotion/public'),
+    symlinkPublicDir: true,
+    webpackOverride: webpackOverrideFor(root),
+  });
+  const baseProps: BlockoutProps = {
+    blockout,
+    pass: 'preview',
+    width,
+    height,
+    durationInFrames: frames,
+  };
+  const limits = renderLimits();
+  try {
+    const composition = await selectComposition({ serveUrl, id: 'Blockout', inputProps: baseProps });
+    const previewTemp = join(workDir, `${shot.id}.preview.mp4`);
+    const depthTemp = join(workDir, `${shot.id}.depth.mp4`);
+    const previewProps: BlockoutProps = { ...baseProps, pass: 'preview' };
+    const depthProps: BlockoutProps = { ...baseProps, pass: 'depth' };
+    const render = (inputProps: BlockoutProps, outputLocation: string) =>
+      renderMedia({
+        composition,
+        serveUrl,
+        codec: 'h264',
+        outputLocation,
+        inputProps,
+        muted: true,
+        crf: 18,
+        pixelFormat: 'yuv420p',
+        overwrite: true,
+        concurrency: 1,
+        offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
+        mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
+        chromiumOptions: { gl: 'swangle' },
+      });
+    await render(previewProps, previewTemp);
+    await render(depthProps, depthTemp);
+    await replaceFile(previewTemp, paths.preview);
+    await replaceFile(depthTemp, paths.depth);
+    await writeJsonAtomic(
+      paths.record,
+      BlockoutRenderRecordSchema.parse({
+        version: 1,
+        shot: shot.id,
+        blockoutHash,
+        characters,
+        preview: relativeToProject(project.paths.root, paths.preview),
+        depth: relativeToProject(project.paths.root, paths.depth),
+        frames,
+        width,
+        height,
+      }),
+    );
+    return { preview: paths.preview, depth: paths.depth, record: paths.record };
+  } finally {
+    const { rm } = await import('node:fs/promises');
+    await rm(serveUrl, { recursive: true, force: true }).catch(() => undefined);
+    await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/** Whether a file is a shot's blockout input (`assets/blockouts/<shot>.json`), not its render record or video. */
+export function isBlockoutFile(file: string): boolean {
+  const name = basename(file);
+  return (
+    /^shot-[0-9]{3}\.json$/.test(name) &&
+    basename(dirname(file)) === 'blockouts' &&
+    basename(dirname(dirname(file))) === 'assets'
+  );
+}

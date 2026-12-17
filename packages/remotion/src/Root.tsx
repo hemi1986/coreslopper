@@ -27,10 +27,10 @@ const thumbnailMetadata: CalculateMetadataFunction<ThumbnailProps> = ({ props })
 });
 
 const blockoutMetadata: CalculateMetadataFunction<BlockoutProps> = ({ props }) => ({
-  durationInFrames: blockoutDurationInFrames(props.blockout),
+  durationInFrames: props.durationInFrames ?? blockoutDurationInFrames(props.blockout),
   fps: BLOCKOUT_FPS,
-  width: BLOCKOUT_WIDTH,
-  height: BLOCKOUT_HEIGHT,
+  width: props.width ?? BLOCKOUT_WIDTH,
+  height: props.height ?? BLOCKOUT_HEIGHT,
 });
 
 export function RemotionRoot() {

@@ -1,0 +1,103 @@
+/**
+ * ST-224: `blockout <project> <shot>` checks a shot's blockout and renders its preview and depth videos.
+ * The Remotion bundler and renderer are stubbed: they record what the command asks them to render and write a
+ * placeholder file where the renderer would write the video, so no browser or GPU runs in the unit tests.
+ */
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hashFile, type ValidationError } from '@coreslopper/core';
+import { renderBlockout } from '../packages/cli/src/blockout.ts';
+import { BLOCKOUT, blockoutWorkspace, type BlockoutWorkspace } from './helpers/blockout-project.ts';
+import { inWorkspace } from './helpers/local-motion-workspace.ts';
+
+const { renderer } = vi.hoisted(() => ({
+  renderer: {
+    bundles: [] as string[],
+    compositions: [] as Record<string, unknown>[],
+    media: [] as Record<string, unknown>[],
+  },
+}));
+
+vi.mock('@remotion/bundler', () => ({
+  bundle: async (options: Record<string, unknown>) => {
+    renderer.bundles.push(String(options.entryPoint));
+    return '/tmp/opencode/coreslopper-no-serve';
+  },
+}));
+
+vi.mock('@remotion/renderer', () => ({
+  selectComposition: async (options: Record<string, unknown>) => {
+    renderer.compositions.push(options);
+    const props = options.inputProps as { durationInFrames?: number; width?: number; height?: number };
+    return {
+      id: 'Blockout',
+      durationInFrames: props.durationInFrames,
+      width: props.width,
+      height: props.height,
+      fps: 24,
+    };
+  },
+  renderMedia: async (options: Record<string, unknown>) => {
+    renderer.media.push(options);
+    const props = options.inputProps as { pass?: string };
+    await writeFile(String(options.outputLocation), `rendered ${props.pass} video`);
+  },
+}));
+
+const workspaces: BlockoutWorkspace[] = [];
+
+async function workspace(options: Parameters<typeof blockoutWorkspace>[0] = {}): Promise<BlockoutWorkspace> {
+  const created = await blockoutWorkspace(options);
+  workspaces.push(created);
+  return created;
+}
+
+beforeEach(() => {
+  renderer.bundles.length = 0;
+  renderer.compositions.length = 0;
+  renderer.media.length = 0;
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const workspace of workspaces.splice(0)) await rm(workspace.root, { recursive: true, force: true });
+});
+
+const rendered = (target: BlockoutWorkspace) =>
+  inWorkspace(target, () => renderBlockout({ projectDir: target.projectDir, shot: 'shot-004' }));
+
+describe('blockout command', () => {
+  it('ST-224: A blockout is rendered into a preview and a depth video', async () => {
+    const target = await workspace();
+    const blockoutPath = target.blockoutPath('shot-004');
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await rendered(target);
+
+    const preview = join(target.projectDir, 'assets', 'blockouts', 'shot-004.preview.mp4');
+    const depth = join(target.projectDir, 'assets', 'blockouts', 'shot-004.depth.mp4');
+    expect(existsSync(preview)).toBe(true);
+    expect(existsSync(depth)).toBe(true);
+
+    expect(renderer.media).toHaveLength(2);
+    expect(renderer.media.map((call) => (call.inputProps as { pass: string }).pass)).toEqual(['preview', 'depth']);
+    for (const call of renderer.media) {
+      const props = call.inputProps as { durationInFrames: number; width: number; height: number };
+      expect(props.durationInFrames).toBe(73);
+      expect(call.composition).toMatchObject({ durationInFrames: 73, fps: 24 });
+      expect(props.width).toBe(864);
+      expect(props.height).toBe(480);
+    }
+
+    const record = JSON.parse(await readFile(join(target.projectDir, 'assets', 'blockouts', 'shot-004.render.json'), 'utf8'));
+    expect(record.blockoutHash).toBe(await hashFile(blockoutPath));
+    expect(record.characters).toEqual(['mara', 'teo']);
+    expect(record.frames).toBe(73);
+    expect(record.width).toBe(864);
+    expect(record.height).toBe(480);
+    expect(record.preview).toBe('assets/blockouts/shot-004.preview.mp4');
+    expect(record.depth).toBe('assets/blockouts/shot-004.depth.mp4');
+  });
+});
