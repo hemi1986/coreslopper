@@ -11,7 +11,7 @@ touches: ["workspace/**", "docs/providers.md", "docs/glossary.md", "comfyui/READ
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md]
-status: in-progress
+status: done
 ---
 
 ## Task
