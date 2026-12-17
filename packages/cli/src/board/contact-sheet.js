@@ -15,6 +15,8 @@ addStrings({
     sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override', sheetPlanned: 'geplant',
     sheetStill: 'Still', sheetShortOpener: 'Short-Opener', sheetCameraShot: 'Kamera-Shot', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
+    sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout noch nicht gerendert', sheetBlockoutChanged: 'Blockout seit dem Rendern geändert',
+    sheetBlockoutControl: function (type) { return 'Steuerungsvideo (' + type + ')'; }, sheetBlockoutPreview: 'Vorschau',
     stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
     shotUnknown: 'Dieser Shot ist nicht im Storyboard', shotClose: 'Schließen', shotClip: 'Clip', shotNoClip: 'noch kein Clip abgelegt',
@@ -43,6 +45,8 @@ addStrings({
     sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override', sheetPlanned: 'planned',
     sheetStill: 'Still', sheetShortOpener: 'Short opener', sheetCameraShot: 'Camera shot', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
+    sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout not rendered yet', sheetBlockoutChanged: 'Blockout changed since its render',
+    sheetBlockoutControl: function (type) { return 'Control video (' + type + ')'; }, sheetBlockoutPreview: 'Preview',
     stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
     shotUnknown: 'This shot is not in the storyboard', shotClose: 'Close', shotClip: 'Clip', shotNoClip: 'no clip filed yet',
@@ -109,9 +113,50 @@ function frame(href, file, alt) {
 
 const fileOf = function (slug, picture) { return picture && projectFile(slug, picture.path) + '?v=' + encodeURIComponent(picture.modified); };
 
+/** Stop a click inside the blockout panel from opening the shot's modal. */
+function keepInSheet(event) { if (event && event.stopPropagation) event.stopPropagation(); }
+
 /**
- * One shot's card: the keyframe, else the still (with its "Still" chip), else a placeholder with the source; then the
- * shot's facts and the error of a failed still. A click anywhere on it opens the shot's modal.
+ * A shot's blockout panel on its card (ST-228): the preview's middle frame with its label and, once current, a click
+ * to play it and a toggle to the control video of the blockout's type.
+ */
+function blockoutPart(slug, blockout) {
+  if (!blockout) return null;
+  const label = el('span', { class: 'chip blockout', text: t('sheetBlockout') });
+  if (blockout.status !== 'current') return null;
+  const video = el('video', {
+    class: 'sheet-blockout-video', src: fileOf(slug, blockout.preview), preload: 'metadata', muted: true, playsinline: true, 'data-view': 'preview'
+  });
+  video.addEventListener('loadedmetadata', function () { video.currentTime = blockout.middleSeconds; });
+  video.addEventListener('click', function (event) {
+    keepInSheet(event);
+    if (video.play) Promise.resolve(video.play()).catch(function () {});
+  });
+  let showingControl = false;
+  const toggle = el('button', { type: 'button', class: 'sheet-blockout-toggle', 'data-control-type': blockout.controlType });
+  const labelToggle = function () {
+    toggle.textContent = showingControl ? t('sheetBlockoutPreview') : t('sheetBlockoutControl')(blockout.controlType);
+  };
+  labelToggle();
+  toggle.addEventListener('click', function (event) {
+    keepInSheet(event);
+    showingControl = !showingControl;
+    const file = showingControl ? blockout.control : blockout.preview;
+    video.setAttribute('src', fileOf(slug, file));
+    video.setAttribute('data-view', showingControl ? 'control' : 'preview');
+    labelToggle();
+    if (video.play) Promise.resolve(video.play()).catch(function () {});
+  });
+  return el('div', { class: 'sheet-blockout', 'data-blockout': 'current', onclick: keepInSheet }, [
+    el('div', { class: 'sheet-blockout-head' }, [label, toggle]),
+    video
+  ]);
+}
+
+/**
+ * One shot's card: the keyframe, else the still (with its "Still" chip), else a placeholder with the source; the
+ * blockout once the shot plans one; then the shot's facts and the error of a failed still. A click anywhere on it
+ * opens the shot's modal.
  */
 export function shotCard(slug, card) {
   const keyframe = fileOf(slug, card.keyframe);
@@ -121,6 +166,7 @@ export function shotCard(slug, card) {
     keyframe ? frame(href, keyframe, card.id)
       : still ? el('div', { class: 'sheet-still' }, [frame(href, still, card.id), el('span', { class: 'chip still', text: t('sheetStill') })])
         : el('a', { class: 'sheet-frame placeholder', href: href }, [el('b', { text: sourceLabel(card.source) }), el('span', { text: t('sheetNoKeyframe') })]),
+    blockoutPart(slug, card.blockout),
     el('figcaption', {}, [
       el('div', { class: 'sheet-head' }, [
         el('a', { href: href }, [el('b', { text: card.id })]), el('span', { class: 'chip', text: sourceLabel(card.source) }),

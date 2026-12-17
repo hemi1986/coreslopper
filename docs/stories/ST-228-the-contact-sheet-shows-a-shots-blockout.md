@@ -25,7 +25,7 @@ with a stale one, the card says "Blockout not rendered yet" or "Blockout changed
 English like the rest of the board.
 
 ## Acceptance Criteria
-- [ ] A card of a shot with a current blockout render shows the label "Blockout" and the preview's middle frame; a
+- [x] A card of a shot with a current blockout render shows the label "Blockout" and the preview's middle frame; a
       click plays the preview, the toggle plays the control video of the blockout's type.
 - [ ] A card of a shot that plans a blockout without a render shows "Blockout not rendered yet"; with a stale render
       "Blockout changed since its render".

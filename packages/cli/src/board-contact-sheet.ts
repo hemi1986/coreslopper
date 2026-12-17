@@ -3,15 +3,22 @@ import { readFile, stat } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { isAbsolute, join } from 'node:path';
 import {
+  BLOCKOUT_FPS,
+  BlockoutRenderRecordSchema,
+  BlockoutSchema,
   ConfigError,
   ValidationError,
   asErrorMessage,
+  boardServesFile,
   cameraShot as cameraShotBySlug,
   findCatalogModel,
   loadModelsConfig,
   modelCatalog,
   projectPaths,
   resolveOperation,
+  sha256,
+  type Blockout,
+  type BlockoutRenderRecord,
   type ModelOperation,
   type ModelsConfig,
   type ProjectConfig,
@@ -28,6 +35,7 @@ import {
   stillShots,
   type StillsDeps,
 } from './contact-sheet-stills.js';
+import { blockoutPaths } from './blockout.js';
 import { assetGeneration, manifestLines, type ManifestLine, type UsedModel } from './board-manifest.js';
 import { shotDraftCounts, shotRounds } from './board-shot-notes-file.js';
 import type { RoundView } from './board-review.js';
@@ -76,7 +84,22 @@ export interface ContactSheetCard {
   postCredits?: true;
   /** The shot is a Short opener (`shortOpener: true`, ADR 0066): its tile carries the mark "Short opener". */
   shortOpener?: true;
+  /** The shot's blockout (ST-228), only when the shot plans one (`blockout: true`). */
+  blockout?: CardBlockout;
 }
+
+/** A shot's blockout on its card (ST-228): from its render record, current while file hash and cast match. */
+export type CardBlockout =
+  | { status: 'not-rendered' }
+  | { status: 'changed' }
+  | {
+      status: 'current';
+      preview: { path: string; modified: string };
+      control: { path: string; modified: string };
+      controlType: Blockout['control']['type'];
+      /** The preview's middle frame, in seconds. */
+      middleSeconds: number;
+    };
 
 /** The groups a card names a model for: the keyframe's, the clip's, the lip-sync's. */
 export type CardGroup = 'image' | 'video' | 'lipsync';
@@ -120,6 +143,49 @@ export async function fileStamp(projectDir: string, path: string): Promise<{ pat
 
 /** The keyframe a shot's card shows: `assets/keyframes/<shot>.png`, when it is a file. */
 const keyframe = (projectDir: string, shot: string) => fileStamp(projectDir, `assets/keyframes/${shot}.png`);
+
+/**
+ * A shot's blockout state (ST-228) from `assets/blockouts/<shot>.render.json`: no (valid) record is not rendered; a
+ * blockout file whose hash or characters differ from the record is changed; otherwise current, with the preview and
+ * the control video of the blockout's type (depth the depth video, pose the preview, ADR 0074).
+ */
+async function shotBlockout(projectDir: string, shot: ResolvedShot): Promise<CardBlockout | undefined> {
+  if (shot.blockout !== true) return undefined;
+  const paths = blockoutPaths(projectDir, shot.id);
+  const rawRecord = await readFile(paths.record, 'utf8').catch(() => undefined);
+  if (rawRecord === undefined) return { status: 'not-rendered' };
+  let record: BlockoutRenderRecord;
+  try {
+    record = BlockoutRenderRecordSchema.parse(JSON.parse(rawRecord));
+  } catch {
+    return { status: 'not-rendered' };
+  }
+  if (record.shot !== shot.id || !boardServesFile('project', record.preview) || !boardServesFile('project', record.depth)) {
+    return { status: 'not-rendered' };
+  }
+  const rawBlockout = await readFile(paths.file).catch(() => undefined);
+  if (rawBlockout === undefined || sha256(rawBlockout) !== record.blockoutHash) return { status: 'changed' };
+  const characters = [...new Set(shot.refs.characters)];
+  if (characters.length !== record.characters.length || characters.some((character, index) => character !== record.characters[index])) {
+    return { status: 'changed' };
+  }
+  let blockout: Blockout;
+  try {
+    blockout = BlockoutSchema.parse(JSON.parse(rawBlockout.toString('utf8')));
+  } catch {
+    return { status: 'changed' };
+  }
+  const preview = await fileStamp(projectDir, record.preview);
+  const control = await fileStamp(projectDir, blockout.control.type === 'pose' ? record.preview : record.depth);
+  if (!preview || !control) return { status: 'not-rendered' };
+  return {
+    status: 'current',
+    preview,
+    control,
+    controlType: blockout.control.type,
+    middleSeconds: Math.floor(record.frames / 2) / BLOCKOUT_FPS,
+  };
+}
 
 /** A motion, mixed or footage shot's still and the error of its last failed run. */
 async function still(projectDir: string, shot: ResolvedShot): Promise<Pick<ContactSheetCard, 'still' | 'stillError'>> {
@@ -238,6 +304,7 @@ export async function shotCard(
   manifest?: ManifestLine[],
 ): Promise<ContactSheetCard> {
   const image = await keyframe(projectDir, shot.id);
+  const blockout = await shotBlockout(projectDir, shot);
   const stills = await still(projectDir, shot);
   const named = cardModels(shot, config, models);
   const used = named ? await usedModels(projectDir, shot, manifest ?? (await manifestLines(projectDir)), models) : undefined;
@@ -253,6 +320,7 @@ export async function shotCard(
     ...(camera ? { cameraShot: camera.name } : {}),
     ...(image ? { keyframe: image } : {}),
     ...stills,
+    ...(blockout ? { blockout } : {}),
     ...(named ? { models: named } : {}),
     ...(used ? { used } : {}),
   };
