@@ -23,7 +23,7 @@ or agent.
       shot reliably – several characters moving against each other, exact blocking, a camera path the shot library
       lacks or that follows the figures, action H3 would read freely – as a highlight, never as every shot's default;
       never together with a camera shot or on a lip-sync shot; `storyboard.md` lists each blockout with its reason.
-- [ ] `ai-clips`: a reference `blockout.md` – how to write `assets/blockouts/<shot>.json` (CMD-WriteBlockout):
+- [x] `ai-clips`: a reference `blockout.md` – how to write `assets/blockouts/<shot>.json` (CMD-WriteBlockout):
       scene units (metres, floor at y = 0, camera focal length in mm), the mannequin moves of the catalog, paths and
       facing, props, camera keys, depth as default and pose for body motion on a free background (pose reads the grey preview through SDPose,
       about 2 minutes more per clip; never both), strength 1; turns as a change of facing; one
