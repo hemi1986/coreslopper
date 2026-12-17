@@ -52,7 +52,7 @@ describe('the vendored mannequin library', () => {
     for (const [pack, file] of [
       ['UAL1', 'UAL1_License.txt'],
       ['UAL2', 'UAL2_License.txt'],
-    ]) {
+    ] as const) {
       const text = readFileSync(join(MANNEQUIN_DIR, file), 'utf8');
       expect(text, `${pack} licence`).toContain('CC0 1.0 Universal');
       expect(text, `${pack} licence`).toContain('Quaternius');

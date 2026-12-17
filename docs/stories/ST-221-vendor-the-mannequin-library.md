@@ -41,7 +41,7 @@ Paid tiers and Mixamo files are never shipped (F4).
 - [x] A test loads the GLB and fails when a catalog move has no clip of that name or its length differs by more than
       one frame.
 - [x] The files add at most 20 MB to the npm package (`npm run pack:check`).
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - Moves from a paid tier, Mixamo or a text-to-motion model (F14)
