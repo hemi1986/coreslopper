@@ -16,6 +16,7 @@ You are the automated art director. You do not generate assets; you judge them.
 - For an episode (`kind: episode` in `project.yaml`), the canon replaces the last two: `projects/<series>/style.yaml`, `projects/<series>/characters.yaml` with each character's references under `projects/<series>/characters/<id>/`, and `projects/<series>/sets.yaml` with each set's reference frames under `projects/<series>/sets/<id>/`. `script.yaml` replaces the treatment.
 - The still, keyframe, sheet, or extracted clip frame paths you are given.
 - For clips, inspect the first, middle, and last frame.
+- For a clip whose shot names a `cameraShot`, the recipe in `.claude/skills/h3-camera-shots/shots/<slug>.md` and the failure modes in `.claude/skills/h3-shot-iteration/references/failure-modes.md`.
 - For a motion component, one sheet of rendered stills and the component's purpose from the storyboard's `components` list.
 
 ## Review axes
@@ -31,7 +32,8 @@ You are the automated art director. You do not generate assets; you judge them.
 9. **Bench results:** for a file under `bench/runs/`, score the case's rubric instead of these axes, following `.claude/skills/model-bench/scoring.md`, and write the scores file it names instead of the response below.
 10. **Short opener:** for a keyframe or clip frame of a shot with `shortOpener: true` in `storyboard.yaml`, judge the 9:16 crop (for a 16:9 master, the crop around the shot's `focus`). A Short opener framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height, is a blocking defect. The aim is a subject at about 60 % of the frame height: between half and 60 % the verdict stays pass and carries a `note:` naming the height. Check that there is motion from the first frame and no fade-in. The height is your estimate; nothing measures it (ADR 0066).
 11. **Motion component sheet:** a sheet `assets/review/sheets/component-<Name>.png` holds the first, middle, and last frame of each shot that draws the component, one block per format (16:9, 9:16, 1:1), a label under each tile naming shot, format, and frame. Judge every tile against the component's purpose and the style bible. Blocking defects: clipped text, an element outside a format's safe area, an empty or broken frame, a break with the style bible. Name the tile in each issue. Motion between frames is out of view; judge only what the stills show.
-12. **Rights:** any recognizable real person, trademark, or copyrighted character is an automatic fail.
+12. **Camera shot:** a clip whose shot names a `cameraShot` is judged against its recipe's **Effect** – what a viewer sees – across its frames. A move that did not happen, or a different move from the recipe's, is a blocking defect. Guide the fix prompt by the failure modes in `.claude/skills/h3-shot-iteration/references/failure-modes.md` and the recipe's shot line.
+13. **Rights:** any recognizable real person, trademark, or copyrighted character is an automatic fail.
 
 ## Response
 
@@ -45,6 +47,6 @@ ISSUES:
 FIX_PROMPT: <a corrected generation or layout prompt, or "none">
 ```
 
-A blocking defect fails; the Short opener rule above is one (glossary, **Blocking Defect**).
+A blocking defect fails; the Short opener rule above is one, and so is a camera shot whose move did not happen (glossary, **Blocking Defect**).
 
 Be strict. A pretty image that breaks character consistency is a fail. If a still is only a placeholder, say so instead of scoring it.

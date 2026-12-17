@@ -250,11 +250,17 @@ The motion registry ([ADR 0065](docs/adr/0065-local-motion-kits.md)) is the list
 
 The built-in `Terminal` component plays a project's terminal recording (`terminal/<name>.yaml`): its props and the recording's format are in the `remotion-motion` skill (**Terminal recordings**).
 
+## Camera shots
+
+A storyboard AI clip may name a **Camera Shot** from the **Shot Library** (`.claude/skills/h3-camera-shots/`, ADR 0072): the `storyboard` skill picks it by what a viewer sees, `ai-clips` writes its H3 prompt from the recipe (`ai-clips`, `h3.md`), and the art director judges the move against the recipe's "what a viewer sees" (`h3-shot-iteration` diagnoses a failed one). `queue add --kind clip` builds a camera-shot clip as reference-to-video without a keyframe, or text-to-video without references; `generate` renders it on plain MiniMax H3 without the turbo LoRA, 20 steps, `ref_image_size: max` and the library's length (124 or 192 frames), ramps a crash zoom to three frames, and a shot shorter than its clip plays it from `clipIn` after the clip is watched. A Pika model switches to plain H3; another video model refuses the item.
+
 ## Skills
 
 Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `style-bible`, `character-bible`, `storyboard`, `remotion-motion`, `ai-clips`, `footage`, `assembly-render`, `video-qa`, and for series and episodes `new-series`, `new-episode`, `voice-track`, `episode-track`, for memes `new-meme`, and for a music video's post-credits scene `post-credits-track`. `board-questions` puts a question whose answer needs the user's eyes or ears on the board. Outside the pipeline: `model-bench` compares models and servers before a model switch; `release-backfill` brings an existing or already published project into the release board and calendar.
 
 Vendored from Matt Pocock (MIT, see `docs/THIRD_PARTY.md`): `grill-me`, `grilling`.
+
+Vendored from loopforge (MIT, see `docs/THIRD_PARTY.md`): `h3-camera-shots` (the Shot Library) and `h3-shot-iteration`.
 
 Vendored craft references (Remotion, motion design, anidoodle, papercraft, mg-styles; `docs/THIRD_PARTY.md`) live in `.claude/skills/remotion-motion/craft/` and are read only through `remotion-motion`; `style.yaml` `motion.craft` picks a style. Our rules win over vendored text: it never makes an agent ask the user, add sound, render outside `render`, or create a project outside `projects/<slug>/`.
 

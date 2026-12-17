@@ -19,6 +19,7 @@ license: MIT
 - `config/models.yaml` and `project.yaml`
 - `comfyui/README.md` when any provider is `comfyui`
 - The prompt guide of each item's model, by the table in step 2
+- The Shot Library (`.claude/skills/h3-camera-shots/`) and the shot's recipe when a shot names a `cameraShot`
 - `packages/providers` and the `npm run cli -- generate` command
 - `docs/glossary.md`
 
@@ -30,7 +31,7 @@ In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes
 2. **The model is the user's; you pick the operation.** Every item names an operation; the model of each operation is the shot's `model_choice`, else the project's `model_choice` in `project.yaml`, else the default of the group's provider in the catalog of `config/models.yaml`, else the local default (ADR 0062). Run `npm run cli -- models projects/<slug> [--shot <id>]` before writing prompts: it prints the provider and model of every operation (`generate --dry-run` prints them per item), and the prompt form follows that model, not the project's provider. Read the guide of the model each item resolves to before writing its prompt:
    | Resolved model | Prompt guide |
    |---|---|
-   | Plain MiniMax H3 (every `vast` model, local `minimax-h3`) | [`h3.md`](h3.md): the `h3` object |
+   | Plain MiniMax H3 (every `vast` model, local `minimax-h3`) | [`h3.md`](h3.md): the `h3` object, including camera-shot clips |
    | MiniMax H3 + Pika Flex or Pika FL2VA (`comfyui`) | the Flex and FL2VA bullets below |
    | Ideogram 4.6 (`comfyui`) | [`ideogram.md`](ideogram.md) |
    | LTX, Wan, Qwen, cloud models | the plain-text rules below |
@@ -102,6 +103,7 @@ In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes
    ```
    - A keyframe item is `prompts.keyframe` with the shot's references in the order the prompt numbers them: plate (image 1), then per character its state reference (its sheet when the shot names no state), then the props. It is filed as `assets/keyframes/<shot>.png`. A chained shot gets no keyframe.
    - A clip item is `prompts.video` on the keyframe, `motion.props.clipSeconds` long, filed as `assets/clips/<shot>.mp4`; it waits for its keyframe. A chained shot waits for the clip it chains from and starts on that clip's last frame, which the queue extracts itself (`assets/keyframes/chain/<shot>-start.png`). Lip-sync shots are left out (step 8).
+   - A **camera-shot clip** (`cameraShot` on the shot) is built without a keyframe (ST-214): `referenceToVideo` from the shot's character state (else sheet) and prop references, or `textToVideo` when it has none, filed as `assets/clips/<shot>.mp4` and 5.17 s or 8 s long. Write its prompt as `h3.md`'s **Camera-shot clips** and pass it in `--overrides` on `clip:<shot>`.
    - What the storyboard cannot say goes into `--overrides`, a JSON object keyed by shot id whose fields replace the built item's: `{"shot-008": {"fl2va": {…}}, "shot-001": {"operation": "firstLastFrameToVideo", "references": ["assets/keyframes/shot-001.png", "assets/keyframes/shot-002.png"]}}`. Write the file with the Write tool under `assets/batches/`. `--dry-run` prints the items.
    - Anything else (a reference, a lip-sync clip, a derived base image) is a hand-written item: a JSON array under `assets/batches/` with the fields of the tables above plus `"id"`, `"out"` (where the approved file goes, relative to the project; an episode may file new canon references under `../<series>/…`), `"review": {"shot": "<id>"}` or `{"ref": "state:<char>/<state>"}`, and `"after": ["<id>", …]` for what it derives from. Add it with `queue add projects/<slug> --batch <file>`.
      ```json
@@ -115,9 +117,10 @@ In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes
    npm run cli -- queue wait projects/<slug>           # blocks until an item needs you, or the run ended (at most 9 min)
    npm run cli -- queue status projects/<slug>
    ```
-   One run generates the ready items in order through `generate` (budget, cache, `assets/manifest.jsonl`, spend) and reviews every result in the background the moment it exists, so the GPU never waits on a review. Each attempt is kept as `<out dir>/attempts/<name>-a<n>.<ext>`; only an approved attempt is filed at `out`, and only then do the items that derive from it start. When a generation fails or hangs, the run restarts ComfyUI with `COMFYUI_RESTART_COMMAND` and tries again. It stops by itself on a budget or credential problem. Call `queue wait` again while it reports "Still running"; do not sleep or poll files.
+   One run generates the ready items in order through `generate` (budget, cache, `assets/manifest.jsonl`, spend) and reviews every result in the background the moment it exists, so the GPU never waits on a review. Each attempt is kept as `<out dir>/attempts/<name>-a<n>.<ext>`; only an approved attempt is filed at `out`, and only then do the items that derive from it start. When a generation fails or hangs, the run restarts ComfyUI with `COMFYUI_RESTART_COMMAND` and tries again. It stops by itself on a budget or credential problem. Call `queue wait` again while it reports "Still running"; do not sleep or poll files. `generate` renders a camera-shot clip slow (about four to five times a fast clip) and ramps a crash zoom to three frames after the render.
 6. **Review loop.** The queue reviews with `review-image`: the art-director runs headless in its own context (about a minute), appends the verdict to `assets/review/verdicts.jsonl`, and fails an item only for a blocking defect (identity, anatomy, state or attachment, a missing named element, misspelled text, a break with an approved neighbour). Everything else is a note and never triggers a regeneration.
    - **pass** → filed at `out`; its dependents start.
+   - **Camera-shot clip:** after the verdict, watch the clip. When the shot is shorter than its clip (5.17 s or 8 s), set the storyboard shot's `clipIn` to the second where its best window starts and run `validate`.
    - **Failed image** → the queue regenerates it by itself with the verdict's `fix_prompt`, a new seed, and the old issues as the review focus, up to 3 attempts. Then it waits as `needs-fix`.
    - **Failed clip** → waits as `needs-fix`: a clip prompt cannot be fixed mechanically. Read its issues in `queue status`, rewrite the prompt (a different action or composition when a hand, limb, or body overlap failed, see `.claude/skills/storyboard/SKILL.md`), and put it back: `npm run cli -- queue retry projects/<slug> clip:<shot> --prompt "<new prompt>"`, or `--item <file>` with the changed fields (a rewritten `fl2va`, an end frame). Three attempts per clip.
    - **A local defect in an otherwise good image** (a hand, a tread, a patch of background) → repair only that region instead of rerolling the image:
@@ -164,6 +167,7 @@ In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes
 ## Completion criteria
 
 - Every AI shot has a keyframe and a clip (or a documented reason for a still-only shot).
+- Every camera-shot clip whose shot is shorter than its clip has `clipIn` set from the watched clip.
 - Every character shot passed at least one reference image to the provider.
 - The manifest records model, prompt, seed, references, cost, and cache status.
 - The batch stayed under the project budget and batch cap.
@@ -179,6 +183,7 @@ In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes
 - Rerolling a hand-contact or group shot again and again instead of changing its composition.
 - Expecting 1080p from Kling 3.0 Standard: it returns 1280×720, so check `notes` in `config/models.yaml` for the output resolution before the user picks a hero-shot model.
 - Re-generating a cached shot because the prompt was reworded without changing the hash inputs.
+- Starting a camera-shot clip from 0 when the shot is shorter than its 5.17 s or 8 s clip: watch it and set `clipIn`.
 - Lip-syncing from the full mix instead of the vocal stem, or with a segment that is offset from the shot start.
 - A lip-sync face mouthing an echo or backing line the lead does not sing, because the segment was cut without muting the echo spans.
 - Ignoring native audio in the generated clip; the song is the only audio source.
