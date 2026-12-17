@@ -32,6 +32,9 @@
             "type": "string",
             "minLength": 1
           },
+          "hidden": {
+            "type": "boolean"
+          },
           "operations": {
             "type": "object",
             "properties": {
@@ -1316,6 +1319,14 @@
             }
           },
           "model_name": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "name": {
             "minItems": 1,
             "type": "array",
             "items": {

@@ -259,10 +259,25 @@ export class VastClient {
     return instances.map((raw: Record<string, unknown>) => instanceOf(raw)).filter((instance) => instance.label === label);
   }
 
+  /** The on-start script of a template, so a rent can add its provisioning before the entrypoint runs. */
+  async templateOnstart(template: string): Promise<string> {
+    const filters = encodeURIComponent(JSON.stringify({ hash_id: { eq: template } }));
+    const body = await this.call('GET', `/template/?select_filters=${filters}`);
+    const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const nested = record.templates ?? record.template;
+    const list = Array.isArray(nested) ? (nested as Record<string, unknown>[]) : [nested && typeof nested === 'object' ? (nested as Record<string, unknown>) : record];
+    const entry = list.find((candidate) => candidate.hash_id === template) ?? list[0];
+    const onstart = entry?.onstart ?? entry?.on_start;
+    if (typeof onstart !== 'string' || onstart.trim() === '') {
+      throw new ConfigError(`vast.ai template ${template} has no on-start script; cannot provision the Fun ControlNet files.`);
+    }
+    return onstart;
+  }
+
   /** Rent an offer with a template; the access token becomes the portal's `WEB_PASSWORD` (F4, F8, F10). */
   async createInstance(
     offerId: string,
-    request: { template: string; label: string; diskGb: number; token: string },
+    request: { template: string; label: string; diskGb: number; token: string; onstart?: string },
   ): Promise<string> {
     const body = await this.call(
       'PUT',
@@ -271,6 +286,7 @@ export class VastClient {
         template_hash_id: request.template,
         label: request.label,
         disk: request.diskGb,
+        ...(request.onstart ? { onstart: request.onstart } : {}),
         // The portal serves HTTPS, so the token is never sent to it in clear text.
         env: { WEB_PASSWORD: request.token, ENABLE_HTTPS: 'true' },
       },
@@ -432,6 +448,13 @@ export class VastProvider extends ComfyUIProvider {
    * The rental's tunnel does not answer, or answers Cloudflare's 530 for a tunnel without origin: the rental is gone
    * (ST-075), so the generation stops with a `GpuNotReadyError` and the hint to rent the GPU again.
    */
+  protected override modelFilesInstallHint(): string {
+    return (
+      'Download them into the rental\'s ComfyUI models folder, or run gpu down && gpu up: ' +
+      'a fresh rental downloads the Fun ControlNet patch, SDPose and RT-DETR at boot.'
+    );
+  }
+
   protected override connectionError(error: unknown): Error {
     const unreachable = super.connectionError(error);
     const gone = unreachable instanceof ConfigError || (error instanceof HttpStatusError && error.status === 530);

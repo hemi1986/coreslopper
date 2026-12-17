@@ -1075,7 +1075,7 @@ export const ModelPricingSchema = z.object({
 });
 
 /** Loader inputs that name a model file in a ComfyUI workflow. */
-export const COMFYUI_MODEL_INPUTS = ['unet_name', 'clip_name', 'vae_name', 'lora_name', 'ckpt_name', 'model_name'] as const;
+export const COMFYUI_MODEL_INPUTS = ['unet_name', 'clip_name', 'vae_name', 'lora_name', 'ckpt_name', 'model_name', 'name'] as const;
 
 /**
  * The model files a fixed ComfyUI workflow family may load, per loader input,
@@ -1124,6 +1124,8 @@ export const CatalogModelSchema = z
     provider: ProviderKindSchema.exclude(['mock']),
     id: z.string().min(1),
     label: z.string().min(1),
+    /** A workflow variant chosen by an item field, not a model the user picks (not listed in the board or model_choice). */
+    hidden: z.boolean().optional(),
     operations: z
       .object(
         Object.fromEntries(MODEL_OPERATIONS.map((operation) => [operation, CatalogOperationSchema.optional()])) as Record<

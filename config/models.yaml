@@ -1055,6 +1055,58 @@ catalog:
           (ai-clips skill, h3.md). 0.9 MP, aspect from the master format, 24 fps, 17n+5 frames, clip sound kept;
           sampler, scheduler, and model files are fixed (comfyui_locks.h3-*)."
   - provider: comfyui
+    id: minimax-h3-control-depth
+    label: MiniMax H3 + Fun ControlNet (depth, local)
+    hidden: true
+    operations:
+      text_to_video:
+        model: h3-t2v-control
+        params:
+          megapixels: 0.9
+        maxDuration: 10
+        h3: base
+        notes: "MiniMax H3 text-to-video with a depth Control Video through the Fun ControlNet Union 2.0 int8
+          patch (ST-225): workflow comfyui/workflows/h3-t2v-control.json, the same as
+          comfyui/vast/h3-t2v-control.json. Run by an item with control type depth (ST-227); 20 steps without
+          turbo, 0.9 MP, aspect from the master format, 24 fps, 17n+5 frames, clip sound kept; model files in
+          comfyui_locks.h3-fl2va-control."
+      reference_to_video:
+        model: h3-ref2va-control
+        params:
+          megapixels: 0.9
+        maxDuration: 10
+        h3: ref
+        notes: "MiniMax H3 reference-to-video (1-4 references, up to 9) with a depth Control Video through the
+          Fun ControlNet Union 2.0 int8 patch (ST-225): workflow comfyui/workflows/h3-ref2va-control.json, the
+          same as comfyui/vast/h3-ref2va-control.json. Run by an item with control type depth (ST-227); 20
+          steps without turbo; model files in comfyui_locks.h3-ref2va-control."
+  - provider: comfyui
+    id: minimax-h3-control-pose
+    label: MiniMax H3 + Fun ControlNet (pose, local)
+    hidden: true
+    operations:
+      text_to_video:
+        model: h3-t2v-control-pose
+        params:
+          megapixels: 0.9
+        maxDuration: 10
+        h3: base
+        notes: "MiniMax H3 text-to-video with a pose Control Video found by SDPose and RT-DETR through the Fun
+          ControlNet Union 2.0 int8 patch (ST-225): workflow comfyui/workflows/h3-t2v-control-pose.json, the
+          same as comfyui/vast/h3-t2v-control-pose.json. Run by an item with control type pose (ST-227); 20
+          steps without turbo; model files in comfyui_locks.h3-fl2va-control-pose."
+      reference_to_video:
+        model: h3-ref2va-control-pose
+        params:
+          megapixels: 0.9
+        maxDuration: 10
+        h3: ref
+        notes: "MiniMax H3 reference-to-video with a pose Control Video found by SDPose and RT-DETR through
+          the Fun ControlNet Union 2.0 int8 patch (ST-225): workflow
+          comfyui/workflows/h3-ref2va-control-pose.json, the same as
+          comfyui/vast/h3-ref2va-control-pose.json. Run by an item with control type pose (ST-227); 20 steps
+          without turbo; model files in comfyui_locks.h3-ref2va-control-pose."
+  - provider: comfyui
     id: minimax-h3-pika
     label: MiniMax H3 + Pika Flex
     operations:
@@ -1327,4 +1379,32 @@ comfyui_locks:
     clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
     vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
     lora_name: [minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors]
+  # Fun ControlNet Union 2.0 int8 graphs (ST-225): the patch file all of them load, and the SDPose and
+  # RT-DETR files the pose graphs add. Depth graphs may not load the pose files and vice versa.
+  h3-ref2va-control:
+    unet_name: [minimax_h3_ref2va_pruned_int8_convrot.safetensors]
+    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
+    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
+    lora_name: [minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors]
+    name: [minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors]
+  h3-ref2va-control-pose:
+    unet_name: [minimax_h3_ref2va_pruned_int8_convrot.safetensors, rt_detr_v4-x-hgnet_fp16.safetensors]
+    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
+    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
+    lora_name: [minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors]
+    ckpt_name: [sdpose_wholebody_fp16.safetensors]
+    name: [minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors]
+  h3-fl2va-control:
+    unet_name: [minimax_h3_fl2va_pruned_int8_convrot.safetensors]
+    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
+    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
+    lora_name: [minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors]
+    name: [minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors]
+  h3-fl2va-control-pose:
+    unet_name: [minimax_h3_fl2va_pruned_int8_convrot.safetensors, rt_detr_v4-x-hgnet_fp16.safetensors]
+    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
+    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
+    lora_name: [minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors]
+    ckpt_name: [sdpose_wholebody_fp16.safetensors]
+    name: [minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors]
 

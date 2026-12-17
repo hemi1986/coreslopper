@@ -1,7 +1,10 @@
 import { existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import {
+  H3_CONTROL_MODEL_FILES,
   checkComfyUI,
+  comfyDownloadCommand,
+  comfyUIBaseUrl,
   inspectWorkflowDir,
   resolveHiggsfieldCredentials,
   resolveTikTokCredentials,
@@ -13,6 +16,8 @@ import {
   resolveInstagramCredentials,
   linkedinTokenDaysLeft,
   instagramTokenDaysLeft,
+  type ComfyModelFileHint,
+  type FetchLike,
 } from '@coreslopper/providers';
 import { loadModelsConfig, loadReleaseSchedule, modelCatalog, removedProviderMessage, scheduleZoneWarning } from '@coreslopper/core';
 import { detectTools, type ToolCheck } from './tools.js';
@@ -37,6 +42,8 @@ export interface DoctorResult {
 
 export interface DoctorOptions {
   json?: boolean;
+  /** HTTP client for the local ComfyUI checks, e.g. a test double. */
+  fetchImpl?: FetchLike;
 }
 
 function fileCheck(
@@ -68,9 +75,76 @@ function toolCheck(tool: ToolCheck): DoctorCheck {
   };
 }
 
+/** File choices of one loader input from ComfyUI's /object_info; undefined when the answer cannot be read. */
+async function loaderFiles(
+  baseUrl: string,
+  classType: string,
+  inputName: string,
+  fetchImpl: FetchLike,
+): Promise<string[] | undefined> {
+  try {
+    const response = await fetchImpl(`${baseUrl}/object_info/${encodeURIComponent(classType)}`, {
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return undefined;
+    const body = (await response.json()) as Record<string, { input?: Record<string, Record<string, unknown>> }>;
+    const node = body[classType];
+    const spec = node?.input?.required?.[inputName] ?? node?.input?.optional?.[inputName];
+    if (!Array.isArray(spec)) return undefined;
+    const [first, options] = spec as [unknown, { options?: unknown } | undefined];
+    const list = Array.isArray(first) ? first : options?.options;
+    return Array.isArray(list) ? list.filter((value): value is string => typeof value === 'string') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+interface ControlFileProbe {
+  hint: ComfyModelFileHint;
+  classType: string;
+  input: string;
+}
+
+const CONTROL_FILE_PROBES: readonly ControlFileProbe[] = [
+  { hint: H3_CONTROL_MODEL_FILES.patch, classType: 'ModelPatchLoader', input: 'name' },
+  { hint: H3_CONTROL_MODEL_FILES.sdpose, classType: 'CheckpointLoaderSimple', input: 'ckpt_name' },
+  { hint: H3_CONTROL_MODEL_FILES.rtDetr, classType: 'UNETLoader', input: 'unet_name' },
+];
+
+/**
+ * The three files the Fun ControlNet H3 workflows need on the local ComfyUI server. A missing file is named with
+ * its download command; the check is skipped when the server is not reachable or does not answer /object_info.
+ */
+export async function controlModelChecks(
+  baseUrl = comfyUIBaseUrl(),
+  fetchImpl: FetchLike = fetch,
+): Promise<DoctorCheck[]> {
+  const checks: DoctorCheck[] = [];
+  for (const { hint, classType, input } of CONTROL_FILE_PROBES) {
+    const installed = await loaderFiles(baseUrl, classType, input, fetchImpl);
+    if (!installed) continue;
+    const present = installed.includes(hint.file);
+    checks.push({
+      id: `comfyui-model-${hint.file}`,
+      name: `ComfyUI model ${hint.file}`,
+      ok: present,
+      detail: present
+        ? `installed in models/${hint.folder} (only needed by a control video item)`
+        : `models/${hint.folder}/${hint.file} is missing; download it with: ${comfyDownloadCommand(hint)}`,
+      required: false,
+      group: 'local',
+    });
+  }
+  return checks;
+}
+
 /** Optional local backend: server reachability and the workflow exports. */
-async function comfyUIChecks(root: string): Promise<DoctorCheck[]> {
-  const server = await checkComfyUI();
+export async function comfyUIChecks(
+  root: string,
+  fetchImpl: FetchLike = fetch,
+  baseUrl = comfyUIBaseUrl(),
+): Promise<DoctorCheck[]> {
+  const server = await checkComfyUI(baseUrl, fetchImpl);
   const dir = process.env.COMFYUI_WORKFLOWS_DIR ? resolve(process.env.COMFYUI_WORKFLOWS_DIR) : join(root, 'comfyui', 'workflows');
   const reports = await inspectWorkflowDir(dir);
   const checks: DoctorCheck[] = [
@@ -82,6 +156,7 @@ async function comfyUIChecks(root: string): Promise<DoctorCheck[]> {
       required: false,
       group: 'local',
     },
+    ...(server.ok ? await controlModelChecks(baseUrl, fetchImpl) : []),
   ];
   if (reports.length === 0) {
     checks.push({
@@ -353,7 +428,7 @@ export async function runDoctor(root: string, options: DoctorOptions = {}): Prom
     ...(await vastChecks(root)),
     ...publishChecks(),
     ...detectTools(root).map(toolCheck),
-    ...(await comfyUIChecks(root)),
+    ...(await comfyUIChecks(root, options.fetchImpl)),
   ];
 
   const ok = checks.every((check) => check.ok || !check.required);
