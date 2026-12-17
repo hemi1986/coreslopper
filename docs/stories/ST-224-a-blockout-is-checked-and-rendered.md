@@ -15,7 +15,7 @@ touches: ["packages/core/src/blockout.ts", "packages/core/src/index.ts", "packag
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/blockout-mannequins.md]
-status: in-progress
+status: done
 ---
 
 ## Story
