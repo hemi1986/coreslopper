@@ -593,6 +593,17 @@ export const BlockoutControlSchema = z.object({
   strength: z.number().default(1),
 });
 
+/**
+ * The control video of a clip item (ADR 0073, ST-226): a video that steers layout and motion without showing in the
+ * clip, its type (depth or pose) and its strength (0 to 1.5, default 1).
+ */
+export const ControlVideoSchema = z.object({
+  video: z.string().min(1),
+  type: z.enum(['depth', 'pose']),
+  strength: z.number().min(0).max(1.5).default(1),
+});
+export type ControlVideo = z.infer<typeof ControlVideoSchema>;
+
 export const BlockoutSchema = z.object({
   seconds: z.number().positive(),
   mannequins: z.array(BlockoutMannequinSchema).default([]),
