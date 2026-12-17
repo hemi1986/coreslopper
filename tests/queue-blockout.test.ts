@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { hashFile, loadProject, type LoadedProject } from '../packages/core/src/index.ts';
+import { ValidationError, hashFile, loadProject, type LoadedProject } from '../packages/core/src/index.ts';
 import { addToQueue, buildShotItems, loadQueue } from '../packages/cli/src/queue.ts';
 
 const temporary: string[] = [];
@@ -165,5 +165,24 @@ describe('blockout clips in the queue', () => {
       control: { video: 'assets/blockouts/shot-004.depth.mp4', type: 'depth', strength: 1 },
       durationSeconds: 73 / 24,
     });
+  });
+
+  it('ST-226: A blockout that is not rendered is refused', async () => {
+    const project = await blockoutProject([
+      {
+        id: 'shot-004',
+        refs: { style: [], characters: ['mara'], sets: [], props: ['lantern'], states: { mara: 'rain' } },
+      },
+    ]);
+    writeBlockout(project, 'shot-004', BLOCKOUT());
+
+    const error = await (async () => {
+      const { items } = await buildShotItems(project, { kind: 'clip', shots: ['004'] });
+      addToQueue(project, items);
+    })().catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe('shot-004: render the blockout first (blockout <project> shot-004)');
+    expect(loadQueue(project.paths.assets).items).toEqual([]);
   });
 });
