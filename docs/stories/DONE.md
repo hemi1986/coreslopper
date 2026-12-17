@@ -207,6 +207,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-220](ST-220-spike-h3-controlnet-from-a-blockout.md) | Spike whether MiniMax H3 follows a control video rendered from a grey blockout | spike | – | should | – | medium | – |
 | [ST-221](ST-221-vendor-the-mannequin-library.md) | The workspace ships the mannequin library and its moves | task | – | should | – | low | ST-220 |
 | [ST-222](ST-222-a-storyboard-shot-plans-a-blockout.md) | A storyboard shot plans a blockout | domain | Storyboard | should | – | low | ST-212 |
+| [ST-223](ST-223-the-blockout-composition-renders-preview-and-control-videos.md) | The blockout composition renders a preview and a depth video | tech-task | – | should | – | medium | ST-220, ST-221 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

@@ -4,7 +4,7 @@
 
 **Progress: 108 of 111 domain stories done** · scenarios 395 of 407
 
-**224 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 215 · Superseded: 0
+**224 stories** · In Progress: 0 · Ready: 8 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 216 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,7 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-223](ST-223-the-blockout-composition-renders-preview-and-control-videos.md) | The blockout composition renders a preview and a depth video | tech-task | – | should | – | medium | ST-220, ST-221 |
 | [ST-224](ST-224-a-blockout-is-checked-and-rendered.md) | A blockout is checked and rendered into its preview and control videos | domain | Render | should | – | medium | ST-222, ST-223 |
 | [ST-225](ST-225-controlnet-workflows-on-comfyui-and-vast.md) | MiniMax H3 workflows with the Fun ControlNet patch on the local server and on vast | task | – | should | – | medium | ST-220, ST-215 |
 | [ST-226](ST-226-the-queue-makes-a-blockout-clip-a-control-item.md) | The queue makes the clip of a blockout shot an item with its control video | domain | Generation queue | should | – | medium | ST-224, ST-214 |
