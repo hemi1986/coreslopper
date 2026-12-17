@@ -217,4 +217,170 @@ describe('control video generation', () => {
     ).toBe(true);
     expect(lines.join('\n')).toContain('h3-ref2va-control');
   });
+
+  it('a pose control video selects the pose graph', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const [done] = await runBatch(
+      target,
+      BatchSchema.parse([
+        controlItem({
+          control: { video: 'assets/blockouts/shot-004.preview.mp4', type: 'pose' },
+        }),
+      ]),
+      { log: false, providerFactory: factory(comfy.fetchImpl), cacheKey: { test: randomUUID() } },
+    );
+
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control-pose' });
+    expect(done!.resolved.control).toMatchObject({ type: 'pose', strength: 1 });
+    const workflow = comfy.submitted()!;
+    expect(Object.values(workflow).some((node) => node.class_type === 'SDPoseKeypointExtractor')).toBe(true);
+    expect(Object.values(workflow).some((node) => node.class_type === 'RTDETR_detect')).toBe(true);
+    const controlNode = workflow[nodesWithTitle(workflow, 'cs_control_video')[0]!]!;
+    expect(controlNode.inputs.file).toBe(`coreslopper/${uploadName('preview video bytes')}`);
+  });
+
+  it('a text-to-video item runs with its control video on the t2v graph', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const item = {
+      operation: 'textToVideo',
+      role: 'video.text_to_video',
+      id: 'clip:shot-011',
+      prompt: 'An empty street at dawn.',
+      references: [],
+      control: { video: 'assets/blockouts/shot-004.depth.mp4', type: 'depth', strength: 1 },
+      durationSeconds: 73 / 24,
+    };
+    const [done] = await runBatch(target, BatchSchema.parse([item]), {
+      log: false,
+      providerFactory: factory(comfy.fetchImpl),
+      cacheKey: { test: randomUUID() },
+    });
+
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-t2v-control' });
+    const workflow = comfy.submitted()!;
+    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3ImageToVideo')).toBe(true);
+    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3DebugNoise')).toBe(false);
+    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3FunControlNetApply')).toBe(true);
+    expect(workflow[nodesWithTitle(workflow, 'cs_control_video')[0]!]!.inputs.file).toBe(
+      `coreslopper/${uploadName('depth video bytes')}`,
+    );
+    const steps = workflow[nodesWithTitle(workflow, 'cs_steps')[0]!]!;
+    expect(steps.inputs.value).toBe(20);
+    const turbo = workflow[nodesWithTitle(workflow, 'cs_turbo')[0]!]!;
+    expect(turbo.inputs.value).toBe(false);
+  });
+
+  it('the cache key includes the control video content, type and strength', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const options = { log: false, providerFactory: factory(comfy.fetchImpl), cacheKey: { test: randomUUID() } };
+    const [first] = await runBatch(target, BatchSchema.parse([controlItem()]), options);
+    const [reused] = await runBatch(target, BatchSchema.parse([controlItem()]), options);
+    expect(reused!.result!.cached).toBe(true);
+    expect(reused!.result!.hash).toBe(first!.result!.hash);
+
+    const [stronger] = await runBatch(
+      target,
+      BatchSchema.parse([controlItem({ control: { video: 'assets/blockouts/shot-004.depth.mp4', type: 'depth', strength: 1.2 } })]),
+      options,
+    );
+    expect(stronger!.result!.hash).not.toBe(first!.result!.hash);
+
+    writeFileSync(join(target.paths.root, 'assets/blockouts/shot-004.depth.mp4'), 'different depth video bytes');
+    const [changed] = await runBatch(target, BatchSchema.parse([controlItem()]), options);
+    expect(changed!.result!.cached).toBe(false);
+    expect(changed!.result!.hash).not.toBe(first!.result!.hash);
+
+    const [pose] = await runBatch(
+      target,
+      BatchSchema.parse([controlItem({ control: { video: 'assets/blockouts/shot-004.depth.mp4', type: 'pose', strength: 1 } })]),
+      options,
+    );
+    expect(pose!.result!.hash).not.toBe(changed!.result!.hash);
+  });
+
+  it('a missing control video is refused before the first call', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    let created = 0;
+    const providerFactory = (kind: ProviderKind): Provider => {
+      created += 1;
+      return factory(comfy.fetchImpl)(kind);
+    };
+    await expect(
+      runBatch(
+        target,
+        BatchSchema.parse([
+          controlItem({ control: { video: 'assets/blockouts/shot-004.missing.mp4', type: 'depth', strength: 1 } }),
+        ]),
+        { log: false, providerFactory, cacheKey: { test: randomUUID() } },
+      ),
+    ).rejects.toThrow(/Missing control video:/);
+    expect(created).toBe(0);
+    expect(comfy.calls).toHaveLength(0);
+  });
+
+  it('the mock provider completes an item with a control video', async () => {
+    const comfy = fakeComfy();
+    const target = project({}, { image: 'mock', video: 'mock' });
+    const [done] = await runBatch(target, BatchSchema.parse([controlItem()]), {
+      log: false,
+      providerFactory: factory(comfy.fetchImpl),
+      cacheKey: { test: randomUUID() },
+    });
+    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-ref2va-control' });
+    expect(done!.result!.cached).toBe(false);
+    expect(done!.result!.files).toHaveLength(1);
+    expect(comfy.calls).toHaveLength(0);
+  });
+
+  it('a vast item with a control video selects the control graph', async () => {
+    const target = project({}, { image: 'comfyui', video: 'vast' });
+    const [done] = await runBatch(target, BatchSchema.parse([controlItem()]), { dryRun: true, log: false });
+    expect(done!.resolved).toMatchObject({ provider: 'vast', model: 'h3-ref2va-control' });
+    expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20 });
+    expect(done!.resolved.notes?.some((note) => note.includes('h3-ref2va-control'))).toBe(true);
+  });
+
+  it('refuses every prompt word that names the control', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const providerFactory = (kind: ProviderKind): Provider => factory(comfy.fetchImpl)(kind);
+    for (const word of ['mannequin', 'grey figure', 'depth map', 'skeleton', 'pose overlay', 'control video']) {
+      await expect(
+        runBatch(target, BatchSchema.parse([controlItem({ prompt: `A scene with a ${word}.` })]), {
+          log: false,
+          providerFactory,
+          cacheKey: { test: randomUUID() },
+        }),
+      ).rejects.toThrow(`clip:shot-004: the prompt names the control (${word}); describe the scene instead`);
+    }
+    expect(comfy.calls).toHaveLength(0);
+  });
+
+  it('refuses a control video on image-to-video and first-and-last-frame items', () => {
+    const control = { video: 'assets/blockouts/shot-004.depth.mp4', type: 'depth', strength: 1 };
+    const imageToVideo = BatchSchema.safeParse([
+      {
+        operation: 'imageToVideo',
+        role: 'video.image_to_video.quality',
+        prompt: 'A scene.',
+        references: ['assets/refs/hero.png'],
+        control,
+      },
+    ]);
+    expect(imageToVideo.success).toBe(false);
+    const firstLastFrame = BatchSchema.safeParse([
+      {
+        operation: 'firstLastFrameToVideo',
+        role: 'video.first_last_frame',
+        prompt: 'A scene.',
+        references: ['assets/refs/hero.png', 'assets/refs/hero.png'],
+        control,
+      },
+    ]);
+    expect(firstLastFrame.success).toBe(false);
+  });
 });

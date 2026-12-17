@@ -188,6 +188,9 @@ export const BatchItemSchema = z
   .refine((item) => item.flex === undefined || item.operation === 'referenceToVideo' || item.operation === 'lipSync', {
     message: '"flex" prompts are only for referenceToVideo and Pika lipSync.',
   })
+  .refine((item) => item.control === undefined || item.operation === 'textToVideo' || item.operation === 'referenceToVideo', {
+    message: '"control" is only for textToVideo and referenceToVideo items.',
+  })
   .refine(
     (item) =>
       item.operation !== 'referenceToVideo' ||
@@ -626,6 +629,11 @@ function resolveItem(
     }
   }
   if (item.control) {
+    if (item.operation !== 'referenceToVideo' && item.operation !== 'textToVideo') {
+      throw new ValidationError(
+        `${item.id ?? item.role}: a control video needs a reference-to-video or text-to-video item; ${item.operation} takes no control video`,
+      );
+    }
     const plainH3Provider = quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
     // A Pika model switches to the plain MiniMax H3 model of its provider (ADR 0073 decision 5).
     if (quote.resolved.pika !== undefined && plainH3Provider) {
