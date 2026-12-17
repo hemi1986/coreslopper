@@ -1,7 +1,7 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
-import { ValidationError, ensureDir, loadProject } from '@coreslopper/core';
+import { BlockoutRenderRecordSchema, ValidationError, ensureDir, loadProject } from '@coreslopper/core';
 import { claudeOutput, claudeRunner } from './claude-agent.js';
 import { clipFrames, imagePsnr } from './image-ops.js';
 
@@ -34,7 +34,7 @@ export const START_DRIFT_DB = 20;
  * other finding is a note and the image passes.
  */
 export const BLOCKING_DEFECTS =
-  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes';
+  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move';
 
 export const VERDICT_JSON_SCHEMA = {
   type: 'object',
@@ -60,6 +60,8 @@ export interface ReviewImageOptions {
   shot?: string;
   /** Reference under review instead of a shot, e.g. `state:hf7/walkman-shared`, `plate:house-ruin/yard-wide`, `prop:scarf`. */
   ref?: string;
+  /** Judge a shot's rendered blockout preview (`assets/blockouts/<shot>.preview.mp4`); subject `blockout:<shot>`. */
+  blockout?: string;
   attempt?: number;
   /** Extra checks for this image, e.g. the issues a previous attempt failed on. */
   focus?: string;
@@ -73,6 +75,10 @@ export function buildReviewPrompt(input: {
   shot?: string;
   /** The shot's camera shot slug (ADR 0072): a reference-to-video clip without a keyframe or plate. */
   cameraShot?: string;
+  /** A blockout preview under review (ST-229): the shot's description is the reference. */
+  blockout?: { preview: string };
+  /** A clip with a control video: its blockout preview and the preview's frames at the same positions. */
+  controlPreview?: { preview: string; frames: string[] };
   ref?: string;
   neighbours: string[];
   focus?: string;
@@ -81,11 +87,13 @@ export function buildReviewPrompt(input: {
   clip?: { path: string; startFrame?: string; psnr?: number };
 }): string {
   const lines = [
-    input.clip
-      ? `Review the clip ${input.clip.path} of ${input.projectDir} by exactly these frames (first, middle, last): ${input.images.join(', ')}.`
-      : `Review exactly these image(s) of ${input.projectDir}: ${input.images.join(', ')}.`,
+    input.blockout
+      ? `Review the blockout preview ${input.blockout.preview} of ${input.projectDir} by exactly these frames (first, middle, last): ${input.images.join(', ')}.`
+      : input.clip
+        ? `Review the clip ${input.clip.path} of ${input.projectDir} by exactly these frames (first, middle, last): ${input.images.join(', ')}.`
+        : `Review exactly these image(s) of ${input.projectDir}: ${input.images.join(', ')}.`,
   ];
-  if (input.clip?.startFrame && input.cameraShot === undefined) {
+  if (input.clip?.startFrame && input.cameraShot === undefined && input.controlPreview === undefined && input.blockout === undefined) {
     lines.push(
       input.clip.psnr !== undefined && input.clip.psnr < START_DRIFT_DB
         ? `The clip starts from the keyframe ${input.clip.startFrame}, but its first frame differs from it (PSNR ${input.clip.psnr.toFixed(1)} dB): compare the two, and fail the clip when the framing, the set, or a character's design changed.`
@@ -93,7 +101,18 @@ export function buildReviewPrompt(input: {
     );
   }
   if (input.shot) {
-    if (input.cameraShot !== undefined) {
+    if (input.blockout !== undefined) {
+      lines.push(
+        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (description, camera, refs.characters) and judge the blockout preview against it: grey 3D mannequins, simple props and camera keys in ${input.projectDir}/assets/blockouts/${input.shot}.json, planned before its clip is queued.`,
+        'A character missing or not in frame, a move the shot does not ask for, and a camera that does not show the action are blocking defects.',
+      );
+    } else if (input.controlPreview !== undefined) {
+      lines.push(
+        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (description, camera, refs.props, refs.states) and its blockout plan in ${input.projectDir}/assets/blockouts/${input.shot}.json (mannequins, moves, props, camera keys, control type and strength); judge this clip with a control video against its blockout preview ${input.controlPreview.preview} at the same frames (first, middle, last): ${input.controlPreview.frames.join(', ')}.`,
+        "A mannequin's place, a move or a camera move the clip does not follow is a blocking defect.",
+        'The fix prompt names a new prompt, a changed blockout, or a higher control strength (up to 1.5); the ai-clips agent applies it with `queue add --replace`.',
+      );
+    } else if (input.cameraShot !== undefined) {
       lines.push(
         `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (cameraShot, refs.props, refs.states) and judge the clip against its camera shot recipe at .claude/skills/h3-camera-shots/shots/${input.cameraShot}.md – its Effect, what a viewer sees.`,
         "This is a reference-to-video camera-shot clip without a keyframe or plate: its background and framing may differ from the shot's keyframe and drift between frames by design. Judge it against the recipe's Effect, not against a keyframe or plate, and do not fail it for background drift or framing differences from the keyframe or neighbouring frames.",
@@ -123,7 +142,9 @@ export function buildReviewPrompt(input: {
     lines.push(`Check in particular: ${input.focus}`);
   }
   lines.push(
-    'Judge only these image(s). Answer with the structured verdict: verdict, score 0-10, issues (each "<issue> -> <fix>"), and fix_prompt (a complete corrected edit prompt for the next attempt that fixes only the blocking defects, or "none").',
+    input.blockout !== undefined || input.controlPreview !== undefined
+      ? 'Judge only these image(s). Answer with the structured verdict: verdict, score 0-10, issues (each "<issue> -> <fix>"), and fix_prompt (what to change in the prompt, the blockout, or its control strength (up to 1.5) to fix only the blocking defects, or "none").'
+      : 'Judge only these image(s). Answer with the structured verdict: verdict, score 0-10, issues (each "<issue> -> <fix>"), and fix_prompt (a complete corrected edit prompt for the next attempt that fixes only the blocking defects, or "none").',
   );
   return lines.join('\n');
 }
@@ -192,37 +213,83 @@ function neighbourKeyframes(shotIds: string[], shot: string, keyframesDir: strin
     .filter((path) => existsSync(path));
 }
 
+/** A shot's rendered blockout preview, from its render record when it names one, else the standard path (ST-229). */
+function blockoutPreviewPath(projectRoot: string, shot: string): string {
+  const dir = join(projectRoot, 'assets', 'blockouts');
+  const recordPath = join(dir, `${shot}.render.json`);
+  if (existsSync(recordPath)) {
+    try {
+      const record = BlockoutRenderRecordSchema.parse(JSON.parse(readFileSync(recordPath, 'utf8')));
+      if (record.shot === shot) return resolve(projectRoot, record.preview);
+    } catch {
+      // fall through to the standard path, whose missing file the caller reports
+    }
+  }
+  return join(dir, `${shot}.preview.mp4`);
+}
+
 export async function reviewImage(projectDir: string, options: ReviewImageOptions): Promise<ImageVerdict> {
-  if (!options.shot && !options.ref) throw new ValidationError('Pass --shot <id> or --ref <kind:id>.');
+  if (!options.shot && !options.ref && !options.blockout) throw new ValidationError('Pass --shot <id> or --ref <kind:id>.');
+  if (options.blockout && (options.clip || options.images?.length)) {
+    throw new ValidationError('Pass --blockout or --image/--clip, not both.');
+  }
+  if (options.blockout && options.ref) throw new ValidationError('A blockout review takes no --ref.');
+  if (options.blockout && options.startFrame) throw new ValidationError('Pass --blockout without --start-frame.');
+  if (options.blockout && options.shot !== undefined && options.shot !== options.blockout) {
+    throw new ValidationError(`Pass --blockout ${options.blockout} or --shot ${options.shot}, not both a blockout and another shot.`);
+  }
   if (options.clip && options.images?.length) throw new ValidationError('Pass --image or --clip, not both.');
-  if (!options.clip && !options.images?.length) throw new ValidationError('Pass --image <png> or --clip <mp4>.');
+  if (!options.blockout && !options.clip && !options.images?.length) throw new ValidationError('Pass --image <png> or --clip <mp4>.');
   if (options.clip && !options.shot) throw new ValidationError('A clip review needs --shot <id>.');
   // A series canon (projects/<slug>/series.yaml) has no storyboard; its verdicts go to review/.
   const isSeries = existsSync(join(projectDir, 'series.yaml'));
-  if (isSeries && options.shot) throw new ValidationError('A series canon has no shots; pass --ref.');
+  if (isSeries && (options.shot || options.blockout)) throw new ValidationError('A series canon has no shots; pass --ref.');
   const project = isSeries ? undefined : await loadProject(projectDir);
   const root = process.cwd();
   const clip = options.clip ? resolve(options.clip) : undefined;
   if (clip && !existsSync(clip)) throw new ValidationError(`Missing clip: ${clip}`);
-  const images = clip
-    ? await (options.frames ?? clipFrames)(clip, join(project?.paths.assets ?? projectDir, 'review', 'frames'))
-    : (options.images ?? []).map((image) => resolve(image));
-  for (const image of images) if (!existsSync(image)) throw new ValidationError(`Missing image: ${image}`);
-
+  const shotId = options.blockout ?? options.shot;
   const shotIds = (project?.storyboard?.shots ?? []).map((shot) => shot.id);
-  if (options.shot && project?.storyboard && !shotIds.includes(options.shot)) {
-    throw new ValidationError(`Shot ${options.shot} is not in storyboard.yaml.`);
+  if (shotId && project?.storyboard && !shotIds.includes(shotId)) {
+    throw new ValidationError(`Shot ${shotId} is not in storyboard.yaml.`);
   }
+  const storyboardShot = shotId ? project?.storyboard?.shots.find((shot) => shot.id === shotId) : undefined;
+  const blockoutShot = storyboardShot?.blockout === true;
+  if (options.blockout && !blockoutShot) {
+    throw new ValidationError(`${options.blockout}: the shot plans no blockout (blockout: true in the storyboard)`);
+  }
+  const framesDir = join(project?.paths.assets ?? projectDir, 'review', 'frames');
+  const preview =
+    project && shotId && (options.blockout || (clip && blockoutShot))
+      ? blockoutPreviewPath(project.paths.root, shotId)
+      : undefined;
+  if (options.blockout && preview && !existsSync(preview)) throw new ValidationError(`Missing blockout preview: ${preview}`);
+  const images = options.blockout
+    ? await (options.frames ?? clipFrames)(preview!, framesDir)
+    : clip
+      ? await (options.frames ?? clipFrames)(clip, framesDir)
+      : (options.images ?? []).map((image) => resolve(image));
+  for (const image of images) if (!existsSync(image)) throw new ValidationError(`Missing image: ${image}`);
+  let previewFrames: string[] | undefined;
+  if (clip && blockoutShot) {
+    if (!preview || !existsSync(preview)) {
+      throw new ValidationError(`Shot ${options.shot}: the blockout preview is missing (blockout <project> ${options.shot})`);
+    }
+    previewFrames = await (options.frames ?? clipFrames)(preview, framesDir);
+    for (const frame of previewFrames) if (!existsSync(frame)) throw new ValidationError(`Missing image: ${frame}`);
+  }
+
   const keyframesDir = join(project?.paths.assets ?? projectDir, 'keyframes');
-  const neighbours = options.shot ? neighbourKeyframes(shotIds, options.shot, keyframesDir) : [];
+  const neighbours = options.shot && !options.blockout && !(clip && blockoutShot) ? neighbourKeyframes(shotIds, options.shot, keyframesDir) : [];
   const rel = (path: string) => relative(root, path) || path;
   // Only the clip is reference-to-video: the shot's keyframe is still reviewed against its prompt and plate.
   const cameraShot = clip && options.shot ? project?.storyboard?.shots.find((shot) => shot.id === options.shot)?.cameraShot : undefined;
   // A clip is also measured against the keyframe it starts from: a model that lets go of the start frame shows here.
-  // A camera-shot clip is reference-to-video without a keyframe or plate (ADR 0072), so it has no start frame to measure.
+  // A camera-shot clip and a clip with a control video are reference-to-video without a keyframe or plate (ADR 0072,
+  // 0073), so they have no start frame to measure.
   let startFrame: string | undefined;
   let startFramePsnr: number | undefined;
-  if (clip && options.shot && cameraShot === undefined) {
+  if (clip && options.shot && cameraShot === undefined && !blockoutShot) {
     const candidates = options.startFrame
       ? [resolve(options.startFrame)]
       : [join(keyframesDir, 'chain', `${options.shot}-start.png`), join(keyframesDir, `${options.shot}.png`)];
@@ -236,7 +303,9 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   const prompt = buildReviewPrompt({
     projectDir: rel(resolve(projectDir)),
     images: images.map(rel),
-    shot: options.shot,
+    shot: shotId,
+    ...(options.blockout !== undefined ? { blockout: { preview: rel(preview!) } } : {}),
+    ...(previewFrames !== undefined ? { controlPreview: { preview: rel(preview!), frames: previewFrames.map(rel) } } : {}),
     ...(cameraShot !== undefined ? { cameraShot } : {}),
     ref: options.ref,
     neighbours: neighbours.filter((path) => !images.includes(path)).map(rel),
@@ -246,14 +315,15 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   });
 
   // Media linked to CORESLOPPER_MEDIA_DIR lives outside the workspace; let the reviewer read it.
-  const extraDirs = [...new Set([...images, ...(startFrame ? [startFrame] : [])].map((image) => dirname(realpathSync(image))))].filter(
+  const extraFiles = [...images, ...(startFrame ? [startFrame] : []), ...(previewFrames ?? [])];
+  const extraDirs = [...new Set(extraFiles.map((image) => dirname(realpathSync(image))))].filter(
     (dir) => relative(root, dir).startsWith('..'),
   );
   const run = options.runner ?? claudeRunner(root, extraDirs, { agent: 'art-director', label: 'Art-director review', schema: VERDICT_JSON_SCHEMA });
   const parsed = await judge(run, prompt);
   const verdict: ImageVerdict = {
     image: rel(images[0] ?? ''),
-    subject: options.shot ?? options.ref ?? '',
+    subject: options.blockout ? `blockout:${options.blockout}` : options.shot ?? options.ref ?? '',
     attempt: options.attempt ?? 1,
     ...notesOnlyPass(parsed),
     reviewedAt: new Date().toISOString(),
