@@ -12,7 +12,7 @@ import { BLOCKOUT_HEIGHT, BLOCKOUT_WIDTH, cameraAt, projectPoint } from '../pack
 import { webpackOverrideFor } from '../packages/remotion/webpack-override.ts';
 import type { BlockoutProps } from '../packages/remotion/src/types.ts';
 
-const gl = process.env.BLOCKOUT_GL ?? 'swangle';
+const gl: 'swangle' | 'angle' = process.env.BLOCKOUT_GL === 'angle' ? 'angle' : 'swangle';
 
 function fixture(): Blockout {
   return BlockoutSchema.parse({
