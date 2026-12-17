@@ -1,0 +1,7 @@
+{"version":1,"target":"ST-228","entries":[
+{"key":"2026-12-17-4|1","target":"ST-228","phase":"implementierung","harness":"opencode","run":"2026-12-17-4","session":"ses_d7a29d06bffenEAjUR4E26fwOn","agent":"story-builder","agentType":"story-builder","model":"deepseek-v4.1-flash","provider":"opencode-go","start":"2026-12-17T21:08:46.423Z","end":"2026-12-17T21:14:34.966Z","messages":1,"tokens":{"input":104614,"output":36437,"reasoning":0,"cacheRead":2893568,"cacheWrite":0,"cacheWrite1h":0},"harnessCostUsd":0,"agentMs":348543,"userWaitMs":0,"recorded":"2026-12-17T21:19:59.562Z"}
+],"steps":[
+{"run":"2026-12-17-4","step":"implement","n":1,"round":0,"harness":"opencode","session":"ses_d7a29d06bffenEAjUR4E26fwOn","model":"opencode-go/deepseek-v4.1-flash","startedAt":"2026-12-17T21:08:46.423Z","ms":348543,"usage":{"input":104614,"output":36437,"cacheRead":2893568,"cacheWrite":0,"costUsd":0},"result":"ready"},
+{"run":"2026-12-17-4","step":"gates","n":2,"round":0,"harness":null,"session":null,"model":null,"startedAt":"2026-12-17T21:16:40.118Z","ms":197216,"usage":null,"result":"ok"},
+{"run":"2026-12-17-4","step":"merge","n":3,"round":0,"harness":null,"session":null,"model":null,"startedAt":"2026-12-17T21:19:57.336Z","ms":2222,"usage":null,"result":"merged"}
+]}
