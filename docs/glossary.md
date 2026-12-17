@@ -695,7 +695,7 @@ A named movement of the workspace's mannequin library – walk, run, sit down, p
 _Avoid_: animation clip, clip (a generated video), action
 
 **Control Video**:
-A video rendered from a blockout that steers how a generated clip is laid out and moves, without any of its pixels showing in the clip: a depth video (near is bright) or a pose video (the mannequins' skeletons). The clip is generated on MiniMax H3 with the Fun ControlNet patch.
+A video rendered from a blockout that steers how a generated clip is laid out and moves, without any of its pixels showing in the clip: a depth video (near is bright), or for pose the blockout's grey preview, from which the workflow's SDPose finds the mannequins' skeletons. The clip is generated on MiniMax H3 with the Fun ControlNet patch.
 _Avoid_: control map, guide video, driving video
 
 **Region Patch**:
