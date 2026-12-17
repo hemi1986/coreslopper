@@ -36,10 +36,39 @@ export type WorkOrder =
   | { kind: "resume" }
   | { kind: "gates"; failed: GateResult[] }
   | { kind: "findings"; findings: Finding[] }
-  | { kind: "conflict"; files: string[] }
-  | { kind: "answers"; answers: AnsweredQuestion[] };
+  /** `answers` only when the conflict is the extra round a user asked for (`answers`): what they said still applies. */
+  | { kind: "conflict"; files: string[]; answers?: AnsweredQuestion[] }
+  /** `then` is what the story was to do when it stopped: the findings to fix or the checks that were red. */
+  | { kind: "answers"; answers: AnsweredQuestion[]; then?: FollowUp };
+
+/** The part of a work order that an answer does not replace. */
+export type FollowUp = { kind: "gates"; failed: GateResult[] } | { kind: "findings"; findings: Finding[] };
 
 export interface AnsweredQuestion { id: string; question: string; answer: string }
+
+/**
+ * An answer the user gave to a question of this story. It goes into `docs/stories/OPEN_QUESTIONS.md` with the merge of
+ * the story, unless `recorded` says it is there already (`kataster staffellauf answers` wrote it).
+ */
+export interface UserAnswer { id: string; question: string; answer: string; askedAt: string; recorded?: boolean }
+
+/** What a builder or a reviewer found: the work of this story means something for **another** story of the feature. */
+export interface Interaction { story: string; effect: string }
+
+/** An `Interaction` as another story of the run sees it: `from` is the story whose builder or reviewer reported it. */
+export interface SiblingFinding extends Interaction { from: string }
+
+/**
+ * Changes of a builder that are not the builder's to make (the glossary, an ADR, a feature spec, another story, the harness
+ * files) and that the orchestrator took off the branch (`proposals.ts`): the patch is the user's to apply.
+ */
+export interface Proposal {
+  /** The patch, relative to the run's directory: `proposals/st-nnn-<n>.patch` (`n`: the gate step that found them). */
+  file: string;
+  /** The paths in it, repo-relative, sorted. */
+  paths: string[];
+  at: string;
+}
 
 export interface StoryRun {
   id: string;
@@ -67,17 +96,34 @@ export interface StoryRun {
   decisions: Decision[];
   newTerms: { term: string; meaning: string }[];
   adrProposals: { title: string; why: string }[];
+  /** The feature of the story (`featureOf`), null for a story without one; absent in a state written before T09b. */
+  feature: string | null;
+  /** What this story's builder and reviewers found about other stories of its feature; absent in a state written before T09b. */
+  interactions: Interaction[];
   /** Minors without `fixNow`, unproven criteria, warnings – for the PR. */
   notes: string[];
   blocked: BlockReason | null;
   mergeCommit: string | null;
   steps: StepRecord[];
+  // The four below are written from T12 on; a state from before has none of them.
+  /** The builder's questions of the block the story is in (`blocked` / `spec-wrong`). */
+  asked?: StepQuestion[];
+  /** The work order the story could not get: the round limit blocked it instead (`fix-rounds`). */
+  stalled?: WorkOrder;
+  /** One return to work may pass the round limit: the user asked for this round (`answers`). */
+  extraRound?: boolean;
+  /** What the user answered to questions of this story. */
+  answered?: UserAnswer[];
+  /** The IDs of the findings the user accepted: no later review looks at them again. IDs count per run. */
+  accepted?: string[];
+  /** What was set aside for the user, one entry per patch file; absent in a state written before. */
+  proposals?: Proposal[];
 }
 
 export interface RunState {
   version: 1;
   run: string;
-  /** `marathon/<date>` from runName(). */
+  /** `staffellauf/<date>` from runName() (`marathon/<date>` for a run started before the rename). */
   integrationBranch: string;
   integrationWorktree: string;
   base: string;
@@ -94,11 +140,18 @@ export interface RunState {
   consecutiveBlocked: number;
   stop: { at: string; reason: StopReason; detail: string } | null;
   pr: string | null;
+  /**
+   * What the finish does, fixed when the run starts (configuration and `--no-push`): a `resume` later pushes only if
+   * the start said so. Absent in a state written before T11 – the configuration applies then.
+   */
+  finish?: { push: boolean; pullRequest: boolean };
 }
 
 export type StopReason =
   | "nothing-left" | "max-stories" | "max-failures" | "budget" | "foundation-gate"
-  | "integration-red" | "harness-unavailable" | "interrupted";
+  | "integration-red" | "harness-unavailable" | "interrupted"
+  /** The push or the pull request failed; `resume` tries only that part again. */
+  | "finish-failed";
 
 export interface Limits {
   maxStories: number;
@@ -111,6 +164,8 @@ export interface Limits {
   stepTimeoutMinutes: number;
   gateTimeoutMinutes: number;
   rateLimitWaitMinutes: number;
+  /** The longest wait for a usage limit whose reset time is known. 0 = never wait for one. */
+  usageLimitWaitMinutes: number;
 }
 
 /** A story the backlog can hand out, in backlog order (`readyInOrder`), as `probe.ts backlog` prints it. */
@@ -121,6 +176,8 @@ export interface Candidate {
   status: string;
   lane: Lane;
   aggregate: string | null;
+  /** The feature the story belongs to (`featureOf`); null without one. */
+  feature: string | null;
   touches: string[];
   /** Dependencies that are not `done`. */
   openDeps: string[];
@@ -129,14 +186,30 @@ export interface Candidate {
 /** One entry of `probe.ts backlog`: the candidate and the branch its story gets (`storyBranch`). */
 export interface BacklogEntry extends Candidate {
   branch: string;
+  /** The checklist items marked `(human)`, without the marker (`humanItems`). A story with one is never handed out. */
+  human: string[];
+}
+
+/**
+ * What `probe.ts rehearsal` prints – the facts `rehearse` (`rehearsal.ts`) needs, read once from the checkout.
+ */
+export interface RehearsalProbe {
+  /** The `ready` stories in backlog order, as `backlog` prints them. */
+  entries: BacklogEntry[];
+  /** Every story ID of the checkout → its status. */
+  status: Record<string, string>;
+  /** Per `ready` story the open hotspots that name it, or one of the rules it names (`hotspotsOf`). */
+  hotspots: Record<string, { id: string; question: string }[]>;
+  /** Per `ready` story: its file (repo-relative) and what it promises – the scenario titles, then the text of every item of the checklist as written (ticked or not, a `(human)` marker stays). */
+  details: Record<string, { file: string; criteria: string[] }>;
 }
 
 /** What `probe.ts story ST-NNN` prints: the facts of one story in the worktree it runs in. */
 export interface StoryProbe {
   status: string;
   lane: Lane;
-  /** Items of the acceptance criteria as `- [ ]` / `- [x]`. */
-  checklist: { done: boolean; text: string }[];
+  /** Items of the acceptance criteria as `- [ ]` / `- [x]`; `text` is the whole item, `first` its first line when it has more. */
+  checklist: { done: boolean; text: string; first?: string }[];
   /** Gherkin scenarios with and without a test titled `ST-NNN: <scenario>`. */
   coverage: { covered: string[]; missing: string[] };
   /** What is left to build before `done` (`buildErrors`). */
@@ -202,6 +275,8 @@ export interface ImplementOutput {
   questions: StepQuestion[];
   newTerms: { term: string; meaning: string }[];
   adrProposals: { title: string; why: string }[];
+  /** What the work means for another story of the feature and the context pack does not say yet; empty when nothing. */
+  interactions: Interaction[];
   /** Empty, or: what the change touches that the lane does not cover. */
   riskFound: string;
 }
@@ -225,6 +300,8 @@ export interface ReviewOutput {
     suggestion: string;
   }[];
   questions: StepQuestion[];
+  /** What the work of this story means for another story of the feature; empty when nothing. */
+  interactions: Interaction[];
 }
 
 /** A finding with the ID the orchestrator gives it: `CR-1`, `AT-1`, consecutive per story. */
@@ -248,6 +325,48 @@ export interface ReviewRecord {
 }
 
 // --------------------------------------------------------------------------
+// Questions for the user (`<run>/questions.json`, `.kataster/questions-<run>.md`)
+// --------------------------------------------------------------------------
+/** `round`: one more fix round · `accept`: merge with the findings · `replan`: back to planning (`spec`). */
+export type OptionEffect = "round" | "accept" | "replan";
+
+export interface QuestionOption {
+  key: string;
+  answer: string;
+  consequence: string;
+  /** Only on the options the orchestrator writes itself; the reviewers' and builder's options change nothing but the answer. */
+  effect?: OptionEffect;
+}
+
+export interface StoreQuestion {
+  /** `Q-001` …, stable over the run. */
+  id: string;
+  story: string;
+  source: "builder" | ReviewerName | "orchestrator";
+  /** The story waits for this answer. */
+  blocking: boolean;
+  kind: StepQuestion["kind"];
+  question: string;
+  evidence: string;
+  options: QuestionOption[];
+  recommended: string;
+  /** The applied answer as typed; null while the question is open. */
+  answer: string | null;
+  askedAt: string;
+  appliedAt: string | null;
+  /** Answers of earlier rounds, when the same question came up again. */
+  earlier?: string[];
+  /** The new run that continued the story, when the integration branch had been merged. */
+  continuedIn?: string;
+}
+
+export interface QuestionStore {
+  version: 1;
+  run: string;
+  questions: StoreQuestion[];
+}
+
+// --------------------------------------------------------------------------
 // Metrics
 // --------------------------------------------------------------------------
 export interface StepRecord {
@@ -260,6 +379,8 @@ export interface StepRecord {
   model: string | null;
   startedAt: string;
   ms: number;
+  /** What of `ms` was waiting for a rate limit, a usage limit or a provider; absent when nothing was. */
+  waitedMs?: number;
   usage: StepUsage | null;
   /** e.g. `ready`, `fix`, `red: test`, `invalid-output` */
   result: string;

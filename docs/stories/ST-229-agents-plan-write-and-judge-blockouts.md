@@ -7,6 +7,7 @@ priority: should
 size: null
 risk: medium
 depends_on: [ST-224, ST-226, ST-227, ST-218]
+touches: ["workspace/**", "docs/providers.md", "docs/glossary.md", "comfyui/README.md"]
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md]

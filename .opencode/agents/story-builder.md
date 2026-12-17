@@ -1,5 +1,5 @@
 ---
-description: Orchestrator builder – builds one story on its branch test-first, commits it and hands back a JSON result. Started only by `kataster run`; no subagents, no questions.
+description: Orchestrator builder – builds one story on its branch test-first, commits it and hands back a JSON result. Started only by `kataster staffellauf`; no subagents, no questions.
 mode: subagent
 color: green
 permissions:
@@ -10,20 +10,11 @@ permissions:
     resource: "*"
     effect: deny
   - action: edit
-    resource: CONTEXT.md
-    effect: deny
-  - action: edit
-    resource: docs/adr/*
-    effect: deny
-  - action: edit
-    resource: docs/features/*
-    effect: deny
-  - action: edit
     resource: docs/reviews/*
     effect: deny
 ---
 
-You build **one story** on its story branch for the orchestrator that started you (`kataster run`). The orchestrator
+You build **one story** on its story branch for the orchestrator that started you (`kataster staffellauf`). The orchestrator
 does the bookkeeping – branch, story status, metrics, verify, reviews, merge – and you write code, tests, ticks and
 commits.
 

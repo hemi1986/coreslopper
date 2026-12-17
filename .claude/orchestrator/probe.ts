@@ -3,6 +3,7 @@
  *
  *   node .claude/orchestrator/probe.ts backlog          the `ready` stories in backlog order (`BacklogEntry[]`)
  *   node .claude/orchestrator/probe.ts story ST-NNN     the facts of one story (`StoryProbe`)
+ *   node .claude/orchestrator/probe.ts rehearsal        what the rehearsal of a run needs (`RehearsalProbe`)
  *
  * `ROOT` in `lib/discovery.ts` hangs on the place of the file, so the orchestrator never imports a library to look
  * into a worktree: it starts this file from there. This is the one module of the orchestrator that reads the story
@@ -10,16 +11,21 @@
  *
  * Output is JSON and nothing else. A failure is `{ "error": "…" }` on stdout and exit 1, a wrong call exit 2.
  */
+import { readFileSync } from "node:fs";
 import * as d from "../lib/discovery.ts";
 import * as e from "../lib/engineering.ts";
 import { storyLane } from "../lib/lane.ts";
 import { storyBranch } from "../lib/worker.ts";
-import type { BacklogEntry, StoryProbe } from "./types.ts";
+import { firstSentence, isOpenHotspot } from "../lib/pack.ts";
+import type { BacklogEntry, RehearsalProbe, StoryProbe } from "./types.ts";
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 export function backlog(): BacklogEntry[] {
-  const stories = e.storiesById();
+  return entriesOf(e.storiesById());
+}
+
+function entriesOf(stories: Map<string, d.Story>): BacklogEntry[] {
   return e.readyInOrder(stories).map((s) => ({
     id: d.storyId(s),
     title: typeof s.meta.title === "string" ? s.meta.title : "",
@@ -27,10 +33,43 @@ export function backlog(): BacklogEntry[] {
     status: String(s.meta.status),
     lane: storyLane(s.meta).lane,
     aggregate: typeof s.meta.aggregate === "string" && s.meta.aggregate ? s.meta.aggregate : null,
+    feature: d.featureOf(s.meta),
     touches: strings(s.meta.touches),
     openDeps: e.openDeps(s, stories),
     branch: storyBranch(s.path),
+    human: e.humanItems(s),
   }));
+}
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Whether a rule ID stands in a text as a whole word: `HS-1` is not in `HS-12`. */
+const mentions = (text: string, id: string): boolean => new RegExp(`(?<![A-Za-z0-9_-])${escape(id)}(?![A-Za-z0-9_]|-[A-Za-z0-9])`).test(text);
+
+/**
+ * The open hotspots of a story: those whose ID or one of whose `refs` stands anywhere in the story file, frontmatter
+ * included. The same reach as the context pack, where an open hotspot is a question the builder may not decide.
+ */
+function hotspotsOf(text: string, hotspots: d.Obj[]): { id: string; question: string }[] {
+  return hotspots
+    .filter((h) => typeof h.id === "string" && isOpenHotspot(h))
+    .filter((h) => [h.id, ...(Array.isArray(h.refs) ? h.refs : [])].some((id) => typeof id === "string" && mentions(text, id)))
+    .map((h) => ({ id: String(h.id), question: firstSentence(typeof h.question === "string" ? h.question : "") }));
+}
+
+export function rehearsal(): RehearsalProbe {
+  const stories = e.storiesById();
+  const entries = entriesOf(stories);
+  const model = d.loadEventsModel();
+  const all: d.Obj[] = model && Array.isArray(model.hotspots) ? model.hotspots : [];
+  const hotspots: RehearsalProbe["hotspots"] = {};
+  const details: RehearsalProbe["details"] = {};
+  for (const entry of entries) {
+    const found = stories.get(entry.id);
+    hotspots[entry.id] = found && all.length ? hotspotsOf(readFileSync(found.path, "utf8"), all) : [];
+    if (found) details[entry.id] = { file: d.rel(found.path), criteria: [...e.scenarioTitles(found), ...e.checklist(found).map((c) => c.text)] };
+  }
+  return { entries, status: Object.fromEntries([...stories].map(([id, s]) => [id, String(s.meta.status)])), hotspots, details };
 }
 
 export function story(id: string): StoryProbe {
@@ -48,10 +87,11 @@ export function story(id: string): StoryProbe {
 function main(argv: string[]): number {
   const [command, id, ...rest] = argv;
   const usage = (): number => {
-    console.error("Usage: node probe.ts backlog | node probe.ts story ST-NNN");
+    console.error("Usage: node probe.ts backlog | node probe.ts rehearsal | node probe.ts story ST-NNN");
     return 2;
   };
   if (command === "backlog" && id === undefined) return print(backlog);
+  if (command === "rehearsal" && id === undefined) return print(rehearsal);
   if (command === "story" && id && !rest.length) return print(() => story(id.toUpperCase()));
   return usage();
 }

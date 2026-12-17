@@ -11,6 +11,7 @@ size: null
 risk: medium
 events: [EVT-GenerationBatchRefused, EVT-GenerationCompleted, EVT-GenerationReused, EVT-GenerationFailed, EVT-ClipRestored, EVT-GenerationFiled]
 depends_on: [ST-225, ST-226]
+touches: ["packages/core/src/schema.ts", "packages/core/src/h3.ts", "packages/providers/src/**", "packages/cli/src/generate.ts"]
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md, docs/research/tela-local-provider.md]

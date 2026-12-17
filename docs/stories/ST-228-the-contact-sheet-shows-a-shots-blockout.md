@@ -7,6 +7,7 @@ priority: could
 size: null
 risk: low
 depends_on: [ST-224]
+touches: ["packages/cli/src/board/**", "packages/cli/src/board-contact-sheet.ts", "packages/cli/src/board-http.ts", "packages/cli/src/contact-sheet.ts", "packages/core/src/board-files.ts"]
 labels: [feature:blockout-control]
 feature: blockout-control
 status: ready
