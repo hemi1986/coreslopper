@@ -43,7 +43,7 @@ pose are never chained. The vast template downloads none of the three files.
 - [x] `tests/vast-workflows.test.ts` (or a sibling) checks every control graph: the tags exist; in a depth graph the
       control video reaches the apply node and no SDPose node is in it; in a pose graph the control video reaches
       SDPose and SDPose's drawn pose reaches the apply node; the files are in the locks.
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - Turbo with a control video, Pika with a control video
