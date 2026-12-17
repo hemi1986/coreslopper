@@ -5,6 +5,8 @@
 
 /** What the board serves from a project, relative to the project: its media folders and its documents. */
 const PROJECT_FILES = /^(renders|review|assets|characters|sets|props)\/|^(brief\.md|treatment\.md|storyboard\.md|timing\.report\.md|lyrics\.txt|script\.yaml)$/;
+/** Of `assets/blockouts/` the board serves only a shot's rendered preview and depth videos (ST-228). */
+const BLOCKOUT_VIDEO = /^assets\/blockouts\/shot-[0-9]{3}\.(?:preview|depth)\.mp4$/;
 /** What the board serves from a series canon. */
 const SERIES_FILES = /^(characters|sets|props|assets|review)\/|^(bible\.md)$/;
 
@@ -16,6 +18,8 @@ export type BoardFileOwner = 'project' | 'series';
  * and documents, never `project.yaml`, `state.json`, a dot file or a path that leaves the folder.
  */
 export function boardServesFile(owner: BoardFileOwner, path: string): boolean {
-  if (!(owner === 'series' ? SERIES_FILES : PROJECT_FILES).test(path)) return false;
+  if (path.startsWith('assets/blockouts/')) {
+    if (owner !== 'project' || !BLOCKOUT_VIDEO.test(path)) return false;
+  } else if (!(owner === 'series' ? SERIES_FILES : PROJECT_FILES).test(path)) return false;
   return !path.split('/').some((part) => part === '..' || part.startsWith('.'));
 }

@@ -172,6 +172,17 @@ describe('the contact sheet blockout read model', () => {
     const cards = ok(await contactSheet(dir)).cards;
     expect(cards.every((card) => !('blockout' in card))).toBe(true);
   });
+
+  it('the board serves the blockout videos and refuses the blockout and render files', async () => {
+    const { ws, dir } = await workspace();
+    const raw = await writeBlockout(dir);
+    await writeRender(dir, raw);
+    const handler = boardHandler({ root: ws, refresh: async () => undefined });
+    expect((await request(handler, '/files/demo/assets/blockouts/shot-002.preview.mp4')).status).toBe(200);
+    expect((await request(handler, '/files/demo/assets/blockouts/shot-002.depth.mp4')).status).toBe(200);
+    expect((await request(handler, '/files/demo/assets/blockouts/shot-002.json')).status).toBe(403);
+    expect((await request(handler, '/files/demo/assets/blockouts/shot-002.render.json')).status).toBe(403);
+  });
 });
 
 // ---- the tab's module ----
