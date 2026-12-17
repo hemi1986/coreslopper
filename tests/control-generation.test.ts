@@ -159,4 +159,23 @@ describe('control video generation', () => {
     expect(stronger!.result!.hash).not.toBe(done!.result!.hash);
     expect(stronger!.result!.cached).toBe(false);
   });
+
+  it('ST-227: A model without control refuses the item', async () => {
+    const comfy = fakeComfy();
+    const target = project({}, { image: 'comfyui', video: 'comfyui' }, { pin: { model: 'ltx' } });
+    let created = 0;
+    const providerFactory = (kind: ProviderKind): Provider => {
+      created += 1;
+      return factory(comfy.fetchImpl)(kind);
+    };
+    await expect(
+      runBatch(target, BatchSchema.parse([controlItem()]), {
+        log: false,
+        providerFactory,
+        cacheKey: { test: randomUUID() },
+      }),
+    ).rejects.toThrow('clip:shot-004: comfyui/ltx takes no control video');
+    expect(created).toBe(0);
+    expect(comfy.calls).toHaveLength(0);
+  });
 });

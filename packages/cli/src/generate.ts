@@ -626,12 +626,15 @@ function resolveItem(
   }
   if (item.control) {
     const plainH3Provider = quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    if (quote.resolved.h3 !== undefined && plainH3Provider) {
-      quote = controlQuote(quote, models, operation, item.operation, item.control.type);
-      controlPath = resolve(item.control.video.startsWith('/') ? item.control.video : join(projectRoot, item.control.video));
-      if (!existsSync(controlPath)) {
-        throw new ValidationError(`Missing control video: ${controlPath}`);
-      }
+    if (quote.resolved.h3 === undefined || !plainH3Provider) {
+      throw new ValidationError(
+        `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.model} takes no control video`,
+      );
+    }
+    quote = controlQuote(quote, models, operation, item.operation, item.control.type);
+    controlPath = resolve(item.control.video.startsWith('/') ? item.control.video : join(projectRoot, item.control.video));
+    if (!existsSync(controlPath)) {
+      throw new ValidationError(`Missing control video: ${controlPath}`);
     }
   }
   const provider = quote.provider;
