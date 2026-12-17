@@ -1,0 +1,12 @@
+# Acceptance – ST-223: The blockout composition renders a preview and a depth video
+Base: marathon/2026-12-17-3 · Round: 1 · Reviewed commit: 4aab3d937298 · Date: 2026-12-17
+
+_Rendered by `kataster run` from the run's state; the findings in it are the reviewer's JSON._
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| AT-1 | major | Blockout depth pass | packages/remotion/src/lib/blockout.ts:217 | visibleDepthRange derives the depth range from a 13x13 sample grid on the 30 m floor (floorCorners) and only the 8 corners of padded axis-aligned boxes (mannequinCorners, propCorners); box corners outside the frustum are skipped entirely. This does not give the nearest and farthest visible surfaces required by the story: with camera [0,1.2,6] looking at [0,1,0] at 35 mm and a single box prop, the bottom-centre floor ray is at view depth 3.86 m but depthRange returns near = 6.04 m, so the visible near floor sits clamped at pure white; with a close camera [0,0.6,1.2] looking at [0,1.2,0] at 50 mm, depthRange returns { near: 2.19, far: 3.19 } while the mannequin's visible surfaces are nearer, so the figure saturates white and loses its depth gradient. The depth is therefore not 'normalised to the nearest and farthest visible surface of the whole blockout' in valid blockouts, and the pure test only checks broad bounds (range.near < 2.5, range.far > 6), so it does not catch this. | ST-223 Acceptance Criteria: 'depth: greyscale, near bright, linear in view distance, normalised to the nearest and farthest visible surface of the whole blockout, not per frame.' | Compute the global depth range from the actual visible geometry: analytically intersect the frame rays with the floor plane (or sample the floor densely) and use actual mesh/skinned geometry or clipped object bounds instead of skipping AABB corners outside the frustum. Add a pure test asserting the computed near/far equals the actual nearest/farthest visible surface (e.g. the floor intersection at the bottom edge), so the rendered depth spans 255..0 without white/black clipping. |
+
+Verdict: not accepted
+
+All story tests (including the opt-in WebGL render tests), typecheck and the gate pass, and the composition and schema are in place. One acceptance criterion does not hold: the depth pass normalises to a sparse bounding-point approximation rather than the nearest and farthest visible surfaces, so near surfaces clip to white and close shots can collapse to a flat white figure.
