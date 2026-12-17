@@ -11,7 +11,7 @@ touches: ["comfyui/**", "config/models.yaml", "packages/providers/src/**", "pack
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md]
-status: in-progress
+status: done
 ---
 
 ## Task
