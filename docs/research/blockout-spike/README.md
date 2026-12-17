@@ -70,3 +70,104 @@ The workspace should ship both free Standard packs (CC0, same rig) or at least t
 Standard. The ordinary `Walk_Loop` and `Idle_Loop` used by the spike scene come from UAL1 Standard; UAL2 Standard's
 own `Zombie_Walk_Fwd_Loop`/`Walk_Carry_Loop` and `Idle_*` variants are usable alternatives. ST-221 should list
 every shipped move and its source file.
+
+## 2. Hand-built blockout scene and the three videos
+
+`scene/` is a throwaway `@remotion/three` composition (`864x480`, 16:9, 24 fps, 124 frames = 5.17 s), built from
+`blockout.mjs`:
+
+- two UAL1 Standard mannequins start at x = ±3.4 facing each other, walk 2.35 m toward each other (`Walk_Loop`)
+  and stop at x = ±1.05 at 2.75 s, then hold `Idle_Loop`; a 1.0 × 0.72 × 0.55 m box sits between them as a
+  table;
+- the camera dollies in from z = 8.0 to z = 4.6 (fov 40°, looking at y = 0.95);
+- `grey.mp4`: grey materials on a light grey background, lit by ambient and directional lights;
+- `depth.mp4`: a linear-depth material (`MeshBasicMaterial` patched so brightness = `1 -
+  clamp((viewZ - 0.2) / (30 - 0.2), 0, 1)`), near bright, far black (864×480);
+- `pose.mp4`: OpenPose COCO-18 body skeleton (18 keypoints in the order `SDPoseDrawKeypoints` uses:
+  nose, neck, R/L shoulder, elbow, wrist, R/L hip, knee, ankle, R/L eye, ear) drawn with DWPose's 18 limb
+  colours (`stick_width` 4 → 7 px lines, 4 px dots). The 13 body joints are the bones' world positions
+  (`upperarm_*`, `lowerarm_*`, `hand_*`, `thigh_*`, `calf_*`, `foot_*`, `neck_01`); nose, eyes and ears have no
+  bone and are offset from the `Head` bone's axes (`scene/extract-pose.mjs`).
+
+The three videos are 864×480, 24 fps, 124 frames, h264. They were rendered with `BLOCKOUT_GL=swangle`; `angle` in
+headless Chromium on this machine failed to create a WebGL context, the same fallback the repository's own
+`renderGl` takes for 3D shots.
+
+## 3. Workflow graphs
+
+Built by `build-workflows.mjs` from `docs/research/vast-minimax-h3/h3-fun-controlnet-union.json`; the four graphs are
+in `workflows/` (with the 2.0 int8 patch, seed 20261217, 124 frames at 0.4 MP, strength 1, the same reference
+image and prompt):
+
+- `grey.json`: the parked export unchanged on its control path (`LoadVideo → Video Slice Trim → GetVideoComponents →
+  ResizeImageMaskNode → SDPoseKeypointExtractor (RT-DETR bboxes) → SDPoseDrawKeypoints → MiniMaxH3FunControlNetApply`),
+  so SDPose finds the mannequins' poses in the grey preview. Added only a `LoadImage` reference into
+  `ref_images.ref_image_0` and the fixed prompt, duration, seed, reference video and output prefix.
+- `depth.json`, `pose.json`: the SDPose and RT-DETR subgraph is removed and the `GetVideoComponents` images feed
+  `MiniMaxH3FunControlNetApply.control_video` directly (the export's `LoadVideo` output is VIDEO, so
+  `GetVideoComponents` stays).
+- `both.json`: the same depth apply, then a second `MiniMaxH3FunControlNetApply` whose `model` input is the first
+  apply's output and whose `control_video` is the pose video, before `BasicGuider`.
+
+Reference image: `blockout-ref.png` (the `h3_frame_ref_1.png` of the local ComfyUI input folder). Prompt:
+"Two people walk toward each other across a plain grey studio, stopping on either side of a small table. The person
+in <Picture 1> is one of them. The camera slowly dollies in from a wide shot to a medium shot. Full body visible,
+soft even studio lighting, grey backdrop. No music."
+
+## 4. Results
+
+All eight clips are 864×480, 24 fps, 124 frames (5.17 s), generated at strength 1 with seed 20261217, the same
+reference image and the prompt above, using the 2.0 int8 patch. Every clip was judged by eye on frames 0, 62 and
+123, next to the blockout's grey, depth and pose videos. Results:
+
+| Clip | Wall time | Peak VRAM (total − free) | Figures and motion | Camera | First frame | Control show-through |
+|---|---|---|---|---|---|---|
+| local `depth` | 655.5 s (cold model load) | 13.49 / 15.92 GiB | matches blockout: walk in, stop at the table | dolly-in follows | follows | none |
+| local `pose` | 229.6 s | 13.77 / 15.92 GiB | matches; limbs and stop follow the skeleton | dolly-in follows | follows | none |
+| local `both` | 237.0 s | 14.21 / 15.92 GiB | matches positions/time; output very dark | dolly-in follows | follows | none |
+| local `grey` (SDPose) | 324.1 s | 14.18 / 15.92 GiB | matches blockout; SDPose found both mannequins | dolly-in follows | follows | none |
+| vast `depth` | 104.8 s (cold model load) | 42.50 / 94.97 GiB | matches blockout: walk in, stop at the table | dolly-in follows | follows | none |
+| vast `pose` | 65.7 s | 44.32 / 94.97 GiB | matches; limbs and stop follow the skeleton | dolly-in follows | follows | none |
+| vast `both` | 77.3 s | 44.49 / 94.97 GiB | matches positions/time; output very dark silhouettes | dolly-in follows | follows | none |
+| vast `grey` (SDPose) | 185.1 s | 46.20 / 94.97 GiB | matches blockout; SDPose found both mannequins | dolly-in follows | follows | none |
+
+**Local GPU (RTX 5070 Ti, 16 GB, ComfyUI 0.48.2).** The 2.0 int8 patch (4.53 GB) fits beside the
+`minimax_h3_ref2va_pruned_int8_convrot` model with dynamic VRAM loading: peak `system_stats` usage was 14.21 GiB of
+15.92 GiB (nvidia-smi reached about 15.2 GiB of 16.3 GiB including the Windows desktop's ~3.4 GiB), leaving no OOM.
+The first clip paid the cold model load (655.5 s: about 5 min load + 3.5 min sampling + ~1 min decode); warm clips
+took 230–237 s; the SDPose grey clip took 324 s including its keypoint extraction. The v1 int8 fallback was not
+needed.
+
+**Vast (RTX PRO 6000 S, 95 GB, ComfyUI 0.44.0).** The same 2.0 int8 patch ran there too: 66–105 s per clip with
+models loaded, peak 46.20 GiB of 94.97 GiB. The vast template does **not** ship the Fun ControlNet patch, SDPose or
+RT-DETR: it downloaded only the H3 model files and LoRAs at boot. This spike added
+`model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors`,
+`checkpoints/sdpose_wholebody_fp16.safetensors` and `diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors` after
+boot and restarted ComfyUI from the portal; ST-225 must provision all three (one extra download and restart per
+rental). The 3-minute boot provisioning is unchanged; the extra downloads took about 3 minutes on this host.
+
+**What each control did, by frame:**
+
+- **Depth (near bright).** Both machines put the left figure at the left and the right figure at the right on frame
+  0, walk them in at the blockout's pace, stop them on either side of the table around 2.75 s, and dolly the camera
+  in to a medium two-shot by frame 123. The box became a table; the near-bright polarity is right (the foreground
+  floor is bright, the far wall is black) and no depth grey or map silhouette shows through. The reference gave the
+  blue-jumpsuit woman with white helmet and the man in black.
+- **Drawn pose (OpenPose COCO-18, DWPose limb colours).** Positions, limbs, walk and stop follow the skeleton almost
+  as closely as depth; the camera move and first frame follow; no coloured skeleton shows through. The heads sit a
+  little lower than in the depth clip. Local and vast match closely at the same seed.
+- **Both, two chained apply nodes.** It combines: the figures still walk in, stop at the table and the camera still
+  dollies in, with no control pixels showing through. At strength 1 on both nodes the double conditioning overpowers
+  the reference: the clip turns very dark, mostly black silhouettes, losing face and clothing detail (the
+  blue-jumpsuit woman becomes dark). It works structurally, but the single-type clips look much better at this
+  seed/strength.
+- **Grey preview through the export unchanged (SDPose + RT-DETR).** SDPose with RT-DETR person boxes did find
+  both grey mannequins across all 124 frames; the clip follows the blockout as well as the drawn pose, keeps the
+  reference's colours and the camera move, and shows neither grey mannequin texture nor skeleton over it. The
+  keypoint extraction adds about 2 minutes on vast and, on local, the same order. The last criterion holds: ST-223
+  can drop its own pose drawing, and blockouts can use the grey preview as the pose control through the export's
+  untouched SDPose subgraph (or keep drawing in three.js for speed; the result does not require it).
+
+**Caveat.** The fixed prompt names the broad action, the table and the dolly-in, so the prompt alone asks for a
+similar shot. What the control visibly adds is the exact frame-0 placement, the table silhouette and the exact
+timing/framing across frames 0, 62 and 123; a no-control baseline was not run.
