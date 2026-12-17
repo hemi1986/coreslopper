@@ -4,11 +4,15 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import {
+  BlockoutRenderRecordSchema,
+  BlockoutSchema,
   BudgetError,
   ConfigError,
   ValidationError,
+  blockoutFramesForShot,
   cameraShot,
   ensureDir,
+  hashFile,
   loadModelsConfig,
   loadProject,
   modelCatalog,
@@ -17,6 +21,7 @@ import {
   repoRoot,
   resolveAnchor,
   resolveModel,
+  type Blockout,
   type ModelsConfig,
   type LoadedProject,
   type ProviderKind,
@@ -301,6 +306,55 @@ function clipSeconds(project: LoadedProject, shot: Shot, cues?: SoundCues): numb
   return Math.min(10, Math.max(2, Math.ceil(seconds)));
 }
 
+/**
+ * The clip length of a blockout shot: the shot's length converted by `blockoutFramesForShot` to the blockout's
+ * 17n+5 frames at 24 fps, as `blockout <project> <shot>` rendered it.
+ */
+function blockoutShotFrames(project: LoadedProject, shot: Shot, cues?: SoundCues): number {
+  if (!project.effectiveTiming) throw new ValidationError(`${shot.id}: run the timing stage first.`);
+  const seconds = resolveAnchor(shot.end, project.effectiveTiming, cues) - resolveAnchor(shot.start, project.effectiveTiming, cues);
+  return blockoutFramesForShot(seconds);
+}
+
+/**
+ * A shot's rendered blockout while its render is current: the render record belongs to the shot, the blockout file's
+ * hash and the shot's characters on screen equal the record, and the control video exists. Refuses a blockout never
+ * rendered or changed since.
+ */
+async function currentBlockout(
+  project: LoadedProject,
+  shot: Shot,
+  frames: number,
+): Promise<{ blockout: Blockout; video: string; frames: number }> {
+  const dir = join(project.paths.root, 'assets', 'blockouts');
+  const recordPath = join(dir, `${shot.id}.render.json`);
+  const blockoutPath = join(dir, `${shot.id}.json`);
+  const renderFirst = () => new ValidationError(`${shot.id}: render the blockout first (blockout <project> ${shot.id})`);
+  const changed = () => new ValidationError(`${shot.id}: the blockout changed since its render (blockout <project> ${shot.id})`);
+  if (!existsSync(recordPath)) throw renderFirst();
+  let record: z.infer<typeof BlockoutRenderRecordSchema>;
+  try {
+    record = BlockoutRenderRecordSchema.parse(JSON.parse(readFileSync(recordPath, 'utf8')));
+  } catch {
+    throw renderFirst();
+  }
+  if (!existsSync(blockoutPath)) throw changed();
+  const blockoutHash = await hashFile(blockoutPath);
+  const characters = [...new Set(shot.refs.characters)];
+  if (
+    record.shot !== shot.id ||
+    blockoutHash !== record.blockoutHash ||
+    characters.length !== record.characters.length ||
+    characters.some((character, index) => record.characters[index] !== character)
+  ) {
+    throw changed();
+  }
+  const blockout = BlockoutSchema.parse(JSON.parse(readFileSync(blockoutPath, 'utf8')));
+  const video = blockout.control.type === 'depth' ? record.depth : record.preview;
+  if (!existsSync(join(project.paths.root, video))) throw renderFirst();
+  return { blockout, video, frames };
+}
+
 /** The clip length of a camera shot: the library's 124 or 192 frames at 24 fps, unless the shot plans a longer one. */
 function cameraClipSeconds(shot: Shot, slug: string, frames: 124 | 192): number {
   const librarySeconds = Math.round((frames / 24) * 100) / 100;
@@ -440,6 +494,23 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
           prompt: shot.prompts.video,
           references,
           durationSeconds: cameraClipSeconds(shot, chosenCamera.slug, chosenCamera.frames),
+          seed: 2000 + number,
+        };
+      } else if (shot.blockout) {
+        const references = shotReferences(project, shot, { includePlate: false });
+        const blockoutFrames = blockoutShotFrames(project, shot, cues);
+        const { blockout, video, frames } = await currentBlockout(project, shot, blockoutFrames);
+        item = {
+          id: `clip:${shot.id}`,
+          out: `assets/clips/${shot.id}.mp4`,
+          review: { shot: shot.id },
+          after: [],
+          operation: references.length > 0 ? 'referenceToVideo' : 'textToVideo',
+          role: options.role ?? (references.length > 0 ? 'video.reference_to_video' : 'video.text_to_video'),
+          prompt: shot.prompts.video,
+          references,
+          control: { video, type: blockout.control.type, strength: blockout.control.strength },
+          durationSeconds: frames / 24,
           seed: 2000 + number,
         };
       } else {

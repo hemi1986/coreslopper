@@ -5,6 +5,7 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import {
   ConfigError,
+  ControlVideoSchema,
   Fl2vaPromptSchema,
   FlexPromptSchema,
   H3PromptSchema,
@@ -100,6 +101,8 @@ export const BatchItemSchema = z
     role: z.string().min(1),
     /** Camera shot of the shot library (`camera-shots.ts`) a clip renders (ADR 0072). */
     cameraShot: z.string().optional(),
+    /** A Control Video that steers a clip's layout and motion (ADR 0073). */
+    control: ControlVideoSchema.optional(),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
     /**
