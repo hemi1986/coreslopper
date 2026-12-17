@@ -204,6 +204,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-215](ST-215-a-camera-shot-renders-without-turbo.md) | A camera-shot item renders on plain MiniMax H3 without the turbo LoRA | domain | Generation | should | – | – | ST-211 |
 | [ST-217](ST-217-the-render-plays-a-clip-from-its-in-point.md) | The render plays a shot's clip from its clip in-point | domain | Render | should | – | – | ST-213 |
 | [ST-218](ST-218-agents-pick-and-prompt-camera-shots.md) | The storyboard and ai-clips agents pick, prompt and judge camera shots | task | – | should | – | – | ST-211, ST-212, ST-213, ST-214, ST-215 |
+| [ST-220](ST-220-spike-h3-controlnet-from-a-blockout.md) | Spike whether MiniMax H3 follows a control video rendered from a grey blockout | spike | – | should | – | medium | – |
 | [ST-222](ST-222-a-storyboard-shot-plans-a-blockout.md) | A storyboard shot plans a blockout | domain | Storyboard | should | – | low | ST-212 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |

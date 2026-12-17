@@ -10,7 +10,7 @@ depends_on: []
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md, docs/research/blockout-mannequins.md]
-status: in-progress
+status: done
 ---
 
 ## Question
