@@ -35,7 +35,7 @@ pose are never chained. The vast template downloads none of the three files.
       tag table).
 - [x] `config/models.yaml` `comfyui_locks` lists the patch file for all control graphs and the SDPose and RT-DETR
       files for the pose graphs; the adapter refuses another file.
-- [ ] Local: `doctor` names each of the three files that is missing, with its download command; a missing file
+- [x] Local: `doctor` names each of the three files that is missing, with its download command; a missing file
       refuses a control item that needs it before any call with the same hint.
 - [ ] vast: the rental gets the patch, and for a pose item SDPose and RT-DETR, before the first control item –
       downloaded at boot or on demand – and a rental without them refuses the item with a message that says how to
