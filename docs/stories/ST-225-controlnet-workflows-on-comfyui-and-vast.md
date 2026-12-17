@@ -40,7 +40,7 @@ pose are never chained. The vast template downloads none of the three files.
 - [x] vast: the rental gets the patch, and for a pose item SDPose and RT-DETR, before the first control item –
       downloaded at boot or on demand – and a rental without them refuses the item with a message that says how to
       get them.
-- [ ] `tests/vast-workflows.test.ts` (or a sibling) checks every control graph: the tags exist; in a depth graph the
+- [x] `tests/vast-workflows.test.ts` (or a sibling) checks every control graph: the tags exist; in a depth graph the
       control video reaches the apply node and no SDPose node is in it; in a pose graph the control video reaches
       SDPose and SDPose's drawn pose reaches the apply node; the files are in the locks.
 - [ ] `npm test`, `npm run typecheck` and the gate are green.
