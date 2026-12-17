@@ -1,4 +1,5 @@
 import type {
+  Blockout,
   CharacterBible,
   InkLyricsConfig,
   LocalRenderValues,
@@ -178,4 +179,24 @@ export const defaultThumbnailProps: ThumbnailProps = {
   tagFont: { family: 'JetBrains Mono', weight: 700 },
   colors: { background: '#050510', slab: '#0d0d24', slabText: '#f8f8ff', accent: '#f9f002', accentText: '#050510' },
   fonts: [],
+};
+
+/** Which pass of a blockout is rendered: the grey preview (also the pose control video) or the depth map. */
+export type BlockoutPass = 'preview' | 'depth';
+
+/** Props of the Blockout composition (ST-223). */
+export interface BlockoutProps extends Record<string, unknown> {
+  blockout: Blockout;
+  pass: BlockoutPass;
+}
+
+export const defaultBlockoutProps: BlockoutProps = {
+  blockout: {
+    seconds: 1,
+    mannequins: [],
+    props: [],
+    camera: [{ at: 0, position: [0, 1.2, 4], target: [0, 1, 0], focalLength: 35 }],
+    control: { type: 'depth', strength: 1 },
+  },
+  pass: 'preview',
 };
