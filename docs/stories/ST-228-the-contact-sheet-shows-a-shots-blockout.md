@@ -29,7 +29,7 @@ English like the rest of the board.
       click plays the preview, the toggle plays the control video of the blockout's type.
 - [x] A card of a shot that plans a blockout without a render shows "Blockout not rendered yet"; with a stale render
       "Blockout changed since its render".
-- [ ] A shot without a blockout shows no blockout element.
+- [x] A shot without a blockout shows no blockout element.
 - [ ] The board serves the blockout videos through its whitelist of project files and nothing else of
       `assets/blockouts/`.
 - [ ] Tests for the read model (the three card states) and the whitelist; `npm test`, `npm run typecheck` and the

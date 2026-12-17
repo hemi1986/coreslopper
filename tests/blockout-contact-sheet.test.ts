@@ -165,6 +165,13 @@ describe('the contact sheet blockout read model', () => {
     const card = ok(await contactSheet(dir)).cards[1]!;
     expect(card.blockout).toEqual({ status: 'changed' });
   });
+
+  it('a shot without a blockout has no blockout field, even with a blockout file on disk', async () => {
+    const { dir } = await workspace({ blockout: false });
+    await writeBlockout(dir);
+    const cards = ok(await contactSheet(dir)).cards;
+    expect(cards.every((card) => !('blockout' in card))).toBe(true);
+  });
 });
 
 // ---- the tab's module ----
@@ -278,5 +285,11 @@ describe('the contact sheet blockout card', () => {
     expect(panel.getAttribute('data-blockout')).toBe('changed');
     expect(panel.text()).toContain('Blockout changed since its render');
     expect(panel.all().some((node) => node.tagName === 'VIDEO' || node.className === 'sheet-blockout-toggle')).toBe(false);
+  });
+
+  it('a shot without a blockout has no blockout element', () => {
+    const body = sheets(card('shot-002'));
+    expect(nodes(body).some((node) => node.className.includes('sheet-blockout'))).toBe(false);
+    expect(nodes(body).map((node) => node.text()).join('')).not.toContain('Blockout');
   });
 });
