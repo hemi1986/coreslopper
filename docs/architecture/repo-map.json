@@ -136,6 +136,15 @@
   ],
   "ranking": [
     {
+      "path": "packages/cli",
+      "score": 0.61,
+      "reasons": [
+        "294 changed files in recent history",
+        "shared library",
+        "shared infrastructure – not a domain slice"
+      ]
+    },
+    {
       "path": "scripts/audio-analysis",
       "score": 0.15,
       "reasons": [
@@ -150,33 +159,28 @@
       ]
     },
     {
-      "path": "packages/cli",
-      "score": 0.06,
-      "reasons": [
-        "shared library",
-        "shared infrastructure – not a domain slice"
-      ]
-    },
-    {
       "path": "packages/remotion",
       "score": 0.06,
       "reasons": [
+        "2 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/core",
-      "score": 0.01,
+      "score": 0.04,
       "reasons": [
+        "118 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
     },
     {
       "path": "packages/providers",
-      "score": 0.01,
+      "score": 0.02,
       "reasons": [
+        "28 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]

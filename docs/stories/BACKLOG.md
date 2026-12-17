@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 107 of 111 domain stories done** · scenarios 392 of 407
+**Progress: 108 of 111 domain stories done** · scenarios 395 of 407
 
-**224 stories** · In Progress: 0 · Ready: 13 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 211 · Superseded: 0
+**224 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 212 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -25,5 +25,4 @@ Done and superseded stories: [DONE.md](DONE.md)
 | [ST-229](ST-229-agents-plan-write-and-judge-blockouts.md) | The storyboard, ai-clips and art-director agents plan, write and judge blockouts | task | – | should | – | medium | ST-224, ST-226, ST-227, ST-218 |
 | [ST-228](ST-228-the-contact-sheet-shows-a-shots-blockout.md) | The contact sheet shows a shot's blockout | task | – | could | – | low | ST-224 |
 | [ST-230](ST-230-blockout-control-feature-check.md) | A blockout shot goes from the storyboard to the render with its control video | feature-check | – | should | – | medium | all of `blockout-control` |
-| [ST-216](ST-216-a-crash-zoom-is-ramped-after-the-render.md) | A crash zoom is ramped to three frames after the render | domain | Generation | could | – | – | ST-215 |
 | [ST-219](ST-219-bench-camera-shots-on-pika.md) | Bench whether camera shots work on Pika H3 Flex | spike | – | could | – | – | ST-215, ST-218 |
