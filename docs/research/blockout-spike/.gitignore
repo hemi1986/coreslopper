@@ -1,0 +1,6 @@
+# Throwaway spike outputs: generated media, downloaded assets, derived pose data.
+renders/
+public/
+*.glb
+*.mp4
+pose-frames.json
