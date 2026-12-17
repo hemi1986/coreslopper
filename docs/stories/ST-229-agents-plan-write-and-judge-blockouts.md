@@ -33,7 +33,7 @@ or agent.
       against the shot; judges a clip with a control video against its preview at the same frames; a mannequin's
       place, move or camera move the clip does not follow is a blocking defect; the fix names a new prompt, a changed
       blockout, or a higher strength up to 1.5, which the ai-clips agent applies with `queue add --replace`.
-- [ ] The artifacts hook checks `assets/blockouts/*.json` on edit (ST-224's checks, no render).
+- [x] The artifacts hook checks `assets/blockouts/*.json` on edit (ST-224's checks, no render).
 - [ ] `workspace/AGENTS.md`, `docs/glossary.md` (done in discovery), `comfyui/README.md` (the control graphs and
       tags) and `docs/providers.md` name the feature where they list H3 behaviour.
 - [ ] `npm test`, `npm run typecheck` and the gate are green.
