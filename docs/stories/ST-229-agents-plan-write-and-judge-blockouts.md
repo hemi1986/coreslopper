@@ -36,7 +36,7 @@ or agent.
 - [x] The artifacts hook checks `assets/blockouts/*.json` on edit (ST-224's checks, no render).
 - [x] `workspace/AGENTS.md`, `docs/glossary.md` (done in discovery), `comfyui/README.md` (the control graphs and
       tags) and `docs/providers.md` name the feature where they list H3 behaviour.
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - Mannequin moves beyond the catalog
