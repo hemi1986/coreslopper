@@ -1377,3 +1377,32 @@ comfyui_locks:
     clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
     vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
     lora_name: [minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors]
+  # Fun ControlNet Union 2.0 int8 graphs (ST-225): the patch file all of them load, and the SDPose and
+  # RT-DETR files the pose graphs add. Depth graphs may not load the pose files and vice versa.
+  h3-ref2va-control:
+    unet_name: [minimax_h3_ref2va_pruned_int8_convrot.safetensors]
+    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
+    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
+    lora_name: [minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors]
+    name: [minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors]
+  h3-ref2va-control-pose:
+    unet_name: [minimax_h3_ref2va_pruned_int8_convrot.safetensors, rt_detr_v4-x-hgnet_fp16.safetensors]
+    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
+    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
+    lora_name: [minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors]
+    ckpt_name: [sdpose_wholebody_fp16.safetensors]
+    name: [minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors]
+  h3-fl2va-control:
+    unet_name: [minimax_h3_fl2va_pruned_int8_convrot.safetensors]
+    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
+    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
+    lora_name: [minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors]
+    name: [minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors]
+  h3-fl2va-control-pose:
+    unet_name: [minimax_h3_fl2va_pruned_int8_convrot.safetensors, rt_detr_v4-x-hgnet_fp16.safetensors]
+    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
+    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
+    lora_name: [minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors]
+    ckpt_name: [sdpose_wholebody_fp16.safetensors]
+    name: [minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors]
+
