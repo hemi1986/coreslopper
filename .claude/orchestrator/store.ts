@@ -2,23 +2,27 @@
  * The orchestrator's files under `.claude/state/orchestrator/` – the only module that writes there (plan 3, E1):
  *
  *   driver.json                         who drives (PID, host)
+ *   children.json                       the detached processes of the driver that may still run (pid and start time)
  *   <run>/run.json                      the state (`RunState`), changed only through `update`
+ *   <run>/questions.json                what the run asks the user (`QuestionStore`), changed only through `updateQuestions`
  *   <run>/log.jsonl                     every event with its time, append only
  *   <run>/steps/<st-nnn>-<nn>-<step>.json   prompt, raw output, checked result of one step
  *   <run>/gates/<st-nnn>-<nn>.log       the full output of one gate run (the path; `gates.ts` writes into it)
+ *   <run>/summary.md, final-verify.log, pr-body.md   what the finish leaves (`path`, `writeText`)
  *
  * `update` reads, applies, validates and writes under the lock, so two processes never lose each other's change. A
  * file that cannot be read or does not pass `runStateErrors` is an error and is never overwritten.
  *
  * The root is a parameter: the store works on any checkout (E9), not on the one this file sits in.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { isLane } from "../lib/lane.ts";
 import { type LockOptions, withStateLock, writeJson } from "../lib/state-file.ts";
-import { limitsErrors, MAX_PARALLEL } from "./config.ts";
-import type { BlockKind, HarnessName, RunState, StepRecord, StopReason } from "./types.ts";
+import { DEFAULT_ORCHESTRATOR_CONFIG, limitsErrors, MAX_PARALLEL } from "./config.ts";
+import type { BlockKind, HarnessName, QuestionStore, RunState, StepRecord, StopReason } from "./types.ts";
 import { PHASES, REVIEWERS } from "./types.ts";
 
 export class StoreError extends Error {}
@@ -31,7 +35,7 @@ export const STATE_DIR = ".claude/state/orchestrator";
 // Records, so that a new member of the union is a type error here until the list knows it.
 const STOP_REASONS: Record<StopReason, true> = {
   "nothing-left": true, "max-stories": true, "max-failures": true, budget: true, "foundation-gate": true,
-  "integration-red": true, "harness-unavailable": true, interrupted: true,
+  "integration-red": true, "harness-unavailable": true, interrupted: true, "finish-failed": true,
 };
 const BLOCK_KINDS: Record<BlockKind, true> = {
   question: true, spec: true, "review-block": true, "still-open": true, "fix-rounds": true,
@@ -66,6 +70,8 @@ const reviewOk = (r: unknown): boolean =>
   obj(r) && member(new Set(REVIEWERS), r.agent) && count(r.round) && str(r.at) && str(r.commit) && member(VERDICTS, r.verdict)
   && list(r.findings, findingOk) && list(r.questions, questionOk);
 
+const answerOk = (a: unknown): boolean => obj(a) && str(a.id) && text(a.question) && text(a.answer);
+
 const usageOk = (u: unknown): boolean =>
   u === null || (obj(u) && ["input", "output", "cacheRead", "cacheWrite"].every((k) => count(u[k])) && (u.costUsd === null || (typeof u.costUsd === "number" && Number.isFinite(u.costUsd))));
 
@@ -81,6 +87,7 @@ export function stepRecordErrors(raw: unknown, path = "step"): string[] {
   if (!strOrNull(raw.model)) errs.push(`${path}.model: must be a string or null`);
   if (!str(raw.startedAt)) errs.push(`${path}.startedAt: is missing`);
   if (!count(raw.ms)) errs.push(`${path}.ms: must be a whole number ≥ 0`);
+  if (raw.waitedMs !== undefined && !count(raw.waitedMs)) errs.push(`${path}.waitedMs: must be a whole number ≥ 0`);
   if (!usageOk(raw.usage)) errs.push(`${path}.usage: must be null or { input, output, cacheRead, cacheWrite, costUsd }`);
   if (!text(raw.result)) errs.push(`${path}.result: must be a string`);
   return errs;
@@ -97,9 +104,15 @@ function orderErrors(raw: unknown, path: string): string[] {
     case "findings":
       return list(raw.findings, findingOk) ? [] : [`${path}.findings: must be a list of findings`];
     case "conflict":
-      return list(raw.files, str) ? [] : [`${path}.files: must be a list of paths`];
+      return [
+        ...(list(raw.files, str) ? [] : [`${path}.files: must be a list of paths`]),
+        ...(raw.answers === undefined || list(raw.answers, answerOk) ? [] : [`${path}.answers: must be a list of { id, question, answer }`]),
+      ];
     case "answers":
-      return list(raw.answers, (a) => obj(a) && str(a.id) && text(a.question) && text(a.answer)) ? [] : [`${path}.answers: must be a list of { id, question, answer }`];
+      return [
+        ...(list(raw.answers, answerOk) ? [] : [`${path}.answers: must be a list of { id, question, answer }`]),
+        ...(raw.then === undefined ? [] : orderErrors(raw.then, `${path}.then`)),
+      ];
     default:
       return [`${path}.kind: must be build, resume, gates, findings, conflict or answers, is ${JSON.stringify(raw.kind)}`];
   }
@@ -131,6 +144,9 @@ function storyErrors(raw: unknown, key: string): string[] {
   if (!list(raw.decisions, (x) => obj(x) && str(x.question) && str(x.decision) && str(x.why))) bad("decisions", "every decision needs question, decision and why");
   if (!list(raw.newTerms, (x) => obj(x) && str(x.term) && str(x.meaning))) bad("newTerms", "every term needs term and meaning");
   if (!list(raw.adrProposals, (x) => obj(x) && str(x.title) && str(x.why))) bad("adrProposals", "every proposal needs title and why");
+  // Written from T09b on; a state from before has neither, which is no error. Present and misshapen is.
+  if (raw.feature !== undefined && !strOrNull(raw.feature)) bad("feature", "must be a string or null");
+  if (raw.interactions !== undefined && !list(raw.interactions, (x) => obj(x) && str(x.story) && str(x.effect))) bad("interactions", "every entry needs story and effect");
   if (!list(raw.notes, text)) bad("notes", "must be a list of strings");
   const blocked = raw.blocked;
   if (blocked !== null && !(obj(blocked) && member(BLOCK_KINDS, blocked.kind) && text(blocked.detail) && (PHASES as readonly unknown[]).includes(blocked.from) && str(blocked.at))) {
@@ -140,6 +156,14 @@ function storyErrors(raw: unknown, key: string): string[] {
   }
   if (!strOrNull(raw.mergeCommit)) bad("mergeCommit", "must be a string or null");
   else if ((raw.phase === "done") !== (raw.mergeCommit !== null)) bad("mergeCommit", raw.phase === "done" ? "a done story needs its merge commit" : "only a done story has a merge commit");
+  // Written from T12 on; a state from before has none of them.
+  if (raw.asked !== undefined && !list(raw.asked, questionOk)) bad("asked", "must be a list of questions");
+  if (raw.stalled !== undefined) errs.push(...orderErrors(raw.stalled, `${path}.stalled`));
+  if (raw.extraRound !== undefined && typeof raw.extraRound !== "boolean") bad("extraRound", "must be true or false");
+  if (raw.answered !== undefined && !list(raw.answered, (a) => answerOk(a) && str((a as Obj).askedAt))) bad("answered", "every entry needs id, question, answer and askedAt");
+  if (raw.accepted !== undefined && !list(raw.accepted, str)) bad("accepted", "must be a list of finding IDs");
+  // Written since changes are set aside for the user; a state from before has none, which is no error.
+  if (raw.proposals !== undefined && !list(raw.proposals, (x) => obj(x) && str(x.file) && list(x.paths, str) && str(x.at))) bad("proposals", "every entry needs file, paths and at");
   if (!Array.isArray(raw.steps)) bad("steps", "must be a list");
   else raw.steps.forEach((s, i) => errs.push(...stepRecordErrors(s, `${path}.steps[${i}]`)));
   return errs;
@@ -162,8 +186,42 @@ export function runStateErrors(raw: unknown): string[] {
   const stop = raw.stop;
   if (stop !== null && !(obj(stop) && str(stop.at) && member(STOP_REASONS, stop.reason) && text(stop.detail))) errs.push("stop must be null or { at, reason, detail }");
   if (!strOrNull(raw.pr)) errs.push("pr must be a string or null");
+  // Written from T11 on; a state from before has none, which is no error. Present and misshapen is.
+  if (raw.finish !== undefined && !(obj(raw.finish) && typeof raw.finish.push === "boolean" && typeof raw.finish.pullRequest === "boolean")) {
+    errs.push("finish must be { push, pullRequest } (both true or false)");
+  }
   if (!obj(raw.stories)) errs.push("stories must be an object (story ID → story)");
   else for (const [key, story] of Object.entries(raw.stories)) errs.push(...storyErrors(story, key));
+  return errs;
+}
+
+/** A state written before a limit existed gets its default when it is read; anything else is left to the check. */
+function withLimitDefaults(raw: unknown): unknown {
+  if (!obj(raw) || !obj(raw.limits) || raw.limits.usageLimitWaitMinutes !== undefined) return raw;
+  return { ...raw, limits: { ...raw.limits, usageLimitWaitMinutes: DEFAULT_ORCHESTRATOR_CONFIG.limits.usageLimitWaitMinutes } };
+}
+
+const EFFECTS = new Set(["round", "accept", "replan"]);
+
+const storeQuestionOk = (q: unknown): boolean =>
+  obj(q) && str(q.id) && str(q.story) && member(new Set(["builder", "orchestrator", ...REVIEWERS]), q.source) && typeof q.blocking === "boolean"
+  && ["domain", "product", "technical"].includes(q.kind as string) && str(q.question) && text(q.evidence) && str(q.recommended)
+  && list(q.options, (o) => obj(o) && str(o.key) && str(o.answer) && str(o.consequence) && (o.effect === undefined || member(EFFECTS, o.effect)))
+  && strOrNull(q.answer) && str(q.askedAt) && strOrNull(q.appliedAt)
+  && (q.earlier === undefined || list(q.earlier, str)) && (q.continuedIn === undefined || str(q.continuedIn));
+
+/** Everything wrong with a question store (`<run>/questions.json`), empty when it is whole. */
+export function questionStoreErrors(raw: unknown): string[] {
+  if (!obj(raw)) return ["the question store is not a JSON object"];
+  const errs: string[] = [];
+  if (raw.version !== 1) errs.push(`version must be 1, is ${JSON.stringify(raw.version)}`);
+  if (!str(raw.run)) errs.push("run is missing");
+  if (!Array.isArray(raw.questions)) return [...errs, "questions must be a list"];
+  raw.questions.forEach((q, i) => {
+    if (!storeQuestionOk(q)) errs.push(`questions[${i}] is not a whole question`);
+  });
+  const ids = raw.questions.map((q) => (obj(q) ? q.id : undefined));
+  if (new Set(ids).size !== ids.length) errs.push("two questions have the same ID");
   return errs;
 }
 
@@ -192,12 +250,22 @@ export interface Store {
   create(state: RunState): RunState;
   /** Reads the state, applies `change`, validates the result and writes it, all under the lock. Returns the result. */
   update(change: (state: RunState) => RunState): RunState;
+  /** The questions of the run (`questions.json`), or null when there are none yet. A file that is broken is an error. */
+  readQuestions(): QuestionStore | null;
+  /** Like `update`, for the question store: under the lock of the state, validated, temp and rename. */
+  updateQuestions(change: (store: QuestionStore) => QuestionStore): QuestionStore;
   /** Appends one line to `log.jsonl`: `{ at, ...event }`. */
   log(event: { type: string } & Record<string, unknown>): void;
   /** Writes `steps/<st-nnn>-<nn>-<step>.json` and returns its path. */
   writeStep(step: StepFile): string;
   /** The path of the gate log of one run of the gates; its directory exists. */
   gateLog(story: string, n: number): string;
+  /** The path of the patch of what a gate step set aside (`proposals/st-nnn-<nn>.patch`); its directory exists. */
+  proposalFile(story: string, n: number): string;
+  /** The path of a file next to `run.json` (`final-verify.log`); the directory exists. The name is a plain file name. */
+  path(name: string): string;
+  /** Writes a text file next to `run.json` – temp and rename, so a reader never sees half of it – and returns its path. */
+  writeText(name: string, text: string): string;
 }
 
 export interface StoreOptions {
@@ -214,17 +282,33 @@ const safe = (what: string, value: string): string => {
 
 export const stateDir = (root: string): string => join(root, STATE_DIR);
 
+/** Every run of the checkout whose state can be read, the newest (by start time) first. */
+export function listRuns(root: string): RunState[] {
+  const dir = stateDir(root);
+  if (!existsSync(dir)) return [];
+  const runs: RunState[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+    try {
+      const raw = withLimitDefaults(JSON.parse(readFileSync(join(dir, entry.name, "run.json"), "utf8")));
+      if (!runStateErrors(raw).length) runs.push(raw as RunState);
+    } catch {
+      continue;
+    }
+  }
+  return runs.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
 export function openStore(root: string, run: string, options: StoreOptions = {}): Store {
   const dir = join(stateDir(root), safe("run", run));
   const file = join(dir, "run.json");
   const now = options.now ?? (() => new Date());
-  const lock: LockOptions = { owner: "kataster run", ...options.lock };
+  const lock: LockOptions = { owner: "kataster staffellauf", ...options.lock };
 
   const readFile = (): RunState | null => {
     if (!existsSync(file)) return null;
     let raw: unknown;
     try {
-      raw = JSON.parse(readFileSync(file, "utf8"));
+      raw = withLimitDefaults(JSON.parse(readFileSync(file, "utf8")));
     } catch (err) {
       throw new StoreError(`${file} cannot be read: ${(err as Error).message}. It is left as it is – fix or remove it by hand.`);
     }
@@ -241,10 +325,35 @@ export function openStore(root: string, run: string, options: StoreOptions = {})
     return plain as RunState;
   };
 
+  const questionsFile = join(dir, "questions.json");
+  const readQuestionsFile = (): QuestionStore | null => {
+    if (!existsSync(questionsFile)) return null;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(questionsFile, "utf8"));
+    } catch (err) {
+      throw new StoreError(`${questionsFile} cannot be read: ${(err as Error).message}. It is left as it is – fix or remove it by hand.`);
+    }
+    const errors = questionStoreErrors(raw);
+    if (errors.length) throw new StoreError(`${questionsFile} is invalid and is left as it is:\n  - ${errors.join("\n  - ")}`);
+    return raw as QuestionStore;
+  };
+
   return {
     dir,
     file,
     read: readFile,
+    readQuestions: readQuestionsFile,
+    updateQuestions(change) {
+      // The lock of `run.json`: one writer of the run's directory at a time.
+      return withStateLock(file, () => {
+        const next: unknown = JSON.parse(JSON.stringify(change(structuredClone(readQuestionsFile() ?? { version: 1, run, questions: [] }))));
+        const errors = questionStoreErrors(next);
+        if (errors.length) throw new StoreError(`refusing to write an invalid question store:\n  - ${errors.join("\n  - ")}`);
+        writeJson(questionsFile, next);
+        return next as QuestionStore;
+      }, lock);
+    },
     create(state) {
       return withStateLock(file, () => {
         if (existsSync(file)) throw new StoreError(`${file} exists already`);
@@ -277,6 +386,22 @@ export function openStore(root: string, run: string, options: StoreOptions = {})
       const name = `${safe("story", story).toLowerCase()}-${String(n).padStart(2, "0")}.log`;
       mkdirSync(join(dir, "gates"), { recursive: true });
       return join(dir, "gates", name);
+    },
+    proposalFile(story, n) {
+      mkdirSync(join(dir, "proposals"), { recursive: true });
+      return join(dir, "proposals", `${safe("story", story).toLowerCase()}-${String(n).padStart(2, "0")}.patch`);
+    },
+    path(name) {
+      mkdirSync(dir, { recursive: true });
+      return join(dir, safe("file", name));
+    },
+    writeText(name, text) {
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, safe("file", name));
+      const temp = `${path}.${process.pid}.tmp`;
+      writeFileSync(temp, text, "utf8");
+      renameSync(temp, path);
+      return path;
     },
   };
 }
@@ -316,13 +441,17 @@ export function driverAlive(claim: DriverClaim): boolean {
 export interface TakenDriver {
   /** Set when the claim of a dead driver was taken over. */
   warning: string | null;
+  /** Set when processes a dead driver had started were still running and have been ended. */
+  orphans: string | null;
   /** Gives the claim back; only if it is still ours. */
   release(): void;
 }
 
 /**
  * Makes this process the driver: `driver.json` with PID and host. A driver that lives is an error; the claim of a
- * dead one is taken over with a warning (its run is `running` in the state and `resume` goes on from there).
+ * dead one is taken over with a warning (its run is `running` in the state and `resume` goes on from there). What a
+ * driver before this one started and left behind is ended here, before anything else runs (`endChildren`) – also
+ * when the claim itself is gone (the third Ctrl+C gives it back while a child may still be on its way out).
  */
 export function takeDriver(root: string, options: { now?: () => Date; lock?: LockOptions } = {}): TakenDriver {
   const file = driverFile(root);
@@ -335,12 +464,125 @@ export function takeDriver(root: string, options: { now?: () => Date; lock?: Loc
       warning = `the driver of pid ${old.pid} (since ${old.at}) is gone – taking over`;
     }
     writeJson(file, { pid: process.pid, host: hostname(), at: now().toISOString() } satisfies DriverClaim);
+    const ended = endChildren(root);
+    const orphans = ended ? `ended ${ended} process group${ended === 1 ? "" : "s"} an earlier driver had left running` : null;
+    childrenRoot = root;
     const release = (): void => {
+      if (childrenRoot === root) childrenRoot = null;
       const mine = readDriver(root);
       if (mine?.pid === process.pid && mine.host === hostname()) rmSync(file, { force: true });
       process.off("exit", release);
     };
     process.on("exit", release);
-    return { warning, release };
-  }, { owner: "kataster run", ...options.lock });
+    return { warning, orphans, release };
+  }, { owner: "kataster staffellauf", ...options.lock });
+}
+
+// --------------------------------------------------------------------------
+// The driver's children
+// --------------------------------------------------------------------------
+/**
+ * The harness processes and the gate commands are started detached, in process groups of their own: after a SIGKILL of
+ * the driver they go on, and a `resume` would start a second builder beside the first. So each of them is written down
+ * while it runs, and the next driver ends what is left.
+ */
+export interface ChildRecord {
+  /** The leader of the group. */
+  pid: number;
+  /** `processStart` of the leader – a pid that has been given out again has another one. Null: it could not be told. */
+  start: string | null;
+}
+
+const childrenFile = (root: string): string => join(stateDir(root), "children.json");
+
+/** The checkout this process drives; set while it holds the claim. Outside it nothing is recorded. */
+let childrenRoot: string | null = null;
+
+/** The ID of this boot, or null where it cannot be read. */
+function bootId(): string | null {
+  try {
+    return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * When the process started; null when there is no such process or it cannot be told. On Linux "<boot_id> <starttime>",
+ * the clock ticks from boot to start as `/proc` has them: `ps -o lstart=` adds them to the boot time, which moves with
+ * every correction of the clock (measured under WSL2: 3 s within 6 s), and a driver's own orphan would look like a
+ * stranger. Elsewhere, and without a boot ID, the date `ps` prints.
+ */
+export function processStart(pid: number): string | null {
+  const boot = process.platform === "linux" ? bootId() : null;
+  if (boot !== null) {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      // Field 2, the name, is in parentheses and may hold blanks and parentheses: count from behind the last one.
+      const ticks = stat.slice(stat.lastIndexOf(")") + 1).trim().split(" ")[19];
+      return ticks ? `${boot} ${ticks}` : null;
+    } catch {
+      return null;
+    }
+  }
+  const r = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  return !r.error && r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
+}
+
+/** The records of a file; what does not look like one is dropped. A pid of 1 or less would mean "every process". */
+export function readChildren(root: string): ChildRecord[] {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(childrenFile(root), "utf8"));
+    return Array.isArray(raw)
+      ? raw.filter((c): c is ChildRecord => obj(c) && Number.isInteger(c.pid) && (c.pid as number) > 1 && (c.start === null || str(c.start)))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function changeChildren(root: string, change: (list: ChildRecord[]) => ChildRecord[]): void {
+  const file = childrenFile(root);
+  try {
+    withStateLock(file, () => writeJson(file, change(readChildren(root))), { owner: "kataster staffellauf" });
+  } catch (error) {
+    // Losing a record must not end a step; it only means an orphan would not be found.
+    process.stderr.write(`warning: ${file} could not be written: ${error instanceof Error ? error.message : String(error)}\n`);
+  }
+}
+
+/**
+ * Records a detached child that just started; returns what takes it out again once its group is gone. Nothing happens
+ * on Windows (there are no process groups) or in a process that does not hold the driver's claim.
+ */
+export function trackChild(pid: number | undefined): () => void {
+  const root = childrenRoot;
+  if (root === null || pid === undefined || process.platform === "win32") return () => {};
+  const record: ChildRecord = { pid, start: processStart(pid) };
+  changeChildren(root, (list) => [...list.filter((c) => c.pid !== pid), record]);
+  return () => changeChildren(root, (list) => list.filter((c) => c.pid !== pid));
+}
+
+/**
+ * Ends what is recorded: SIGKILL to each process group, also when its leader is gone already (the group keeps its ID as
+ * long as a member lives). A leader that runs with another start time is a stranger – the pid was given out again – and
+ * is left alone, and so is one whose start time cannot be compared. Returns how many groups were there to be ended.
+ */
+export function endChildren(root: string): number {
+  if (process.platform === "win32") return 0;
+  const recorded = readChildren(root);
+  if (!recorded.length) return 0;
+  let ended = 0;
+  for (const { pid, start } of recorded) {
+    const running = processStart(pid);
+    if (running !== null && running !== start) continue;
+    try {
+      process.kill(-pid, "SIGKILL");
+      ended += 1;
+    } catch {
+      // the group is gone already
+    }
+  }
+  changeChildren(root, () => []);
+  return ended;
 }

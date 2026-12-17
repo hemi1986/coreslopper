@@ -12,19 +12,34 @@ and the context. These rules hold for every pass.
 - Code you are about to change that has no test yet gets a characterization test first, committed on its own before
   the story tests. When it contradicts the story, stop that part and return `spec-wrong`.
 - One commit per scenario (or per checklist item), message starting with `ST-NNN: `. Stage files by name – never
-  `git add -A` or `git add .`. `BACKLOG.md` and `DONE.md` are generated: leave them out of your commits.
+  `git add -A` or `git add .`.
+- Run only the tests you are working on (red → green) and the type check. Do not run `verify.ts`, the whole test
+  suite or the browser tests: the orchestrator runs them as a gate after every pass and sends you the failing part. A
+  checklist item that only says the suite, the type check or the gate is green: tick it and name it in `criteria` with
+  a `note` – the gate proves it.
+- `docs/stories/BACKLOG.md` and `DONE.md` are generated: a hook writes them again whenever you tick a box. Do not
+  commit them, do not reset them, do not edit them – the orchestrator puts them back before it checks your work.
 - Tick every acceptance item in the story file (`- [x]`), the last one too, and change nothing else in the story
-  file. Every pass ends with all work committed and the working tree clean.
+  file. Every pass ends with all work committed and the working tree clean – except for those two files.
 
 ## What is not yours
 
-- Do not change `.claude/`, `.opencode/`, the glossary files (`CONTEXT.md`), `docs/adr/`,
-  `docs/stories/OPEN_QUESTIONS.md`, `AGENTS.md` or `CLAUDE.md`, and no other story file. A word the glossary lacks
-  goes into `newTerms`, a decision that deserves an ADR into `adrProposals`.
+- Do not change `.claude/`, `.opencode/`, `docs/stories/OPEN_QUESTIONS.md`, `AGENTS.md` or `CLAUDE.md`.
 - No push, no branch switch, no scripts for story status, metrics or a worker report. The orchestrator keeps the
   books; you write code, tests, ticks and commits.
 - Nobody answers a question while you work. A decision you cannot take with a default ends the pass with `blocked`
   (or `spec-wrong` when the story itself is wrong) and the question with its options in `questions`.
+- What your work means for **another** story of the feature goes into `interactions` – also what you decided to
+  leave to it; when it needs a domain decision, the pass is `blocked`.
+
+## Changes the user decides on
+
+When a criterion or a finding asks for a change to the glossary (`CONTEXT.md`), an ADR (`docs/adr/`), a feature spec
+(`docs/features/`) or another story file, make it in a commit of its own (`ST-NNN: …`) and tick the item. The
+orchestrator takes these changes off the branch before the checks and keeps them as a patch for the user: they cost no
+fix round, and the code and tests must be green without them. What the task's *Set aside for the user* lists is done –
+do not make it again. `newTerms` and `adrProposals` are for an idea nobody asked for: a term or a decision you noticed
+on your own.
 
 **A technical detail is decided with a default – not blocked.** Record it in `decisions` (`question`, `decision`,
 `why`) when **all** hold: (1) it is *how*, not *what the domain does* – the status and body of an error the story does

@@ -7,6 +7,7 @@ priority: should
 size: null
 risk: medium
 depends_on: [ST-220, ST-215]
+touches: ["comfyui/**", "config/models.yaml", "packages/providers/src/**", "packages/cli/src/doctor.ts"]
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/h3-controlnet-blockout.md]

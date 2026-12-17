@@ -5,7 +5,8 @@
  * Pure: no file, no process, no clock. The code judges the reviewers' judgement (E12): the `verdict` a reviewer
  * gives can only make the outcome stricter than the findings do, never milder.
  */
-import type { BlockKind, Finding, Limits, ReviewerName, ReviewRecord, RunState, StopReason, StoryRun } from "./types.ts";
+import type { BacklogEntry, BlockKind, Finding, Limits, ReviewerName, ReviewRecord, RunState, SiblingFinding, StopReason, StoryRun } from "./types.ts";
+import { pickNext } from "./scheduler.ts";
 import { REVIEWERS } from "./types.ts";
 
 export type ReviewDecision =
@@ -20,6 +21,16 @@ export function currentRound(story: Pick<StoryRun, "reviews">): ReviewRecord[] {
 }
 
 const blocking = (f: Finding): boolean => f.severity === "blocker" || f.severity === "major" || f.mergeBlocker !== null;
+
+/**
+ * The findings a blocked story has open, the ones a user can accept (unless one is a merge blocker) or send back for one
+ * more round: those of the order the round limit held back, else the blocking ones of the last review round. A story that
+ * the limit stopped over red checks or a conflict has none.
+ */
+export function openFindings(story: Pick<StoryRun, "reviews" | "stalled" | "blocked">): Finding[] {
+  if (story.blocked?.kind === "fix-rounds") return story.stalled?.kind === "findings" ? story.stalled.findings : [];
+  return currentRound(story).flatMap((r) => r.findings).filter(blocking);
+}
 const fixNowMinor = (f: Finding): boolean => f.severity === "minor" && f.fixNow && f.mergeBlocker === null;
 const where = (f: Finding): string => `${f.id} (${f.file}${f.line === null ? "" : `:${f.line}`})`;
 
@@ -35,6 +46,10 @@ const where = (f: Finding): string => `${f.id} (${f.file}${f.line === null ? "" 
  *      `again` empty. At `maxFixRounds` the story merges instead and the minors are noted: no story is blocked
  *      for a minor
  *   5  otherwise                                                                         → merge
+ *
+ * Row 3 holds also when the acceptance tester says `fix` for `fixNow` minors alone: the code cannot see whether the verdict
+ * or the rating is wrong, and a wrongly rated rule break must not pass unchecked. That minors alone are a `pass` is said
+ * by the prompt (`prompts/review.md`, `REVIEW_FIELDS`), not enforced here.
  *
  * A question alone never blocks, whatever its kind: a reviewer who cannot let the story pass without the answer says
  * `block`. A `technical` one is noted with the reviewer's recommendation (`machine.ts`), as in the marathon.
@@ -106,7 +121,7 @@ const fmtTokens = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).to
  * unusable harness also keep it from starting new steps – the driver's business.) The story limit and the
  * foundation gate need a next story: without one the reason is `nothing-left`.
  */
-export function stopReason(run: RunState, facts: StopFacts): { reason: StopReason; detail: string } | null {
+export function stopReason(run: Pick<RunState, "limits" | "stories" | "consecutiveBlocked">, facts: StopFacts): { reason: StopReason; detail: string } | null {
   const l = run.limits;
   if (facts.integrationRed !== null) return { reason: "integration-red", detail: facts.integrationRed };
   if (facts.harnessUnavailable !== null) return { reason: "harness-unavailable", detail: facts.harnessUnavailable };
@@ -134,4 +149,44 @@ export function stopReason(run: RunState, facts: StopFacts): { reason: StopReaso
     }
   }
   return null;
+}
+
+/**
+ * The limits of a run: the configuration's, with what the command line sets over it. `startRun` and the rehearsal
+ * (`rehearse`) both take them from here, so `--max-stories` and `--budget-usd` mean the same in both.
+ */
+export function runLimits(config: Limits, overrides: { maxStories?: number; budgetUsd?: number } = {}): Limits {
+  const limits = { ...config };
+  if (overrides.maxStories !== undefined) limits.maxStories = overrides.maxStories;
+  if (overrides.budgetUsd !== undefined) limits.budgetUsd = overrides.budgetUsd;
+  return limits;
+}
+
+/**
+ * The story that starts next when nothing runs: the first entry in backlog order that no run has taken (`taken`), that has
+ * no open dependency, no checklist item that only a person can do (`human`, I3) and – when `only` is set – is named in it.
+ * It is `pickNext` (`scheduler.ts`) with an empty run, kept for callers that have nothing running; the driver and the
+ * rehearsal choose with `pickNext` itself.
+ */
+export function nextEntry(entries: readonly BacklogEntry[], taken: ReadonlySet<string>, only: readonly string[] | null): BacklogEntry | null {
+  const picked = pickNext({ entries, waiting: [], running: [], taken, only, parallel: 1 });
+  return picked?.kind === "new" ? picked.entry : null;
+}
+
+/**
+ * What the builders and reviewers of the other stories of the same feature found, for the prompt of `story`: first the
+ * findings that name this story, then the rest, each in the order of the run's stories and then of the report. A story
+ * without a feature has no siblings. A finding about **another** story is left out once that story is `done` in this run –
+ * nobody builds it any more, so the line would only use up the room (`MAX_SIBLINGS`) of those who still can act on it;
+ * a finding about this story itself always stays. The prompt cuts the list; the state keeps everything, and the summary
+ * of the run lists what is left (`summary.ts`).
+ */
+export function siblingFindings(run: Pick<RunState, "stories">, story: Pick<StoryRun, "id" | "feature">): SiblingFinding[] {
+  const feature = story.feature ?? null;
+  if (feature === null) return [];
+  const all = Object.values(run.stories)
+    .filter((other) => other.id !== story.id && (other.feature ?? null) === feature)
+    .flatMap((other) => (other.interactions ?? []).map((i) => ({ from: other.id, story: i.story, effect: i.effect })))
+    .filter((i) => i.story === story.id || run.stories[i.story]?.phase !== "done");
+  return [...all.filter((i) => i.story === story.id), ...all.filter((i) => i.story !== story.id)];
 }

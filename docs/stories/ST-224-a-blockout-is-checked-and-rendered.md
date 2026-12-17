@@ -11,6 +11,7 @@ size: null
 risk: medium
 events: [EVT-BlockoutRendered, EVT-BlockoutRefused]
 depends_on: [ST-222, ST-223]
+touches: ["packages/core/src/blockout.ts", "packages/core/src/index.ts", "packages/remotion/src/**", "packages/cli/src/blockout.ts", "packages/cli/src/index.ts", "packages/cli/src/validate-file.ts", "workspace/.claude/hooks/**"]
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/blockout-mannequins.md]

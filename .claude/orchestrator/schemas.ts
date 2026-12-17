@@ -10,7 +10,11 @@ const text = { type: "string" };
 const filled = { type: "string", minLength: 1 };
 const object = (properties: Record<string, unknown>) =>
   ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
+const storyId = { type: "string", pattern: "^ST-[0-9]{3,}$" };
 const list = (items: unknown) => ({ type: "array", items });
+
+/** What another story of the feature has to know – the same field in the builder's and in the reviewers' answer. */
+const interactions = list(object({ story: storyId, effect: filled }));
 
 const question = object({
   question: filled,
@@ -29,6 +33,7 @@ export const IMPLEMENT_SCHEMA = object({
   questions: list(question),
   newTerms: list(object({ term: filled, meaning: filled })),
   adrProposals: list(object({ title: filled, why: filled })),
+  interactions,
   riskFound: text,
 });
 
@@ -48,4 +53,5 @@ export const REVIEW_SCHEMA = object({
     suggestion: filled,
   })),
   questions: list(question),
+  interactions,
 });

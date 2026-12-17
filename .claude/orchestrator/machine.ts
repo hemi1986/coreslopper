@@ -5,9 +5,11 @@
  * Pure: the input is never changed, nothing is read or written, the clock arrives as `now`.
  */
 import { LANE_REVIEWERS } from "../lib/lane.ts";
-import { currentRound, decideReview, isMinorRound } from "./decide.ts";
+import { currentRound, decideReview, isMinorRound, openFindings } from "./decide.ts";
+import { conflictKeys } from "./scheduler.ts";
 import type {
-  AnsweredQuestion, BlockKind, Candidate, Finding, GateReport, ImplementOutput, Limits, ReviewerName, ReviewRecord, StepName, StepQuestion, StoryRun, WorkOrder,
+  AnsweredQuestion, BlockKind, Candidate, Finding, FollowUp, GateReport, ImplementOutput, Interaction, Limits, ReviewerName, ReviewRecord, StepName, StepQuestion,
+  StoryRun, WorkOrder,
 } from "./types.ts";
 import { REVIEWERS } from "./types.ts";
 
@@ -17,11 +19,21 @@ export type StoryEvent =
   | { type: "implemented"; output: ImplementOutput; session: string }
   | { type: "step-failed"; step: StepName; kind: "invalid-output" | "step-failed"; detail: string }
   | { type: "gates"; report: GateReport }
-  | { type: "reviewed"; review: ReviewRecord }
+  | { type: "reviewed"; review: ReviewRecord; interactions?: Interaction[] }
   | { type: "merge-conflict"; files: string[] }
   | { type: "merged"; commit: string }
   | { type: "answered"; answers: AnsweredQuestion[]; fresh: boolean }
+  /** The user accepts the open findings of a blocked story: it is merged with them. */
+  | { type: "accepted" }
+  /** The user sends a blocked story back to planning: it stays blocked, as `spec`. */
+  | { type: "replanned"; detail: string }
+  /** `kataster staffellauf resume`: a story under way is taken up again where it is. */
+  | { type: "resumed" }
+  /** `kataster staffellauf retry`: a blocked story is tried again without an answer. */
   | { type: "retry" };
+
+/** The blocks in which a review or a round limit stopped the story – an answer there is one more round, not a new start. */
+export const LIMIT_BLOCKS: readonly BlockKind[] = ["still-open", "fix-rounds", "review-block"];
 
 export class TransitionError extends Error {}
 
@@ -29,7 +41,8 @@ export class TransitionError extends Error {}
 const laneReviewers = (lane: StoryRun["lane"]): ReviewerName[] => REVIEWERS.filter((r) => LANE_REVIEWERS[lane].includes(r));
 
 /**
- * A story the run has not started yet. `conflictKeys` stays empty until the scheduler (T16) computes them.
+ * A story the run has not started yet. Its conflict keys are fixed here (`conflictKeys`, T16): they stay what they were when
+ * the story entered the run, whatever the file says later.
  */
 export function newStory(candidate: Candidate): StoryRun {
   return {
@@ -43,7 +56,7 @@ export function newStory(candidate: Candidate): StoryRun {
     worktree: null,
     slot: null,
     touches: [...candidate.touches],
-    conflictKeys: [],
+    conflictKeys: conflictKeys(candidate),
     order: { kind: "build" },
     fixRounds: 0,
     minorRound: false,
@@ -54,6 +67,8 @@ export function newStory(candidate: Candidate): StoryRun {
     decisions: [],
     newTerms: [],
     adrProposals: [],
+    feature: candidate.feature ?? null,
+    interactions: [],
     notes: [],
     blocked: null,
     mergeCommit: null,
@@ -75,11 +90,15 @@ function block(s: StoryRun, kind: BlockKind, detail: string, now: string): Story
  * story is blocked instead (`fix-rounds`), otherwise the round counts.
  */
 function backToWork(s: StoryRun, order: WorkOrder, limits: Limits, now: string): StoryRun {
-  if (s.fixRounds >= limits.maxFixRounds) {
+  const extra = s.extraRound === true;
+  delete s.extraRound;
+  if (!extra && s.fixRounds >= limits.maxFixRounds) {
+    s.stalled = order;
     return block(s, "fix-rounds", `${s.fixRounds} fix round${s.fixRounds === 1 ? "" : "s"} used (limit ${limits.maxFixRounds}) and the story is not through yet`, now);
   }
   s.phase = "implementing";
-  s.order = order;
+  // A conflict that is the round the user asked for: what they said goes with it.
+  s.order = extra && order.kind === "conflict" && s.order.kind === "answers" ? { ...order, answers: s.order.answers } : order;
   s.fixRounds += 1;
   return s;
 }
@@ -95,6 +114,49 @@ function restart(s: StoryRun): StoryRun {
   s.minorRound = false;
   s.mergedIn = false;
   return s;
+}
+
+/** What belongs to the block the story was in goes with it. */
+function unblock(s: StoryRun): void {
+  s.blocked = null;
+  delete s.asked;
+  delete s.stalled;
+  delete s.extraRound;
+}
+
+/**
+ * What the story was to do when the block came, for the prompt of the round an answer starts: the findings of the review
+ * or the red checks. A conflict is not here: its merge was aborted, `merging` makes it again.
+ */
+function followUp(s: StoryRun): FollowUp | undefined {
+  const pending = s.blocked?.kind === "fix-rounds" ? s.stalled : s.blocked?.kind === "question" ? s.order : undefined;
+  if (pending?.kind === "gates" || pending?.kind === "findings") return pending;
+  if (pending?.kind === "answers") return pending.then;
+  if (s.blocked?.kind === "still-open" || s.blocked?.kind === "review-block") {
+    const findings = openFindings(s);
+    if (findings.length) return { kind: "findings", findings };
+  }
+  return undefined;
+}
+
+/**
+ * The work a blocked story still owes, for `retry`: without it the builder would only be told to go on, and findings
+ * that no reviewer looks at again would be merged unfixed. Undefined: nothing but to go on.
+ */
+function pendingWork(s: StoryRun): WorkOrder | undefined {
+  const kind = s.blocked!.kind;
+  if (kind === "fix-rounds") return s.stalled;
+  if (kind === "still-open" || kind === "review-block") return followUp(s);
+  // A builder step that failed: its order was not done. A step of a later phase leaves nothing of the order open.
+  if (s.blocked!.from !== "implementing" || s.order.kind === "build") return undefined;
+  return s.order;
+}
+
+/** What a builder or a reviewer found joins the story's, once each: the same story and the same text is one finding. */
+function addInteractions(s: StoryRun, found: Interaction[]): void {
+  const have = s.interactions ?? [];
+  for (const f of found) if (!have.some((h) => h.story === f.story && h.effect === f.effect)) have.push({ ...f });
+  s.interactions = have;
 }
 
 function addNotes(s: StoryRun, lines: string[]): void {
@@ -133,8 +195,12 @@ export function transition(story: StoryRun, event: StoryEvent, limits: Limits, n
     case "implemented": {
       only("implementing");
       const out = event.output;
-      if (out.result === "blocked") return block(s, "question", out.summary, now);
-      if (out.result === "spec-wrong") return block(s, "spec", out.summary, now);
+      // Every result carries them – a blocked story's findings are no less true, and the run's other stories read them.
+      addInteractions(s, out.interactions ?? []);
+      if (out.result !== "ready") {
+        s.asked = structuredClone(out.questions);
+        return block(s, out.result === "blocked" ? "question" : "spec", out.summary, now);
+      }
       s.decisions.push(...out.decisions);
       s.newTerms.push(...out.newTerms);
       s.adrProposals.push(...out.adrProposals);
@@ -153,7 +219,8 @@ export function transition(story: StoryRun, event: StoryEvent, limits: Limits, n
     }
 
     case "step-failed":
-      // `merging` is not in plan 5.2: until the conflict round exists (T11) a conflict in the merge queue ends here.
+      // `merging` is not in plan 5.2: a merge that fails for another reason than a conflict (an update that cannot be made,
+      // the story has no branch) ends here. A conflict is `merge-conflict`, the conflict round.
       only("implementing", "reviewing", "merging");
       // A round that stopped half way is judged as a whole after a retry or an answer: the reviewers who gave their review
       // look at the story again, or the next round would not hold their findings.
@@ -177,6 +244,8 @@ export function transition(story: StoryRun, event: StoryEvent, limits: Limits, n
       const review = event.review;
       if (!s.pendingReviewers.includes(review.agent)) throw refuse(`${review.agent} is not due`);
       s.reviews.push(review);
+      // Every verdict carries them – also `block`, and also while another reviewer is still due.
+      addInteractions(s, event.interactions ?? []);
       s.pendingReviewers = s.pendingReviewers.filter((a) => a !== review.agent);
       if (s.pendingReviewers.length) return s;
 
@@ -214,27 +283,83 @@ export function transition(story: StoryRun, event: StoryEvent, limits: Limits, n
       s.slot = null;
       return s;
 
-    case "answered":
+    case "answered": {
       only("blocked");
-      s.order = { kind: "answers", answers: event.answers };
-      s.fixRounds = 0;
-      s.blocked = null;
-      if (!event.fresh && s.branch !== null) {
+      const kind = story.blocked!.kind;
+      const again = !event.fresh && s.branch !== null;
+      const then = again ? followUp(s) : undefined;
+      // The merge was aborted with the block: the story goes to `merging`, which meets the conflict again.
+      const conflict = again && kind === "fix-rounds" && s.stalled?.kind === "conflict";
+      s.order = { kind: "answers", answers: event.answers, ...(then ? { then } : {}) };
+      unblock(s);
+      if (!again) {
+        s.fixRounds = 0;
+        return restart(s);
+      }
+      if (!LIMIT_BLOCKS.includes(kind)) {
+        s.fixRounds = 0;
         s.phase = "implementing";
         return s;
       }
-      return restart(s);
+      // One more round, which the limit does not stop; the rounds used stay used.
+      if (conflict) {
+        s.phase = "merging";
+        s.extraRound = true;
+        return s;
+      }
+      s.phase = "implementing";
+      s.fixRounds += 1;
+      return s;
+    }
 
-    case "retry":
+    case "accepted": {
       only("blocked");
+      if (!LIMIT_BLOCKS.includes(story.blocked!.kind)) throw refuse(`a ${story.blocked!.kind} block has no finding to accept`);
+      const open = openFindings(s);
+      if (!open.length) throw refuse("there is no open finding to accept");
+      if (open.some((f) => f.mergeBlocker !== null)) throw refuse("a merge blocker is never accepted");
+      unblock(s);
+      s.accepted = [...new Set([...(s.accepted ?? []), ...open.map((f) => f.id)])];
+      s.pendingReviewers = [];
+      s.phase = "merging";
+      return s;
+    }
+
+    case "replanned":
+      only("blocked");
+      s.blocked = { ...s.blocked!, kind: "spec", detail: event.detail };
+      delete s.asked;
+      delete s.stalled;
+      return s;
+
+    case "resumed":
+      only("planned", "implementing", "verifying", "reviewing", "merging");
+      if (s.phase === "implementing") {
+        // The session the pass was cut off in is not continued: the new one gets the full prompt.
+        if (s.order.kind === "build") s.order = { kind: "resume" };
+        s.builderSession = null;
+      }
+      return s;
+
+    case "retry": {
+      only("blocked");
+      const pending = pendingWork(s);
       s.fixRounds = 0;
-      s.blocked = null;
-      if (s.branch !== null) {
-        s.phase = "implementing";
+      unblock(s);
+      s.builderSession = null;
+      if (s.branch === null) {
+        s.order = { kind: "build" };
+        return restart(s);
+      }
+      // The merge was aborted with the block: `merging` meets the conflict again.
+      if (pending?.kind === "conflict") {
         s.order = { kind: "resume" };
+        s.phase = "merging";
         return s;
       }
-      s.order = { kind: "build" };
-      return restart(s);
+      s.order = pending ?? { kind: "resume" };
+      s.phase = "implementing";
+      return s;
+    }
   }
 }
