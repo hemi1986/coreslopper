@@ -82,4 +82,12 @@ describe('storyboard blockout', () => {
 
     expect(text).toBe('shot-007: only an AI clip without lip-sync plans a blockout');
   });
+
+  it('ST-222: A motion shot cannot plan a blockout', () => {
+    const text = message(() =>
+      resolveShot({ id: 'shot-002', source: 'motion', motion: { component: 'TitleCard' }, blockout: true }),
+    );
+
+    expect(text).toBe('shot-002: only an AI clip without lip-sync plans a blockout');
+  });
 });

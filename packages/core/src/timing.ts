@@ -673,7 +673,7 @@ function validateBlockout(shot: Shot): void {
   if (shot.cameraShot !== undefined) {
     throw new ValidationError(`${shot.id}: a shot plans a blockout or names a camera shot, not both`);
   }
-  if (shot.lipSync) {
+  if (shot.source !== 'ai-clip' || shot.lipSync) {
     throw new ValidationError(`${shot.id}: only an AI clip without lip-sync plans a blockout`);
   }
 }
