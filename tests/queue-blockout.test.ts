@@ -185,4 +185,24 @@ describe('blockout clips in the queue', () => {
     expect((error as ValidationError).message).toBe('shot-004: render the blockout first (blockout <project> shot-004)');
     expect(loadQueue(project.paths.assets).items).toEqual([]);
   });
+
+  it('ST-226: A blockout changed after its render is refused', async () => {
+    const project = await blockoutProject([
+      {
+        id: 'shot-004',
+        refs: { style: [], characters: ['mara'], sets: [], props: ['lantern'], states: { mara: 'rain' } },
+      },
+    ]);
+    await renderBlockoutFixture(project, 'shot-004', BLOCKOUT(), ['mara']);
+    writeBlockout(project, 'shot-004', BLOCKOUT({ control: { type: 'depth', strength: 1.2 } }));
+
+    const error = await (async () => {
+      const { items } = await buildShotItems(project, { kind: 'clip', shots: ['004'] });
+      addToQueue(project, items);
+    })().catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe('shot-004: the blockout changed since its render (blockout <project> shot-004)');
+    expect(loadQueue(project.paths.assets).items).toEqual([]);
+  });
 });
