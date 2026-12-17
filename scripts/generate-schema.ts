@@ -33,6 +33,7 @@ import {
   UploadDataSchema,
   ShortRecordSchema,
   ShortMeasurementsSchema,
+  BlockoutSchema,
 } from '../packages/core/src/schema.js';
 import { BenchCaseSchema, BenchConfigSchema, BenchTargetsFileSchema } from '../packages/core/src/bench.js';
 import { PoseTrackSchema } from '../packages/core/src/pose.js';
@@ -77,6 +78,7 @@ const schemas = {
   'pose-track': PoseTrackSchema,
   'short-record': ShortRecordSchema,
   'short-measurements': ShortMeasurementsSchema,
+  blockout: BlockoutSchema,
 };
 
 const outputDir = join(process.cwd(), 'schema');
