@@ -76,4 +76,10 @@ describe('storyboard blockout', () => {
 
     expect(text).toBe('shot-004: a shot plans a blockout or names a camera shot, not both');
   });
+
+  it('ST-222: A lip-sync shot cannot plan a blockout', () => {
+    const text = message(() => resolveShot({ id: 'shot-007', blockout: true, lipSync: { character: 'mara' } }));
+
+    expect(text).toBe('shot-007: only an AI clip without lip-sync plans a blockout');
+  });
 });
