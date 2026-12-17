@@ -197,4 +197,24 @@ describe('control video generation', () => {
     expect(created).toBe(0);
     expect(comfy.calls).toHaveLength(0);
   });
+
+  it('ST-227: A Pika model switches to plain H3', async () => {
+    const comfy = fakeComfy();
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-pika' } });
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+    const [done] = await runBatch(target, BatchSchema.parse([controlItem()]), {
+      providerFactory: factory(comfy.fetchImpl),
+      cacheKey: { test: randomUUID() },
+    });
+
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control' });
+    const workflow = comfy.submitted()!;
+    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3FunControlNetApply')).toBe(true);
+    expect(Object.values(workflow).some((node) => node.class_type === 'ManualSigmas')).toBe(false);
+    expect(
+      lines.some((line) => line.includes('minimax-h3-pika → minimax-h3') && line.includes('Pika')),
+    ).toBe(true);
+    expect(lines.join('\n')).toContain('h3-ref2va-control');
+  });
 });

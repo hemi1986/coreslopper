@@ -627,6 +627,14 @@ function resolveItem(
   }
   if (item.control) {
     const plainH3Provider = quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
+    // A Pika model switches to the plain MiniMax H3 model of its provider (ADR 0073 decision 5).
+    if (quote.resolved.pika !== undefined && plainH3Provider) {
+      const switched = switchPikaQuote(quote, models, operation);
+      if (switched) {
+        quote = switched.quote;
+        notes.push(`control video: ${switched.from} → ${switched.to} (Pika takes no control video; runs plain MiniMax H3)`);
+      }
+    }
     if (quote.resolved.h3 === undefined || !plainH3Provider) {
       throw new ValidationError(
         `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.model} takes no control video`,
