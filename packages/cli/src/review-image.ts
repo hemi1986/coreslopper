@@ -216,7 +216,8 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   const keyframesDir = join(project?.paths.assets ?? projectDir, 'keyframes');
   const neighbours = options.shot ? neighbourKeyframes(shotIds, options.shot, keyframesDir) : [];
   const rel = (path: string) => relative(root, path) || path;
-  const cameraShot = options.shot ? project?.storyboard?.shots.find((shot) => shot.id === options.shot)?.cameraShot : undefined;
+  // Only the clip is reference-to-video: the shot's keyframe is still reviewed against its prompt and plate.
+  const cameraShot = clip && options.shot ? project?.storyboard?.shots.find((shot) => shot.id === options.shot)?.cameraShot : undefined;
   // A clip is also measured against the keyframe it starts from: a model that lets go of the start frame shows here.
   // A camera-shot clip is reference-to-video without a keyframe or plate (ADR 0072), so it has no start frame to measure.
   let startFrame: string | undefined;

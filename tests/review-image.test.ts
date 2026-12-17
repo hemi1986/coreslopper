@@ -150,6 +150,33 @@ describe('reviewImage', () => {
     expect(verdict).not.toHaveProperty('startFramePsnr');
   });
 
+  it("reviews a camera-shot shot's keyframe image against its prompt and plate", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'review-camera-shot-keyframe-'));
+    const project = join(dir, 'demo');
+    cpSync(join(process.cwd(), 'projects/demo'), project, {
+      recursive: true,
+      filter: (source) => !/\/(assets|renders|\.cache)(\/|$)/.test(source),
+    });
+    const storyboardPath = join(project, 'storyboard.yaml');
+    const storyboard = parse(readFileSync(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
+    storyboard.shots[0]!.cameraShot = 'dolly-zoom';
+    writeFileSync(storyboardPath, stringify(storyboard));
+    const image = join(project, 'assets', 'keyframes', 'shot-001.png');
+    mkdirSync(join(project, 'assets', 'keyframes'), { recursive: true });
+    writeFileSync(image, 'keyframe');
+    let seen = '';
+    await reviewImage(project, {
+      images: [image],
+      shot: 'shot-001',
+      runner: async (prompt) => {
+        seen = prompt;
+        return JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
+      },
+    });
+    expect(seen).toContain('refs.plate');
+    expect(seen).not.toMatch(/without a keyframe or plate/i);
+  });
+
   it('rejects an unknown shot', async () => {
     await expect(
       reviewImage(join(process.cwd(), 'projects/demo'), {
