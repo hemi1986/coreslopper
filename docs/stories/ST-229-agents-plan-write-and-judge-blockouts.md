@@ -19,7 +19,7 @@ Teach the media agents to use blockouts (ADR 0073, FLOW-Blockout). Load `writing
 or agent.
 
 ## Acceptance Criteria
-- [ ] `storyboard` skill: in the grilling of the shot list the agent plans a blockout where a prompt cannot place the
+- [x] `storyboard` skill: in the grilling of the shot list the agent plans a blockout where a prompt cannot place the
       shot reliably – several characters moving against each other, exact blocking, a camera path the shot library
       lacks or that follows the figures, action H3 would read freely – as a highlight, never as every shot's default;
       never together with a camera shot or on a lip-sync shot; `storyboard.md` lists each blockout with its reason.
