@@ -210,6 +210,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-223](ST-223-the-blockout-composition-renders-preview-and-control-videos.md) | The blockout composition renders a preview and a depth video | tech-task | – | should | – | medium | ST-220, ST-221 |
 | [ST-224](ST-224-a-blockout-is-checked-and-rendered.md) | A blockout is checked and rendered into its preview and control videos | domain | Render | should | – | medium | ST-222, ST-223 |
 | [ST-225](ST-225-controlnet-workflows-on-comfyui-and-vast.md) | MiniMax H3 workflows with the Fun ControlNet patch on the local server and on vast | task | – | should | – | medium | ST-220, ST-215 |
+| [ST-226](ST-226-the-queue-makes-a-blockout-clip-a-control-item.md) | The queue makes the clip of a blockout shot an item with its control video | domain | Generation queue | should | – | medium | ST-224, ST-214 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
