@@ -16,6 +16,12 @@ import { resolveBinary } from './media.js';
 /** How long the zoom lasts after the ramp: 0.125 s at 24 fps, under a crash zoom's 0.2 s. */
 export const TARGET_ZOOM_FRAMES = 3;
 
+/**
+ * The crash-zoom post-process's cache-key marker. Bump the version when the ramp changes: a cached clip made by an
+ * older ramp (or before the ramp existed) must miss instead of being reused unramped (ADR 0041).
+ */
+export const CRASH_ZOOM_POST_PROCESS_KEY = `crash-zoom-v1-${TARGET_ZOOM_FRAMES}frames`;
+
 /** The window an unramped clip is left as it is for: no zoom found, or a zoom already short enough. */
 export interface SnapResult {
   /** Whether the clip was ramped; `file` is `source` when false. */

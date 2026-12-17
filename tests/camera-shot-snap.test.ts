@@ -8,8 +8,10 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveBinary } from '../packages/cli/src/media.ts';
-import { BatchSchema, runBatch, type BatchTarget } from '../packages/cli/src/generate.ts';
+import { BatchSchema, runBatch, toRequest, type BatchTarget } from '../packages/cli/src/generate.ts';
+import { repoRoot } from '../packages/core/src/index.ts';
 import {
+  GenerationRunner,
   MockProvider,
   type ProviderInput,
   type ProviderOutput,
@@ -133,11 +135,15 @@ function frameCount(clip: string): number {
 }
 
 class ClipProvider extends MockProvider {
-  constructor(private readonly clip: string) {
+  constructor(
+    private readonly clip: string,
+    private readonly onCall?: () => void,
+  ) {
     super();
   }
 
   override async referenceToVideo(input: ProviderInput): Promise<ProviderOutput> {
+    this.onCall?.();
     mkdirSync(input.outputDir, { recursive: true });
     const destination = join(input.outputDir, `clip-${input.seed}.mp4`);
     copyFileSync(this.clip, destination);
@@ -242,5 +248,61 @@ describe.skipIf(!ffmpeg || !ffprobe)('crash-zoom ramp after the render', () => {
     const filed = join(target.paths.root, 'assets/clips/shot-004.mp4');
     expect(readFileSync(filed).equals(readFileSync(zoomClip))).toBe(true);
     expect(frameCount(filed)).toBe(124);
+  });
+
+  it('reuses a ramped crash-zoom cache entry and logs the ramp', async () => {
+    const target = project();
+    const cacheKey = { test: randomUUID() };
+    let providerCalls = 0;
+    const providerFactory = () => new ClipProvider(zoomClip, () => void (providerCalls += 1));
+    const item = cameraItem('crash-zoom-in', 'assets/clips/shot-004.mp4');
+    await runBatch(target, BatchSchema.parse([item]), { log: false, providerFactory, cacheKey });
+
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+    const [second] = await runBatch(target, BatchSchema.parse([item]), { providerFactory, cacheKey });
+
+    expect(providerCalls).toBe(1);
+    expect(second!.result!.cached).toBe(true);
+    expect(frameCount(join(target.paths.root, 'assets/clips/shot-004.mp4'))).toBe(65);
+    const manifest = manifestLines(target);
+    expect(manifest).toHaveLength(2);
+    expect(manifest[1]).toMatchObject({
+      cameraShot: 'crash-zoom-in',
+      zoomWindow: [48, 110],
+      zoomFactor: 20.7,
+      cached: true,
+    });
+    expect(lines).toContain('crash-zoom-in: zoom window 48-110 frames, sped up 20.7x to 3 frames');
+  });
+
+  it('does not reuse a pre-ramp unramped cache entry', async () => {
+    const target = project();
+    const cacheKey = { test: randomUUID() };
+    const item = cameraItem('crash-zoom-in', 'assets/clips/shot-004.mp4');
+    const [dry] = await runBatch(target, BatchSchema.parse([item]), { dryRun: true, log: false });
+    const outputDir = join(target.paths.assets, 'video', 'reference_to_video');
+    const request = toRequest(dry!.resolved, target.config.formats.master, outputDir, target.paths.root);
+    // What ST-215 cached: the provider's raw clip under the key without a post-process marker.
+    const oldRunner = new GenerationRunner({
+      provider: new ClipProvider(zoomClip),
+      cacheDir: join(repoRoot(), '.cache', 'generations'),
+      manifestPath: join(target.paths.assets, 'old-manifest.jsonl'),
+      cacheKey,
+    });
+    const old = await oldRunner.run(request);
+    expect(frameCount(old.files[0]!)).toBe(124);
+
+    let providerCalls = 0;
+    const [done] = await runBatch(target, BatchSchema.parse([item]), {
+      log: false,
+      providerFactory: () => new ClipProvider(zoomClip, () => void (providerCalls += 1)),
+      cacheKey,
+    });
+
+    expect(providerCalls).toBe(1);
+    expect(done!.result!.cached).toBe(false);
+    expect(frameCount(join(target.paths.root, 'assets/clips/shot-004.mp4'))).toBe(65);
+    expect(manifestLines(target)[0]).toMatchObject({ zoomWindow: [48, 110], zoomFactor: 20.7 });
   });
 });

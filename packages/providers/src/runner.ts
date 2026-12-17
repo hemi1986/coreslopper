@@ -76,6 +76,7 @@ export class GenerationRunner {
       height: request.height,
       durationSeconds: request.durationSeconds,
       ...(request.cameraShot ? { cameraShot: request.cameraShot } : {}),
+      ...(request.postProcessKey ? { postProcessKey: request.postProcessKey } : {}),
       params,
       references: referenceHashes,
       ...(audioHash ? { audio: audioHash } : {}),

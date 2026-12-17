@@ -77,7 +77,7 @@ import {
   type ClipOptions,
 } from './clip-options.js';
 import { muxOriginalAudio, probeDuration } from './media.js';
-import { snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
+import { CRASH_ZOOM_POST_PROCESS_KEY, snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
 
@@ -1022,6 +1022,11 @@ export async function runBatch(
   }
 }
 
+/** The log line of a ramped crash zoom's window. */
+function rampLogNote(slug: string, window: readonly [number, number], factor: number): string {
+  return `${slug}: zoom window ${window[0]}-${window[1]} frames, sped up ${factor}x to ${TARGET_ZOOM_FRAMES} frames`;
+}
+
 async function runItems(
   project: BatchTarget,
   resolved: ResolvedItem[],
@@ -1055,6 +1060,7 @@ async function runItems(
     const camera = item.item.cameraShot === undefined ? undefined : cameraShotBySlug(item.item.cameraShot);
     if (camera?.crashZoom) {
       const slug = camera.slug;
+      request.postProcessKey = CRASH_ZOOM_POST_PROCESS_KEY;
       request.postProcess = async (files) => {
         const source = files.find((file) => VIDEO_EXTENSIONS.has(extname(file).toLowerCase()));
         if (!source) return undefined;
@@ -1070,9 +1076,7 @@ async function runItems(
           log(note);
           return undefined;
         }
-        const note =
-          `${slug}: zoom window ${ramped.window![0]}-${ramped.window![1]} frames, ` +
-          `sped up ${ramped.factor}x to ${TARGET_ZOOM_FRAMES} frames`;
+        const note = rampLogNote(slug, ramped.window!, ramped.factor!);
         item.notes = [...(item.notes ?? []), note];
         log(note);
         await rm(source, { force: true });
@@ -1085,6 +1089,11 @@ async function runItems(
     }
     for (const note of item.notes ?? []) log(`[${index + 1}/${resolved.length}] ${item.item.role}: ${note} · seed ${request.seed ?? 'auto'}`);
     const result = await runner.run(request);
+    if (result.cached && camera?.crashZoom && result.zoomWindow && result.zoomFactor !== undefined) {
+      const note = rampLogNote(camera.slug, result.zoomWindow, result.zoomFactor);
+      item.notes = [...(item.notes ?? []), note];
+      log(note);
+    }
     let upscaled: string | undefined;
     if (item.restore) {
       upscaled = await restoreClip(runner, item, result, outputDir, project.paths.root);

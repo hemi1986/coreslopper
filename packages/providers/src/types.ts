@@ -85,6 +85,11 @@ export interface GenerationRequest extends Omit<ProviderInput, 'seed'> {
   estimatedCostUsd: number;
   projectDir?: string;
   /**
+   * Identifies a local post-process in the cache key (e.g. the crash-zoom ramp version), so a cached clip from an
+   * older post-process or from before it is not reused.
+   */
+  postProcessKey?: string;
+  /**
    * A local edit of the provider's files before they are cached and recorded, e.g. the crash-zoom ramp after the
    * render (ADR 0072). Undefined leaves the files as generated.
    */
