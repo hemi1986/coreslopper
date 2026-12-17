@@ -195,7 +195,8 @@ describe('blockout frame maths', () => {
     const floorRange = depthRange(horizontal);
     // Bottom-centre ray: forward depth = eye height / tan(half vertical fov) = 1.2 / (35 / 1.8 / 70).
     expect(floorRange.near).toBeCloseTo(4.32, 2);
-    expect(floorRange.far).toBeGreaterThan(15);
+    // The floor ends at z = -15, 21 m in front of the camera.
+    expect(floorRange.far).toBeCloseTo(21, 2);
 
     const wallRange = depthRange({
       ...horizontal,

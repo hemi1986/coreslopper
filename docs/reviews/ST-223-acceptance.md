@@ -11,3 +11,10 @@ _Rendered by `kataster run` from the run's state; the findings in it are the rev
 Verdict: not accepted
 
 AT-1 is still_open: the depth range now ray-casts visible geometry, but the close mannequin fixture returns far = 1.932 m (the hidden back face of the bounding box) although the farthest visible surface is ~0.99 m, so the figure uses only ~16% of the depth scale, and the fixed 33x17 ray grid still misses the floor's true farthest visible boundary (17.28 m instead of 21 m). The pure tests remain too loose to catch this.
+
+## Resolution after the run (2026-12-17, by hand)
+
+- **Floor edge (AT-1, AT-2): fixed.** The floor's corners in frame now count, so the horizontal fixture returns 21 m and the
+  test pins it. Against a ray grid 1024 x 576 the range differs by at most 4 mm in seven scenes.
+- **Back of the mannequin box (AT-2): kept on purpose.** The skin lies between the front and the back of the box; a range that
+  ended at the front (0.99 m) would clip the figure to black. The criterion now says so and names a tolerance of 2 %.

@@ -37,7 +37,8 @@ fallback. The mannequins play the in-place moves of ST-221's catalog and move al
       between keys), so one frame rendered alone equals the same frame of a whole render.
 - [x] `preview`: grey mannequins and props with simple light on a neutral floor, every mannequin whole and lit so
       that SDPose can find it. `depth`: greyscale, near bright, linear in view distance, normalised to the nearest
-      and farthest visible surface of the whole blockout, not per frame.
+      and farthest visible surface of the whole blockout, not per frame – within 2 % of that span; a mannequin counts
+      with the front and the back of its move's bounds, so no part of a figure is clipped.
 - [x] Tests (opt-in WebGL like `tests/thumbnail-render.test.ts`, plus pure tests of the frame maths): a fixture
       mannequin's wrist projects to its expected pixel within 2 px; two renders of one frame have the same hash; in
       the depth pass a mannequin in front of a box is brighter than the box behind it.

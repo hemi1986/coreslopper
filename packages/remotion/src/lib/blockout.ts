@@ -434,13 +434,47 @@ function intersectFloor(origin: Vec3, direction: Vec3): number | undefined {
   return t;
 }
 
+const FLOOR_CORNERS: readonly Vec3[] = [
+  [-BLOCKOUT_FLOOR_SIZE / 2, 0, -BLOCKOUT_FLOOR_SIZE / 2],
+  [BLOCKOUT_FLOOR_SIZE / 2, 0, -BLOCKOUT_FLOOR_SIZE / 2],
+  [BLOCKOUT_FLOOR_SIZE / 2, 0, BLOCKOUT_FLOOR_SIZE / 2],
+  [-BLOCKOUT_FLOOR_SIZE / 2, 0, BLOCKOUT_FLOOR_SIZE / 2],
+];
+
+/**
+ * The corners of the part of the floor inside the camera's frame. View depth is linear over a plane, so the nearest and
+ * farthest floor point in frame are among them – a ray grid misses the far edge, which lies between two rows.
+ */
+function floorCornersInFrame(camera: THREE.PerspectiveCamera): THREE.Vector3[] {
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  let polygon = FLOOR_CORNERS.map((corner) => new THREE.Vector3(...corner));
+  for (const plane of frustum.planes) {
+    const clipped: THREE.Vector3[] = [];
+    polygon.forEach((from, index) => {
+      const to = polygon[(index + 1) % polygon.length]!;
+      const fromDistance = plane.distanceToPoint(from);
+      const toDistance = plane.distanceToPoint(to);
+      if (fromDistance >= 0) clipped.push(from);
+      if (fromDistance >= 0 !== toDistance >= 0) {
+        clipped.push(from.clone().lerp(to, fromDistance / (fromDistance - toDistance)));
+      }
+    });
+    polygon = clipped;
+  }
+  return polygon;
+}
+
 const DEPTH_SAMPLE_COLUMNS = 32;
 const DEPTH_SAMPLE_ROWS = 16;
 
 /**
- * Nearest and farthest view distance of the visible surface over every frame of the blockout: a depth-only ray
- * sample against the floor, the exact prop solids and each mannequin's move bounds. Taking the nearest hit per ray
- * handles occlusion, off-frame geometry and floor/prop intersections; one range is kept for the whole blockout.
+ * Nearest and farthest view distance of the visible surface over every frame of the blockout: the floor's corners in
+ * frame and a depth-only ray sample against the floor, the exact prop solids and each mannequin's move bounds. Taking
+ * the nearest hit per ray handles occlusion, off-frame geometry and floor/prop intersections; one range is kept for the
+ * whole blockout. A mannequin counts with the front and the back of its bounds: its skin lies between them, and a range
+ * that ended at the front would clip the figure to black.
  */
 function visibleDepthRange(
   blockout: Blockout,
@@ -479,6 +513,23 @@ function visibleDepthRange(
       dynamicPrimitives.push(mannequinPrimitive(mannequin, move.name, x, z));
     }
 
+    const addDepth = (depth: number): void => {
+      if (depth <= BLOCKOUT_CAMERA_NEAR || depth >= BLOCKOUT_CAMERA_FAR) return;
+      if (depth < min) min = depth;
+      if (depth > max) max = depth;
+    };
+    for (const corner of floorCornersInFrame(camera)) {
+      const dx = corner.x - origin[0];
+      const dy = corner.y - origin[1];
+      const dz = corner.z - origin[2];
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const direction: Vec3 = [dx / distance, dy / distance, dz / distance];
+      const hidden =
+        staticPrimitives.some((primitive) => (intersectPrimitive(primitive, origin, direction, local) ?? Infinity) < distance) ||
+        dynamicPrimitives.some((primitive) => (intersectBoxRange(primitive, origin, direction, local)?.enter ?? Infinity) < distance);
+      if (!hidden) addDepth(dx * forwardX + dy * forwardY + dz * forwardZ);
+    }
+
     for (let row = 0; row <= DEPTH_SAMPLE_ROWS; row += 1) {
       const ndcY = -1 + (2 * row) / DEPTH_SAMPLE_ROWS;
       const offsetY = ndcY * halfHeight;
@@ -506,17 +557,11 @@ function visibleDepthRange(
           if (!interval) continue;
           if (!nearestMannequin || interval.enter < nearestMannequin.enter) nearestMannequin = interval;
         }
-        const addDepth = (distance: number): void => {
-          const depth = distance * forwardDot;
-          if (depth <= BLOCKOUT_CAMERA_NEAR || depth >= BLOCKOUT_CAMERA_FAR) return;
-          if (depth < min) min = depth;
-          if (depth > max) max = depth;
-        };
         if (nearestMannequin && nearestMannequin.enter < nearestStatic) {
-          addDepth(nearestMannequin.enter);
-          addDepth(Math.min(nearestMannequin.exit, nearestStatic));
+          addDepth(nearestMannequin.enter * forwardDot);
+          addDepth(Math.min(nearestMannequin.exit, nearestStatic) * forwardDot);
         } else if (Number.isFinite(nearestStatic)) {
-          addDepth(nearestStatic);
+          addDepth(nearestStatic * forwardDot);
         }
       }
     }
