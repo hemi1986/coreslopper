@@ -17,7 +17,7 @@ The free packages were downloaded from itch.io on 2026-12-17:
 
 - **Mannequin mesh ships:** yes, in both Standard archives. `UAL2_Standard.glb` carries a `Mannequin` mesh (two
   materials, `M_Main` body and `M_Joints` joints) and the 65-joint skeleton, plus its 42 moves. `Female
-  Mannequin/Mannequin_F.glb` is a second mesh on the same rig with no animations; the file README says to retarget
+  Mannequin/Unreal-Godot/Mannequin_F.glb` is a second mesh on the same rig with no animations; the file README says to retarget
   the library animations in the engine or Blender. `UAL1_Standard.glb` ships the same `Mannequin` mesh.
 - **Bone names (65 joints, identical in UAL1 and UAL2, and in `Mannequin_F`):**
   `root, pelvis, spine_01, spine_02, spine_03, neck_01, Head, clavicle_l, upperarm_l, lowerarm_l, hand_l,
@@ -31,22 +31,22 @@ The free packages were downloaded from itch.io on 2026-12-17:
   mannequin stands about 1.83 m tall, feet on y = 0, facing +Z.
 - **Root motion or in place:** both files are shipped. The `_RM` file has root motion baked into every move; the
   other has it disabled (root bone stays at the origin). Measured with three.js r181 `AnimationMixer`:
-  `Walk_Loop` on `UAL1_Standard_RM.glb` moves `root` from z = 0 to z = 1.30 m in one 1.33 s cycle; on
-  `UAL1_Standard.glb` it stays at (0, 0, 0). `Jog_Fwd_Loop` RM moves 5.0 m in 0.93 s; `Zombie_Walk_Fwd_Loop` RM
-  moves 1.40 m in 1.33 s in UAL2. The in-place files keep the pelvis oscillating around the origin.
+  `Walk_Loop` on `UAL1_Standard_RM.glb` moves `root` from z = 0 to z = 1.30 m in one 1.333 s cycle; on
+  `UAL1_Standard.glb` it stays at (0, 0, 0). `Jog_Fwd_Loop` RM moves 5.0 m in 0.933 s; `Zombie_Walk_Fwd_Loop` RM
+  moves 1.40 m in 1.333 s in UAL2. The in-place files keep the pelvis oscillating around the origin.
 - **Moves for the blockout (ST-221):**
 
 | Required move | UAL2 Standard | UAL1 Standard |
 |---|---|---|
-| walk | `Zombie_Walk_Fwd_Loop` (1.27 s, zombie arms forward), `Walk_Carry_Loop` (1.93 s, carrying pose) – no ordinary walk | `Walk_Loop` (1.27 s), `Walk_Formal_Loop` (1.27 s) |
-| run | — | `Jog_Fwd_Loop` (0.87 s), `Sprint_Loop` (0.60 s) |
-| idle | `Idle_No_Loop` (2.43 s), `Idle_FoldArms_Loop`, `Idle_Lantern_Loop`, `Idle_Rail_Loop`, `Idle_Shield_Loop`, `Idle_TalkingPhone_Loop` (2.87 s), `Zombie_Idle_Loop` (1.27 s) | `Idle_Loop` (2.43 s), `Idle_Talking_Loop` (2.87 s), `Idle_Torch_Loop` (1.20 s) |
+| walk | `Zombie_Walk_Fwd_Loop` (1.333 s, zombie arms forward), `Walk_Carry_Loop` (2.000 s, carrying pose) – no ordinary walk | `Walk_Loop` (1.333 s), `Walk_Formal_Loop` (1.333 s) |
+| run | — | `Jog_Fwd_Loop` (0.933 s), `Sprint_Loop` (0.667 s) |
+| idle | `Idle_No_Loop` (2.500 s), `Idle_FoldArms_Loop` (2.500 s), `Idle_Lantern_Loop` (2.500 s), `Idle_Rail_Loop` (2.500 s), `Idle_Shield_Loop` (2.500 s), `Idle_TalkingPhone_Loop` (2.933 s), `Zombie_Idle_Loop` (1.333 s) | `Idle_Loop` (2.500 s), `Idle_Talking_Loop` (2.933 s), `Idle_Torch_Loop` (1.267 s) |
 | turn | — | — (no turn clip in either free Standard pack; turn by rotating the mannequin in the blockout) |
-| sit down | — (`LayToIdle` 1.47 s is lying to standing, not sitting) | `Sitting_Enter` (1.23 s), `Sitting_Idle_Loop` (1.60 s), `Sitting_Exit` (0.97 s), `Sitting_Talking_Loop` (2.87 s) |
-| point | — (nearest: `OverhandThrow` 1.27 s, `Yes` 2.43 s) | `Interact` (1.93 s) – nearest, no dedicated point |
-| fall | `Hit_Knockback` (0.77 s) – nearest knockback; `LayToIdle` | `Death01` (2.33 s) – nearest fall; `Hit_Chest` (0.27 s), `Hit_Head` (0.37 s) |
-| punch | `Melee_Hook` (0.40 s) + `Melee_Hook_Rec` (0.53 s) – nearest hook | `Punch_Cross` (0.93 s), `Punch_Jab` (0.80 s) |
-| dance | — | `Dance_Loop` (0.93 s) |
+| sit down | — (`LayToIdle` 1.533 s is lying to standing, not sitting) | `Sitting_Enter` (1.300 s), `Sitting_Idle_Loop` (1.667 s), `Sitting_Exit` (1.033 s), `Sitting_Talking_Loop` (2.933 s) |
+| point | — (nearest: `OverhandThrow` 1.333 s, `Yes` 2.500 s) | `Interact` (2.000 s) – nearest, no dedicated point |
+| fall | `Hit_Knockback` (0.833 s) – nearest knockback; `LayToIdle` (1.533 s) | `Death01` (2.400 s) – nearest fall; `Hit_Chest` (0.333 s), `Hit_Head` (0.433 s) |
+| punch | `Melee_Hook` (0.467 s) + `Melee_Hook_Rec` (0.600 s) – nearest hook | `Punch_Cross` (1.000 s), `Punch_Jab` (0.867 s) |
+| dance | — | `Dance_Loop` (1.000 s) |
 
 Full UAL2 Standard move list (42, plus `A_TPose`): `Chest_Open`, `ClimbUp_1m`, `Consume`, `Farm_Harvest`,
 `Farm_PlantSeed`, `Farm_Watering`, `Hit_Knockback`, `Idle_FoldArms_Loop`, `Idle_Lantern_Loop`, `Idle_No_Loop`,
@@ -164,9 +164,9 @@ rental). The 3-minute boot provisioning is unchanged; the extra downloads took a
 - **Grey preview through the export unchanged (SDPose + RT-DETR).** SDPose with RT-DETR person boxes did find
   both grey mannequins across all 124 frames; the clip follows the blockout as well as the drawn pose, keeps the
   reference's colours and the camera move, and shows neither grey mannequin texture nor skeleton over it. The
-  keypoint extraction adds about 2 minutes on vast and, on local, the same order. The last criterion holds: ST-223
-  can drop its own pose drawing, and blockouts can use the grey preview as the pose control through the export's
-  untouched SDPose subgraph (or keep drawing in three.js for speed; the result does not require it).
+  keypoint extraction adds about 2 minutes on vast and, on local, the same order. The last criterion holds: because
+  the grey-preview SDPose path followed as well as the drawn pose, ST-223 drops its own drawn pose pass and uses
+  the grey preview through the export's untouched SDPose subgraph for pose control.
 
 **Caveat.** The fixed prompt names the broad action, the table and the dolly-in, so the prompt alone asks for a
 similar shot. What the control visibly adds is the exact frame-0 placement, the table silhouette and the exact
@@ -190,16 +190,26 @@ free Standard pack has a turn move, so turn by rotating the mannequin in the blo
 
 **For ST-223:** the blockout offers depth (near bright, linear), pose (OpenPose COCO-18, 18 keypoints, DWPose's 18
 limb colours, from the bones; head points derived from the `Head` bone) and both (depth apply then pose apply,
-chained, strength 1 each, or a blended stream); the grey preview through the export's SDPose finds grey mannequins,
-so the story may drop its own pose drawing.
+chained, strength 1 each, or a blended stream); because the grey preview through the export's SDPose finds grey
+mannequins and follows as well as the drawn pose, ST-223 drops its own drawn pose pass and uses the grey preview
+through SDPose for pose control.
 
 **For ST-225:** use the 2.0 int8 patch (`minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors`,
 4.53 GB); it fits on 16 GB local and on vast. For both, chain two `MiniMaxH3FunControlNetApply` nodes (second
 `model` = first output). Vast provisioning needs the patch, `sdpose_wholebody_fp16.safetensors` and
 `rt_detr_v4-x-hgnet_fp16.safetensors` added to the template's boot downloads.
 
-**Stories of the feature to revise before ready:** ST-221 (mannequin packs and move list), ST-223 (control types,
-near-bright depth, COCO-18 pose, dropping the drawn pose), ST-225 (2.0 int8 patch, chained apply nodes, vast
-provisioning of the patch/SDPose/RT-DETR), and ST-224/ST-229/ST-230 where they name the list of control types or the
-move list. This worker does not edit other story files (build rules); the orchestrator/user applies these revisions
-before those stories become ready. HS-304 is set to resolved in `docs/domain/events.yaml` with this result.
+**Exact revisions handed to the main session (the worker may not edit other story files or the feature file):**
+- ST-221: name both free CC0 packs (UAL2 Standard and UAL1 Standard, same 65-joint rig), the dual-pack move list and
+  exact clip durations from §1, the female mannequin path, in-place vs `_RM` GLBs, and the 20 MB package subset.
+- ST-223: control types depth, pose and both; near-bright linear depth; OpenPose COCO-18/DWPose pose with head
+  offsets from the `Head` bone; drop the renderer-drawn pose pass and use the grey preview through SDPose; require
+  the SDPose/RT-DETR post-processing and its extra ~1.5–2 minutes.
+- ST-225: Fun ControlNet Union 2.0 int8 patch (4.53 GB), chained two apply nodes for both, and vast provisioning of
+  the patch, SDPose and RT-DETR at boot or on demand (the template ships none of them), with refusal when missing.
+- ST-224, ST-229, ST-230: update their control-type list, pose-pass assumption and move-list mentions accordingly.
+- Feature file `docs/features/blockout-control.md`: replace the three ST-220/221/223/225 temporary interactions with
+  the settled values once the dependent stories are revised (and the user amends the ADR/model decisions if chosen).
+
+HS-304 is set to resolved in `docs/domain/events.yaml` with this result. ST-220's acceptance item 5 stays unticked
+until the dependent stories and feature interaction above are revised by the main session.

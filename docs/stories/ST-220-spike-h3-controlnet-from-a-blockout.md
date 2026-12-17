@@ -40,7 +40,7 @@ One working day, about three hours of render time; the scene and its renders are
       follows, whether the first frame is followed, whether grey or skeleton shows through; judged by eye on the
       first, middle and last frame. Peak VRAM and time on the local GPU, and whether the patch fits beside the int8
       model at all (else v1 int8 is tried).
-- [x] The result goes into `docs/research/blockout-spike/README.md`: which control types the blockout offers, whether
+- [ ] The result goes into `docs/research/blockout-spike/README.md`: which control types the blockout offers, whether
       they combine, whether depth's polarity is right, the move list for ST-221. HS-304 is resolved with it, and every
       story of the feature that the result changes is revised before it becomes `ready`.
 
