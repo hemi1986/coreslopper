@@ -28,7 +28,7 @@ pose graph that keeps the export's SDPose and RT-DETR subgraph over the grey pre
 pose are never chained. The vast template downloads none of the three files.
 
 ## Acceptance Criteria
-- [ ] Depth graphs `comfyui/workflows/h3-ref2va-control.json`, `h3-t2v-control.json` and pose graphs
+- [x] Depth graphs `comfyui/workflows/h3-ref2va-control.json`, `h3-t2v-control.json` and pose graphs
       `h3-ref2va-control-pose.json`, `h3-t2v-control-pose.json`, and the same four under `comfyui/vast/`: the H3
       graphs of ST-215 (no turbo, 20 steps) with `ModelPatchLoader` and one `MiniMaxH3FunControlNetApply` between
       the model and the guider; tags `cs:control_video` and `cs:control_strength` besides the existing ones (README

@@ -1075,7 +1075,7 @@ export const ModelPricingSchema = z.object({
 });
 
 /** Loader inputs that name a model file in a ComfyUI workflow. */
-export const COMFYUI_MODEL_INPUTS = ['unet_name', 'clip_name', 'vae_name', 'lora_name', 'ckpt_name', 'model_name'] as const;
+export const COMFYUI_MODEL_INPUTS = ['unet_name', 'clip_name', 'vae_name', 'lora_name', 'ckpt_name', 'model_name', 'name'] as const;
 
 /**
  * The model files a fixed ComfyUI workflow family may load, per loader input,
