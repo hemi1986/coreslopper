@@ -53,4 +53,22 @@ describe('contact sheet', () => {
     expect(render(true)).toContain('SHORT OPENER');
     expect(render(false)).not.toContain('SHORT OPENER');
   });
+
+  it("shows a shot's camera shot by name", async () => {
+    const project = await loadProject(join(process.cwd(), 'projects/demo'));
+    const shot = {
+      ...project.storyboard!.shots[0]!,
+      source: 'ai-clip' as const,
+      description: 'A cinematic moment.',
+      cameraShot: 'dolly-zoom',
+      startSeconds: 0,
+      endSeconds: 2,
+      startFrame: 0,
+      endFrame: 60,
+      durationInFrames: 60,
+    };
+    const svg = renderContactSheetSvg('T', 12, undefined, [shot], project.style!);
+    expect(svg).toContain('CAMERA SHOT: dolly zoom');
+    expect(svg).not.toContain('dolly-zoom');
+  });
 });

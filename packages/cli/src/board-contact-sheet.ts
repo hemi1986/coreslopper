@@ -6,6 +6,7 @@ import {
   ConfigError,
   ValidationError,
   asErrorMessage,
+  cameraShot as cameraShotBySlug,
   findCatalogModel,
   loadModelsConfig,
   modelCatalog,
@@ -48,6 +49,8 @@ export interface ContactSheetCard {
   endSeconds: number;
   description: string;
   text?: string;
+  /** The shot's camera shot of the shot library by name (ADR 0072), when it names one. */
+  cameraShot?: string;
   /** The keyframe, relative to the project, served through the project file route. */
   keyframe?: { path: string; modified: string };
   /** The still of a motion, mixed or footage shot (ST-082): `review/stills/<shot>.png`, once a stills run wrote it. */
@@ -238,6 +241,7 @@ export async function shotCard(
   const stills = await still(projectDir, shot);
   const named = cardModels(shot, config, models);
   const used = named ? await usedModels(projectDir, shot, manifest ?? (await manifestLines(projectDir)), models) : undefined;
+  const camera = shot.cameraShot === undefined ? undefined : cameraShotBySlug(shot.cameraShot);
   return {
     id: shot.id,
     source: shot.source,
@@ -246,6 +250,7 @@ export async function shotCard(
     endSeconds: shot.endSeconds,
     description: shot.description,
     ...(shot.text ? { text: shot.text } : {}),
+    ...(camera ? { cameraShot: camera.name } : {}),
     ...(image ? { keyframe: image } : {}),
     ...stills,
     ...(named ? { models: named } : {}),

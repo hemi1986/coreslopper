@@ -34,7 +34,7 @@ export const START_DRIFT_DB = 20;
  * other finding is a note and the image passes.
  */
 export const BLOCKING_DEFECTS =
-  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop';
+  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes';
 
 export const VERDICT_JSON_SCHEMA = {
   type: 'object',
@@ -71,6 +71,8 @@ export function buildReviewPrompt(input: {
   projectDir: string;
   images: string[];
   shot?: string;
+  /** The shot's camera shot slug (ADR 0072): a reference-to-video clip without a keyframe or plate. */
+  cameraShot?: string;
   ref?: string;
   neighbours: string[];
   focus?: string;
@@ -83,7 +85,7 @@ export function buildReviewPrompt(input: {
       ? `Review the clip ${input.clip.path} of ${input.projectDir} by exactly these frames (first, middle, last): ${input.images.join(', ')}.`
       : `Review exactly these image(s) of ${input.projectDir}: ${input.images.join(', ')}.`,
   ];
-  if (input.clip?.startFrame) {
+  if (input.clip?.startFrame && input.cameraShot === undefined) {
     lines.push(
       input.clip.psnr !== undefined && input.clip.psnr < START_DRIFT_DB
         ? `The clip starts from the keyframe ${input.clip.startFrame}, but its first frame differs from it (PSNR ${input.clip.psnr.toFixed(1)} dB): compare the two, and fail the clip when the framing, the set, or a character's design changed.`
@@ -91,9 +93,16 @@ export function buildReviewPrompt(input: {
     );
   }
   if (input.shot) {
-    lines.push(
-      `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (keyframe prompt, refs.plate, refs.props, refs.states) and check the image against it and against those reference images.`,
-    );
+    if (input.cameraShot !== undefined) {
+      lines.push(
+        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (cameraShot, refs.props, refs.states) and judge the clip against its camera shot recipe at .claude/skills/h3-camera-shots/shots/${input.cameraShot}.md – its Effect, what a viewer sees.`,
+        "This is a reference-to-video camera-shot clip without a keyframe or plate: its background and framing may differ from the shot's keyframe and drift between frames by design. Judge it against the recipe's Effect, not against a keyframe or plate, and do not fail it for background drift or framing differences from the keyframe or neighbouring frames.",
+      );
+    } else {
+      lines.push(
+        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (keyframe prompt, cameraShot, refs.plate, refs.props, refs.states) and check the image against it and against those reference images.`,
+      );
+    }
   }
   if (input.ref) {
     lines.push(
@@ -207,10 +216,13 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   const keyframesDir = join(project?.paths.assets ?? projectDir, 'keyframes');
   const neighbours = options.shot ? neighbourKeyframes(shotIds, options.shot, keyframesDir) : [];
   const rel = (path: string) => relative(root, path) || path;
+  // Only the clip is reference-to-video: the shot's keyframe is still reviewed against its prompt and plate.
+  const cameraShot = clip && options.shot ? project?.storyboard?.shots.find((shot) => shot.id === options.shot)?.cameraShot : undefined;
   // A clip is also measured against the keyframe it starts from: a model that lets go of the start frame shows here.
+  // A camera-shot clip is reference-to-video without a keyframe or plate (ADR 0072), so it has no start frame to measure.
   let startFrame: string | undefined;
   let startFramePsnr: number | undefined;
-  if (clip && options.shot) {
+  if (clip && options.shot && cameraShot === undefined) {
     const candidates = options.startFrame
       ? [resolve(options.startFrame)]
       : [join(keyframesDir, 'chain', `${options.shot}-start.png`), join(keyframesDir, `${options.shot}.png`)];
@@ -225,6 +237,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     projectDir: rel(resolve(projectDir)),
     images: images.map(rel),
     shot: options.shot,
+    ...(cameraShot !== undefined ? { cameraShot } : {}),
     ref: options.ref,
     neighbours: neighbours.filter((path) => !images.includes(path)).map(rel),
     focus: options.focus,

@@ -24,7 +24,7 @@ license: MIT
 ## Process
 
 1. Read the treatment, effective timing, style bible, and character bible.
-2. Use the `grilling` skill to sharpen the shot list before writing it: what each shot must accomplish, which lyric or beat it lands on, and why its source is motion, AI clip, footage, or mixed.
+2. Use the `grilling` skill to sharpen the shot list before writing it: what each shot must accomplish, which lyric or beat it lands on, why its source is motion, AI clip, footage, or mixed, and – for AI clips – where a camera shot carries the moment (the theme, the song's or script's peaks, the genre). Pick it from the Shot Library's `shots/INDEX.md` by what a viewer sees. A camera shot is a highlight, not every shot's default; mind what the library's shots need (opening framing, subjects, a place with foreground or a horizon); only an AI clip without lip-sync takes one (see **Camera shots**).
 3. Write `storyboard.yaml`:
    - Shots ordered by start time, IDs `shot-001`, `shot-002`, …
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
@@ -36,6 +36,7 @@ license: MIT
    - A local overlay is an entry `{component, props}` of the `motion.props.overlay` list and reads that entry's `props`, not `motion.local`.
    - A local entry's flags change what the shot draws: `wrapsMedia` makes a motion layer of a mixed shot take the media layers below it (`zIndex`) as its children, and `drawsText` shows the shot's `text` itself, so the text overlay is left out. Every option: `docs/motion-kits.md`.
    - Lip-sync shots: `source: ai-clip` plus `lipSync: { character: <id> }`. Anchor start/end tightly to the sung line (word timestamps), keep each ≤ 30 s, and write `prompts.keyframe` for a frontal face shot.
+   - Camera shots: an AI clip whose moment a camera move carries names `cameraShot: <slug>` of the Shot Library; a shorter shot gets `clipIn` once its clip is watched (**Camera shots**, below).
    - Text, highlights, transition, style refs, character refs, and chaining when relevant.
    - Every component a motion shot, motion layer, or overlay names that the registry does not hold gets an entry in the top-level `components` list: `{ name, purpose, craft? }`, the PascalCase name the shots use, its purpose in one sentence (the art director judges it by that), and the craft style it is built in. The assets stage builds each entry as its own asset package (`assets-plan`); until then `validate` warns that the component is not built yet. A component the list leaves out gets no package, so nothing builds it.
    - A motion shot of a production whose `style.yaml` sets `motion.craft` names a component already built in that craft, or plans a new one with that `craft` in its `components` entry.
@@ -45,7 +46,7 @@ license: MIT
    - AI shots follow the composition rules below and name their continuity references (next section).
 4. Run `npm run cli -- validate projects/<slug>`. Fix schema errors, unresolved anchors, gaps, overlaps, missing references, and source-rule violations.
 5. Run `npm run cli -- contact-sheet projects/<slug>`.
-6. Write `storyboard.md` with a human-readable table, the "Short openers" table and the coverage notes. Keep it derived from the YAML; do not invent shots there.
+6. Write `storyboard.md` with a human-readable table, the "Short openers" table, the "Camera shots" table (below, when any shot names a camera shot) and the coverage notes. Keep it derived from the YAML; do not invent shots there.
 7. Ask the art-director or a storyboard critic to review the visual flow. Make at most three automatic revisions, then stop and record the remaining concerns in the review report.
 8. Update the state with `npm run cli -- stage-done <project> storyboard --outputs storyboard.yaml,storyboard.md,review/contact-sheet.svg`.
 
@@ -110,6 +111,19 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 - **Location:** every `prompts.keyframe` names the scene's location explicitly (for example "on the gravel path between headstones in the cemetery"). Close-ups otherwise drift into a generic default background such as a city street.
 - **Lip-sync keyframes:** frontal face, modest clothing (high neckline, covered shoulders), neutral wording. Lip-sync models reject revealing outfits and words such as "sexy", "intimate", or "seductive".
 
+## Camera shots
+
+An AI clip whose moment a camera move carries names a **Camera Shot** (ADR 0072) in `cameraShot: <slug>`: read `.claude/skills/h3-camera-shots/shots/INDEX.md` and pick by what a viewer sees, then read the shot's recipe.
+
+- **A highlight, not the default:** choose a camera shot where the move carries the moment – the theme, a peak of the song or script, the genre. Most AI clips keep their ordinary `camera` direction.
+- **AI clips only:** only an AI clip that is no lip-sync shot takes `cameraShot`, and a camera shot of two or three subjects needs that many characters in `refs.characters` (`validate` refuses the rest).
+- **Mind the library's needs:** check the recipe's opening framing, its subjects, and whether it needs a place with foreground or a horizon; stock framing or a missing foreground turns the move into another shot.
+- **Shorter than the clip:** the library's clip is 124 frames (5.17 s) or 192 frames (8 s); a storyboard shot is often shorter. After `ai-clips` watches the clip, set the shot's `clipIn` to the second where its best window starts.
+- **In `storyboard.md`,** list each camera shot with its reason in a "Camera shots" table:
+
+| Shot | Camera shot | Why it carries the moment |
+|---|---|---|
+
 ## Short openers
 
 A project that cuts Shorts (ADR 0066) opens each Short on a hook line chosen here, before any shot is written.
@@ -139,6 +153,7 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - Every style, character, plate, prop, and state reference exists.
 - Every AI shot after a story change names the character's state.
 - Every source-specific rule is satisfied.
+- Every camera shot is an AI clip without lip-sync with the library's subjects on screen, has its reason in `storyboard.md`, and its shorter shot has `clipIn` set after the clip is watched.
 - Every Terminal overrun warning of `validate` is fixed, or its cut-off is meant.
 - A project that cuts Shorts has at least three Short openers on three different lines, each composed as above, and its "Short openers" table in `storyboard.md`, each row with its "Applies" cell.
 - `storyboard.md` and the contact sheet reflect the YAML.
@@ -152,4 +167,5 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - Text highlights that are not in the on-screen text.
 - A Short opener on a wide establishing shot, a title card or a fade-in; a hook line picked because it is the chorus.
 - A storyboard that ignores a whole section of the song.
+- A camera shot on every AI clip, on a lip-sync shot, or without the recipe's opening framing or foreground.
 - Continuity kept only in prose: a state change described in one shot's description and forgotten in the next shots' refs.
