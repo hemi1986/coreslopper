@@ -85,6 +85,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Mannequin library (Quaternius Universal Animation Library 1 and 2)
+
+- **Source:** Quaternius, Universal Animation Library – <https://quaternius.itch.io/universal-animation-library> and <https://quaternius.com/packs/universalanimationlibrary.html>; Universal Animation Library 2 – <https://quaternius.itch.io/universal-animation-library-2> and <https://quaternius.com/packs/universalanimationlibrary2.html>
+- **Tier:** Standard (free) of both packs; the paid Pro and Source tiers and Mixamo files are not shipped
+- **License:** CC0 1.0 Universal (public domain dedication); each pack's licence text ships beside its GLB (`UAL1_License.txt`, `UAL2_License.txt`)
+- **Downloaded:** 2026-12-17 from itch.io
+- **Vendored location:** `packages/remotion/public/mannequin/` – the in-place `UAL1_Standard.glb`, `UAL2_Standard.glb` and the female mesh `Female Mannequin/Unreal-Godot/Mannequin_F.glb`; the `_RM` root-motion GLBs, FBX files and `.blend` sources stay out
+- **Use:** the workspace's mannequin library and its moves (`packages/core/src/mannequin-moves.ts`; ADR 0074 decision 3)
+
 ## Onboarding and build dependencies
 
 The published `coreslopper` package uses these MIT-licensed libraries in addition to the runtime dependencies:

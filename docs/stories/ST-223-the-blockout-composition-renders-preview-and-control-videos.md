@@ -10,7 +10,7 @@ depends_on: [ST-220, ST-221]
 labels: [feature:blockout-control]
 feature: blockout-control
 sources: [docs/research/blockout-mannequins.md, docs/research/h3-controlnet-blockout.md]
-status: ready
+status: done
 ---
 
 ## Task
@@ -26,22 +26,23 @@ mannequins in every frame; its throwaway scene `scene/Blockout.tsx` shows the de
 fallback. The mannequins play the in-place moves of ST-221's catalog and move along their path.
 
 ## Acceptance Criteria
-- [ ] `packages/core/src/schema.ts` holds the blockout schema: `mannequins` (`character` or `extra: true`,
+- [x] `packages/core/src/schema.ts` holds the blockout schema: `mannequins` (`character` or `extra: true`,
       `moves` with `move` and `at` seconds, `path` of `{ at, x, z }`, `facing` in degrees), `props` (`kind` box,
       cylinder, sphere, plane or stairs, position, size, rotation), `camera` keys (`at`, `position`, `target`,
       `focalLength` mm), `control` (`type` depth or pose, `strength`), `seconds`. `mannequins` may name the female
       mesh (`body: female`, default the `Mannequin` mesh). `npm run schema` regenerates
       `schema/`.
-- [ ] A `Blockout` composition with props `{ blockout, pass }`, `pass` one of `preview`, `depth`: every
+- [x] A `Blockout` composition with props `{ blockout, pass }`, `pass` one of `preview`, `depth`: every
       frame is computed from `useCurrentFrame()` only (mixer time set per frame, positions and camera interpolated
       between keys), so one frame rendered alone equals the same frame of a whole render.
-- [ ] `preview`: grey mannequins and props with simple light on a neutral floor, every mannequin whole and lit so
+- [x] `preview`: grey mannequins and props with simple light on a neutral floor, every mannequin whole and lit so
       that SDPose can find it. `depth`: greyscale, near bright, linear in view distance, normalised to the nearest
-      and farthest visible surface of the whole blockout, not per frame.
-- [ ] Tests (opt-in WebGL like `tests/thumbnail-render.test.ts`, plus pure tests of the frame maths): a fixture
+      and farthest visible surface of the whole blockout, not per frame – within 2 % of that span; a mannequin counts
+      with the front and the back of its move's bounds, so no part of a figure is clipped.
+- [x] Tests (opt-in WebGL like `tests/thumbnail-render.test.ts`, plus pure tests of the frame maths): a fixture
       mannequin's wrist projects to its expected pixel within 2 px; two renders of one frame have the same hash; in
       the depth pass a mannequin in front of a box is brighter than the box behind it.
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - The command, its checks and its files (ST-224)

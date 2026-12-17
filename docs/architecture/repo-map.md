@@ -26,7 +26,7 @@ These packages are layers of the application, not domain slices. Their concepts 
 
 | Package | Path | Why |
 |---|---|---|
-| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 50 concept stems in this package; 34 shared with other packages |
+| @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 52 concept stems in this package; 34 shared with other packages |
 | @coreslopper/providers | `packages/providers` | generic package name (@coreslopper/providers); 18 concept stems in this package; 3 shared with other packages |
 
 ## Slice suggestions (shared concepts)
@@ -82,11 +82,11 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 289 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 286 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
-| 4 | `packages/remotion` (@coreslopper/remotion) | 0.06 | 2 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.04 | 117 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 4 | `packages/remotion` (@coreslopper/remotion) | 0.09 | 14 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.04 | 109 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 | 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 28 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice

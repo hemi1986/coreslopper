@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "seconds": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "mannequins": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string",
+            "minLength": 1
+          },
+          "extra": {
+            "type": "boolean",
+            "const": true
+          },
+          "body": {
+            "default": "male",
+            "type": "string",
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "moves": {
+            "default": [
+              {
+                "move": "idle",
+                "at": 0
+              }
+            ],
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "move": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "at": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "move",
+                "at"
+              ]
+            }
+          },
+          "path": {
+            "default": [
+              {
+                "at": 0,
+                "x": 0,
+                "z": 0
+              }
+            ],
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "number"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "at",
+                "x",
+                "z"
+              ]
+            }
+          },
+          "facing": {
+            "default": 0,
+            "type": "number"
+          }
+        }
+      }
+    },
+    "props": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "box",
+              "cylinder",
+              "sphere",
+              "plane",
+              "stairs"
+            ]
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "size": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "rotation": {
+            "default": [
+              0,
+              0,
+              0
+            ],
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "kind",
+          "position",
+          "size"
+        ]
+      }
+    },
+    "camera": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "target": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "focalLength": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "at",
+          "position",
+          "target",
+          "focalLength"
+        ]
+      }
+    },
+    "control": {
+      "default": {
+        "type": "depth",
+        "strength": 1
+      },
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "depth",
+            "pose"
+          ]
+        },
+        "strength": {
+          "default": 1,
+          "type": "number"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  },
+  "required": [
+    "seconds",
+    "camera"
+  ]
+}

@@ -95,6 +95,8 @@ export const SHIPPED = [
   'package.json',
   'package-lock.json',
   'packages/',
+  // The vendored mannequin library (ST-221, ADR 0074): in-place GLBs, the female mesh and their CC0 licence texts.
+  'packages/remotion/public/mannequin/',
   'projects/',
   'schema/',
   'scripts/',

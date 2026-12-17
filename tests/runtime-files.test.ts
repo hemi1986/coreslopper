@@ -224,6 +224,23 @@ describe('the runtime of this repository', () => {
     ).toEqual([]);
   });
 
+  it('ships the mannequin library with its licence texts and leaves root-motion GLBs out', () => {
+    const assets = [
+      'packages/remotion/public/mannequin/UAL1_Standard.glb',
+      'packages/remotion/public/mannequin/UAL1_License.txt',
+      'packages/remotion/public/mannequin/UAL2_Standard.glb',
+      'packages/remotion/public/mannequin/UAL2_License.txt',
+      'packages/remotion/public/mannequin/Female Mannequin/Unreal-Godot/Mannequin_F.glb',
+    ];
+    for (const path of assets) {
+      expect(runtimePath(path), path).toBe(path);
+      expect(shipped.has(path), path).toBe(true);
+    }
+    expect(
+      [...shipped].filter((path) => path.startsWith('packages/remotion/public/mannequin/') && path.endsWith('_RM.glb')),
+    ).toEqual([]);
+  });
+
   it('ships every skill a shipped skill, command, or agent names', () => {
     const skills = new Set(
       [...shipped].map((path) => /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]).filter(Boolean),
