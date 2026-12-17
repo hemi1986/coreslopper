@@ -13,7 +13,7 @@ events: [EVT-StoryboardValidated]
 depends_on: [ST-212]
 labels: [feature:blockout-control]
 feature: blockout-control
-status: in-progress
+status: done
 ---
 
 ## Story
