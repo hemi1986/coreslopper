@@ -231,4 +231,16 @@ describe.skipIf(!ffmpeg || !ffprobe)('crash-zoom ramp after the render', () => {
     expect(lines).toContain('crash-zoom-out: no zoom window found, clip left as rendered');
   });
 
+  it('ST-216: Another camera shot is not ramped', async () => {
+    const target = project();
+    await runBatch(target, BatchSchema.parse([cameraItem('dolly-zoom', 'assets/clips/shot-004.mp4')]), {
+      log: false,
+      providerFactory: factory(zoomClip),
+      cacheKey: { test: randomUUID() },
+    });
+
+    const filed = join(target.paths.root, 'assets/clips/shot-004.mp4');
+    expect(readFileSync(filed).equals(readFileSync(zoomClip))).toBe(true);
+    expect(frameCount(filed)).toBe(124);
+  });
 });
