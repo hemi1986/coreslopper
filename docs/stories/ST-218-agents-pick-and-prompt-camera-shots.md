@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-211, ST-212, ST-213, ST-214, ST-215]
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
-status: in-progress
+status: done
 ---
 
 ## Task

@@ -4,7 +4,7 @@
 
 **Progress: 108 of 111 domain stories done** · scenarios 395 of 407
 
-**224 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 212 · Superseded: 0
+**224 stories** · In Progress: 0 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 213 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,7 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-218](ST-218-agents-pick-and-prompt-camera-shots.md) | The storyboard and ai-clips agents pick, prompt and judge camera shots | task | – | should | – | – | ST-211, ST-212, ST-213, ST-214, ST-215 |
 | [ST-220](ST-220-spike-h3-controlnet-from-a-blockout.md) | Spike whether MiniMax H3 follows a control video rendered from a grey blockout | spike | – | should | – | medium | – |
 | [ST-221](ST-221-vendor-the-mannequin-library.md) | The workspace ships the mannequin library and its moves | task | – | should | – | low | ST-220 |
 | [ST-223](ST-223-the-blockout-composition-renders-preview-and-control-videos.md) | The blockout composition renders a preview, a depth video and a pose video | tech-task | – | should | – | medium | ST-220, ST-221 |
