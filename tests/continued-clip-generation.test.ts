@@ -1,0 +1,165 @@
+// ST-237: a chained clip on a MiniMax H3 Max model continues the clip it chains from (the graph's Extend mode).
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { resolveBinary } from '../packages/cli/src/media.ts';
+import { addToQueue, runQueue, type QueueItemInput } from '../packages/cli/src/queue.ts';
+import { loadProject, type LoadedProject } from '../packages/core/src/index.ts';
+import { nodesWithTitle, type ComfyWorkflow } from '../packages/providers/src/index.ts';
+
+const media = mkdtempSync(join(tmpdir(), 'cs-extend-media-'));
+const temporary: string[] = [];
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const directory of temporary.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+afterAll(() => rmSync(media, { recursive: true, force: true }));
+
+/** Frames of the clip the server double returns: what MiniMax H3 renders for 3 s after the 22 frames of Extend. */
+const GENERATED_FRAMES = 107;
+
+/**
+ * The generated clip: frame n (from 0) has the luma 16 + 2n, and its sound is silent but for a tone from 0.5 s after
+ * frame 22 starts.
+ */
+let generated: Buffer;
+let keyframe: Buffer;
+beforeAll(() => {
+  const ffmpeg = resolveBinary('ffmpeg');
+  const clip = join(media, 'generated.mp4');
+  const tone = 22 / 24 + 0.5;
+  execFileSync(ffmpeg, [
+    '-v', 'error', '-y',
+    '-f', 'lavfi', '-i', "color=c=black:s=64x64:r=24,format=yuv420p,geq=lum='16+2*N':cb=128:cr=128",
+    '-f', 'lavfi', '-i', `aevalsrc='if(between(t,${tone},${tone + 0.1}),0.8*sin(2*PI*1000*t),0)':s=48000`,
+    '-frames:v', String(GENERATED_FRAMES), '-t', String(GENERATED_FRAMES / 24),
+    '-c:v', 'libx264', '-crf', '10', '-c:a', 'aac', '-b:a', '192k', clip,
+  ]);
+  generated = readFileSync(clip);
+  const png = join(media, 'keyframe.png');
+  execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=gray:s=256x144', '-frames:v', '1', png]);
+  keyframe = readFileSync(png);
+});
+
+/** The mean luma of every frame of a clip. */
+function lumas(clip: string): number[] {
+  const raw = execFileSync(resolveBinary('ffmpeg'), ['-v', 'error', '-i', clip, '-f', 'rawvideo', '-pix_fmt', 'gray', '-']);
+  const size = 64 * 64;
+  return Array.from({ length: raw.length / size }, (_, frame) => {
+    let sum = 0;
+    for (const value of raw.subarray(frame * size, (frame + 1) * size)) sum += value;
+    return sum / size;
+  });
+}
+
+/** The second at which a clip's sound first gets loud. */
+function toneAt(clip: string): number {
+  const raw = execFileSync(resolveBinary('ffmpeg'), ['-v', 'error', '-i', clip, '-f', 's16le', '-ac', '1', '-ar', '48000', '-']);
+  for (let index = 0; index < raw.length / 2; index += 1) {
+    if (Math.abs(raw.readInt16LE(index * 2)) > 8000) return index / 48000;
+  }
+  return Number.NaN;
+}
+
+/** A ComfyUI server double behind `fetch` that keeps the submitted workflows and returns the generated clip. */
+function fakeComfy() {
+  const prompts: ComfyWorkflow[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/upload/image')) {
+      const file = (init?.body as FormData).get('image') as File;
+      return Response.json({ name: file.name, subfolder: 'coreslopper' });
+    }
+    if (url.endsWith('/prompt')) {
+      prompts.push((JSON.parse(String(init?.body)) as { prompt: ComfyWorkflow }).prompt);
+      return Response.json({ prompt_id: 'p0000000001' });
+    }
+    if (url.includes('/history/')) {
+      const output = nodesWithTitle(prompts.at(-1)!, 'cs_output')[0]!;
+      const outputs = { [output]: { images: [{ filename: 'clip.mp4', subfolder: 'video', type: 'output' }] } };
+      return Response.json({ p0000000001: { status: { status_str: 'success', completed: true }, outputs } });
+    }
+    if (url.includes('/view?')) return new Response(new Uint8Array(generated));
+    if (url.includes('/object_info/')) return Response.json({});
+    throw new Error(`unexpected fetch ${url}`);
+  });
+  return { prompts };
+}
+
+/** The name the server gave the upload of a file with this content. */
+const uploaded = (content: string | Buffer, extension: string) =>
+  `coreslopper/${createHash('sha256').update(content).digest('hex').slice(0, 16)}${extension}`;
+
+/** A copy of the demo project on a local video model, with the clip of shot-004 filed. */
+async function project(model: string, predecessor = 'the clip of shot-004'): Promise<LoadedProject> {
+  const directory = mkdtempSync(join(tmpdir(), 'cs-extend-'));
+  temporary.push(directory);
+  const root = join(directory, 'demo');
+  cpSync(join(process.cwd(), 'projects/demo'), root, {
+    recursive: true,
+    filter: (source) => !/\/(assets|renders|\.cache)(\/|$)/.test(source),
+  });
+  const config = join(root, 'project.yaml');
+  writeFileSync(
+    config,
+    readFileSync(config, 'utf8').replace('  video: mock\n', '  video: comfyui\n') +
+      `model_choice:\n  video:\n    provider: comfyui\n    model: ${model}\n`,
+  );
+  file(root, 'assets/clips/shot-004.mp4', predecessor);
+  return loadProject(root);
+}
+
+function file(root: string, path: string, content: string | Buffer): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), content);
+}
+
+const CHAIN_FRAME = 'assets/keyframes/chain/shot-005-start.png';
+
+/** The chained clip item of shot-005, as the queue holds it. */
+const chained = (extra: Record<string, unknown> = {}): QueueItemInput => ({
+  id: 'clip:shot-005',
+  out: 'assets/clips/shot-005.mp4',
+  chainFrom: 'clip:shot-004',
+  operation: 'imageToVideo',
+  role: 'video.image_to_video.quality',
+  references: [CHAIN_FRAME],
+  durationSeconds: 3,
+  seed: 2005,
+  ...extra,
+});
+
+/** Run the queue on the real generate path; returns the queue log. */
+async function run(loaded: LoadedProject): Promise<string[]> {
+  const log: string[] = [];
+  const result = await runQueue(loaded.paths.root, {
+    tries: 1,
+    deps: {
+      lastFrame: async (_clip, output) => file(dirname(output), output.slice(dirname(output).length + 1), keyframe),
+      log: (line) => log.push(line),
+    },
+  });
+  expect(result.errors, log.join('\n')).toEqual([]);
+  return log;
+}
+
+describe('continued clip generation', () => {
+  it('ST-237: Another model chains from the last frame as before', async () => {
+    const comfy = fakeComfy();
+    const loaded = await project('minimax-h3-pika');
+    // The text is new on every run, so the shared generation cache never answers for the server.
+    const fl2va = { shots: [`The shot begins exactly on Picture 1. She walks on, ${randomUUID()}.`], soundscape: 'Rain.' };
+    addToQueue(loaded, [chained({ fl2va })]);
+    await run(loaded);
+
+    expect(comfy.prompts).toHaveLength(1);
+    const workflow = comfy.prompts[0]!;
+    expect(nodesWithTitle(workflow, 'cs_mode')).toEqual([]);
+    expect(workflow[nodesWithTitle(workflow, 'cs_start_image')[0]!]!.inputs.image).toBe(uploaded(keyframe, '.png'));
+    expect(lumas(join(loaded.paths.root, 'assets/clips/shot-005.mp4'))).toHaveLength(GENERATED_FRAMES);
+    const manifest = readFileSync(loaded.paths.manifest, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    expect(manifest.at(-1)).toMatchObject({ operation: 'imageToVideo', references: [CHAIN_FRAME] });
+  });
+});
