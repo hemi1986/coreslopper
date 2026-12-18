@@ -1,7 +1,7 @@
 {
   "tool": "kataster",
-  "version": "0.15.0",
-  "installedAt": "2026-12-17T23:27:36.204Z",
+  "version": "0.16.0",
+  "installedAt": "2026-12-18T07:07:51.394Z",
   "files": {
     ".claude/agents/acceptance-tester.md": "481b6efacce29dc49934db7ddd3f08d0fa7a1d3aeae93ce8a700170af43f7d9b",
     ".claude/agents/code-reviewer.md": "057cc7a2aa52ec100a9b868e801ee49d193b7da349cb1bb36f023f83ad15b5b1",
