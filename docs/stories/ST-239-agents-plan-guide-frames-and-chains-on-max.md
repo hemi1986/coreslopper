@@ -36,7 +36,7 @@ clips that continue their predecessor. Load `writing-for-agents` before editing 
       shot's keyframe is a blocking defect; a clip with guide frames is judged at each guide frame's second against
       that guide frame, and a guide frame the clip does not reach is a blocking defect; a continued clip's first
       frame is judged against the last frame of its predecessor, and a visible jump is a blocking defect.
-- [ ] `workspace/AGENTS.md`, `comfyui/README.md` and `docs/providers.md` name guide frames and continued clips
+- [x] `workspace/AGENTS.md`, `comfyui/README.md` and `docs/providers.md` name guide frames and continued clips
       where they list H3 Max behaviour; the glossary terms **Guide Frame** and **Frame Chaining** are used as written.
 - [ ] `npm test`, `npm run typecheck` and the gate are green.
 
