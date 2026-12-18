@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "286 changed files in recent history",
+        "276 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.04,
       "reasons": [
-        "110 changed files in recent history",
+        "106 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -194,6 +194,8 @@
         "check",
         "command",
         "contact",
+        "control",
+        "feature",
         "frame",
         "project",
         "render",
@@ -208,6 +210,7 @@
         "tests/blockout-checks.test.ts",
         "tests/blockout-command.test.ts",
         "tests/blockout-contact-sheet.test.ts",
+        "tests/blockout-control-feature-check.test.ts",
         "tests/blockout-frames.test.ts",
         "tests/blockout-hook.test.ts",
         "tests/blockout-render.test.ts",
@@ -230,7 +233,7 @@
       "reasons": [
         "4 layers: cli, core, remotion, tests",
         "4 packages",
-        "12 files"
+        "13 files"
       ]
     },
     {

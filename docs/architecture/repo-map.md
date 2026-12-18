@@ -35,7 +35,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 
 | Concept | Layers | Files | Tables | Why | Adopted |
 |---|---|---|---|---|---|
-| blockout | cli, core, remotion, tests | 12 | – | 4 layers: cli, core, remotion, tests; 4 packages; 12 files | – |
+| blockout | cli, core, remotion, tests | 13 | – | 4 layers: cli, core, remotion, tests; 4 packages; 13 files | – |
 | terminal | cli, core, remotion, tests | 10 | – | 4 layers: cli, core, remotion, tests; 4 packages; 10 files | – |
 | timing | core, remotion, scripts, tests | 6 | – | 4 layers: core, remotion, scripts, tests; 4 packages; 6 files | yes |
 | pose | cli, core, scripts, tests | 5 | – | 4 layers: cli, core, scripts, tests; 4 packages; 5 files | – |
@@ -83,16 +83,16 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 286 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 276 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
 | 4 | `packages/remotion` (@coreslopper/remotion) | 0.10 | 20 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.04 | 110 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.04 | 106 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 | 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 34 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice
 
-- **Concept:** `blockout` – cli, core, remotion, tests (12 file(s))
+- **Concept:** `blockout` – cli, core, remotion, tests (13 file(s))
   Start with `node .claude/skills/adopt/scripts/slice.ts --cluster blockout`.
 - **Package:** `scripts/audio-analysis` (coreslopper-audio-analysis)
 - **Shared library:** `packages/cli` (@coreslopper/cli)
