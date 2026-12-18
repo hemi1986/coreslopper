@@ -81,6 +81,8 @@ export function cutOpening(source: string, destination: string, frames: number, 
       '-map', '0:a?',
       '-vf', `trim=start_frame=${frames},setpts=PTS-STARTPTS`,
       '-af', `atrim=start=${(frames / fps).toFixed(6)},asetpts=PTS-STARTPTS`,
+      // ffmpeg 7 pads the video to the sound's length with repeated frames unless the output rate is fixed.
+      '-r', String(fps),
       '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k',
       '-movflags', '+faststart',
