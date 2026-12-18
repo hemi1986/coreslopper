@@ -10,7 +10,7 @@ depends_on: [ST-235]
 touches: ["packages/cli/src/board/**", "packages/cli/src/board-contact-sheet.ts", "packages/cli/src/board-http.ts", "packages/cli/src/contact-sheet.ts", "packages/core/src/board-files.ts", "tests/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: ready
+status: done
 ---
 
 ## Task
@@ -26,12 +26,12 @@ with its seconds after the shot's start ("2.0 s"). A guide frame whose image is 
 <n> not generated yet" with its seconds. UI words are English like the rest of the board.
 
 ## Acceptance Criteria
-- [ ] A card of a shot with two filed guide frames shows the label "Guide frames" and both images after the
+- [x] A card of a shot with two filed guide frames shows the label "Guide frames" and both images after the
       keyframe, in order, each with its seconds after the shot's start with one decimal.
-- [ ] A guide frame without a filed image shows "Guide frame <n> not generated yet" and its seconds.
-- [ ] A shot without guide frames shows no guide frame element.
-- [ ] The board serves the guide frame images through its whitelist of project files.
-- [ ] Tests for the read model (filed, not generated, none) and the whitelist; `npm test`, `npm run typecheck` and
+- [x] A guide frame without a filed image shows "Guide frame <n> not generated yet" and its seconds.
+- [x] A shot without guide frames shows no guide frame element.
+- [x] The board serves the guide frame images through its whitelist of project files.
+- [x] Tests for the read model (filed, not generated, none) and the whitelist; `npm test`, `npm run typecheck` and
       the gate are green.
 
 ## Out of Scope

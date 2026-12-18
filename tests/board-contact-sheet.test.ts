@@ -467,3 +467,84 @@ describe('the contact sheet tab', () => {
     expect(main.all().filter((node) => node.className === 'sheet-card')).toHaveLength(1);
   });
 });
+
+// ---- guide frames (ST-238) ----
+
+/** shot-002 (verse_1, 3 s long) as an AI clip with guide frames 1 s and 2.5 s after its start. */
+async function guideFrames(dir: string): Promise<void> {
+  const at = (offset: number) => ({ type: 'section', id: 'verse_1', edge: 'start', offset });
+  await editShots(dir, (shots) => {
+    Object.assign(shots[1]!, aiClip, { guideFrames: [{ at: at(1), prompt: 'a turn' }, { at: at(2.5), prompt: 'a look back' }] });
+  });
+}
+
+const MODIFIED = '2026-12-18T10:00:00.000Z';
+const filedGuide = (n: number, afterStartSeconds: number) => ({
+  afterStartSeconds, image: { path: `assets/keyframes/shot-002.guide-${n}.png`, modified: MODIFIED },
+});
+
+describe('the contact sheet guide frames', () => {
+  it("names two filed guide frames in storyboard order, each with its seconds after the shot's start", async () => {
+    const { dir } = await workspace();
+    await guideFrames(dir);
+    await fileAsset(dir, 'assets/keyframes/shot-002.guide-2.png', 'png');
+    await fileAsset(dir, 'assets/keyframes/shot-002.guide-1.png', 'png');
+    const card = ok(await contactSheet(dir)).cards[1]!;
+    expect(card.guideFrames).toEqual([
+      { afterStartSeconds: expect.closeTo(1, 6), image: { path: 'assets/keyframes/shot-002.guide-1.png', modified: expect.any(String) } },
+      { afterStartSeconds: expect.closeTo(2.5, 6), image: { path: 'assets/keyframes/shot-002.guide-2.png', modified: expect.any(String) } },
+    ]);
+  });
+
+  it('shows the label "Guide frames" and both images after the keyframe, each with its seconds to one decimal', () => {
+    const shot = { ...card('shot-002', 'assets/keyframes/shot-002.png'), guideFrames: [filedGuide(1, 2), filedGuide(2, 3.96)] };
+    const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [shot] });
+    const figure = nodes(body).find((node) => node.className === 'sheet-card')!;
+    const panel = figure.children[1]!;
+    expect(panel.className).toBe('sheet-guides');
+    expect(panel.text()).toContain('Guide frames');
+    expect(figure.all().filter((node) => node.tagName === 'IMG').map((node) => node.getAttribute('src'))).toEqual(
+      ['shot-002.png', 'shot-002.guide-1.png', 'shot-002.guide-2.png']
+        .map((name, index) => `/files/demo/assets/keyframes/${name}?v=${encodeURIComponent(index ? MODIFIED : '2026-11-28T10:00:00.000Z')}`),
+    );
+    expect(panel.all().filter((node) => node.className === 'sheet-guide').map((node) => node.text())).toEqual(['2.0 s', '4.0 s']);
+  });
+
+  it('keeps a guide frame whose image is not filed, without an image', async () => {
+    const { dir } = await workspace();
+    await guideFrames(dir);
+    await fileAsset(dir, 'assets/keyframes/shot-002.guide-2.png', 'png');
+    const card = ok(await contactSheet(dir)).cards[1]!;
+    expect(card.guideFrames).toEqual([
+      { afterStartSeconds: expect.closeTo(1, 6) },
+      { afterStartSeconds: expect.closeTo(2.5, 6), image: { path: 'assets/keyframes/shot-002.guide-2.png', modified: expect.any(String) } },
+    ]);
+  });
+
+  it('says a guide frame is not generated yet, by its number, with its seconds', () => {
+    const shot = { ...card('shot-002'), guideFrames: [filedGuide(1, 1), { afterStartSeconds: 2.5 }] };
+    const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [shot] });
+    const guides = nodes(body).filter((node) => node.className === 'sheet-guide');
+    expect(guides[0]!.text()).toBe('1.0 s');
+    expect(guides[1]!.text()).toBe('Guide frame 2 not generated yet2.5 s');
+    expect(guides[1]!.all().some((node) => node.tagName === 'IMG')).toBe(false);
+  });
+
+  it('has no guide frame field and no guide frame element for a shot without guide frames, even with a filed image', async () => {
+    const { dir } = await workspace();
+    await fileAsset(dir, 'assets/keyframes/shot-002.guide-1.png', 'png');
+    const sheet = ok(await contactSheet(dir));
+    expect(sheet.cards.every((entry) => !('guideFrames' in entry))).toBe(true);
+    const body = view.sheetBody('demo', sheet);
+    expect(nodes(body).some((node) => node.className.includes('sheet-guide'))).toBe(false);
+    expect(nodes(body).map((node) => node.text()).join('')).not.toContain('Guide frame');
+  });
+
+  it('serves a filed guide frame image through the project file route', async () => {
+    const { ws, dir } = await workspace();
+    await fileAsset(dir, 'assets/keyframes/shot-002.guide-1.png', 'png');
+    const handler = boardHandler({ root: ws, refresh: async () => undefined });
+    expect((await request(handler, '/files/demo/assets/keyframes/shot-002.guide-1.png')).status).toBe(200);
+    expect((await request(handler, '/files/demo/assets/keyframes/shot-002.guide-2.png')).status).toBe(404);
+  });
+});

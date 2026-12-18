@@ -72,7 +72,7 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/providers)",
-        "18 concept stems in this package",
+        "19 concept stems in this package",
         "3 shared with other packages"
       ]
     },
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "276 changed files in recent history",
+        "243 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,7 +160,7 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.1,
+      "score": 0.11,
       "reasons": [
         "20 changed files in recent history",
         "shared library",
@@ -169,9 +169,9 @@
     },
     {
       "path": "packages/core",
-      "score": 0.04,
+      "score": 0.05,
       "reasons": [
-        "106 changed files in recent history",
+        "110 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -180,7 +180,7 @@
       "path": "packages/providers",
       "score": 0.02,
       "reasons": [
-        "34 changed files in recent history",
+        "37 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]

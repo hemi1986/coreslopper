@@ -13,6 +13,7 @@ describe('contact sheet', () => {
       [
         {
           ...project.storyboard!.shots[0]!,
+          guideFrames: undefined,
           startSeconds: 0,
           endSeconds: 2,
           startFrame: 0,
@@ -21,6 +22,7 @@ describe('contact sheet', () => {
         },
         {
           ...project.storyboard!.shots[1]!,
+          guideFrames: undefined,
           startSeconds: 2,
           endSeconds: 5,
           startFrame: 60,
@@ -42,6 +44,7 @@ describe('contact sheet', () => {
     const shot = (index: number, opener: boolean) => ({
       ...project.storyboard!.shots[index]!,
       ...(opener ? { shortOpener: true } : {}),
+      guideFrames: undefined,
       startSeconds: 0,
       endSeconds: 2,
       startFrame: 0,
@@ -61,6 +64,7 @@ describe('contact sheet', () => {
       source: 'ai-clip' as const,
       description: 'A cinematic moment.',
       cameraShot: 'dolly-zoom',
+      guideFrames: undefined,
       startSeconds: 0,
       endSeconds: 2,
       startFrame: 0,
