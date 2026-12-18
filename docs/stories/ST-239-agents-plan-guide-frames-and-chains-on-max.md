@@ -10,7 +10,7 @@ depends_on: [ST-236, ST-237]
 touches: ["workspace/**", "docs/providers.md", "comfyui/README.md"]
 labels: [feature:h3-max]
 feature: h3-max
-status: ready
+status: in-progress
 ---
 
 ## Task
