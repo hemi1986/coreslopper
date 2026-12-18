@@ -1,0 +1,11 @@
+{"version":1,"target":"ST-233","entries":[
+{"key":"2026-12-18-4|1","target":"ST-233","phase":"implementierung","harness":"claude-code","run":"2026-12-18-4","session":"09744fa0-09b5-4452-bedf-9eeed8a7a3cf","agent":"story-builder","agentType":"story-builder","model":null,"provider":null,"start":"2026-12-18T13:29:30.252Z","end":"2026-12-18T13:33:53.216Z","messages":1,"tokens":{"input":52,"output":43807,"reasoning":0,"cacheRead":2022341,"cacheWrite":155045,"cacheWrite1h":0},"harnessCostUsd":1.2605880999999999,"agentMs":262964,"userWaitMs":0,"recorded":"2026-12-18T13:37:14.925Z"},
+{"key":"2026-12-18-4|3","target":"ST-233","phase":"review-code-reviewer","harness":"claude-code","run":"2026-12-18-4","session":"49654a79-c095-4214-8821-79b5865b7c89","agent":"code-reviewer","agentType":"code-reviewer","model":null,"provider":null,"start":"2026-12-18T13:36:37.413Z","end":"2026-12-18T13:37:12.593Z","messages":1,"tokens":{"input":12,"output":3850,"reasoning":0,"cacheRead":163664,"cacheWrite":49622,"cacheWrite1h":0},"harnessCostUsd":0.5067568,"agentMs":35180,"userWaitMs":0,"recorded":"2026-12-18T13:37:14.925Z"}
+],"reviews":[
+{"key":"code-reviewer|2026-12-18T13:37:12.595Z","agent":"code-reviewer","verdict":"ready-to-merge","blocker":0,"major":0,"minor":2,"question":0,"at":"2026-12-18T13:37:12.595Z"}
+],"steps":[
+{"run":"2026-12-18-4","step":"implement","n":1,"round":0,"harness":"claude","session":"09744fa0-09b5-4452-bedf-9eeed8a7a3cf","model":null,"startedAt":"2026-12-18T13:29:30.252Z","ms":262964,"usage":{"input":52,"output":43807,"cacheRead":2022341,"cacheWrite":155045,"costUsd":1.2605880999999999},"result":"ready"},
+{"run":"2026-12-18-4","step":"gates","n":2,"round":0,"harness":null,"session":null,"model":null,"startedAt":"2026-12-18T13:33:53.262Z","ms":164152,"usage":null,"result":"ok"},
+{"run":"2026-12-18-4","step":"code-reviewer","n":3,"round":1,"harness":"claude","session":"49654a79-c095-4214-8821-79b5865b7c89","model":null,"startedAt":"2026-12-18T13:36:37.413Z","ms":35180,"usage":{"input":12,"output":3850,"cacheRead":163664,"cacheWrite":49622,"costUsd":0.5067568},"result":"pass"},
+{"run":"2026-12-18-4","step":"merge","n":4,"round":0,"harness":null,"session":null,"model":null,"startedAt":"2026-12-18T13:37:12.684Z","ms":2237,"usage":null,"result":"merged"}
+]}
