@@ -1,6 +1,7 @@
 import {
   type Anchor,
   type CharacterBible,
+  type GuideFrame,
   type Line,
   type Script,
   type SetBible,
@@ -34,7 +35,13 @@ import { checkMotionPropsOwnership, drawnComponents, motionPropsFor, renderedMot
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
+export interface ResolvedGuideFrame extends GuideFrame {
+  /** Seconds after the shot's start. */
+  afterStartSeconds: number;
+}
+
 export interface ResolvedShot extends Shot {
+  guideFrames?: ResolvedGuideFrame[];
   startSeconds: number;
   endSeconds: number;
   startFrame: number;
@@ -678,6 +685,19 @@ function validateBlockout(shot: Shot): void {
   }
 }
 
+/** A shot's guide frames (ST-234), each with its seconds after the shot's start. */
+function resolveGuideFrames(
+  shot: Shot,
+  timing: Timing,
+  startSeconds: number,
+  cues: SoundCues | undefined,
+): ResolvedGuideFrame[] | undefined {
+  return shot.guideFrames?.map((frame) => ({
+    ...frame,
+    afterStartSeconds: resolveAnchor(frame.at, timing, cues) - startSeconds,
+  }));
+}
+
 /**
  * A shot's clip in-point (ADR 0072, ST-213): zero or more seconds inside the shot's clip, only on an AI clip or
  * footage shot.
@@ -1026,6 +1046,7 @@ export function resolveStoryboard(
 
     resolved.push({
       ...shot,
+      guideFrames: resolveGuideFrames(shot, timing, startSeconds, cues),
       startSeconds,
       endSeconds,
       startFrame,
