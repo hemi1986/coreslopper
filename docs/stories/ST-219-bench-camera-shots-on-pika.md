@@ -9,7 +9,7 @@ risk: null
 depends_on: [ST-215, ST-218]
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
-status: ready
+status: done
 ---
 
 ## Question
@@ -21,13 +21,13 @@ decision 4, ST-215).
 One bench run on the user's GPU, about two hours of render time.
 
 ## Acceptance Criteria
-- [ ] A bench case set `camera-shots` with five camera shots of different primitives – `crash-zoom-in`, `whip-pan`,
+- [x] A bench case set `camera-shots` with five camera shots of different primitives – `crash-zoom-in`, `whip-pan`,
       `orbit-360`, `dutch-angle`, `aerial-pullback` – each as an `h3` reference prompt from one character sheet.
-- [ ] Two targets: `comfyui/minimax-h3` with the camera-shot settings and Pika H3 Flex ref2va with the same prompt
+- [x] Two targets: `comfyui/minimax-h3` with the camera-shot settings and Pika H3 Flex ref2va with the same prompt
       (as a Flex prompt), same seed.
-- [ ] The user watches both and records per shot whether it reads as the intended shot; the result, times and the
+- [x] The user watches both and records per shot whether it reads as the intended shot; the result, times and the
       verdict go into `docs/research/h3-camera-shots-on-pika.md`.
-- [ ] If Pika passes for a shot, a follow-up story lifts the switch for it; if not, the switch stays and the research
+- [x] If Pika passes for a shot, a follow-up story lifts the switch for it; if not, the switch stays and the research
       file says why.
 
 ## Out of Scope
@@ -35,3 +35,6 @@ One bench run on the user's GPU, about two hours of render time.
 
 ## Open Questions
 - none
+
+## Notes
+- The rating was delegated: the agent judged every clip from frame sheets (`docs/research/h3-camera-shots-on-pika.md`); not reviewed by the user. Pika passed all five shots, follow-up ST-242.

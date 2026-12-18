@@ -17,3 +17,5 @@ sets:
     description: Quick cases to check that a target works at all
   h3-prompt:
     description: Three scenes as the old SHOT prompt and as an H3 prompt, for the vast H3 targets (ST-205)
+  camera-shots:
+    description: Five camera shots for plain MiniMax H3 and Pika H3 Flex; needs one character sheet (ST-219)
