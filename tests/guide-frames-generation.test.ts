@@ -189,6 +189,35 @@ describe('guide frame generation', () => {
     expect(comfy.calls).toEqual([]);
   });
 
+  it('ST-236: A changed guide frame is a new generation', async () => {
+    const comfy = fakeComfy();
+    const target = project();
+    const cacheKey = { test: randomUUID() };
+    const run = async (seconds: number) => {
+      const [done] = await runBatch(target, BatchSchema.parse([clipItem([seconds])]), {
+        log: false,
+        providerFactory: comfy.providerFactory,
+        cacheKey,
+      });
+      return done!.result!;
+    };
+
+    const first = await run(2);
+    // The unchanged item is served from the cache, so a miss below is the change's doing.
+    expect(await run(2)).toMatchObject({ cached: true, hash: first.hash });
+
+    const image = join(target.paths.root, 'assets/keyframes/shot-004.guide-1.png');
+    writeFileSync(image, 'another guide image');
+    const otherImage = await run(2);
+    expect(otherImage.cached).toBe(false);
+    expect(otherImage.hash).not.toBe(first.hash);
+
+    writeFileSync(image, IMAGES['shot-004.guide-1.png']);
+    const otherSecond = await run(2.5);
+    expect(otherSecond.cached).toBe(false);
+    expect(otherSecond.hash).not.toBe(first.hash);
+  });
+
   it('takes a guide frame on the last frame of the clip and refuses the frame after it', async () => {
     const target = project();
     const dryRun = (seconds: number[]) =>
