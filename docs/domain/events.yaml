@@ -888,6 +888,11 @@ events:
     aggregate: AGG-GenerationQueue
     description: "An attempt of its queue item (HS-40); the code writes the attempt file and assets/review/patches.jsonl but not queue.json – gap register"
     data: [Image, Box, Prompt, References, Attempt number, Attempt file, Subject]
+  - id: EVT-ClipRippled
+    name: Clip rippled
+    aggregate: AGG-GenerationQueue
+    description: "An attempt of the clip's queue item made by Ripple from one edited frame; the code writes the attempt file and assets/review/ripples.jsonl, like a region patch (feature ripple)"
+    data: [Clip, Second, Change, Edited frame, References, Attempt number, Attempt file, Subject]
   - id: EVT-QueueRunStopped
     name: Queue run stopped
     aggregate: AGG-GenerationQueue
@@ -1996,6 +2001,7 @@ commands:
       - A clip is judged by its first, middle and last frame; a first frame below 20 dB PSNR against its keyframe is pointed out for comparison
       - From attempt 2 on, the art director checks the focus and new blocking defects and raises no new verdict notes
       - A motion component is judged by one sheet of rendered stills – the first, middle and last frame of each shot that names it, in 16:9, 9:16 and 1:1; its verdict subject is component:<name>. Clipped text, an element outside the safe area of a format, an empty or broken frame, and a break with the style bible are blocking defects (user, 2026-12-12, feature stage-context-budget)
+      - "A Ripple attempt is judged like a new clip and against its edited frame: the art director gets the edited frame and the change; a change that does not hold from the first frame to the last, or a Ripple that changes more than the change asks, is a blocking defect; its first frame is not measured against the keyframe (feature ripple; a recommendation, not reviewed by the user – delegated)"
       - A blockout is judged by its preview's first, middle and last frame against the shot's description before its clip is queued; its verdict subject is blockout:<shot>. A character missing or out of frame, a move the shot does not ask for and a camera that does not show the action are blocking defects (user, 2026-12-16, feature blockout-control)
       - A clip with a control video is judged against its blockout preview at the same three frames; a mannequin's place, a move or a camera move the clip does not follow is a blocking defect, and the fix names a new prompt, a changed blockout or a higher strength (up to 1.5) (user, 2026-12-16, feature blockout-control)
   - id: CMD-ApplyVerdict
@@ -2041,6 +2047,15 @@ commands:
     rules:
       - Crops the box, runs it as an image edit through generate (cache, manifest, budget), pastes it back with a soft edge; pixels outside the box do not change
       - The patched image is the next attempt of the image's queue item (HS-40; the code numbers it from verdicts.jsonl and leaves queue.json alone – gap register)
+  - id: CMD-RippleClip
+    name: Ripple a clip
+    actor: ACT-StageRunner
+    aggregate: AGG-GenerationQueue
+    produces: [EVT-ClipRippled]
+    rules:
+      - "Takes a clip, a second in it and a change: the frame at that second is edited whole as an image edit through generate (cache, manifest, budget), then a Ripple item carries the edit through every frame of the clip (feature ripple; a recommendation, not reviewed by the user – delegated)"
+      - "The Ripple clip is the next attempt of the clip's queue item, numbered from verdicts.jsonl like a region patch; with --replace it also takes the clip's place and the old clip is kept as the previous attempt (feature ripple; a recommendation, not reviewed by the user – delegated)"
+      - "Refused before any generation: a missing change, a missing clip, a second outside the clip, and a clip longer than 243 frames (10.1 s) (feature ripple; a recommendation, not reviewed by the user – delegated)"
   - id: CMD-ImportSong
     name: Import song
     actor: ACT-SetupSkill
@@ -2180,6 +2195,7 @@ commands:
       - "A plain MiniMax H3 model (on vast) takes an H3 prompt in place of a plain prompt: generate checks it and writes the text form of the model's prompt guide. A Pika model takes a Flex or FL2VA prompt and refuses an H3 prompt; an Ideogram model takes a plain prompt and refuses a negative prompt (user, 2026-12-14, Q8; F1–F4, F7 in docs/research/h3-ideogram-prompting.md)"
       - "A camera-shot item runs on plain MiniMax H3 reference-to-video without the turbo LoRA: 20 steps, the reference images at their full size, at least 124 frames; a Pika model switches to the plain MiniMax H3 model of its provider until a bench shows the camera shot works on Pika; any other model refuses the item, and so does an H3 prompt whose summary asks for keyframe completion (user, 2026-12-16, feature h3-camera-shots)"
       - "A camera-shot item of a shot the bench passed on Pika (crash-zoom-in, whip-pan, orbit-360, dutch-angle, aerial-pullback) whose model resolves to a Pika model and that gives a Flex prompt runs on that Pika model as its graph ships, at least the shot library's length; with an H3 or plain prompt it switches to plain MiniMax H3 and the log says why; a Flex prompt for a shot no bench covered on Pika is refused before any call (ST-219 bench, ST-242; keying the lift on the prompt form is a recommendation, not reviewed by the user – delegated)"
+      - "A Ripple item (operation rippleVideo: a source clip, one edited frame and its second in the clip) runs in the MiniMax H3 Max workflow's Ripple mode at 0.52 MP with Steppe 2x, over the whole clip, and keeps the clip's length and sound; only the Max workflow runs it, any other model refuses it, and so do a clip longer than 243 frames and a second outside the clip, before any call (HS-305, feature ripple; a recommendation, not reviewed by the user – delegated)"
       - "A crash zoom's clip is ramped after the render so that the zoom lasts three frames; the clip gets shorter by the time saved, and the zoom's window is logged (user, 2026-12-16, feature h3-camera-shots)"
       - "An item with a control video runs on plain MiniMax H3 with the Fun ControlNet Union 2.0 patch, 20 steps without the turbo LoRA, on the local comfyui provider and on vast; a Pika model switches to the plain MiniMax H3 model of its provider; any other model refuses the item naming the model (user, 2026-12-16, feature blockout-control)"
       - "The prompt of an item with a control video describes the scene and never names the control: a prompt with mannequin, grey figure, depth map, skeleton, pose overlay or control video is refused (user, 2026-12-16, feature blockout-control; F26 of docs/research/tela-local-provider.md)"
@@ -5368,6 +5384,10 @@ flows:
     name: From a shot that plans a blockout to a clip that follows it
     description: "The storyboard agent plans a blockout where a prompt alone cannot place the figures, their moves or the camera, the ai-clips agent writes it, blockout renders a grey preview and the control videos locally, the art director judges the preview, the queue makes the clip a reference-to-video item with the control video, generate renders it on plain MiniMax H3 with the Fun ControlNet patch, the art director judges the clip against the preview, and the render plays it from its in-point (user, 2026-12-16, feature blockout-control)"
     sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-WriteBlockout, EVT-BlockoutWritten, CMD-RenderBlockout, EVT-BlockoutRendered, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-AddQueueItem, EVT-QueueItemAdded, CMD-RunGenerationBatch, EVT-GenerationCompleted, CMD-ApplyVerdict, EVT-AttemptFiled, CMD-RenderFormat, EVT-FormatRendered]
+  - id: FLOW-Ripple
+    name: From one edited frame to a rippled clip
+    description: "The ai-clips agent ripples a clip that is right but for one detail a frame edit can fix: ripple edits the frame at a second as an image edit, the Ripple item carries the change through the whole clip in the Max workflow's Ripple mode, the result is the next attempt of the clip's queue item, the art director judges it against the edited frame, and with --replace the render plays it (feature ripple; a recommendation, not reviewed by the user – delegated)"
+    sequence: [ACT-StageRunner, CMD-RippleClip, CMD-RunGenerationBatch, EVT-GenerationCompleted, EVT-ClipRippled, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-RenderFormat, EVT-FormatRendered]
   - id: FLOW-H3Max
     name: From guide frames and chained shots to clips made on MiniMax H3 Max
     description: "The storyboard agent gives a shot guide frames where the clip has to pass through a picture at a moment of the song or script, and chains a shot where one take runs on. Validation checks both, the queue makes a keyframe item per guide frame and a clip item that carries them, generate runs it in the Max workflow's Multiframe mode and a chained clip in its Extend mode, the art director judges the clip against its guide frames, and the contact sheet shows them beside the keyframe (user, 2026-12-18, feature h3-max)"

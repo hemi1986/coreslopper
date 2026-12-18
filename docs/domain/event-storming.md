@@ -49,6 +49,7 @@ flowchart LR
         CMD_AcceptAttempt["Accept attempt"]:::cmd
         CMD_DropQueueItem["Drop queue item"]:::cmd
         CMD_PatchRegion["Patch a region"]:::cmd
+        CMD_RippleClip["Ripple a clip"]:::cmd
         EVT_QueueItemAdded["Queue item added"]:::evt
         EVT_QueueItemReplaced["Queue item replaced"]:::evt
         EVT_AttemptGenerated["Attempt generated"]:::evt
@@ -60,6 +61,7 @@ flowchart LR
         EVT_AttemptAccepted["Attempt accepted"]:::evt
         EVT_QueueItemDropped["Queue item dropped"]:::evt
         EVT_RegionPatched["Region patched"]:::evt
+        EVT_ClipRippled["Clip rippled"]:::evt
         EVT_QueueRunStopped["Queue run stopped"]:::evt
     end
     CMD_GiveVerdict["Give a verdict"]:::cmd
@@ -572,6 +574,8 @@ flowchart LR
     CMD_DropQueueItem --> EVT_QueueItemDropped
     ACT_StageRunner --> CMD_PatchRegion
     CMD_PatchRegion --> EVT_RegionPatched
+    ACT_StageRunner --> CMD_RippleClip
+    CMD_RippleClip --> EVT_ClipRippled
     ACT_SetupSkill --> CMD_ImportSong
     CMD_ImportSong --> EVT_SongImported
     ACT_SetupSkill --> CMD_NormalizeSongLoudness
@@ -2847,6 +2851,41 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From one edited frame to a rippled clip
+
+The ai-clips agent ripples a clip that is right but for one detail a frame edit can fix: ripple edits the frame at a second as an image edit, the Ripple item carries the change through the whole clip in the Max workflow's Ripple mode, the result is the next attempt of the clip's queue item, the art director judges it against the edited frame, and with --replace the render plays it (feature ripple; a recommendation, not reviewed by the user – delegated)
+
+```mermaid
+flowchart LR
+    ACT_StageRunner(["Stage runner"]):::act
+    CMD_RippleClip["Ripple a clip"]:::cmd
+    CMD_RunGenerationBatch["Run a generation batch"]:::cmd
+    EVT_GenerationCompleted["⭐ Generation completed"]:::evt
+    EVT_ClipRippled["Clip rippled"]:::evt
+    ACT_ArtDirector(["Art director"]):::act
+    CMD_GiveVerdict["Give a verdict"]:::cmd
+    EVT_VerdictGiven["⭐ Verdict given"]:::evt
+    CMD_RenderFormat["Render a format"]:::cmd
+    EVT_FormatRendered["⭐ Format rendered"]:::evt
+    ACT_StageRunner --> CMD_RippleClip
+    CMD_RippleClip --> CMD_RunGenerationBatch
+    CMD_RunGenerationBatch --> EVT_GenerationCompleted
+    EVT_GenerationCompleted --> EVT_ClipRippled
+    EVT_ClipRippled --> ACT_ArtDirector
+    ACT_ArtDirector --> CMD_GiveVerdict
+    CMD_GiveVerdict --> EVT_VerdictGiven
+    EVT_VerdictGiven --> CMD_RenderFormat
+    CMD_RenderFormat --> EVT_FormatRendered
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ### From guide frames and chained shots to clips made on MiniMax H3 Max
 
 The storyboard agent gives a shot guide frames where the clip has to pass through a picture at a moment of the song or script, and chains a shot where one take runs on. Validation checks both, the queue makes a keyframe item per guide frame and a clip item that carries them, generate runs it in the Max workflow's Multiframe mode and a chained clip in its Extend mode, the art director judges the clip against its guide frames, and the contact sheet shows them beside the keyframe (user, 2026-12-18, feature h3-max)
@@ -2902,7 +2941,7 @@ flowchart LR
 |---|---|---|---|
 | Pipeline (`BC-Pipeline`) | Drives one project from setup to qa-export through the stages of its project kind and keeps its budget | Project | Project created, Stage started, Stage completed, Stage failed, Stage skipped, Stage reset, Spend recorded, Project completed, Meme created, Meme refused |
 | Review (`BC-Review`) | The user's frame-accurate notes on renders, sent to the agent in rounds and answered note by note | Project review | Review note added, Review note changed, Review note deleted, Review round sent, Review round answered |
-| Generation queue (`BC-GenerationQueue`) | Gets every generated image and clip of a project approved before anything derives from it – generate an attempt, give it a verdict, requeue it with the fix prompt, or file it | Generation queue | Queue item added, Queue item replaced, Attempt generated, Attempt generation failed, Verdict given, Attempt filed, Queue item requeued, Queue item needs a fix, Attempt accepted, Queue item dropped, Region patched, Queue run stopped |
+| Generation queue (`BC-GenerationQueue`) | Gets every generated image and clip of a project approved before anything derives from it – generate an attempt, give it a verdict, requeue it with the fix prompt, or file it | Generation queue | Queue item added, Queue item replaced, Attempt generated, Attempt generation failed, Verdict given, Attempt filed, Queue item requeued, Queue item needs a fix, Attempt accepted, Queue item dropped, Region patched, Clip rippled, Queue run stopped |
 | Timing (`BC-Timing`) | Turns the user's song and lyrics into a measured timing, merges the user's timing overrides into the effective timing, and resolves symbolic anchors to seconds for every later stage | Project timing, Lyrics | Song imported, Song loudness normalized, Lyrics written, Song analyzed, Lead stem separated, Timing overridden |
 | Storyboard (`BC-Storyboard`) | Turns the treatment or script, the effective timing and the bibles into an ordered list of shots that covers the song or episode track, checks every shot's source, continuity references and limits, and hands resolved shots to the queue, render, QA and review | Storyboard | Storyboard written, Storyboard revised, Storyboard validated, Terminal recording imported, Contact sheet written |
 | Generation (`BC-Generation`) | Turns the items of a generation batch into provider calls for a model role – each refused up front when the batch does not fit the budget, served from the generation cache when the same request ran before, recorded in the manifest, and billed to the project budget at its planned cost | Cached generation, Model roles, GPU rental, Tela server, Model set | Generation batch refused, Generation completed, Generation reused from the cache, Generation failed, Clip restored, Generation filed, Model roles changed, ComfyUI restarted, Tela started, Tela start refused, Tela stopped, GPU memory freed, Model set installed, Model set install refused, Reference module baked, GPU rented, GPU rental refused, GPU ready, GPU rental overdue, GPU shut down |

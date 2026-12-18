@@ -702,6 +702,10 @@ _Avoid_: animation clip, clip (a generated video), action
 A video rendered from a blockout that steers how a generated clip is laid out and moves, without any of its pixels showing in the clip: a depth video (near is bright), or for pose the blockout's grey preview, from which the workflow's SDPose finds the mannequins' skeletons. The clip is generated on MiniMax H3 with the Fun ControlNet patch.
 _Avoid_: control map, guide video, driving video
 
+**Ripple Edit**:
+An edit of a clip from one edited frame (`ripple`): the frame at a second is edited as an image, and the Max workflow's Ripple mode renders every frame of the clip again so the change holds from the first frame to the last while motion, timing and sound stay. The result is the next attempt of the clip's queue item.
+_Avoid_: video inpaint, edit propagation
+
 **Region Patch**:
 An edit of one box of an image that is pasted back with a soft edge (`patch`), so everything outside the box stays unchanged. The result is the next attempt of the image's queue item.
 _Avoid_: inpaint, crop fix
