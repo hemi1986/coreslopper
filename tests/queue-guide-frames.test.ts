@@ -166,4 +166,52 @@ describe('guide frames in the queue', () => {
     expect(clip.item).not.toHaveProperty('guideFrames');
     expect(clip.after).toEqual(['keyframe:shot-006']);
   });
+
+  it('gives a guide frame the prop references after the characters’ and no plate', async () => {
+    const project = await guideProject({
+      refs: { characters: ['mara'], sets: ['yard'], plate: 'yard/wide', props: ['lantern'] },
+      guideFrames: [guideFrame(7)],
+    });
+
+    const queue = await addShot(project, 'keyframe', 'shot-004');
+
+    expect(queue.get('keyframe:shot-004:guide-1').item.references).toEqual([
+      'assets/keyframes/shot-004.png',
+      'characters/mara/sheet.png',
+      'props/lantern/lantern.png',
+    ]);
+  });
+
+  it('keeps float noise out of a guide frame’s second', async () => {
+    // 7.1 - 5 is 2.0999999999999996.
+    const project = await guideProject({ guideFrames: [guideFrame(7.1)] });
+
+    const queue = await addShot(project, 'clip', 'shot-004');
+
+    expect(queue.get('clip:shot-004').item.guideFrames).toEqual([
+      { image: 'assets/keyframes/shot-004.guide-1.png', atSeconds: 2.1 },
+    ]);
+  });
+
+  it('keeps the guide frame’s prompt under an override keyed by the shot, and takes one keyed by its item', async () => {
+    const project = await guideProject({ guideFrames: [guideFrame(7), guideFrame(9)] });
+
+    const { items } = await buildShotItems(project, {
+      kind: 'keyframe',
+      shots: ['004'],
+      overrides: { 'shot-004': { prompt: 'Another keyframe.' }, 'keyframe:shot-004:guide-2': { seed: 7 } },
+    });
+
+    expect(items[0]).toMatchObject({ prompt: 'Another keyframe.' });
+    expect(items[1]).toMatchObject({ prompt: 'Mara at 7 s', seed: 1004 });
+    expect(items[2]).toMatchObject({ prompt: 'Mara at 9 s', seed: 7 });
+  });
+
+  it('refuses a storyboard whose guide frames do not validate', async () => {
+    const project = await guideProject({ guideFrames: [guideFrame(5.2)] });
+
+    await expect(buildShotItems(project, { kind: 'clip', shots: ['004'] })).rejects.toThrow(
+      "shot-004: guide frame 1 lies 0.2 s after the shot's start",
+    );
+  });
 });
