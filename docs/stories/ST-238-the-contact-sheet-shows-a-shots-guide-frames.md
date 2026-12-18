@@ -10,7 +10,7 @@ depends_on: [ST-235]
 touches: ["packages/cli/src/board/**", "packages/cli/src/board-contact-sheet.ts", "packages/cli/src/board-http.ts", "packages/cli/src/contact-sheet.ts", "packages/core/src/board-files.ts", "tests/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: ready-for-human-review
+status: ready
 ---
 
 ## Task

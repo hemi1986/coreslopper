@@ -11,7 +11,7 @@ touches: ["docs/research/ripple-spike/**", "docs/domain/events.yaml"]
 labels: [feature:h3-max]
 feature: h3-max
 sources: ["https://github.com/Thefrizzy1/The_frizzy1-Workflows/tree/main/workflows/minimax/h3-ultimate-max-12gb", "https://github.com/WepeNerd/ComfyUI-WepeNerd"]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Question

@@ -10,7 +10,7 @@ depends_on: [ST-232]
 touches: ["comfyui/**", "config/models.yaml", "packages/core/src/**", "packages/providers/src/comfyui*.ts", "docs/providers.md", "tests/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: ready-for-human-review
+status: ready
 ---
 
 ## Task
