@@ -2,8 +2,10 @@
 // for the operation, keeps only the loaders that mode reads, and takes speed, upscale, size and the sound pass from
 // the catalog params.
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   ComfyUIProvider,
   inspectWorkflow,
@@ -12,6 +14,8 @@ import {
   type ComfyWorkflow,
   type ProviderInput,
 } from '../packages/providers/src/index.ts';
+import type { FetchLike } from '../packages/providers/src/http.ts';
+import { ConfigError, loadModelsConfig, modelCatalog } from '../packages/core/src/index.ts';
 
 const WORKFLOWS = join(__dirname, '..', 'comfyui', 'workflows');
 const comfy = new ComfyUIProvider({ workflowsDir: WORKFLOWS, fetchImpl: async () => Response.json({}) });
@@ -40,6 +44,18 @@ const one = (workflow: ComfyWorkflow, tag: string) => {
 };
 const has = (workflow: ComfyWorkflow, tag: string) => nodesWithTitle(workflow, tag).length > 0;
 
+/** Every input loader of the graph. */
+const INPUT_LOADERS = [
+  'cs_start_image',
+  'cs_end_image',
+  'cs_ref_0',
+  'cs_ref_1',
+  'cs_control_video',
+  'cs_guide_0',
+  'cs_guide_1',
+  'cs_guide_2',
+];
+
 /** Every link points at a node of the graph: no loader the adapter removed is still read. */
 function danglingLinks(workflow: ComfyWorkflow): string[] {
   return Object.entries(workflow).flatMap(([id, node]) =>
@@ -57,6 +73,78 @@ function linkedFrom(workflow: ComfyWorkflow, source: string): string[] {
   );
 }
 
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+/** Input files on disk, one per name, each with its own content. */
+async function inputFiles(...names: string[]) {
+  const root = await mkdtemp(join(tmpdir(), 'h3-max-'));
+  roots.push(root);
+  const files: Record<string, string> = {};
+  for (const name of names) {
+    files[name] = join(root, name);
+    await writeFile(files[name]!, `content of ${name}`);
+  }
+  return { root, files };
+}
+
+/** A ComfyUI server that takes uploads and a prompt and returns one video. */
+function fakeServer() {
+  const uploads: { name: string; content: string }[] = [];
+  let prompt: ComfyWorkflow | undefined;
+  const fetchImpl: FetchLike = async (url, init) => {
+    if (url.endsWith('/upload/image')) {
+      const form = init?.body as FormData;
+      const file = form.get('image') as File;
+      uploads.push({ name: file.name, content: await file.text() });
+      return Response.json({ name: file.name, subfolder: 'coreslopper' });
+    }
+    if (url.endsWith('/prompt')) {
+      prompt = (JSON.parse(String(init?.body)) as { prompt: ComfyWorkflow }).prompt;
+      return Response.json({ prompt_id: 'abc123def456' });
+    }
+    if (url.includes('/history/')) {
+      const outputs = { '82': { images: [{ filename: 'clip.mp4', subfolder: 'video', type: 'output' }] } };
+      return Response.json({ abc123def456: { status: { status_str: 'success', completed: true }, outputs } });
+    }
+    if (url.includes('/view?')) return new Response('mp4');
+    return new Response('', { status: 404 });
+  };
+  return {
+    provider: new ComfyUIProvider({ workflowsDir: WORKFLOWS, fetchImpl, pollIntervalMs: 1 }),
+    uploads,
+    submitted: () => prompt!,
+    /** The name the server gave the upload of an input file. */
+    uploaded: (name: string) => `coreslopper/${uploads.find((upload) => upload.content === `content of ${name}`)!.name}`,
+  };
+}
+
+/**
+ * The guides a pass runs, first to last, as [frame, image]: walk back from the Mode switch's guided branch to the
+ * pass's reference node. The graph computes a frame as round(seconds × 24) from the guide's time float.
+ */
+function guideChain(workflow: ComfyWorkflow, chosen: string, reference: string): [number, unknown][] {
+  const source = (value: unknown) => (value as [string, number])[0];
+  const chain: [number, unknown][] = [];
+  let id = source(workflow[chosen]!.inputs.on_true);
+  while (id !== reference) {
+    const guide = workflow[id]!;
+    expect(guide.class_type).toBe('MiniMaxH3AddGuide');
+    expect(source(guide.inputs.latent)).toBe(reference);
+    let frame = guide.inputs.frame_idx;
+    if (Array.isArray(frame)) {
+      const math = workflow[source(frame)]!;
+      expect(math.inputs.expression).toBe('round(a * 24)');
+      frame = Math.round((workflow[source(math.inputs['values.a'])]!.inputs.value as number) * 24);
+    }
+    chain.unshift([frame as number, workflow[source(guide.inputs.image)]!.inputs.image]);
+    id = source(guide.inputs.positive);
+  }
+  return chain;
+}
+
 describe('the MiniMax H3 Max workflow', () => {
   it('fits every clip operation, without warnings', () => {
     const inspection = inspectWorkflow(parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max'));
@@ -65,10 +153,53 @@ describe('the MiniMax H3 Max workflow', () => {
     expect(inspection.warnings).toEqual([]);
   });
 
+  it('carries the guide frame loaders of the export, tagged and feeding their guide of both passes', () => {
+    const graph = parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max');
+    for (const [index, guides] of [
+      ['94:92:57', '94:311:57'],
+      ['94:92:61', '94:311:61'],
+      ['94:92:65', '94:311:65'],
+    ].entries()) {
+      const loader = nodesWithTitle(graph, `cs_guide_${index}`)[0]!;
+      expect(one(graph, `cs_guide_${index}`).class_type).toBe('LoadImage');
+      expect(linkedFrom(graph, loader).sort()).toEqual(guides.map((id) => `${id}.image`).sort());
+      const time = nodesWithTitle(graph, `cs_guide_at_${index}`)[0]!;
+      expect(graph[time]!._meta!.title).toContain(`Guide ${index + 1} at (s)`);
+    }
+    expect(nodesWithTitle(graph, 'cs_extend_video')).toEqual(nodesWithTitle(graph, 'cs_control_video'));
+    expect(one(graph, 'cs_extend_video').class_type).toBe('LoadVideo');
+    expect(one(graph, 'cs_extend_sound').inputs.value).toBe(true);
+  });
+
+  it('reports the guide and Extend tags to doctor, and warns about a graph without them', () => {
+    const text = readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8');
+    const complete = inspectWorkflow(parseWorkflow(text, 'h3-max'));
+    expect(complete.titles).toMatchObject({ extendVideo: ['27'], extendSound: ['94:85'] });
+    expect(complete.warnings).toEqual([]);
+
+    const older = text.replace(/ cs:(guide_1|guide_at_2|extend_video|extend_sound)\b/g, '');
+    expect(inspectWorkflow(parseWorkflow(older, 'h3-max')).warnings).toEqual([
+      'no node titled cs:guide_1, cs:guide_at_2; the Multiframe mode cannot run',
+      'no node titled cs:extend_video, cs:extend_sound; the Extend mode cannot run',
+    ]);
+  });
+
+  it('the catalog notes of the three Max models name both modes', async () => {
+    const config = await loadModelsConfig();
+    const notes = modelCatalog(config)
+      .models.filter((model) => model.provider === 'comfyui' && model.id.startsWith('minimax-h3-max'))
+      .flatMap((model) => Object.values(model.operations).map((entry) => entry!.notes));
+    expect(notes).toHaveLength(12);
+    for (const note of notes) {
+      expect(note).toContain('Multiframe');
+      expect(note).toContain('Extend');
+    }
+  });
+
   it('text-to-video runs mode T2V without any input loader, at the catalog settings', async () => {
     const workflow = await comfy.buildPrompt(input(), 'textToVideo');
     expect(one(workflow, 'cs_mode').inputs).toMatchObject({ choice: 'T2V', index: 0 });
-    for (const tag of ['cs_start_image', 'cs_end_image', 'cs_ref_0', 'cs_ref_1', 'cs_control_video']) expect(has(workflow, tag), tag).toBe(false);
+    for (const tag of INPUT_LOADERS) expect(has(workflow, tag), tag).toBe(false);
     expect(danglingLinks(workflow)).toEqual([]);
     expect(one(workflow, 'cs_prompt').inputs.value).toBe('integrated_multimodal_description: [Shot 1] A lighthouse at dawn.');
     expect(one(workflow, 'cs_duration').inputs.value).toBe(5);
@@ -190,6 +321,176 @@ describe('the MiniMax H3 Max workflow', () => {
     }
     const sharper = await comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { 'cs:aspect.multiple': 64 } }), 'textToVideo');
     expect(one(sharper, 'cs_aspect').inputs.multiple).toBe(64);
+  });
+
+  it('guide frames run Multiframe: keyframe and guide frames as pictures, each with its guide in both passes', async () => {
+    const guideFrames = [
+      { image: 'g1.png', atSeconds: 2 },
+      { image: 'g2.png', atSeconds: 4 },
+      { image: 'g3.png', atSeconds: 4.5 },
+    ];
+    for (const count of [1, 2, 3]) {
+      const workflow = await comfy.buildPrompt(input({ references: ['start.png'], guideFrames: guideFrames.slice(0, count) }), 'imageToVideo', {
+        start: 'up/start.png',
+        guides: ['up/g1.png', 'up/g2.png', 'up/g3.png'].slice(0, count),
+      });
+      expect(one(workflow, 'cs_mode').inputs).toMatchObject({ choice: 'Multiframe', index: 5 });
+      expect(danglingLinks(workflow)).toEqual([]);
+      for (const tag of ['cs_start_image', 'cs_end_image', 'cs_control_video']) expect(has(workflow, tag), tag).toBe(false);
+
+      const pictures = ['up/start.png', 'up/g1.png', 'up/g2.png', 'up/g3.png'].slice(0, count + 1);
+      const expected = [
+        [0, 'up/start.png'],
+        ...guideFrames.slice(0, count).map((frame, index) => [Math.round(frame.atSeconds * 24), `up/g${index + 1}.png`]),
+      ];
+      for (const pass of ['94:92:53', '94:311:53']) {
+        const references = pictures.map((_, index) => {
+          const [source] = workflow[pass]!.inputs[`ref_images.ref_image_${index}`] as [string, number];
+          return workflow[source]!.inputs.image;
+        });
+        expect(references, pass).toEqual(pictures);
+        expect(workflow[pass]!.inputs[`ref_images.ref_image_${count + 1}`]).toBeUndefined();
+      }
+      // The chain each pass hands to its Mode switch: main pass 94:92:66, sound pass 94:311:66.
+      for (const [chosen, reference] of [
+        ['94:92:66', '94:92:53'],
+        ['94:311:66', '94:311:53'],
+      ] as const) {
+        expect(guideChain(workflow, chosen, reference), `${chosen} with ${count}`).toEqual(expected);
+      }
+      expect(Object.values(workflow).filter((node) => node.class_type === 'MiniMaxH3AddGuide' && !node.inputs.image && !/Last frames/.test(node._meta!.title!))).toEqual([]);
+      for (const index of [0, 1, 2]) expect(has(workflow, `cs_guide_${index}`), `guide ${index}`).toBe(index < count);
+    }
+  });
+
+  it('uploads the start frame and every guide frame of a Multiframe clip', async () => {
+    const { root, files } = await inputFiles('start.png', 'g1.png', 'g2.png');
+    const server = fakeServer();
+    await server.provider.imageToVideo(
+      input({
+        references: [files['start.png']!],
+        guideFrames: [
+          { image: files['g1.png']!, atSeconds: 2 },
+          { image: files['g2.png']!, atSeconds: 4 },
+        ],
+        outputDir: join(root, 'out'),
+      }),
+    );
+    expect(server.uploads).toHaveLength(3);
+    const [start, first, second] = ['start.png', 'g1.png', 'g2.png'].map((name) => server.uploaded(name));
+    const prompt = server.submitted();
+    expect(one(prompt, 'cs_guide_0').inputs.image).toBe(first);
+    expect(one(prompt, 'cs_guide_1').inputs.image).toBe(second);
+    expect(one(prompt, 'cs_ref_0').inputs.image).toBe(start);
+  });
+
+  it('refuses no or more than three guide frames and a second before the clip', async () => {
+    const frame = { image: 'g.png', atSeconds: 1 };
+    const build = (guideFrames: { image: string; atSeconds: number }[]) =>
+      comfy.buildPrompt(input({ references: ['s.png'], guideFrames }), 'imageToVideo', {
+        start: 'up/s.png',
+        guides: guideFrames.map(() => 'up/g.png'),
+      });
+    await expect(build([])).rejects.toThrow('takes one to 3 guide frames, got 0');
+    await expect(build([frame, frame, frame, frame])).rejects.toThrow('takes one to 3 guide frames, got 4');
+    for (const atSeconds of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(build([{ ...frame, atSeconds }]), String(atSeconds)).rejects.toThrow('needs a second of 0 or more');
+    }
+  });
+
+  it('a clip to continue runs Extend with it in the Video loader, its sound kept and no other input', async () => {
+    for (const operation of ['textToVideo', 'imageToVideo'] as const) {
+      const workflow = await comfy.buildPrompt(input({ extendVideo: '/p/shot-004.mp4', durationSeconds: 94 / 24 }), operation, {
+        start: 'up/chain-frame.png',
+        extend: 'up/shot-004.mp4',
+      });
+      expect(one(workflow, 'cs_mode').inputs).toMatchObject({ choice: 'Extend (continue a clip)', index: 7 });
+      expect(one(workflow, 'cs_extend_video').inputs.file).toBe('up/shot-004.mp4');
+      expect(one(workflow, 'cs_extend_sound').inputs.value).toBe(true);
+      expect(one(workflow, 'cs_duration').inputs.value).toBe(94 / 24);
+      for (const tag of INPUT_LOADERS.filter((tag) => tag !== 'cs_control_video')) expect(has(workflow, tag), tag).toBe(false);
+      expect(danglingLinks(workflow)).toEqual([]);
+    }
+  });
+
+  it('uploads the clip to continue and no start frame', async () => {
+    const { root, files } = await inputFiles('start.png', 'shot-004.mp4');
+    const server = fakeServer();
+    await server.provider.imageToVideo(
+      input({ references: [files['start.png']!], extendVideo: files['shot-004.mp4']!, outputDir: join(root, 'out') }),
+    );
+    expect(server.uploads.map((upload) => upload.content)).toEqual(['content of shot-004.mp4']);
+    const prompt = server.submitted();
+    expect(one(prompt, 'cs_extend_video').inputs.file).toBe(server.uploaded('shot-004.mp4'));
+    expect(has(prompt, 'cs_start_image')).toBe(false);
+  });
+
+  const guided = { references: ['s.png'], guideFrames: [{ image: 'g.png', atSeconds: 2 }] };
+  const guidedUploads = { start: 'up/s.png', guides: ['up/g.png'] };
+
+  it('stops a graph without a tag the mode needs and names it', async () => {
+    const graph = readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8');
+    const { root } = await inputFiles();
+    const without = async (tag: string) => {
+      await writeFile(join(root, 'h3-max.json'), graph.replace(new RegExp(` ${tag}\\b`), ''));
+      return new ComfyUIProvider({ workflowsDir: root });
+    };
+    for (const tag of ['cs:guide_0', 'cs:guide_1', 'cs:guide_2', 'cs:guide_at_0', 'cs:guide_at_2']) {
+      const build = (await without(tag)).buildPrompt(input(guided), 'imageToVideo', guidedUploads);
+      await expect(build, tag).rejects.toThrow(ConfigError);
+      await expect((await without(tag)).buildPrompt(input(guided), 'imageToVideo', guidedUploads), tag).rejects.toThrow(tag);
+    }
+    for (const tag of ['cs:extend_video', 'cs:extend_sound']) {
+      const build = (await without(tag)).buildPrompt(input({ extendVideo: 'c.mp4' }), 'textToVideo', { extend: 'up/c.mp4' });
+      await expect(build, tag).rejects.toThrow(`node titled ${tag}`);
+    }
+    // A graph of another family has no Mode combo, so it runs neither mode.
+    for (const extra of [guided, { references: ['s.png'], extendVideo: 'c.mp4' }]) {
+      const build = comfy.buildPrompt(input({ ...extra, model: 'h3-i2v' }, {}), 'imageToVideo', guidedUploads);
+      await expect(build).rejects.toThrow(ConfigError);
+      await expect(comfy.buildPrompt(input({ ...extra, model: 'h3-i2v' }, {}), 'imageToVideo', guidedUploads)).rejects.toThrow(
+        'has no node titled cs:mode',
+      );
+    }
+  });
+
+  it('refuses guide frames or a clip to continue together with another input it cannot run', async () => {
+    const control = { video: '/p/c.mp4', type: 'pose' as const, strength: 1 };
+    const uploads = { ...guidedUploads, extend: 'up/c.mp4', control: 'up/control.mp4' };
+    const refused = (extra: Partial<ProviderInput>, operation: Parameters<typeof comfy.buildPrompt>[1] = 'imageToVideo') =>
+      comfy.buildPrompt(input(extra), operation, uploads);
+    await expect(refused({ ...guided, extendVideo: 'c.mp4' })).rejects.toThrow('guide frames take no clip to continue');
+    await expect(refused({ ...guided, control })).rejects.toThrow('guide frames take no control video');
+    await expect(refused({ extendVideo: 'c.mp4', control })).rejects.toThrow('a clip to continue takes no control video');
+    for (const operation of ['textToVideo', 'firstLastFrameToVideo', 'referenceToVideo'] as const) {
+      await expect(refused(guided, operation), operation).rejects.toThrow('takes guide frames only with imageToVideo');
+    }
+    for (const operation of ['firstLastFrameToVideo', 'referenceToVideo'] as const) {
+      await expect(refused({ extendVideo: 'c.mp4' }, operation), operation).rejects.toThrow(
+        'continues a clip only with textToVideo or imageToVideo',
+      );
+    }
+  });
+
+  it('keeps node_inputs off the nodes that guide frames, a clip to continue or a control video fill', async () => {
+    const control = { video: '/p/c.mp4', type: 'pose' as const, strength: 1 };
+    const cases: [Partial<ProviderInput>, Parameters<typeof comfy.buildPrompt>[1], string[]][] = [
+      [guided, 'imageToVideo', ['cs:guide_0.image', 'cs:guide_at_0.value', 'cs:ref_0.image', 'cs:ref_1.image']],
+      [{ extendVideo: 'c.mp4' }, 'textToVideo', ['cs:extend_video.file', 'cs:control_video.file', 'cs:extend_sound.value']],
+      // One Video loader serves both, so either tag reaches the control video.
+      [{ control }, 'textToVideo', ['cs:extend_video.file']],
+    ];
+    for (const [extra, operation, keys] of cases) {
+      for (const key of keys) {
+        const params = { ...QUALITY, node_inputs: { [key]: 'other' } };
+        const build = comfy.buildPrompt(input(extra, params), operation, {
+          ...guidedUploads,
+          extend: 'up/c.mp4',
+          control: 'up/control.mp4',
+        });
+        await expect(build, key).rejects.toThrow(`node_inputs "${key}" cannot change`);
+      }
+    }
   });
 
   it('the draft variant picks RelayVSR 2x at 0.9 MP without the sound pass', async () => {

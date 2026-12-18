@@ -70,7 +70,7 @@
     },
     "class_type": "PrimitiveFloat",
     "_meta": {
-      "title": "Guide 1 at (s)"
+      "title": "Guide 1 at (s) cs:guide_at_0"
     }
   },
   "94:59": {
@@ -79,7 +79,7 @@
     },
     "class_type": "PrimitiveFloat",
     "_meta": {
-      "title": "Guide 2 at (s)"
+      "title": "Guide 2 at (s) cs:guide_at_1"
     }
   },
   "94:63": {
@@ -88,7 +88,7 @@
     },
     "class_type": "PrimitiveFloat",
     "_meta": {
-      "title": "Guide 3 at (s)"
+      "title": "Guide 3 at (s) cs:guide_at_2"
     }
   },
   "94:85": {
@@ -97,7 +97,7 @@
     },
     "class_type": "PrimitiveBoolean",
     "_meta": {
-      "title": "Extend: keep the clip's sound"
+      "title": "Extend: keep the clip's sound cs:extend_sound"
     }
   },
   "94:17": {
@@ -968,6 +968,10 @@
         "94:92:56",
         1
       ],
+      "image": [
+        "17",
+        0
+      ],
       "positive": [
         "94:92:53",
         0
@@ -996,6 +1000,10 @@
         "94:92:60",
         1
       ],
+      "image": [
+        "18",
+        0
+      ],
       "positive": [
         "94:92:57",
         0
@@ -1023,6 +1031,10 @@
       "frame_idx": [
         "94:92:64",
         1
+      ],
+      "image": [
+        "19",
+        0
       ],
       "positive": [
         "94:92:61",
@@ -3568,6 +3580,10 @@
         "94:311:56",
         1
       ],
+      "image": [
+        "17",
+        0
+      ],
       "positive": [
         "94:311:53",
         0
@@ -3596,6 +3612,10 @@
         "94:311:60",
         1
       ],
+      "image": [
+        "18",
+        0
+      ],
       "positive": [
         "94:311:57",
         0
@@ -3623,6 +3643,10 @@
       "frame_idx": [
         "94:311:64",
         1
+      ],
+      "image": [
+        "19",
+        0
       ],
       "positive": [
         "94:311:61",
@@ -3910,13 +3934,40 @@
       "title": "Reference 2 cs:ref_1"
     }
   },
+  "17": {
+    "inputs": {
+      "image": "guide_frame_1.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Guide frame 1 cs:guide_0"
+    }
+  },
+  "18": {
+    "inputs": {
+      "image": "guide_frame_2.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Guide frame 2 cs:guide_1"
+    }
+  },
+  "19": {
+    "inputs": {
+      "image": "guide_frame_3.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Guide frame 3 cs:guide_2"
+    }
+  },
   "27": {
     "inputs": {
       "file": "control.mp4"
     },
     "class_type": "LoadVideo",
     "_meta": {
-      "title": "Video cs:control_video"
+      "title": "Video cs:control_video cs:extend_video"
     }
   }
 }
