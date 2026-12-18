@@ -62,9 +62,10 @@ describe('the blockout render size and length', () => {
       width: 864,
       height: 480,
     });
-    // Without the command's overrides the composition keeps the blockout file's own length (3 s = 72 frames).
+    // Without the command's overrides the composition keeps the blockout file's own length, which states the
+    // rendered frame count (3.0417 s = 73 frames, ST-231).
     expect(blockoutCompositionMetadata({ blockout: value })).toEqual({
-      durationInFrames: 72,
+      durationInFrames: 73,
       fps: 24,
       width: 864,
       height: 480,

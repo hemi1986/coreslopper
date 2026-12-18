@@ -33,9 +33,9 @@ const CHARACTERS = {
   ],
 };
 
-/** The blockout accepted by scenario 1: "mara" and "teo", a box and two camera keys. */
+/** The blockout accepted by scenario 1: "mara" and "teo", a box and two camera keys; seconds states 73 frames (ST-231). */
 export const BLOCKOUT = {
-  seconds: 3,
+  seconds: 3.0417,
   mannequins: [
     {
       character: 'mara',
