@@ -7,10 +7,24 @@ function roundHalfEven(value: number): number {
   return Math.abs(value % 1) === 0.5 && rounded % 2 !== 0 ? rounded - 1 : rounded;
 }
 
+/** The frame of a second in a MiniMax H3 clip at 24 fps: `round(seconds × 24)` (halves to even), as the graphs count. */
+export function h3FrameAt(seconds: number): number {
+  return roundHalfEven(seconds * 24);
+}
+
 /** MiniMax H3's 24 fps frame count: `round(seconds × 24)` (halves to even), at least 5, rounded up to 17n+5. */
 export function h3Frames(seconds: number): number {
-  const target = Math.max(5, roundHalfEven(seconds * 24));
+  const target = Math.max(5, h3FrameAt(seconds));
   return target + ((((5 - (target % 17)) % 17) + 17) % 17);
+}
+
+/** MiniMax H3 Max's Extend mode starts a new clip with this many frames of the clip it continues (ST-237). */
+export const H3_EXTEND_FRAMES = 22;
+
+/** The frames Extend generates for a clip of `seconds`: the shortest H3 length that holds it after the overlap. */
+export function h3ExtendFrames(seconds: number): number {
+  // Every started frame counts, so that the filed clip is never shorter than asked; the epsilon drops float noise.
+  return h3Frames((Math.ceil(seconds * 24 - 1e-6) + H3_EXTEND_FRAMES) / 24);
 }
 
 /**
@@ -261,6 +275,11 @@ export interface H3CheckContext {
   seconds?: number;
   /** The item's references per kind, in the order the labels count them (F19). */
   references: { images: number; videos: number; audios: number };
+  /**
+   * The item's guide frames (MiniMax H3 Max, Multiframe): the keyframe and each of them is a frame of the clip, so
+   * `pictures` defines `<Picture 1>` (the keyframe) to `<Picture n+1>`.
+   */
+  guideFrames?: number;
 }
 
 const SPEAKER_ID = /\(S\d+(?:\s*,\s*S\d+)*\)/;
@@ -310,6 +329,14 @@ export function checkH3Prompt(prompt: H3Prompt, context: H3CheckContext): void {
     for (const picture of frames) {
       if (picture > context.references.images) {
         throw new ValidationError(`The h3 prompt defines <Picture ${picture}>, but the item has ${context.references.images} image reference(s).`);
+      }
+    }
+    const anchored = context.guideFrames === undefined ? 0 : context.guideFrames + 1;
+    for (let picture = 1; picture <= anchored; picture += 1) {
+      if (!frames.includes(picture)) {
+        throw new ValidationError(
+          `${context.model}: <Picture ${picture}> is not defined under "pictures"; define the keyframe as <Picture 1> and guide frame n as <Picture n+1>.`,
+        );
       }
     }
     for (const entry of ref.retention) {
