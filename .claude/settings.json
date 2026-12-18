@@ -21,7 +21,13 @@
       "Bash(git add *)",
       "Bash(git commit *)",
       "Bash(npm run typecheck*)",
-      "Bash(npm run test*)"
+      "Bash(npm run test*)",
+      "Bash(ffmpeg *)",
+      "Bash(ffprobe *)",
+      "Bash(nvidia-smi*)",
+      "Bash(curl *http://127.0.0.1:8188/*)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)"
     ],
     "deny": [],
     "ask": []

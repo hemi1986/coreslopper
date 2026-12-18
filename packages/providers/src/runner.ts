@@ -63,6 +63,11 @@ export class GenerationRunner {
     }
     const audioHash = request.audio ? await hashFile(request.audio) : undefined;
     const controlHash = request.control ? await hashFile(request.control.video) : undefined;
+    const extendHash = request.extendVideo !== undefined ? await hashFile(request.extendVideo) : undefined;
+    // A guide frame is its picture and its second; where the image lies does not matter.
+    const guideFrameHashes = request.guideFrames
+      ? await Promise.all(request.guideFrames.map(async ({ image, atSeconds }) => ({ sha256: await hashFile(image), atSeconds })))
+      : undefined;
     const seed = request.seed ?? defaultSeed(request);
     const params = request.params ?? {};
     const fingerprint = await this.options.provider.fingerprint?.(request.operation, request.model);
@@ -83,6 +88,8 @@ export class GenerationRunner {
       ...(controlHash && request.control
         ? { control: { video: controlHash, type: request.control.type, strength: request.control.strength } }
         : {}),
+      ...(guideFrameHashes ? { guideFrames: guideFrameHashes } : {}),
+      ...(extendHash ? { extendVideo: extendHash } : {}),
       ...(audioHash ? { audio: audioHash } : {}),
       ...(request.audioStartSeconds !== undefined ? { audioStartSeconds: request.audioStartSeconds } : {}),
       ...(fingerprint ? { fingerprint } : {}),
@@ -115,6 +122,8 @@ export class GenerationRunner {
         negativePrompt: request.negativePrompt,
         references,
         ...(request.control ? { control: request.control } : {}),
+        ...(request.guideFrames ? { guideFrames: request.guideFrames } : {}),
+        ...(request.extendVideo !== undefined ? { extendVideo: request.extendVideo } : {}),
         audio: request.audio,
         audioStartSeconds: request.audioStartSeconds,
         seed,

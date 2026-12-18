@@ -61,6 +61,8 @@ export interface ContactSheetCard {
   cameraShot?: string;
   /** The keyframe, relative to the project, served through the project file route. */
   keyframe?: { path: string; modified: string };
+  /** The shot's guide frames (ST-238) in storyboard order, only when the shot has any. */
+  guideFrames?: CardGuideFrame[];
   /** The still of a motion, mixed or footage shot (ST-082): `review/stills/<shot>.png`, once a stills run wrote it. */
   still?: { path: string; modified: string };
   /** Why the shot's last still failed, until a run renders it: the first line, paths relative to the project. */
@@ -86,6 +88,13 @@ export interface ContactSheetCard {
   shortOpener?: true;
   /** The shot's blockout (ST-228), only when the shot plans one (`blockout: true`). */
   blockout?: CardBlockout;
+}
+
+/** A guide frame on its card (ST-238); `image` is missing until it is filed. */
+export interface CardGuideFrame {
+  /** Seconds after the shot's start. */
+  afterStartSeconds: number;
+  image?: { path: string; modified: string };
 }
 
 /** A shot's blockout on its card (ST-228): from its render record, current while file hash and cast match. */
@@ -143,6 +152,17 @@ export async function fileStamp(projectDir: string, path: string): Promise<{ pat
 
 /** The keyframe a shot's card shows: `assets/keyframes/<shot>.png`, when it is a file. */
 const keyframe = (projectDir: string, shot: string) => fileStamp(projectDir, `assets/keyframes/${shot}.png`);
+
+/** A shot's guide frames, each with `assets/keyframes/<shot>.guide-<n>.png` (numbered from 1) once that is a file. */
+async function cardGuideFrames(projectDir: string, shot: ResolvedShot): Promise<CardGuideFrame[] | undefined> {
+  if (!shot.guideFrames) return undefined;
+  return Promise.all(
+    shot.guideFrames.map(async ({ afterStartSeconds }, index) => {
+      const image = await fileStamp(projectDir, `assets/keyframes/${shot.id}.guide-${index + 1}.png`);
+      return { afterStartSeconds, ...(image ? { image } : {}) };
+    }),
+  );
+}
 
 /**
  * A shot's blockout state (ST-228) from `assets/blockouts/<shot>.render.json`: no (valid) record is not rendered; a
@@ -304,6 +324,7 @@ export async function shotCard(
   manifest?: ManifestLine[],
 ): Promise<ContactSheetCard> {
   const image = await keyframe(projectDir, shot.id);
+  const guideFrames = await cardGuideFrames(projectDir, shot);
   const blockout = await shotBlockout(projectDir, shot);
   const stills = await still(projectDir, shot);
   const named = cardModels(shot, config, models);
@@ -319,6 +340,7 @@ export async function shotCard(
     ...(shot.text ? { text: shot.text } : {}),
     ...(camera ? { cameraShot: camera.name } : {}),
     ...(image ? { keyframe: image } : {}),
+    ...(guideFrames ? { guideFrames } : {}),
     ...stills,
     ...(blockout ? { blockout } : {}),
     ...(named ? { models: named } : {}),

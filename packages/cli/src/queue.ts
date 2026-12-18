@@ -32,6 +32,7 @@ import {
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
+import { guideFrameImage, guideFrameSecond } from './guide-frames.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -440,11 +441,6 @@ function guideItemId(shot: string, n: number): string {
   return `keyframe:${shot}:guide-${n}`;
 }
 
-/** The image of a shot's guide frame `n` (from 1), as its keyframe item files it. */
-function guideFrameImage(shot: string, n: number): string {
-  return `assets/keyframes/${shot}.guide-${n}.png`;
-}
-
 /** An item with the override keyed by its id, else by `shot`, merged over it. */
 function overridden(item: QueueItemInput, overrides: ShotItemOptions['overrides'], shot?: string): QueueItemInput {
   const override = overrides?.[item.id] ?? (shot !== undefined ? overrides?.[shot] : undefined);
@@ -560,8 +556,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         const guides = guideFrames.get(shot.id) ?? [];
         const clipGuides = guides.map((frame, index) => ({
           image: guideFrameImage(shot.id, index + 1),
-          // To the millisecond, so that float noise (7.1 - 5) does not reach the item.
-          atSeconds: Math.round(((shot.clipIn ?? 0) + frame.afterStartSeconds) * 1000) / 1000,
+          atSeconds: guideFrameSecond(shot, frame),
         }));
         item = {
           id: `clip:${shot.id}`,
@@ -831,10 +826,19 @@ export function queueBatchItem(entry: Pick<QueueEntry, 'id' | 'item' | 'review'>
   return BatchItemSchema.parse({ ...entry.item, id: entry.id, ...(shot ? { shot } : {}) });
 }
 
+/** The filed clip of the item a chained item chains from; an item that is not queued counts by its shot's file. */
+function chainSource(project: LoadedProject, chainFrom: string): string {
+  const from = loadQueue(project.paths.assets).items.find((item) => item.id === chainFrom);
+  return resolveOut(project.paths.root, from?.out ?? `assets/clips/${chainFrom.replace(/^clip:/, '')}.mp4`);
+}
+
 function defaultDeps(): QueueDeps {
   return {
     async generate(project, entry) {
-      const item = queueBatchItem(entry);
+      const item = {
+        ...queueBatchItem(entry),
+        ...(entry.chainFrom ? { chainClip: chainSource(project, entry.chainFrom) } : {}),
+      };
       const fresh = await loadProject(project.paths.root);
       const [done] = await runBatch(projectTarget(fresh), [item], {
         ...(entry.provider ? { provider: entry.provider as ProviderKind } : {}),
@@ -966,8 +970,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     });
     try {
       if (entry.chainFrom) {
-        const from = loadQueue(assets).items.find((item) => item.id === entry.chainFrom);
-        const clip = resolveOut(project.paths.root, from?.out ?? `assets/clips/${entry.chainFrom.replace(/^clip:/, '')}.mp4`);
+        const clip = chainSource(project, entry.chainFrom);
         if (!existsSync(clip)) throw new ValidationError(`${entry.id}: the clip it chains from is missing: ${relative(project.paths.root, clip)}`);
         const first = (entry.item.references as string[])[0]!;
         await deps.lastFrame(clip, resolve(project.paths.root, first));
@@ -992,7 +995,8 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       }
       if (!generated) throw failure ?? new Error('generation failed');
       for (const note of generated.notes ?? []) {
-        if (note.startsWith('camera shot ') || note.startsWith('crash-zoom-')) deps.log(note);
+        // A note that names its item says why the item did not run as planned.
+        if (note.startsWith('camera shot ') || note.startsWith('crash-zoom-') || note.startsWith(`${entry.id}: `)) deps.log(note);
       }
 
       const out = resolveOut(project.paths.root, entry.out, project.paths.series);
