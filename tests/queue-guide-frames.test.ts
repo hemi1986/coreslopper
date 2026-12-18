@@ -154,4 +154,16 @@ describe('guide frames in the queue', () => {
       { image: 'assets/keyframes/shot-004.guide-1.png', atSeconds: 2.5 },
     ]);
   });
+
+  it('ST-235: A shot without guide frames is built as before', async () => {
+    const project = await guideProject({ guideFrames: [guideFrame(7)] });
+
+    await addShot(project, 'keyframe', 'shot-006');
+    const queue = await addShot(project, 'clip', 'shot-006');
+
+    expect(queue.ids).toEqual(['keyframe:shot-006', 'clip:shot-006']);
+    const clip = queue.get('clip:shot-006');
+    expect(clip.item).not.toHaveProperty('guideFrames');
+    expect(clip.after).toEqual(['keyframe:shot-006']);
+  });
 });
