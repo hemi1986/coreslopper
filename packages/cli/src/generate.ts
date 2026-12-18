@@ -84,7 +84,7 @@ import {
   wanSize,
   type ClipOptions,
 } from './clip-options.js';
-import { cutOpening, muxOriginalAudio, probeDuration } from './media.js';
+import { cutOpening, hasSoundTrack, muxOriginalAudio, probeDuration } from './media.js';
 import { CRASH_ZOOM_POST_PROCESS_KEY, snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
@@ -970,11 +970,22 @@ function resolveItem(
       if (!statSync(video, { throwIfNoEntry: false })?.isFile()) {
         throw new ValidationError(`${name}: Missing clip to continue: ${video}`);
       }
-      extend = { video, frames: h3ExtendFrames(seconds) };
-      notes.push(
-        `Extend: continues ${relative(projectRoot, video)} · ${extend.frames} frames, ` +
-          `the first ${H3_EXTEND_FRAMES} cut off before filing`,
-      );
+      let sound: boolean;
+      try {
+        sound = hasSoundTrack(video);
+      } catch {
+        throw new ValidationError(`${name}: Cannot read the clip to continue: ${video}`);
+      }
+      if (sound) {
+        extend = { video, frames: h3ExtendFrames(seconds) };
+        notes.push(
+          `Extend: continues ${relative(projectRoot, video)} · ${extend.frames} frames, ` +
+            `the first ${H3_EXTEND_FRAMES} cut off before filing`,
+        );
+      } else {
+        // Some models make silent clips (Wan 2.2), and the next shot may run on a Max model all the same.
+        notes.push(`${name}: the clip to continue has no sound, which Extend needs; chained from the last frame`);
+      }
     }
   }
 

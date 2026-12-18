@@ -93,8 +93,20 @@ function fakeComfy() {
 const uploaded = (content: string | Buffer, extension: string) =>
   `coreslopper/${createHash('sha256').update(content).digest('hex').slice(0, 16)}${extension}`;
 
+/** A small filed clip, with a sound track unless `sound` is false; `label` makes its bytes its own. */
+function filedClip(label: string, { sound = true } = {}): Buffer {
+  const clip = join(media, 'filed.mp4');
+  execFileSync(resolveBinary('ffmpeg'), [
+    '-v', 'error', '-y',
+    '-f', 'lavfi', '-i', 'color=c=black:s=64x64:r=24',
+    ...(sound ? ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-c:a', 'aac'] : []),
+    '-t', '0.25', '-c:v', 'libx264', '-metadata', `comment=${label}`, clip,
+  ]);
+  return readFileSync(clip);
+}
+
 /** A copy of the demo project on a local video model, with the clip of shot-004 filed. */
-async function project(model: string, predecessor = 'the clip of shot-004'): Promise<LoadedProject> {
+async function project(model: string, predecessor = filedClip('the clip of shot-004')): Promise<LoadedProject> {
   const directory = mkdtempSync(join(tmpdir(), 'cs-extend-'));
   temporary.push(directory);
   const root = join(directory, 'demo');
@@ -149,7 +161,7 @@ async function run(loaded: LoadedProject): Promise<string[]> {
 describe('continued clip generation', () => {
   it('ST-237: A chained clip on a Max model continues its predecessor', async () => {
     const comfy = fakeComfy();
-    const predecessor = `the clip of shot-004, ${randomUUID()}`;
+    const predecessor = filedClip(randomUUID());
     const loaded = await project('minimax-h3-max', predecessor);
     addToQueue(loaded, [chained({ prompt: 'She walks on.' })]);
     await run(loaded);
@@ -208,14 +220,13 @@ describe('continued clip generation', () => {
     expect(comfy.prompts).toHaveLength(1);
 
     // A new attempt of shot-004 is filed. Its last frame stays the same here, so only the clip itself differs.
-    file(loaded.paths.root, 'assets/clips/shot-004.mp4', 'a new attempt of shot-004');
+    const attempt = filedClip('a new attempt of shot-004');
+    file(loaded.paths.root, 'assets/clips/shot-004.mp4', attempt);
     await again();
 
     expect(comfy.prompts).toHaveLength(2);
     const workflow = comfy.prompts[1]!;
-    expect(workflow[nodesWithTitle(workflow, 'cs_extend_video')[0]!]!.inputs.file).toBe(
-      uploaded('a new attempt of shot-004', '.mp4'),
-    );
+    expect(workflow[nodesWithTitle(workflow, 'cs_extend_video')[0]!]!.inputs.file).toBe(uploaded(attempt, '.mp4'));
     const manifest = readFileSync(loaded.paths.manifest, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     expect(manifest.map((line) => line.cached)).toEqual([false, true, false]);
   });
@@ -235,6 +246,24 @@ describe('continued clip generation', () => {
     expect(lumas(join(loaded.paths.root, 'assets/clips/shot-005.mp4'))).toHaveLength(GENERATED_FRAMES);
     const manifest = readFileSync(loaded.paths.manifest, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     expect(manifest.at(-1)).toMatchObject({ operation: 'imageToVideo', references: [CHAIN_FRAME] });
+  });
+
+  it('chains a clip from the last frame when its predecessor has no sound for Extend', async () => {
+    const comfy = fakeComfy();
+    const loaded = await project('minimax-h3-max', filedClip('silent', { sound: false }));
+    addToQueue(loaded, [chained({ prompt: `She walks on, ${randomUUID()}.` })]);
+    const log = await run(loaded);
+
+    expect(comfy.prompts).toHaveLength(1);
+    const workflow = comfy.prompts[0]!;
+    const tagged = (tag: string) => workflow[nodesWithTitle(workflow, tag)[0]!]!;
+    expect(tagged('cs_mode').inputs.choice).toBe('I2V (first frame)');
+    expect(tagged('cs_start_image').inputs.image).toBe(uploaded(keyframe, '.png'));
+    expect(tagged('cs_duration').inputs.value).toBe(3);
+    expect(log.join('\n')).toContain(
+      'clip:shot-005: the clip to continue has no sound, which Extend needs; chained from the last frame',
+    );
+    expect(lumas(join(loaded.paths.root, 'assets/clips/shot-005.mp4'))).toHaveLength(GENERATED_FRAMES);
   });
 
   /** A dry run of one chained item on MiniMax H3 Max, as `generate` takes it. */
@@ -292,5 +321,10 @@ describe('continued clip generation', () => {
         `clip:shot-005: Missing clip to continue: ${join(loaded.paths.root, chainClip)}`,
       );
     }
+    file(loaded.paths.root, 'assets/clips/broken.mp4', 'no video at all');
+    const broken = BatchSchema.parse([{ ...item, id, chainClip: 'assets/clips/broken.mp4' }]);
+    await expect(runBatch(projectTarget(loaded), broken, { dryRun: true, log: false })).rejects.toThrow(
+      `clip:shot-005: Cannot read the clip to continue: ${join(loaded.paths.root, 'assets/clips/broken.mp4')}`,
+    );
   });
 });

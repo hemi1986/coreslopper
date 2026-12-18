@@ -91,6 +91,16 @@ export function cutOpening(source: string, destination: string, frames: number, 
   );
 }
 
+/** Whether a media file has a sound track; throws when ffprobe cannot read the file. */
+export function hasSoundTrack(path: string): boolean {
+  const streams = execFileSync(
+    resolveBinary('ffprobe'),
+    ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', path],
+    { encoding: 'utf8', stdio: 'pipe' },
+  );
+  return streams.trim() !== '';
+}
+
 export function probeDuration(path: string): number {
   const ffprobe = resolveBinary('ffprobe');
   const duration = Number(
