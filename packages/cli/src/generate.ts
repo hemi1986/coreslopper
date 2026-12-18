@@ -52,6 +52,7 @@ import {
   withFl2vaAlignment,
   writeJsonAtomic,
   type BudgetCommitment,
+  type CameraShot,
   type LoadedProject,
   type LoadedSeries,
   type LipSyncProviderKind,
@@ -621,6 +622,23 @@ function checkGuideFrameItem(item: z.infer<typeof BatchItemSchema>, quote: Opera
   }
 }
 
+/**
+ * Why a camera-shot item leaves its model for the plain MiniMax H3 model of its provider, or undefined when it stays:
+ * the Max graph and Pika are on probation until a bench shows a shot works there (ADR 0072, ST-232). A shot the ST-219
+ * bench passed on Pika stays there with a Flex prompt; an H3 or plain prompt is written for plain H3 (ST-242).
+ */
+function cameraSwitchReason(
+  camera: CameraShot,
+  item: z.infer<typeof BatchItemSchema>,
+  resolved: OperationQuote['resolved'],
+): string | undefined {
+  if (resolved.h3Max === true) return 'the Max graph is not benched for camera shots';
+  if (resolved.pika === undefined) return undefined;
+  if (camera.benchedOnPika !== true) return `Pika is not benched for ${camera.slug}`;
+  if (item.flex === undefined) return `${item.h3 ? 'an h3' : 'a plain'} prompt runs on plain MiniMax H3`;
+  return undefined;
+}
+
 function resolveItem(
   item: z.infer<typeof BatchItemSchema>,
   config: BatchConfig,
@@ -643,6 +661,8 @@ function resolveItem(
   const notes: string[] = [];
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
+  // A camera shot the bench passed on Pika runs the Pika graph as it ships (ST-242).
+  let cameraOnPika = false;
   if (item.cameraShot !== undefined && !camera) {
     throw new ValidationError(`${item.id ?? item.role}: unknown camera shot ${item.cameraShot}`);
   }
@@ -659,20 +679,22 @@ function resolveItem(
     }
     const plainH3Provider =
       quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    // Pika H3 Flex and the Max graph are on probation: a camera-shot item switches to the plain MiniMax H3 model of
-    // its provider until a bench shows the shot works there (ADR 0072, ST-232).
-    if ((quote.resolved.pika !== undefined || quote.resolved.h3Max === true) && plainH3Provider) {
-      const max = quote.resolved.h3Max === true;
+    const pikaModel = quote.resolved.pika !== undefined && plainH3Provider;
+    if (pikaModel && camera.benchedOnPika !== true && item.flex) {
+      throw new ValidationError(
+        `camera shot ${camera.slug} is not benched on Pika: give an "h3" prompt, it runs on plain MiniMax H3`,
+      );
+    }
+    const reason = plainH3Provider ? cameraSwitchReason(camera, item, quote.resolved) : undefined;
+    cameraOnPika = pikaModel && reason === undefined;
+    if (reason) {
       const switched = switchToPlainH3Quote(quote, models, operation);
       if (switched) {
         quote = switched.quote;
-        notes.push(
-          `camera shot ${camera.slug}: ${switched.from} → ${switched.to} ` +
-            `(${max ? 'the Max graph is' : 'Pika is'} not benched for camera shots)`,
-        );
+        notes.push(`camera shot ${camera.slug}: ${switched.from} → ${switched.to} (${reason})`);
       }
     }
-    if (quote.resolved.h3 === undefined || !plainH3Provider) {
+    if (!cameraOnPika && (quote.resolved.h3 === undefined || !plainH3Provider)) {
       throw new ValidationError(
         `camera shot ${camera.slug} runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
       );
@@ -769,7 +791,13 @@ function resolveItem(
   }
   const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
-  if (camera) {
+  if (camera && cameraOnPika) {
+    // A benched shot runs the Pika graph as it ships: its LoRA, sampler and steps (ST-242).
+    notes.push(
+      `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
+        `Pika as it ships · ${pikaFrames(item.durationSeconds ?? camera.frames / 24)} frames`,
+    );
+  } else if (camera) {
     // Camera shots run 20 steps without the turbo LoRA, with the reference images at full size (ADR 0072).
     params = { ...params, turbo: false, steps: 20 };
     if (item.operation === 'referenceToVideo') params = { ...params, ref_image_size: 'max' };

@@ -1,5 +1,6 @@
 // ST-215: a camera-shot batch item renders on plain MiniMax H3 without the turbo LoRA, at full reference size and
-// the shot library's length; a Pika model switches to plain H3; other models and keyframe-completion prompts refuse.
+// the shot library's length; a Pika model switches to plain H3 unless a benched shot gives a Flex prompt (ST-242);
+// other models and keyframe-completion prompts refuse.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -133,7 +134,8 @@ describe('camera-shot generation', () => {
     expect(sizeNode.inputs.ref_image_size).toBe('max');
   });
 
-  it('ST-215: A Pika model switches to plain MiniMax H3', async () => {
+  // ST-215's scenario "A Pika model switches to plain MiniMax H3" is superseded by ST-242: orbit-360 is benched on Pika.
+  it('a plain prompt keeps a camera shot benched on Pika on plain MiniMax H3', async () => {
     const comfy = fakeComfy();
     const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-pika' } });
     const lines: string[] = [];
@@ -147,7 +149,7 @@ describe('camera-shot generation', () => {
     expect(Object.values(comfy.submitted()!).some((node) => node.class_type === 'MiniMaxH3ReferenceToVideo')).toBe(true);
     expect(
       lines.some((line) =>
-        line.includes('camera shot orbit-360: minimax-h3-pika → minimax-h3 (Pika is not benched for camera shots)'),
+        line.includes('camera shot orbit-360: minimax-h3-pika → minimax-h3 (a plain prompt runs on plain MiniMax H3)'),
       ),
     ).toBe(true);
   });
@@ -288,7 +290,7 @@ describe('camera-shot generation', () => {
     expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });
     expect(
       done!.resolved.notes?.some((note) =>
-        note.includes('camera shot orbit-360: minimax-h3-pika → minimax-h3 (Pika is not benched for camera shots)'),
+        note.includes('camera shot orbit-360: minimax-h3-pika → minimax-h3 (a plain prompt runs on plain MiniMax H3)'),
       ),
     ).toBe(true);
     const output = lines.join('\n');
