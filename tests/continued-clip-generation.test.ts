@@ -146,6 +146,33 @@ async function run(loaded: LoadedProject): Promise<string[]> {
 }
 
 describe('continued clip generation', () => {
+  it('ST-237: A chained clip on a Max model continues its predecessor', async () => {
+    const comfy = fakeComfy();
+    const predecessor = `the clip of shot-004, ${randomUUID()}`;
+    const loaded = await project('minimax-h3-max', predecessor);
+    addToQueue(loaded, [chained({ prompt: 'She walks on.' })]);
+    await run(loaded);
+
+    expect(comfy.prompts).toHaveLength(1);
+    const workflow = comfy.prompts[0]!;
+    const tagged = (tag: string) => workflow[nodesWithTitle(workflow, tag)[0]!]!;
+    expect(tagged('cs_mode').inputs.choice).toBe('Extend (continue a clip)');
+    expect(tagged('cs_extend_video').inputs.file).toBe(uploaded(predecessor, '.mp4'));
+    // The graph takes seconds and rounds round(seconds × 24) up to 17n+5 frames.
+    expect(Math.round((tagged('cs_duration').inputs.value as number) * 24)).toBe(107);
+
+    const filed = join(loaded.paths.root, 'assets/clips/shot-005.mp4');
+    const source = lumas(join(media, 'generated.mp4'));
+    const clip = lumas(filed);
+    expect(clip).toHaveLength(85);
+    // Frame 23 of the generated clip is index 22; its neighbours are two luma steps away.
+    expect(Math.abs(clip[0]! - source[22]!)).toBeLessThan(1);
+    expect(Math.abs(clip[84]! - source[106]!)).toBeLessThan(1);
+    // The tone starts 0.5 s after generated frame 23.
+    expect(toneAt(filed)).toBeGreaterThan(0.47);
+    expect(toneAt(filed)).toBeLessThan(0.53);
+  });
+
   it('ST-237: Another model chains from the last frame as before', async () => {
     const comfy = fakeComfy();
     const loaded = await project('minimax-h3-pika');

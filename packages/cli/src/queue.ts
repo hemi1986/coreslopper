@@ -831,10 +831,19 @@ export function queueBatchItem(entry: Pick<QueueEntry, 'id' | 'item' | 'review'>
   return BatchItemSchema.parse({ ...entry.item, id: entry.id, ...(shot ? { shot } : {}) });
 }
 
+/** The filed clip of the item a chained item chains from; an item that is not queued counts by its shot's file. */
+function chainSource(project: LoadedProject, chainFrom: string): string {
+  const from = loadQueue(project.paths.assets).items.find((item) => item.id === chainFrom);
+  return resolveOut(project.paths.root, from?.out ?? `assets/clips/${chainFrom.replace(/^clip:/, '')}.mp4`);
+}
+
 function defaultDeps(): QueueDeps {
   return {
     async generate(project, entry) {
-      const item = queueBatchItem(entry);
+      const item = {
+        ...queueBatchItem(entry),
+        ...(entry.chainFrom ? { chainClip: chainSource(project, entry.chainFrom) } : {}),
+      };
       const fresh = await loadProject(project.paths.root);
       const [done] = await runBatch(projectTarget(fresh), [item], {
         ...(entry.provider ? { provider: entry.provider as ProviderKind } : {}),
@@ -966,8 +975,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     });
     try {
       if (entry.chainFrom) {
-        const from = loadQueue(assets).items.find((item) => item.id === entry.chainFrom);
-        const clip = resolveOut(project.paths.root, from?.out ?? `assets/clips/${entry.chainFrom.replace(/^clip:/, '')}.mp4`);
+        const clip = chainSource(project, entry.chainFrom);
         if (!existsSync(clip)) throw new ValidationError(`${entry.id}: the clip it chains from is missing: ${relative(project.paths.root, clip)}`);
         const first = (entry.item.references as string[])[0]!;
         await deps.lastFrame(clip, resolve(project.paths.root, first));

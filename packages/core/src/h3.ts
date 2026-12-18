@@ -18,6 +18,15 @@ export function h3Frames(seconds: number): number {
   return target + ((((5 - (target % 17)) % 17) + 17) % 17);
 }
 
+/** MiniMax H3 Max's Extend mode starts a new clip with this many frames of the clip it continues (ST-237). */
+export const H3_EXTEND_FRAMES = 22;
+
+/** The frames Extend generates for a clip of `seconds`: the shortest H3 length that holds it after the overlap. */
+export function h3ExtendFrames(seconds: number): number {
+  // Every started frame counts, so that the filed clip is never shorter than asked; the epsilon drops float noise.
+  return h3Frames((Math.ceil(seconds * 24 - 1e-6) + H3_EXTEND_FRAMES) / 24);
+}
+
 /**
  * The **H3 Prompt** (ST-186): the structured prompt of plain MiniMax H3 models (`vast`, and `comfyui/minimax-h3` since ST-209), as an item's `h3` object next to `prompt`, `flex` and `fl2va`. Two forms, by the catalog operation's `h3`
  * field (ST-179):

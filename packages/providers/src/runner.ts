@@ -121,6 +121,7 @@ export class GenerationRunner {
         references,
         ...(request.control ? { control: request.control } : {}),
         ...(request.guideFrames ? { guideFrames: request.guideFrames } : {}),
+        ...(request.extendVideo !== undefined ? { extendVideo: request.extendVideo } : {}),
         audio: request.audio,
         audioStartSeconds: request.audioStartSeconds,
         seed,

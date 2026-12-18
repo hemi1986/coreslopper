@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, rmSync, statSync } from 'node:fs';
 import { copyFile, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -12,6 +12,8 @@ import {
   H3PromptSchema,
   checkH3Prompt,
   controlPromptViolation,
+  H3_EXTEND_FRAMES,
+  h3ExtendFrames,
   h3FrameAt,
   h3Frames,
   h3SummaryTasks,
@@ -82,7 +84,7 @@ import {
   wanSize,
   type ClipOptions,
 } from './clip-options.js';
-import { muxOriginalAudio, probeDuration } from './media.js';
+import { cutOpening, muxOriginalAudio, probeDuration } from './media.js';
 import { CRASH_ZOOM_POST_PROCESS_KEY, snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
@@ -109,6 +111,11 @@ export const BatchItemSchema = z
     control: ControlVideoSchema.optional(),
     /** The pictures a clip passes through, in playing order (ST-235); the Max graph has three loaders for them. */
     guideFrames: z.array(ClipGuideFrameSchema).min(1).max(3, 'A clip takes at most three guide frames.').optional(),
+    /**
+     * The filed clip the item chains from (Frame Chaining); the queue sets it for `chainFrom`. A MiniMax H3 Max model
+     * continues it (Extend, ST-237); any other model starts from the item's first reference, that clip's last frame.
+     */
+    chainClip: z.string().min(1).optional(),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
     /**
@@ -298,6 +305,8 @@ export interface ResolvedItem {
   control?: { video: string; type: 'depth' | 'pose'; strength: number };
   /** The pictures the clip passes through, each image resolved to an absolute path (ST-236). */
   guideFrames?: ProviderGuideFrame[];
+  /** The clip Extend continues (absolute) and the frames it generates, the overlap included (ST-237). */
+  extend?: { video: string; frames: number };
   /** Log lines: backend, quality, size, SeedVR2 mode. */
   notes?: string[];
 }
@@ -940,6 +949,20 @@ function resolveItem(
     notes.push(`guide frames: Multiframe · keyframe at frame 0, guide frames at frames ${at.join(', ')} · ${frames} frames`);
   }
 
+  // Frame chaining: a Max model continues the clip the item chains from (ST-237).
+  let extend: ResolvedItem['extend'];
+  if (item.chainClip !== undefined && resolved.h3Max === true) {
+    const video = resolve(projectRoot, item.chainClip);
+    if (!statSync(video, { throwIfNoEntry: false })?.isFile()) {
+      throw new ValidationError(`${item.id ?? item.role}: Missing clip to continue: ${video}`);
+    }
+    extend = { video, frames: h3ExtendFrames(item.durationSeconds!) };
+    notes.push(
+      `Extend: continues ${relative(projectRoot, video)} · ${extend.frames} frames, ` +
+        `the first ${H3_EXTEND_FRAMES} cut off before filing`,
+    );
+  }
+
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
   let prompt = item.prompt;
   let restore: ResolvedItem['restore'];
@@ -1077,7 +1100,8 @@ function resolveItem(
     });
     const keyframes = item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo';
     prompt = renderH3Prompt(item.h3, {
-      ...(plainH3 && keyframes && resolved.h3 === 'base' && item.durationSeconds !== undefined
+      // A continued clip has no keyframe for the alignment line to name.
+      ...(plainH3 && keyframes && !extend && resolved.h3 === 'base' && item.durationSeconds !== undefined
         ? { alignment: { lastFrame: item.operation === 'firstLastFrameToVideo', seconds: item.durationSeconds, lastShot: item.h3.shots.length } }
         : {}),
     });
@@ -1100,14 +1124,16 @@ function resolveItem(
       ? { control: { video: controlPath, type: item.control.type, strength: item.control.strength } }
       : {}),
     ...(guideFrames ? { guideFrames } : {}),
+    ...(extend ? { extend } : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
     // A local or vast lip-sync workflow sets its clip length from the driving audio, and
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
-    durationSeconds:
-      item.durationSeconds ??
-      (lengthFromAudio(provider) && item.operation === 'lipSync' && exactAudioSeconds !== undefined
-        ? Number(exactAudioSeconds.toFixed(3))
-        : undefined),
+    durationSeconds: extend
+      ? extend.frames / 24
+      : (item.durationSeconds ??
+        (lengthFromAudio(provider) && item.operation === 'lipSync' && exactAudioSeconds !== undefined
+          ? Number(exactAudioSeconds.toFixed(3))
+          : undefined)),
   };
 }
 
@@ -1128,6 +1154,7 @@ export function toRequest(
     ...(item.item.cameraShot ? { cameraShot: item.item.cameraShot } : {}),
     ...(item.control ? { control: item.control } : {}),
     ...(item.guideFrames ? { guideFrames: item.guideFrames } : {}),
+    ...(item.extend ? { extendVideo: item.extend.video } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),
@@ -1245,6 +1272,24 @@ export async function runBatch(
   }
 }
 
+/** Marks the cut of Extend's overlap in the cache key; bump the version when the cut changes. */
+const EXTEND_CUT_KEY = `extend-cut-v1-${H3_EXTEND_FRAMES}frames`;
+
+/**
+ * Cut the overlap off a continued clip before it is cached and filed (ST-237): the Max graph's clip starts with the
+ * last frames of the clip it continues, so what stays starts on the frame after them.
+ */
+function cutOverlap(files: string[]): { files: string[] } {
+  const source = files.find((file) => VIDEO_EXTENSIONS.has(extname(file).toLowerCase()));
+  // Without a video there is nothing to cut, and an uncut file must not be filed.
+  if (!source) throw new Error('Extend produced no video file.');
+  const extension = extname(source);
+  const destination = join(dirname(source), `${basename(source, extension)}_cut${extension}`);
+  cutOpening(source, destination, H3_EXTEND_FRAMES, 24);
+  rmSync(source, { force: true });
+  return { files: files.map((file) => (file === source ? destination : file)) };
+}
+
 /** The log line of a ramped crash zoom's window. */
 function rampLogNote(slug: string, window: readonly [number, number], factor: number): string {
   return `${slug}: zoom window ${window[0]}-${window[1]} frames, sped up ${factor}x to ${TARGET_ZOOM_FRAMES} frames`;
@@ -1309,6 +1354,10 @@ async function runItems(
           zoomFactor: ramped.factor!,
         };
       };
+    }
+    if (item.extend) {
+      request.postProcessKey = EXTEND_CUT_KEY;
+      request.postProcess = cutOverlap;
     }
     for (const note of item.notes ?? []) log(`[${index + 1}/${resolved.length}] ${item.item.role}: ${note} · seed ${request.seed ?? 'auto'}`);
     const result = await runner.run(request);
