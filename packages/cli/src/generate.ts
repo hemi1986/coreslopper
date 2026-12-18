@@ -952,15 +952,24 @@ function resolveItem(
   // Frame chaining: a Max model continues the clip the item chains from (ST-237).
   let extend: ResolvedItem['extend'];
   if (item.chainClip !== undefined && resolved.h3Max === true) {
-    const video = resolve(projectRoot, item.chainClip);
-    if (!statSync(video, { throwIfNoEntry: false })?.isFile()) {
-      throw new ValidationError(`${item.id ?? item.role}: Missing clip to continue: ${video}`);
+    const name = item.id ?? item.role;
+    const seconds = item.durationSeconds!;
+    if (resolved.maxDuration !== undefined && seconds * 24 + H3_EXTEND_FRAMES > resolved.maxDuration * 24 + 1e-6) {
+      notes.push(
+        `${name}: ${seconds} s plus the ${H3_EXTEND_FRAMES} frames of Extend exceed ${resolved.maxDuration} s; ` +
+          'chained from the last frame',
+      );
+    } else {
+      const video = resolve(projectRoot, item.chainClip);
+      if (!statSync(video, { throwIfNoEntry: false })?.isFile()) {
+        throw new ValidationError(`${name}: Missing clip to continue: ${video}`);
+      }
+      extend = { video, frames: h3ExtendFrames(seconds) };
+      notes.push(
+        `Extend: continues ${relative(projectRoot, video)} · ${extend.frames} frames, ` +
+          `the first ${H3_EXTEND_FRAMES} cut off before filing`,
+      );
     }
-    extend = { video, frames: h3ExtendFrames(item.durationSeconds!) };
-    notes.push(
-      `Extend: continues ${relative(projectRoot, video)} · ${extend.frames} frames, ` +
-        `the first ${H3_EXTEND_FRAMES} cut off before filing`,
-    );
   }
 
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.

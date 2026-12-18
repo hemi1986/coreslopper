@@ -173,6 +173,25 @@ describe('continued clip generation', () => {
     expect(toneAt(filed)).toBeLessThan(0.53);
   });
 
+  it('ST-237: A clip too long to extend chains from the last frame', async () => {
+    const comfy = fakeComfy();
+    const loaded = await project('minimax-h3-max');
+    const prompt = `She walks on, ${randomUUID()}.`;
+    addToQueue(loaded, [chained({ prompt, durationSeconds: 9.5 })]);
+    const log = await run(loaded);
+
+    expect(comfy.prompts).toHaveLength(1);
+    const workflow = comfy.prompts[0]!;
+    const tagged = (tag: string) => workflow[nodesWithTitle(workflow, tag)[0]!]!;
+    expect(tagged('cs_mode').inputs.choice).toBe('I2V (first frame)');
+    expect(tagged('cs_start_image').inputs.image).toBe(uploaded(keyframe, '.png'));
+    expect(tagged('cs_duration').inputs.value).toBe(9.5);
+    expect(log.join('\n')).toContain(
+      'clip:shot-005: 9.5 s plus the 22 frames of Extend exceed 10 s; chained from the last frame',
+    );
+    expect(lumas(join(loaded.paths.root, 'assets/clips/shot-005.mp4'))).toHaveLength(GENERATED_FRAMES);
+  });
+
   it('ST-237: Another model chains from the last frame as before', async () => {
     const comfy = fakeComfy();
     const loaded = await project('minimax-h3-pika');
