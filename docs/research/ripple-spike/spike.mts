@@ -51,7 +51,7 @@ if (command === 'clip') {
 } else if (command === 'edit') {
   const [frame, change, name, seed = "5"] = args;
   const out = await new ComfyUIProvider({ generationTimeoutMs: 30 * 60_000 }).editImage({
-    model: 'ideogram-edit', prompt: change!, seed: Number(seed), references: [frame!], outputDir: join(OUT, name!),
+    model: 'ideogram-edit-quality', prompt: change!, seed: Number(seed), references: [frame!], outputDir: join(OUT, name!),
   });
   console.log(JSON.stringify({ name, files: out.files }));
 } else if (command === 'ripple') {
@@ -67,7 +67,12 @@ if (command === 'clip') {
     execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'json', clip!]).toString(),
   ) as { streams: { nb_read_frames: string }[] };
   const frames = Number(probe.streams[0]!.nb_read_frames);
-  graph['94:1']!.inputs.choice = 'Ripple (edit a clip)';
+  // The Mode combo carries its choice and that choice's index; the graph reads the index.
+  const mode = graph['94:1']!.inputs;
+  const index = Object.keys(mode).filter((key) => /^option\d+$/.test(key)).findIndex((key) => mode[key] === 'Ripple (edit a clip)');
+  if (index < 0) throw new Error('the Mode combo has no Ripple choice');
+  mode.choice = 'Ripple (edit a clip)';
+  mode.index = index;
   graph['ripple_clip'] = {
     class_type: 'WN_RippleClip',
     inputs: {
@@ -86,8 +91,6 @@ if (command === 'clip') {
   graph['94:198']!.inputs.on_true = ['ripple_clip', 3];
   graph['94:199']!.inputs.edited_anchor_1 = ['ripple_edit', 0];
   writeFileSync(join(OUT, `${name}.prompt.json`), JSON.stringify(graph, null, 1));
-  await fetch(`${BASE}/free`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }) });
-  await new Promise((done) => setTimeout(done, 5000));
   const started = Date.now();
   const run = await withPeakVram(async () => {
     const response = await fetch(`${BASE}/prompt`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: graph }) });
