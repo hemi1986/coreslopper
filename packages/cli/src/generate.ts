@@ -12,6 +12,7 @@ import {
   H3PromptSchema,
   checkH3Prompt,
   controlPromptViolation,
+  h3FrameAt,
   h3Frames,
   h3SummaryTasks,
   renderH3Prompt,
@@ -70,6 +71,7 @@ import {
   type GenerationResult,
   type Operation,
   type Provider,
+  type ProviderGuideFrame,
 } from '@coreslopper/providers';
 import {
   halfSize,
@@ -294,6 +296,8 @@ export interface ResolvedItem {
   restore?: { mode: 'restore' | 'upscale'; scale: number; colorCorrection: string; model: string; params: Record<string, unknown> };
   /** A control video that steers the clip's layout and motion, resolved to an absolute path (ADR 0073). */
   control?: { video: string; type: 'depth' | 'pose'; strength: number };
+  /** The pictures the clip passes through, each image resolved to an absolute path (ST-236). */
+  guideFrames?: ProviderGuideFrame[];
   /** Log lines: backend, quality, size, SeedVR2 mode. */
   notes?: string[];
 }
@@ -882,6 +886,17 @@ function resolveItem(
     }
   }
 
+  const guideFrames = item.guideFrames?.map(({ image, atSeconds }) => ({
+    image: resolve(image.startsWith('/') ? image : join(projectRoot, image)),
+    atSeconds,
+  }));
+  if (guideFrames) {
+    notes.push(
+      'guide frames: Multiframe · keyframe at frame 0, guide frames at frames ' +
+        `${guideFrames.map((frame) => h3FrameAt(frame.atSeconds)).join(', ')} · ${h3Frames(item.durationSeconds!)} frames`,
+    );
+  }
+
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
   let prompt = item.prompt;
   let restore: ResolvedItem['restore'];
@@ -1006,7 +1021,11 @@ function resolveItem(
     // A lip-sync item's driving audio is its <Audio 1>, though it is no entry of `references`.
     if (item.operation === 'lipSync' && item.audio) kinds.audios += 1;
     const seconds = item.durationSeconds ?? exactAudioSeconds;
-    checkH3Prompt(item.h3, { form: resolved.h3, model: modelName, ...(seconds !== undefined ? { seconds } : {}), references: kinds });
+    // Multiframe runs the reference model: its prompt has the reference form whatever the operation names, and each
+    // guide frame is a picture after the keyframe.
+    const form = guideFrames ? 'ref' : resolved.h3;
+    if (guideFrames) kinds.images += guideFrames.length;
+    checkH3Prompt(item.h3, { form, model: modelName, ...(seconds !== undefined ? { seconds } : {}), references: kinds });
     const keyframes = item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo';
     prompt = renderH3Prompt(item.h3, {
       ...(plainH3 && keyframes && resolved.h3 === 'base' && item.durationSeconds !== undefined
@@ -1031,6 +1050,7 @@ function resolveItem(
     ...(item.control && controlPath
       ? { control: { video: controlPath, type: item.control.type, strength: item.control.strength } }
       : {}),
+    ...(guideFrames ? { guideFrames } : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
     // A local or vast lip-sync workflow sets its clip length from the driving audio, and
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
@@ -1058,6 +1078,7 @@ export function toRequest(
     role: item.item.role,
     ...(item.item.cameraShot ? { cameraShot: item.item.cameraShot } : {}),
     ...(item.control ? { control: item.control } : {}),
+    ...(item.guideFrames ? { guideFrames: item.guideFrames } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),

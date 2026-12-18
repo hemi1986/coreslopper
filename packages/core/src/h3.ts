@@ -7,9 +7,14 @@ function roundHalfEven(value: number): number {
   return Math.abs(value % 1) === 0.5 && rounded % 2 !== 0 ? rounded - 1 : rounded;
 }
 
+/** The frame of a second in a MiniMax H3 clip at 24 fps: `round(seconds × 24)` (halves to even), as the graphs count. */
+export function h3FrameAt(seconds: number): number {
+  return roundHalfEven(seconds * 24);
+}
+
 /** MiniMax H3's 24 fps frame count: `round(seconds × 24)` (halves to even), at least 5, rounded up to 17n+5. */
 export function h3Frames(seconds: number): number {
-  const target = Math.max(5, roundHalfEven(seconds * 24));
+  const target = Math.max(5, h3FrameAt(seconds));
   return target + ((((5 - (target % 17)) % 17) + 17) % 17);
 }
 

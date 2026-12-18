@@ -115,6 +115,7 @@ export class GenerationRunner {
         negativePrompt: request.negativePrompt,
         references,
         ...(request.control ? { control: request.control } : {}),
+        ...(request.guideFrames ? { guideFrames: request.guideFrames } : {}),
         audio: request.audio,
         audioStartSeconds: request.audioStartSeconds,
         seed,
