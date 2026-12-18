@@ -46,7 +46,7 @@ already anchors frames the same way: each frame is a reference image `<Picture n
       frames, and its frames at 0 s, 2 s and 4 s show the keyframe and the two guide frames, judged by eye.
 - [x] A real local run of Extend: a 3 s continuation of a 3 s clip has 107 frames, its first 22 frames repeat the
       last 22 frames of the clip it continues, and the sound runs on, judged by eye and ear.
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - Deciding when a mode runs, the cache key and cutting the overlap off (ST-236, ST-237)
