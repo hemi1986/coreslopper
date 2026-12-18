@@ -539,4 +539,12 @@ describe('the contact sheet guide frames', () => {
     expect(nodes(body).some((node) => node.className.includes('sheet-guide'))).toBe(false);
     expect(nodes(body).map((node) => node.text()).join('')).not.toContain('Guide frame');
   });
+
+  it('serves a filed guide frame image through the project file route', async () => {
+    const { ws, dir } = await workspace();
+    await fileAsset(dir, 'assets/keyframes/shot-002.guide-1.png', 'png');
+    const handler = boardHandler({ root: ws, refresh: async () => undefined });
+    expect((await request(handler, '/files/demo/assets/keyframes/shot-002.guide-1.png')).status).toBe(200);
+    expect((await request(handler, '/files/demo/assets/keyframes/shot-002.guide-2.png')).status).toBe(404);
+  });
 });
