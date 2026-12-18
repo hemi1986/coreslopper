@@ -1,0 +1,322 @@
+/**
+ * The MiniMax H3 Ultimate Max graph (the_frizzy1, MIT; ST-232): one graph for every MiniMax H3 mode. Its Mode combo
+ * picks the mode, and a mode runs only with the input loaders it reads, so the adapter sets the mode for the
+ * operation and removes every loader the mode does not use. Speed, upscale, size and the sound pass come from the
+ * catalog params and are checked against the graph's own choices.
+ */
+import { ConfigError, REF2VA_LIMITS, ValidationError } from '@coreslopper/core';
+import type { ComfyUploads, ComfyWorkflow } from './comfyui.js';
+import type { Operation, ProviderInput } from './types.js';
+
+/** The tags of the Max graph, as titled in `comfyui/workflows/h3-max.json`. */
+export const H3_MAX_TAGS = {
+  mode: 'cs_mode',
+  prompt: 'cs_prompt',
+  duration: 'cs_duration',
+  seed: 'cs_seed',
+  aspect: 'cs_aspect',
+  megapixels: 'cs_megapixels',
+  speed: 'cs_speed',
+  upscale: 'cs_upscale',
+  betterSound: 'cs_better_sound',
+  controlStrength: 'cs_control_strength',
+  startImage: 'cs_start_image',
+  endImage: 'cs_end_image',
+  firstReference: 'cs_ref_0',
+  controlVideo: 'cs_control_video',
+  output: 'cs_output',
+} as const;
+
+/** The operations the Max graph runs, each in its mode; a pose control video runs ControlNet (pose). */
+export const H3_MAX_MODES: Partial<Record<Operation, string>> = {
+  textToVideo: 'T2V',
+  imageToVideo: 'I2V (first frame)',
+  firstLastFrameToVideo: 'First + last frame',
+  referenceToVideo: 'R2V (references)',
+};
+export const H3_MAX_CONTROL_MODE = 'ControlNet (pose)';
+export const H3_MAX_OPERATIONS = Object.keys(H3_MAX_MODES) as Operation[];
+
+/** Catalog params the Max graph takes. */
+const H3_MAX_PARAMS = new Set(['megapixels', 'speed', 'upscale', 'better_sound', 'max_references', 'node_inputs']);
+
+/** Params the generation path sets for other H3 graphs; the Max graph takes their meaning from `speed`. */
+const FOREIGN_H3_PARAMS = new Set(['turbo', 'steps', 'ref_image_size', 'fps']);
+
+function tagsOf(title: string | undefined): string[] {
+  return (title ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((token) => token.replace(/^cs:/, 'cs_'));
+}
+
+function tagged(workflow: ComfyWorkflow, tag: string): string[] {
+  return Object.entries(workflow)
+    .filter(([, node]) => tagsOf(node._meta?.title).includes(tag))
+    .map(([id]) => id);
+}
+
+function onlyTagged(workflow: ComfyWorkflow, tag: string, label: string): string {
+  const [id, ...more] = tagged(workflow, tag);
+  if (!id || more.length > 0) {
+    throw new ConfigError(`ComfyUI workflow ${label} needs exactly one node titled ${tag.replace(/^cs_/, 'cs:')}.`);
+  }
+  return id;
+}
+
+/** A Max graph is recognised by its Mode combo. */
+export function isH3Max(workflow: ComfyWorkflow): boolean {
+  return tagged(workflow, H3_MAX_TAGS.mode).length > 0;
+}
+
+function isLink(value: unknown): value is [string, number] {
+  return Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && typeof value[1] === 'number';
+}
+
+function consumers(workflow: ComfyWorkflow, source: string): [string, string][] {
+  const found: [string, string][] = [];
+  for (const [id, node] of Object.entries(workflow)) {
+    for (const [name, value] of Object.entries(node.inputs)) {
+      if (isLink(value) && value[0] === source) found.push([id, name]);
+    }
+  }
+  return found;
+}
+
+function removeLoader(workflow: ComfyWorkflow, id: string): void {
+  for (const [user, name] of consumers(workflow, id)) delete workflow[user]!.inputs[name];
+  delete workflow[id];
+}
+
+/** The options of a CustomCombo node, in order (`option1`, `option2`, …), without the trailing empty one. */
+export function comboOptions(workflow: ComfyWorkflow, id: string): string[] {
+  const inputs = workflow[id]!.inputs;
+  const options: string[] = [];
+  for (let index = 1; typeof inputs[`option${index}`] === 'string'; index += 1) {
+    const option = inputs[`option${index}`] as string;
+    if (option !== '') options.push(option);
+  }
+  return options;
+}
+
+/**
+ * Pick a combo option by its label, its name without the note in brackets ("Steppe 2x" picks "Steppe 2x (more
+ * detail: …)", not "Steppe 2x on top (…)"), or the start of it ("MiniMax turbo" picks "MiniMax turbo LoRA (8
+ * steps)"). The graph reads the index, so choice and index are set together.
+ */
+function setCombo(workflow: ComfyWorkflow, tag: string, wanted: string, label: string, param: string): void {
+  const id = onlyTagged(workflow, tag, label);
+  const options = comboOptions(workflow, id);
+  const needle = wanted.trim().toLowerCase();
+  const exact = options.findIndex((option) => option.toLowerCase() === needle);
+  const named = options.findIndex((option) => option.replace(/\s*\(.*\)\s*$/, '').toLowerCase() === needle);
+  const starts = options.flatMap((option, index) => (option.toLowerCase().startsWith(needle) ? [index] : []));
+  const index = exact >= 0 ? exact : named >= 0 ? named : starts.length === 1 ? starts[0]! : -1;
+  if (needle === '' || index < 0) {
+    throw new ConfigError(
+      `ComfyUI workflow ${label}: ${param} "${wanted}" ${starts.length > 1 ? 'is ambiguous' : 'is not a choice'}. ` +
+        `Choices: ${options.join(' | ')}.`,
+    );
+  }
+  workflow[id]!.inputs.choice = options[index];
+  workflow[id]!.inputs.index = index;
+}
+
+function setInput(workflow: ComfyWorkflow, tag: string, input: string, value: unknown, label: string): void {
+  const id = onlyTagged(workflow, tag, label);
+  if (!(input in workflow[id]!.inputs)) {
+    throw new ConfigError(`ComfyUI workflow ${label}: the node titled ${tag} has no input "${input}".`);
+  }
+  workflow[id]!.inputs[input] = value;
+}
+
+/** What the caller works out with the shared helpers: the ResolutionSelector aspect for the output size. */
+export interface H3MaxContext {
+  label: string;
+  /** ResolutionSelector aspect for the output size, when the item has one. */
+  aspect?: string;
+}
+
+/**
+ * Fill the Max graph for one request: the mode of the operation, the loaders it reads (all others removed), the
+ * prompt, length, seed, size and the catalog's speed, upscale and sound pass.
+ */
+export function buildH3MaxPrompt(
+  workflow: ComfyWorkflow,
+  input: ProviderInput,
+  operation: Operation,
+  uploads: ComfyUploads,
+  { label, aspect }: H3MaxContext,
+): ComfyWorkflow {
+  const params = input.params ?? {};
+  const unknown = Object.keys(params).filter((key) => !H3_MAX_PARAMS.has(key));
+  if (unknown.length > 0) {
+    const foreign = unknown.filter((key) => FOREIGN_H3_PARAMS.has(key));
+    throw new ConfigError(
+      `Unknown ComfyUI params for ${input.model}: ${unknown.join(', ')}. Allowed: ${[...H3_MAX_PARAMS].join(', ')}.` +
+        (foreign.length > 0 ? ' The Max graph sets steps and LoRA through params.speed.' : ''),
+    );
+  }
+  const mode = input.control ? H3_MAX_CONTROL_MODE : H3_MAX_MODES[operation];
+  if (!mode) {
+    throw new ConfigError(
+      `ComfyUI workflow ${label} runs ${H3_MAX_OPERATIONS.join(', ')}, but the batch item asks for ${operation}.`,
+    );
+  }
+  if (input.control) {
+    if (operation !== 'textToVideo' && operation !== 'referenceToVideo') {
+      throw new ConfigError(`ComfyUI workflow ${label} takes a control video only with textToVideo or referenceToVideo.`);
+    }
+    if (input.control.type !== 'pose') {
+      throw new ConfigError(
+        `ComfyUI workflow ${label} reads a pose from its control video; a ${input.control.type} control video ` +
+          'runs on the depth graph (minimax-h3-control-depth).',
+      );
+    }
+    const strength = input.control.strength;
+    if (typeof strength !== 'number' || !Number.isFinite(strength) || strength < 0 || strength > 1.5) {
+      throw new ConfigError('The control strength must be a number from 0 to 1.5.');
+    }
+    setInput(workflow, H3_MAX_TAGS.controlStrength, 'strength', strength, label);
+  }
+  setCombo(workflow, H3_MAX_TAGS.mode, mode, label, 'mode');
+
+  if (!input.prompt || input.prompt.trim() === '') throw new ConfigError(`ComfyUI workflow ${label} needs a prompt.`);
+  setInput(workflow, H3_MAX_TAGS.prompt, 'value', input.prompt, label);
+  if (input.durationSeconds === undefined) {
+    throw new ConfigError(`ComfyUI workflow ${label} needs durationSeconds; it would fall back to the template's length.`);
+  }
+  if (!Number.isFinite(input.durationSeconds) || input.durationSeconds <= 0) {
+    throw new ValidationError(`A MiniMax H3 clip needs a positive duration, got ${input.durationSeconds}.`);
+  }
+  // The graph rounds the length up to 17n+5 frames at 24 fps itself.
+  setInput(workflow, H3_MAX_TAGS.duration, 'value', input.durationSeconds, label);
+  setInput(workflow, H3_MAX_TAGS.seed, 'noise_seed', input.seed, label);
+  if (aspect) setInput(workflow, H3_MAX_TAGS.aspect, 'aspect_ratio', aspect, label);
+  if (params.megapixels !== undefined) {
+    const megapixels = Number(params.megapixels);
+    if (!Number.isFinite(megapixels) || megapixels <= 0) {
+      throw new ConfigError(`ComfyUI param megapixels must be a positive number, got ${String(params.megapixels)}.`);
+    }
+    setInput(workflow, H3_MAX_TAGS.aspect, 'megapixels', megapixels, label);
+    setInput(workflow, H3_MAX_TAGS.megapixels, 'megapixels', megapixels, label);
+  }
+  for (const [param, tag] of [
+    ['speed', H3_MAX_TAGS.speed],
+    ['upscale', H3_MAX_TAGS.upscale],
+  ] as const) {
+    if (params[param] === undefined) continue;
+    if (typeof params[param] !== 'string') throw new ConfigError(`ComfyUI param ${param} must be a choice of the graph.`);
+    setCombo(workflow, tag, params[param], label, param);
+  }
+  if (params.better_sound !== undefined) {
+    if (typeof params.better_sound !== 'boolean') throw new ConfigError('ComfyUI param better_sound must be true or false.');
+    setInput(workflow, H3_MAX_TAGS.betterSound, 'value', params.better_sound, label);
+  }
+
+  // The loaders the mode reads; every other loader goes, so no example file is checked or read.
+  const startId = onlyTagged(workflow, H3_MAX_TAGS.startImage, label);
+  const endId = onlyTagged(workflow, H3_MAX_TAGS.endImage, label);
+  const videoId = onlyTagged(workflow, H3_MAX_TAGS.controlVideo, label);
+  const takesStart = !input.control && (operation === 'imageToVideo' || operation === 'firstLastFrameToVideo');
+  const takesEnd = !input.control && operation === 'firstLastFrameToVideo';
+  const takesReferences = operation === 'referenceToVideo';
+  if (takesStart) {
+    if (!uploads.start) throw new ConfigError(`ComfyUI workflow ${label} needs a start frame for ${operation}.`);
+    workflow[startId]!.inputs.image = uploads.start;
+  } else removeLoader(workflow, startId);
+  if (takesEnd) {
+    if (!uploads.end) throw new ConfigError(`ComfyUI workflow ${label} needs an end frame for ${operation}.`);
+    workflow[endId]!.inputs.image = uploads.end;
+  } else removeLoader(workflow, endId);
+  if (input.control) {
+    if (!uploads.control) throw new ConfigError(`ComfyUI workflow ${label} needs the control video.`);
+    workflow[videoId]!.inputs.file = uploads.control;
+  } else removeLoader(workflow, videoId);
+  setReferences(workflow, takesReferences ? (uploads.indexedReferences ?? []) : [], params, input, label);
+
+  const nodeInputs = params.node_inputs;
+  if (nodeInputs !== undefined) {
+    if (!nodeInputs || typeof nodeInputs !== 'object' || Array.isArray(nodeInputs)) {
+      throw new ConfigError('ComfyUI param node_inputs must map "<cs: tag>.<input>" to a value.');
+    }
+    for (const [key, value] of Object.entries(nodeInputs)) {
+      const match = /^(cs[:_][a-z0-9_]+)\.(.+)$/i.exec(key);
+      if (!match) {
+        throw new ConfigError(
+          `ComfyUI workflow ${label}: node_inputs "${key}" must address a cs: tag. Models, sampler and LoRAs of the ` +
+            'Max graph follow params.speed and params.upscale.',
+        );
+      }
+      const tag = match[1]!.replace(/^cs:/, 'cs_');
+      if (input.control && (tag === H3_MAX_TAGS.controlStrength || tag === H3_MAX_TAGS.controlVideo)) {
+        throw new ConfigError(`ComfyUI workflow ${label}: node_inputs "${key}" cannot change the control video or its strength.`);
+      }
+      if (tag === H3_MAX_TAGS.mode) {
+        throw new ConfigError(`ComfyUI workflow ${label}: node_inputs "${key}" cannot change the mode; the operation sets it.`);
+      }
+      setInput(workflow, tag, match[2]!, value, label);
+    }
+  }
+  return workflow;
+}
+
+/**
+ * Wire the uploaded references into `cs:ref_0`, `cs:ref_1`, …: the graph feeds Reference 1 and 2 into both of its
+ * Ref2VA passes, so every further reference is a copy linked to the next `ref_images.ref_image_<n>` of each pass.
+ * With no references (every mode but R2V) the reference loaders go.
+ */
+function setReferences(
+  workflow: ComfyWorkflow,
+  images: string[],
+  params: Record<string, unknown>,
+  input: ProviderInput,
+  label: string,
+): void {
+  const slots = new Map<number, string>();
+  for (const [id, node] of Object.entries(workflow)) {
+    for (const tag of tagsOf(node._meta?.title)) {
+      const match = /^cs_ref_(\d+)$/.exec(tag);
+      if (match) slots.set(Number(match[1]), id);
+    }
+  }
+  const first = slots.get(0);
+  if (first === undefined) throw new ConfigError(`ComfyUI workflow ${label} has no node titled cs:ref_0.`);
+  if (images.length > 0) {
+    if (input.audio) {
+      throw new ConfigError(
+        `ComfyUI workflow ${label} takes no audio reference: MiniMax H3 loses the subject's identity with one. ` +
+          'Describe the sound in overall_soundscape instead.',
+      );
+    }
+    const max = params.max_references === undefined ? REF2VA_LIMITS.defaultImages : Number(params.max_references);
+    if (!Number.isInteger(max) || max < 1 || max > REF2VA_LIMITS.images) {
+      throw new ConfigError(`ComfyUI param max_references must be an integer from 1 to ${REF2VA_LIMITS.images}.`);
+    }
+    if (images.length > max) {
+      throw new ConfigError(
+        `The item has ${images.length} reference images; ${label} takes ${max} by default. ` +
+          `Merge references, or raise params.max_references (hard limit ${REF2VA_LIMITS.images}).`,
+      );
+    }
+  }
+  const passes = consumers(workflow, first).filter(([, name]) => /^ref_images\.ref_image_0$/.test(name));
+  if (passes.length === 0) {
+    throw new ConfigError(`ComfyUI workflow ${label}: cs:ref_0 must feed ref_images.ref_image_0 of its Ref2VA passes.`);
+  }
+  for (const [index, id] of slots) {
+    if (index < images.length) workflow[id]!.inputs.image = images[index];
+    else removeLoader(workflow, id);
+  }
+  const template = workflow[first];
+  for (let index = slots.size; index < images.length; index += 1) {
+    let id = `ref_${index}`;
+    while (workflow[id]) id = `${id}_`;
+    workflow[id] = {
+      class_type: template?.class_type ?? 'LoadImage',
+      inputs: { image: images[index] },
+      _meta: { title: `cs:ref_${index}` },
+    };
+    for (const [pass] of passes) workflow[pass]!.inputs[`ref_images.ref_image_${index}`] = [id, 0];
+  }
+}

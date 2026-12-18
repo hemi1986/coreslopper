@@ -265,11 +265,24 @@ describe('camera-shot generation', () => {
     });
   });
 
+  it('a camera shot on the local default switches the Max graph to plain H3 (ST-232)', async () => {
+    const target = project({}, { image: 'comfyui', video: 'comfyui' });
+    const [done] = await runBatch(target, BatchSchema.parse([referenceItem('orbit-360')]), { dryRun: true, log: false });
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va' });
+    expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });
+    expect(done!.resolved.params).not.toHaveProperty('speed');
+    expect(
+      done!.resolved.notes?.some((note) =>
+        note.includes('camera shot orbit-360: minimax-h3-max → minimax-h3 (the Max graph is not benched for camera shots)'),
+      ),
+    ).toBe(true);
+  });
+
   it('a mock project dry-runs a camera-shot batch, switching mock Pika to plain H3', async () => {
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
 
-    const target = project({}, { image: 'mock', video: 'mock' });
+    const target = project({ video: { provider: 'mock', model: 'minimax-h3-pika' } }, { image: 'mock', video: 'mock' });
     const [done] = await runBatch(target, BatchSchema.parse([referenceItem('orbit-360')]), { dryRun: true });
     expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-ref2va', durationSeconds: 5.17 });
     expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });

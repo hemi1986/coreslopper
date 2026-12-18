@@ -219,10 +219,10 @@ describe('the wizard page', () => {
         ['flux-2-dev', 'FLUX.2 [dev] – $0.03/image'],
         ['nano-banana-2.1', 'Nano Banana 2.1 (2K) – $0.15/image'],
       ]);
-      // The video group starts on the local default: MiniMax H3 + Pika does first/last frame itself, LTX text-to-video.
-      expect(group('video').model.value).toBe('minimax-h3-pika');
-      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex');
-      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · LTX 2.5 (draft) (provider default)');
+      // The video group starts on the local default: the MiniMax H3 Max graph does every clip operation (ST-232).
+      expect(group('video').model.value).toBe('minimax-h3-max');
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max (local)');
+      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max (local)');
       const video = group('video');
       video.provider.value = 'higgsfield';
       video.provider.onchange!();
@@ -232,7 +232,7 @@ describe('the wizard page', () => {
       // fal has no first/last-frame model: it runs locally, and the row says so.
       video.provider.value = 'fal';
       video.provider.onchange!();
-      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex (local, the provider cannot do it)');
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max (local) (local, the provider cannot do it)');
       const lipsync = group('lipsync');
       lipsync.provider.value = 'comfyui';
       lipsync.provider.onchange!();

@@ -327,6 +327,8 @@ function target(kind: 'music-video' | 'episode', master = { id: '16x9', width: 1
     config: {
       kind,
       providers: { image: 'topview', video: 'topview' },
+      // Topview has no reference-to-video model, so it runs locally; Pika is picked, the local default is Max (ST-232).
+      model_choice: { reference_to_video: { provider: 'comfyui', model: 'minimax-h3-pika' } },
       models: {},
       formats: { master },
       batch_cap_usd: undefined,

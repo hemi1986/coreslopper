@@ -25,6 +25,7 @@ import {
   type FetchLike,
 } from './http.js';
 import type { Operation, Provider, ProviderInput, ProviderOutput } from './types.js';
+import { H3_MAX_OPERATIONS, buildH3MaxPrompt, isH3Max } from './comfyui-h3-max.js';
 
 /**
  * Local generation through a ComfyUI server: stills, image edits, video clips,
@@ -746,7 +747,9 @@ export function inspectWorkflow(workflow: ComfyWorkflow): WorkflowInspection {
   const kind = outputKind(workflow, titles.output);
   const referenceSlots = indexedReferenceNodes(workflow).size;
   const operations: Operation[] = [];
-  if (kind === 'audio') operations.push('generateAudio');
+  // The Max graph runs every H3 mode; its Mode combo, not its loaders, says which (ST-232).
+  if (isH3Max(workflow)) operations.push(...H3_MAX_OPERATIONS);
+  else if (kind === 'audio') operations.push('generateAudio');
   // A video workflow that loads a video restores or upscales it.
   else if (kind === 'video' && titles.video) operations.push('upscaleVideo');
   else if (kind === 'image') operations.push(titles.startImage ? 'editImage' : 'generateImage');
@@ -1074,6 +1077,16 @@ export class ComfyUIProvider implements Provider {
     const path = this.workflowPath(input.model);
     const label = basename(path);
     const workflow = parseWorkflow(await readFile(path, 'utf8'), label);
+    if (isH3Max(workflow)) {
+      // The Max graph runs every H3 mode from one file; its own module fills it (ST-232).
+      const width = Number(input.params?.width ?? input.width);
+      const height = Number(input.params?.height ?? input.height);
+      const aspect = width > 0 && height > 0 ? resolutionAspect(width, height) : undefined;
+      const { width: _width, height: _height, ...params } = input.params ?? {};
+      buildH3MaxPrompt(workflow, { ...input, params }, operation, uploads, { label, ...(aspect ? { aspect } : {}) });
+      this.setOutputPrefix(workflow, input, label);
+      return workflow;
+    }
     const inspection = inspectWorkflow(workflow);
     const ref2va = isRef2va(workflow);
     const fl2va = isFl2va(workflow);
@@ -1297,12 +1310,16 @@ export class ComfyUIProvider implements Provider {
     }
     if (pikaFlex) checkPikaLocks(workflow, label, ref2va ? 'ref2va' : 'fl2va', await this.comfyuiLocks());
     else if (h3) checkPlainH3Locks(workflow, label, ref2va ? 'ref2va' : 'fl2va', await this.comfyuiLocks());
-    // Group the server's outputs per workflow and request.
+    this.setOutputPrefix(workflow, input, label);
+    return workflow;
+  }
+
+  /** Group the server's outputs per workflow and request. */
+  private setOutputPrefix(workflow: ComfyWorkflow, input: ProviderInput, label: string): void {
     const prefix = `coreslopper/${basename(label, '.json')}/${(input.idempotencyKey ?? String(input.seed)).slice(0, 16)}`;
-    for (const id of inspection.titles.output ?? []) {
+    for (const id of nodesWithTitle(workflow, COMFYUI_TITLES.output)) {
       if (typeof workflow[id]!.inputs.filename_prefix === 'string') workflow[id]!.inputs.filename_prefix = prefix;
     }
-    return workflow;
   }
 
   /** Width and height for the size tags: override, megapixel target, then rounding. */

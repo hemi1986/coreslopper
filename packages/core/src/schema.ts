@@ -1125,6 +1125,11 @@ export const CatalogOperationSchema = z
      * `ref` (subjects, retention, shots). A Pika model takes its Flex or FL2VA prompt instead.
      */
     h3: z.enum(['base', 'ref']).optional(),
+    /**
+     * The MiniMax H3 Ultimate Max graph (ST-232): one graph for every H3 mode. It reads a pose control video itself
+     * (ControlNet mode); a depth control video and a camera shot run on the plain H3 graphs.
+     */
+    h3Max: z.boolean().optional(),
     notes: z.string().optional(),
   })
   .strict();
