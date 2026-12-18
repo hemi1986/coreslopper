@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { loadProject, type LoadedProject } from '../packages/core/src/index.ts';
-import { addToQueue, buildShotItems, loadQueue } from '../packages/cli/src/queue.ts';
+import { addToQueue, buildShotItems, loadQueue, queueBatchItem } from '../packages/cli/src/queue.ts';
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -127,5 +127,21 @@ describe('guide frames in the queue', () => {
     expect(guide.kind).toBe('image');
     expect(guide.review).toEqual({ shot: 'shot-004' });
     expect(queue.get('keyframe:shot-004:guide-2').item).toMatchObject({ prompt: 'Mara at 9 s' });
+  });
+
+  it('ST-235: The clip item carries its guide frames', async () => {
+    const project = await guideProject({ guideFrames: [guideFrame(7), guideFrame(9)] });
+
+    const queue = await addShot(project, 'clip', 'shot-004');
+
+    const clip = queue.get('clip:shot-004');
+    expect(clip.item).toMatchObject({ operation: 'imageToVideo', references: ['assets/keyframes/shot-004.png'] });
+    expect(clip.item.guideFrames).toEqual([
+      { image: 'assets/keyframes/shot-004.guide-1.png', atSeconds: 2 },
+      { image: 'assets/keyframes/shot-004.guide-2.png', atSeconds: 4 },
+    ]);
+    expect(clip.after).toEqual(['keyframe:shot-004', 'keyframe:shot-004:guide-1', 'keyframe:shot-004:guide-2']);
+    // The queue run hands the guide frames on to the generation.
+    expect(queueBatchItem(clip).guideFrames).toEqual(clip.item.guideFrames);
   });
 });

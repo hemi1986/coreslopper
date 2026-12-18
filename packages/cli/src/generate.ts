@@ -4,6 +4,7 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import {
+  ClipGuideFrameSchema,
   ConfigError,
   ControlVideoSchema,
   Fl2vaPromptSchema,
@@ -104,6 +105,8 @@ export const BatchItemSchema = z
     cameraShot: z.string().optional(),
     /** A Control Video that steers a clip's layout and motion (ADR 0073). */
     control: ControlVideoSchema.optional(),
+    /** The pictures a clip passes through, in playing order (ST-235). */
+    guideFrames: z.array(ClipGuideFrameSchema).min(1).optional(),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
     /**

@@ -435,6 +435,11 @@ async function validatedGuideFrames(
   return new Map(resolved.shots.flatMap((shot) => (shot.guideFrames ? [[shot.id, shot.guideFrames] as const] : [])));
 }
 
+/** The queue item of a shot's guide frame `n` (from 1). */
+function guideItemId(shot: string, n: number): string {
+  return `keyframe:${shot}:guide-${n}`;
+}
+
 /** The image of a shot's guide frame `n` (from 1), as its keyframe item files it. */
 function guideFrameImage(shot: string, n: number): string {
   return `assets/keyframes/${shot}.guide-${n}.png`;
@@ -552,11 +557,18 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         const start = chained ? `assets/keyframes/chain/${shot.id}-start.png` : `assets/keyframes/${shot.id}.png`;
         const role = options.role ?? 'video.image_to_video.quality';
         const fl2va = clipIsFl2va(project, shot, models);
+        const guides = guideFrames.get(shot.id) ?? [];
+        const clipGuides = guides.map((frame, index) => ({
+          image: guideFrameImage(shot.id, index + 1),
+          // To the millisecond, so that float noise (7.1 - 5) does not reach the item.
+          atSeconds: Math.round(((shot.clipIn ?? 0) + frame.afterStartSeconds) * 1000) / 1000,
+        }));
         item = {
           id: `clip:${shot.id}`,
           out: `assets/clips/${shot.id}.mp4`,
           review: { shot: shot.id },
-          after: chained ? [] : [`keyframe:${shot.id}`],
+          after: chained ? [] : [`keyframe:${shot.id}`, ...guides.map((_, index) => guideItemId(shot.id, index + 1))],
+          ...(clipGuides.length > 0 ? { guideFrames: clipGuides } : {}),
           ...(chained ? { chainFrom: `clip:${chained}` } : {}),
           operation: 'imageToVideo',
           role,
@@ -571,7 +583,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
     if (options.kind !== 'keyframe') continue;
     for (const [index, frame] of (guideFrames.get(shot.id) ?? []).entries()) {
       const guide: QueueItemInput = {
-        id: `keyframe:${shot.id}:guide-${index + 1}`,
+        id: guideItemId(shot.id, index + 1),
         out: guideFrameImage(shot.id, index + 1),
         review: { shot: shot.id },
         after: [`keyframe:${shot.id}`],

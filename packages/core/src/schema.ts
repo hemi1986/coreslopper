@@ -622,6 +622,13 @@ export const ControlVideoSchema = z.object({
 });
 export type ControlVideo = z.infer<typeof ControlVideoSchema>;
 
+/** A guide frame of a clip item (ST-235): the picture the clip passes through, and its second inside the clip. */
+export const ClipGuideFrameSchema = z.object({
+  image: z.string().min(1),
+  atSeconds: z.number().min(0),
+});
+export type ClipGuideFrame = z.infer<typeof ClipGuideFrameSchema>;
+
 export const BlockoutSchema = z.object({
   seconds: z.number().positive(),
   mannequins: z.array(BlockoutMannequinSchema).default([]),
