@@ -10,7 +10,7 @@ depends_on: [ST-233, ST-234, ST-235, ST-236, ST-237, ST-238, ST-239, ST-240]
 touches: ["tests/**", "packages/cli/src/**", "packages/providers/src/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: ready
+status: in-progress
 ---
 
 ## Task
