@@ -218,6 +218,50 @@ describe('guide frame generation', () => {
     expect(otherSecond.hash).not.toBe(first.hash);
   });
 
+  it('refuses an H3 prompt that does not define the keyframe and every guide frame as a picture', async () => {
+    const dryRun = (h3: unknown) =>
+      runBatch(project(), BatchSchema.parse([clipItem([2, 4], { h3 })]), { dryRun: true, log: false });
+    await expect(dryRun(refPrompt(2))).rejects.toThrow(
+      'comfyui/minimax-h3-max: <Picture 3> is not defined under "pictures"; define the keyframe as <Picture 1> and guide frame n as <Picture n+1>.',
+    );
+    const { pictures: _pictures, ...withoutPictures } = refPrompt(3);
+    await expect(dryRun(withoutPictures)).rejects.toThrow('<Picture 1> is not defined under "pictures"');
+    await expect(dryRun(refPrompt(4))).rejects.toThrow('defines <Picture 4>, but the item has 3 image reference(s)');
+    await expect(
+      dryRun({ shots: [{ text: 'The singer crosses the roof.' }], soundscape: 'Wind.' }),
+    ).rejects.toThrow('takes the reference form of the h3 prompt here');
+  });
+
+  it('refuses a guide frame item the Multiframe mode would drop an input of, before any call', async () => {
+    const comfy = fakeComfy();
+    const target = project();
+    writeFileSync(join(target.paths.root, 'assets', 'vocal.wav'), 'wav');
+    mkdirSync(join(target.paths.root, 'assets', 'keyframes', 'folder.png'));
+    const run = (extra: Record<string, unknown>, seconds = [2]) =>
+      runBatch(target, BatchSchema.parse([clipItem(seconds, { h3: undefined, prompt: 'She sings.', ...extra })]), {
+        log: false,
+        providerFactory: comfy.providerFactory,
+        cacheKey: { test: randomUUID() },
+      });
+    const keyframe = 'assets/keyframes/shot-004.png';
+
+    await expect(run({ references: [keyframe, keyframe] })).rejects.toThrow(
+      'clip:shot-004: an item with guide frames takes one reference, its keyframe; got 2',
+    );
+    await expect(run({ audio: 'assets/vocal.wav' })).rejects.toThrow('clip:shot-004: an item with guide frames takes no audio');
+    await expect(run({ operation: 'referenceToVideo', role: 'video.reference_to_video' })).rejects.toThrow(
+      'clip:shot-004: guide frames need an imageToVideo item; referenceToVideo takes no guide frames',
+    );
+    for (const image of ['assets/keyframes/missing.png', 'assets/keyframes/folder.png']) {
+      await expect(run({ guideFrames: [{ image, atSeconds: 2 }] })).rejects.toThrow(
+        `clip:shot-004: Missing guide frame image: ${join(target.paths.root, image)}`,
+      );
+    }
+    expect(() => BatchSchema.parse([clipItem([1, 2, 3, 4])])).toThrow('at most three guide frames');
+    expect(comfy.providersBuilt()).toBe(0);
+    expect(comfy.calls).toEqual([]);
+  });
+
   it('takes a guide frame on the last frame of the clip and refuses the frame after it', async () => {
     const target = project();
     const dryRun = (seconds: number[]) =>

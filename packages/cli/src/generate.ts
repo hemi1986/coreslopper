@@ -107,8 +107,8 @@ export const BatchItemSchema = z
     cameraShot: z.string().optional(),
     /** A Control Video that steers a clip's layout and motion (ADR 0073). */
     control: ControlVideoSchema.optional(),
-    /** The pictures a clip passes through, in playing order (ST-235). */
-    guideFrames: z.array(ClipGuideFrameSchema).min(1).optional(),
+    /** The pictures a clip passes through, in playing order (ST-235); the Max graph has three loaders for them. */
+    guideFrames: z.array(ClipGuideFrameSchema).min(1).max(3, 'A clip takes at most three guide frames.').optional(),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
     /**
@@ -587,6 +587,28 @@ function controlQuote(
   };
 }
 
+/**
+ * What an item with guide frames must be, checked before any call (ST-236). Only the Max graph has a Multiframe mode,
+ * and nothing switches models for guide frames. The mode runs from the keyframe: any other input would be dropped.
+ */
+function checkGuideFrameItem(item: z.infer<typeof BatchItemSchema>, quote: OperationQuote): void {
+  const name = item.id ?? item.role;
+  if (quote.resolved.h3Max !== true) {
+    throw new ValidationError(
+      `${name}: ${quote.provider}/${quote.resolved.catalogId} takes no guide frames; pick a MiniMax H3 Max model`,
+    );
+  }
+  if (item.operation !== 'imageToVideo') {
+    throw new ValidationError(`${name}: guide frames need an imageToVideo item; ${item.operation} takes no guide frames`);
+  }
+  if (item.references.length !== 1) {
+    throw new ValidationError(`${name}: an item with guide frames takes one reference, its keyframe; got ${item.references.length}`);
+  }
+  if (item.audio !== undefined) {
+    throw new ValidationError(`${name}: an item with guide frames takes no audio`);
+  }
+}
+
 function resolveItem(
   item: z.infer<typeof BatchItemSchema>,
   config: BatchConfig,
@@ -605,12 +627,7 @@ function resolveItem(
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
     ...(forced ? { provider: forced } : {}),
   });
-  // Only the Max graph has a Multiframe mode, and nothing switches models for guide frames (ST-236).
-  if (item.guideFrames && quote.resolved.h3Max !== true) {
-    throw new ValidationError(
-      `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.catalogId} takes no guide frames; pick a MiniMax H3 Max model`,
-    );
-  }
+  if (item.guideFrames) checkGuideFrameItem(item, quote);
   const notes: string[] = [];
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
@@ -896,6 +913,11 @@ function resolveItem(
     image: resolve(image.startsWith('/') ? image : join(projectRoot, image)),
     atSeconds,
   }));
+  for (const { image } of guideFrames ?? []) {
+    if (!statSync(image, { throwIfNoEntry: false })?.isFile()) {
+      throw new ValidationError(`${item.id ?? item.role}: Missing guide frame image: ${image}`);
+    }
+  }
   if (guideFrames) {
     const frames = h3Frames(item.durationSeconds!);
     const at = guideFrames.map((frame) => h3FrameAt(frame.atSeconds));
@@ -1037,7 +1059,13 @@ function resolveItem(
     // guide frame is a picture after the keyframe.
     const form = guideFrames ? 'ref' : resolved.h3;
     if (guideFrames) kinds.images += guideFrames.length;
-    checkH3Prompt(item.h3, { form, model: modelName, ...(seconds !== undefined ? { seconds } : {}), references: kinds });
+    checkH3Prompt(item.h3, {
+      form,
+      model: modelName,
+      ...(seconds !== undefined ? { seconds } : {}),
+      references: kinds,
+      ...(guideFrames ? { guideFrames: guideFrames.length } : {}),
+    });
     const keyframes = item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo';
     prompt = renderH3Prompt(item.h3, {
       ...(plainH3 && keyframes && resolved.h3 === 'base' && item.durationSeconds !== undefined

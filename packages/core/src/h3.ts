@@ -266,6 +266,11 @@ export interface H3CheckContext {
   seconds?: number;
   /** The item's references per kind, in the order the labels count them (F19). */
   references: { images: number; videos: number; audios: number };
+  /**
+   * The item's guide frames (MiniMax H3 Max, Multiframe): the keyframe and each of them is a frame of the clip, so
+   * `pictures` defines `<Picture 1>` (the keyframe) to `<Picture n+1>`.
+   */
+  guideFrames?: number;
 }
 
 const SPEAKER_ID = /\(S\d+(?:\s*,\s*S\d+)*\)/;
@@ -315,6 +320,14 @@ export function checkH3Prompt(prompt: H3Prompt, context: H3CheckContext): void {
     for (const picture of frames) {
       if (picture > context.references.images) {
         throw new ValidationError(`The h3 prompt defines <Picture ${picture}>, but the item has ${context.references.images} image reference(s).`);
+      }
+    }
+    const anchored = context.guideFrames === undefined ? 0 : context.guideFrames + 1;
+    for (let picture = 1; picture <= anchored; picture += 1) {
+      if (!frames.includes(picture)) {
+        throw new ValidationError(
+          `${context.model}: <Picture ${picture}> is not defined under "pictures"; define the keyframe as <Picture 1> and guide frame n as <Picture n+1>.`,
+        );
       }
     }
     for (const entry of ref.retention) {
