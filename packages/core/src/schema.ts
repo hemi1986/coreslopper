@@ -1174,6 +1174,10 @@ export const ModelCatalogSchema = z.array(CatalogModelSchema).superRefine((catal
       if (entry?.h3 && !facts.plainH3) {
         ctx.addIssue({ code: 'custom', path: [...path, 'h3'], message: `h3 marks a plain MiniMax H3 model, which ${model.provider} does not run` });
       }
+      // The Max graph is a local ComfyUI workflow that takes the H3 Prompt (ST-232).
+      if (entry?.h3Max && (model.provider !== 'comfyui' || entry.h3 === undefined)) {
+        ctx.addIssue({ code: 'custom', path: [...path, 'h3Max'], message: 'h3Max marks a comfyui model and needs h3 (its prompt form)' });
+      }
     }
   });
   const providers = [...new Set(catalog.map((model) => model.provider))];

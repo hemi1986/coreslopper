@@ -9,7 +9,7 @@ import type { ComfyUploads, ComfyWorkflow } from './comfyui.js';
 import type { Operation, ProviderInput } from './types.js';
 
 /** The tags of the Max graph, as titled in `comfyui/workflows/h3-max.json`. */
-export const H3_MAX_TAGS = {
+const H3_MAX_TAGS = {
   mode: 'cs_mode',
   prompt: 'cs_prompt',
   duration: 'cs_duration',
@@ -28,13 +28,13 @@ export const H3_MAX_TAGS = {
 } as const;
 
 /** The operations the Max graph runs, each in its mode; a pose control video runs ControlNet (pose). */
-export const H3_MAX_MODES: Partial<Record<Operation, string>> = {
+const H3_MAX_MODES: Partial<Record<Operation, string>> = {
   textToVideo: 'T2V',
   imageToVideo: 'I2V (first frame)',
   firstLastFrameToVideo: 'First + last frame',
   referenceToVideo: 'R2V (references)',
 };
-export const H3_MAX_CONTROL_MODE = 'ControlNet (pose)';
+const H3_MAX_CONTROL_MODE = 'ControlNet (pose)';
 export const H3_MAX_OPERATIONS = Object.keys(H3_MAX_MODES) as Operation[];
 
 /** Catalog params the Max graph takes. */
@@ -89,7 +89,7 @@ function removeLoader(workflow: ComfyWorkflow, id: string): void {
 }
 
 /** The options of a CustomCombo node, in order (`option1`, `option2`, …), without the trailing empty one. */
-export function comboOptions(workflow: ComfyWorkflow, id: string): string[] {
+function comboOptions(workflow: ComfyWorkflow, id: string): string[] {
   const inputs = workflow[id]!.inputs;
   const options: string[] = [];
   for (let index = 1; typeof inputs[`option${index}`] === 'string'; index += 1) {
@@ -131,7 +131,7 @@ function setInput(workflow: ComfyWorkflow, tag: string, input: string, value: un
 }
 
 /** What the caller works out with the shared helpers: the ResolutionSelector aspect for the output size. */
-export interface H3MaxContext {
+interface H3MaxContext {
   label: string;
   /** ResolutionSelector aspect for the output size, when the item has one. */
   aspect?: string;
@@ -254,6 +254,11 @@ export function buildH3MaxPrompt(
       }
       if (tag === H3_MAX_TAGS.mode) {
         throw new ConfigError(`ComfyUI workflow ${label}: node_inputs "${key}" cannot change the mode; the operation sets it.`);
+      }
+      // The graph reads a combo's index, not its choice: speed and upscale go through their checked params.
+      if (tag === H3_MAX_TAGS.speed || tag === H3_MAX_TAGS.upscale) {
+        const param = tag === H3_MAX_TAGS.speed ? 'speed' : 'upscale';
+        throw new ConfigError(`ComfyUI workflow ${label}: node_inputs "${key}" cannot set the ${param}; set params.${param}.`);
       }
       setInput(workflow, tag, match[2]!, value, label);
     }

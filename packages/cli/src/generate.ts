@@ -487,7 +487,7 @@ export function itemProvider(
  * The plain MiniMax H3 catalog model of a provider for an operation, used when a Pika model or the Max graph
  * switches (the Max graph is no plain H3 graph for this purpose).
  */
-function switchPikaQuote(
+function switchToPlainH3Quote(
   quote: OperationQuote,
   models: Awaited<ReturnType<typeof loadModelsConfig>>,
   operation: ModelOperation,
@@ -617,11 +617,11 @@ function resolveItem(
     }
     const plainH3Provider =
       quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    // Pika H3 Flex is on probation: a camera-shot item switches to the plain MiniMax H3 model of its provider
-    // until a bench shows the shot works there (ADR 0072).
+    // Pika H3 Flex and the Max graph are on probation: a camera-shot item switches to the plain MiniMax H3 model of
+    // its provider until a bench shows the shot works there (ADR 0072, ST-232).
     if ((quote.resolved.pika !== undefined || quote.resolved.h3Max === true) && plainH3Provider) {
       const max = quote.resolved.h3Max === true;
-      const switched = switchPikaQuote(quote, models, operation);
+      const switched = switchToPlainH3Quote(quote, models, operation);
       if (switched) {
         quote = switched.quote;
         notes.push(
@@ -650,7 +650,7 @@ function resolveItem(
     const plainH3Provider = quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
     // A Pika model switches to the plain MiniMax H3 model of its provider (ADR 0073 decision 5).
     if (quote.resolved.pika !== undefined && plainH3Provider) {
-      const switched = switchPikaQuote(quote, models, operation);
+      const switched = switchToPlainH3Quote(quote, models, operation);
       if (switched) {
         quote = switched.quote;
         notes.push(`control video: ${switched.from} → ${switched.to} (Pika takes no control video; runs plain MiniMax H3)`);

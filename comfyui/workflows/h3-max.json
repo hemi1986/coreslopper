@@ -2639,11 +2639,11 @@
   },
   "94:235": {
     "inputs": {
-      "value": "minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors"
+      "value": "minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors"
     },
     "class_type": "PrimitiveString",
     "_meta": {
-      "title": "minimax_h3_fun_controlnet_union_pruned_int8_convrot",
+      "title": "minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot",
       "cnr_id": "comfy-core",
       "ver": "0.47.0"
     }

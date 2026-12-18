@@ -170,7 +170,48 @@ describe('the MiniMax H3 Max workflow', () => {
     );
     await expect(comfy.buildPrompt(input({ durationSeconds: undefined }), 'textToVideo')).rejects.toThrow('needs durationSeconds');
     await expect(comfy.buildPrompt(input(), 'lipSync')).rejects.toThrow('but the batch item asks for lipSync');
+    for (const key of ['cs:speed.choice', 'cs_upscale.index']) {
+      await expect(comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { [key]: 'None (20 steps, slow)' } }), 'textToVideo')).rejects.toThrow(
+        /cannot set the (speed|upscale); set params\.(speed|upscale)/,
+      );
+    }
+    for (const [params, message] of [
+      [{ ...QUALITY, megapixels: 0 }, 'megapixels must be a positive number'],
+      [{ ...QUALITY, megapixels: 'big' }, 'megapixels must be a positive number'],
+      [{ ...QUALITY, better_sound: 'yes' }, 'better_sound must be true or false'],
+      [{ ...QUALITY, speed: 3 }, 'speed must be a choice of the graph'],
+    ] as const) {
+      await expect(comfy.buildPrompt(input({}, params), 'textToVideo'), JSON.stringify(params)).rejects.toThrow(message);
+    }
+    for (const strength of [-0.1, 1.6, Number.NaN]) {
+      await expect(
+        comfy.buildPrompt(input({ control: { video: '/p/c.mp4', type: 'pose', strength } }), 'textToVideo', { control: 'up/c.mp4' }),
+      ).rejects.toThrow('The control strength must be a number from 0 to 1.5.');
+    }
     const sharper = await comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { 'cs:aspect.multiple': 64 } }), 'textToVideo');
     expect(one(sharper, 'cs_aspect').inputs.multiple).toBe(64);
+  });
+
+  it('the draft variant picks RelayVSR 2x at 0.9 MP without the sound pass', async () => {
+    const workflow = await comfy.buildPrompt(
+      input({}, { speed: 'pi-H3 4 steps', upscale: 'RelayVSR 2x', megapixels: 0.9, better_sound: false }),
+      'textToVideo',
+    );
+    expect(one(workflow, 'cs_speed').inputs).toMatchObject({ choice: 'pi-H3 4 steps (needs ComfyUI-piFlow)', index: 0 });
+    expect(one(workflow, 'cs_upscale').inputs).toMatchObject({ choice: 'RelayVSR 2x (H3 at half size, then 2x to your size)', index: 1 });
+    expect(one(workflow, 'cs_aspect').inputs.megapixels).toBe(0.9);
+    expect(one(workflow, 'cs_megapixels').inputs.megapixels).toBe(0.9);
+    expect(one(workflow, 'cs_better_sound').inputs.value).toBe(false);
+  });
+
+  it('loads the same Fun ControlNet Union 2.0 patch as the pose control graph (ADR 0073)', () => {
+    const read = (name: string) => readFileSync(join(WORKFLOWS, `${name}.json`), 'utf8');
+    const pose = parseWorkflow(read('h3-t2v-control-pose'), 'h3-t2v-control-pose');
+    const patch = Object.values(pose).find((node) => node.class_type === 'ModelPatchLoader')!.inputs.name as string;
+    expect(patch).toBe('minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors');
+    const max = parseWorkflow(read('h3-max'), 'h3-max');
+    const files = Object.values(max).flatMap((node) => Object.values(node.inputs).filter((value) => typeof value === 'string'));
+    expect(files).toContain(patch);
+    expect(files.filter((value) => /fun_controlnet/.test(String(value)))).toEqual([patch]);
   });
 });
