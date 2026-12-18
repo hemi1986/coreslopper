@@ -192,6 +192,33 @@ describe('continued clip generation', () => {
     expect(lumas(join(loaded.paths.root, 'assets/clips/shot-005.mp4'))).toHaveLength(GENERATED_FRAMES);
   });
 
+  it('ST-237: A replaced predecessor is a new generation', async () => {
+    const comfy = fakeComfy();
+    const loaded = await project('minimax-h3-max');
+    const item = chained({ prompt: `She walks on, ${randomUUID()}.` });
+    const again = async () => {
+      addToQueue(loaded, [item], { replace: true });
+      await run(loaded);
+    };
+
+    await again();
+    // The unchanged item is served from the cache, so a miss below is the new attempt's doing.
+    await again();
+    expect(comfy.prompts).toHaveLength(1);
+
+    // A new attempt of shot-004 is filed. Its last frame stays the same here, so only the clip itself differs.
+    file(loaded.paths.root, 'assets/clips/shot-004.mp4', 'a new attempt of shot-004');
+    await again();
+
+    expect(comfy.prompts).toHaveLength(2);
+    const workflow = comfy.prompts[1]!;
+    expect(workflow[nodesWithTitle(workflow, 'cs_extend_video')[0]!]!.inputs.file).toBe(
+      uploaded('a new attempt of shot-004', '.mp4'),
+    );
+    const manifest = readFileSync(loaded.paths.manifest, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    expect(manifest.map((line) => line.cached)).toEqual([false, true, false]);
+  });
+
   it('ST-237: Another model chains from the last frame as before', async () => {
     const comfy = fakeComfy();
     const loaded = await project('minimax-h3-pika');
