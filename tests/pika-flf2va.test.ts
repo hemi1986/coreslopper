@@ -308,6 +308,8 @@ function target(): BatchTarget {
     config: {
       kind: 'episode',
       providers: { image: 'comfyui', video: 'comfyui' },
+      // Pika is a model the user picks; the local default is the Max graph since ST-232.
+      model_choice: { video: { provider: 'comfyui', model: 'minimax-h3-pika' } },
       models: {},
       formats: { master: { id: '9x16', width: 1080, height: 1920 } },
       batch_cap_usd: undefined,

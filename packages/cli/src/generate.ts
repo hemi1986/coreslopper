@@ -426,6 +426,8 @@ export function quoteOperation(operation: ModelOperation, options: QuoteOptions)
       maxDuration: entry?.maxDuration ?? resolved.maxDuration,
       pika: entry?.pika,
       wan: entry?.wan,
+      h3: entry?.h3,
+      h3Max: entry?.h3Max,
     });
   }
   if (pin?.pricing) resolved.pricing = pin.pricing;
@@ -481,15 +483,22 @@ export function itemProvider(
   }).provider as ProviderKind;
 }
 
-/** The plain MiniMax H3 catalog model of a provider for an operation, used when a Pika model switches. */
-function switchPikaQuote(
+/**
+ * The plain MiniMax H3 catalog model of a provider for an operation, used when a Pika model or the Max graph
+ * switches (the Max graph is no plain H3 graph for this purpose).
+ */
+function switchToPlainH3Quote(
   quote: OperationQuote,
   models: Awaited<ReturnType<typeof loadModelsConfig>>,
   operation: ModelOperation,
 ): { quote: OperationQuote; from: string; to: string } | undefined {
-  if (quote.resolved.pika === undefined) return undefined;
+  if (quote.resolved.pika === undefined && quote.resolved.h3Max !== true) return undefined;
   const plain = modelCatalog(models).models.find(
-    (candidate) => candidate.provider === quote.provider && candidate.operations[operation]?.h3 !== undefined,
+    (candidate) =>
+      candidate.provider === quote.provider &&
+      candidate.hidden !== true &&
+      candidate.operations[operation]?.h3 !== undefined &&
+      candidate.operations[operation]?.h3Max !== true,
   );
   if (!plain) return undefined;
   const entry = plain.operations[operation]!;
@@ -608,13 +617,17 @@ function resolveItem(
     }
     const plainH3Provider =
       quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    // Pika H3 Flex is on probation: a camera-shot item switches to the plain MiniMax H3 model of its provider
-    // until a bench shows the shot works there (ADR 0072).
-    if (quote.resolved.pika !== undefined && plainH3Provider) {
-      const switched = switchPikaQuote(quote, models, operation);
+    // Pika H3 Flex and the Max graph are on probation: a camera-shot item switches to the plain MiniMax H3 model of
+    // its provider until a bench shows the shot works there (ADR 0072, ST-232).
+    if ((quote.resolved.pika !== undefined || quote.resolved.h3Max === true) && plainH3Provider) {
+      const max = quote.resolved.h3Max === true;
+      const switched = switchToPlainH3Quote(quote, models, operation);
       if (switched) {
         quote = switched.quote;
-        notes.push(`camera shot ${camera.slug}: ${switched.from} → ${switched.to} (Pika is not benched for camera shots)`);
+        notes.push(
+          `camera shot ${camera.slug}: ${switched.from} → ${switched.to} ` +
+            `(${max ? 'the Max graph is' : 'Pika is'} not benched for camera shots)`,
+        );
       }
     }
     if (quote.resolved.h3 === undefined || !plainH3Provider) {
@@ -637,7 +650,7 @@ function resolveItem(
     const plainH3Provider = quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
     // A Pika model switches to the plain MiniMax H3 model of its provider (ADR 0073 decision 5).
     if (quote.resolved.pika !== undefined && plainH3Provider) {
-      const switched = switchPikaQuote(quote, models, operation);
+      const switched = switchToPlainH3Quote(quote, models, operation);
       if (switched) {
         quote = switched.quote;
         notes.push(`control video: ${switched.from} → ${switched.to} (Pika takes no control video; runs plain MiniMax H3)`);
@@ -648,7 +661,10 @@ function resolveItem(
         `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.model} takes no control video`,
       );
     }
-    quote = controlQuote(quote, models, operation, item.operation, item.control.type);
+    // The Max graph reads a pose from the control video itself (ControlNet mode); depth runs the ST-225 graph.
+    if (quote.resolved.h3Max !== true || item.control.type !== 'pose') {
+      quote = controlQuote(quote, models, operation, item.operation, item.control.type);
+    }
     const controlWord = controlPromptViolation(item.prompt ?? '');
     if (controlWord) {
       throw new ValidationError(
@@ -729,20 +745,22 @@ function resolveItem(
     );
   }
   if (item.control && controlPath) {
-    // A control clip runs 20 steps without the turbo LoRA (ADR 0073 decision 5).
-    params = { ...params, turbo: false, steps: 20 };
+    // A control clip runs 20 steps without the turbo LoRA (ADR 0073 decision 5); on the Max graph that is its
+    // speed "None (20 steps)".
+    const max = quote.resolved.h3Max === true;
+    params = max ? { ...params, speed: 'None' } : { ...params, turbo: false, steps: 20 };
     if (params.node_inputs && typeof params.node_inputs === 'object' && !Array.isArray(params.node_inputs)) {
       const nodeInputs = { ...(params.node_inputs as Record<string, unknown>) };
       for (const key of Object.keys(nodeInputs)) {
-        if (/^cs[:_](lightning|turbo|steps|control_strength|control_video)(\.|$)/i.test(key)) delete nodeInputs[key];
+        if (/^cs[:_](lightning|turbo|steps|speed|control_strength|control_video)(\.|$)/i.test(key)) delete nodeInputs[key];
       }
       params = { ...params, node_inputs: nodeInputs };
     }
     const frames = item.durationSeconds !== undefined ? h3Frames(item.durationSeconds) : undefined;
     notes.push(
       `control video ${basename(controlPath)} (${item.control.type}, strength ${item.control.strength}) · ` +
-        `${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ${String(params.steps)} steps · ` +
-        `turbo ${params.turbo === true ? 'on' : 'off'}` +
+        `${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
+        (max ? 'ControlNet (pose) · speed None (20 steps)' : `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'}`) +
         (frames !== undefined ? ` · ${frames} frames` : ''),
     );
   }

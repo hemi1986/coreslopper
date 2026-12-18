@@ -76,10 +76,26 @@ const comfyui = (config: Record<string, unknown>) => {
 describe('the catalog offers several models per provider', () => {
   it('lists the local video and image models, each group with its default first', async () => {
     const catalog = modelCatalog(await loadModelsConfig());
-    expect(groupModels(catalog, 'video', 'comfyui').map((model) => model.id)).toEqual(['minimax-h3-pika', 'minimax-h3', 'ltx-2.5', 'ltx-2.5-quality', 'wan-2.2', 'seedvr2']);
+    expect(groupModels(catalog, 'video', 'comfyui').map((model) => model.id)).toEqual([
+      'minimax-h3-max',
+      'minimax-h3-max-fast',
+      'minimax-h3-max-draft',
+      'minimax-h3',
+      'minimax-h3-pika',
+      'ltx-2.5',
+      'ltx-2.5-quality',
+      'wan-2.2',
+      'seedvr2',
+    ]);
+    // The Max graph is the local default for every clip operation since ST-232.
     expect(groupModels(catalog, 'video', 'comfyui')[0]).toMatchObject({
-      label: 'MiniMax H3 + Pika Flex',
-      operations: { image_to_video: { model: 'pika-h3-flf2va', pika: 'fl2va', maxDuration: 10 }, first_last_frame: { model: 'pika-h3-flf2va' } },
+      label: 'MiniMax H3 Max (local)',
+      operations: {
+        text_to_video: { model: 'h3-max', h3: 'base', h3Max: true, maxDuration: 10, default: true },
+        image_to_video: { model: 'h3-max', h3: 'base', h3Max: true, default: true },
+        first_last_frame: { model: 'h3-max', h3: 'base', h3Max: true, default: true },
+        reference_to_video: { model: 'h3-max', h3: 'ref', h3Max: true, default: true },
+      },
     });
     expect(groupModels(catalog, 'image', 'comfyui').map((model) => [model.id, model.operations.text_to_image?.model, model.operations.image_edit?.model])).toEqual([
       ['ideogram-4.6', 'ideogram-t2i', 'ideogram-edit'],
@@ -92,22 +108,19 @@ describe('the catalog offers several models per provider', () => {
   });
 });
 
-describe('the Pika FL2VA job hangs on the catalog model', () => {
-  it('a comfyui clip item without a choice is the same job as one whose project picks minimax-h3-pika', async () => {
+describe('the clip job hangs on the catalog model', () => {
+  it('a comfyui clip item without a choice is the same job as one whose project picks minimax-h3-max (ST-232)', async () => {
     const { project } = await demo(comfyui);
     const [plain] = (await buildShotItems(project, { kind: 'clip', shots: ['004'] })).items;
-    expect(plain).toMatchObject({
-      fl2va: { shots: ['The shot begins exactly on Picture 1. Slow push in on the rain.'], soundscape: 'rain on glass, no music.' },
-    });
-    expect(plain).not.toHaveProperty('prompt');
-    expect(plain).not.toHaveProperty('params');
+    // The Max graph takes the plain prompt; no Pika schema is built for it.
+    expect(plain).toMatchObject({ prompt: 'Slow push in on the rain. Sound: rain on glass, no music.' });
+    expect(plain).not.toHaveProperty('fl2va');
     const chosen = await demo((config) => {
       comfyui(config);
-      config.model_choice = { video: { provider: 'comfyui', model: 'minimax-h3-pika' } } satisfies ModelChoice;
+      config.model_choice = { video: { provider: 'comfyui', model: 'minimax-h3-max' } } satisfies ModelChoice;
     });
     const [picked] = (await buildShotItems(chosen.project, { kind: 'clip', shots: ['004'] })).items;
     expect(picked).toEqual(plain);
-
     const [a] = await runBatch(projectTarget(project), BatchSchema.parse([{ ...plain, shot: 'shot-004' }]), { dryRun: true, log: false });
     const [b] = await runBatch(projectTarget(chosen.project), BatchSchema.parse([{ ...picked, shot: 'shot-004' }]), { dryRun: true, log: false });
     const job = (entry: typeof a) => {
@@ -115,10 +128,30 @@ describe('the Pika FL2VA job hangs on the catalog model', () => {
       return { model, params, prompt, notes, durationSeconds };
     };
     expect(job(a)).toEqual(job(b));
-    expect(job(a)).toMatchObject({ model: 'pika-h3-flf2va', durationSeconds: 4 });
+    expect(job(a)).toMatchObject({
+      model: 'h3-max',
+      durationSeconds: 4,
+      params: { speed: 'MiniMax turbo', upscale: 'Steppe 2x', megapixels: 2, better_sound: true },
+    });
+  });
+
+  it('a project that picks minimax-h3-pika gets the FL2VA job', async () => {
+    const chosen = await demo((config) => {
+      comfyui(config);
+      config.model_choice = { video: { provider: 'comfyui', model: 'minimax-h3-pika' } } satisfies ModelChoice;
+    });
+    const [picked] = (await buildShotItems(chosen.project, { kind: 'clip', shots: ['004'] })).items;
+    expect(picked).toMatchObject({
+      fl2va: { shots: ['The shot begins exactly on Picture 1. Slow push in on the rain.'], soundscape: 'rain on glass, no music.' },
+    });
+    expect(picked).not.toHaveProperty('prompt');
+    expect(picked).not.toHaveProperty('params');
+    const [b] = await runBatch(projectTarget(chosen.project), BatchSchema.parse([{ ...picked, shot: 'shot-004' }]), { dryRun: true, log: false });
+    const job = b!.resolved as unknown as { model: string; prompt: string; notes: string[]; durationSeconds: number };
+    expect(job).toMatchObject({ model: 'pika-h3-flf2va', durationSeconds: 4 });
     // The canvas follows the start frame, 24 fps, 17n+5 frames, clip sound kept.
-    expect(String((job(a).notes as string[]).join())).toMatch(/pika-h3 fl2va · first frame only · about \d+x\d+ · 24 fps, \d+ frames .* clip sound, no score/);
-    expect(String(job(a).prompt)).toContain('aligns with the 0.00-second mark');
+    expect(job.notes.join()).toMatch(/pika-h3 fl2va · first frame only · about \d+x\d+ · 24 fps, \d+ frames .* clip sound, no score/);
+    expect(job.prompt).toContain('aligns with the 0.00-second mark');
   });
 
   it('a clip whose video model is LTX keeps the plain prompt', async () => {
@@ -186,7 +219,7 @@ describe('validate refuses a model outside the catalog', () => {
     shot.model_choice = { video: { provider: 'comfyui', model: 'ltx-3' } };
     await writeFile(storyboardPath, stringify(storyboard));
     await expect(validateProject(dir, { write: false })).rejects.toThrow(
-      'shot-004: model_choice.video: comfyui has no video model "ltx-3" in config/models.yaml; allowed: minimax-h3, minimax-h3-pika, ltx-2.5, ltx-2.5-quality, wan-2.2, seedvr2',
+      'shot-004: model_choice.video: comfyui has no video model "ltx-3" in config/models.yaml; allowed: minimax-h3-max, minimax-h3-max-fast, minimax-h3-max-draft, minimax-h3, minimax-h3-pika, ltx-2.5, ltx-2.5-quality, wan-2.2, seedvr2',
     );
     shot.model_choice = { video: { provider: 'comfyui', model: 'ltx-2.5' }, first_last_frame: { provider: 'comfyui', model: 'minimax-h3-pika' }, image: { provider: 'comfyui', model: 'qwen-edit-quality' } };
     await writeFile(storyboardPath, stringify(storyboard));

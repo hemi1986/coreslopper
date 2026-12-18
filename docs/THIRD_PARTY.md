@@ -85,6 +85,43 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## MiniMax H3 Ultimate Max workflow (the_frizzy1, vendored)
+
+- **Source:** <https://github.com/Thefrizzy1/The_frizzy1-Workflows/tree/main/workflows/minimax/h3-ultimate-max-12gb>
+- **License:** MIT License (Copyright (c) 2026 The_frizzy1), text below
+- **Version:** v1.3.1 (2026-12-16), vendored 2026-12-18 (ST-232)
+- **Vendored location:** `comfyui/workflows/h3-max.json`, an API export of the workflow. Adapted: the input loaders the
+  export drops are restored and wired as in the UI export, the inputs coreslopper fills carry `cs:` tags, the save
+  prefix is `video/H3_Max`, and the ControlNet patch is the Fun ControlNet Union 2.0 int8 file (ADR 0073).
+- **Not vendored:** the model weights (MiniMax H3 Community License, see *Model providers*) and the node packs
+  ComfyUI-piFlow, ComfyUI-Steppe and ComfyUI-WepeNerd, which the user installs into ComfyUI.
+
+### MIT license text
+
+```text
+MIT License
+
+Copyright (c) 2026 The_frizzy1
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Mannequin library (Quaternius Universal Animation Library 1 and 2)
 
 - **Source:** Quaternius, Universal Animation Library – <https://quaternius.itch.io/universal-animation-library> and <https://quaternius.com/packs/universalanimationlibrary.html>; Universal Animation Library 2 – <https://quaternius.itch.io/universal-animation-library-2> and <https://quaternius.com/packs/universalanimationlibrary2.html>

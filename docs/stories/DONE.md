@@ -94,6 +94,21 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-203](ST-203-prompt-guides-for-minimax-h3-and-ideogram.md) | Prompt guides for MiniMax H3 and Ideogram 4.6, picked by the model an item runs on | task | Generation | must | – | – | ST-186 |
 | [ST-205](ST-205-bench-targets-for-the-tela-provider.md) | Bench targets for the tela provider and a bench case for the H3 prompt on the rented GPU | task | Model bench | could | – | – | ST-185, ST-186, ST-188, ST-189, ST-190 |
 | [ST-207](ST-207-remove-the-tela-provider.md) | Remove the tela provider | chore | – | must | – | – | ST-205 |
+| [ST-208](ST-208-first-last-frame-on-vast-runs-the-multiframe-graph.md) | First/last frame on vast runs the multiframe reference graph | chore | – | should | – | – | ST-207 |
+| [ST-209](ST-209-plain-minimax-h3-on-the-local-server.md) | Plain MiniMax H3 runs on the local ComfyUI server | chore | – | should | – | – | ST-208 |
+| [ST-220](ST-220-spike-h3-controlnet-from-a-blockout.md) | Spike whether MiniMax H3 follows a control video rendered from a grey blockout | spike | – | should | – | medium | – |
+| [ST-211](ST-211-vendor-the-shot-library.md) | The workspace ships the shot library of H3 camera shots | task | – | should | – | – | – |
+| [ST-215](ST-215-a-camera-shot-renders-without-turbo.md) | A camera-shot item renders on plain MiniMax H3 without the turbo LoRA | domain | Generation | should | – | – | ST-211 |
+| [ST-225](ST-225-controlnet-workflows-on-comfyui-and-vast.md) | MiniMax H3 workflows with the Fun ControlNet patch on the local server and on vast | task | – | should | – | medium | ST-220, ST-215 |
+| [ST-212](ST-212-a-storyboard-shot-names-a-camera-shot.md) | A storyboard shot names a camera shot of the shot library | domain | Storyboard | should | – | – | ST-211 |
+| [ST-222](ST-222-a-storyboard-shot-plans-a-blockout.md) | A storyboard shot plans a blockout | domain | Storyboard | should | – | low | ST-212 |
+| [ST-221](ST-221-vendor-the-mannequin-library.md) | The workspace ships the mannequin library and its moves | task | – | should | – | low | ST-220 |
+| [ST-223](ST-223-the-blockout-composition-renders-preview-and-control-videos.md) | The blockout composition renders a preview and a depth video | tech-task | – | should | – | medium | ST-220, ST-221 |
+| [ST-224](ST-224-a-blockout-is-checked-and-rendered.md) | A blockout is checked and rendered into its preview and control videos | domain | Render | should | – | medium | ST-222, ST-223 |
+| [ST-214](ST-214-the-queue-makes-a-camera-shot-clip.md) | The queue makes a camera-shot clip a reference-to-video item without a keyframe | domain | Generation queue | should | – | – | ST-212 |
+| [ST-226](ST-226-the-queue-makes-a-blockout-clip-a-control-item.md) | The queue makes the clip of a blockout shot an item with its control video | domain | Generation queue | should | – | medium | ST-224, ST-214 |
+| [ST-227](ST-227-an-item-with-a-control-video-runs-on-h3-controlnet.md) | An item with a control video runs on plain MiniMax H3 with the Fun ControlNet patch | domain | Generation | should | – | medium | ST-225, ST-226 |
+| [ST-232](ST-232-the-local-video-operations-run-on-minimax-h3-max.md) | The local video operations run on the MiniMax H3 Ultimate Max workflow | task | – | must | – | medium | ST-209, ST-225, ST-227 |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |
@@ -194,24 +209,10 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-196](ST-196-a-control-video-steers-a-clip.md) | A control video steers the motion or the layout of a clip | domain | Generation | should | – | – | ST-185 |
 | [ST-198](ST-198-a-region-patch-on-tela-sees-the-whole-image.md) | A region patch on the tela provider runs as a masked edit or a face fix | domain | Generation queue | should | – | – | ST-190 |
 | [ST-204](ST-204-the-media-agents-use-the-tela-operations.md) | The media agents know when to use a clip edit, an extension, a dub, a control video and a reference module | task | Pipeline | should | – | – | ST-187, ST-188, ST-192, ST-193, ST-194, ST-195, ST-196, ST-203 |
-| [ST-208](ST-208-first-last-frame-on-vast-runs-the-multiframe-graph.md) | First/last frame on vast runs the multiframe reference graph | chore | – | should | – | – | ST-207 |
-| [ST-209](ST-209-plain-minimax-h3-on-the-local-server.md) | Plain MiniMax H3 runs on the local ComfyUI server | chore | – | should | – | – | ST-208 |
 | [ST-210](ST-210-minimax-h3-image-on-the-local-server.md) | MiniMax H3 Image runs on the local ComfyUI server | chore | – | should | – | – | ST-209 |
-| [ST-211](ST-211-vendor-the-shot-library.md) | The workspace ships the shot library of H3 camera shots | task | – | should | – | – | – |
-| [ST-212](ST-212-a-storyboard-shot-names-a-camera-shot.md) | A storyboard shot names a camera shot of the shot library | domain | Storyboard | should | – | – | ST-211 |
 | [ST-213](ST-213-a-shot-plays-its-clip-from-an-in-point.md) | A shot names the clip in-point it plays its clip from | domain | Storyboard | should | – | – | – |
-| [ST-214](ST-214-the-queue-makes-a-camera-shot-clip.md) | The queue makes a camera-shot clip a reference-to-video item without a keyframe | domain | Generation queue | should | – | – | ST-212 |
-| [ST-215](ST-215-a-camera-shot-renders-without-turbo.md) | A camera-shot item renders on plain MiniMax H3 without the turbo LoRA | domain | Generation | should | – | – | ST-211 |
 | [ST-217](ST-217-the-render-plays-a-clip-from-its-in-point.md) | The render plays a shot's clip from its clip in-point | domain | Render | should | – | – | ST-213 |
 | [ST-218](ST-218-agents-pick-and-prompt-camera-shots.md) | The storyboard and ai-clips agents pick, prompt and judge camera shots | task | – | should | – | – | ST-211, ST-212, ST-213, ST-214, ST-215 |
-| [ST-220](ST-220-spike-h3-controlnet-from-a-blockout.md) | Spike whether MiniMax H3 follows a control video rendered from a grey blockout | spike | – | should | – | medium | – |
-| [ST-221](ST-221-vendor-the-mannequin-library.md) | The workspace ships the mannequin library and its moves | task | – | should | – | low | ST-220 |
-| [ST-222](ST-222-a-storyboard-shot-plans-a-blockout.md) | A storyboard shot plans a blockout | domain | Storyboard | should | – | low | ST-212 |
-| [ST-223](ST-223-the-blockout-composition-renders-preview-and-control-videos.md) | The blockout composition renders a preview and a depth video | tech-task | – | should | – | medium | ST-220, ST-221 |
-| [ST-224](ST-224-a-blockout-is-checked-and-rendered.md) | A blockout is checked and rendered into its preview and control videos | domain | Render | should | – | medium | ST-222, ST-223 |
-| [ST-225](ST-225-controlnet-workflows-on-comfyui-and-vast.md) | MiniMax H3 workflows with the Fun ControlNet patch on the local server and on vast | task | – | should | – | medium | ST-220, ST-215 |
-| [ST-226](ST-226-the-queue-makes-a-blockout-clip-a-control-item.md) | The queue makes the clip of a blockout shot an item with its control video | domain | Generation queue | should | – | medium | ST-224, ST-214 |
-| [ST-227](ST-227-an-item-with-a-control-video-runs-on-h3-controlnet.md) | An item with a control video runs on plain MiniMax H3 with the Fun ControlNet patch | domain | Generation | should | – | medium | ST-225, ST-226 |
 | [ST-229](ST-229-agents-plan-write-and-judge-blockouts.md) | The storyboard, ai-clips and art-director agents plan, write and judge blockouts | task | – | should | – | medium | ST-224, ST-226, ST-227, ST-218 |
 | [ST-228](ST-228-the-contact-sheet-shows-a-shots-blockout.md) | The contact sheet shows a shot's blockout | task | – | could | – | low | ST-224 |
 | [ST-230](ST-230-blockout-control-feature-check.md) | A blockout shot goes from the storyboard to the render with its control video | feature-check | – | should | – | medium | all of `blockout-control` |

@@ -364,6 +364,8 @@ export interface ResolvedModel {
   wan?: boolean;
   /** A plain MiniMax H3 model and the H3 Prompt form it takes (ST-186). */
   h3?: 'base' | 'ref';
+  /** The MiniMax H3 Ultimate Max graph (ST-232). */
+  h3Max?: boolean;
   /** The catalog model's id and label, for logs and the board. */
   catalogId: string;
   label: string;
@@ -382,6 +384,7 @@ export function resolvedModel(resolution: OperationResolution): ResolvedModel {
     ...(entry.pika ? { pika: entry.pika } : {}),
     ...(entry.wan ? { wan: true } : {}),
     ...(entry.h3 ? { h3: entry.h3 } : {}),
+    ...(entry.h3Max ? { h3Max: true } : {}),
     catalogId: resolution.model.id,
     label: resolution.model.label,
     operation: resolution.operation,
