@@ -18,20 +18,20 @@ export interface CameraShot {
   /** A crash zoom H3 stretches over about two seconds; `generate` ramps it to three frames after the render. */
   crashZoom: boolean;
   /** The bench of ST-219 showed the shot on Pika H3 Flex reference-to-video as its graph ships (ST-242). */
-  pika?: true;
+  benchedOnPika?: true;
 }
 
 /** Every camera shot the shot library can do, by slug, from the pinned `h3-camera-shots` skill. */
 export const CAMERA_SHOTS: readonly CameraShot[] = [
-  { slug: 'aerial-pullback', name: 'aerial pullback', frames: 124, subjects: 1, crashZoom: false, pika: true },
+  { slug: 'aerial-pullback', name: 'aerial pullback', frames: 124, subjects: 1, crashZoom: false, benchedOnPika: true },
   { slug: 'crane-down', name: 'crane down', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'crane-rise', name: 'crane rise over the head', frames: 124, subjects: 1, crashZoom: false },
-  { slug: 'crash-zoom-in', name: 'crash zoom in', frames: 124, subjects: 1, crashZoom: true, pika: true },
+  { slug: 'crash-zoom-in', name: 'crash zoom in', frames: 124, subjects: 1, crashZoom: true, benchedOnPika: true },
   { slug: 'crash-zoom-out', name: 'crash zoom out', frames: 124, subjects: 1, crashZoom: true },
   { slug: 'cutaway-montage', name: 'cut-away montage', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'dolly-zoom', name: 'dolly zoom', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'dolly-zoom-telephoto', name: 'dolly zoom, telephoto direction', frames: 124, subjects: 1, crashZoom: false },
-  { slug: 'dutch-angle', name: 'dutch angle', frames: 124, subjects: 1, crashZoom: false, pika: true },
+  { slug: 'dutch-angle', name: 'dutch angle', frames: 124, subjects: 1, crashZoom: false, benchedOnPika: true },
   { slug: 'eyes-in', name: 'eyes in', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'fisheye', name: 'fisheye close-up', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'fpv-drone', name: 'racing-drone dive', frames: 124, subjects: 1, crashZoom: false },
@@ -39,7 +39,7 @@ export const CAMERA_SHOTS: readonly CameraShot[] = [
   { slug: 'hero-spin', name: 'hero spin', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'jib-up', name: 'jib up', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'low-angle-hero', name: 'low-angle hero shot', frames: 124, subjects: 1, crashZoom: false },
-  { slug: 'orbit-360', name: '360 orbit', frames: 124, subjects: 1, crashZoom: false, pika: true },
+  { slug: 'orbit-360', name: '360 orbit', frames: 124, subjects: 1, crashZoom: false, benchedOnPika: true },
   { slug: 'overhead-swing', name: 'swing down from overhead', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'pov', name: 'POV shot', frames: 192, subjects: 1, crashZoom: false },
   { slug: 'rack-focus', name: 'rack focus', frames: 124, subjects: 3, crashZoom: false },
@@ -51,7 +51,7 @@ export const CAMERA_SHOTS: readonly CameraShot[] = [
   { slug: 'tilt-up-reveal', name: 'tilt up reveal', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'time-lapse', name: 'time-lapse crowd', frames: 124, subjects: 1, crashZoom: false },
   { slug: 'walk-past-camera', name: 'walk-past shot', frames: 124, subjects: 1, crashZoom: false },
-  { slug: 'whip-pan', name: 'whip pan', frames: 124, subjects: 2, crashZoom: false, pika: true },
+  { slug: 'whip-pan', name: 'whip pan', frames: 124, subjects: 2, crashZoom: false, benchedOnPika: true },
   { slug: 'yoyo-zoom', name: 'yo-yo zoom', frames: 192, subjects: 1, crashZoom: false },
 ];
 

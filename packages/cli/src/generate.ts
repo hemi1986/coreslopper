@@ -52,6 +52,7 @@ import {
   withFl2vaAlignment,
   writeJsonAtomic,
   type BudgetCommitment,
+  type CameraShot,
   type LoadedProject,
   type LoadedSeries,
   type LipSyncProviderKind,
@@ -621,6 +622,23 @@ function checkGuideFrameItem(item: z.infer<typeof BatchItemSchema>, quote: Opera
   }
 }
 
+/**
+ * Why a camera-shot item leaves its model for the plain MiniMax H3 model of its provider, or undefined when it stays:
+ * the Max graph and Pika are on probation until a bench shows a shot works there (ADR 0072, ST-232). A shot the ST-219
+ * bench passed on Pika stays there with a Flex prompt; an H3 or plain prompt is written for plain H3 (ST-242).
+ */
+function cameraSwitchReason(
+  camera: CameraShot,
+  item: z.infer<typeof BatchItemSchema>,
+  resolved: OperationQuote['resolved'],
+): string | undefined {
+  if (resolved.h3Max === true) return 'the Max graph is not benched for camera shots';
+  if (resolved.pika === undefined) return undefined;
+  if (camera.benchedOnPika !== true) return `Pika is not benched for ${camera.slug}`;
+  if (item.flex === undefined) return `${item.h3 ? 'an h3' : 'a plain'} prompt runs on plain MiniMax H3`;
+  return undefined;
+}
+
 function resolveItem(
   item: z.infer<typeof BatchItemSchema>,
   config: BatchConfig,
@@ -643,6 +661,8 @@ function resolveItem(
   const notes: string[] = [];
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
+  // A camera shot the bench passed on Pika runs the Pika graph as it ships (ST-242).
+  let cameraOnPika = false;
   if (item.cameraShot !== undefined && !camera) {
     throw new ValidationError(`${item.id ?? item.role}: unknown camera shot ${item.cameraShot}`);
   }
@@ -660,29 +680,21 @@ function resolveItem(
     const plainH3Provider =
       quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
     const pikaModel = quote.resolved.pika !== undefined && plainH3Provider;
-    // A shot the ST-219 bench passed on Pika runs there as its graph ships when the item gives a Flex prompt; an H3 or
-    // plain prompt is written for plain MiniMax H3 (ST-242).
-    const onPika = pikaModel && camera.pika === true && item.flex !== undefined;
-    if (pikaModel && camera.pika !== true && item.flex) {
+    if (pikaModel && camera.benchedOnPika !== true && item.flex) {
       throw new ValidationError(
         `camera shot ${camera.slug} is not benched on Pika: give an "h3" prompt, it runs on plain MiniMax H3`,
       );
     }
-    // The Max graph and Pika for a shot no bench covered are on probation: a camera-shot item switches to the plain
-    // MiniMax H3 model of its provider until a bench shows the shot works there (ADR 0072, ST-232).
-    if (!onPika && (pikaModel || (quote.resolved.h3Max === true && plainH3Provider))) {
+    const reason = plainH3Provider ? cameraSwitchReason(camera, item, quote.resolved) : undefined;
+    cameraOnPika = pikaModel && reason === undefined;
+    if (reason) {
       const switched = switchToPlainH3Quote(quote, models, operation);
       if (switched) {
         quote = switched.quote;
-        const reason = !pikaModel
-          ? 'the Max graph is not benched for camera shots'
-          : camera.pika === true
-            ? `${item.h3 ? 'an h3' : 'a plain'} prompt runs on plain MiniMax H3`
-            : `Pika is not benched for ${camera.slug}`;
         notes.push(`camera shot ${camera.slug}: ${switched.from} → ${switched.to} (${reason})`);
       }
     }
-    if (!onPika && (quote.resolved.h3 === undefined || !plainH3Provider)) {
+    if (!cameraOnPika && (quote.resolved.h3 === undefined || !plainH3Provider)) {
       throw new ValidationError(
         `camera shot ${camera.slug} runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
       );
@@ -779,7 +791,7 @@ function resolveItem(
   }
   const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
-  if (camera && resolved.pika !== undefined) {
+  if (camera && cameraOnPika) {
     // A benched shot runs the Pika graph as it ships: its LoRA, sampler and steps (ST-242).
     notes.push(
       `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +

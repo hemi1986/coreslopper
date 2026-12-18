@@ -107,7 +107,7 @@ const cameraItem = (cameraShot: string, prompt: { flex: FlexPromptInput } | { h3
 });
 
 /** Runs one camera-shot item and returns the item's resolved model, its notes and the printed log. */
-async function generate(item: ReturnType<typeof cameraItem>) {
+async function generate(item: ReturnType<typeof cameraItem> & { durationSeconds?: number }) {
   const comfy = fakeComfy();
   const lines: string[] = [];
   vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
@@ -133,6 +133,8 @@ describe('camera shots on Pika', () => {
       'pika_h3_flex_ref2va_v1_bf16.safetensors',
     );
     const duration = comfy.prompts[0]![nodesWithTitle(comfy.prompts[0]!, 'cs_duration')[0]!]!;
+    // The shot library's 124 frames are 5.17 s at 24 fps.
+    expect(Number(duration.inputs.value)).toBe(5.17);
     expect(pikaFrames(Number(duration.inputs.value))).toBe(124);
     expect(done.out).toMatch(/assets\/clips\/shot-004\.mp4$/);
     expect(existsSync(done.out!)).toBe(true);
@@ -162,5 +164,13 @@ describe('camera shots on Pika', () => {
       }),
     ).rejects.toThrow('camera shot dolly-zoom is not benched on Pika: give an "h3" prompt, it runs on plain MiniMax H3');
     expect(comfy.calls).toEqual([]);
+  });
+
+  it('a benched camera shot on Pika renders at least the shot library length', async () => {
+    const { done, comfy } = await generate({ ...cameraItem('aerial-pullback', { flex: FLEX }), durationSeconds: 3 });
+
+    expect(done.resolved).toMatchObject({ model: 'pika-h3-ref2va', durationSeconds: 5.17 });
+    const duration = comfy.prompts[0]![nodesWithTitle(comfy.prompts[0]!, 'cs_duration')[0]!]!;
+    expect(Number(duration.inputs.value)).toBe(5.17);
   });
 });
