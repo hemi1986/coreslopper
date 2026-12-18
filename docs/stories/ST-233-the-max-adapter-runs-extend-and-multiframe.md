@@ -32,7 +32,7 @@ already anchors frames the same way: each frame is a reference image `<Picture n
 - [x] `h3-max.json`: the Guide frame 1 to 3 loaders are put back, wired as in the UI export and tagged `cs:guide_0`
       to `cs:guide_2`; their times are tagged `cs:guide_at_0` to `cs:guide_at_2`; the Video loader also carries
       `cs:extend_video`; *Extend: keep the clip's sound* is tagged `cs:extend_sound` and stays on.
-- [ ] A generation input with `guideFrames: [{ image, atSeconds }]` (one to three) runs the mode Multiframe: the start
+- [x] A generation input with `guideFrames: [{ image, atSeconds }]` (one to three) runs the mode Multiframe: the start
       image is `<Picture 1>` with a guide at frame 0, each guide frame the next picture with a guide at
       `round(atSeconds × 24)`, in the main pass and the sound pass; guide nodes and loaders the input does not use
       are removed with their links.

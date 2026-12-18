@@ -212,6 +212,8 @@ export interface ComfyUploads {
   indexedReferences?: string[];
   /** Uploaded control video for cs_control_video. */
   control?: string;
+  /** Uploaded guide frames for cs_guide_0 … cs_guide_<n-1>, in the order of `guideFrames`. */
+  guides?: string[];
 }
 
 export interface ComfyUIProviderOptions {
@@ -1363,6 +1365,7 @@ export class ComfyUIProvider implements Provider {
       audio: 'check.wav',
       video: 'check.mp4',
       ...(input.control ? { control: 'check.mp4' } : {}),
+      ...(input.guideFrames ? { guides: input.guideFrames.map(() => 'check.png') } : {}),
       indexedReferences: indexed ? references.map(() => 'check.png') : [],
     });
     const inspection = inspectWorkflow(check);
@@ -1385,6 +1388,9 @@ export class ComfyUIProvider implements Provider {
         ? { indexedReferences: await Promise.all(references.map((path) => this.upload(path))) }
         : {}),
       ...(input.control ? { control: await this.upload(input.control.video) } : {}),
+      ...(input.guideFrames
+        ? { guides: await Promise.all(input.guideFrames.map((frame) => this.upload(frame.image))) }
+        : {}),
     };
     if (inspection.titles.audio) {
       // Lip-sync: the driving vocals. Voice clone: the reference voice.

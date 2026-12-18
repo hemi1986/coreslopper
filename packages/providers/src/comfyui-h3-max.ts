@@ -6,7 +6,7 @@
  */
 import { ConfigError, REF2VA_LIMITS, ValidationError } from '@coreslopper/core';
 import type { ComfyUploads, ComfyWorkflow } from './comfyui.js';
-import type { Operation, ProviderInput } from './types.js';
+import type { Operation, ProviderGuideFrame, ProviderInput } from './types.js';
 
 /** The tags of the Max graph, as titled in `comfyui/workflows/h3-max.json`. */
 const H3_MAX_TAGS = {
@@ -35,6 +35,9 @@ const H3_MAX_MODES: Partial<Record<Operation, string>> = {
   referenceToVideo: 'R2V (references)',
 };
 const H3_MAX_CONTROL_MODE = 'ControlNet (pose)';
+/** The mode of a clip with guide frames; the graph has this many Guide frame loaders. */
+const H3_MAX_GUIDES_MODE = 'Multiframe';
+const H3_MAX_GUIDE_FRAMES = 3;
 export const H3_MAX_OPERATIONS = Object.keys(H3_MAX_MODES) as Operation[];
 
 /** Catalog params the Max graph takes. */
@@ -157,7 +160,9 @@ export function buildH3MaxPrompt(
         (foreign.length > 0 ? ' The Max graph sets steps and LoRA through params.speed.' : ''),
     );
   }
-  const mode = input.control ? H3_MAX_CONTROL_MODE : H3_MAX_MODES[operation];
+  const guideFrames = input.guideFrames;
+  if (guideFrames) checkGuideFrames(guideFrames);
+  const mode = input.control ? H3_MAX_CONTROL_MODE : guideFrames ? H3_MAX_GUIDES_MODE : H3_MAX_MODES[operation];
   if (!mode) {
     throw new ConfigError(
       `ComfyUI workflow ${label} runs ${H3_MAX_OPERATIONS.join(', ')}, but the batch item asks for ${operation}.`,
@@ -218,9 +223,15 @@ export function buildH3MaxPrompt(
   const startId = onlyTagged(workflow, H3_MAX_TAGS.startImage, label);
   const endId = onlyTagged(workflow, H3_MAX_TAGS.endImage, label);
   const videoId = onlyTagged(workflow, H3_MAX_TAGS.controlVideo, label);
-  const takesStart = !input.control && (operation === 'imageToVideo' || operation === 'firstLastFrameToVideo');
+  const takesStart =
+    !input.control && !guideFrames && (operation === 'imageToVideo' || operation === 'firstLastFrameToVideo');
   const takesEnd = !input.control && operation === 'firstLastFrameToVideo';
-  const takesReferences = operation === 'referenceToVideo';
+  let references = operation === 'referenceToVideo' ? (uploads.indexedReferences ?? []) : [];
+  if (guideFrames) {
+    // Multiframe runs the reference model: the start frame is <Picture 1>, guide frame n <Picture n+1>.
+    if (!uploads.start) throw new ConfigError(`ComfyUI workflow ${label} needs a start frame for guide frames.`);
+    references = [uploads.start, ...(uploads.guides ?? [])];
+  }
   if (takesStart) {
     if (!uploads.start) throw new ConfigError(`ComfyUI workflow ${label} needs a start frame for ${operation}.`);
     workflow[startId]!.inputs.image = uploads.start;
@@ -233,8 +244,9 @@ export function buildH3MaxPrompt(
     if (!uploads.control) throw new ConfigError(`ComfyUI workflow ${label} needs the control video.`);
     workflow[videoId]!.inputs.file = uploads.control;
   } else removeLoader(workflow, videoId);
-  for (const id of guideLoaders(workflow).values()) removeLoader(workflow, id);
-  setReferences(workflow, takesReferences ? (uploads.indexedReferences ?? []) : [], params, input, label);
+  setReferences(workflow, references, params, input, label);
+  if (guideFrames) setGuides(workflow, guideFrames, uploads.guides ?? [], label);
+  else for (const id of guideLoaders(workflow).values()) removeLoader(workflow, id);
 
   const nodeInputs = params.node_inputs;
   if (nodeInputs !== undefined) {
@@ -285,10 +297,71 @@ function guideLoaders(workflow: ComfyWorkflow): Map<number, string> {
   return indexedLoaders(workflow, 'guide');
 }
 
+function checkGuideFrames(guideFrames: ProviderGuideFrame[]): void {
+  if (guideFrames.length < 1 || guideFrames.length > H3_MAX_GUIDE_FRAMES) {
+    throw new ValidationError(`A MiniMax H3 clip takes one to ${H3_MAX_GUIDE_FRAMES} guide frames, got ${guideFrames.length}.`);
+  }
+  for (const { atSeconds } of guideFrames) {
+    // A negative frame index would anchor the picture from the clip's end.
+    if (!Number.isFinite(atSeconds) || atSeconds < 0) {
+      throw new ValidationError(`A guide frame needs a second of 0 or more, got ${atSeconds}.`);
+    }
+  }
+}
+
+/**
+ * Wire Multiframe's guides. Guide frame loader `cs:guide_<n>` feeds one `MiniMaxH3AddGuide` per pass, chained in
+ * order; its second is `cs:guide_at_<n>`. Guides beyond the clip's guide frames leave the chain with their loader,
+ * and each chain gets one more guide in front that anchors the start frame (`cs:ref_0`) at frame 0.
+ */
+function setGuides(
+  workflow: ComfyWorkflow,
+  guideFrames: ProviderGuideFrame[],
+  images: string[],
+  label: string,
+): void {
+  const startId = onlyTagged(workflow, 'cs_ref_0', label);
+  let heads: string[] = [];
+  for (let index = 0; index < H3_MAX_GUIDE_FRAMES; index += 1) {
+    const loader = onlyTagged(workflow, `cs_guide_${index}`, label);
+    const time = `cs_guide_at_${index}`;
+    onlyTagged(workflow, time, label);
+    const guides = consumers(workflow, loader)
+      .filter(([id, name]) => name === 'image' && workflow[id]!.class_type === 'MiniMaxH3AddGuide')
+      .map(([id]) => id);
+    if (guides.length === 0) {
+      throw new ConfigError(`ComfyUI workflow ${label}: cs:guide_${index} must feed the image of its MiniMaxH3AddGuide nodes.`);
+    }
+    if (index === 0) heads = guides;
+    const frame = guideFrames[index];
+    if (frame) {
+      workflow[loader]!.inputs.image = images[index];
+      setInput(workflow, time, 'value', frame.atSeconds, label);
+      continue;
+    }
+    for (const guide of guides) {
+      const previous = workflow[guide]!.inputs.positive;
+      for (const [user, name] of consumers(workflow, guide)) workflow[user]!.inputs[name] = previous;
+      delete workflow[guide];
+    }
+    removeLoader(workflow, loader);
+  }
+  for (const head of heads) {
+    const node = workflow[head]!;
+    const id = `${head}_start`;
+    workflow[id] = {
+      class_type: node.class_type,
+      inputs: { ...node.inputs, frame_idx: 0, image: [startId, 0] },
+      _meta: { title: 'Start frame at frame 0' },
+    };
+    node.inputs.positive = [id, 0];
+  }
+}
+
 /**
  * Wire the uploaded references into `cs:ref_0`, `cs:ref_1`, …: the graph feeds Reference 1 and 2 into both of its
  * Ref2VA passes, so every further reference is a copy linked to the next `ref_images.ref_image_<n>` of each pass.
- * With no references (every mode but R2V) the reference loaders go.
+ * With no references (every mode but R2V and Multiframe) the reference loaders go.
  */
 function setReferences(
   workflow: ComfyWorkflow,

@@ -2,8 +2,10 @@
 // for the operation, keeps only the loaders that mode reads, and takes speed, upscale, size and the sound pass from
 // the catalog params.
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   ComfyUIProvider,
   inspectWorkflow,
@@ -12,6 +14,7 @@ import {
   type ComfyWorkflow,
   type ProviderInput,
 } from '../packages/providers/src/index.ts';
+import type { FetchLike } from '../packages/providers/src/http.ts';
 
 const WORKFLOWS = join(__dirname, '..', 'comfyui', 'workflows');
 const comfy = new ComfyUIProvider({ workflowsDir: WORKFLOWS, fetchImpl: async () => Response.json({}) });
@@ -67,6 +70,78 @@ function linkedFrom(workflow: ComfyWorkflow, source: string): string[] {
       .filter(([, value]) => Array.isArray(value) && value[0] === source)
       .map(([name]) => `${id}.${name}`),
   );
+}
+
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+/** Input files on disk, one per name, each with its own content. */
+async function inputFiles(...names: string[]) {
+  const root = await mkdtemp(join(tmpdir(), 'h3-max-'));
+  roots.push(root);
+  const files: Record<string, string> = {};
+  for (const name of names) {
+    files[name] = join(root, name);
+    await writeFile(files[name]!, `content of ${name}`);
+  }
+  return { root, files };
+}
+
+/** A ComfyUI server that takes uploads and a prompt and returns one video. */
+function fakeServer() {
+  const uploads: { name: string; content: string }[] = [];
+  let prompt: ComfyWorkflow | undefined;
+  const fetchImpl: FetchLike = async (url, init) => {
+    if (url.endsWith('/upload/image')) {
+      const form = init?.body as FormData;
+      const file = form.get('image') as File;
+      uploads.push({ name: file.name, content: await file.text() });
+      return Response.json({ name: file.name, subfolder: 'coreslopper' });
+    }
+    if (url.endsWith('/prompt')) {
+      prompt = (JSON.parse(String(init?.body)) as { prompt: ComfyWorkflow }).prompt;
+      return Response.json({ prompt_id: 'abc123def456' });
+    }
+    if (url.includes('/history/')) {
+      const outputs = { '82': { images: [{ filename: 'clip.mp4', subfolder: 'video', type: 'output' }] } };
+      return Response.json({ abc123def456: { status: { status_str: 'success', completed: true }, outputs } });
+    }
+    if (url.includes('/view?')) return new Response('mp4');
+    return new Response('', { status: 404 });
+  };
+  return {
+    provider: new ComfyUIProvider({ workflowsDir: WORKFLOWS, fetchImpl, pollIntervalMs: 1 }),
+    uploads,
+    submitted: () => prompt!,
+    /** The name the server gave the upload of an input file. */
+    uploaded: (name: string) => `coreslopper/${uploads.find((upload) => upload.content === `content of ${name}`)!.name}`,
+  };
+}
+
+/**
+ * The guides a pass runs, first to last, as [frame, image]: walk back from the Mode switch's guided branch to the
+ * pass's reference node. The graph computes a frame as round(seconds × 24) from the guide's time float.
+ */
+function guideChain(workflow: ComfyWorkflow, chosen: string, reference: string): [number, unknown][] {
+  const source = (value: unknown) => (value as [string, number])[0];
+  const chain: [number, unknown][] = [];
+  let id = source(workflow[chosen]!.inputs.on_true);
+  while (id !== reference) {
+    const guide = workflow[id]!;
+    expect(guide.class_type).toBe('MiniMaxH3AddGuide');
+    expect(source(guide.inputs.latent)).toBe(reference);
+    let frame = guide.inputs.frame_idx;
+    if (Array.isArray(frame)) {
+      const math = workflow[source(frame)]!;
+      expect(math.inputs.expression).toBe('round(a * 24)');
+      frame = Math.round((workflow[source(math.inputs['values.a'])]!.inputs.value as number) * 24);
+    }
+    chain.unshift([frame as number, workflow[source(guide.inputs.image)]!.inputs.image]);
+    id = source(guide.inputs.positive);
+  }
+  return chain;
 }
 
 describe('the MiniMax H3 Max workflow', () => {
@@ -220,6 +295,81 @@ describe('the MiniMax H3 Max workflow', () => {
     }
     const sharper = await comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { 'cs:aspect.multiple': 64 } }), 'textToVideo');
     expect(one(sharper, 'cs_aspect').inputs.multiple).toBe(64);
+  });
+
+  it('guide frames run Multiframe: keyframe and guide frames as pictures, each with its guide in both passes', async () => {
+    const guideFrames = [
+      { image: 'g1.png', atSeconds: 2 },
+      { image: 'g2.png', atSeconds: 4 },
+      { image: 'g3.png', atSeconds: 4.5 },
+    ];
+    for (const count of [1, 2, 3]) {
+      const workflow = await comfy.buildPrompt(input({ references: ['start.png'], guideFrames: guideFrames.slice(0, count) }), 'imageToVideo', {
+        start: 'up/start.png',
+        guides: ['up/g1.png', 'up/g2.png', 'up/g3.png'].slice(0, count),
+      });
+      expect(one(workflow, 'cs_mode').inputs).toMatchObject({ choice: 'Multiframe', index: 5 });
+      expect(danglingLinks(workflow)).toEqual([]);
+      for (const tag of ['cs_start_image', 'cs_end_image', 'cs_control_video']) expect(has(workflow, tag), tag).toBe(false);
+
+      const pictures = ['up/start.png', 'up/g1.png', 'up/g2.png', 'up/g3.png'].slice(0, count + 1);
+      const expected = [
+        [0, 'up/start.png'],
+        ...guideFrames.slice(0, count).map((frame, index) => [Math.round(frame.atSeconds * 24), `up/g${index + 1}.png`]),
+      ];
+      for (const pass of ['94:92:53', '94:311:53']) {
+        const references = pictures.map((_, index) => {
+          const [source] = workflow[pass]!.inputs[`ref_images.ref_image_${index}`] as [string, number];
+          return workflow[source]!.inputs.image;
+        });
+        expect(references, pass).toEqual(pictures);
+        expect(workflow[pass]!.inputs[`ref_images.ref_image_${count + 1}`]).toBeUndefined();
+      }
+      // The chain each pass hands to its Mode switch: main pass 94:92:66, sound pass 94:311:66.
+      for (const [chosen, reference] of [
+        ['94:92:66', '94:92:53'],
+        ['94:311:66', '94:311:53'],
+      ] as const) {
+        expect(guideChain(workflow, chosen, reference), `${chosen} with ${count}`).toEqual(expected);
+      }
+      expect(Object.values(workflow).filter((node) => node.class_type === 'MiniMaxH3AddGuide' && !node.inputs.image && !/Last frames/.test(node._meta!.title!))).toEqual([]);
+      for (const index of [0, 1, 2]) expect(has(workflow, `cs_guide_${index}`), `guide ${index}`).toBe(index < count);
+    }
+  });
+
+  it('uploads the start frame and every guide frame of a Multiframe clip', async () => {
+    const { root, files } = await inputFiles('start.png', 'g1.png', 'g2.png');
+    const server = fakeServer();
+    await server.provider.imageToVideo(
+      input({
+        references: [files['start.png']!],
+        guideFrames: [
+          { image: files['g1.png']!, atSeconds: 2 },
+          { image: files['g2.png']!, atSeconds: 4 },
+        ],
+        outputDir: join(root, 'out'),
+      }),
+    );
+    expect(server.uploads).toHaveLength(3);
+    const [start, first, second] = ['start.png', 'g1.png', 'g2.png'].map((name) => server.uploaded(name));
+    const prompt = server.submitted();
+    expect(one(prompt, 'cs_guide_0').inputs.image).toBe(first);
+    expect(one(prompt, 'cs_guide_1').inputs.image).toBe(second);
+    expect(one(prompt, 'cs_ref_0').inputs.image).toBe(start);
+  });
+
+  it('refuses no or more than three guide frames and a second before the clip', async () => {
+    const frame = { image: 'g.png', atSeconds: 1 };
+    const build = (guideFrames: { image: string; atSeconds: number }[]) =>
+      comfy.buildPrompt(input({ references: ['s.png'], guideFrames }), 'imageToVideo', {
+        start: 'up/s.png',
+        guides: guideFrames.map(() => 'up/g.png'),
+      });
+    await expect(build([])).rejects.toThrow('takes one to 3 guide frames, got 0');
+    await expect(build([frame, frame, frame, frame])).rejects.toThrow('takes one to 3 guide frames, got 4');
+    for (const atSeconds of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(build([{ ...frame, atSeconds }]), String(atSeconds)).rejects.toThrow('needs a second of 0 or more');
+    }
   });
 
   it('the draft variant picks RelayVSR 2x at 0.9 MP without the sound pass', async () => {
