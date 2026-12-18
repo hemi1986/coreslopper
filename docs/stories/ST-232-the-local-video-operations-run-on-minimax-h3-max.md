@@ -10,7 +10,7 @@ depends_on: [ST-209, ST-225, ST-227]
 touches: ["comfyui/**", "config/models.yaml", "packages/core/src/schema.ts", "packages/core/src/models.ts", "packages/providers/src/comfyui*.ts", "packages/cli/src/generate.ts", "docs/providers.md", "tests/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: in-progress
+status: done
 ---
 
 ## Task
