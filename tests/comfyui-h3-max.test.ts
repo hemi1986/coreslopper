@@ -40,6 +40,18 @@ const one = (workflow: ComfyWorkflow, tag: string) => {
 };
 const has = (workflow: ComfyWorkflow, tag: string) => nodesWithTitle(workflow, tag).length > 0;
 
+/** Every input loader of the graph. */
+const INPUT_LOADERS = [
+  'cs_start_image',
+  'cs_end_image',
+  'cs_ref_0',
+  'cs_ref_1',
+  'cs_control_video',
+  'cs_guide_0',
+  'cs_guide_1',
+  'cs_guide_2',
+];
+
 /** Every link points at a node of the graph: no loader the adapter removed is still read. */
 function danglingLinks(workflow: ComfyWorkflow): string[] {
   return Object.entries(workflow).flatMap(([id, node]) =>
@@ -65,10 +77,28 @@ describe('the MiniMax H3 Max workflow', () => {
     expect(inspection.warnings).toEqual([]);
   });
 
+  it('carries the guide frame loaders of the export, tagged and feeding their guide of both passes', () => {
+    const graph = parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max');
+    for (const [index, guides] of [
+      ['94:92:57', '94:311:57'],
+      ['94:92:61', '94:311:61'],
+      ['94:92:65', '94:311:65'],
+    ].entries()) {
+      const loader = nodesWithTitle(graph, `cs_guide_${index}`)[0]!;
+      expect(one(graph, `cs_guide_${index}`).class_type).toBe('LoadImage');
+      expect(linkedFrom(graph, loader).sort()).toEqual(guides.map((id) => `${id}.image`).sort());
+      const time = nodesWithTitle(graph, `cs_guide_at_${index}`)[0]!;
+      expect(graph[time]!._meta!.title).toContain(`Guide ${index + 1} at (s)`);
+    }
+    expect(nodesWithTitle(graph, 'cs_extend_video')).toEqual(nodesWithTitle(graph, 'cs_control_video'));
+    expect(one(graph, 'cs_extend_video').class_type).toBe('LoadVideo');
+    expect(one(graph, 'cs_extend_sound').inputs.value).toBe(true);
+  });
+
   it('text-to-video runs mode T2V without any input loader, at the catalog settings', async () => {
     const workflow = await comfy.buildPrompt(input(), 'textToVideo');
     expect(one(workflow, 'cs_mode').inputs).toMatchObject({ choice: 'T2V', index: 0 });
-    for (const tag of ['cs_start_image', 'cs_end_image', 'cs_ref_0', 'cs_ref_1', 'cs_control_video']) expect(has(workflow, tag), tag).toBe(false);
+    for (const tag of INPUT_LOADERS) expect(has(workflow, tag), tag).toBe(false);
     expect(danglingLinks(workflow)).toEqual([]);
     expect(one(workflow, 'cs_prompt').inputs.value).toBe('integrated_multimodal_description: [Shot 1] A lighthouse at dawn.');
     expect(one(workflow, 'cs_duration').inputs.value).toBe(5);

@@ -233,6 +233,7 @@ export function buildH3MaxPrompt(
     if (!uploads.control) throw new ConfigError(`ComfyUI workflow ${label} needs the control video.`);
     workflow[videoId]!.inputs.file = uploads.control;
   } else removeLoader(workflow, videoId);
+  for (const id of guideLoaders(workflow).values()) removeLoader(workflow, id);
   setReferences(workflow, takesReferences ? (uploads.indexedReferences ?? []) : [], params, input, label);
 
   const nodeInputs = params.node_inputs;
@@ -266,6 +267,24 @@ export function buildH3MaxPrompt(
   return workflow;
 }
 
+/** The loaders of an indexed tag, `cs:<name>_0`, `cs:<name>_1`, …, by their index. */
+function indexedLoaders(workflow: ComfyWorkflow, name: string): Map<number, string> {
+  const pattern = new RegExp(`^cs_${name}_(\\d+)$`);
+  const found = new Map<number, string>();
+  for (const [id, node] of Object.entries(workflow)) {
+    for (const tag of tagsOf(node._meta?.title)) {
+      const match = pattern.exec(tag);
+      if (match) found.set(Number(match[1]), id);
+    }
+  }
+  return found;
+}
+
+/** The Guide frame loaders `cs:guide_0` … of the graph. */
+function guideLoaders(workflow: ComfyWorkflow): Map<number, string> {
+  return indexedLoaders(workflow, 'guide');
+}
+
 /**
  * Wire the uploaded references into `cs:ref_0`, `cs:ref_1`, …: the graph feeds Reference 1 and 2 into both of its
  * Ref2VA passes, so every further reference is a copy linked to the next `ref_images.ref_image_<n>` of each pass.
@@ -278,13 +297,7 @@ function setReferences(
   input: ProviderInput,
   label: string,
 ): void {
-  const slots = new Map<number, string>();
-  for (const [id, node] of Object.entries(workflow)) {
-    for (const tag of tagsOf(node._meta?.title)) {
-      const match = /^cs_ref_(\d+)$/.exec(tag);
-      if (match) slots.set(Number(match[1]), id);
-    }
-  }
+  const slots = indexedLoaders(workflow, 'ref');
   const first = slots.get(0);
   if (first === undefined) throw new ConfigError(`ComfyUI workflow ${label} has no node titled cs:ref_0.`);
   if (images.length > 0) {
