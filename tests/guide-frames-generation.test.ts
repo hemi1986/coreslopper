@@ -174,4 +174,27 @@ describe('guide frame generation', () => {
     expect(comfy.providersBuilt()).toBe(0);
     expect(comfy.calls).toEqual([]);
   });
+
+  it('ST-236: A guide frame beyond the clip is refused', async () => {
+    const comfy = fakeComfy();
+    const target = project();
+    await expect(
+      runBatch(target, BatchSchema.parse([clipItem([3.5], { durationSeconds: 3 })]), {
+        log: false,
+        providerFactory: comfy.providerFactory,
+        cacheKey: { test: randomUUID() },
+      }),
+    ).rejects.toThrow("clip:shot-004: guide frame 1 at 3.5 s lies beyond the clip's 73 frames");
+    expect(comfy.providersBuilt()).toBe(0);
+    expect(comfy.calls).toEqual([]);
+  });
+
+  it('takes a guide frame on the last frame of the clip and refuses the frame after it', async () => {
+    const target = project();
+    const dryRun = (seconds: number[]) =>
+      runBatch(target, BatchSchema.parse([clipItem(seconds, { durationSeconds: 3 })]), { dryRun: true, log: false });
+    // 73 frames are the frames 0 to 72: 3 s is frame 72.
+    await expect(dryRun([3])).resolves.toHaveLength(1);
+    await expect(dryRun([1, 73 / 24])).rejects.toThrow("guide frame 2 at 3.0416666666666665 s lies beyond the clip's 73 frames");
+  });
 });

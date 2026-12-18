@@ -897,10 +897,16 @@ function resolveItem(
     atSeconds,
   }));
   if (guideFrames) {
-    notes.push(
-      'guide frames: Multiframe · keyframe at frame 0, guide frames at frames ' +
-        `${guideFrames.map((frame) => h3FrameAt(frame.atSeconds)).join(', ')} · ${h3Frames(item.durationSeconds!)} frames`,
-    );
+    const frames = h3Frames(item.durationSeconds!);
+    const at = guideFrames.map((frame) => h3FrameAt(frame.atSeconds));
+    // The clip's frames are 0 to frames - 1: the graph has nothing to anchor a later guide to.
+    const beyond = at.findIndex((frame) => frame >= frames);
+    if (beyond >= 0) {
+      throw new ValidationError(
+        `${item.id ?? item.role}: guide frame ${beyond + 1} at ${guideFrames[beyond]!.atSeconds} s lies beyond the clip's ${frames} frames`,
+      );
+    }
+    notes.push(`guide frames: Multiframe · keyframe at frame 0, guide frames at frames ${at.join(', ')} · ${frames} frames`);
   }
 
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
