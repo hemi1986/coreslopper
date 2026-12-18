@@ -4,19 +4,13 @@
 
 **Progress: 112 of 116 domain stories done** · scenarios 411 of 427
 
-**235 stories** · In Progress: 0 · Ready: 1 · Ready for Human Review: 9 · In Review: 0 · Draft: 0 · Done: 225 · Superseded: 0
+**235 stories** · In Progress: 0 · Ready: 10 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 225 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
 ## Ready
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-219](ST-219-bench-camera-shots-on-pika.md) | Bench whether camera shots work on Pika H3 Flex | spike | – | could | – | – | ST-215, ST-218 |
-
-## Ready for Human Review
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
@@ -29,3 +23,4 @@ Done and superseded stories: [DONE.md](DONE.md)
 | [ST-240](ST-240-spike-ripple-on-the-local-gpu.md) | Spike whether Ripple edits a clip of master size on the local GPU | spike | – | should | – | medium | ST-232 |
 | [ST-238](ST-238-the-contact-sheet-shows-a-shots-guide-frames.md) | The contact sheet shows a shot's guide frames | task | – | could | – | low | ST-235 |
 | [ST-241](ST-241-h3-max-phase-2-feature-check.md) | Guide frames and a continued clip go from the storyboard to the render | feature-check | – | should | – | medium | all of `h3-max` |
+| [ST-219](ST-219-bench-camera-shots-on-pika.md) | Bench whether camera shots work on Pika H3 Flex | spike | – | could | – | – | ST-215, ST-218 |
