@@ -538,10 +538,10 @@ aggregates:
     status: target
     invariants:
       - A blockout belongs to one shot that plans one and lies at assets/blockouts/<shot>.json; it never calls a provider and costs nothing (user, 2026-12-16, feature blockout-control)
-      - Every named mannequin is a character on screen in the shot and every character on screen is a named mannequin; a mannequin without a character is an extra; at most 3 named mannequins and 6 mannequins in all (user, 2026-12-16, feature blockout-control)
+      - Every named mannequin is a character on screen in the shot and every character on screen is exactly one named mannequin; a mannequin without a character is an extra; at most 3 named mannequins and 6 mannequins in all (user, 2026-12-16, feature blockout-control; exactly one mannequin per character, user 2026-12-18, OPEN_QUESTIONS ST-224)
       - Props are simple solids – box, cylinder, sphere, plane, stairs – at most 20 (user, 2026-12-16, feature blockout-control)
       - Every mannequin move is a move of the mannequin library, and the moves of one mannequin do not overlap in time (user, 2026-12-16, feature blockout-control)
-      - The blockout lasts the shot's length rounded up to the next MiniMax H3 length (17n+5 frames at 24 fps), and every move, path point and camera key lies inside it (user, 2026-12-16, feature blockout-control)
+      - The blockout lasts the shot's length rounded up to the next MiniMax H3 length (17n+5 frames at 24 fps), and every move, path point and camera key lies inside it; the file's seconds states that length to the frame – seconds × 24 rounds to the frame count (user, 2026-12-16, feature blockout-control; seconds, user 2026-12-18, OPEN_QUESTIONS ST-224)
       - The control video is of one type – depth (near is bright, the default) or pose (the grey preview, from which the pose graph's SDPose finds the mannequins' poses) – with a strength from 0 to 1.5, default 1 (user, 2026-12-16, feature blockout-control; pose through SDPose and one type only since the spike, ADR 0074, user 2026-12-17)
       - The preview and the depth video are written in one run from one blockout file and record its hash and the shot's characters on screen; a rendered blockout is current only while its file and the shot's characters on screen are unchanged (user, 2026-12-16, feature blockout-control)
   - id: AGG-MotionRegistry

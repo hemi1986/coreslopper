@@ -119,6 +119,8 @@ flowchart LR
         CMD_CutShort["Cut a Short"]:::cmd
         CMD_CheckShortOpening["Check a Short's opening"]:::cmd
         CMD_ComposeImage["Compose an image"]:::cmd
+        CMD_WriteBlockout["Write a blockout"]:::cmd
+        CMD_RenderBlockout["Render a blockout"]:::cmd
         EVT_MotionRegistryLoaded["Motion registry loaded"]:::evt
         EVT_MotionRegistryRefused["Motion registry refused"]:::evt
         EVT_PreviewRendered["Preview rendered"]:::evt
@@ -132,6 +134,9 @@ flowchart LR
         EVT_ShortOpeningCheckRefused["Short opening check refused"]:::evt
         EVT_ImageComposed["⭐ Image composed"]:::evt
         EVT_ImageCompositionRefused["Image composition refused"]:::evt
+        EVT_BlockoutWritten["Blockout written"]:::evt
+        EVT_BlockoutRendered["⭐ Blockout rendered"]:::evt
+        EVT_BlockoutRefused["Blockout refused"]:::evt
         EVT_ProjectMediaLinked["Project media linked"]:::evt
         EVT_DeterminismChecked["Determinism checked"]:::evt
     end
@@ -139,6 +144,11 @@ flowchart LR
         CMD_RunGenerationBatch["Run a generation batch"]:::cmd
         CMD_EstimateGeneration["Estimate a generation"]:::cmd
         CMD_ChangeModelRoles["Change model roles"]:::cmd
+        CMD_StartTela["Start Tela"]:::cmd
+        CMD_StopTela["Stop Tela"]:::cmd
+        CMD_FreeGpuMemory["Free GPU memory"]:::cmd
+        CMD_BakeReferenceModule["Bake a reference module"]:::cmd
+        CMD_InstallModelSet["Install a model set"]:::cmd
         CMD_RentGpu["Rent a GPU"]:::cmd
         CMD_ShutDownGpu["Shut down the GPU"]:::cmd
         EVT_GenerationBatchRefused["Generation batch refused"]:::evt
@@ -149,6 +159,13 @@ flowchart LR
         EVT_GenerationFiled["Generation filed"]:::evt
         EVT_ModelRolesChanged["Model roles changed"]:::evt
         EVT_ComfyUIRestarted["ComfyUI restarted"]:::evt
+        EVT_TelaStarted["Tela started"]:::evt
+        EVT_TelaStartRefused["Tela start refused"]:::evt
+        EVT_TelaStopped["Tela stopped"]:::evt
+        EVT_GpuMemoryFreed["GPU memory freed"]:::evt
+        EVT_ModelSetInstalled["Model set installed"]:::evt
+        EVT_ModelSetInstallRefused["Model set install refused"]:::evt
+        EVT_ReferenceModuleBaked["Reference module baked"]:::evt
         EVT_GpuRented["⭐ GPU rented"]:::evt
         EVT_GpuRentalRefused["GPU rental refused"]:::evt
         EVT_GpuReady["GPU ready"]:::evt
@@ -406,6 +423,8 @@ flowchart LR
     EXT_Provider[["Generation provider"]]:::ext
     EXT_ComfyUI[["ComfyUI server"]]:::ext
     EXT_VastAi[["vast.ai"]]:::ext
+    EXT_Tela[["Tela server"]]:::ext
+    EXT_HuggingFace[["Hugging Face Hub"]]:::ext
     EXT_AudioModels[["Local audio models"]]:::ext
     EXT_FFmpeg[["FFmpeg"]]:::ext
     EXT_Remotion[["Remotion and headless Chrome"]]:::ext
@@ -432,6 +451,7 @@ flowchart LR
     POL_ValidateEveryStoryboardEdit{{"Every storyboard edit is validated"}}:::pol
     POL_RecordPlannedSpend{{"Every new generation is billed at its planned cost"}}:::pol
     POL_RestartComfyUIOnFailure{{"A failed local generation restarts ComfyUI before the next try"}}:::pol
+    POL_FreeTelaOnFailure{{"A failed Tela generation frees Tela's GPU memory before the one next try"}}:::pol
     POL_ShutDownIdleGpu{{"An idle or overdue GPU rental is shut down"}}:::pol
     POL_ValidateEveryScriptEdit{{"Every script edit is validated"}}:::pol
     POL_ImportFinishedCharacters{{"The characters of a finished character bible go into the library"}}:::pol
@@ -453,6 +473,8 @@ flowchart LR
     RM_NextAction[("Next action")]:::rm
     RM_AssetPackages[("Asset packages")]:::rm
     RM_ProductionView[("Production view")]:::rm
+    RM_TelaStatus[("Tela status")]:::rm
+    RM_ModelSets[("Model sets")]:::rm
     RM_GpuStatus[("GPU status")]:::rm
     RM_ReviewView[("Review view")]:::rm
     RM_OpenReviewRounds[("Open review rounds")]:::rm
@@ -588,6 +610,18 @@ flowchart LR
     CMD_ChangeModelRoles --> EVT_ModelRolesChanged
     ACT_QueueRun --> CMD_RestartComfyUI
     CMD_RestartComfyUI --> EVT_ComfyUIRestarted
+    ACT_User --> CMD_StartTela
+    CMD_StartTela --> EVT_TelaStarted
+    CMD_StartTela --> EVT_TelaStartRefused
+    ACT_User --> CMD_StopTela
+    CMD_StopTela --> EVT_TelaStopped
+    ACT_QueueRun --> CMD_FreeGpuMemory
+    CMD_FreeGpuMemory --> EVT_GpuMemoryFreed
+    ACT_QueueRun --> CMD_BakeReferenceModule
+    CMD_BakeReferenceModule --> EVT_ReferenceModuleBaked
+    ACT_User --> CMD_InstallModelSet
+    CMD_InstallModelSet --> EVT_ModelSetInstalled
+    CMD_InstallModelSet --> EVT_ModelSetInstallRefused
     ACT_User --> CMD_RentGpu
     CMD_RentGpu --> EVT_GpuRented
     CMD_RentGpu --> EVT_GpuRentalRefused
@@ -698,6 +732,11 @@ flowchart LR
     ACT_StageRunner --> CMD_ComposeImage
     CMD_ComposeImage --> EVT_ImageComposed
     CMD_ComposeImage --> EVT_ImageCompositionRefused
+    ACT_StageRunner --> CMD_WriteBlockout
+    CMD_WriteBlockout --> EVT_BlockoutWritten
+    ACT_StageRunner --> CMD_RenderBlockout
+    CMD_RenderBlockout --> EVT_BlockoutRendered
+    CMD_RenderBlockout --> EVT_BlockoutRefused
     ACT_User --> CMD_LinkProjectMedia
     CMD_LinkProjectMedia --> EVT_ProjectMediaLinked
     ACT_StageRunner --> CMD_CheckDeterminism
@@ -890,6 +929,8 @@ flowchart LR
     POL_RecordPlannedSpend --> CMD_RecordCanonSpend
     EVT_GenerationFailed --> POL_RestartComfyUIOnFailure
     POL_RestartComfyUIOnFailure --> CMD_RestartComfyUI
+    EVT_GenerationFailed --> POL_FreeTelaOnFailure
+    POL_FreeTelaOnFailure --> CMD_FreeGpuMemory
     EVT_GpuRentalOverdue --> POL_ShutDownIdleGpu
     POL_ShutDownIdleGpu --> CMD_ShutDownGpu
     EVT_ScriptWritten --> POL_ValidateEveryScriptEdit
@@ -976,6 +1017,18 @@ flowchart LR
     EVT_StageReset -.-> RM_ProductionView
     EVT_SpendRecorded -.-> RM_ProductionView
     RM_ProductionView -.-> ACT_User
+    EVT_TelaStarted -.-> RM_TelaStatus
+    EVT_TelaStartRefused -.-> RM_TelaStatus
+    EVT_TelaStopped -.-> RM_TelaStatus
+    EVT_GpuMemoryFreed -.-> RM_TelaStatus
+    EVT_ModelSetInstalled -.-> RM_TelaStatus
+    RM_TelaStatus -.-> ACT_User
+    RM_TelaStatus -.-> ACT_StageRunner
+    RM_TelaStatus -.-> ACT_QueueRun
+    EVT_ModelSetInstalled -.-> RM_ModelSets
+    EVT_ModelSetInstallRefused -.-> RM_ModelSets
+    RM_ModelSets -.-> ACT_User
+    RM_ModelSets -.-> ACT_StageRunner
     EVT_GpuRented -.-> RM_GpuStatus
     EVT_GpuRentalRefused -.-> RM_GpuStatus
     EVT_GpuReady -.-> RM_GpuStatus
@@ -1035,6 +1088,7 @@ flowchart LR
     EVT_ContactSheetWritten -.-> RM_ContactSheet
     EVT_StoryboardValidated -.-> RM_ContactSheet
     EVT_AttemptFiled -.-> RM_ContactSheet
+    EVT_BlockoutRendered -.-> RM_ContactSheet
     RM_ContactSheet -.-> ACT_User
     EVT_GenerationCompleted -.-> RM_Manifest
     EVT_GenerationReused -.-> RM_Manifest
@@ -2321,6 +2375,47 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From a camera shot in the storyboard to a cinematic move in the render
+
+The storyboard agent picks camera shots from the shot library while it grills the shot list, validation checks them, the queue makes each a reference-to-video clip without a keyframe, generate renders it on plain MiniMax H3 without the turbo LoRA and ramps a crash zoom, the art director judges whether the move happened, and the render plays the clip from its in-point (user, 2026-12-16, feature h3-camera-shots)
+
+```mermaid
+flowchart LR
+    ACT_StageRunner(["Stage runner"]):::act
+    CMD_WriteStoryboard["Write storyboard"]:::cmd
+    EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
+    CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+    EVT_StoryboardValidated["Storyboard validated"]:::evt
+    CMD_AddQueueItem["Add queue item"]:::cmd
+    EVT_QueueItemAdded["Queue item added"]:::evt
+    CMD_RunGenerationBatch["Run a generation batch"]:::cmd
+    EVT_GenerationCompleted["⭐ Generation completed"]:::evt
+    CMD_ApplyVerdict["Apply a verdict"]:::cmd
+    EVT_AttemptFiled["⭐ Attempt filed"]:::evt
+    CMD_RenderFormat["Render a format"]:::cmd
+    EVT_FormatRendered["⭐ Format rendered"]:::evt
+    ACT_StageRunner --> CMD_WriteStoryboard
+    CMD_WriteStoryboard --> EVT_StoryboardWritten
+    EVT_StoryboardWritten --> CMD_ValidateStoryboard
+    CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    EVT_StoryboardValidated --> CMD_AddQueueItem
+    CMD_AddQueueItem --> EVT_QueueItemAdded
+    EVT_QueueItemAdded --> CMD_RunGenerationBatch
+    CMD_RunGenerationBatch --> EVT_GenerationCompleted
+    EVT_GenerationCompleted --> CMD_ApplyVerdict
+    CMD_ApplyVerdict --> EVT_AttemptFiled
+    EVT_AttemptFiled --> CMD_RenderFormat
+    CMD_RenderFormat --> EVT_FormatRendered
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ### From a recorded agent session to a terminal recording
 
 The user imports a kataster.run file into a project; the result is an ordinary terminal recording that validation and the Terminal component already know (user, 2026-12-06, feature kataster-run-import)
@@ -2636,6 +2731,122 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From installed model sets to a clip made on Tela
+
+Removed by ST-207 (ADR 0071 rejected, 2026-12-16); kept as the record of the done stories that name it. The user installs the model sets and picks tela in the model choice. The queue run generates on the Tela server – started when none runs, after ComfyUI freed the GPU – and bakes reference modules on the way. A failed generation frees Tela's memory and is tried once more; a failed clip may come back as a clip edit (user, 2026-12-14, feature tela-provider)
+
+```mermaid
+flowchart LR
+    ACT_User(["User"]):::act
+    RM_ModelSets[("Model sets")]:::rm
+    CMD_InstallModelSet["Install a model set"]:::cmd
+    EVT_ModelSetInstalled["Model set installed"]:::evt
+    CMD_StartTela["Start Tela"]:::cmd
+    EVT_TelaStarted["Tela started"]:::evt
+    RM_TelaStatus[("Tela status")]:::rm
+    ACT_QueueRun(["Queue run"]):::act
+    CMD_FreeGpuMemory["Free GPU memory"]:::cmd
+    EVT_GpuMemoryFreed["GPU memory freed"]:::evt
+    CMD_BakeReferenceModule["Bake a reference module"]:::cmd
+    EVT_ReferenceModuleBaked["Reference module baked"]:::evt
+    CMD_RunGenerationBatch["Run a generation batch"]:::cmd
+    EVT_GenerationCompleted["⭐ Generation completed"]:::evt
+    EVT_GenerationFailed["Generation failed"]:::evt
+    POL_FreeTelaOnFailure{{"A failed Tela generation frees Tela's GPU memory before the one next try"}}:::pol
+    ACT_ArtDirector(["Art director"]):::act
+    CMD_GiveVerdict["Give a verdict"]:::cmd
+    EVT_VerdictGiven["⭐ Verdict given"]:::evt
+    CMD_ApplyVerdict["Apply a verdict"]:::cmd
+    EVT_QueueItemRequeued["Queue item requeued"]:::evt
+    CMD_StopTela["Stop Tela"]:::cmd
+    EVT_TelaStopped["Tela stopped"]:::evt
+    ACT_User --> RM_ModelSets
+    RM_ModelSets --> CMD_InstallModelSet
+    CMD_InstallModelSet --> EVT_ModelSetInstalled
+    EVT_ModelSetInstalled --> CMD_StartTela
+    CMD_StartTela --> EVT_TelaStarted
+    EVT_TelaStarted --> RM_TelaStatus
+    RM_TelaStatus --> ACT_QueueRun
+    ACT_QueueRun --> CMD_FreeGpuMemory
+    CMD_FreeGpuMemory --> EVT_GpuMemoryFreed
+    EVT_GpuMemoryFreed --> CMD_BakeReferenceModule
+    CMD_BakeReferenceModule --> EVT_ReferenceModuleBaked
+    EVT_ReferenceModuleBaked --> CMD_RunGenerationBatch
+    CMD_RunGenerationBatch --> EVT_GenerationCompleted
+    EVT_GenerationCompleted --> EVT_GenerationFailed
+    EVT_GenerationFailed --> POL_FreeTelaOnFailure
+    POL_FreeTelaOnFailure --> ACT_ArtDirector
+    ACT_ArtDirector --> CMD_GiveVerdict
+    CMD_GiveVerdict --> EVT_VerdictGiven
+    EVT_VerdictGiven --> CMD_ApplyVerdict
+    CMD_ApplyVerdict --> EVT_QueueItemRequeued
+    EVT_QueueItemRequeued --> CMD_StopTela
+    CMD_StopTela --> EVT_TelaStopped
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
+### From a shot that plans a blockout to a clip that follows it
+
+The storyboard agent plans a blockout where a prompt alone cannot place the figures, their moves or the camera, the ai-clips agent writes it, blockout renders a grey preview and the control videos locally, the art director judges the preview, the queue makes the clip a reference-to-video item with the control video, generate renders it on plain MiniMax H3 with the Fun ControlNet patch, the art director judges the clip against the preview, and the render plays it from its in-point (user, 2026-12-16, feature blockout-control)
+
+```mermaid
+flowchart LR
+    ACT_StageRunner(["Stage runner"]):::act
+    CMD_WriteStoryboard["Write storyboard"]:::cmd
+    EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
+    CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+    EVT_StoryboardValidated["Storyboard validated"]:::evt
+    CMD_WriteBlockout["Write a blockout"]:::cmd
+    EVT_BlockoutWritten["Blockout written"]:::evt
+    CMD_RenderBlockout["Render a blockout"]:::cmd
+    EVT_BlockoutRendered["⭐ Blockout rendered"]:::evt
+    ACT_ArtDirector(["Art director"]):::act
+    CMD_GiveVerdict["Give a verdict"]:::cmd
+    EVT_VerdictGiven["⭐ Verdict given"]:::evt
+    CMD_AddQueueItem["Add queue item"]:::cmd
+    EVT_QueueItemAdded["Queue item added"]:::evt
+    CMD_RunGenerationBatch["Run a generation batch"]:::cmd
+    EVT_GenerationCompleted["⭐ Generation completed"]:::evt
+    CMD_ApplyVerdict["Apply a verdict"]:::cmd
+    EVT_AttemptFiled["⭐ Attempt filed"]:::evt
+    CMD_RenderFormat["Render a format"]:::cmd
+    EVT_FormatRendered["⭐ Format rendered"]:::evt
+    ACT_StageRunner --> CMD_WriteStoryboard
+    CMD_WriteStoryboard --> EVT_StoryboardWritten
+    EVT_StoryboardWritten --> CMD_ValidateStoryboard
+    CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    EVT_StoryboardValidated --> CMD_WriteBlockout
+    CMD_WriteBlockout --> EVT_BlockoutWritten
+    EVT_BlockoutWritten --> CMD_RenderBlockout
+    CMD_RenderBlockout --> EVT_BlockoutRendered
+    EVT_BlockoutRendered --> ACT_ArtDirector
+    ACT_ArtDirector --> CMD_GiveVerdict
+    CMD_GiveVerdict --> EVT_VerdictGiven
+    EVT_VerdictGiven --> CMD_AddQueueItem
+    CMD_AddQueueItem --> EVT_QueueItemAdded
+    EVT_QueueItemAdded --> CMD_RunGenerationBatch
+    CMD_RunGenerationBatch --> EVT_GenerationCompleted
+    EVT_GenerationCompleted --> CMD_ApplyVerdict
+    CMD_ApplyVerdict --> EVT_AttemptFiled
+    EVT_AttemptFiled --> CMD_RenderFormat
+    CMD_RenderFormat --> EVT_FormatRendered
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ## Bounded Contexts & Aggregates
 
 | Context | Purpose | Aggregates | Events |
@@ -2645,12 +2856,12 @@ flowchart LR
 | Generation queue (`BC-GenerationQueue`) | Gets every generated image and clip of a project approved before anything derives from it – generate an attempt, give it a verdict, requeue it with the fix prompt, or file it | Generation queue | Queue item added, Queue item replaced, Attempt generated, Attempt generation failed, Verdict given, Attempt filed, Queue item requeued, Queue item needs a fix, Attempt accepted, Queue item dropped, Region patched, Queue run stopped |
 | Timing (`BC-Timing`) | Turns the user's song and lyrics into a measured timing, merges the user's timing overrides into the effective timing, and resolves symbolic anchors to seconds for every later stage | Project timing, Lyrics | Song imported, Song loudness normalized, Lyrics written, Song analyzed, Lead stem separated, Timing overridden |
 | Storyboard (`BC-Storyboard`) | Turns the treatment or script, the effective timing and the bibles into an ordered list of shots that covers the song or episode track, checks every shot's source, continuity references and limits, and hands resolved shots to the queue, render, QA and review | Storyboard | Storyboard written, Storyboard revised, Storyboard validated, Terminal recording imported, Contact sheet written |
-| Generation (`BC-Generation`) | Turns the items of a generation batch into provider calls for a model role – each refused up front when the batch does not fit the budget, served from the generation cache when the same request ran before, recorded in the manifest, and billed to the project budget at its planned cost | Cached generation, Model roles, GPU rental | Generation batch refused, Generation completed, Generation reused from the cache, Generation failed, Clip restored, Generation filed, Model roles changed, ComfyUI restarted, GPU rented, GPU rental refused, GPU ready, GPU rental overdue, GPU shut down |
+| Generation (`BC-Generation`) | Turns the items of a generation batch into provider calls for a model role – each refused up front when the batch does not fit the budget, served from the generation cache when the same request ran before, recorded in the manifest, and billed to the project budget at its planned cost | Cached generation, Model roles, GPU rental, Tela server, Model set | Generation batch refused, Generation completed, Generation reused from the cache, Generation failed, Clip restored, Generation filed, Model roles changed, ComfyUI restarted, Tela started, Tela start refused, Tela stopped, GPU memory freed, Model set installed, Model set install refused, Reference module baked, GPU rented, GPU rental refused, GPU ready, GPU rental overdue, GPU shut down |
 | Series (`BC-Series`) | Keeps a series' umbrella budget and episode plan and creates its episodes with the series' formats, providers and brand | Series | Series created, Episode created, Episode refused, Canon spend recorded |
 | Scripted audio (`BC-ScriptedAudio`) | Turns the script of an episode or a meme into takes – generated, imported, taken from clips or copied from the sound library – and the takes into an episode track with speaker stems, subtitles and lip-sync audio, the scripted project's replacement for the song (HS-258; documentation only, the code stays where it is) | Script, Take registry, Episode track, Post-credits track | Script written, Script revised, Script validated, Take generated, Ambience generated, Take imported, Voice track stopped, Episode track built, Post-credits scene written, Post-credits scene removed, Post-credits scene refused, Post-credits track built, Subtitles written, Lip-sync audio cut, Library sound taken |
 | Bibles (`BC-Bibles`) | Holds what a production must look and sound like before any shot is generated – the style bible, the character bible with its character states, the set bible with plates and prop references, and the user references – per music video, or once per series canon that every episode reads and may only add to | Style bible, Character bible, Set bible, User references | Style bible written, Character bible written, Character state added, Set bible written, Plate added, Prop reference added, User reference added, User reference updated, User reference removed, Library character used, Library set used |
 | Library (`BC-Library`) | Keeps the workspace's reusable characters and sets across productions – takes the characters and sets of finished bibles in and copies a character's identity with the states the user chooses, or a set with its plates, into a new music video or series canon | Library character, Library set | Library character created, Library character extended, Library character updated, Library file added, Library file removed, Library character deleted, Library character use refused, Library set created, Library set extended, Library set updated, Library set file added, Library set file removed, Library set deleted, Library set use refused |
-| Render (`BC-Render`) | Turns a validated project into its videos and images – a render per format from one composition, previews for checks, Shorts cut from the 9:16 render, and composed images (thumbnails, covers, feed images) from a generated image and the style bible – and keeps a project's media in the media directory | Render, Short, Composed image, Motion registry | Motion registry loaded, Motion registry refused, Preview rendered, Passage rendered, Format rendered, Still rendered, Render failed, Short cut, Short refused, Short opening judged, Short opening check refused, Image composed, Image composition refused, Project media linked, Determinism checked |
+| Render (`BC-Render`) | Turns a validated project into its videos and images – a render per format from one composition, previews for checks, Shorts cut from the 9:16 render, and composed images (thumbnails, covers, feed images) from a generated image and the style bible – and keeps a project's media in the media directory | Render, Short, Composed image, Blockout, Motion registry | Motion registry loaded, Motion registry refused, Preview rendered, Passage rendered, Format rendered, Still rendered, Render failed, Short cut, Short refused, Short opening judged, Short opening check refused, Image composed, Image composition refused, Blockout written, Blockout rendered, Blockout refused, Project media linked, Determinism checked |
 | Release (`BC-Release`) | Turns a finished project into everything its release needs – the release folder with its manifest, the platform texts laid out and checked against the limits, the release calendar planned across the workspace, and the release board where the user ticks off what went live and gives the one release approval | Release package, Release calendar, Release status, Short measurements | Upload data written, Release package built, Release rules broken, Upload text rendered, Release calendar planned, Release day fixed, Calendar event marked done, Live URL recorded, Short measured, Short measurement refused, Short measurements pulled, Short measurement pull refused, Release approved, Approval withdrawn, Approval refused, Release checked, Calendar event taken over, Calendar event given back |
 | Publishing (`BC-Publish`) | Gets an approved release onto the platforms – the publish command uploads by hand, privately or as drafts; the release autopilot posts every calendar event a platform API can post at its time once the user approved the release, without ever posting twice; the platform credentials and the watchdog round that runs it every few minutes | Publish log, Autopilot log, Autopilot round, Platform credentials | Platform authorized, Token rotated, Publish planned, Video uploaded, Upload failed, Autopilot round run, Post claimed, Calendar event posted, Calendar event uploaded, Video went public, Post attempt failed, Pinned comment posted, Spotify link appended, Microsite page deployed, Retry requested, Post forced, Timer installed |
 | Workspace (`BC-Workspace`) | Gives the user a private, self-contained workspace and keeps it current – init and its onboarding copy the runtime snapshot, store the provider keys and record the baseline; update merges a newer runtime against the baseline without losing the user's own edits; doctor checks the workspace, tools and keys; migrate-layout moves an old layout; the board container runs the board and its watchdog. Upstream, the runtime build decides what ships | Workspace marker, Runtime snapshot | Workspace created, Provider key stored, Tool installed, Dependencies installed, Workspace updated, Conflict copy written, Layout migrated, Runtime built, Board container started |
@@ -2672,6 +2883,8 @@ flowchart LR
 | Cached generation (`AGG-CachedGeneration`) | Generation | as-is | one record per cache key, .cache/generations/<key>/result.json with the provider's files, shared by every project and series of the workspace (packages/providers/src/runner.ts:86-87,167-195; packages/cli/src/generate.ts:711)<br>the key is the SHA-256 of the canonical request – operation, provider, model, prompt, negative prompt, seed, size, duration, params, each reference's path and content hash, the audio hash and start, the workflow fingerprint (runner.ts:53-84; packages/core/src/hash.ts:25-45)<br>runBatch is the one path every generation takes – generate, the queue, region patches, the voice track and the bench (generate.ts:667-672; queue.ts:628; patch.ts:96; voice-track.ts:137,191; bench.ts:577,634,675) |
 | Model roles (`AGG-ModelRoles`) | Generation | as-is | config/models.yaml is parsed whole with ModelsConfigSchema on every batch and estimate (packages/core/src/schema.ts:714-762; packages/cli/src/generate.ts:678)<br>resolveModelRole and providerForRole pick a role's model, params and price for the project's provider in one place (packages/core/src/models.ts:26-98) |
 | GPU rental (`AGG-GpuRental`) | Generation | target | – |
+| Tela server (`AGG-TelaServer`) | Generation | target | – |
+| Model set (`AGG-ModelSet`) | Generation | target | – |
 | Series (`AGG-Series`) | Series | as-is | series.yaml and state.json of projects/<slug>/, loaded together by loadSeries (packages/core/src/project.ts:380-416), created together by new-series (packages/cli/src/new-series.ts:67-104)<br>the uncommitted series budget is computed in one place from the series state and the project.yaml of every episode that names the series (packages/cli/src/series.ts:43-74) and checked by createProject for the CLI and the board wizard (packages/cli/src/new-project.ts:205-216; board-wizard.ts:394)<br>canon generations are booked in the series' own state.json and manifest (packages/cli/src/generate.ts:260-277) |
 | Script (`AGG-Script`) | Scripted audio | as-is | script.yaml of an episode, parsed whole with ScriptSchema by loadProject (packages/core/src/project.ts:262; schema.ts:587-657)<br>validateScript checks the whole script against the series canon and throws one error listing every issue (packages/core/src/episode.ts:59-104); the workspace hook runs it on every edit (packages/cli/src/validate-file.ts:134-145) |
 | Take registry (`AGG-TakeRegistry`) | Scripted audio | as-is | takes.json of an episode, written whole and sorted by saveTakes (packages/cli/src/takes.ts:51-57); its writers are voice-track, import-takes and clip-audio (packages/cli/src/voice-track.ts:99-200; media.ts:395-460; clip-audio.ts)<br>every take's status follows from its file, the registered file hash and the text hash of its script line (takes.ts:65-87; packages/core/src/episode.ts:139-153) |
@@ -2686,6 +2899,7 @@ flowchart LR
 | Render (`AGG-Render`) | Render | as-is | one file per format and variant, renders/[preview-]<format>[.en].mp4, written whole – rendered in segments under .cache/render/, joined, the song muxed once, and only then copied over the old file (packages/cli/src/render.ts:193-195,305-456)<br>a whole render of a format – not a preview, not --frames, not --out – is recorded in state.json artifacts as render:<file>:inputs (the hash of the props, the song's bytes, a music video's post-credits track's bytes and crf 18) and render:<file>:sha256 (render.ts:279-303,443-445); release renders a format again when it is missing, its recorded inputs hash differs from the current one, or the render refuses its current inputs (packages/cli/src/release.ts buildRelease, currentInputsHash) |
 | Short (`AGG-Short`) | Render | as-is | renders/shorts/<name>-9x16.mp4, cut whole by short from renders/9x16.mp4 with one ffmpeg re-encode – crf 18, a 0.15 s fade-in and a 0.4 s fade-out (packages/cli/src/short.ts:22-24,132-175,200-233); its thumbnail and TikTok cover lie beside it as <name>-thumb.jpg and <name>-tiktok.jpg (packages/cli/src/release-files.ts:26-34) |
 | Composed image (`AGG-ComposedImage`) | Render | as-is | one JPEG and its recipe <name>.recipe.json beside it, written by thumbnail in one run – a Remotion still of the Thumbnail composition, encoded at falling JPEG quality until it fits the limit, then the recipe (packages/cli/src/thumbnail.ts:183-217; packages/cli/src/thumbnail-recipe.ts:35-58)<br>five formats with fixed sizes and limits – 16x9 1280x720, 9x16 1080x1920, 3x4 1080x1440, 4x5 1080x1350, 1x1 3000x3000; under 2 MB, under 10 MB for 1x1 (packages/remotion/src/lib/thumbnail.ts:12-18,60-66) |
+| Blockout (`AGG-Blockout`) | Render | target | – |
 | Motion registry (`AGG-MotionRegistry`) | Render | target | – |
 | Release package (`AGG-ReleasePackage`) | Release | as-is | renders/release/ with manifest.json, written last by buildRelease – every file placed (hardlink or copy), generated or composed by a ReleaseWriter that records size, SHA-256, specification and source (packages/cli/src/release.ts:132-175,207-447; packages/core/src/schema.ts:1268-1311)<br>review/upload.yaml, the upload data the agent writes and every layout, check and publish reads (schema.ts:796-926; workspace/.claude/skills/video-qa/release.md §7) |
 | Release calendar (`AGG-ReleaseCalendar`) | Release | as-is | review/calendar.yaml, one per project, written whole by planCalendar from buildCalendar, which reads the workspace's release schedule and the calendars of every other publicly released project (packages/cli/src/release-calendar.ts:49-65,94-110; packages/core/src/calendar.ts:133-225; schema.ts:1033-1055) |
