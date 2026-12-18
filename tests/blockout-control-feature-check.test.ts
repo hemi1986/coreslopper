@@ -79,6 +79,7 @@ const workspaces: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  if (renderer.serveUrl) await rm(renderer.serveUrl, { recursive: true, force: true });
   for (const root of workspaces.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
@@ -169,10 +170,6 @@ async function sandbox(): Promise<Awaited<ReturnType<typeof blockoutWorkspace>>>
       ],
     }),
   );
-  const storyboardPath = join(target.projectDir, 'storyboard.yaml');
-  const storyboard = parse(await readFile(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
-  storyboard.shots[0]!.asset = 'assets/clips/shot-004.mp4';
-  await writeFile(storyboardPath, stringify(storyboard));
   return target;
 }
 
@@ -200,6 +197,14 @@ describe('blockout-control feature check', () => {
       const depth = join(target.projectDir, 'assets', 'blockouts', 'shot-004.depth.mp4');
       expect(request.control).toEqual({ video: depth, type: 'depth', strength: 1 });
       expect(await readFile(depth, 'utf8')).toBe('rendered depth video');
+
+      const clip = join(target.projectDir, 'assets', 'clips', 'shot-004.mp4');
+      expect(existsSync(clip)).toBe(true);
+      expect(statSync(clip).size).toBeGreaterThan(0);
+      const storyboardPath = join(target.projectDir, 'storyboard.yaml');
+      const storyboard = parse(await readFile(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
+      storyboard.shots[0]!.asset = 'assets/clips/shot-004.mp4';
+      await writeFile(storyboardPath, stringify(storyboard));
 
       const output = await renderProject({ projectDir: target.projectDir, format: '16x9' });
       expect(output).toBe(join(target.projectDir, 'renders', '16x9.mp4'));
@@ -308,7 +313,7 @@ describe('blockout-control feature check', () => {
       const blockout = JSON.parse(await readFile(blockoutPath, 'utf8')) as {
         camera: Array<Record<string, unknown>>;
       };
-      blockout.camera.push({ at: 2, position: [0, 1, 4], target: [0, 1, 0], focalLength: 50 });
+      blockout.camera.splice(1, 0, { at: 1.5, position: [0, 1, 4], target: [0, 1, 0], focalLength: 50 });
       await writeFile(blockoutPath, `${JSON.stringify(blockout, null, 2)}\n`);
 
       const changed = ok(await contactSheet(target.projectDir));
