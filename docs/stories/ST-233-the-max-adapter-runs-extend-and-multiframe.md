@@ -40,7 +40,7 @@ already anchors frames the same way: each frame is a reference image `<Picture n
       loader and no start image; every other input loader is removed.
 - [x] A graph without the tags a mode needs stops with a `ConfigError` that names the missing tag; `guideFrames`
       together with `extendVideo` or a control video is refused.
-- [ ] `doctor` knows the new tags; `comfyui/README.md` (section *MiniMax H3 Ultimate Max*: modes, tags, derivation)
+- [x] `doctor` knows the new tags; `comfyui/README.md` (section *MiniMax H3 Ultimate Max*: modes, tags, derivation)
       and `docs/providers.md` name both modes, and the catalog notes of the three Max models list them.
 - [ ] A real local run of Multiframe: a 5 s clip from a keyframe and two guide frames at 2 s and 4 s has 124
       frames, and its frames at 0 s, 2 s and 4 s show the keyframe and the two guide frames, judged by eye.

@@ -1,7 +1,8 @@
 /**
  * The MiniMax H3 Ultimate Max graph (the_frizzy1, MIT; ST-232): one graph for every MiniMax H3 mode. Its Mode combo
  * picks the mode, and a mode runs only with the input loaders it reads, so the adapter sets the mode for the
- * operation and removes every loader the mode does not use. Speed, upscale, size and the sound pass come from the
+ * request (a control video, guide frames or a clip to continue, else the operation) and removes every loader the
+ * mode does not use. Speed, upscale, size and the sound pass come from the
  * catalog params and are checked against the graph's own choices.
  */
 import { ConfigError, REF2VA_LIMITS, ValidationError } from '@coreslopper/core';
@@ -74,6 +75,19 @@ function onlyTagged(workflow: ComfyWorkflow, tag: string, label: string): string
 /** A Max graph is recognised by its Mode combo. */
 export function isH3Max(workflow: ComfyWorkflow): boolean {
   return tagged(workflow, H3_MAX_TAGS.mode).length > 0;
+}
+
+/** The tags of the modes a Max graph without them cannot run; `doctor` names the missing ones. */
+export function h3MaxWarnings(workflow: ComfyWorkflow): string[] {
+  const guides = Array.from({ length: H3_MAX_GUIDE_FRAMES }, (_, index) => index);
+  const modes = [
+    ['Multiframe', [...guides.map((index) => `cs_guide_${index}`), ...guides.map((index) => `cs_guide_at_${index}`)]],
+    ['Extend', [H3_MAX_TAGS.extendVideo, H3_MAX_TAGS.extendSound]],
+  ] as const;
+  return modes.flatMap(([mode, tags]) => {
+    const missing = tags.filter((tag) => tagged(workflow, tag).length === 0).map((tag) => tag.replace(/^cs_/, 'cs:'));
+    return missing.length > 0 ? [`no node titled ${missing.join(', ')}; the ${mode} mode cannot run`] : [];
+  });
 }
 
 function isLink(value: unknown): value is [string, number] {

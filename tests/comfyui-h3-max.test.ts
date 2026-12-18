@@ -15,7 +15,7 @@ import {
   type ProviderInput,
 } from '../packages/providers/src/index.ts';
 import type { FetchLike } from '../packages/providers/src/http.ts';
-import { ConfigError } from '../packages/core/src/index.ts';
+import { ConfigError, loadModelsConfig, modelCatalog } from '../packages/core/src/index.ts';
 
 const WORKFLOWS = join(__dirname, '..', 'comfyui', 'workflows');
 const comfy = new ComfyUIProvider({ workflowsDir: WORKFLOWS, fetchImpl: async () => Response.json({}) });
@@ -169,6 +169,31 @@ describe('the MiniMax H3 Max workflow', () => {
     expect(nodesWithTitle(graph, 'cs_extend_video')).toEqual(nodesWithTitle(graph, 'cs_control_video'));
     expect(one(graph, 'cs_extend_video').class_type).toBe('LoadVideo');
     expect(one(graph, 'cs_extend_sound').inputs.value).toBe(true);
+  });
+
+  it('reports the guide and Extend tags to doctor, and warns about a graph without them', () => {
+    const text = readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8');
+    const complete = inspectWorkflow(parseWorkflow(text, 'h3-max'));
+    expect(complete.titles).toMatchObject({ extendVideo: ['27'], extendSound: ['94:85'] });
+    expect(complete.warnings).toEqual([]);
+
+    const older = text.replace(/ cs:(guide_1|guide_at_2|extend_video|extend_sound)\b/g, '');
+    expect(inspectWorkflow(parseWorkflow(older, 'h3-max')).warnings).toEqual([
+      'no node titled cs:guide_1, cs:guide_at_2; the Multiframe mode cannot run',
+      'no node titled cs:extend_video, cs:extend_sound; the Extend mode cannot run',
+    ]);
+  });
+
+  it('the catalog notes of the three Max models name both modes', async () => {
+    const config = await loadModelsConfig();
+    const notes = modelCatalog(config)
+      .models.filter((model) => model.provider === 'comfyui' && model.id.startsWith('minimax-h3-max'))
+      .flatMap((model) => Object.values(model.operations).map((entry) => entry!.notes));
+    expect(notes).toHaveLength(12);
+    for (const note of notes) {
+      expect(note).toContain('Multiframe');
+      expect(note).toContain('Extend');
+    }
   });
 
   it('text-to-video runs mode T2V without any input loader, at the catalog settings', async () => {

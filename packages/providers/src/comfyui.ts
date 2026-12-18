@@ -25,7 +25,7 @@ import {
   type FetchLike,
 } from './http.js';
 import type { Operation, Provider, ProviderInput, ProviderOutput } from './types.js';
-import { H3_MAX_OPERATIONS, buildH3MaxPrompt, isH3Max } from './comfyui-h3-max.js';
+import { H3_MAX_OPERATIONS, buildH3MaxPrompt, h3MaxWarnings, isH3Max } from './comfyui-h3-max.js';
 
 /**
  * Local generation through a ComfyUI server: stills, image edits, video clips,
@@ -68,6 +68,8 @@ export const COMFYUI_TITLES = {
   refImageSize: 'cs_ref_image_size',
   controlVideo: 'cs_control_video',
   controlStrength: 'cs_control_strength',
+  extendVideo: 'cs_extend_video',
+  extendSound: 'cs_extend_sound',
   output: 'cs_output',
 } as const;
 
@@ -100,6 +102,8 @@ const INPUT_CANDIDATES: Record<ComfyTag, string[]> = {
   refImageSize: ['ref_image_size'],
   controlVideo: ['file', 'video'],
   controlStrength: ['strength', 'value'],
+  extendVideo: ['file', 'video'],
+  extendSound: ['value'],
   output: [],
 };
 
@@ -791,6 +795,7 @@ export function inspectWorkflow(workflow: ComfyWorkflow): WorkflowInspection {
   if (referenceSlots > 0 && titles.audio && !isRef2va(workflow)) {
     warnings.push('reference-to-video with an audio reference; audio references break identity and are not used');
   }
+  if (isH3Max(workflow)) warnings.push(...h3MaxWarnings(workflow));
   return { titles, kind, operations, referenceSlots, warnings };
 }
 
