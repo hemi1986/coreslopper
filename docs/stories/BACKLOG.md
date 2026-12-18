@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 111 of 112 domain stories done** · scenarios 407 of 411
+**Progress: 112 of 112 domain stories done** · scenarios 411 of 411
 
-**225 stories** · In Progress: 1 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 223 · Superseded: 0
+**225 stories** · In Progress: 0 · Ready: 1 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 224 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-231](ST-231-a-blockout-states-its-length-and-one-mannequin-per-character.md) | A blockout states its length and has one mannequin per character | domain | Render | should | – | low | ST-224, ST-229 |
 
 ## Ready
 
