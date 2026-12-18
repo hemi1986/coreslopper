@@ -94,6 +94,40 @@ describe('storyboard guide frames', () => {
     expect(resolved.shots[1]!.guideFrames![0]!.afterStartSeconds).toBe(5);
   });
 
+  it('ST-234: Guide frames too close, out of order or too many are refused', () => {
+    const refusal = (...seconds: number[]) => message(() => resolve({ guideFrames: seconds.map(guideFrame) }));
+
+    expect(refusal(14, 14.3)).toBe('shot-004: guide frame 2 lies 0.3 s after guide frame 1; at least 0.5 s');
+    expect(refusal(12.2)).toBe("shot-004: guide frame 1 lies 0.2 s after the shot's start; at least 0.5 s");
+    expect(refusal(13, 14, 15, 16)).toBe('shot-004: a shot names at most three guide frames, got 4');
+    expect(refusal(16, 14)).toBe('shot-004: guide frame 2 lies -2 s after guide frame 1; at least 0.5 s');
+  });
+
+  it('accepts three guide frames exactly 0.5 s apart from the start and each other', () => {
+    // 12.7 - 12.2 is 0.4999999999999982 in floating point.
+    const shots = [shot('shot-001', 0, 11.7), shot('shot-004', 11.7, 17, { guideFrames: [12.2, 12.7, 13.2].map(guideFrame) })];
+    const storyboard = StoryboardSchema.parse({ version: 1, shots: [...shots, shot('shot-005', 17, 20)] });
+
+    const resolved = resolveStoryboard(storyboard, timing, style, characters, 30);
+
+    expect(resolved.shots[1]!.guideFrames).toHaveLength(3);
+  });
+
+  it('refuses an empty list of guide frames and a guide frame without a prompt', () => {
+    expect(() => resolve({ guideFrames: [] })).toThrow();
+    expect(() => resolve({ guideFrames: [{ at: at(14) }] })).toThrow();
+    expect(() => resolve({ guideFrames: [{ at: at(14), prompt: '' }] })).toThrow();
+  });
+
+  it('warns about the explicit time anchor of a guide frame', () => {
+    const symbolic = (id: string) => ({ start: { type: 'section', id }, end: { type: 'section', id, edge: 'end' } });
+    const whole = shot('shot-001', 0, 20, { ...symbolic('verse'), guideFrames: [guideFrame(2)] });
+
+    const resolved = resolveStoryboard(StoryboardSchema.parse({ version: 1, shots: [whole] }), timing, style, characters, 30);
+
+    expect(resolved.warnings).toEqual(['Shot "shot-001" uses an explicit time anchor; prefer a symbolic anchor.']);
+  });
+
   it('matches the generated storyboard JSON Schema file', () => {
     const committed = JSON.parse(readFileSync(join(process.cwd(), 'schema/storyboard.schema.json'), 'utf8'));
 

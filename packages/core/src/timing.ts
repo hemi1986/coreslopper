@@ -35,6 +35,10 @@ import { checkMotionPropsOwnership, drawnComponents, motionPropsFor, renderedMot
 
 export const TIMING_TOLERANCE_SECONDS = 0.05;
 
+const MAX_GUIDE_FRAMES = 3;
+/** The least time from a shot's start to its first guide frame, and from one guide frame to the next. */
+const GUIDE_FRAME_GAP_SECONDS = 0.5;
+
 export interface ResolvedGuideFrame extends GuideFrame {
   /** Seconds after the shot's start. */
   afterStartSeconds: number;
@@ -688,20 +692,36 @@ function validateBlockout(shot: Shot): void {
 /** Seconds to the millisecond, so that float noise (14.3 - 14) neither shows in a message nor decides a limit. */
 const toMillisecond = (seconds: number) => Math.round(seconds * 1000) / 1000;
 
-/** A shot's guide frames (ST-234), each with its seconds after the shot's start; none lies after the shot's end. */
+/**
+ * A shot's guide frames (ST-234), each with its seconds after the shot's start: at most three, each at least
+ * GUIDE_FRAME_GAP_SECONDS after the shot's start and after the guide frame before it, and not after the shot's end.
+ */
 function resolveGuideFrames(
   shot: Shot,
   timing: Timing,
   { startSeconds, endSeconds }: { startSeconds: number; endSeconds: number },
   cues: SoundCues | undefined,
 ): ResolvedGuideFrame[] | undefined {
-  return shot.guideFrames?.map((frame, index) => {
+  if (!shot.guideFrames) return undefined;
+  if (shot.guideFrames.length > MAX_GUIDE_FRAMES) {
+    throw new ValidationError(`${shot.id}: a shot names at most three guide frames, got ${shot.guideFrames.length}`);
+  }
+  let previous = { seconds: startSeconds, name: "the shot's start" };
+  return shot.guideFrames.map((frame, index) => {
+    const name = `guide frame ${index + 1}`;
     const seconds = resolveAnchor(frame.at, timing, cues);
-    if (toMillisecond(seconds - endSeconds) > 0) {
+    const gap = toMillisecond(seconds - previous.seconds);
+    if (gap < GUIDE_FRAME_GAP_SECONDS) {
       throw new ValidationError(
-        `${shot.id}: guide frame ${index + 1} lies at ${toMillisecond(seconds)} s, after the shot's end at ${toMillisecond(endSeconds)} s`,
+        `${shot.id}: ${name} lies ${gap} s after ${previous.name}; at least ${GUIDE_FRAME_GAP_SECONDS} s`,
       );
     }
+    if (toMillisecond(seconds - endSeconds) > 0) {
+      throw new ValidationError(
+        `${shot.id}: ${name} lies at ${toMillisecond(seconds)} s, after the shot's end at ${toMillisecond(endSeconds)} s`,
+      );
+    }
+    previous = { seconds, name };
     return { ...frame, afterStartSeconds: seconds - startSeconds };
   });
 }
@@ -1029,7 +1049,7 @@ export function resolveStoryboard(
       throw new ValidationError(`Shot "${shot.id}" is shorter than one frame.`);
     }
 
-    if (shot.start.type === 'time' || shot.end.type === 'time') {
+    if ([shot.start, shot.end, ...(shot.guideFrames ?? []).map((frame) => frame.at)].some((anchor) => anchor.type === 'time')) {
       warnings.push(`Shot "${shot.id}" uses an explicit time anchor; prefer a symbolic anchor.`);
     }
 
