@@ -685,17 +685,25 @@ function validateBlockout(shot: Shot): void {
   }
 }
 
-/** A shot's guide frames (ST-234), each with its seconds after the shot's start. */
+/** Seconds to the millisecond, so that float noise (14.3 - 14) neither shows in a message nor decides a limit. */
+const toMillisecond = (seconds: number) => Math.round(seconds * 1000) / 1000;
+
+/** A shot's guide frames (ST-234), each with its seconds after the shot's start; none lies after the shot's end. */
 function resolveGuideFrames(
   shot: Shot,
   timing: Timing,
-  startSeconds: number,
+  { startSeconds, endSeconds }: { startSeconds: number; endSeconds: number },
   cues: SoundCues | undefined,
 ): ResolvedGuideFrame[] | undefined {
-  return shot.guideFrames?.map((frame) => ({
-    ...frame,
-    afterStartSeconds: resolveAnchor(frame.at, timing, cues) - startSeconds,
-  }));
+  return shot.guideFrames?.map((frame, index) => {
+    const seconds = resolveAnchor(frame.at, timing, cues);
+    if (toMillisecond(seconds - endSeconds) > 0) {
+      throw new ValidationError(
+        `${shot.id}: guide frame ${index + 1} lies at ${toMillisecond(seconds)} s, after the shot's end at ${toMillisecond(endSeconds)} s`,
+      );
+    }
+    return { ...frame, afterStartSeconds: seconds - startSeconds };
+  });
 }
 
 /**
@@ -1046,7 +1054,7 @@ export function resolveStoryboard(
 
     resolved.push({
       ...shot,
-      guideFrames: resolveGuideFrames(shot, timing, startSeconds, cues),
+      guideFrames: resolveGuideFrames(shot, timing, { startSeconds, endSeconds }, cues),
       startSeconds,
       endSeconds,
       startFrame,

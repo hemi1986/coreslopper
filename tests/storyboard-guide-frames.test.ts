@@ -10,6 +10,7 @@ import {
   CharacterBibleSchema,
   StoryboardSchema,
   StyleBibleSchema,
+  ValidationError,
   resolveStoryboard,
   type Timing,
 } from '@coreslopper/core';
@@ -60,6 +61,16 @@ function resolve(extra: Record<string, unknown> = {}) {
   return resolveStoryboard(StoryboardSchema.parse({ version: 1, shots }), timing, style, characters, 30);
 }
 
+function message(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    expect(error).toBeInstanceOf(ValidationError);
+    return (error as ValidationError).message;
+  }
+  throw new Error('expected a ValidationError');
+}
+
 describe('storyboard guide frames', () => {
   it('ST-234: A shot with guide frames validates', () => {
     const resolved = resolve({ guideFrames: [guideFrame(14), guideFrame(16)] });
@@ -69,6 +80,18 @@ describe('storyboard guide frames', () => {
       { at: { type: 'time', seconds: 16 }, prompt: 'Mara at 16 s', afterStartSeconds: 4 },
     ]);
     expect(resolved.shots[0]!.guideFrames).toBeUndefined();
+  });
+
+  it('ST-234: A guide frame outside its shot is refused', () => {
+    expect(message(() => resolve({ guideFrames: [guideFrame(17.5)] }))).toBe(
+      "shot-004: guide frame 1 lies at 17.5 s, after the shot's end at 17 s",
+    );
+  });
+
+  it('accepts a guide frame at the end of its shot', () => {
+    const resolved = resolve({ guideFrames: [guideFrame(17)] });
+
+    expect(resolved.shots[1]!.guideFrames![0]!.afterStartSeconds).toBe(5);
   });
 
   it('matches the generated storyboard JSON Schema file', () => {
