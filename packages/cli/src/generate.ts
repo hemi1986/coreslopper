@@ -12,6 +12,7 @@ import {
   H3PromptSchema,
   checkH3Prompt,
   controlPromptViolation,
+  h3FrameAt,
   h3Frames,
   h3SummaryTasks,
   renderH3Prompt,
@@ -70,6 +71,7 @@ import {
   type GenerationResult,
   type Operation,
   type Provider,
+  type ProviderGuideFrame,
 } from '@coreslopper/providers';
 import {
   halfSize,
@@ -105,8 +107,8 @@ export const BatchItemSchema = z
     cameraShot: z.string().optional(),
     /** A Control Video that steers a clip's layout and motion (ADR 0073). */
     control: ControlVideoSchema.optional(),
-    /** The pictures a clip passes through, in playing order (ST-235). */
-    guideFrames: z.array(ClipGuideFrameSchema).min(1).optional(),
+    /** The pictures a clip passes through, in playing order (ST-235); the Max graph has three loaders for them. */
+    guideFrames: z.array(ClipGuideFrameSchema).min(1).max(3, 'A clip takes at most three guide frames.').optional(),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
     /**
@@ -294,6 +296,8 @@ export interface ResolvedItem {
   restore?: { mode: 'restore' | 'upscale'; scale: number; colorCorrection: string; model: string; params: Record<string, unknown> };
   /** A control video that steers the clip's layout and motion, resolved to an absolute path (ADR 0073). */
   control?: { video: string; type: 'depth' | 'pose'; strength: number };
+  /** The pictures the clip passes through, each image resolved to an absolute path (ST-236). */
+  guideFrames?: ProviderGuideFrame[];
   /** Log lines: backend, quality, size, SeedVR2 mode. */
   notes?: string[];
 }
@@ -583,6 +587,28 @@ function controlQuote(
   };
 }
 
+/**
+ * What an item with guide frames must be, checked before any call (ST-236). Only the Max graph has a Multiframe mode,
+ * and nothing switches models for guide frames. The mode runs from the keyframe: any other input would be dropped.
+ */
+function checkGuideFrameItem(item: z.infer<typeof BatchItemSchema>, quote: OperationQuote): void {
+  const name = item.id ?? item.role;
+  if (quote.resolved.h3Max !== true) {
+    throw new ValidationError(
+      `${name}: ${quote.provider}/${quote.resolved.catalogId} takes no guide frames; pick a MiniMax H3 Max model`,
+    );
+  }
+  if (item.operation !== 'imageToVideo') {
+    throw new ValidationError(`${name}: guide frames need an imageToVideo item; ${item.operation} takes no guide frames`);
+  }
+  if (item.references.length !== 1) {
+    throw new ValidationError(`${name}: an item with guide frames takes one reference, its keyframe; got ${item.references.length}`);
+  }
+  if (item.audio !== undefined) {
+    throw new ValidationError(`${name}: an item with guide frames takes no audio`);
+  }
+}
+
 function resolveItem(
   item: z.infer<typeof BatchItemSchema>,
   config: BatchConfig,
@@ -601,6 +627,7 @@ function resolveItem(
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
     ...(forced ? { provider: forced } : {}),
   });
+  if (item.guideFrames) checkGuideFrameItem(item, quote);
   const notes: string[] = [];
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
@@ -882,6 +909,37 @@ function resolveItem(
     }
   }
 
+  const guideFrames = item.guideFrames?.map(({ image, atSeconds }) => ({
+    image: resolve(image.startsWith('/') ? image : join(projectRoot, image)),
+    atSeconds,
+  }));
+  for (const { image } of guideFrames ?? []) {
+    if (!statSync(image, { throwIfNoEntry: false })?.isFile()) {
+      throw new ValidationError(`${item.id ?? item.role}: Missing guide frame image: ${image}`);
+    }
+  }
+  if (guideFrames) {
+    const frames = h3Frames(item.durationSeconds!);
+    const at = guideFrames.map((frame) => h3FrameAt(frame.atSeconds));
+    // The clip's frames are 0 to frames - 1: the graph has nothing to anchor a later guide to.
+    const beyond = at.findIndex((frame) => frame >= frames);
+    if (beyond >= 0) {
+      throw new ValidationError(
+        `${item.id ?? item.role}: guide frame ${beyond + 1} at ${guideFrames[beyond]!.atSeconds} s lies beyond the clip's ${frames} frames`,
+      );
+    }
+    // One picture per frame: the keyframe holds frame 0, and two guides on one frame would contradict each other.
+    at.forEach((frame, index) => {
+      const first = at.indexOf(frame);
+      if (frame > 0 && first === index) return;
+      throw new ValidationError(
+        `${item.id ?? item.role}: guide frame ${index + 1} at ${guideFrames[index]!.atSeconds} s falls on frame ${frame}, ` +
+          `which ${frame === 0 ? 'the keyframe' : `guide frame ${first + 1}`} anchors`,
+      );
+    });
+    notes.push(`guide frames: Multiframe · keyframe at frame 0, guide frames at frames ${at.join(', ')} · ${frames} frames`);
+  }
+
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
   let prompt = item.prompt;
   let restore: ResolvedItem['restore'];
@@ -1006,7 +1064,17 @@ function resolveItem(
     // A lip-sync item's driving audio is its <Audio 1>, though it is no entry of `references`.
     if (item.operation === 'lipSync' && item.audio) kinds.audios += 1;
     const seconds = item.durationSeconds ?? exactAudioSeconds;
-    checkH3Prompt(item.h3, { form: resolved.h3, model: modelName, ...(seconds !== undefined ? { seconds } : {}), references: kinds });
+    // Multiframe runs the reference model: its prompt has the reference form whatever the operation names, and each
+    // guide frame is a picture after the keyframe.
+    const form = guideFrames ? 'ref' : resolved.h3;
+    if (guideFrames) kinds.images += guideFrames.length;
+    checkH3Prompt(item.h3, {
+      form,
+      model: modelName,
+      ...(seconds !== undefined ? { seconds } : {}),
+      references: kinds,
+      ...(guideFrames ? { guideFrames: guideFrames.length } : {}),
+    });
     const keyframes = item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo';
     prompt = renderH3Prompt(item.h3, {
       ...(plainH3 && keyframes && resolved.h3 === 'base' && item.durationSeconds !== undefined
@@ -1031,6 +1099,7 @@ function resolveItem(
     ...(item.control && controlPath
       ? { control: { video: controlPath, type: item.control.type, strength: item.control.strength } }
       : {}),
+    ...(guideFrames ? { guideFrames } : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
     // A local or vast lip-sync workflow sets its clip length from the driving audio, and
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
@@ -1058,6 +1127,7 @@ export function toRequest(
     role: item.item.role,
     ...(item.item.cameraShot ? { cameraShot: item.item.cameraShot } : {}),
     ...(item.control ? { control: item.control } : {}),
+    ...(item.guideFrames ? { guideFrames: item.guideFrames } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),
