@@ -16,7 +16,12 @@
       "Bash(git log *)",
       "Bash(node .claude/skills/metrics/scripts/*)",
       "Bash(node .claude/skills/marathon/scripts/*)",
-      "Bash(node .claude/skills/domain-model/scripts/*)"
+      "Bash(node .claude/skills/domain-model/scripts/*)",
+      "Edit(/**)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(npm run typecheck*)",
+      "Bash(npm run test*)"
     ],
     "deny": [],
     "ask": []
