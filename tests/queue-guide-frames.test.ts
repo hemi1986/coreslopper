@@ -144,4 +144,14 @@ describe('guide frames in the queue', () => {
     // The queue run hands the guide frames on to the generation.
     expect(queueBatchItem(clip).guideFrames).toEqual(clip.item.guideFrames);
   });
+
+  it('ST-235: A clip in-point shifts the guide frames', async () => {
+    const project = await guideProject({ clipIn: 0.5, guideFrames: [guideFrame(7)] });
+
+    const queue = await addShot(project, 'clip', 'shot-004');
+
+    expect(queue.get('clip:shot-004').item.guideFrames).toEqual([
+      { image: 'assets/keyframes/shot-004.guide-1.png', atSeconds: 2.5 },
+    ]);
+  });
 });
