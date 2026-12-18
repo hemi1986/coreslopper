@@ -262,6 +262,33 @@ describe('guide frame generation', () => {
     expect(comfy.calls).toEqual([]);
   });
 
+  it('refuses a guide frame on the keyframe\'s frame or on another guide frame\'s frame, before any call', async () => {
+    const comfy = fakeComfy();
+    const target = project();
+    const run = (seconds: number[]) =>
+      runBatch(target, BatchSchema.parse([clipItem(seconds)]), {
+        log: false,
+        providerFactory: comfy.providerFactory,
+        cacheKey: { test: randomUUID() },
+      });
+
+    // 0.02 s is 0.48 frames, which rounds to the keyframe's frame 0.
+    for (const atSeconds of [0, 0.02]) {
+      await expect(run([atSeconds])).rejects.toThrow(
+        `clip:shot-004: guide frame 1 at ${atSeconds} s falls on frame 0, which the keyframe anchors`,
+      );
+    }
+    // 2 s and 2.01 s both round to frame 48. Guide frames that do not follow each other are compared too.
+    writeFileSync(join(target.paths.root, 'assets/keyframes/shot-004.guide-3.png'), 'third guide bytes');
+    await expect(run([2, 2.01])).rejects.toThrow('clip:shot-004: guide frame 2 at 2.01 s falls on frame 48, which guide frame 1 anchors');
+    await expect(run([2, 4, 2])).rejects.toThrow('clip:shot-004: guide frame 3 at 2 s falls on frame 48, which guide frame 1 anchors');
+    expect(comfy.providersBuilt()).toBe(0);
+    expect(comfy.calls).toEqual([]);
+
+    // Neighbouring frames are each their own: 1/24 s is frame 1.
+    await expect(runBatch(target, BatchSchema.parse([clipItem([1 / 24, 2 / 24])]), { dryRun: true, log: false })).resolves.toHaveLength(1);
+  });
+
   it('takes a guide frame on the last frame of the clip and refuses the frame after it', async () => {
     const target = project();
     const dryRun = (seconds: number[]) =>

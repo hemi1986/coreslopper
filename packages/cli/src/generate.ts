@@ -928,6 +928,15 @@ function resolveItem(
         `${item.id ?? item.role}: guide frame ${beyond + 1} at ${guideFrames[beyond]!.atSeconds} s lies beyond the clip's ${frames} frames`,
       );
     }
+    // One picture per frame: the keyframe holds frame 0, and two guides on one frame would contradict each other.
+    at.forEach((frame, index) => {
+      const first = at.indexOf(frame);
+      if (frame > 0 && first === index) return;
+      throw new ValidationError(
+        `${item.id ?? item.role}: guide frame ${index + 1} at ${guideFrames[index]!.atSeconds} s falls on frame ${frame}, ` +
+          `which ${frame === 0 ? 'the keyframe' : `guide frame ${first + 1}`} anchors`,
+      );
+    });
     notes.push(`guide frames: Multiframe · keyframe at frame 0, guide frames at frames ${at.join(', ')} · ${frames} frames`);
   }
 
