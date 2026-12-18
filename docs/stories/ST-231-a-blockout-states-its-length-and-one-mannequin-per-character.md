@@ -13,7 +13,7 @@ events: [EVT-BlockoutRendered, EVT-BlockoutRefused]
 depends_on: [ST-224, ST-229]
 touches: ["packages/core/src/blockout.ts", "packages/cli/src/blockout.ts", "workspace/.claude/skills/ai-clips/**", "tests/helpers/blockout-project.ts"]
 labels: []
-status: ready-for-human-review
+status: ready
 ---
 
 ## Story
