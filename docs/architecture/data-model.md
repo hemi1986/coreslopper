@@ -641,11 +641,11 @@ provider and costs nothing. Declarative only – never three.js code. Feature `b
 | Attribute | Type | Required | Source |
 |---|---|---|---|
 | Shot | ShotId of a shot that plans a blockout; one blockout per shot | yes | EVT-BlockoutWritten |
-| Mannequins | Mannequin (value object, below); at most 3 named mannequins and 6 in all; every character on screen in the shot is a named mannequin | yes, may be empty without characters on screen | EVT-BlockoutWritten |
+| Mannequins | Mannequin (value object, below); at most 3 named mannequins and 6 in all; every character on screen in the shot is exactly one named mannequin | yes, may be empty without characters on screen | EVT-BlockoutWritten |
 | Props | Prop (value object, below); at most 20 | no, default empty | EVT-BlockoutWritten |
 | Camera keys | Camera Key (value object, below), in time order, at least one; every key inside the length | yes | EVT-BlockoutWritten |
 | Control | Control (value object, below) | default depth, strength 1 | EVT-BlockoutWritten (Control type, Strength) |
-| Length | Duration: the shot's length rounded up to the next MiniMax H3 length, 17n+5 frames at 24 fps | yes | EVT-BlockoutWritten |
+| Length | Duration: the shot's length rounded up to the next MiniMax H3 length, 17n+5 frames at 24 fps; the file states it as `seconds` (frames / 24, right when `seconds × 24` rounds to the frame count) | yes | EVT-BlockoutWritten |
 | Rendered blockout | Rendered blockout (value object, below); replaced whole by each render | after the first render | EVT-BlockoutRendered |
 
 **Mannequin** (value object)
