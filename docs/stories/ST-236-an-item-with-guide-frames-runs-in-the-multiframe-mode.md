@@ -14,7 +14,7 @@ depends_on: [ST-233, ST-235]
 touches: ["packages/core/src/schema.ts", "packages/core/src/h3.ts", "packages/providers/src/**", "packages/cli/src/generate.ts", "tests/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: in-progress
+status: done
 ---
 
 ## Story
