@@ -10,7 +10,7 @@ depends_on: [ST-236, ST-237]
 touches: ["workspace/**", "docs/providers.md", "comfyui/README.md"]
 labels: [feature:h3-max]
 feature: h3-max
-status: in-progress
+status: done
 ---
 
 ## Task
@@ -38,7 +38,7 @@ clips that continue their predecessor. Load `writing-for-agents` before editing 
       frame is judged against the last frame of its predecessor, and a visible jump is a blocking defect.
 - [x] `workspace/AGENTS.md`, `comfyui/README.md` and `docs/providers.md` name guide frames and continued clips
       where they list H3 Max behaviour; the glossary terms **Guide Frame** and **Frame Chaining** are used as written.
-- [ ] `npm test`, `npm run typecheck` and the gate are green.
+- [x] `npm test`, `npm run typecheck` and the gate are green.
 
 ## Out of Scope
 - Ripple: its agent rules follow the spike (ST-240)

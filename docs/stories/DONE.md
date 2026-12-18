@@ -222,6 +222,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-235](ST-235-the-queue-makes-guide-frame-keyframes-and-a-clip-that-carries-them.md) | The queue makes a keyframe item per guide frame and a clip item that carries them | domain | Generation queue | should | – | medium | ST-234 |
 | [ST-236](ST-236-an-item-with-guide-frames-runs-in-the-multiframe-mode.md) | An item with guide frames runs on MiniMax H3 Max in the Multiframe mode | domain | Generation | should | – | medium | ST-233, ST-235 |
 | [ST-237](ST-237-a-chained-clip-on-a-max-model-continues-its-predecessor.md) | A chained clip on a MiniMax H3 Max model continues the clip it chains from | domain | Generation | should | – | medium | ST-233 |
+| [ST-239](ST-239-agents-plan-guide-frames-and-chains-on-max.md) | The storyboard, ai-clips and art-director agents plan, prompt and judge guide frames and continued clips | task | – | should | – | medium | ST-236, ST-237 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
