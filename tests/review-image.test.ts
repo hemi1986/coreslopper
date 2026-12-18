@@ -366,6 +366,101 @@ describe('reviewImage', () => {
   });
 });
 
+describe('reviewImage and guide frames', () => {
+  const pass = JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
+
+  /** The demo project whose "shot-001" is an AI clip with guide frames 2 s and 4 s after its start. */
+  function guideProject(extra: Record<string, unknown> = {}) {
+    const project = join(mkdtempSync(join(tmpdir(), 'review-guide-')), 'demo');
+    cpSync(join(process.cwd(), 'projects/demo'), project, {
+      recursive: true,
+      filter: (source) => !/\/(assets|renders|\.cache)(\/|$)/.test(source),
+    });
+    const storyboardPath = join(project, 'storyboard.yaml');
+    const storyboard = parse(readFileSync(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
+    const { motion: _motion, ...shot } = storyboard.shots[0]!;
+    const at = (seconds: number) => ({ at: { type: 'time', seconds }, prompt: `at ${seconds} s` });
+    const end = { type: 'time', seconds: 5 };
+    const guided = {
+      ...shot,
+      source: 'ai-clip',
+      start: { type: 'time', seconds: 0 },
+      end,
+      prompts: { keyframe: 'A yard.', video: 'A slow move.' },
+      guideFrames: [at(2), at(4)],
+      ...extra,
+    };
+    // The song's other shot: the rest of it, from 5 s to its end.
+    const rest = { ...storyboard.shots[1]!, start: end, end: { type: 'section', id: 'outro', edge: 'end' } };
+    writeFileSync(storyboardPath, stringify({ ...storyboard, shots: [guided, rest] }));
+    const file = (name: string) => {
+      const path = join(project, 'assets', name);
+      mkdirSync(join(path, '..'), { recursive: true });
+      writeFileSync(path, 'png');
+      return path;
+    };
+    return { project, file, rel: (path: string) => relative(process.cwd(), path) };
+  }
+
+  async function promptFor(project: string, options: Parameters<typeof reviewImage>[1]): Promise<string> {
+    let seen = '';
+    await reviewImage(project, { ...options, runner: async (text) => ((seen = text), pass) });
+    return seen;
+  }
+
+  it("judges a guide frame like a keyframe and against the shot's keyframe", async () => {
+    const { project, file, rel } = guideProject();
+    const keyframe = file('keyframes/shot-001.png');
+    const attempt = file('keyframes/attempts/shot-001.guide-2-a1.png');
+    const seen = await promptFor(project, { images: [attempt], shot: 'shot-001' });
+    expect(seen).toContain('guide frame 2 of storyboard shot shot-001');
+    expect(seen).toContain('guideFrames[1].prompt');
+    expect(seen).toContain(rel(keyframe));
+    expect(seen).toContain("changes the character, the set, the light or the framing of the shot's keyframe is a blocking defect");
+  });
+
+  it('refuses a guide frame review without the shot keyframe', async () => {
+    const { project, file } = guideProject();
+    const attempt = file('keyframes/attempts/shot-001.guide-1-a1.png');
+    await expect(promptFor(project, { images: [attempt], shot: 'shot-001' })).rejects.toThrow(/Missing image: .*shot-001\.png/);
+  });
+
+  it("judges a clip at each guide frame's second against that guide frame", async () => {
+    const { project, file, rel } = guideProject({ clipIn: 0.5 });
+    const clip = file('clips/attempts/shot-001-a1.mp4');
+    file('keyframes/shot-001.png');
+    const guides = [file('keyframes/shot-001.guide-1.png'), file('keyframes/shot-001.guide-2.png')];
+    const frames = ['first', 'middle', 'last'].map((name) => file(`review/frames/shot-001-a1-${name}.png`));
+    const taken: number[] = [];
+    const seen = await promptFor(project, {
+      clip,
+      shot: 'shot-001',
+      frames: async () => frames,
+      frameAt: async (_clip, seconds, output) => {
+        taken.push(seconds);
+        writeFileSync(output, 'png');
+        return output;
+      },
+    });
+    expect(taken).toEqual([2.5, 4.5]);
+    const captured = (n: number) => rel(join(project, `assets/review/frames/shot-001-a1-guide-${n}.png`));
+    expect(seen).toContain(`at 2.5 s ${captured(1)} against ${rel(guides[0]!)}`);
+    expect(seen).toContain(`at 4.5 s ${captured(2)} against ${rel(guides[1]!)}`);
+    expect(seen).toContain('A guide frame the clip does not reach at its second is a blocking defect');
+  });
+
+  it("judges a continued clip's first frame against the last frame of its predecessor", async () => {
+    const { project, file, rel } = guideProject({ guideFrames: undefined, chaining: { enabled: true, from: 'shot-002' } });
+    const clip = file('clips/attempts/shot-001-a1.mp4');
+    const last = file('keyframes/chain/shot-001-start.png');
+    const frames = ['first', 'middle', 'last'].map((name) => file(`review/frames/shot-001-a1-${name}.png`));
+    const seen = await promptFor(project, { clip, shot: 'shot-001', frames: async () => frames });
+    expect(seen).toContain(`continues the clip of shot shot-002: ${rel(last)} is that clip's last frame`);
+    expect(seen).toContain('A visible jump is a blocking defect');
+    expect(seen).not.toContain('approved keyframe');
+  });
+});
+
 describe('reviewImage on a series canon', () => {
   it('logs to the series review folder and refuses shots', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'review-series-'));

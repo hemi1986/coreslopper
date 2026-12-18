@@ -32,6 +32,7 @@ import {
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
+import { guideFrameImage, guideFrameSecond } from './guide-frames.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -440,11 +441,6 @@ function guideItemId(shot: string, n: number): string {
   return `keyframe:${shot}:guide-${n}`;
 }
 
-/** The image of a shot's guide frame `n` (from 1), as its keyframe item files it. */
-function guideFrameImage(shot: string, n: number): string {
-  return `assets/keyframes/${shot}.guide-${n}.png`;
-}
-
 /** An item with the override keyed by its id, else by `shot`, merged over it. */
 function overridden(item: QueueItemInput, overrides: ShotItemOptions['overrides'], shot?: string): QueueItemInput {
   const override = overrides?.[item.id] ?? (shot !== undefined ? overrides?.[shot] : undefined);
@@ -560,8 +556,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         const guides = guideFrames.get(shot.id) ?? [];
         const clipGuides = guides.map((frame, index) => ({
           image: guideFrameImage(shot.id, index + 1),
-          // To the millisecond, so that float noise (7.1 - 5) does not reach the item.
-          atSeconds: Math.round(((shot.clipIn ?? 0) + frame.afterStartSeconds) * 1000) / 1000,
+          atSeconds: guideFrameSecond(shot, frame),
         }));
         item = {
           id: `clip:${shot.id}`,

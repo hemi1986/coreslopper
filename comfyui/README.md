@@ -97,9 +97,9 @@ Notes from test runs on a 16 GB GPU:
 
 ComfyUI checks every loader before a run, also one the mode never reads, so the adapter removes every input loader the mode does not use, with its links. Last frame and Ripple are not run yet.
 
-**Multiframe.** The clip starts on the start frame and reaches each guide frame at its second. It runs the Ref2VA model, so the prompt takes the reference form: the start frame is `<Picture 1>`, guide frame n `<Picture n+1>`. In the main pass and the sound pass each picture has a `MiniMaxH3AddGuide`: the start frame's at frame 0 (added by the adapter), guide frame n's at `round(cs:guide_at_<n−1> × 24)`. The graph has three guides; the ones the clip does not use are cut out of the chain.
+**Multiframe** runs a clip with **Guide Frames**. The clip starts on the start frame and reaches each guide frame at its second. It runs the Ref2VA model, so the prompt takes the reference form: the start frame is `<Picture 1>`, guide frame n `<Picture n+1>`. In the main pass and the sound pass each picture has a `MiniMaxH3AddGuide`: the start frame's at frame 0 (added by the adapter), guide frame n's at `round(cs:guide_at_<n−1> × 24)`. The graph has three guides; the ones the clip does not use are cut out of the chain.
 
-**Extend.** The clip's last 22 frames and their sound guide the new clip from frame 0 (`cs:extend_sound` stays on), so the clip to continue needs a sound track. `durationSeconds` is the length of the generated clip, those 22 frames included. The prompt takes the base form.
+**Extend** runs a continued clip (**Frame Chaining**). The last 22 frames of the clip it continues and their sound guide the new clip from frame 0 (`cs:extend_sound` stays on), so the clip to continue needs a sound track. `durationSeconds` is the length of the generated clip, those 22 frames included. The prompt takes the base form.
 
 Guide frames are refused together with a clip to continue or a control video, and both modes on any other graph.
 

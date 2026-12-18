@@ -24,7 +24,7 @@ license: MIT
 ## Process
 
 1. Read the treatment, effective timing, style bible, and character bible.
-2. Use the `grilling` skill to sharpen the shot list before writing it: what each shot must accomplish, which lyric or beat it lands on, why its source is motion, AI clip, footage, or mixed, and – for AI clips – where a camera shot carries the moment (the theme, the song's or script's peaks, the genre) and where a blockout is needed because a prompt cannot place the shot reliably (several characters moving against each other, exact blocking, a camera path the shot library lacks or that follows the figures, action H3 would read freely). Pick a camera shot from the Shot Library's `shots/INDEX.md` by what a viewer sees. A camera shot is a highlight, not every shot's default; mind what the library's shots need (opening framing, subjects, a place with foreground or a horizon); only an AI clip without lip-sync takes one (see **Camera shots**). A blockout is likewise a highlight, never every shot's default, and only an AI clip without lip-sync and without a camera shot takes one (see **Blockouts**).
+2. Use the `grilling` skill to sharpen the shot list before writing it: what each shot must accomplish, which lyric or beat it lands on, why its source is motion, AI clip, footage, or mixed, and – for AI clips – where a camera shot carries the moment (the theme, the song's or script's peaks, the genre) and where a blockout is needed because a prompt cannot place the shot reliably (several characters moving against each other, exact blocking, a camera path the shot library lacks or that follows the figures, action H3 would read freely). Pick a camera shot from the Shot Library's `shots/INDEX.md` by what a viewer sees. A camera shot is a highlight, not every shot's default; mind what the library's shots need (opening framing, subjects, a place with foreground or a horizon); only an AI clip without lip-sync takes one (see **Camera shots**). A blockout is likewise a highlight, never every shot's default, and only an AI clip without lip-sync and without a camera shot takes one (see **Blockouts**). On a MiniMax H3 Max model, also ask where a clip has to pass through a picture at a moment the timing names (guide frames) and where a take runs longer than one clip (chained shots; see **Guide frames and chained shots**).
 3. Write `storyboard.yaml`:
    - Shots ordered by start time, IDs `shot-001`, `shot-002`, …
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
@@ -38,7 +38,9 @@ license: MIT
    - Lip-sync shots: `source: ai-clip` plus `lipSync: { character: <id> }`. Anchor start/end tightly to the sung line (word timestamps), keep each ≤ 30 s, and write `prompts.keyframe` for a frontal face shot.
    - Camera shots: an AI clip whose moment a camera move carries names `cameraShot: <slug>` of the Shot Library; a shorter shot gets `clipIn` once its clip is watched (**Camera shots**, below).
    - Blockouts: an AI clip whose action, exact blocking or camera path a prompt cannot place reliably gets `blockout: true` and no `cameraShot`; `ai-clips` writes `assets/blockouts/<shot>.json` (`blockout.md`).
-   - Text, highlights, transition, style refs, character refs, and chaining when relevant.
+   - Guide frames: an AI clip on a MiniMax H3 Max model that has to pass through a picture at a moment the timing names gets `guideFrames`, at most three, each `{ at: <anchor>, prompt: <keyframe prompt> }` (**Guide frames and chained shots**, below).
+   - Chained shots: a take longer than one clip is split into shots whose later ones name `chaining: { enabled: true, from: <the shot before> }` (**Guide frames and chained shots**, below).
+   - Text, highlights, transition, style refs, and character refs when relevant.
    - Every component a motion shot, motion layer, or overlay names that the registry does not hold gets an entry in the top-level `components` list: `{ name, purpose, craft? }`, the PascalCase name the shots use, its purpose in one sentence (the art director judges it by that), and the craft style it is built in. The assets stage builds each entry as its own asset package (`assets-plan`); until then `validate` warns that the component is not built yet. A component the list leaves out gets no package, so nothing builds it.
    - A motion shot of a production whose `style.yaml` sets `motion.craft` names a component already built in that craft, or plans a new one with that `craft` in its `components` entry.
    - `model_choice` on a shot only when the user asks for another model for that shot in a shot round (a contact-sheet note's `change`, or the user's words): the same shape as in `project.yaml`, e.g. `model_choice: { video: { provider: fal, model: kling-4 } }`: a group (`image`, `video`, `lipsync`) or a single operation (`first_last_frame`, `image_edit`, …) with a catalog model id of `config/models.yaml` at that provider. The shot's operations then run on it; `npm run cli -- models projects/<slug> --shot <id>` shows the result.
@@ -47,7 +49,7 @@ license: MIT
    - AI shots follow the composition rules below and name their continuity references (next section).
 4. Run `npm run cli -- validate projects/<slug>`. Fix schema errors, unresolved anchors, gaps, overlaps, missing references, and source-rule violations.
 5. Run `npm run cli -- contact-sheet projects/<slug>`.
-6. Write `storyboard.md` with a human-readable table, the "Short openers" table, the "Camera shots" table (below, when any shot names a camera shot), the "Blockouts" table (when any shot plans a blockout) and the coverage notes. Keep it derived from the YAML; do not invent shots there.
+6. Write `storyboard.md` with a human-readable table, the "Short openers" table, the "Camera shots" table (below, when any shot names a camera shot), the "Blockouts" table (when any shot plans a blockout), the "Guide frames" table (when any shot names guide frames) and the coverage notes. Keep it derived from the YAML; do not invent shots there.
 7. Ask the art-director or a storyboard critic to review the visual flow. Make at most three automatic revisions, then stop and record the remaining concerns in the review report.
 8. Update the state with `npm run cli -- stage-done <project> storyboard --outputs storyboard.yaml,storyboard.md,review/contact-sheet.svg`.
 
@@ -142,6 +144,55 @@ clip through MiniMax H3's Fun ControlNet (`ai-clips`, `blockout.md`).
 | Shot | Why a prompt cannot place it |
 |---|---|
 
+## Guide frames and chained shots
+
+Both need a MiniMax H3 Max model as the shot's video model (`npm run cli -- models projects/<slug> --shot <id>` names
+`minimax-h3-max`, `-fast` or `-draft`). On any other model, plan neither: guide frames are refused, and a chained
+shot starts from its predecessor's last frame as a fresh clip.
+
+**Guide frames** (ST-234) are pictures the shot's clip passes through at a moment inside the shot: a pose on a
+downbeat, an object revealed on a word, a turn on the line's last syllable. The clip starts on the keyframe and
+reaches each guide frame at its anchor.
+
+- **A highlight, not the default:** give guide frames where the timing names a moment the picture must hit; most
+  AI clips have none.
+- **At most three,** each an anchor (`downbeat`, `word`, `line`, `beat`, like the shot's `start`) and a keyframe
+  prompt. Each lies at least 0.5 s after the shot's start and after the guide frame before it, and no later than the
+  shot's end (`validate`).
+- **The prompt says what differs** from the shot's keyframe – the pose, the gesture, the revealed object – and keeps
+  the keyframe's framing, set and light: the guide frame is an edit of the keyframe.
+- **Only on a plain AI clip:** never on a lip-sync shot, a camera shot, a blockout shot or a chained shot (`validate`
+  refuses them).
+
+```yaml
+- id: shot-012
+  source: ai-clip
+  start: { type: line, id: chorus_1_l1, edge: start }
+  end: { type: line, id: chorus_1_l2, edge: start }
+  prompts:
+    keyframe: "Medium shot, the robot stands at the workbench in the workshop, arms at its sides, facing the lens."
+    video: "The robot slowly raises its right arm and points at the lens."
+  guideFrames:
+    - at: { type: downbeat, index: 33 }
+      prompt: "The same shot; the robot's right arm is raised and points straight at the lens."
+```
+
+**Chained shots** carry one take across several clips. A take longer than one clip (a clip is at most 10 s, and a
+chained clip on a Max model at most about 9 s) becomes several shots; each later one names
+`chaining: { enabled: true, from: <the shot before> }` and has no keyframe. On a Max model the chained clip continues
+its predecessor's motion and sound (Extend), so the cut between them is a cut of zero duration: `transition: cut`, the
+same set, characters and light, no change of framing at the cut.
+
+- Keep each chained shot's clip under 9 s; a longer one starts from the predecessor's last frame instead and shows a
+  visible seam.
+- The predecessor needs a clip with sound, which every H3 model makes.
+- A chained shot names no guide frames.
+
+In `storyboard.md`, list each guide frame with its reason in a "Guide frames" table:
+
+| Shot | Guide frame | At | Why the clip must hit it |
+|---|---|---|---|
+
 ## Short openers
 
 A project that cuts Shorts (ADR 0066) opens each Short on a hook line chosen here, before any shot is written.
@@ -173,6 +224,8 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - Every source-specific rule is satisfied.
 - Every camera shot is an AI clip without lip-sync with the library's subjects on screen, has its reason in `storyboard.md`, and its shorter shot has `clipIn` set after the clip is watched.
 - Every blockout shot is an AI clip without lip-sync or camera shot, has its reason in `storyboard.md`, and writes the scene the blockout plans in its description and prompts.
+- Every shot with guide frames runs on a MiniMax H3 Max model, is a plain AI clip, has at most three, each with an anchor, a prompt that changes only what differs from the keyframe, and its reason in `storyboard.md`.
+- Every chained shot on a Max model cuts with `transition: cut` and keeps its clip under 9 s.
 - Every Terminal overrun warning of `validate` is fixed, or its cut-off is meant.
 - A project that cuts Shorts has at least three Short openers on three different lines, each composed as above, and its "Short openers" table in `storyboard.md`, each row with its "Applies" cell.
 - `storyboard.md` and the contact sheet reflect the YAML.
@@ -188,4 +241,5 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - A storyboard that ignores a whole section of the song.
 - A camera shot on every AI clip, on a lip-sync shot, or without the recipe's opening framing or foreground.
 - A blockout on every AI clip, on a lip-sync shot, or on a shot with a camera shot.
+- Guide frames on every AI clip, on a model other than MiniMax H3 Max, or with a prompt that redraws the whole scene instead of the change.
 - Continuity kept only in prose: a state change described in one shot's description and forgotten in the next shots' refs.

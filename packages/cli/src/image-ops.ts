@@ -270,6 +270,15 @@ export async function clipFrame(clip: string, position: FramePosition, output: s
   return output;
 }
 
+/** The frame of a clip at `seconds`. */
+export async function clipFrameAt(clip: string, seconds: number, output: string): Promise<string> {
+  if (!existsSync(clip)) throw new ValidationError(`Missing clip: ${clip}`);
+  await ensureDir(dirname(output));
+  ffmpeg(['-ss', seconds.toFixed(3), '-i', clip, '-frames:v', '1', '-update', '1', output]);
+  if (!existsSync(output)) throw new ValidationError(`Could not read the frame at ${seconds} s of ${clip}.`);
+  return output;
+}
+
 /** First, middle, and last frame of a clip, as `<stem>-first.png` … in `directory`. */
 export async function clipFrames(clip: string, directory: string): Promise<string[]> {
   const stem = basename(clip, extname(clip));
