@@ -261,6 +261,7 @@ and in an episode the script (`packages/core/src/timing.ts:455-577`). One model 
 | Layers | at least two Layers | for mixed |
 | Focus point | x and y in 0–1, default centre | no |
 | Chaining | enabled, from (ShotId of an earlier shot) | no |
+| Guide frames | one to three Guide Frames in rising order, each an Anchor inside the shot and a keyframe prompt (feature `h3-max`) | no |
 | Short opener (target) | `shortOpener: true` marks the first shot of a Short: its start is a line or word anchor with the edge start and no offset, its transition a cut of zero duration, its text the line or a run of consecutive words of it (also with KineticLyrics); never in a post-credits scene | no, default false |
 
 **Layer** – Layer type (motion, ai-clip, footage), Asset, Component, Blend (read by nothing, HS-75), Order

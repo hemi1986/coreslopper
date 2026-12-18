@@ -2847,6 +2847,55 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From guide frames and chained shots to clips made on MiniMax H3 Max
+
+The storyboard agent gives a shot guide frames where the clip has to pass through a picture at a moment of the song or script, and chains a shot where one take runs on. Validation checks both, the queue makes a keyframe item per guide frame and a clip item that carries them, generate runs it in the Max workflow's Multiframe mode and a chained clip in its Extend mode, the art director judges the clip against its guide frames, and the contact sheet shows them beside the keyframe (user, 2026-12-18, feature h3-max)
+
+```mermaid
+flowchart LR
+    ACT_StageRunner(["Stage runner"]):::act
+    CMD_WriteStoryboard["Write storyboard"]:::cmd
+    EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
+    CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+    EVT_StoryboardValidated["Storyboard validated"]:::evt
+    CMD_AddQueueItem["Add queue item"]:::cmd
+    EVT_QueueItemAdded["Queue item added"]:::evt
+    CMD_RunGenerationBatch["Run a generation batch"]:::cmd
+    EVT_GenerationCompleted["⭐ Generation completed"]:::evt
+    ACT_ArtDirector(["Art director"]):::act
+    CMD_GiveVerdict["Give a verdict"]:::cmd
+    EVT_VerdictGiven["⭐ Verdict given"]:::evt
+    CMD_ApplyVerdict["Apply a verdict"]:::cmd
+    EVT_AttemptFiled["⭐ Attempt filed"]:::evt
+    RM_ContactSheet[("Contact sheet")]:::rm
+    CMD_RenderFormat["Render a format"]:::cmd
+    EVT_FormatRendered["⭐ Format rendered"]:::evt
+    ACT_StageRunner --> CMD_WriteStoryboard
+    CMD_WriteStoryboard --> EVT_StoryboardWritten
+    EVT_StoryboardWritten --> CMD_ValidateStoryboard
+    CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    EVT_StoryboardValidated --> CMD_AddQueueItem
+    CMD_AddQueueItem --> EVT_QueueItemAdded
+    EVT_QueueItemAdded --> CMD_RunGenerationBatch
+    CMD_RunGenerationBatch --> EVT_GenerationCompleted
+    EVT_GenerationCompleted --> ACT_ArtDirector
+    ACT_ArtDirector --> CMD_GiveVerdict
+    CMD_GiveVerdict --> EVT_VerdictGiven
+    EVT_VerdictGiven --> CMD_ApplyVerdict
+    CMD_ApplyVerdict --> EVT_AttemptFiled
+    EVT_AttemptFiled --> RM_ContactSheet
+    RM_ContactSheet --> CMD_RenderFormat
+    CMD_RenderFormat --> EVT_FormatRendered
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ## Bounded Contexts & Aggregates
 
 | Context | Purpose | Aggregates | Events |
@@ -2918,3 +2967,7 @@ flowchart LR
 | Board question (`AGG-BoardQuestion`) | Agent dialogue | target | – |
 | Agent session (`AGG-AgentSession`) | Agent dialogue | target | – |
 | Agent report (`AGG-AgentReport`) | Agent dialogue | target | – |
+
+## Open Hotspots
+
+- **HS-305** – Does Ripple – the Max workflow's edit of a clip from one edited frame – hold a clip of master size and shot length on the local 16 GB GPU, and does its result stand next to the original clip? _(refs: CMD-RunGenerationBatch)_
