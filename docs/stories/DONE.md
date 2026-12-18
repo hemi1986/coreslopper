@@ -240,4 +240,5 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-200](ST-200-a-failed-clip-is-requeued-as-a-clip-edit-or-a-clip-dub.md) | A failed clip whose verdict names a fix operation is requeued as a clip edit or a clip dub | domain | Generation queue | could | – | – | ST-192, ST-195, ST-199 |
 | [ST-206](ST-206-a-pose-track-becomes-a-control-video.md) | A pose track is rendered as a control video | task | Render | could | – | – | ST-196 |
 | [ST-216](ST-216-a-crash-zoom-is-ramped-after-the-render.md) | A crash zoom is ramped to three frames after the render | domain | Generation | could | – | – | ST-215 |
+| [ST-219](ST-219-bench-camera-shots-on-pika.md) | Bench whether camera shots work on Pika H3 Flex | spike | – | could | – | – | ST-215, ST-218 |
 | [ST-238](ST-238-the-contact-sheet-shows-a-shots-guide-frames.md) | The contact sheet shows a shot's guide frames | task | – | could | – | low | ST-235 |
