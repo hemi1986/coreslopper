@@ -393,6 +393,19 @@ export const LayerSchema = z.object({
   zIndex: z.number().int().default(0),
 });
 
+/**
+ * A guide frame (ST-234): a keyframe the shot's AI clip passes through at a moment inside the shot. `at` is an anchor
+ * like the shot's `start` and `end` (ADR 0005), `prompt` the guide frame's keyframe prompt, kept as written; a prompt
+ * of only spaces counts as empty.
+ */
+export const GuideFrameSchema = z.object({
+  at: AnchorSchema,
+  prompt: z
+    .string()
+    .min(1)
+    .refine((value) => value.trim() !== '', { error: 'prompt must not be blank' }),
+});
+
 export const ShotSchema = z.object({
   id: z.string().regex(/^shot-[0-9]{3}$/, 'shot id must look like shot-001'),
   section: z.string().min(1),
@@ -415,6 +428,11 @@ export const ShotSchema = z.object({
    * Plans a blockout (ADR 0073, ST-222): only an AI clip that is no lip-sync shot and names no camera shot.
    */
   blockout: z.boolean().optional(),
+  /**
+   * Guide frames of the shot's clip, in playing order (ST-234): only an AI clip that is no lip-sync shot, names no
+   * camera shot, plans no blockout and is not chained names them, at most three.
+   */
+  guideFrames: z.array(GuideFrameSchema).min(1).optional(),
   text: z.string().optional(),
   highlights: z.array(z.string()).default([]),
   transition: TransitionSchema.default({ type: 'cut', duration: 0 }),
@@ -2022,6 +2040,7 @@ export type Anchor = z.infer<typeof AnchorSchema>;
 export type Transition = z.infer<typeof TransitionSchema>;
 export type ShotSource = z.infer<typeof ShotSourceSchema>;
 export type Layer = z.infer<typeof LayerSchema>;
+export type GuideFrame = z.infer<typeof GuideFrameSchema>;
 export type Shot = z.infer<typeof ShotSchema>;
 export type Storyboard = z.infer<typeof StoryboardSchema>;
 export type StyleBible = z.infer<typeof StyleBibleSchema>;
