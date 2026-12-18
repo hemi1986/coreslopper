@@ -104,6 +104,7 @@
     "docs/glossary.md"
   ],
   "orchestrator": {
+    "harness": "claude",
     "steps": {
       "implement": {
         "opencode": {
