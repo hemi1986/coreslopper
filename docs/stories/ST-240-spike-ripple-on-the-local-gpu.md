@@ -11,7 +11,7 @@ touches: ["docs/research/ripple-spike/**", "docs/domain/events.yaml"]
 labels: [feature:h3-max]
 feature: h3-max
 sources: ["https://github.com/Thefrizzy1/The_frizzy1-Workflows/tree/main/workflows/minimax/h3-ultimate-max-12gb", "https://github.com/WepeNerd/ComfyUI-WepeNerd"]
-status: ready
+status: done
 ---
 
 ## Question
@@ -28,20 +28,20 @@ One working day, about three hours of render time; scripts and renders are throw
 `docs/research/ripple-spike/`, not product code. Generated media is not committed.
 
 ## Acceptance Criteria
-- [ ] The `WN_RippleClip` node is read from the UI export and the ComfyUI-WepeNerd source: its inputs (clip,
+- [x] The `WN_RippleClip` node is read from the UI export and the ComfyUI-WepeNerd source: its inputs (clip,
       length, megapixels, the edited frames and their positions), how many edited frames it takes, and what an API
       run has to send in place of the node's Download frame and upload buttons.
-- [ ] One clip of 3 s and one of 5.17 s (124 frames) at 1920x1088, made on `minimax-h3-max`, each with one frame
+- [x] One clip of 3 s and one of 5.17 s (124 frames) at 1920x1088, made on `minimax-h3-max`, each with one frame
       edited through the local `image_edit` default – a changed colour of one object, and an object removed.
-- [ ] Ripple runs on each at 0.25 MP with Steppe 2x, then at the megapixels that give 1920x1088 after Steppe 2x,
+- [x] Ripple runs on each at 0.25 MP with Steppe 2x, then at the megapixels that give 1920x1088 after Steppe 2x,
       then with Upscale Off at full size if memory allows: for every run the output size, the frame count, the time
       and the peak VRAM, and whether it ran out of memory.
-- [ ] For every clip that ran: whether the change holds on the first, middle and last frame, whether everything
+- [x] For every clip that ran: whether the change holds on the first, middle and last frame, whether everything
       else stays as in the original (by eye and as PSNR outside the changed region), whether motion and timing are
       kept, and whether the sound is the original's.
-- [ ] The longest clip and the largest size Ripple holds on 16 GB, and whether a longer clip can be edited in
+- [x] The longest clip and the largest size Ripple holds on 16 GB, and whether a longer clip can be edited in
       parts.
-- [ ] The result goes into `docs/research/ripple-spike/README.md` with a recommendation: whether Ripple suits a
+- [x] The result goes into `docs/research/ripple-spike/README.md` with a recommendation: whether Ripple suits a
       `final` clip, a draft only, or neither; the limits a command would refuse; and the stories to write. HS-305
       is resolved with it.
 

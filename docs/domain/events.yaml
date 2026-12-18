@@ -5233,7 +5233,8 @@ hotspots:
   - id: HS-305
     question: "Does Ripple – the Max workflow's edit of a clip from one edited frame – hold a clip of master size and shot length on the local 16 GB GPU, and does its result stand next to the original clip?"
     refs: [CMD-RunGenerationBatch]
-    status: open
+    status: resolved
+    resolution: "Yes. At 0.52 MP with Steppe 2x Ripple saves 1920x1088 for every H3 length up to 243 frames on the local 16 GB GPU (3 s in about 6 min, 5.17 s in 12 min, 10.1 s in 42 min, no run out of memory); the change holds from the first frame to the last, the rest follows the source at about 32-33 dB PSNR with motion, timing and the source's sound kept. It renders every frame again, so faces drift a little and a Ripple clip is reviewed like a new attempt. It suits a final clip; 0.25 MP is a preview below master size, and full size without upscale takes about 40 min per 3 s for 1 dB (spike 2026-12-18, docs/research/ripple-spike/README.md; recommendation, not reviewed by the user – delegated)"
 
 flows:
   - id: FLOW-AutonomousStage

@@ -2967,7 +2967,3 @@ flowchart LR
 | Board question (`AGG-BoardQuestion`) | Agent dialogue | target | – |
 | Agent session (`AGG-AgentSession`) | Agent dialogue | target | – |
 | Agent report (`AGG-AgentReport`) | Agent dialogue | target | – |
-
-## Open Hotspots
-
-- **HS-305** – Does Ripple – the Max workflow's edit of a clip from one edited frame – hold a clip of master size and shot length on the local 16 GB GPU, and does its result stand next to the original clip? _(refs: CMD-RunGenerationBatch)_
