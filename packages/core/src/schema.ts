@@ -395,11 +395,15 @@ export const LayerSchema = z.object({
 
 /**
  * A guide frame (ST-234): a keyframe the shot's AI clip passes through at a moment inside the shot. `at` is an anchor
- * like the shot's `start` and `end` (ADR 0005), `prompt` the guide frame's keyframe prompt.
+ * like the shot's `start` and `end` (ADR 0005), `prompt` the guide frame's keyframe prompt, kept as written; a prompt
+ * of only spaces counts as empty.
  */
 export const GuideFrameSchema = z.object({
   at: AnchorSchema,
-  prompt: z.string().min(1),
+  prompt: z
+    .string()
+    .min(1)
+    .refine((value) => value.trim() !== '', { error: 'prompt must not be blank' }),
 });
 
 export const ShotSchema = z.object({

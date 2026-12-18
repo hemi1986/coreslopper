@@ -142,6 +142,14 @@ describe('storyboard guide frames', () => {
     expect(() => resolve({ guideFrames: [] })).toThrow();
     expect(() => resolve({ guideFrames: [{ at: at(14) }] })).toThrow();
     expect(() => resolve({ guideFrames: [{ at: at(14), prompt: '' }] })).toThrow();
+    expect(() => resolve({ guideFrames: [{ at: at(14), prompt: '   ' }] })).toThrow('prompt must not be blank');
+    expect(() => resolve({ guideFrames: [{ at: at(14), prompt: ' \n\t' }] })).toThrow('prompt must not be blank');
+  });
+
+  it('keeps the prompt of a guide frame as written', () => {
+    const resolved = resolve({ guideFrames: [{ at: at(14), prompt: ' Mara turns.\n' }] });
+
+    expect(resolved.shots[1]!.guideFrames![0]!.prompt).toBe(' Mara turns.\n');
   });
 
   it('warns about the explicit time anchor of a guide frame', () => {
