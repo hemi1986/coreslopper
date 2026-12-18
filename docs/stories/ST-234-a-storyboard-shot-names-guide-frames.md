@@ -14,7 +14,7 @@ depends_on: []
 touches: ["packages/core/src/schema.ts", "packages/core/src/timing.ts", "schema/**", "tests/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: ready
+status: in-progress
 ---
 
 ## Story
