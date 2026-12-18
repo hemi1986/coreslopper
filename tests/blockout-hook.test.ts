@@ -84,4 +84,17 @@ describe('the blockout hook and validate-file', () => {
     await writeFile(record, '{ not a blockout');
     expect(runHook(record).status).toBe(0);
   }, 120_000);
+
+  it('ST-231: The artifacts hook names both broken rules on edit', async () => {
+    const mara = BLOCKOUT.mannequins[0]!;
+    const target = await workspace({
+      blockout: { ...BLOCKOUT, seconds: 3, mannequins: [mara, { ...mara, facing: 90 }, BLOCKOUT.mannequins[1]!] },
+    });
+
+    const blocked = runHook(target.blockoutPath('shot-004'));
+
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).toContain('shot-004: seconds is 3 but the blockout lasts 3.0417 s (73 frames at 24 fps)');
+    expect(blocked.stderr).toContain('shot-004: the character mara has 2 mannequins, a character on screen has exactly one');
+  }, 120_000);
 });

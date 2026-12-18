@@ -11,12 +11,13 @@ Video**. Never write three.js code or hand-build a scene: one tested composition
 All coordinates and sizes are in metres; the floor is y = 0. Positions of props are solid centres; rotations and
 mannequin `facing` are in degrees (XYZ Euler for props, around Y for facing: 0 looks along +Z, 90 along +X). Camera
 key `focalLength` is in millimetres on three.js' default 35 mm film gauge. Times are seconds inside the shot's length
-rounded up to the next MiniMax H3 length: `17n + 5` frames at 24 fps (a 3 s shot renders 73 frames = 3.04 s). Write
-the shot's own length in `seconds`; the renderer and the checks use the shot's rounded length.
+rounded up to the next MiniMax H3 length: `17n + 5` frames at 24 fps (a 3 s shot renders 73 frames, a 5 s shot 124).
+Write that rounded length in `seconds`, the frame count divided by 24 with four decimals (`3.0417`, `5.1667`): the
+check refuses a `seconds` that does not round to the frame count and names the value to write.
 
 ```json
 {
-  "seconds": 5,
+  "seconds": 5.1667,
   "mannequins": [
     {
       "character": "mara",
@@ -44,7 +45,8 @@ the shot's own length in `seconds`; the renderer and the checks use the shot's r
 ```
 
 - **Mannequins.** Every character on screen in the shot (`refs.characters`) has a named mannequin with its
-  `character` id, and every named mannequin is a character on screen; at most 3 named and 6 mannequins in all. A
+  `character` id – exactly one per character – and every named mannequin is a character on screen; at most 3 named
+  and 6 mannequins in all. A
   figure that is no named character is an extra: `"extra": true` and no `character`. `body` is `male` (default) or
   `female`. `moves` defaults to `idle` at 0 s, `path` to the origin at 0 s, `facing` to 0.
 - **Paths and facing.** Every mannequin move is in place; the `path` keys (`{ at, x, z }` on the floor) move it along

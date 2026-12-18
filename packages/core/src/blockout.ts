@@ -71,11 +71,29 @@ export function blockoutProblems(input: BlockoutCheckInput): string[] {
   const outside = (at: number): boolean => !Number.isFinite(at) || at < 0 || at > lengthSeconds + 1e-9;
   const onScreen = new Set(charactersOnScreen);
 
+  // The file's seconds states the length to the frame: seconds × 24 rounds to the frame count (ST-231).
+  const frames = Math.round(lengthSeconds * BLOCKOUT_FPS);
+  if (!Number.isFinite(blockout.seconds) || Math.round(blockout.seconds * BLOCKOUT_FPS) !== frames) {
+    problems.push(
+      `${shotId}: seconds is ${blockout.seconds} but the blockout lasts ${(frames / BLOCKOUT_FPS).toFixed(4)} s ` +
+        `(${frames} frames at ${BLOCKOUT_FPS} fps)`,
+    );
+  }
+
   const namedMannequins = blockout.mannequins.filter((mannequin) => mannequin.character !== undefined);
   const named = new Set(namedMannequins.map((mannequin) => mannequin.character));
   for (const character of onScreen) {
     if (!named.has(character)) {
       problems.push(`${shotId}: the character ${character} is on screen but has no mannequin`);
+    }
+  }
+  const mannequinsPerCharacter = new Map<string, number>();
+  for (const mannequin of namedMannequins) {
+    mannequinsPerCharacter.set(mannequin.character!, (mannequinsPerCharacter.get(mannequin.character!) ?? 0) + 1);
+  }
+  for (const [character, count] of mannequinsPerCharacter) {
+    if (count > 1 && onScreen.has(character)) {
+      problems.push(`${shotId}: the character ${character} has ${count} mannequins, a character on screen has exactly one`);
     }
   }
   for (const mannequin of namedMannequins) {

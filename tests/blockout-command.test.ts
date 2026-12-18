@@ -161,6 +161,60 @@ describe('blockout command', () => {
     expect(renderer.media).toEqual([]);
   });
 
+  it('ST-231: A blockout that states its length is rendered', async () => {
+    const target = await workspace({ blockout: { ...BLOCKOUT, seconds: 3.0417 } });
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await rendered(target);
+
+    const dir = join(target.projectDir, 'assets', 'blockouts');
+    expect(existsSync(join(dir, 'shot-004.preview.mp4'))).toBe(true);
+    expect(existsSync(join(dir, 'shot-004.depth.mp4'))).toBe(true);
+    expect(renderer.media.map((call) => (call.inputProps as { pass: string }).pass)).toEqual(['preview', 'depth']);
+    for (const call of renderer.media) {
+      expect((call.inputProps as { durationInFrames: number }).durationInFrames).toBe(73);
+      expect(call.composition).toMatchObject({ durationInFrames: 73, fps: 24 });
+    }
+  });
+
+  it('ST-231: A blockout whose seconds is not its length is refused', async () => {
+    const target = await workspace({ blockout: { ...BLOCKOUT, seconds: 3 } });
+    const dir = join(target.projectDir, 'assets', 'blockouts');
+    const earlier = {
+      preview: join(dir, 'shot-004.preview.mp4'),
+      depth: join(dir, 'shot-004.depth.mp4'),
+      record: join(dir, 'shot-004.render.json'),
+    };
+    await writeFile(earlier.preview, 'earlier preview');
+    await writeFile(earlier.depth, 'earlier depth');
+    await writeFile(earlier.record, '{"earlier":true}\n');
+
+    const error = await rendered(target).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe(
+      'shot-004: seconds is 3 but the blockout lasts 3.0417 s (73 frames at 24 fps)',
+    );
+    expect(renderer.media).toEqual([]);
+    expect(await readFile(earlier.preview, 'utf8')).toBe('earlier preview');
+    expect(await readFile(earlier.depth, 'utf8')).toBe('earlier depth');
+    expect(await readFile(earlier.record, 'utf8')).toBe('{"earlier":true}\n');
+  });
+
+  it('ST-231: A second mannequin for the same character is refused', async () => {
+    const mara = BLOCKOUT.mannequins[0]!;
+    const blockout = { ...BLOCKOUT, mannequins: [mara, { ...mara, facing: 90 }, BLOCKOUT.mannequins[1]!] };
+    const target = await workspace({ blockout });
+
+    const error = await rendered(target).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe(
+      'shot-004: the character mara has 2 mannequins, a character on screen has exactly one',
+    );
+    expect(renderer.media).toEqual([]);
+  });
+
   it('refuses every broken rule at once and keeps an earlier render', async () => {
     const blockout = {
       ...BLOCKOUT,
