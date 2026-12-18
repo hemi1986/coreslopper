@@ -509,4 +509,24 @@ describe('the contact sheet guide frames', () => {
     );
     expect(panel.all().filter((node) => node.className === 'sheet-guide').map((node) => node.text())).toEqual(['2.0 s', '4.0 s']);
   });
+
+  it('keeps a guide frame whose image is not filed, without an image', async () => {
+    const { dir } = await workspace();
+    await guideFrames(dir);
+    await fileAsset(dir, 'assets/keyframes/shot-002.guide-2.png', 'png');
+    const card = ok(await contactSheet(dir)).cards[1]!;
+    expect(card.guideFrames).toEqual([
+      { afterStartSeconds: expect.closeTo(1, 6) },
+      { afterStartSeconds: expect.closeTo(2.5, 6), image: { path: 'assets/keyframes/shot-002.guide-2.png', modified: expect.any(String) } },
+    ]);
+  });
+
+  it('says a guide frame is not generated yet, by its number, with its seconds', () => {
+    const shot = { ...card('shot-002'), guideFrames: [filedGuide(1, 1), { afterStartSeconds: 2.5 }] };
+    const body = view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [shot] });
+    const guides = nodes(body).filter((node) => node.className === 'sheet-guide');
+    expect(guides[0]!.text()).toBe('1.0 s');
+    expect(guides[1]!.text()).toBe('Guide frame 2 not generated yet2.5 s');
+    expect(guides[1]!.all().some((node) => node.tagName === 'IMG')).toBe(false);
+  });
 });

@@ -28,7 +28,7 @@ with its seconds after the shot's start ("2.0 s"). A guide frame whose image is 
 ## Acceptance Criteria
 - [x] A card of a shot with two filed guide frames shows the label "Guide frames" and both images after the
       keyframe, in order, each with its seconds after the shot's start with one decimal.
-- [ ] A guide frame without a filed image shows "Guide frame <n> not generated yet" and its seconds.
+- [x] A guide frame without a filed image shows "Guide frame <n> not generated yet" and its seconds.
 - [ ] A shot without guide frames shows no guide frame element.
 - [ ] The board serves the guide frame images through its whitelist of project files.
 - [ ] Tests for the read model (filed, not generated, none) and the whitelist; `npm test`, `npm run typecheck` and
