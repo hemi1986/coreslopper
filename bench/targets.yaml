@@ -176,6 +176,24 @@ targets:
     operations:
       textToVideo: { prompt: h3, params: { megapixels: 0.9 } }
 
+  # Camera shots (ST-219, ADR 0072 decision 4): run the `camera-shots` set on both to see whether a camera clause moves
+  # the camera on Pika H3 Flex as it does on plain H3. `turbo` goes through `node_inputs`, because the batch keeps
+  # `params.turbo` for local clips and never hands it to a plain H3 graph.
+  camera-h3:
+    description: Local plain MiniMax H3 with the camera-shot settings (20 steps, no turbo LoRA, references at full size)
+    provider: comfyui
+    operations:
+      referenceToVideo:
+        model: minimax-h3
+        prompt: h3
+        params: { steps: 20, ref_image_size: max, node_inputs: { "cs:turbo.value": false } }
+
+  camera-pika:
+    description: Local Pika H3 Flex reference-to-video as it ships (distilled LoRA, LCM sampler), with the Flex prompt
+    provider: comfyui
+    operations:
+      referenceToVideo: { model: minimax-h3-pika }
+
   mock:
     description: Mock provider for tests and dry runs; costs nothing, renders placeholders
     provider: mock

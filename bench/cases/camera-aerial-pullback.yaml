@@ -1,0 +1,50 @@
+# A camera shot on plain MiniMax H3 and on Pika H3 Flex (ST-219): run the `camera-shots` set on `camera-h3` and
+# `camera-pika`. The `h3` and `flex` prompts carry the same words; the camera clause is the recipe's shot line.
+id: camera-aerial-pullback
+title: Aerial pullback from the woman over the harbour
+sets:
+  - camera-shots
+focus: "The camera retreats and climbs until the subject is a small figure and the location opens out."
+operation: referenceToVideo
+role: video.reference_to_video
+seed: 2190
+durationSeconds: 5.17
+prompt: 'The camera pulls out with large amplitude at fast speed while pedestalling up, over the whole harbour.'
+h3:
+  subjects:
+    - 'the woman with short grey hair, a green raincoat and a brown leather satchel in <Picture 1>. Features to follow exactly: her exact facial structure, features and proportions stay identical to <Picture 1> in every frame. Do not carry over the studio background and the panel layout of <Picture 1>.'
+  summary:
+    tasks: ['reference generation']
+    text: 'The target video shows <Subject 1> standing on a wet harbour quay, in a waist-up medium close-up, as the camera performs an aerial pullback.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'her face, hair, raincoat and satchel are held identical to <Picture 1> in every frame.' }
+  style: 'The target video is live-action and cinematic, shot on an ARRI Alexa with a 50mm lens, soft overcast daylight, cool muted palette.'
+  shots:
+    - text: 'A waist-up medium close-up frames <Subject 1> standing on the wet harbour quay, breathing softly, blinking and shifting her weight a little, with a red crane, stacked wooden crates and moored fishing boats behind her. The camera pulls out with large amplitude at fast speed while pedestalling up, rising and retreating until <Subject 1> is a small lone figure far below and the whole harbour opens out around her. At about two seconds her head tips slowly back to take in the scale of the place as it opens around her.'
+  soundscape: 'Water laps against the quay, a halyard clinks against a mast, gulls call in the middle distance.'
+flex:
+  subjects:
+    - is: 'the woman with short grey hair, a green raincoat and a brown leather satchel'
+      picture: 1
+      features: 'her exact facial structure, features and proportions stay identical to <Picture 1> in every frame'
+      avoid: 'the studio background and the panel layout of <Picture 1>'
+  summary: 'The target video shows <Subject 1> standing on a wet harbour quay, in a waist-up medium close-up, as the camera performs an aerial pullback.'
+  retention:
+    - { subject: 1, appears: '[Shot 1]', label: fully_preserved, note: 'her face, hair, raincoat and satchel are held identical to <Picture 1> in every frame.' }
+  style: 'The target video is live-action and cinematic, shot on an ARRI Alexa with a 50mm lens, soft overcast daylight, cool muted palette.'
+  shots:
+    - 'A waist-up medium close-up frames <Subject 1> standing on the wet harbour quay, breathing softly, blinking and shifting her weight a little, with a red crane, stacked wooden crates and moored fishing boats behind her. The camera pulls out with large amplitude at fast speed while pedestalling up, rising and retreating until <Subject 1> is a small lone figure far below and the whole harbour opens out around her. At about two seconds her head tips slowly back to take in the scale of the place as it opens around her.'
+  soundscape: 'Water laps against the quay, a halyard clinks against a mast, gulls call in the middle distance.'
+fixtures:
+  sheet: { from: camera-shots/character-sheet.png }
+inputs:
+  references: [sheet]
+frames: [0.05, 0.2, 0.4, 0.6, 0.8, 0.95]
+rubric:
+  - id: camera-move
+    check: The camera retreats and climbs until she is a small lone figure far below and the harbour opens out around her; a flat widening with no travel over the ground fails.
+    weight: 3
+  - id: identity
+    check: She keeps the face, short grey hair, green raincoat and satchel of the character sheet.
+  - id: scene
+    check: The clip shows the harbour quay without the sheet's background or panel layout, and without melting or flicker.
