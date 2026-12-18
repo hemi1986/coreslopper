@@ -15,7 +15,7 @@ depends_on: [ST-215, ST-219]
 labels: [feature:h3-camera-shots]
 feature: h3-camera-shots
 sources: [docs/research/h3-camera-shots-on-pika.md]
-status: in-progress
+status: done
 ---
 
 ## Story
