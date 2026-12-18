@@ -103,6 +103,31 @@ describe('storyboard guide frames', () => {
     expect(refusal(16, 14)).toBe('shot-004: guide frame 2 lies -2 s after guide frame 1; at least 0.5 s');
   });
 
+  it('ST-234: A shot of another kind refuses guide frames', () => {
+    const guideFrames = [guideFrame(14)];
+    const others: Record<string, unknown>[] = [
+      { lipSync: { character: 'mara' } },
+      { cameraShot: 'dolly-zoom' },
+      { blockout: true },
+      { chaining: { enabled: true, from: 'shot-001' } },
+      { source: 'motion', motion: { component: 'TitleCard' } },
+    ];
+
+    for (const other of others) {
+      expect(message(() => resolve({ ...other, guideFrames })), JSON.stringify(other)).toBe(
+        'shot-004: only an AI clip without lip-sync, camera shot, blockout and chaining names guide frames',
+      );
+      // Each of these shots validates without guide frames, so the refusal is about them alone.
+      expect(resolve(other).shots).toHaveLength(3);
+    }
+  });
+
+  it('accepts guide frames on a shot whose chaining is off', () => {
+    const resolved = resolve({ chaining: { enabled: false, from: 'shot-001' }, guideFrames: [guideFrame(14)] });
+
+    expect(resolved.shots[1]!.guideFrames).toHaveLength(1);
+  });
+
   it('accepts three guide frames exactly 0.5 s apart from the start and each other', () => {
     // 12.7 - 12.2 is 0.4999999999999982 in floating point.
     const shots = [shot('shot-001', 0, 11.7), shot('shot-004', 11.7, 17, { guideFrames: [12.2, 12.7, 13.2].map(guideFrame) })];
