@@ -1,0 +1,55 @@
+# A camera shot on plain MiniMax H3 and on Pika H3 Flex (ST-219): run the `camera-shots` set on `camera-h3` and
+# `camera-pika`. The `h3` and `flex` prompts carry the same words; the camera clause is the recipe's shot line.
+# The pan's destination is a second person described in text, so the case needs the one character sheet only.
+id: camera-whip-pan
+title: Whip pan from the woman to a fisherman
+sets:
+  - camera-shots
+focus: "A sideways tear from one person to another, smeared in the middle and ending held on the second."
+operation: referenceToVideo
+role: video.reference_to_video
+seed: 2190
+durationSeconds: 5.17
+prompt: 'The camera whip pans right away from her and lands on a fisherman further along the quay.'
+h3:
+  subjects:
+    - 'the woman with short grey hair, a green raincoat and a brown leather satchel in <Picture 1>. Features to follow exactly: her exact facial structure, features and proportions stay identical to <Picture 1> in every frame. Do not carry over the studio background and the panel layout of <Picture 1>.'
+    - 'a broad-shouldered fisherman with a dark beard, a yellow oilskin coat and a navy knitted cap.'
+  summary:
+    tasks: ['reference generation']
+    text: 'The target video shows <Subject 1> coiling a mooring rope on a wet harbour quay and <Subject 2> further along it, in a medium shot, as the camera performs a whip pan.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'her face, hair, raincoat and satchel are held identical to <Picture 1> in every frame.' }
+    - { subject: 2, shots: [1], marker: fully_preserved, text: 'his beard, coat and cap stay the same while he is in frame.' }
+  style: 'The target video is live-action and cinematic, shot on an ARRI Alexa with a 50mm lens, soft overcast daylight, cool muted palette.'
+  shots:
+    - text: 'A medium shot frames <Subject 1> standing on the wet harbour quay, coiling a wet mooring rope in both hands, with a red crane, stacked wooden crates and lamp posts behind her. The camera starts framed on <Subject 1>, then whip pans right away from her and lands on <Subject 2> standing further along the quay, hauling a fishing net hand over hand, stacked wooden crates and lamp posts between them smearing into streaked horizontal motion blur through the middle of the move, the frame settling and resolving sharply on <Subject 2>. The shot ends held on <Subject 2>, not on <Subject 1>. At about four seconds <Subject 2> looks up from the net and grins.'
+  soundscape: 'Water laps against the quay, a halyard clinks against a mast, gulls call in the middle distance.'
+flex:
+  subjects:
+    - is: 'the woman with short grey hair, a green raincoat and a brown leather satchel'
+      picture: 1
+      features: 'her exact facial structure, features and proportions stay identical to <Picture 1> in every frame'
+      avoid: 'the studio background and the panel layout of <Picture 1>'
+    - is: 'a broad-shouldered fisherman with a dark beard, a yellow oilskin coat and a navy knitted cap'
+  summary: 'The target video shows <Subject 1> coiling a mooring rope on a wet harbour quay and <Subject 2> further along it, in a medium shot, as the camera performs a whip pan.'
+  retention:
+    - { subject: 1, appears: '[Shot 1]', label: fully_preserved, note: 'her face, hair, raincoat and satchel are held identical to <Picture 1> in every frame.' }
+    - { subject: 2, appears: '[Shot 1]', label: fully_preserved, note: 'his beard, coat and cap stay the same while he is in frame.' }
+  style: 'The target video is live-action and cinematic, shot on an ARRI Alexa with a 50mm lens, soft overcast daylight, cool muted palette.'
+  shots:
+    - 'A medium shot frames <Subject 1> standing on the wet harbour quay, coiling a wet mooring rope in both hands, with a red crane, stacked wooden crates and lamp posts behind her. The camera starts framed on <Subject 1>, then whip pans right away from her and lands on <Subject 2> standing further along the quay, hauling a fishing net hand over hand, stacked wooden crates and lamp posts between them smearing into streaked horizontal motion blur through the middle of the move, the frame settling and resolving sharply on <Subject 2>. The shot ends held on <Subject 2>, not on <Subject 1>. At about four seconds <Subject 2> looks up from the net and grins.'
+  soundscape: 'Water laps against the quay, a halyard clinks against a mast, gulls call in the middle distance.'
+fixtures:
+  sheet: { from: camera-shots/character-sheet.png }
+inputs:
+  references: [sheet]
+frames: [0.05, 0.2, 0.4, 0.6, 0.8, 0.95]
+rubric:
+  - id: camera-move
+    check: The camera tears sideways off the woman and lands on the fisherman, the middle of the move smeared into horizontal motion blur, and ends held on him. A slow glide or a cut fails.
+    weight: 3
+  - id: identity
+    check: She keeps the face, short grey hair, green raincoat and satchel of the character sheet.
+  - id: scene
+    check: The clip shows the harbour quay without the sheet's background or panel layout, and without melting or flicker.

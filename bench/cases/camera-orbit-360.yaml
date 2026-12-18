@@ -1,0 +1,50 @@
+# A camera shot on plain MiniMax H3 and on Pika H3 Flex (ST-219): run the `camera-shots` set on `camera-h3` and
+# `camera-pika`. The `h3` and `flex` prompts carry the same words; the camera clause is the recipe's shot line.
+id: camera-orbit-360
+title: 360 orbit around the woman on the quay
+sets:
+  - camera-shots
+focus: "A complete circle around the subject that returns to the front."
+operation: referenceToVideo
+role: video.reference_to_video
+seed: 2190
+durationSeconds: 5.17
+prompt: 'The camera performs an arc shot around her with large amplitude at fast speed, sweeping a complete circle.'
+h3:
+  subjects:
+    - 'the woman with short grey hair, a green raincoat and a brown leather satchel in <Picture 1>. Features to follow exactly: her exact facial structure, features and proportions stay identical to <Picture 1> in every frame. Do not carry over the studio background and the panel layout of <Picture 1>.'
+  summary:
+    tasks: ['reference generation']
+    text: 'The target video shows <Subject 1> standing on a wet harbour quay, in a waist-up medium close-up, as the camera performs a 360 orbit.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'her face, hair, raincoat and satchel are held identical to <Picture 1> in every frame.' }
+  style: 'The target video is live-action and cinematic, shot on an ARRI Alexa with a 50mm lens, soft overcast daylight, cool muted palette.'
+  shots:
+    - text: 'A waist-up medium close-up frames <Subject 1> standing on the wet harbour quay, breathing softly, blinking and shifting her weight a little, with a red crane, stacked wooden crates and moored fishing boats behind her. The camera performs an arc shot around <Subject 1> with large amplitude at fast speed, sweeping a complete circle around her and coming back to the front. <Subject 1> stays where she is through the sweep. She turns her head slightly to keep the camera in view. At about three seconds her expression eases from quiet concentration into a slow smile.'
+  soundscape: 'Water laps against the quay, a halyard clinks against a mast, gulls call in the middle distance.'
+flex:
+  subjects:
+    - is: 'the woman with short grey hair, a green raincoat and a brown leather satchel'
+      picture: 1
+      features: 'her exact facial structure, features and proportions stay identical to <Picture 1> in every frame'
+      avoid: 'the studio background and the panel layout of <Picture 1>'
+  summary: 'The target video shows <Subject 1> standing on a wet harbour quay, in a waist-up medium close-up, as the camera performs a 360 orbit.'
+  retention:
+    - { subject: 1, appears: '[Shot 1]', label: fully_preserved, note: 'her face, hair, raincoat and satchel are held identical to <Picture 1> in every frame.' }
+  style: 'The target video is live-action and cinematic, shot on an ARRI Alexa with a 50mm lens, soft overcast daylight, cool muted palette.'
+  shots:
+    - 'A waist-up medium close-up frames <Subject 1> standing on the wet harbour quay, breathing softly, blinking and shifting her weight a little, with a red crane, stacked wooden crates and moored fishing boats behind her. The camera performs an arc shot around <Subject 1> with large amplitude at fast speed, sweeping a complete circle around her and coming back to the front. <Subject 1> stays where she is through the sweep. She turns her head slightly to keep the camera in view. At about three seconds her expression eases from quiet concentration into a slow smile.'
+  soundscape: 'Water laps against the quay, a halyard clinks against a mast, gulls call in the middle distance.'
+fixtures:
+  sheet: { from: camera-shots/character-sheet.png }
+inputs:
+  references: [sheet]
+frames: [0.05, 0.2, 0.4, 0.6, 0.8, 0.95]
+rubric:
+  - id: camera-move
+    check: The camera circles her completely, so the frames show her face, then her back with the harbour behind, then her face again. A small curve fails.
+    weight: 3
+  - id: identity
+    check: She keeps the face, short grey hair, green raincoat and satchel of the character sheet.
+  - id: scene
+    check: The clip shows the harbour quay without the sheet's background or panel layout, and without melting or flicker.
