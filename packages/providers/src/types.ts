@@ -17,6 +17,13 @@ export interface ProviderControl {
   strength: number;
 }
 
+/** A picture a clip passes through at this second of the clip (MiniMax H3 Max, mode Multiframe). */
+export interface ProviderGuideFrame {
+  /** Absolute path of the image file. */
+  image: string;
+  atSeconds: number;
+}
+
 export interface ProviderInput {
   model: string;
   prompt: string;
@@ -24,6 +31,10 @@ export interface ProviderInput {
   references?: string[];
   /** A control video that steers the clip's layout and motion (ADR 0073). */
   control?: ProviderControl;
+  /** One to three guide frames; the start frame is `references[0]` (MiniMax H3 Max only). */
+  guideFrames?: ProviderGuideFrame[];
+  /** A clip the generation continues from its last frames and sound, instead of a start frame (MiniMax H3 Max only). */
+  extendVideo?: string;
   /** Audio file that drives a lipSync generation (vocal stem or a cut vocal segment). */
   audio?: string;
   /** Where the driving audio starts in `audio`, in seconds (local lip-sync cuts the stem itself). */

@@ -25,7 +25,7 @@ import {
   type FetchLike,
 } from './http.js';
 import type { Operation, Provider, ProviderInput, ProviderOutput } from './types.js';
-import { H3_MAX_OPERATIONS, buildH3MaxPrompt, isH3Max } from './comfyui-h3-max.js';
+import { H3_MAX_OPERATIONS, buildH3MaxPrompt, h3MaxWarnings, isH3Max } from './comfyui-h3-max.js';
 
 /**
  * Local generation through a ComfyUI server: stills, image edits, video clips,
@@ -68,6 +68,8 @@ export const COMFYUI_TITLES = {
   refImageSize: 'cs_ref_image_size',
   controlVideo: 'cs_control_video',
   controlStrength: 'cs_control_strength',
+  extendVideo: 'cs_extend_video',
+  extendSound: 'cs_extend_sound',
   output: 'cs_output',
 } as const;
 
@@ -100,6 +102,8 @@ const INPUT_CANDIDATES: Record<ComfyTag, string[]> = {
   refImageSize: ['ref_image_size'],
   controlVideo: ['file', 'video'],
   controlStrength: ['strength', 'value'],
+  extendVideo: ['file', 'video'],
+  extendSound: ['value'],
   output: [],
 };
 
@@ -212,6 +216,10 @@ export interface ComfyUploads {
   indexedReferences?: string[];
   /** Uploaded control video for cs_control_video. */
   control?: string;
+  /** Uploaded guide frames for cs_guide_0 … cs_guide_<n-1>, in the order of `guideFrames`. */
+  guides?: string[];
+  /** Uploaded clip to continue, for cs_extend_video. */
+  extend?: string;
 }
 
 export interface ComfyUIProviderOptions {
@@ -787,6 +795,7 @@ export function inspectWorkflow(workflow: ComfyWorkflow): WorkflowInspection {
   if (referenceSlots > 0 && titles.audio && !isRef2va(workflow)) {
     warnings.push('reference-to-video with an audio reference; audio references break identity and are not used');
   }
+  if (isH3Max(workflow)) warnings.push(...h3MaxWarnings(workflow));
   return { titles, kind, operations, referenceSlots, warnings };
 }
 
@@ -1087,6 +1096,13 @@ export class ComfyUIProvider implements Provider {
       this.setOutputPrefix(workflow, input, label);
       return workflow;
     }
+    // Only the Max graph, known by its Mode combo, takes guide frames or continues a clip.
+    if (input.guideFrames || input.extendVideo !== undefined) {
+      throw new ConfigError(
+        `ComfyUI workflow ${label} has no node titled cs:mode: guide frames and continued clips run on the ` +
+          'MiniMax H3 Max workflow.',
+      );
+    }
     const inspection = inspectWorkflow(workflow);
     const ref2va = isRef2va(workflow);
     const fl2va = isFl2va(workflow);
@@ -1353,7 +1369,9 @@ export class ComfyUIProvider implements Provider {
       operation !== 'generateImage' &&
       operation !== 'generateAudio' &&
       operation !== 'upscaleVideo' &&
-      !indexed;
+      !indexed &&
+      // A continued clip starts from that clip's last frames.
+      input.extendVideo === undefined;
     const extra = operation === 'editImage' ? references.slice(1) : [];
     // Validate the workflow before uploading anything.
     const check = await this.buildPrompt(input, operation, {
@@ -1363,6 +1381,8 @@ export class ComfyUIProvider implements Provider {
       audio: 'check.wav',
       video: 'check.mp4',
       ...(input.control ? { control: 'check.mp4' } : {}),
+      ...(input.guideFrames ? { guides: input.guideFrames.map(() => 'check.png') } : {}),
+      ...(input.extendVideo !== undefined ? { extend: 'check.mp4' } : {}),
       indexedReferences: indexed ? references.map(() => 'check.png') : [],
     });
     const inspection = inspectWorkflow(check);
@@ -1385,6 +1405,10 @@ export class ComfyUIProvider implements Provider {
         ? { indexedReferences: await Promise.all(references.map((path) => this.upload(path))) }
         : {}),
       ...(input.control ? { control: await this.upload(input.control.video) } : {}),
+      ...(input.guideFrames
+        ? { guides: await Promise.all(input.guideFrames.map((frame) => this.upload(frame.image))) }
+        : {}),
+      ...(input.extendVideo !== undefined ? { extend: await this.upload(input.extendVideo) } : {}),
     };
     if (inspection.titles.audio) {
       // Lip-sync: the driving vocals. Voice clone: the reference voice.

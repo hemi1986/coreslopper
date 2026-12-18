@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, rmSync, statSync } from 'node:fs';
 import { copyFile, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -12,6 +12,9 @@ import {
   H3PromptSchema,
   checkH3Prompt,
   controlPromptViolation,
+  H3_EXTEND_FRAMES,
+  h3ExtendFrames,
+  h3FrameAt,
   h3Frames,
   h3SummaryTasks,
   renderH3Prompt,
@@ -70,6 +73,7 @@ import {
   type GenerationResult,
   type Operation,
   type Provider,
+  type ProviderGuideFrame,
 } from '@coreslopper/providers';
 import {
   halfSize,
@@ -80,7 +84,7 @@ import {
   wanSize,
   type ClipOptions,
 } from './clip-options.js';
-import { muxOriginalAudio, probeDuration } from './media.js';
+import { cutOpening, hasSoundTrack, muxOriginalAudio, probeDuration } from './media.js';
 import { CRASH_ZOOM_POST_PROCESS_KEY, snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
@@ -105,8 +109,13 @@ export const BatchItemSchema = z
     cameraShot: z.string().optional(),
     /** A Control Video that steers a clip's layout and motion (ADR 0073). */
     control: ControlVideoSchema.optional(),
-    /** The pictures a clip passes through, in playing order (ST-235). */
-    guideFrames: z.array(ClipGuideFrameSchema).min(1).optional(),
+    /** The pictures a clip passes through, in playing order (ST-235); the Max graph has three loaders for them. */
+    guideFrames: z.array(ClipGuideFrameSchema).min(1).max(3, 'A clip takes at most three guide frames.').optional(),
+    /**
+     * The filed clip the item chains from (Frame Chaining); the queue sets it for `chainFrom`. A MiniMax H3 Max model
+     * continues it (Extend, ST-237); any other model starts from the item's first reference, that clip's last frame.
+     */
+    chainClip: z.string().min(1).optional(),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
     /**
@@ -294,6 +303,10 @@ export interface ResolvedItem {
   restore?: { mode: 'restore' | 'upscale'; scale: number; colorCorrection: string; model: string; params: Record<string, unknown> };
   /** A control video that steers the clip's layout and motion, resolved to an absolute path (ADR 0073). */
   control?: { video: string; type: 'depth' | 'pose'; strength: number };
+  /** The pictures the clip passes through, each image resolved to an absolute path (ST-236). */
+  guideFrames?: ProviderGuideFrame[];
+  /** The clip Extend continues (absolute) and the frames it generates, the overlap included (ST-237). */
+  extend?: { video: string; frames: number };
   /** Log lines: backend, quality, size, SeedVR2 mode. */
   notes?: string[];
 }
@@ -583,6 +596,31 @@ function controlQuote(
   };
 }
 
+/**
+ * What an item with guide frames must be, checked before any call (ST-236). Only the Max graph has a Multiframe mode,
+ * and nothing switches models for guide frames. The mode runs from the keyframe: any other input would be dropped.
+ */
+function checkGuideFrameItem(item: z.infer<typeof BatchItemSchema>, quote: OperationQuote): void {
+  const name = item.id ?? item.role;
+  if (quote.resolved.h3Max !== true) {
+    throw new ValidationError(
+      `${name}: ${quote.provider}/${quote.resolved.catalogId} takes no guide frames; pick a MiniMax H3 Max model`,
+    );
+  }
+  if (item.operation !== 'imageToVideo') {
+    throw new ValidationError(`${name}: guide frames need an imageToVideo item; ${item.operation} takes no guide frames`);
+  }
+  if (item.references.length !== 1) {
+    throw new ValidationError(`${name}: an item with guide frames takes one reference, its keyframe; got ${item.references.length}`);
+  }
+  if (item.audio !== undefined) {
+    throw new ValidationError(`${name}: an item with guide frames takes no audio`);
+  }
+  if (item.chainClip !== undefined) {
+    throw new ValidationError(`${name}: an item with guide frames continues no clip; drop its guide frames or its chaining`);
+  }
+}
+
 function resolveItem(
   item: z.infer<typeof BatchItemSchema>,
   config: BatchConfig,
@@ -601,6 +639,7 @@ function resolveItem(
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
     ...(forced ? { provider: forced } : {}),
   });
+  if (item.guideFrames) checkGuideFrameItem(item, quote);
   const notes: string[] = [];
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
@@ -882,6 +921,74 @@ function resolveItem(
     }
   }
 
+  const guideFrames = item.guideFrames?.map(({ image, atSeconds }) => ({
+    image: resolve(image.startsWith('/') ? image : join(projectRoot, image)),
+    atSeconds,
+  }));
+  for (const { image } of guideFrames ?? []) {
+    if (!statSync(image, { throwIfNoEntry: false })?.isFile()) {
+      throw new ValidationError(`${item.id ?? item.role}: Missing guide frame image: ${image}`);
+    }
+  }
+  if (guideFrames) {
+    const frames = h3Frames(item.durationSeconds!);
+    const at = guideFrames.map((frame) => h3FrameAt(frame.atSeconds));
+    // The clip's frames are 0 to frames - 1: the graph has nothing to anchor a later guide to.
+    const beyond = at.findIndex((frame) => frame >= frames);
+    if (beyond >= 0) {
+      throw new ValidationError(
+        `${item.id ?? item.role}: guide frame ${beyond + 1} at ${guideFrames[beyond]!.atSeconds} s lies beyond the clip's ${frames} frames`,
+      );
+    }
+    // One picture per frame: the keyframe holds frame 0, and two guides on one frame would contradict each other.
+    at.forEach((frame, index) => {
+      const first = at.indexOf(frame);
+      if (frame > 0 && first === index) return;
+      throw new ValidationError(
+        `${item.id ?? item.role}: guide frame ${index + 1} at ${guideFrames[index]!.atSeconds} s falls on frame ${frame}, ` +
+          `which ${frame === 0 ? 'the keyframe' : `guide frame ${first + 1}`} anchors`,
+      );
+    });
+    notes.push(`guide frames: Multiframe · keyframe at frame 0, guide frames at frames ${at.join(', ')} · ${frames} frames`);
+  }
+
+  // Frame chaining: a Max model continues the clip the item chains from (ST-237).
+  let extend: ResolvedItem['extend'];
+  if (item.chainClip !== undefined && resolved.h3Max === true) {
+    const name = item.id ?? item.role;
+    const seconds = item.durationSeconds!;
+    if (item.operation !== 'imageToVideo') {
+      // The mode reads no end frame and no references, so it would drop what such an item asks for.
+      notes.push(`${name}: Extend takes no ${item.operation} item; chained from the last frame`);
+    } else if (resolved.maxDuration !== undefined && seconds * 24 + H3_EXTEND_FRAMES > resolved.maxDuration * 24 + 1e-6) {
+      notes.push(
+        `${name}: ${seconds} s plus the ${H3_EXTEND_FRAMES} frames of Extend exceed ${resolved.maxDuration} s; ` +
+          'chained from the last frame',
+      );
+    } else {
+      const video = resolve(projectRoot, item.chainClip);
+      if (!statSync(video, { throwIfNoEntry: false })?.isFile()) {
+        throw new ValidationError(`${name}: Missing clip to continue: ${video}`);
+      }
+      let sound: boolean;
+      try {
+        sound = hasSoundTrack(video);
+      } catch {
+        throw new ValidationError(`${name}: Cannot read the clip to continue: ${video}`);
+      }
+      if (sound) {
+        extend = { video, frames: h3ExtendFrames(seconds) };
+        notes.push(
+          `Extend: continues ${relative(projectRoot, video)} · ${extend.frames} frames, ` +
+            `the first ${H3_EXTEND_FRAMES} cut off before filing`,
+        );
+      } else {
+        // Some models make silent clips (Wan 2.2), and the next shot may run on a Max model all the same.
+        notes.push(`${name}: the clip to continue has no sound, which Extend needs; chained from the last frame`);
+      }
+    }
+  }
+
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
   let prompt = item.prompt;
   let restore: ResolvedItem['restore'];
@@ -1006,10 +1113,21 @@ function resolveItem(
     // A lip-sync item's driving audio is its <Audio 1>, though it is no entry of `references`.
     if (item.operation === 'lipSync' && item.audio) kinds.audios += 1;
     const seconds = item.durationSeconds ?? exactAudioSeconds;
-    checkH3Prompt(item.h3, { form: resolved.h3, model: modelName, ...(seconds !== undefined ? { seconds } : {}), references: kinds });
+    // Multiframe runs the reference model: its prompt has the reference form whatever the operation names, and each
+    // guide frame is a picture after the keyframe.
+    const form = guideFrames ? 'ref' : resolved.h3;
+    if (guideFrames) kinds.images += guideFrames.length;
+    checkH3Prompt(item.h3, {
+      form,
+      model: modelName,
+      ...(seconds !== undefined ? { seconds } : {}),
+      references: kinds,
+      ...(guideFrames ? { guideFrames: guideFrames.length } : {}),
+    });
     const keyframes = item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo';
     prompt = renderH3Prompt(item.h3, {
-      ...(plainH3 && keyframes && resolved.h3 === 'base' && item.durationSeconds !== undefined
+      // A continued clip has no keyframe for the alignment line to name.
+      ...(plainH3 && keyframes && !extend && resolved.h3 === 'base' && item.durationSeconds !== undefined
         ? { alignment: { lastFrame: item.operation === 'firstLastFrameToVideo', seconds: item.durationSeconds, lastShot: item.h3.shots.length } }
         : {}),
     });
@@ -1031,14 +1149,17 @@ function resolveItem(
     ...(item.control && controlPath
       ? { control: { video: controlPath, type: item.control.type, strength: item.control.strength } }
       : {}),
+    ...(guideFrames ? { guideFrames } : {}),
+    ...(extend ? { extend } : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
     // A local or vast lip-sync workflow sets its clip length from the driving audio, and
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
-    durationSeconds:
-      item.durationSeconds ??
-      (lengthFromAudio(provider) && item.operation === 'lipSync' && exactAudioSeconds !== undefined
-        ? Number(exactAudioSeconds.toFixed(3))
-        : undefined),
+    durationSeconds: extend
+      ? extend.frames / 24
+      : (item.durationSeconds ??
+        (lengthFromAudio(provider) && item.operation === 'lipSync' && exactAudioSeconds !== undefined
+          ? Number(exactAudioSeconds.toFixed(3))
+          : undefined)),
   };
 }
 
@@ -1058,6 +1179,8 @@ export function toRequest(
     role: item.item.role,
     ...(item.item.cameraShot ? { cameraShot: item.item.cameraShot } : {}),
     ...(item.control ? { control: item.control } : {}),
+    ...(item.guideFrames ? { guideFrames: item.guideFrames } : {}),
+    ...(item.extend ? { extendVideo: item.extend.video } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),
@@ -1175,6 +1298,24 @@ export async function runBatch(
   }
 }
 
+/** Marks the cut of Extend's overlap in the cache key; bump the version when the cut changes. */
+const EXTEND_CUT_KEY = `extend-cut-v1-${H3_EXTEND_FRAMES}frames`;
+
+/**
+ * Cut the overlap off a continued clip before it is cached and filed (ST-237): the Max graph's clip starts with the
+ * last frames of the clip it continues, so what stays starts on the frame after them.
+ */
+function cutOverlap(files: string[]): { files: string[] } {
+  const source = files.find((file) => VIDEO_EXTENSIONS.has(extname(file).toLowerCase()));
+  // Without a video there is nothing to cut, and an uncut file must not be filed.
+  if (!source) throw new Error('Extend produced no video file.');
+  const extension = extname(source);
+  const destination = join(dirname(source), `${basename(source, extension)}_cut${extension}`);
+  cutOpening(source, destination, H3_EXTEND_FRAMES, 24);
+  rmSync(source, { force: true });
+  return { files: files.map((file) => (file === source ? destination : file)) };
+}
+
 /** The log line of a ramped crash zoom's window. */
 function rampLogNote(slug: string, window: readonly [number, number], factor: number): string {
   return `${slug}: zoom window ${window[0]}-${window[1]} frames, sped up ${factor}x to ${TARGET_ZOOM_FRAMES} frames`;
@@ -1239,6 +1380,10 @@ async function runItems(
           zoomFactor: ramped.factor!,
         };
       };
+    }
+    if (item.extend) {
+      request.postProcessKey = EXTEND_CUT_KEY;
+      request.postProcess = cutOverlap;
     }
     for (const note of item.notes ?? []) log(`[${index + 1}/${resolved.length}] ${item.item.role}: ${note} · seed ${request.seed ?? 'auto'}`);
     const result = await runner.run(request);
