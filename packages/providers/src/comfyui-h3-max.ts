@@ -24,6 +24,8 @@ const H3_MAX_TAGS = {
   endImage: 'cs_end_image',
   firstReference: 'cs_ref_0',
   controlVideo: 'cs_control_video',
+  extendVideo: 'cs_extend_video',
+  extendSound: 'cs_extend_sound',
   output: 'cs_output',
 } as const;
 
@@ -38,6 +40,8 @@ const H3_MAX_CONTROL_MODE = 'ControlNet (pose)';
 /** The mode of a clip with guide frames; the graph has this many Guide frame loaders. */
 const H3_MAX_GUIDES_MODE = 'Multiframe';
 const H3_MAX_GUIDE_FRAMES = 3;
+/** The mode of a continued clip. */
+const H3_MAX_EXTEND_MODE = 'Extend (continue a clip)';
 export const H3_MAX_OPERATIONS = Object.keys(H3_MAX_MODES) as Operation[];
 
 /** Catalog params the Max graph takes. */
@@ -162,7 +166,14 @@ export function buildH3MaxPrompt(
   }
   const guideFrames = input.guideFrames;
   if (guideFrames) checkGuideFrames(guideFrames);
-  const mode = input.control ? H3_MAX_CONTROL_MODE : guideFrames ? H3_MAX_GUIDES_MODE : H3_MAX_MODES[operation];
+  const extend = input.extendVideo !== undefined;
+  const mode = input.control
+    ? H3_MAX_CONTROL_MODE
+    : guideFrames
+      ? H3_MAX_GUIDES_MODE
+      : extend
+        ? H3_MAX_EXTEND_MODE
+        : H3_MAX_MODES[operation];
   if (!mode) {
     throw new ConfigError(
       `ComfyUI workflow ${label} runs ${H3_MAX_OPERATIONS.join(', ')}, but the batch item asks for ${operation}.`,
@@ -222,9 +233,10 @@ export function buildH3MaxPrompt(
   // The loaders the mode reads; every other loader goes, so no example file is checked or read.
   const startId = onlyTagged(workflow, H3_MAX_TAGS.startImage, label);
   const endId = onlyTagged(workflow, H3_MAX_TAGS.endImage, label);
-  const videoId = onlyTagged(workflow, H3_MAX_TAGS.controlVideo, label);
+  // One Video loader serves ControlNet and Extend.
+  const videoId = onlyTagged(workflow, extend ? H3_MAX_TAGS.extendVideo : H3_MAX_TAGS.controlVideo, label);
   const takesStart =
-    !input.control && !guideFrames && (operation === 'imageToVideo' || operation === 'firstLastFrameToVideo');
+    !input.control && !guideFrames && !extend && (operation === 'imageToVideo' || operation === 'firstLastFrameToVideo');
   const takesEnd = !input.control && operation === 'firstLastFrameToVideo';
   let references = operation === 'referenceToVideo' ? (uploads.indexedReferences ?? []) : [];
   if (guideFrames) {
@@ -243,6 +255,10 @@ export function buildH3MaxPrompt(
   if (input.control) {
     if (!uploads.control) throw new ConfigError(`ComfyUI workflow ${label} needs the control video.`);
     workflow[videoId]!.inputs.file = uploads.control;
+  } else if (extend) {
+    if (!uploads.extend) throw new ConfigError(`ComfyUI workflow ${label} needs the clip to continue.`);
+    workflow[videoId]!.inputs.file = uploads.extend;
+    setInput(workflow, H3_MAX_TAGS.extendSound, 'value', true, label);
   } else removeLoader(workflow, videoId);
   setReferences(workflow, references, params, input, label);
   if (guideFrames) setGuides(workflow, guideFrames, uploads.guides ?? [], label);

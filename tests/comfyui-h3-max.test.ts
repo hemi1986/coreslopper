@@ -372,6 +372,33 @@ describe('the MiniMax H3 Max workflow', () => {
     }
   });
 
+  it('a clip to continue runs Extend with it in the Video loader, its sound kept and no other input', async () => {
+    for (const operation of ['textToVideo', 'imageToVideo'] as const) {
+      const workflow = await comfy.buildPrompt(input({ extendVideo: '/p/shot-004.mp4', durationSeconds: 94 / 24 }), operation, {
+        start: 'up/chain-frame.png',
+        extend: 'up/shot-004.mp4',
+      });
+      expect(one(workflow, 'cs_mode').inputs).toMatchObject({ choice: 'Extend (continue a clip)', index: 7 });
+      expect(one(workflow, 'cs_extend_video').inputs.file).toBe('up/shot-004.mp4');
+      expect(one(workflow, 'cs_extend_sound').inputs.value).toBe(true);
+      expect(one(workflow, 'cs_duration').inputs.value).toBe(94 / 24);
+      for (const tag of INPUT_LOADERS.filter((tag) => tag !== 'cs_control_video')) expect(has(workflow, tag), tag).toBe(false);
+      expect(danglingLinks(workflow)).toEqual([]);
+    }
+  });
+
+  it('uploads the clip to continue and no start frame', async () => {
+    const { root, files } = await inputFiles('start.png', 'shot-004.mp4');
+    const server = fakeServer();
+    await server.provider.imageToVideo(
+      input({ references: [files['start.png']!], extendVideo: files['shot-004.mp4']!, outputDir: join(root, 'out') }),
+    );
+    expect(server.uploads.map((upload) => upload.content)).toEqual(['content of shot-004.mp4']);
+    const prompt = server.submitted();
+    expect(one(prompt, 'cs_extend_video').inputs.file).toBe(server.uploaded('shot-004.mp4'));
+    expect(has(prompt, 'cs_start_image')).toBe(false);
+  });
+
   it('the draft variant picks RelayVSR 2x at 0.9 MP without the sound pass', async () => {
     const workflow = await comfy.buildPrompt(
       input({}, { speed: 'pi-H3 4 steps', upscale: 'RelayVSR 2x', megapixels: 0.9, better_sound: false }),

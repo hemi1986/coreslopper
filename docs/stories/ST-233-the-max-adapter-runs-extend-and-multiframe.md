@@ -36,7 +36,7 @@ already anchors frames the same way: each frame is a reference image `<Picture n
       image is `<Picture 1>` with a guide at frame 0, each guide frame the next picture with a guide at
       `round(atSeconds × 24)`, in the main pass and the sound pass; guide nodes and loaders the input does not use
       are removed with their links.
-- [ ] A generation input with `extendVideo` runs the mode Extend (continue a clip) with that clip in the Video
+- [x] A generation input with `extendVideo` runs the mode Extend (continue a clip) with that clip in the Video
       loader and no start image; every other input loader is removed.
 - [ ] A graph without the tags a mode needs stops with a `ConfigError` that names the missing tag; `guideFrames`
       together with `extendVideo` or a control video is refused.

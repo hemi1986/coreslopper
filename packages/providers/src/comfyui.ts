@@ -214,6 +214,8 @@ export interface ComfyUploads {
   control?: string;
   /** Uploaded guide frames for cs_guide_0 … cs_guide_<n-1>, in the order of `guideFrames`. */
   guides?: string[];
+  /** Uploaded clip to continue, for cs_extend_video. */
+  extend?: string;
 }
 
 export interface ComfyUIProviderOptions {
@@ -1355,7 +1357,9 @@ export class ComfyUIProvider implements Provider {
       operation !== 'generateImage' &&
       operation !== 'generateAudio' &&
       operation !== 'upscaleVideo' &&
-      !indexed;
+      !indexed &&
+      // A continued clip starts from that clip's last frames.
+      input.extendVideo === undefined;
     const extra = operation === 'editImage' ? references.slice(1) : [];
     // Validate the workflow before uploading anything.
     const check = await this.buildPrompt(input, operation, {
@@ -1366,6 +1370,7 @@ export class ComfyUIProvider implements Provider {
       video: 'check.mp4',
       ...(input.control ? { control: 'check.mp4' } : {}),
       ...(input.guideFrames ? { guides: input.guideFrames.map(() => 'check.png') } : {}),
+      ...(input.extendVideo !== undefined ? { extend: 'check.mp4' } : {}),
       indexedReferences: indexed ? references.map(() => 'check.png') : [],
     });
     const inspection = inspectWorkflow(check);
@@ -1391,6 +1396,7 @@ export class ComfyUIProvider implements Provider {
       ...(input.guideFrames
         ? { guides: await Promise.all(input.guideFrames.map((frame) => this.upload(frame.image))) }
         : {}),
+      ...(input.extendVideo !== undefined ? { extend: await this.upload(input.extendVideo) } : {}),
     };
     if (inspection.titles.audio) {
       // Lip-sync: the driving vocals. Voice clone: the reference voice.
