@@ -15,8 +15,11 @@ does on plain MiniMax H3 without the turbo LoRA?
 
 ## Status
 
-[OPEN] The bench has not run yet, so there is no result and no verdict. A camera-shot item on a Pika model keeps
-switching to plain MiniMax H3 (ADR 0072 decision 4, ST-215).
+Answered. Bench run `camera-shots-2026-12-18` on the local GPU (ComfyUI): Pika H3 Flex reads as the
+intended shot for all five shots, plain MiniMax H3 for four of five, and Pika takes about a third of the time. Follow-up
+ST-242 lifts the switch for the five benched shots. Judged by the agent from frame sheets of every clip, delegated by
+the user and not reviewed by them; the report `bench/runs/camera-shots-2026-12-18/index.html` in a checkout holds the
+clips for a second look.
 
 ## Findings
 
@@ -61,19 +64,24 @@ snaps.
 
 | Shot | Plain H3 reads as the shot | Plain H3 time | Pika reads as the shot | Pika time | Notes |
 |---|---|---|---|---|---|
-| `crash-zoom-in` | [OPEN] | [OPEN] | [OPEN] | [OPEN] | |
-| `whip-pan` | [OPEN] | [OPEN] | [OPEN] | [OPEN] | |
-| `orbit-360` | [OPEN] | [OPEN] | [OPEN] | [OPEN] | |
-| `dutch-angle` | [OPEN] | [OPEN] | [OPEN] | [OPEN] | |
-| `aerial-pullback` | [OPEN] | [OPEN] | [OPEN] | [OPEN] | |
+| `crash-zoom-in` | yes | 1915 s | yes | 593 s | H3 pushes in over the whole clip, faster towards the end. Pika holds the wide view for 4 s, then zooms to the close-up within about 15 frames (frames 96–111), the harbour enlarging and blurring behind her, and holds. |
+| `whip-pan` | yes | 1496 s | yes | 598 s | Both tear sideways off her through horizontal blur and land on the fisherman. H3 turns at about frame 48, Pika at about frame 72. |
+| `orbit-360` | yes | 1717 s | yes | 591 s | Both circle her completely: face, profile, back with the harbour, profile, face. |
+| `dutch-angle` | no | 1870 s | yes | 599 s | H3 starts slightly canted (a few degrees) and only pushes in; it never rolls. Pika rolls the frame until crane and horizon are clearly canted, still drifting a little at the end. |
+| `aerial-pullback` | yes | 2194 s (cold) | yes | 572 s (cold) | Both retreat and climb until she is a small figure on the quay with the harbour open around her. |
+
+Plain H3 ran 20 steps without turbo at 0.9 MP (1280×736), Pika its shipped graph at 0.98 MP (1344×768); both 124
+frames, seed 2190. Times include the model load of the first clip of each target (`cold`).
 
 ## Verdict
 
-[OPEN] For each shot Pika passes, a follow-up story lifts the switch. For the others the switch stays, and this section
-says why.
+Pika passes all five benched shots. ST-242 lets a camera-shot item for these five shots run on Pika as its graph
+ships, so the switch to plain H3 stays only for the shots no bench has covered on Pika. Plain H3's miss on
+`dutch-angle` is one seed and changes nothing for H3: it stays the model of the shot library. Pika's lead in time
+(about 600 s against 1500–2200 s per 5-s clip) makes it the cheaper choice for these shots.
 
 ## Conflicts, caveats and gaps
-- No render has run: everything about how either model moves the camera is open.
+- The rating is the agent's, from frame sheets, not the user's.
 - One seed per shot, so a single failed render does not show that a model cannot do the shot.
 - The two targets render at their own catalog sizes (0.9 MP and 0.98 MP).
 
