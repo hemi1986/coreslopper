@@ -1,0 +1,3 @@
+{"version":1,"target":"ST-242","entries":[
+{"key":"claude-code|f2160239-03e8-42c5-bf85-1293f3e0be3c|main|ST-242|kontext|2026-12-18T23:35:01.416Z|claude-code|f2160239-03e8-42c5-bf85-1293f3e0be3c|main|anthropic/claude-opus-5-5","target":"ST-242","phase":"kontext","harness":"claude-code","run":"f2160239-03e8-42c5-bf85-1293f3e0be3c","session":"f2160239-03e8-42c5-bf85-1293f3e0be3c","agent":"main","agentType":"main","model":"claude-opus-5-5","provider":"anthropic","start":"2026-12-18T23:35:01.416Z","end":"2026-12-18T23:36:14.473Z","messages":11,"tokens":{"input":22,"output":8455,"reasoning":1613,"cacheRead":2102394,"cacheWrite":20617,"cacheWrite1h":20617},"harnessCostUsd":null,"agentMs":73057,"userWaitMs":0,"recorded":"2026-12-18T23:36:15.720Z"}
+]}

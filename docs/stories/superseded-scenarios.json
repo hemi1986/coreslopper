@@ -112,5 +112,8 @@
     "A clip with good picture and bad sound is requeued as a clip dub": "ST-207",
     "Without a clip-edit model the item needs a fix": "ST-207",
     "The attempt limit ends the repair": "ST-207"
+  },
+  "ST-215": {
+    "A Pika model switches to plain MiniMax H3": "ST-242"
   }
 }

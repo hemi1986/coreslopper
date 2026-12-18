@@ -659,20 +659,30 @@ function resolveItem(
     }
     const plainH3Provider =
       quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    // Pika H3 Flex and the Max graph are on probation: a camera-shot item switches to the plain MiniMax H3 model of
-    // its provider until a bench shows the shot works there (ADR 0072, ST-232).
-    if ((quote.resolved.pika !== undefined || quote.resolved.h3Max === true) && plainH3Provider) {
-      const max = quote.resolved.h3Max === true;
+    const pikaModel = quote.resolved.pika !== undefined && plainH3Provider;
+    // A shot the ST-219 bench passed on Pika runs there as its graph ships when the item gives a Flex prompt; an H3 or
+    // plain prompt is written for plain MiniMax H3 (ST-242).
+    const onPika = pikaModel && camera.pika === true && item.flex !== undefined;
+    if (pikaModel && camera.pika !== true && item.flex) {
+      throw new ValidationError(
+        `camera shot ${camera.slug} is not benched on Pika: give an "h3" prompt, it runs on plain MiniMax H3`,
+      );
+    }
+    // The Max graph and Pika for a shot no bench covered are on probation: a camera-shot item switches to the plain
+    // MiniMax H3 model of its provider until a bench shows the shot works there (ADR 0072, ST-232).
+    if (!onPika && (pikaModel || (quote.resolved.h3Max === true && plainH3Provider))) {
       const switched = switchToPlainH3Quote(quote, models, operation);
       if (switched) {
         quote = switched.quote;
-        notes.push(
-          `camera shot ${camera.slug}: ${switched.from} → ${switched.to} ` +
-            `(${max ? 'the Max graph is' : 'Pika is'} not benched for camera shots)`,
-        );
+        const reason = !pikaModel
+          ? 'the Max graph is not benched for camera shots'
+          : camera.pika === true
+            ? `${item.h3 ? 'an h3' : 'a plain'} prompt runs on plain MiniMax H3`
+            : `Pika is not benched for ${camera.slug}`;
+        notes.push(`camera shot ${camera.slug}: ${switched.from} → ${switched.to} (${reason})`);
       }
     }
-    if (quote.resolved.h3 === undefined || !plainH3Provider) {
+    if (!onPika && (quote.resolved.h3 === undefined || !plainH3Provider)) {
       throw new ValidationError(
         `camera shot ${camera.slug} runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
       );
@@ -769,7 +779,13 @@ function resolveItem(
   }
   const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
-  if (camera) {
+  if (camera && resolved.pika !== undefined) {
+    // A benched shot runs the Pika graph as it ships: its LoRA, sampler and steps (ST-242).
+    notes.push(
+      `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
+        `Pika as it ships · ${pikaFrames(item.durationSeconds ?? camera.frames / 24)} frames`,
+    );
+  } else if (camera) {
     // Camera shots run 20 steps without the turbo LoRA, with the reference images at full size (ADR 0072).
     params = { ...params, turbo: false, steps: 20 };
     if (item.operation === 'referenceToVideo') params = { ...params, ref_image_size: 'max' };
