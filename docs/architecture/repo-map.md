@@ -27,7 +27,7 @@ These packages are layers of the application, not domain slices. Their concepts 
 | Package | Path | Why |
 |---|---|---|
 | @coreslopper/core | `packages/core` | generic package name (@coreslopper/core); 53 concept stems in this package; 35 shared with other packages |
-| @coreslopper/providers | `packages/providers` | generic package name (@coreslopper/providers); 18 concept stems in this package; 3 shared with other packages |
+| @coreslopper/providers | `packages/providers` | generic package name (@coreslopper/providers); 19 concept stems in this package; 3 shared with other packages |
 
 ## Slice suggestions (shared concepts)
 
@@ -83,12 +83,12 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 
 | # | Package | Score | Why |
 |---|---|---|---|
-| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 276 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 258 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
 | 4 | `packages/remotion` (@coreslopper/remotion) | 0.10 | 20 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.04 | 106 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
-| 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 34 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.05 | 115 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 37 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice
 

@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 112 of 116 domain stories done** · scenarios 411 of 427
+**Progress: 113 of 116 domain stories done** · scenarios 415 of 427
 
-**235 stories** · In Progress: 0 · Ready: 10 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 225 · Superseded: 0
+**235 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 226 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -15,7 +15,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-233](ST-233-the-max-adapter-runs-extend-and-multiframe.md) | The Max adapter runs the Extend and Multiframe modes | task | – | should | – | medium | ST-232 |
-| [ST-234](ST-234-a-storyboard-shot-names-guide-frames.md) | A storyboard shot names the guide frames its clip passes through | domain | Storyboard | should | – | medium | – |
 | [ST-235](ST-235-the-queue-makes-guide-frame-keyframes-and-a-clip-that-carries-them.md) | The queue makes a keyframe item per guide frame and a clip item that carries them | domain | Generation queue | should | – | medium | ST-234 |
 | [ST-236](ST-236-an-item-with-guide-frames-runs-in-the-multiframe-mode.md) | An item with guide frames runs on MiniMax H3 Max in the Multiframe mode | domain | Generation | should | – | medium | ST-233, ST-235 |
 | [ST-237](ST-237-a-chained-clip-on-a-max-model-continues-its-predecessor.md) | A chained clip on a MiniMax H3 Max model continues the clip it chains from | domain | Generation | should | – | medium | ST-233 |
