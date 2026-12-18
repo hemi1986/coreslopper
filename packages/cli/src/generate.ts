@@ -605,6 +605,12 @@ function resolveItem(
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
     ...(forced ? { provider: forced } : {}),
   });
+  // Only the Max graph has a Multiframe mode, and nothing switches models for guide frames (ST-236).
+  if (item.guideFrames && quote.resolved.h3Max !== true) {
+    throw new ValidationError(
+      `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.catalogId} takes no guide frames; pick a MiniMax H3 Max model`,
+    );
+  }
   const notes: string[] = [];
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
