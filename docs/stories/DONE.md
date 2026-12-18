@@ -244,3 +244,4 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-216](ST-216-a-crash-zoom-is-ramped-after-the-render.md) | A crash zoom is ramped to three frames after the render | domain | Generation | could | – | – | ST-215 |
 | [ST-219](ST-219-bench-camera-shots-on-pika.md) | Bench whether camera shots work on Pika H3 Flex | spike | – | could | – | – | ST-215, ST-218 |
 | [ST-242](ST-242-a-benched-camera-shot-runs-on-pika.md) | A camera shot benched on Pika runs on Pika | domain | Generation | could | – | medium | ST-215, ST-219 |
+| [ST-243](ST-243-ai-clips-writes-flex-for-camera-shots-on-pika.md) | The ai-clips skill writes a Flex prompt for a camera shot benched on Pika | chore | – | could | – | low | ST-242 |
