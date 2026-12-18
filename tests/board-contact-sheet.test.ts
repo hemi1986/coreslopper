@@ -529,4 +529,14 @@ describe('the contact sheet guide frames', () => {
     expect(guides[1]!.text()).toBe('Guide frame 2 not generated yet2.5 s');
     expect(guides[1]!.all().some((node) => node.tagName === 'IMG')).toBe(false);
   });
+
+  it('has no guide frame field and no guide frame element for a shot without guide frames, even with a filed image', async () => {
+    const { dir } = await workspace();
+    await fileAsset(dir, 'assets/keyframes/shot-002.guide-1.png', 'png');
+    const sheet = ok(await contactSheet(dir));
+    expect(sheet.cards.every((entry) => !('guideFrames' in entry))).toBe(true);
+    const body = view.sheetBody('demo', sheet);
+    expect(nodes(body).some((node) => node.className.includes('sheet-guide'))).toBe(false);
+    expect(nodes(body).map((node) => node.text()).join('')).not.toContain('Guide frame');
+  });
 });
