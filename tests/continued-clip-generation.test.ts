@@ -5,6 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { BatchSchema, projectTarget, runBatch } from '../packages/cli/src/generate.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
 import { addToQueue, runQueue, type QueueItemInput } from '../packages/cli/src/queue.ts';
 import { loadProject, type LoadedProject } from '../packages/core/src/index.ts';
@@ -234,5 +235,62 @@ describe('continued clip generation', () => {
     expect(lumas(join(loaded.paths.root, 'assets/clips/shot-005.mp4'))).toHaveLength(GENERATED_FRAMES);
     const manifest = readFileSync(loaded.paths.manifest, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     expect(manifest.at(-1)).toMatchObject({ operation: 'imageToVideo', references: [CHAIN_FRAME] });
+  });
+
+  /** A dry run of one chained item on MiniMax H3 Max, as `generate` takes it. */
+  async function dryRun(extra: Record<string, unknown>) {
+    const loaded = await project('minimax-h3-max');
+    file(loaded.paths.root, CHAIN_FRAME, keyframe);
+    file(loaded.paths.root, 'assets/keyframes/end.png', keyframe);
+    const { id, out: _out, chainFrom: _from, ...item } = chained({ prompt: 'She walks on.', ...extra });
+    const batch = BatchSchema.parse([{ ...item, id, chainClip: 'assets/clips/shot-004.mp4' }]);
+    const [done] = await runBatch(projectTarget(loaded), batch, { dryRun: true, log: false });
+    return done!.resolved;
+  }
+
+  it('generates the shortest H3 length that holds the clip after the overlap, up to the longest clip', async () => {
+    // 3.55 s are 86 started frames: 108 with the overlap, so 124 and not the 107 that would hold 85.
+    expect((await dryRun({ durationSeconds: 3.55 })).extend?.frames).toBe(124);
+    // 218 frames plus 22 are the 240 of the longest clip; one more started frame is over it.
+    expect((await dryRun({ durationSeconds: 218 / 24 })).extend?.frames).toBe(243);
+    const over = await dryRun({ durationSeconds: 218.5 / 24 });
+    expect(over.extend).toBeUndefined();
+    expect(over.durationSeconds).toBe(218.5 / 24);
+  });
+
+  it('chains a first and last frame clip from the last frame, since Extend reads no end frame', async () => {
+    const resolved = await dryRun({
+      operation: 'firstLastFrameToVideo',
+      role: 'video.first_last_frame',
+      references: [CHAIN_FRAME, 'assets/keyframes/end.png'],
+    });
+    expect(resolved.extend).toBeUndefined();
+    expect(resolved.notes).toContain(
+      'clip:shot-005: Extend takes no firstLastFrameToVideo item; chained from the last frame',
+    );
+  });
+
+  it('writes a continued clip\'s h3 prompt without the keyframe alignment line', async () => {
+    const h3 = { shots: [{ text: 'She walks on.' }], soundscape: 'Rain.' };
+    const resolved = await dryRun({ prompt: undefined, h3 });
+    expect(resolved.extend).toBeDefined();
+    expect(resolved.prompt).toContain('She walks on.');
+    expect(resolved.prompt).not.toContain('<Picture 1>');
+  });
+
+  it('refuses a clip to continue that is missing or no file, and guide frames on a chained item', async () => {
+    const guideFrames = [{ image: 'assets/keyframes/end.png', atSeconds: 2 }];
+    await expect(dryRun({ guideFrames })).rejects.toThrow(
+      'clip:shot-005: an item with guide frames continues no clip; drop its guide frames or its chaining',
+    );
+    const loaded = await project('minimax-h3-max');
+    file(loaded.paths.root, CHAIN_FRAME, keyframe);
+    const { id, out: _out, chainFrom: _from, ...item } = chained({ prompt: 'She walks on.' });
+    for (const chainClip of ['assets/clips/missing.mp4', 'assets/clips']) {
+      const batch = BatchSchema.parse([{ ...item, id, chainClip }]);
+      await expect(runBatch(projectTarget(loaded), batch, { dryRun: true, log: false })).rejects.toThrow(
+        `clip:shot-005: Missing clip to continue: ${join(loaded.paths.root, chainClip)}`,
+      );
+    }
   });
 });

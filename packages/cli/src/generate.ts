@@ -616,6 +616,9 @@ function checkGuideFrameItem(item: z.infer<typeof BatchItemSchema>, quote: Opera
   if (item.audio !== undefined) {
     throw new ValidationError(`${name}: an item with guide frames takes no audio`);
   }
+  if (item.chainClip !== undefined) {
+    throw new ValidationError(`${name}: an item with guide frames continues no clip; drop its guide frames or its chaining`);
+  }
 }
 
 function resolveItem(
@@ -954,7 +957,10 @@ function resolveItem(
   if (item.chainClip !== undefined && resolved.h3Max === true) {
     const name = item.id ?? item.role;
     const seconds = item.durationSeconds!;
-    if (resolved.maxDuration !== undefined && seconds * 24 + H3_EXTEND_FRAMES > resolved.maxDuration * 24 + 1e-6) {
+    if (item.operation !== 'imageToVideo') {
+      // The mode reads no end frame and no references, so it would drop what such an item asks for.
+      notes.push(`${name}: Extend takes no ${item.operation} item; chained from the last frame`);
+    } else if (resolved.maxDuration !== undefined && seconds * 24 + H3_EXTEND_FRAMES > resolved.maxDuration * 24 + 1e-6) {
       notes.push(
         `${name}: ${seconds} s plus the ${H3_EXTEND_FRAMES} frames of Extend exceed ${resolved.maxDuration} s; ` +
           'chained from the last frame',
