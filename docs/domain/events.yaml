@@ -289,6 +289,7 @@ aggregates:
       - A shot may name one camera shot of the shot library; only an AI clip that is no lip-sync shot names one, and a camera shot of two or three subjects needs that many characters on screen (user, 2026-12-16, feature h3-camera-shots)
       - A clip in-point is a second inside the shot's clip, zero or more; only an AI clip or footage shot has one (user, 2026-12-16, feature h3-camera-shots)
       - A shot may plan a blockout; only an AI clip that is no lip-sync shot and names no camera shot plans one (user, 2026-12-16, feature blockout-control)
+      - A shot may name one to three guide frames, each an anchor and a keyframe prompt; only an AI clip that is no lip-sync shot, names no camera shot, plans no blockout and is not chained names any, and each lies at least 0.5 seconds after the shot's start and after the guide frame before it, and not after the shot's end (user, 2026-12-18, feature h3-max; the anchor form, the limits and the 0.5 seconds are a recommendation, not reviewed by the user – delegated)
   - id: AGG-CachedGeneration
     name: Cached generation
     context: BC-Generation
@@ -1975,6 +1976,7 @@ commands:
       - A generating or reviewing item cannot be replaced (the code refuses, queue.ts:179)
       - A clip of a shot with a camera shot is a reference-to-video item from the shot's character and prop references – no keyframe, no plate – carrying the camera shot, with the clip length of the shot library (124 or 192 frames) unless the shot plans a longer one (user, 2026-12-16, feature h3-camera-shots)
       - A clip of a shot with a blockout is a reference-to-video item from the shot's character and prop references – a text-to-video item without any – with no keyframe and no plate, carrying a control video – the rendered blockout's video of its control type, the type and the strength – and the blockout's length; a shot whose blockout is not rendered, or not current, is refused with the command that renders it (user, 2026-12-16, feature blockout-control)
+      - "A shot with guide frames gets one keyframe item per guide frame – an edit of the shot's keyframe with the guide frame's prompt, the keyframe as its first reference and the shot's character and prop references after it, filed as assets/keyframes/<shot>.guide-<n>.png and waiting for the shot's keyframe – and its clip item carries the guide frames, each with its image and its second in the clip – the seconds after the shot's start plus the shot's clip in-point – and waits for every one of them (user, 2026-12-18, feature h3-max; the item shape is a recommendation, not reviewed by the user – delegated)"
   - id: CMD-RunQueue
     name: Run the queue
     actor: ACT-StageRunner
@@ -2181,6 +2183,8 @@ commands:
       - "An item with a control video runs on plain MiniMax H3 with the Fun ControlNet Union 2.0 patch, 20 steps without the turbo LoRA, on the local comfyui provider and on vast; a Pika model switches to the plain MiniMax H3 model of its provider; any other model refuses the item naming the model (user, 2026-12-16, feature blockout-control)"
       - "The prompt of an item with a control video describes the scene and never names the control: a prompt with mannequin, grey figure, depth map, skeleton, pose overlay or control video is refused (user, 2026-12-16, feature blockout-control; F26 of docs/research/tela-local-provider.md)"
       - "The cache key of an item with a control video includes the control video's content, its type and its strength (user, 2026-12-16, feature blockout-control)"
+      - "An item with guide frames runs on a MiniMax H3 Max model in its Multiframe mode: the keyframe is the guide at frame 0 and each guide frame the guide at its second times 24, rounded; the item's H3 prompt is the reference form and defines the keyframe and every guide frame as a picture; any other model refuses the item naming the model, and a guide frame beyond the clip's last frame is refused. The cache key includes every guide frame's content and second (user, 2026-12-18, feature h3-max)"
+      - "A chained clip on a MiniMax H3 Max model continues the clip it chains from (Extend): that clip's last 22 frames and their sound start the new clip, which is generated at the shortest length that holds its own length after them and filed without them, so it starts on the frame after its predecessor's last. Any other model chains from the last frame as before, and so does a clip whose length plus the 22 frames exceeds the model's maximum length. The cache key includes the content of the clip it continues (user, 2026-12-18, feature h3-max; cutting the overlap off before filing is a recommendation, not reviewed by the user – delegated)"
   - id: CMD-EstimateGeneration
     name: Estimate a generation
     actor: ACT-StageRunner
@@ -3484,7 +3488,7 @@ read_models:
     name: Contact sheet
     fed_by: [EVT-ContactSheetWritten, EVT-StoryboardValidated, EVT-AttemptFiled, EVT-BlockoutRendered]
     used_by: [ACT-User]
-    fields: [Shot, Source, Section, Start, End, Description, Text, Keyframe, Model choice, Blockout]
+    fields: [Shot, Source, Section, Start, End, Description, Text, Keyframe, Model choice, Blockout, Guide frames]
     description: "Target (feature model-choice): each card names the provider and model of its purposes and marks a shot override. Target: a tab of the board's project page that builds the grid from the resolved storyboard and the keyframes in assets/keyframes/, so a keyframe shows as soon as it is filed; a shot without one shows its source instead (user, 2026-11-27, G-70). As-is (ST-058): built on every read by contactSheet() (packages/cli/src/board-contact-sheet.ts) from validateProject's resolved storyboard and shown in the project's Contact sheet tab; review/contact-sheet.svg stays the storyboard stage's output and is embedded nowhere (HS-71)"
   - id: RM-Manifest
     name: Manifest
@@ -5226,6 +5230,10 @@ hotspots:
     refs: [AGG-Blockout, CMD-RunGenerationBatch]
     status: resolved
     resolution: "From a synthetic grey three.js blockout at strength 1, Fun ControlNet Union 2.0 int8 follows depth, pose and both (two chained apply nodes); depth's near-bright polarity is right; the 4.53 GB 2.0 int8 patch fits beside the int8 model on 16 GB local (peak 14.21 GiB of 15.92 GiB, no v1 fallback) and on vast; the first frame follows in every mode. The grey preview through the export's SDPose also follows as well as a drawn pose; the combined clip at strength 1 is much darker, so single-type control is the default (spike 2026-12-17, docs/research/blockout-spike/README.md; recommendation, not reviewed by the user – delegated)"
+  - id: HS-305
+    question: "Does Ripple – the Max workflow's edit of a clip from one edited frame – hold a clip of master size and shot length on the local 16 GB GPU, and does its result stand next to the original clip?"
+    refs: [CMD-RunGenerationBatch]
+    status: open
 
 flows:
   - id: FLOW-AutonomousStage
@@ -5358,3 +5366,7 @@ flows:
     name: From a shot that plans a blockout to a clip that follows it
     description: "The storyboard agent plans a blockout where a prompt alone cannot place the figures, their moves or the camera, the ai-clips agent writes it, blockout renders a grey preview and the control videos locally, the art director judges the preview, the queue makes the clip a reference-to-video item with the control video, generate renders it on plain MiniMax H3 with the Fun ControlNet patch, the art director judges the clip against the preview, and the render plays it from its in-point (user, 2026-12-16, feature blockout-control)"
     sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-WriteBlockout, EVT-BlockoutWritten, CMD-RenderBlockout, EVT-BlockoutRendered, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-AddQueueItem, EVT-QueueItemAdded, CMD-RunGenerationBatch, EVT-GenerationCompleted, CMD-ApplyVerdict, EVT-AttemptFiled, CMD-RenderFormat, EVT-FormatRendered]
+  - id: FLOW-H3Max
+    name: From guide frames and chained shots to clips made on MiniMax H3 Max
+    description: "The storyboard agent gives a shot guide frames where the clip has to pass through a picture at a moment of the song or script, and chains a shot where one take runs on. Validation checks both, the queue makes a keyframe item per guide frame and a clip item that carries them, generate runs it in the Max workflow's Multiframe mode and a chained clip in its Extend mode, the art director judges the clip against its guide frames, and the contact sheet shows them beside the keyframe (user, 2026-12-18, feature h3-max)"
+    sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-AddQueueItem, EVT-QueueItemAdded, CMD-RunGenerationBatch, EVT-GenerationCompleted, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-ApplyVerdict, EVT-AttemptFiled, RM-ContactSheet, CMD-RenderFormat, EVT-FormatRendered]

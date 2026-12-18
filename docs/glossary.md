@@ -215,8 +215,12 @@ A generated video segment made from a keyframe and prompt, silent by default.
 _Avoid_: generation, render
 
 **Frame Chaining**:
-Using the last frame of one AI clip as the first frame of the next to preserve continuity.
+Using the last frame of one AI clip as the first frame of the next to preserve continuity. On a MiniMax H3 Max model the next clip continues the previous one instead: its last 22 frames and their sound start the new clip, and the filed clip begins on the frame after them.
 _Avoid_: stitching
+
+**Guide Frame**:
+A keyframe an AI clip passes through at a set moment inside its shot, named in the storyboard with an anchor and its own prompt. A shot has at most three; its clip is generated on a MiniMax H3 Max model, which starts on the shot's keyframe and reaches each guide frame at its moment.
+_Avoid_: mid keyframe, waypoint, guide image
 
 **Style Bible**:
 The authoritative palette, typography, look references, and motion rules of a music video or series canon. An episode uses its series' style bible.
