@@ -25,14 +25,17 @@ import {
   type ModelsConfig,
   type LoadedProject,
   type ProviderKind,
+  type ResolvedGuideFrame,
   type Shot,
   type SoundCues,
+  type Storyboard,
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
+import { validateProject } from './validate.js';
 
 /**
  * The generation queue of a project: `assets/queue.json`. One `queue run`
@@ -419,9 +422,40 @@ export function fl2vaFromPlain(prompt: string): { shots: string[]; soundscape: s
 }
 
 /**
+ * The guide frames of the wanted shots by shot id, from the validated storyboard: in order, with their seconds after
+ * the shot's start. Nothing is validated while no wanted shot names one.
+ */
+async function validatedGuideFrames(
+  project: LoadedProject,
+  storyboard: Storyboard,
+  wanted: string[] | undefined,
+): Promise<Map<string, ResolvedGuideFrame[]>> {
+  if (!storyboard.shots.some((shot) => shot.guideFrames && (!wanted || wanted.includes(shot.id)))) return new Map();
+  const { resolved } = await validateProject(project.paths.root, { write: false, storyboard });
+  return new Map(resolved.shots.flatMap((shot) => (shot.guideFrames ? [[shot.id, shot.guideFrames] as const] : [])));
+}
+
+/** The image of a shot's guide frame `n` (from 1), as its keyframe item files it. */
+function guideFrameImage(shot: string, n: number): string {
+  return `assets/keyframes/${shot}.guide-${n}.png`;
+}
+
+/** An item with the override keyed by its id, else by `shot`, merged over it. */
+function overridden(item: QueueItemInput, overrides: ShotItemOptions['overrides'], shot?: string): QueueItemInput {
+  const override = overrides?.[item.id] ?? (shot !== undefined ? overrides?.[shot] : undefined);
+  if (!override) return item;
+  const { params, ...rest } = override;
+  const merged = { ...item, ...rest } as QueueItemInput;
+  if (params && typeof params === 'object') merged.params = { ...((merged.params as object) ?? {}), ...params };
+  // A structured prompt replaces the storyboard's plain one.
+  if (rest.flex !== undefined || rest.fl2va !== undefined || rest.h3 !== undefined) delete (merged as Record<string, unknown>).prompt;
+  return merged;
+}
+
+/**
  * Build queue items for shots straight from `storyboard.yaml`: a keyframe from
- * `prompts.keyframe` and the shot's references, or a clip from `prompts.video`
- * and the keyframe. What the storyboard cannot say (a structured Pika prompt,
+ * `prompts.keyframe` and the shot's references, with one edit of it per guide
+ * frame, or a clip from `prompts.video` and the keyframe. What the storyboard cannot say (a structured Pika prompt,
  * an end frame, another seed) comes in through `overrides`.
  */
 export async function buildShotItems(project: LoadedProject, options: ShotItemOptions): Promise<ShotItems> {
@@ -433,6 +467,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
   for (const id of wanted ?? []) {
     if (!storyboard.shots.some((shot) => shot.id === id)) throw new ValidationError(`Shot ${id} is not in storyboard.yaml.`);
   }
+  const guideFrames = await validatedGuideFrames(project, storyboard, wanted);
   const items: QueueItemInput[] = [];
   const skipped: ShotItems['skipped'] = [];
   for (const shot of storyboard.shots) {
@@ -532,15 +567,23 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         };
       }
     }
-    const override = options.overrides?.[item.id] ?? options.overrides?.[shot.id];
-    if (override) {
-      const { params, ...rest } = override;
-      item = { ...item, ...rest } as QueueItemInput;
-      if (params && typeof params === 'object') item.params = { ...((item.params as object) ?? {}), ...params };
-      // A structured prompt replaces the storyboard's plain one.
-      if (rest.flex !== undefined || rest.fl2va !== undefined || rest.h3 !== undefined) delete (item as Record<string, unknown>).prompt;
+    items.push(overridden(item, options.overrides, shot.id));
+    if (options.kind !== 'keyframe') continue;
+    for (const [index, frame] of (guideFrames.get(shot.id) ?? []).entries()) {
+      const guide: QueueItemInput = {
+        id: `keyframe:${shot.id}:guide-${index + 1}`,
+        out: guideFrameImage(shot.id, index + 1),
+        review: { shot: shot.id },
+        after: [`keyframe:${shot.id}`],
+        operation: 'editImage',
+        role: options.role ?? 'image.edit',
+        prompt: frame.prompt,
+        references: [`assets/keyframes/${shot.id}.png`, ...shotReferences(project, shot, { includePlate: false })],
+        seed: 1000 + number,
+      };
+      // By its item id only: an override keyed by the shot would replace the guide frame's own prompt.
+      items.push(overridden(guide, options.overrides));
     }
-    items.push(item);
   }
   return { items, skipped };
 }
