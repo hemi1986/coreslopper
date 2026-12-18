@@ -224,6 +224,8 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-237](ST-237-a-chained-clip-on-a-max-model-continues-its-predecessor.md) | A chained clip on a MiniMax H3 Max model continues the clip it chains from | domain | Generation | should | – | medium | ST-233 |
 | [ST-239](ST-239-agents-plan-guide-frames-and-chains-on-max.md) | The storyboard, ai-clips and art-director agents plan, prompt and judge guide frames and continued clips | task | – | should | – | medium | ST-236, ST-237 |
 | [ST-240](ST-240-spike-ripple-on-the-local-gpu.md) | Spike whether Ripple edits a clip of master size on the local GPU | spike | – | should | – | medium | ST-232 |
+| [ST-238](ST-238-the-contact-sheet-shows-a-shots-guide-frames.md) | The contact sheet shows a shot's guide frames | task | – | could | – | low | ST-235 |
+| [ST-241](ST-241-h3-max-phase-2-feature-check.md) | Guide frames and a continued clip go from the storyboard to the render | feature-check | – | should | – | medium | all of `h3-max` |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
@@ -241,4 +243,3 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-206](ST-206-a-pose-track-becomes-a-control-video.md) | A pose track is rendered as a control video | task | Render | could | – | – | ST-196 |
 | [ST-216](ST-216-a-crash-zoom-is-ramped-after-the-render.md) | A crash zoom is ramped to three frames after the render | domain | Generation | could | – | – | ST-215 |
 | [ST-219](ST-219-bench-camera-shots-on-pika.md) | Bench whether camera shots work on Pika H3 Flex | spike | – | could | – | – | ST-215, ST-218 |
-| [ST-238](ST-238-the-contact-sheet-shows-a-shots-guide-frames.md) | The contact sheet shows a shot's guide frames | task | – | could | – | low | ST-235 |

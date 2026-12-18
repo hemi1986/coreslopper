@@ -10,13 +10,13 @@ depends_on: [ST-233, ST-234, ST-235, ST-236, ST-237, ST-238, ST-239, ST-240]
 touches: ["tests/**", "packages/cli/src/**", "packages/providers/src/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: ready
+status: done
 ---
 
 ## Task
 Check what only the finished feature shows (`docs/features/h3-max.md`, FLOW-H3Max): a shot with guide frames and a
 chained shot travel through validation, the queue, the generation and the render with no hand edit, and a changed
-guide frame makes a new clip. Runs in a sandbox workspace made by `npm run dev:workspace` with the `comfyui`
+guide frame makes a new clip. Runs in a temp workspace laid out as `npm run dev:workspace` makes it, with the `comfyui`
 provider answered by the tests' stand-in server, without keys and without a GPU.
 
 ## Acceptance Criteria
