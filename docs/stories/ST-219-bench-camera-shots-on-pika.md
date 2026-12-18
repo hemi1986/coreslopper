@@ -23,7 +23,7 @@ One bench run on the user's GPU, about two hours of render time.
 ## Acceptance Criteria
 - [x] A bench case set `camera-shots` with five camera shots of different primitives – `crash-zoom-in`, `whip-pan`,
       `orbit-360`, `dutch-angle`, `aerial-pullback` – each as an `h3` reference prompt from one character sheet.
-- [ ] Two targets: `comfyui/minimax-h3` with the camera-shot settings and Pika H3 Flex ref2va with the same prompt
+- [x] Two targets: `comfyui/minimax-h3` with the camera-shot settings and Pika H3 Flex ref2va with the same prompt
       (as a Flex prompt), same seed.
 - [ ] The user watches both and records per shot whether it reads as the intended shot; the result, times and the
       verdict go into `docs/research/h3-camera-shots-on-pika.md`.

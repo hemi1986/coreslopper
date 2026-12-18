@@ -64,6 +64,19 @@ A target can run an operation's cases as reference-to-video with `as: referenceT
 
 The `vast-h3*` targets run vast's MiniMax H3 workflows on the rented GPU at 0.9 MP and in Full HD (2.07 MP), each with and without the Lightning LoRA (`cs:lightning`), and lip-sync at 0.4 and 2.07 MP. A target's `model` may name a catalog model by its id (`vast-h3-fhd-lightning` runs `minimax-h3-fhd`): its params and `maxDuration` come along, and a vast case longer than that limit (10 s at 0.9 MP, 15 s for the Full HD clips) is refused before the GPU runs. Their clips cost $0; the run prints `vast rent: about … at most $…/h -> about $…` instead, estimated from ST-070's clips (about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by megapixels and steps, plus 13 minutes of boot) at `VAST_MAX_PRICE_PER_HOUR`. Run the dry run first, then `gpu up`, the run, and `gpu down`; without a ready rental the run stops before the first clip. The `model-bench` skill's `vast.md` lists the cases to make.
 
+## Camera shots on Pika H3 Flex
+
+The `camera-shots` set asks whether a **Camera Shot**'s prompt moves the camera on Pika H3 Flex as it does on plain MiniMax H3 (ADR 0072): five shots from one character sheet, on the targets `camera-h3` (the camera-shot settings) and `camera-pika` (the Flex graph as it ships), with the same words and seed. Until the answer is yes for a shot, a camera-shot item on Pika switches to plain H3.
+
+The sheet is not shipped. Generate a character sheet of the woman the cases describe (short grey hair, green raincoat, brown leather satchel), save it as `<dir>/camera-shots/character-sheet.png`, and copy it into the cases:
+
+```bash
+npm run cli -- bench import --from <dir>
+npm run cli -- bench run --targets camera-h3,camera-pika --set camera-shots
+```
+
+Both targets run on the local ComfyUI server. A crash zoom shows as rendered: the ramp `generate` runs afterwards is not applied. Watch the clips on the comparison page.
+
 ## The comparison page
 
 `runs/<id>/index.html` shows, per case, the known good result and the inputs next to every target's result, with time, cost, size, VRAM peak, the frame strip, and the art director's rubric score. Grade each result 1-5 and add notes; the page keeps them in your browser. **Export ratings.json** and save it into the run folder so `bench report` and the agents can read your grades.

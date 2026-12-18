@@ -1,12 +1,15 @@
 // The shipped `camera-shots` bench set (ST-219): five camera shots from one character sheet, each as an H3 reference
 // prompt and as the same Flex prompt, so plain MiniMax H3 and Pika H3 Flex can be compared (ADR 0072 decision 4).
 import { readFileSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   benchPaths,
   cameraShot,
   checkH3Prompt,
+  fixturePath,
   flexSections,
   h3Frames,
   loadBenchCases,
@@ -16,6 +19,8 @@ import {
   selectBenchCases,
   type BenchCase,
 } from '@coreslopper/core';
+import { nodesWithTitle, type ComfyWorkflow } from '../packages/providers/src/index.ts';
+import { runBench } from '../packages/cli/src/bench.ts';
 
 /** The story's five shots, in the order their case files sort. */
 const SHOTS = ['aerial-pullback', 'crash-zoom-in', 'dutch-angle', 'orbit-360', 'whip-pan'];
@@ -45,7 +50,96 @@ function sections(prompt: string): Record<string, string> {
   );
 }
 
+const temporary: string[] = [];
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+});
+
+function json(body: unknown): Response {
+  return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+}
+
+/** Stands in for the ComfyUI server and records every submitted workflow. */
+function fakeComfy(): ComfyWorkflow[] {
+  const prompts: ComfyWorkflow[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/upload/image')) {
+      const file = (init?.body as FormData).get('image') as File;
+      return json({ name: file.name, subfolder: 'coreslopper', type: 'input' });
+    }
+    if (url.endsWith('/prompt')) {
+      prompts.push((JSON.parse(String(init?.body)) as { prompt: ComfyWorkflow }).prompt);
+      return json({ prompt_id: 'p0000000001', number: 1, node_errors: {} });
+    }
+    if (url.includes('/history/')) {
+      const clip = { filename: 'clip.mp4', subfolder: '', type: 'output' };
+      return json({
+        p0000000001: { status: { status_str: 'success', completed: true }, outputs: { '92': { images: [clip] } } },
+      });
+    }
+    if (url.includes('/view?')) return new Response(Buffer.from('mp4'), { status: 200 });
+    return json({});
+  });
+  return prompts;
+}
+
+/** A bench directory with the shipped targets and camera cases, and a stand-in character sheet for each case. */
+async function cameraBench() {
+  const root = await mkdtemp(join(tmpdir(), 'coreslopper-bench-camera-'));
+  temporary.push(root);
+  const paths = benchPaths(root);
+  await mkdir(paths.cases, { recursive: true });
+  await copyFile(benchPaths().config, paths.config);
+  await copyFile(benchPaths().targets, paths.targets);
+  for (const benchCase of await cameraCases()) {
+    await copyFile(join(benchPaths().cases, `${benchCase.id}.yaml`), join(paths.cases, `${benchCase.id}.yaml`));
+    await mkdir(join(paths.fixtures, benchCase.id), { recursive: true });
+    await writeFile(join(paths.root, fixturePath(benchCase, 'sheet')), 'png');
+  }
+  return paths;
+}
+
+/** The value of one input of the node tagged `tag`. */
+function tagged(workflow: ComfyWorkflow, tag: string, input = 'value'): unknown {
+  return workflow[nodesWithTitle(workflow, tag)[0]!]!.inputs[input];
+}
+
 describe('camera-shots bench set', () => {
+  it('plans all five shots on both targets without a skip or a refused prompt', async () => {
+    const paths = await cameraBench();
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((message: unknown) => void lines.push(String(message)));
+    const run = await runBench({ targets: ['camera-h3', 'camera-pika'], set: 'camera-shots', dryRun: true, paths });
+
+    expect(run.results).toEqual([]);
+    expect(lines.filter((line) => line.endsWith('(seed 2190)'))).toHaveLength(10);
+  });
+
+  // One case stands for the five: the settings belong to the targets, and each render waits for the VRAM sampler.
+  it('renders one seed on both targets: plain H3 with the camera-shot settings, Pika Flex unswitched', async () => {
+    const paths = await cameraBench();
+    const workflows = fakeComfy();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const run = await runBench({ targets: ['camera-h3', 'camera-pika'], cases: ['camera-orbit-360'], fresh: true, paths });
+
+    expect(run.results.map((result) => [result.target, result.status, result.seed])).toEqual([
+      ['camera-h3', 'ok', 2190],
+      ['camera-pika', 'ok', 2190],
+    ]);
+    const [plain, pika] = workflows as [ComfyWorkflow, ComfyWorkflow];
+    const isPika = (workflow: ComfyWorkflow) => Object.values(workflow).some((node) => node.class_type === 'ManualSigmas');
+    expect([isPika(plain), isPika(pika)]).toEqual([false, true]);
+    expect(tagged(plain, 'cs_turbo')).toBe(false);
+    expect(tagged(plain, 'cs_steps')).toBe(20);
+    expect(tagged(plain, 'cs_ref_image_size', 'ref_image_size')).toBe('max');
+    expect([plain, pika].map((workflow) => Number(tagged(workflow, 'cs_duration')))).toEqual([5.17, 5.17]);
+    const orbit = (await cameraCases()).find((benchCase) => benchCase.id === 'camera-orbit-360')!;
+    expect(JSON.stringify(plain)).toContain(JSON.stringify(renderH3Prompt(orbit.h3!)));
+    expect(JSON.stringify(pika)).toContain(JSON.stringify(renderFlexPrompt(orbit.flex!)));
+  });
+
   it('holds the five camera shots, each from the same one character sheet', async () => {
     const cases = await cameraCases();
     expect(cases.map((benchCase) => benchCase.id)).toEqual(SHOTS.map((slug) => `camera-${slug}`));
