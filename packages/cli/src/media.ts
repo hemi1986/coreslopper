@@ -67,6 +67,40 @@ export function muxOriginalAudio(video: string, original: string, output: string
   );
 }
 
+/**
+ * Write `source` to `destination` without its first `frames` frames at `fps` and without their sound. The cut is
+ * frame-exact, so both streams are encoded again.
+ */
+export function cutOpening(source: string, destination: string, frames: number, fps: number): void {
+  execFileSync(
+    resolveBinary('ffmpeg'),
+    [
+      '-y', '-v', 'error',
+      '-i', source,
+      '-map', '0:v:0',
+      '-map', '0:a?',
+      '-vf', `trim=start_frame=${frames},setpts=PTS-STARTPTS`,
+      '-af', `atrim=start=${(frames / fps).toFixed(6)},asetpts=PTS-STARTPTS`,
+      '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '192k',
+      '-movflags', '+faststart',
+      '-threads', '6',
+      destination,
+    ],
+    { stdio: 'inherit' },
+  );
+}
+
+/** Whether a media file has a sound track; throws when ffprobe cannot read the file. */
+export function hasSoundTrack(path: string): boolean {
+  const streams = execFileSync(
+    resolveBinary('ffprobe'),
+    ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', path],
+    { encoding: 'utf8', stdio: 'pipe' },
+  );
+  return streams.trim() !== '';
+}
+
 export function probeDuration(path: string): number {
   const ffprobe = resolveBinary('ffprobe');
   const duration = Number(
