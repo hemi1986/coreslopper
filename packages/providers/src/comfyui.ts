@@ -1091,6 +1091,13 @@ export class ComfyUIProvider implements Provider {
       this.setOutputPrefix(workflow, input, label);
       return workflow;
     }
+    // Only the Max graph, known by its Mode combo, takes guide frames or continues a clip.
+    if (input.guideFrames || input.extendVideo !== undefined) {
+      throw new ConfigError(
+        `ComfyUI workflow ${label} has no node titled cs:mode: guide frames and continued clips run on the ` +
+          'MiniMax H3 Max workflow.',
+      );
+    }
     const inspection = inspectWorkflow(workflow);
     const ref2va = isRef2va(workflow);
     const fl2va = isFl2va(workflow);

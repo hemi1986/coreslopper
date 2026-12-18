@@ -165,8 +165,23 @@ export function buildH3MaxPrompt(
     );
   }
   const guideFrames = input.guideFrames;
-  if (guideFrames) checkGuideFrames(guideFrames);
   const extend = input.extendVideo !== undefined;
+  if (guideFrames) {
+    checkGuideFrames(guideFrames);
+    if (extend) throw new ConfigError(`ComfyUI workflow ${label}: guide frames take no clip to continue.`);
+    if (input.control) throw new ConfigError(`ComfyUI workflow ${label}: guide frames take no control video.`);
+    // The start frame of an image-to-video item is <Picture 1>; other operations have inputs Multiframe would drop.
+    if (operation !== 'imageToVideo') {
+      throw new ConfigError(`ComfyUI workflow ${label} takes guide frames only with imageToVideo.`);
+    }
+  }
+  if (extend) {
+    if (input.control) throw new ConfigError(`ComfyUI workflow ${label}: a clip to continue takes no control video.`);
+    // Extend reads neither an end frame nor references; the continued clip replaces a start frame.
+    if (operation !== 'textToVideo' && operation !== 'imageToVideo') {
+      throw new ConfigError(`ComfyUI workflow ${label} continues a clip only with textToVideo or imageToVideo.`);
+    }
+  }
   const mode = input.control
     ? H3_MAX_CONTROL_MODE
     : guideFrames
@@ -264,6 +279,16 @@ export function buildH3MaxPrompt(
   if (guideFrames) setGuides(workflow, guideFrames, uploads.guides ?? [], label);
   else for (const id of guideLoaders(workflow).values()) removeLoader(workflow, id);
 
+  // The nodes the control video, the guide frames or the clip to continue fill; node_inputs cannot change them.
+  const filled = new Set<string>();
+  const fill = (tag: string) => tagged(workflow, tag).forEach((id) => filled.add(id));
+  if (input.control) [H3_MAX_TAGS.controlStrength, H3_MAX_TAGS.controlVideo].forEach(fill);
+  if (extend) [H3_MAX_TAGS.extendVideo, H3_MAX_TAGS.extendSound].forEach(fill);
+  if (guideFrames) {
+    for (let index = 0; index < references.length; index += 1) fill(`cs_ref_${index}`);
+    for (let index = 0; index < guideFrames.length; index += 1) [`cs_guide_${index}`, `cs_guide_at_${index}`].forEach(fill);
+  }
+
   const nodeInputs = params.node_inputs;
   if (nodeInputs !== undefined) {
     if (!nodeInputs || typeof nodeInputs !== 'object' || Array.isArray(nodeInputs)) {
@@ -278,8 +303,11 @@ export function buildH3MaxPrompt(
         );
       }
       const tag = match[1]!.replace(/^cs:/, 'cs_');
-      if (input.control && (tag === H3_MAX_TAGS.controlStrength || tag === H3_MAX_TAGS.controlVideo)) {
-        throw new ConfigError(`ComfyUI workflow ${label}: node_inputs "${key}" cannot change the control video or its strength.`);
+      if (tagged(workflow, tag).some((id) => filled.has(id))) {
+        throw new ConfigError(
+          `ComfyUI workflow ${label}: node_inputs "${key}" cannot change the control video, the guide frames or the ` +
+            'clip to continue.',
+        );
       }
       if (tag === H3_MAX_TAGS.mode) {
         throw new ConfigError(`ComfyUI workflow ${label}: node_inputs "${key}" cannot change the mode; the operation sets it.`);

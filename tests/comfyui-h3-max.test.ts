@@ -15,6 +15,7 @@ import {
   type ProviderInput,
 } from '../packages/providers/src/index.ts';
 import type { FetchLike } from '../packages/providers/src/http.ts';
+import { ConfigError } from '../packages/core/src/index.ts';
 
 const WORKFLOWS = join(__dirname, '..', 'comfyui', 'workflows');
 const comfy = new ComfyUIProvider({ workflowsDir: WORKFLOWS, fetchImpl: async () => Response.json({}) });
@@ -397,6 +398,74 @@ describe('the MiniMax H3 Max workflow', () => {
     const prompt = server.submitted();
     expect(one(prompt, 'cs_extend_video').inputs.file).toBe(server.uploaded('shot-004.mp4'));
     expect(has(prompt, 'cs_start_image')).toBe(false);
+  });
+
+  const guided = { references: ['s.png'], guideFrames: [{ image: 'g.png', atSeconds: 2 }] };
+  const guidedUploads = { start: 'up/s.png', guides: ['up/g.png'] };
+
+  it('stops a graph without a tag the mode needs and names it', async () => {
+    const graph = readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8');
+    const { root } = await inputFiles();
+    const without = async (tag: string) => {
+      await writeFile(join(root, 'h3-max.json'), graph.replace(new RegExp(` ${tag}\\b`), ''));
+      return new ComfyUIProvider({ workflowsDir: root });
+    };
+    for (const tag of ['cs:guide_0', 'cs:guide_1', 'cs:guide_2', 'cs:guide_at_0', 'cs:guide_at_2']) {
+      const build = (await without(tag)).buildPrompt(input(guided), 'imageToVideo', guidedUploads);
+      await expect(build, tag).rejects.toThrow(ConfigError);
+      await expect((await without(tag)).buildPrompt(input(guided), 'imageToVideo', guidedUploads), tag).rejects.toThrow(tag);
+    }
+    for (const tag of ['cs:extend_video', 'cs:extend_sound']) {
+      const build = (await without(tag)).buildPrompt(input({ extendVideo: 'c.mp4' }), 'textToVideo', { extend: 'up/c.mp4' });
+      await expect(build, tag).rejects.toThrow(`node titled ${tag}`);
+    }
+    // A graph of another family has no Mode combo, so it runs neither mode.
+    for (const extra of [guided, { references: ['s.png'], extendVideo: 'c.mp4' }]) {
+      const build = comfy.buildPrompt(input({ ...extra, model: 'h3-i2v' }, {}), 'imageToVideo', guidedUploads);
+      await expect(build).rejects.toThrow(ConfigError);
+      await expect(comfy.buildPrompt(input({ ...extra, model: 'h3-i2v' }, {}), 'imageToVideo', guidedUploads)).rejects.toThrow(
+        'has no node titled cs:mode',
+      );
+    }
+  });
+
+  it('refuses guide frames or a clip to continue together with another input it cannot run', async () => {
+    const control = { video: '/p/c.mp4', type: 'pose' as const, strength: 1 };
+    const uploads = { ...guidedUploads, extend: 'up/c.mp4', control: 'up/control.mp4' };
+    const refused = (extra: Partial<ProviderInput>, operation: Parameters<typeof comfy.buildPrompt>[1] = 'imageToVideo') =>
+      comfy.buildPrompt(input(extra), operation, uploads);
+    await expect(refused({ ...guided, extendVideo: 'c.mp4' })).rejects.toThrow('guide frames take no clip to continue');
+    await expect(refused({ ...guided, control })).rejects.toThrow('guide frames take no control video');
+    await expect(refused({ extendVideo: 'c.mp4', control })).rejects.toThrow('a clip to continue takes no control video');
+    for (const operation of ['textToVideo', 'firstLastFrameToVideo', 'referenceToVideo'] as const) {
+      await expect(refused(guided, operation), operation).rejects.toThrow('takes guide frames only with imageToVideo');
+    }
+    for (const operation of ['firstLastFrameToVideo', 'referenceToVideo'] as const) {
+      await expect(refused({ extendVideo: 'c.mp4' }, operation), operation).rejects.toThrow(
+        'continues a clip only with textToVideo or imageToVideo',
+      );
+    }
+  });
+
+  it('keeps node_inputs off the nodes that guide frames, a clip to continue or a control video fill', async () => {
+    const control = { video: '/p/c.mp4', type: 'pose' as const, strength: 1 };
+    const cases: [Partial<ProviderInput>, Parameters<typeof comfy.buildPrompt>[1], string[]][] = [
+      [guided, 'imageToVideo', ['cs:guide_0.image', 'cs:guide_at_0.value', 'cs:ref_0.image', 'cs:ref_1.image']],
+      [{ extendVideo: 'c.mp4' }, 'textToVideo', ['cs:extend_video.file', 'cs:control_video.file', 'cs:extend_sound.value']],
+      // One Video loader serves both, so either tag reaches the control video.
+      [{ control }, 'textToVideo', ['cs:extend_video.file']],
+    ];
+    for (const [extra, operation, keys] of cases) {
+      for (const key of keys) {
+        const params = { ...QUALITY, node_inputs: { [key]: 'other' } };
+        const build = comfy.buildPrompt(input(extra, params), operation, {
+          ...guidedUploads,
+          extend: 'up/c.mp4',
+          control: 'up/control.mp4',
+        });
+        await expect(build, key).rejects.toThrow(`node_inputs "${key}" cannot change`);
+      }
+    }
   });
 
   it('the draft variant picks RelayVSR 2x at 0.9 MP without the sound pass', async () => {

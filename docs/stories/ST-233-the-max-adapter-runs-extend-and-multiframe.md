@@ -38,7 +38,7 @@ already anchors frames the same way: each frame is a reference image `<Picture n
       are removed with their links.
 - [x] A generation input with `extendVideo` runs the mode Extend (continue a clip) with that clip in the Video
       loader and no start image; every other input loader is removed.
-- [ ] A graph without the tags a mode needs stops with a `ConfigError` that names the missing tag; `guideFrames`
+- [x] A graph without the tags a mode needs stops with a `ConfigError` that names the missing tag; `guideFrames`
       together with `extendVideo` or a control video is refused.
 - [ ] `doctor` knows the new tags; `comfyui/README.md` (section *MiniMax H3 Ultimate Max*: modes, tags, derivation)
       and `docs/providers.md` name both modes, and the catalog notes of the three Max models list them.
