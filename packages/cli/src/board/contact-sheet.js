@@ -17,6 +17,7 @@ addStrings({
     sheetStill: 'Still', sheetShortOpener: 'Short-Opener', sheetCameraShot: 'Kamera-Shot', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout noch nicht gerendert', sheetBlockoutChanged: 'Blockout seit dem Rendern geändert',
     sheetBlockoutControl: function (type) { return 'Steuerungsvideo (' + type + ')'; }, sheetBlockoutPreview: 'Vorschau',
+    sheetGuides: 'Guide-Frames',
     stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
     shotUnknown: 'Dieser Shot ist nicht im Storyboard', shotClose: 'Schließen', shotClip: 'Clip', shotNoClip: 'noch kein Clip abgelegt',
@@ -47,6 +48,7 @@ addStrings({
     sheetStill: 'Still', sheetShortOpener: 'Short opener', sheetCameraShot: 'Camera shot', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout not rendered yet', sheetBlockoutChanged: 'Blockout changed since its render',
     sheetBlockoutControl: function (type) { return 'Control video (' + type + ')'; }, sheetBlockoutPreview: 'Preview',
+    sheetGuides: 'Guide frames',
     stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
     shotUnknown: 'This shot is not in the storyboard', shotClose: 'Close', shotClip: 'Clip', shotNoClip: 'no clip filed yet',
@@ -159,8 +161,26 @@ function blockoutPart(slug, blockout) {
 }
 
 /**
+ * A shot's guide frames on its card (ST-238), read only, in storyboard order: each one's image with its seconds after
+ * the shot's start.
+ */
+function guideFramesPart(slug, card, href) {
+  if (!card.guideFrames) return null;
+  return el('div', { class: 'sheet-guides' }, [
+    el('span', { class: 'chip guides', text: t('sheetGuides') }),
+    el('div', { class: 'sheet-guide-list' }, card.guideFrames.map(function (guide, index) {
+      const image = fileOf(slug, guide.image);
+      return el('div', { class: 'sheet-guide' }, [
+        image ? frame(href, image, card.id + ' guide frame ' + (index + 1)) : null,
+        el('span', { class: 'sub', text: guide.afterStartSeconds.toFixed(1) + ' s' })
+      ]);
+    }))
+  ]);
+}
+
+/**
  * One shot's card: the keyframe, else the still (with its "Still" chip), else a placeholder with the source; the
- * blockout once the shot plans one; then the shot's facts and the error of a failed still. A click anywhere on it
+ * guide frames when the shot has any; the blockout once the shot plans one; then the shot's facts and the error of a failed still. A click anywhere on it
  * opens the shot's modal.
  */
 export function shotCard(slug, card) {
@@ -171,6 +191,7 @@ export function shotCard(slug, card) {
     keyframe ? frame(href, keyframe, card.id)
       : still ? el('div', { class: 'sheet-still' }, [frame(href, still, card.id), el('span', { class: 'chip still', text: t('sheetStill') })])
         : el('a', { class: 'sheet-frame placeholder', href: href }, [el('b', { text: sourceLabel(card.source) }), el('span', { text: t('sheetNoKeyframe') })]),
+    guideFramesPart(slug, card, href),
     blockoutPart(slug, card.blockout),
     el('figcaption', {}, [
       el('div', { class: 'sheet-head' }, [
