@@ -1,9 +1,11 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { BlockoutRenderRecordSchema, ValidationError, ensureDir, loadProject } from '@coreslopper/core';
 import { claudeOutput, claudeRunner } from './claude-agent.js';
-import { clipFrames, imagePsnr } from './image-ops.js';
+import { guideFrameImage, guideFrameOf, guideFrameSecond } from './guide-frames.js';
+import { clipFrameAt, clipFrames, imagePsnr } from './image-ops.js';
+import { validateProject } from './validate.js';
 
 /**
  * One art-director verdict on one image, as written to `assets/review/verdicts.jsonl`.
@@ -34,7 +36,7 @@ export const START_DRIFT_DB = 20;
  * other finding is a note and the image passes.
  */
 export const BLOCKING_DEFECTS =
-  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move';
+  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot\'s keyframe; a clip that does not reach a guide frame at its second; a continued clip whose first frame visibly jumps from the last frame of its predecessor';
 
 export const VERDICT_JSON_SCHEMA = {
   type: 'object',
@@ -57,6 +59,8 @@ export interface ReviewImageOptions {
   startFrame?: string;
   /** Replaces the frame extraction of a clip review; used by tests. */
   frames?: (clip: string, directory: string) => Promise<string[]>;
+  /** Replaces the frame extraction at a guide frame's second; used by tests. */
+  frameAt?: (clip: string, seconds: number, output: string) => Promise<string>;
   shot?: string;
   /** Reference under review instead of a shot, e.g. `state:hf7/walkman-shared`, `plate:house-ruin/yard-wide`, `prop:scarf`. */
   ref?: string;
@@ -79,6 +83,12 @@ export function buildReviewPrompt(input: {
   blockout?: { preview: string };
   /** A clip with a control video: its blockout preview and the preview's frames at the same positions. */
   controlPreview?: { preview: string; frames: string[] };
+  /** A guide frame under review (ST-239): its number (from 1) and the shot's keyframe it is judged against. */
+  guideFrame?: { number: number; keyframe: string };
+  /** A clip with guide frames: the clip's frame at each guide frame's second, beside that guide frame. */
+  guideChecks?: { atSeconds: number; frame: string; image: string }[];
+  /** A clip of a chained shot: the shot it chains from; its start frame is that clip's last frame. */
+  continues?: string;
   ref?: string;
   neighbours: string[];
   focus?: string;
@@ -93,7 +103,11 @@ export function buildReviewPrompt(input: {
         ? `Review the clip ${input.clip.path} of ${input.projectDir} by exactly these frames (first, middle, last): ${input.images.join(', ')}.`
         : `Review exactly these image(s) of ${input.projectDir}: ${input.images.join(', ')}.`,
   ];
-  if (input.clip?.startFrame && input.cameraShot === undefined && input.controlPreview === undefined && input.blockout === undefined) {
+  if (input.clip?.startFrame && input.continues !== undefined) {
+    lines.push(
+      `The clip continues the clip of shot ${input.continues}: ${input.clip.startFrame} is that clip's last frame. Compare the first frame with it. A visible jump is a blocking defect: a pose, a position, the framing, the set or the light that does not follow on.`,
+    );
+  } else if (input.clip?.startFrame && input.cameraShot === undefined && input.controlPreview === undefined && input.blockout === undefined) {
     lines.push(
       input.clip.psnr !== undefined && input.clip.psnr < START_DRIFT_DB
         ? `The clip starts from the keyframe ${input.clip.startFrame}, but its first frame differs from it (PSNR ${input.clip.psnr.toFixed(1)} dB): compare the two, and fail the clip when the framing, the set, or a character's design changed.`
@@ -117,11 +131,23 @@ export function buildReviewPrompt(input: {
         `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (cameraShot, refs.props, refs.states) and judge the clip against its camera shot recipe at .claude/skills/h3-camera-shots/shots/${input.cameraShot}.md – its Effect, what a viewer sees.`,
         "This is a reference-to-video camera-shot clip without a keyframe or plate: its background and framing may differ from the shot's keyframe and drift between frames by design. Judge it against the recipe's Effect, not against a keyframe or plate, and do not fail it for background drift or framing differences from the keyframe or neighbouring frames.",
       );
+    } else if (input.guideFrame !== undefined) {
+      lines.push(
+        `It is guide frame ${input.guideFrame.number} of storyboard shot ${input.shot}, a keyframe the shot's clip passes through: judge it like a keyframe against guideFrames[${input.guideFrame.number - 1}].prompt of that shot in ${input.projectDir}/storyboard.yaml (and its refs.props, refs.states), and against the shot's keyframe ${input.guideFrame.keyframe}.`,
+        "A guide frame that changes the character, the set, the light or the framing of the shot's keyframe is a blocking defect.",
+      );
     } else {
       lines.push(
         `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (keyframe prompt, cameraShot, refs.plate, refs.props, refs.states) and check the image against it and against those reference images.`,
       );
     }
+  }
+  if (input.guideChecks?.length) {
+    const checks = input.guideChecks.map((check) => `at ${check.atSeconds} s ${check.frame} against ${check.image}`);
+    lines.push(
+      `The clip passes through guide frames: judge these captured frames of it too, ${checks.join('; ')}.`,
+      'A guide frame the clip does not reach at its second is a blocking defect.',
+    );
   }
   if (input.ref) {
     lines.push(
@@ -280,6 +306,23 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   }
 
   const keyframesDir = join(project?.paths.assets ?? projectDir, 'keyframes');
+  // A guide frame is told by its file name: the queue files and numbers them (ST-235).
+  const guideNumber = !clip && !options.blockout && options.shot ? guideFrameOf(options.shot, images[0]!) : undefined;
+  const guideFrame = guideNumber === undefined ? undefined : { number: guideNumber, keyframe: join(keyframesDir, `${options.shot}.png`) };
+  if (guideFrame && !existsSync(guideFrame.keyframe)) throw new ValidationError(`Missing image: ${guideFrame.keyframe}`);
+  // A clip with guide frames is also seen at each guide frame's second (the queue hands the clip the same seconds).
+  const guideChecks: { atSeconds: number; frame: string; image: string }[] = [];
+  if (clip && project && storyboardShot?.guideFrames) {
+    const { resolved } = await validateProject(project.paths.root, { write: false });
+    const planned = resolved.shots.find((shot) => shot.id === options.shot)?.guideFrames ?? [];
+    for (const [index, frame] of planned.entries()) {
+      const image = join(project.paths.root, guideFrameImage(storyboardShot.id, index + 1));
+      if (!existsSync(image)) throw new ValidationError(`Missing image: ${image}`);
+      const atSeconds = guideFrameSecond(storyboardShot, frame);
+      const output = join(framesDir, `${basename(clip, extname(clip))}-guide-${index + 1}.png`);
+      guideChecks.push({ atSeconds, frame: await (options.frameAt ?? clipFrameAt)(clip, atSeconds, output), image });
+    }
+  }
   const neighbours = options.shot && !options.blockout && !(clip && blockoutShot) ? neighbourKeyframes(shotIds, options.shot, keyframesDir) : [];
   const rel = (path: string) => relative(root, path) || path;
   // Only the clip is reference-to-video: the shot's keyframe is still reviewed against its prompt and plate.
@@ -300,6 +343,9 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
       startFramePsnr = Number.isFinite(psnr) ? Number(psnr.toFixed(1)) : 99;
     }
   }
+  const chainedFrom = storyboardShot?.chaining?.enabled ? storyboardShot.chaining.from : undefined;
+  const continues =
+    startFrame !== undefined && startFrame === join(keyframesDir, 'chain', `${options.shot}-start.png`) ? chainedFrom : undefined;
   const prompt = buildReviewPrompt({
     projectDir: rel(resolve(projectDir)),
     images: images.map(rel),
@@ -307,6 +353,11 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     ...(options.blockout !== undefined ? { blockout: { preview: rel(preview!) } } : {}),
     ...(previewFrames !== undefined ? { controlPreview: { preview: rel(preview!), frames: previewFrames.map(rel) } } : {}),
     ...(cameraShot !== undefined ? { cameraShot } : {}),
+    ...(guideFrame ? { guideFrame: { number: guideFrame.number, keyframe: rel(guideFrame.keyframe) } } : {}),
+    ...(guideChecks.length > 0
+      ? { guideChecks: guideChecks.map((check) => ({ atSeconds: check.atSeconds, frame: rel(check.frame), image: rel(check.image) })) }
+      : {}),
+    ...(continues !== undefined ? { continues } : {}),
     ref: options.ref,
     neighbours: neighbours.filter((path) => !images.includes(path)).map(rel),
     focus: options.focus,
@@ -315,7 +366,13 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   });
 
   // Media linked to CORESLOPPER_MEDIA_DIR lives outside the workspace; let the reviewer read it.
-  const extraFiles = [...images, ...(startFrame ? [startFrame] : []), ...(previewFrames ?? [])];
+  const extraFiles = [
+    ...images,
+    ...(startFrame ? [startFrame] : []),
+    ...(previewFrames ?? []),
+    ...(guideFrame ? [guideFrame.keyframe] : []),
+    ...guideChecks.flatMap((check) => [check.frame, check.image]),
+  ];
   const extraDirs = [...new Set(extraFiles.map((image) => dirname(realpathSync(image))))].filter(
     (dir) => relative(root, dir).startsWith('..'),
   );

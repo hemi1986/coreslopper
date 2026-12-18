@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { imageSize } from '../packages/cli/src/clip-options.ts';
 import {
+  clipFrameAt,
   clipFrames,
   editSize,
   formatMediaInfo,
@@ -161,6 +162,16 @@ describe.skipIf(!ffmpeg)('with ffmpeg', () => {
     expect(frame).toMatch(/assets\/frames\/fade-at-1_90\.png$/);
     expect(pixel(frame, 100, 100)[2]).toBeGreaterThan(200);
     await expect(extractFrame(project, clip, 5)).rejects.toThrow(/outside the clip/);
+  });
+
+  it("takes a clip's frame at a second for a guide frame review", async () => {
+    const dir = tempDir();
+    const clip = fadeClip(join(dir, 'c.mp4'));
+    const early = await clipFrameAt(clip, 0.25, join(dir, 'frames', 'early.png'));
+    const late = await clipFrameAt(clip, 1.75, join(dir, 'frames', 'late.png'));
+    expect(pixel(early, 100, 100)[0]).toBeGreaterThan(150);
+    expect(pixel(late, 100, 100)[2]).toBeGreaterThan(150);
+    await expect(clipFrameAt(clip, 5, join(dir, 'frames', 'beyond.png'))).rejects.toThrow(/Could not read the frame at 5 s/);
   });
 
   it('measures how far an image is from a reference', () => {
