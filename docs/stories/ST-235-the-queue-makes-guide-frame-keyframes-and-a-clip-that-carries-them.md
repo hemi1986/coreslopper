@@ -14,7 +14,7 @@ depends_on: [ST-234]
 touches: ["packages/core/src/schema.ts", "packages/cli/src/queue.ts", "tests/**"]
 labels: [feature:h3-max]
 feature: h3-max
-status: in-progress
+status: done
 ---
 
 ## Story
