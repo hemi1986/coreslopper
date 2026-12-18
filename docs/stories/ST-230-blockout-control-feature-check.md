@@ -9,7 +9,7 @@ risk: medium
 depends_on: [ST-220, ST-221, ST-222, ST-223, ST-224, ST-225, ST-226, ST-227, ST-228, ST-229]
 labels: [feature:blockout-control]
 feature: blockout-control
-status: ready
+status: in-progress
 ---
 
 ## Task
