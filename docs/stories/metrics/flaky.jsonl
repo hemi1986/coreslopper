@@ -18,3 +18,6 @@
 {"at":"2026-12-18T15:39:22.012Z","file":"tests/board-agent-panel.test.ts","branch":"st-239-agents-plan-guide-frames-and-chains-on-max","commit":"40f0defa"}
 {"at":"2026-12-18T15:39:22.012Z","file":"tests/board-agent-start.test.ts","branch":"st-239-agents-plan-guide-frames-and-chains-on-max","commit":"40f0defa"}
 {"at":"2026-12-18T15:39:22.012Z","file":"tests/set-library.test.ts","branch":"st-239-agents-plan-guide-frames-and-chains-on-max","commit":"40f0defa"}
+{"at":"2026-12-18T18:41:14.750Z","file":"tests/board-agent-panel.test.ts","branch":"st-241-h3-max-phase-2-feature-check","commit":"cd4318de"}
+{"at":"2026-12-18T18:41:14.750Z","file":"tests/board-agent-start.test.ts","branch":"st-241-h3-max-phase-2-feature-check","commit":"cd4318de"}
+{"at":"2026-12-18T18:41:14.750Z","file":"tests/set-library.test.ts","branch":"st-241-h3-max-phase-2-feature-check","commit":"cd4318de"}

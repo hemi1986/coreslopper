@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { loadProject } from '@coreslopper/core';
 import { nodesWithTitle, type ComfyWorkflow } from '../packages/providers/src/index.ts';
@@ -23,6 +23,7 @@ import { validateProject } from '../packages/cli/src/validate.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
 import { MediaLayer } from '../packages/remotion/src/components/MediaLayer.tsx';
 import type { VideoProps } from '../packages/remotion/src/types.ts';
+import { FakeElement, FakeText } from './helpers/fake-dom.ts';
 import { inWorkspace, localMotionWorkspace, type KitWorkspace } from './helpers/local-motion-workspace.ts';
 
 const { renderer, videos } = vi.hoisted(() => ({
@@ -130,6 +131,10 @@ const GENERATED_FRAMES = 107;
 const media = await mkdtemp(join(tmpdir(), 'cs-st241-media-'));
 const workspaces: string[] = [];
 
+afterAll(async () => {
+  await rm(media, { recursive: true, force: true });
+});
+
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -229,6 +234,7 @@ function guideChain(workflow: ComfyWorkflow, chosen: string, reference: string):
     let frame = guide.inputs.frame_idx;
     if (Array.isArray(frame)) {
       const math = workflow[source(frame)]!;
+      expect(math.inputs.expression).toBe('round(a * 24)');
       frame = Math.round((workflow[source(math.inputs['values.a'])]!.inputs.value as number) * 24);
     }
     chain.unshift([frame as number, workflow[source(guide.inputs.image)]!.inputs.image]);
@@ -296,43 +302,6 @@ async function render16x9(target: KitWorkspace, shotId: string) {
   return { props, shot, video: videos[0]! };
 }
 
-/** Enough of the DOM for the contact sheet tab's `sheetBody` to render a card in node. */
-class FakeElement {
-  tagName: string;
-  children: FakeElement[] = [];
-  attributes = new Map<string, string>();
-  listeners = new Map<string, (event?: unknown) => void>();
-  className = '';
-  textContent = '';
-  constructor(tag: string) {
-    this.tagName = tag.toUpperCase();
-  }
-  set innerHTML(_value: string) {
-    this.children = [];
-    this.textContent = '';
-  }
-  setAttribute(name: string, value: string) {
-    this.attributes.set(name, String(value));
-  }
-  getAttribute(name: string) {
-    return this.attributes.get(name) ?? null;
-  }
-  addEventListener(name: string, listener: (event?: unknown) => void) {
-    this.listeners.set(name, listener);
-  }
-  appendChild(child: FakeElement | { data: string }) {
-    if (child instanceof FakeElement) this.children.push(child);
-    else this.textContent += child.data;
-    return child;
-  }
-  all(): FakeElement[] {
-    return this.children.flatMap((child) => [child, ...child.all()]);
-  }
-  text(): string {
-    return this.textContent + this.children.map((child) => child.text()).join('');
-  }
-}
-
 interface SheetModule {
   sheetBody(slug: string, sheet: unknown): FakeElement[];
 }
@@ -344,7 +313,7 @@ async function sheetCard(target: KitWorkspace, shotId: string): Promise<FakeElem
   vi.stubGlobal('navigator', { language: 'en-US' });
   vi.stubGlobal('document', {
     createElement: (tag: string) => new FakeElement(tag),
-    createTextNode: (data: string) => ({ data }),
+    createTextNode: (data: string) => new FakeText(data),
     getElementById: () => null,
     documentElement: new FakeElement('html'),
   });
