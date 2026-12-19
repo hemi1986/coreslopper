@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "162 changed files in recent history",
+        "164 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.04,
       "reasons": [
-        "70 changed files in recent history",
+        "71 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -180,7 +180,7 @@
       "path": "packages/providers",
       "score": 0.03,
       "reasons": [
-        "41 changed files in recent history",
+        "38 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -1091,6 +1091,7 @@
         "contact",
         "continue",
         "direction",
+        "plan",
         "plate",
         "playback",
         "project",
@@ -1099,6 +1100,7 @@
         "sheet",
         "shot",
         "skill",
+        "viewer",
         "world"
       ],
       "tables": [],
@@ -1117,6 +1119,7 @@
         "tests/set-world.test.ts",
         "tests/world-contact-sheet.test.ts",
         "tests/world-direction.test.ts",
+        "tests/world-plan-viewer.test.ts",
         "tests/world-plates.test.ts",
         "tests/world-render-continue.test.ts",
         "tests/world-render.test.ts",
@@ -1137,7 +1140,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "19 files"
+        "20 files"
       ]
     },
     {

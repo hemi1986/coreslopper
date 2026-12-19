@@ -4,7 +4,7 @@
 
 **Progress: 130 of 133 domain stories done** · scenarios 483 of 492
 
-**269 stories** · In Progress: 0 · Ready: 9 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 260 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 8 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 261 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -17,7 +17,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 | [ST-266](ST-266-the-art-director-judges-a-world-shot.md) | The art director judges a world shot | task | – | should | – | low | ST-261 |
 | [ST-267](ST-267-assets-plan-has-a-world-package.md) | The asset packages hold one package for the world shots | task | – | should | – | low | ST-266 |
 | [ST-268](ST-268-world-shots-skill-and-storyboard.md) | The storyboard agent plans world shots and the world-shots skill renders them | task | – | should | – | low | ST-254, ST-263, ST-267 |
-| [ST-270](ST-270-the-board-opens-the-plan-viewer.md) | The board opens Meridian's plan viewer in a sandbox | task | – | should | – | high | ST-257, ST-261, ST-269 |
 | [ST-271](ST-271-a-set-import-brings-the-set-world.md) | A set import brings the set world into the library | domain | Library | should | – | low | ST-253 |
 | [ST-272](ST-272-using-a-library-set-copies-its-set-world.md) | Using a library set copies its set world | domain | Bibles | should | – | low | ST-271 |
 | [ST-273](ST-273-release-texts-credit-world-media.md) | The release texts credit the media of a set world | domain | Release | should | – | medium | ST-257, ST-261 |
