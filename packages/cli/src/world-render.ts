@@ -155,6 +155,12 @@ function refusedBy(data: Record<string, unknown>, message: string | undefined, p
   return `${where}${text}`;
 }
 
+/** The set of this run that Meridian says is not the one of `--match` (F9), or undefined when it says something else. */
+function differingSet(message: string | undefined, sets: string[]): string | undefined {
+  const named = /([a-z][a-z0-9_-]*): physical set differs from --match/.exec(message ?? '')?.[1];
+  return named && sets.includes(named) ? named : undefined;
+}
+
 /** A directory's `.yaml` files by name (without `.yaml`), sorted; empty when there is none. */
 function directionFiles(folder: string): string[] {
   if (!existsSync(folder)) return [];
@@ -404,7 +410,14 @@ export async function renderWorldShots(
   log(`→ Meridian builds ${setIds.length === 1 ? 'the set world' : 'the set worlds'} of ${setIds.join(', ')}`);
   if (earlier) log(`→ continuing from ${earlier.episode}'s world render`);
   const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out, '--cache', cache, ...carried], meridian);
-  if (!staged.ok) throw refusal([refusedBy(staged.data, staged.message, plans)]);
+  if (!staged.ok) {
+    const set = earlier && differingSet(staged.message, setIds);
+    throw refusal([
+      set
+        ? `set ${set} differs from ${earlier!.episode}'s world render: render that episode again, or run with --fresh`
+        : refusedBy(staged.data, staged.message, plans),
+    ]);
+  }
 
   // Every run Meridian staged writes its plan viewer, also one whose render is refused later.
   let viewer: string | undefined;
