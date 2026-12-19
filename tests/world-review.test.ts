@@ -1,10 +1,12 @@
 // review-image --world (ST-266): the art director judges a world shot from one sheet of the first, middle and last
 // frame of each of its filed clips. The fixture's world render comes from a stand-in for Meridian, whose clips are
 // text files, so the frame extraction and the sheet are fakes; one test runs them on real clips with ffmpeg.
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ValidationError } from '../packages/core/src/index.ts';
 import type { SheetTile } from '../packages/cli/src/component-review.ts';
 import { mediaInfo } from '../packages/cli/src/image-ops.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
@@ -167,6 +169,61 @@ describe('review-image --world', () => {
 
     expect(fake.prompts[0]).toContain(`Fail only for a blocking defect: ${DEFECTS}.`);
     expect(fake.prompts[0]).toContain('This is a draft at 640x360: judge it for all of these defects, but not for its picture quality');
+  });
+
+  /** The reason a review is refused with; nothing was judged or recorded. */
+  async function refusal(target: WorldRenderWorkspace, shot: string): Promise<string> {
+    const fake = fakes();
+    const error = await review(target, shot, fake).then(() => undefined, (thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(fake.prompts).toEqual([]);
+    expect(existsSync(target.file('assets/review/verdicts.jsonl'))).toBe(false);
+    return (error as ValidationError).message;
+  }
+
+  it('refuses a shot that is no world shot, with the reason', async () => {
+    const target = await workspace();
+    await render(target);
+
+    expect(await refusal(target, 'shot-001')).toBe('shot-001: no world shot (its source is ai-clip)');
+    expect(await refusal(target, 'shot-999')).toBe('Shot shot-999 is not in storyboard.yaml.');
+  });
+
+  it('refuses a world shot without a clip, with the reason', async () => {
+    const target = await workspace();
+
+    expect(await refusal(target, 'shot-003')).toBe('shot-003: no clip; render the world shots first (world render <project>)');
+    await render(target);
+    await rm(target.file('assets/worlds/shot-003.9x16.mp4'));
+    expect(await refusal(target, 'shot-003')).toBe(
+      'shot-003: the clip assets/worlds/shot-003.9x16.mp4 is missing; render the world shots again (world render <project>)',
+    );
+  });
+
+  it('refuses a world shot whose world direction is gone, and a series canon', async () => {
+    const target = await workspace();
+    await render(target);
+    await rm(target.file('assets/worlds/shot-003.yaml'));
+
+    expect(await refusal(target, 'shot-003')).toBe('shot-003: no world direction (assets/worlds/shot-003.yaml)');
+    await writeFile(target.file('series.yaml'), 'version: 1\n');
+    expect(await refusal(target, 'shot-003')).toBe('A series canon has no shots; pass a project.');
+  });
+
+  it('takes --world alone on the command line and prints the reason of a refusal', async () => {
+    const target = await workspace();
+    const cli = (...args: string[]) =>
+      spawnSync(join(process.cwd(), 'node_modules', '.bin', 'tsx'), [join(target.root, 'packages', 'cli', 'src', 'index.ts'), 'review-image', 'projects/demo', ...args], {
+        cwd: target.root,
+        encoding: 'utf8',
+      });
+
+    const combined = cli('--world', 'shot-003', '--shot', 'shot-003');
+    expect(combined.status).not.toBe(0);
+    expect(combined.stderr + combined.stdout).toContain('Pass --world alone');
+    const other = cli('--world', 'shot-001');
+    expect(other.status).not.toBe(0);
+    expect(other.stderr + other.stdout).toContain('shot-001: no world shot (its source is ai-clip)');
   });
 
   it.skipIf(!ffmpeg)('reads the frames of the filed clips and puts them on a sheet with ffmpeg', async () => {

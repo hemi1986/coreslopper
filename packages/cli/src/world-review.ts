@@ -1,7 +1,7 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { appendFile, mkdir, rm } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
-import { ensureDir, worldDirectionPath, type WorldClipOrientation } from '@coreslopper/core';
+import { ValidationError, ensureDir, worldDirectionPath, type WorldClipOrientation } from '@coreslopper/core';
 import { claudeRunner } from './claude-agent.js';
 import { makeComponentSheet, type FramePosition, type SheetTile } from './component-review.js';
 import { clipFrame } from './image-ops.js';
@@ -93,15 +93,27 @@ function clipPositions(frames: number): [FramePosition, number][] {
 
 /**
  * Build a world shot's sheet and let the art director judge it. The verdict is appended to `verdicts.jsonl` with the
- * subject `world:<shot>`.
+ * subject `world:<shot>`. A shot that is no world shot, and one whose clips or world direction are not all there, is
+ * refused before anything is judged.
  */
 export async function reviewWorldShot(projectDir: string, options: ReviewWorldShotOptions): Promise<ImageVerdict> {
+  if (existsSync(join(projectDir, 'series.yaml'))) throw new ValidationError('A series canon has no shots; pass a project.');
   const { project, resolved } = await validateProject(projectDir, { write: false });
   const projectRoot = project.paths.root;
-  const shot = resolved.shots.find((candidate) => candidate.id === options.shot)!;
+  const shot = resolved.shots.find((candidate) => candidate.id === options.shot);
+  if (!shot) throw new ValidationError(`Shot ${options.shot} is not in storyboard.yaml.`);
+  if (shot.source !== 'world') throw new ValidationError(`${shot.id}: no world shot (its source is ${shot.source})`);
+  const record = readWorldRenderRecord(projectRoot);
+  const rendered = record?.shots.find((candidate) => candidate.shot === shot.id);
+  if (!record || !rendered) throw new ValidationError(`${shot.id}: no clip; render the world shots first (world render <project>)`);
+  const missing = rendered.clips.find((clip) => !existsSync(join(projectRoot, clip.file)));
+  if (missing) {
+    throw new ValidationError(`${shot.id}: the clip ${missing.file} is missing; render the world shots again (world render <project>)`);
+  }
+  const direction = join(projectRoot, worldDirectionPath(shot.id));
+  if (!existsSync(direction)) throw new ValidationError(`${shot.id}: no world direction (${worldDirectionPath(shot.id)})`);
+  // The validated storyboard names a set of the set bible for every world shot.
   const set = project.sets!.sets.find((candidate) => candidate.id === shot.refs.sets[0])!;
-  const record = readWorldRenderRecord(projectRoot)!;
-  const rendered = record.shots.find((candidate) => candidate.shot === shot.id)!;
 
   const deps: WorldReviewDeps = { frame: clipFrame, sheet: makeComponentSheet, ...options.deps };
   const framesDir = join(project.paths.assets, 'review', 'frames', `world-${shot.id}`);
@@ -120,7 +132,6 @@ export async function reviewWorldShot(projectDir: string, options: ReviewWorldSh
 
   const root = process.cwd();
   const rel = (path: string) => relative(root, path) || path;
-  const direction = join(projectRoot, worldDirectionPath(shot.id));
   const prompt = buildWorldReviewPrompt({
     projectDir: rel(resolve(projectDir)),
     shot: shot.id,
