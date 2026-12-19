@@ -13,7 +13,7 @@ events: [EVT-GenerationBatchRefused, EVT-GenerationCompleted, EVT-GenerationReus
 depends_on: [ST-240]
 labels: [feature:ripple]
 feature: ripple
-status: in-progress
+status: done
 touches: [packages/providers/src/**, packages/cli/src/generate.ts, packages/core/src/**, config/models.yaml, tests/**]
 ---
 

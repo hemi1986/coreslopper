@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 117 of 119 domain stories done** · scenarios 431 of 439
+**Progress: 118 of 119 domain stories done** · scenarios 435 of 439
 
-**242 stories** · In Progress: 1 · Ready: 4 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 237 · Superseded: 0
+**242 stories** · In Progress: 0 · Ready: 4 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 238 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-244](ST-244-a-ripple-item-runs-the-max-ripple-mode.md) | A Ripple item edits a clip from one edited frame in the Max workflow | domain | Generation | should | – | medium | ST-240 |
 
 ## Ready
 
