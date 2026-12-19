@@ -177,17 +177,24 @@ interface EarlierWorld {
   episode: string;
   /** Its stage.json as it lies there: what Meridian matches and what the input hash covers. */
   stage: Buffer;
+  /** The file holds no stage record, so which sets it names is unknown. */
+  unreadable?: true;
 }
 
-/** The names of the sets a stage record holds. */
-function stageSets(stage: Buffer): string[] {
-  const record = JSON.parse(stage.toString('utf8')) as { sets?: Record<string, unknown> };
-  return Object.keys(record.sets ?? {});
+/** The names of the sets a stage record holds, or undefined when the file is no stage record. */
+function stageSets(stage: Buffer): string[] | undefined {
+  try {
+    const { sets } = JSON.parse(stage.toString('utf8')) as { sets?: unknown };
+    return sets && typeof sets === 'object' && !Array.isArray(sets) ? Object.keys(sets) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
  * The nearest earlier episode of a series – the highest episode number below `number` – whose stage record names one of
- * `sets`, or undefined when there is none.
+ * `sets`, or undefined when there is none. A stage record that cannot be read ends the search: an older episode would
+ * not be the nearest one.
  */
 async function earlierWorld(seriesDir: string, series: string, number: number, sets: string[]): Promise<EarlierWorld | undefined> {
   const earlier = (await episodeConfigs(seriesDir, series))
@@ -197,7 +204,9 @@ async function earlierWorld(seriesDir: string, series: string, number: number, s
     const file = join(dir, ...worldStageRecordPath.split('/'));
     if (!existsSync(file)) continue;
     const stage = readFileSync(file);
-    if (stageSets(stage).some((set) => sets.includes(set))) return { episode: config.slug, stage };
+    const named = stageSets(stage);
+    if (!named) return { episode: config.slug, stage, unreadable: true };
+    if (named.some((set) => sets.includes(set))) return { episode: config.slug, stage };
   }
   return undefined;
 }
@@ -359,6 +368,10 @@ export async function renderWorldShots(
     }
     // A draft would replace the clips of the final world render with 640x360 ones.
     if (options.draft && state === 'current') throw refusal(['the world render is final and current']);
+  }
+
+  if (earlier?.unreadable && !options.fresh) {
+    problems.push(`${earlier.episode}'s ${worldStageRecordPath} cannot be read: render that episode again, or run with --fresh`);
   }
 
   const status = await meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform });

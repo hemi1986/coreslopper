@@ -105,3 +105,128 @@ describe('world render of an episode', () => {
     expect(recordOf(second).continuedFrom).toBeUndefined();
   });
 });
+
+describe('world render of an episode beyond the scenarios', () => {
+  it('renders a continued episode again after the earlier one was rendered anew, and only then', async () => {
+    const series = await workspace();
+    const first = await series.episode(1, 'hangar');
+    await render(series, first);
+    const second = await series.episode(2, 'hangar');
+    await render(series, second);
+
+    const same = await render(series, second);
+    expect(same.result.kind).toBe('current');
+    expect(same.meridian.calls).toEqual([]);
+
+    await first.direction(OPEN_DOOR);
+    await render(series, first);
+    const again = await render(series, second);
+    expect(again.result.kind).toBe('rendered');
+    expect(stageRecordOf(second).sets.hangar!.state_in).toHaveProperty('door');
+  });
+
+  it('renders an episode again once an earlier episode has a world render', async () => {
+    const series = await workspace();
+    const second = await series.episode(2, 'hangar');
+    await render(series, second);
+    await render(series, await series.episode(1, 'hangar'));
+
+    expect((await render(series, second)).result.kind).toBe('rendered');
+    expect(recordOf(second).continuedFrom).toBe('orbit-e01');
+  });
+
+  it('keeps a fresh world render current whatever the earlier episode renders', async () => {
+    const series = await workspace();
+    const first = await series.episode(1, 'hangar');
+    await render(series, first);
+    const second = await series.episode(2, 'hangar');
+    await render(series, second, { fresh: true });
+
+    await first.direction(OPEN_DOOR);
+    await render(series, first);
+
+    for (const options of [{}, { fresh: true }]) {
+      const again = await render(series, second, options);
+      expect(again.result.kind).toBe('current');
+      expect(again.meridian.calls).toEqual([]);
+    }
+  });
+
+  it('renders a continued world render again with --fresh, and continues again after a change', async () => {
+    const series = await workspace();
+    await render(series, await series.episode(1, 'hangar'));
+    const second = await series.episode(2, 'hangar');
+    await render(series, second);
+
+    expect((await render(series, second, { fresh: true })).result.kind).toBe('rendered');
+    expect(recordOf(second).continuedFrom).toBeUndefined();
+
+    await second.direction({ target: 'deck', note: 'The deck.' });
+    await render(series, second);
+    expect(recordOf(second).continuedFrom).toBe('orbit-e01');
+  });
+
+  it('records a --fresh run on an episode that was rendered at rest before an earlier one appeared', async () => {
+    const series = await workspace();
+    const second = await series.episode(2, 'hangar');
+    await render(series, second);
+    await render(series, await series.episode(1, 'hangar'));
+
+    expect((await render(series, second, { fresh: true })).result.kind).toBe('rendered');
+    expect((await render(series, second)).result.kind).toBe('current');
+  });
+
+  it('continues from the highest earlier episode whose stage record names one of its sets', async () => {
+    const series = await workspace();
+    await render(series, await series.episode(1, 'hangar'));
+    await render(series, await series.episode(2, 'hangar'), { fresh: true });
+    await render(series, await series.episode(3, 'bridge'));
+    await render(series, await series.episode(5, 'hangar'), { fresh: true });
+    const fourth = await series.episode(4, 'hangar');
+
+    await render(series, fourth);
+
+    expect(recordOf(fourth).continuedFrom).toBe('orbit-e02');
+  });
+
+  it('matches the earlier episode for a plan and a draft too', async () => {
+    const series = await workspace();
+    await render(series, await series.episode(1, 'hangar'));
+    const second = await series.episode(2, 'hangar');
+
+    for (const options of [{ plan: true }, { draft: true }]) {
+      const { meridian } = await render(series, second, options);
+      expect(stageArgs(meridian)).toContain('--match');
+      expect(stageArgs(meridian)).toContain('--carry');
+    }
+    expect(recordOf(second).continuedFrom).toBe('orbit-e01');
+  });
+
+  it('refuses an earlier stage record that cannot be read, and runs fresh all the same', async () => {
+    const series = await workspace();
+    const first = await series.episode(1, 'hangar');
+    const second = await series.episode(2, 'hangar');
+    for (const broken of ['{"sets":', 'null', '{"version":1}']) {
+      writeFileSync(first.file('assets/worlds/stage.json'), broken);
+      const meridian = meridianStand();
+      const refusal = await refused(render(series, second, {}, meridian));
+      expect(refusal.details).toEqual([
+        "orbit-e01's assets/worlds/stage.json cannot be read: render that episode again, or run with --fresh",
+      ]);
+      expect(meridian.calls.filter((call) => call.args[0] === 'stage')).toEqual([]);
+    }
+
+    expect((await render(series, second, { fresh: true })).result.kind).toBe('rendered');
+  });
+
+  it('gives another refusal of Meridian as Meridian says it', async () => {
+    const series = await workspace();
+    await render(series, await series.episode(1, 'hangar'));
+    const meridian = meridianStand();
+    meridian.stage = [2, { ok: false, error: 'ValueError', message: 'no matching set names in --match' }];
+
+    const refusal = await refused(render(series, await series.episode(2, 'hangar'), {}, meridian));
+
+    expect(refusal.details).toEqual(['no matching set names in --match']);
+  });
+});
