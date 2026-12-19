@@ -494,7 +494,7 @@ describe('world plates --plan, --series, --set, and current plates (ST-257)', ()
     expect(existsSync(join(f.root, '.cache', 'meridian', 'clip-world-plates'))).toBe(false);
   });
 
-  it('ST-257: A plan solves every plate view, current plates included, and is refused with Meridian\'s message', async () => {
+  it('a plan solves every plate view, current plates included, and is refused with Meridian\'s message', async () => {
     const f = fixture();
     await renderWorldPlates(f.root, f.project, { ...quiet, run: stand().run });
     const meridian = stand();

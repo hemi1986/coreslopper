@@ -1,4 +1,4 @@
-// ST-255: the set-world skill is a stage skill of style-character and the skills that write sets point to it.
+// ST-255 (task): the set-world skill is a stage skill of style-character and the skills that write sets point to it.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
@@ -9,7 +9,7 @@ const SKILLS = existsSync('workspace/.claude/skills/set-world') ? 'workspace/.cl
 const read = (skill: string): string => readFileSync(`${SKILLS}/${skill}/SKILL.md`, 'utf8');
 
 describe('the set-world skill', () => {
-  it('ST-255: style-character lists set-world for every project kind that has the stage', () => {
+  it('style-character lists set-world for every project kind that has the stage', () => {
     for (const stages of [MUSIC_VIDEO_STAGES, EPISODE_STAGES, stagesFor('meme')]) {
       const stage = stages.find((candidate) => candidate.id === 'style-character');
       if (stage) expect(stage.skills).toEqual(['style-bible', 'character-bible', 'set-world']);
@@ -17,14 +17,14 @@ describe('the set-world skill', () => {
     expect(MUSIC_VIDEO_STAGES.find((stage) => stage.id === 'style-character')?.skills).toContain('set-world');
   });
 
-  it('ST-255: has only name, description and license in its frontmatter', () => {
+  it('has only name, description and license in its frontmatter', () => {
     const match = read('set-world').match(/^---\n([\s\S]*?)\n---\n/);
     const front = parseYaml(match![1]!) as Record<string, string>;
     expect(Object.keys(front).sort()).toEqual(['description', 'license', 'name']);
     expect(front.name).toBe('set-world');
   });
 
-  it('ST-255: says when it applies, the steps, the refusal limit, the media rule and the wish', () => {
+  it('says when it applies, the steps, the refusal limit, the media rule and the wish', () => {
     const skill = read('set-world');
     for (const part of [
       '`## Set worlds`',
@@ -55,7 +55,7 @@ describe('the set-world skill', () => {
     }
   });
 
-  it('ST-255: style-bible and new-series point to it where they write sets and plates', () => {
+  it('style-bible and new-series point to it where they write sets and plates', () => {
     expect(read('style-bible')).toContain('.claude/skills/set-world/SKILL.md');
     expect(read('new-series')).toContain('.claude/skills/set-world/SKILL.md');
   });
