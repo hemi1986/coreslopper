@@ -89,6 +89,29 @@ describe('taking set worlds into the library', () => {
     expect(written.world_files).toEqual(['world/studio/prefabs/dock.yaml', 'world/venue.yaml']);
     expect(await validateChangedFile(join(entryDir, 'set.yaml'))).toBe('library set');
   });
+
+  it('ST-271: A library set with a set world keeps its own', async () => {
+    const ws = await workspace();
+    await importSets(ws, await production(ws, 'neon-rain', [hangar()], hangarFiles()));
+    const entryDir = setEntryDir(ws, 'hangar');
+    const canon = await production(
+      ws,
+      'harbor',
+      [hangar({ library: 'hangar' })],
+      hangarFiles({ 'sets/hangar/world/venue.yaml': 'version: 1\nseed: 7\n', 'sets/hangar/world/studio/prefabs/crane.yaml': 'version: 1\n' }),
+    );
+    await writeFile(join(canon, 'series.yaml'), 'version: 1\n');
+
+    const [result] = await importSets(ws, canon, { now: new Date('2026-12-19T10:00:00Z') });
+
+    expect(result).toMatchObject({ set: 'hangar', id: 'hangar', created: false, added: [] });
+    expect(await filesBelow(entryDir)).toEqual(['door-wide.png', 'set.yaml', 'world/studio/prefabs/dock.yaml', 'world/venue.yaml']);
+    expect(await readFile(join(entryDir, 'world', 'venue.yaml'), 'utf8')).toBe(venue);
+    const written = await entryYaml(ws, 'hangar');
+    expect(written.world).toBe('world/venue.yaml');
+    expect(written.world_files).toEqual(['world/studio/prefabs/dock.yaml', 'world/venue.yaml']);
+    expect(written.history).toEqual([{ at: '2026-12-19T10:00:00.000Z', from: 'projects/harbor', added: [], world: 'kept' }]);
+  });
 });
 
 describe('the library set schema', () => {

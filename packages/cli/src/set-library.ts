@@ -84,7 +84,10 @@ async function readSetWorld(sourceDir: string, set: SetDefinition): Promise<Inco
 async function takeSetWorld(entry: LibrarySet, incoming: IncomingSet, context: LibraryImportContext): Promise<string[]> {
   const target = join(context.dir, 'world');
   const present = lstatSync(target, { throwIfNoEntry: false }) !== undefined;
-  if (entry.world !== undefined && present) return [];
+  if (entry.world !== undefined && present) {
+    if (incoming.set.world !== undefined) context.history.world = 'kept';
+    return [];
+  }
   const { world } = incoming;
   if (!world) return [];
   if (present) throw new ValidationError(`the library folder for "${entry.id}" holds a world/ its set.yaml does not name; move it away`);
