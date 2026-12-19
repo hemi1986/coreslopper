@@ -68,7 +68,7 @@ Klicke auf **Produktion** auf die Karte eines Projekts, oder öffne **Projekte**
 
 Der Tab **Produktion** listet jede Stage mit Status, Versuchen und Zeit. Darunter stehen das Budget, die Dokumente (Brief, Treatment, Storyboard, QA-Bericht) und die Renders. Ein Dokument öffnet sich formatiert im Board; der Dateiname oben rechts öffnet die Datei selbst. Der Kasten oben nennt immer den nächsten Schritt.
 
-Mit 3D-Sets aus Meridian listet **3D-Welt** die Set-Welten, und **Plan** öffnet den Grundriss und den Blick jeder Kamera in einem neuen Tab. Der Tab **Contact Sheet** hat **3D-Welt · Plan** für die Kamerafahrten der World-Shots. Den Plan der Sets einer Serie findest du auf der Seite der Serie. Die Links erscheinen, sobald Meridian den Plan geschrieben hat.
+Mit Set-Welten aus Meridian listet **3D-Welt** diese auf, und **Plan** öffnet den Grundriss und den Blick jeder Kamera in einem neuen Tab. Der Tab **Contact Sheet** hat **3D-Welt · Plan** für die Kamerafahrten der World-Shots. Den Plan der Sets einer Serie findest du auf der Seite der Serie. Die Links erscheinen, sobald Meridian den Plan geschrieben hat.
 
 ## Fragen vom Agenten
 

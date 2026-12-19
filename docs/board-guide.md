@@ -68,7 +68,7 @@ Click a project's card on **Production**, or open **Projects** and click its row
 
 The **Production** tab lists every stage with its status, attempts, and time, then the budget, the documents (brief, treatment, storyboard, QA report), and the renders. A document opens formatted on the board; the file name at its top right opens the file itself. The box at the top always names the next step.
 
-With 3D sets from Meridian, **3D world** lists the set worlds, and **Plan** opens the floor plan and each camera's view in a new tab. The **Contact sheet** tab has **3D world · Plan** for the camera moves of the world shots. A series shows the plan of its sets on its own page. The links appear once Meridian has written the plan.
+With set worlds built by Meridian, **3D world** lists them, and **Plan** opens the floor plan and each camera's view in a new tab. The **Contact sheet** tab has **3D world · Plan** for the camera moves of the world shots. A series shows the plan of its sets on its own page. The links appear once Meridian has written the plan.
 
 ## Questions from the agent
 
