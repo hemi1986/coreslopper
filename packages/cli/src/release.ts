@@ -386,7 +386,7 @@ export async function releaseMediaCredits(project: Pick<LoadedProject, 'takes' |
   const sounds = await usedLibrarySounds(project, root);
   const images = await usedOpenverseImages(project);
   const animations = await usedLottieFiles(project);
-  const worlds = usedSetWorldCredits(project);
+  const worlds = await usedSetWorldCredits(project);
   const credits: string[] = [];
   for (const credit of [...sounds.map((sound) => sound.credit), ...images.map((image) => image.credit), ...animations.map((file) => file.credit), ...worlds.credits]) {
     const text = credit?.trim();

@@ -28,7 +28,7 @@ async function setWorldProject(shots: Record<string, (shot: Shot) => Shot> = {})
           description: 'A hangar.',
           prompt: 'Hangar.',
           world: 'sets/hangar/world/venue.yaml',
-          plates: [{ id: 'wide', angle: 'wide', view: { target: 'door' } }],
+          plates: [{ id: 'wide', angle: 'wide', view: { target: 'door' }, ref: 'sets/hangar/plates/wide.png' }],
         },
       ],
     }),
@@ -157,8 +157,35 @@ describe('set world credits in the release', () => {
       await renderRecord(dir, [texture('Earth texture: NASA Blue Marble')]);
       await platesRecord(dir, [{ id: 'crate', role: 'mesh', credit: 'Crate model: A. Example, CC BY 4.0' }]);
 
-      expect(await mediaCredits(dir)).toEqual([]);
+      const media = await releaseMediaCredits(await loadProject(dir), dir);
+
+      expect(media.credits).toEqual([]);
+      expect(media.todos).toEqual([]);
     }
+  });
+
+  it('reports a TODO for a named rendered plate of a set without a record, as after set use', async () => {
+    const dir = await setWorldProject({ 'shot-001': onPlate, 'shot-002': onPlate });
+
+    const { result } = await release(dir);
+
+    expect(result.todos.filter((todo) => todo.includes('world'))).toEqual([
+      'sets/hangar/world-plates.json does not record plate wide, so the credits of its set world are unknown (run world plates)',
+    ]);
+  });
+
+  it('reports a TODO for a named rendered plate the record does not list', async () => {
+    const onSide = (shot: Shot): Shot => ({ ...onPlate(shot), refs: { ...onPlate(shot).refs, plate: 'hangar/side' } });
+    const dir = await setWorldProject({ 'shot-001': onPlate, 'shot-002': onSide });
+    await addPlate(dir, { id: 'side', angle: 'side', view: { target: 'door' }, ref: 'sets/hangar/plates/side.png' });
+    await platesRecord(dir, [texture('Earth texture: NASA Blue Marble')]);
+
+    const media = await releaseMediaCredits(await loadProject(dir), dir);
+
+    expect(media.credits).toEqual(['Earth texture: NASA Blue Marble']);
+    expect(media.todos).toEqual([
+      'sets/hangar/world-plates.json does not record plate side, so the credits of its set world are unknown (run world plates)',
+    ]);
   });
 
   it('credits each text once, and nothing for a reference without a credit', async () => {
