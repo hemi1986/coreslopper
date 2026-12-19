@@ -168,7 +168,7 @@ describe('a world shot\'s details', () => {
 });
 
 describe('a project without world shots', () => {
-  it('has no world data on its cards or in a shot\'s details, even beside a left-over world render', async () => {
+  it("has no world data on its cards or in a shot's details, even beside a left-over world render", async () => {
     const target = await workspace({ worldShots: [], directions: {} });
     await put(target, 'assets/worlds/shot-003.16x9.mp4', 'left over');
 
