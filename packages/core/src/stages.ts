@@ -65,7 +65,7 @@ export const MUSIC_VIDEO_STAGES: StageDefinition[] = [
   {
     id: 'assets',
     label: 'Asset production',
-    skills: ['remotion-motion', 'ai-clips', 'footage'],
+    skills: ['remotion-motion', 'ai-clips', 'footage', 'world-shots'],
     outputs: ['assets/manifest.jsonl'],
     mechanical: false,
     interactive: false,
