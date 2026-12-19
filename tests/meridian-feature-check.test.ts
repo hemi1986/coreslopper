@@ -7,16 +7,17 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { SetBibleSchema } from '../packages/core/src/index.ts';
-import { assetsPlan } from '../packages/cli/src/assets-plan.ts';
+import { assetsPlan, formatAssetsPlan } from '../packages/cli/src/assets-plan.ts';
+import { runDoctor } from '../packages/cli/src/doctor.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
 import { runQa } from '../packages/cli/src/qa.ts';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
@@ -28,7 +29,7 @@ import { reviewWorldShot, type WorldReviewDeps } from '../packages/cli/src/world
 import { ShotRenderer } from '../packages/remotion/src/components/ShotRenderer.tsx';
 import type { FormatId, VideoProps } from '../packages/remotion/src/types.ts';
 import { FakeElement, FakeText } from './helpers/fake-dom.ts';
-import { inWorkspace } from './helpers/local-motion-workspace.ts';
+import { inWorkspace, localMotionWorkspace } from './helpers/local-motion-workspace.ts';
 import { meridianStand, type StageRecord } from './helpers/meridian-stand.ts';
 import { worldRenderWorkspace } from './helpers/world-render-project.ts';
 import { worldSeriesWorkspace, type Episode } from './helpers/world-series-project.ts';
@@ -92,6 +93,7 @@ const roots: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   renderer.calls.length = 0;
   videos.length = 0;
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
@@ -153,10 +155,13 @@ async function projectPage(root: string, slug: string): Promise<FakeElement[]> {
   return main.all();
 }
 
+beforeAll(async () => {
+  renderer.serveUrl = await mkdtemp(join(tmpdir(), 'cs-st275-serve-'));
+});
+afterAll(() => rm(renderer.serveUrl, { recursive: true, force: true }));
+
 /** Renders a format of the film, and draws `shot` from the props the renderer got, as the composition would. */
 async function film(projectDir: string, format: FormatId, shot: string) {
-  renderer.serveUrl ||= await mkdtemp(join(tmpdir(), 'cs-st275-serve-'));
-  if (!roots.includes(renderer.serveUrl)) roots.push(renderer.serveUrl);
   renderer.calls.length = 0;
   videos.length = 0;
   await renderProject({ projectDir, format });
@@ -282,4 +287,48 @@ describe('meridian feature check', () => {
     expect((await stageRecord(second)).sets.hangar!.state_in).toEqual(opened);
     expect(readWorldRenderRecord(second.dir)!.continuedFrom).toBe(basename(first.dir));
   });
+
+  it('ST-275: Without Meridian nothing changes', async () => {
+    // The demo music video, which has no set bible, with a silent song, in a workspace with what `doctor` requires.
+    const target = await sandbox(localMotionWorkspace());
+    const skill = '.claude/skills/video-brief/SKILL.md';
+    const skillSource = existsSync(join('workspace', skill)) ? join('workspace', skill) : skill;
+    await cp(skillSource, join(target.root, skill), { recursive: true });
+    for (const path of ['templates', 'scripts/audio-analysis/analyze.py']) {
+      await cp(path, join(target.root, path), { recursive: true });
+    }
+    const song = join(target.projectDir, 'audio', 'song.wav');
+    await mkdir(join(song, '..'), { recursive: true });
+    execFileSync(resolveBinary('ffmpeg'), ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '12', song]);
+    // Nothing of this computer's Meridian, rented GPU or ComfyUI reaches `doctor`.
+    vi.stubEnv('MERIDIAN_DIR', '');
+    vi.stubEnv('VAST_API_KEY', '');
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await inWorkspace(target, async () => {
+      const { resolved } = await validateProject(target.projectDir);
+      expect(resolved.shots.map((shot) => shot.source)).not.toContain('world');
+      expect(formatAssetsPlan(await assetsPlan(target.projectDir))).toBe('All asset packages done.');
+      for (const format of ['16x9', '9x16', '1x1'] as const) {
+        const output = await renderProject({ projectDir: target.projectDir, format, requireAudio: true });
+        expect(existsSync(output), format).toBe(true);
+      }
+      expect(renderer.calls).toHaveLength(3);
+
+      const doctor = await runDoctor(target.root, {
+        json: true,
+        fetchImpl: async () => {
+          throw new Error('no network in this test');
+        },
+      });
+      expect(doctor.checks.filter((check) => check.id.startsWith('meridian'))).toEqual([
+        expect.objectContaining({ id: 'meridian', ok: false, required: false }),
+      ]);
+      expect(doctor.checks.filter((check) => check.required && !check.ok)).toEqual([]);
+      expect(doctor.ok).toBe(true);
+    });
+    for (const path of ['.tools', '.cache/meridian', 'projects/demo/assets/worlds', 'projects/demo/review/worlds']) {
+      expect(existsSync(join(target.root, path)), path).toBe(false);
+    }
+  }, 120_000);
 });
