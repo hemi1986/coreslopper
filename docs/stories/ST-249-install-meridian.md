@@ -15,14 +15,14 @@ touches: ["packages/core/src/meridian.ts", "packages/core/src/index.ts", "packag
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Story
 As a user, I want `meridian install` to set up Meridian in my workspace, so that the pipeline can build set worlds without my installing Python packages by hand.
 
 ## Context
-Feature `meridian`, ADR 0075 decision 1 (proposed). Meridian has no package: an installation is its source at a tag
+Feature `meridian`, ADR 0075 decision 1. Meridian has no package: an installation is its source at a tag
 plus a Python 3.12 environment with its pinned `requirements.txt` (F13 in `docs/research/meridian-studio.md`); it installs unchanged with uv on
 Linux (`docs/research/meridian-spike/README.md`). `npm run cli -- meridian install`:
 

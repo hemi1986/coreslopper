@@ -15,7 +15,7 @@ touches: ["packages/cli/src/meridian.ts", "packages/core/src/meridian.ts", "test
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Story

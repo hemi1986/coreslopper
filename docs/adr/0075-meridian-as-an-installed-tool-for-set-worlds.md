@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-19
 ---
 
 # Meridian is an installed tool that builds set worlds and renders world shots
 
-Proposed – 2026-12-19 (feature `meridian`). The user decided who builds a set world, that the treatment decides
+Accepted – 2026-12-19 (user, feature `meridian`). The user decided who builds a set world, that the treatment decides
 where one is used, what the board shows, and that Meridian is an optional part of the public product (2026-12-19).
 The technical decisions below are recommendations, not reviewed by the user (delegated, 2026-12-19).
 
