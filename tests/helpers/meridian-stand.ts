@@ -111,10 +111,12 @@ export function meridianStand(): Stand {
             .map((action) => [action.object, { pos: action.pos ?? [0, 1, 0], rot: action.rot ?? [0, 0, 0] }]);
           sets[set] = { signature, state_in: carried, state_out: { ...carried, ...Object.fromEntries(moved) } };
         }
-        // `local` is a shot's frame range in the run (F4): `frame` renders a plate at its first one.
-        let start = 0;
+        // `local` is a shot's frame range in its set's clock (F8): `frame` renders a plate at its first one.
+        const clocks = new Map<unknown, number>();
         const shots = input.shots.map((shot) => {
-          const local = [start, (start += Number(shot.frames))];
+          const start = clocks.get(shot.world) ?? 0;
+          const local = [start, start + Number(shot.frames)];
+          clocks.set(shot.world, local[1]!);
           return { shot: shot.shot, world: shot.world, local };
         });
         put(join(out, 'stage.json'), JSON.stringify({ version: 1, shots, sets }));
