@@ -27,7 +27,7 @@ Add the package `world` to `assets-plan`.
 - [x] It is open with its reason while a world direction is missing, the world render is not rendered, changed or a draft, or a world shot has no verdict on the current final world render
 - [x] It is done when the world render is final and current and every world shot has a passing verdict on it, or failed three verdicts – as the other packages count failed verdicts; the reason then names the shot
 - [x] World shots appear in no generation batch and in no component package; a test pins it on a storyboard that mixes all sources
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - An order between the world package and the generation batches (a rule of the skill, ST-268)
