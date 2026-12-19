@@ -11,7 +11,7 @@ touches: ["workspace/.claude/skills/set-world/**", "workspace/.claude/skills/sty
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: in-progress
 ---
 
 ## Context
@@ -28,13 +28,13 @@ never edits it. Load `writing-for-agents` before writing the skill; own skills u
 Write the workspace skill `set-world` and link it from `style-bible` and `new-series`.
 
 ## Acceptance Criteria
-- [ ] `set-world` says when it applies: a set the treatment or the series bible gives a set world, and Meridian ready; a set whose world folder already holds a venue file the agent did not write is left as it is
-- [ ] It gives the steps: read Meridian's instructions and `meridian run -- catalog --json` / `describe`; write `sets/<set>/world/<file>.yaml` (prefab libraries under `studio/prefabs/`) from the set's description, the treatment and the user references; name it in `sets.yaml` and give the plates a `view`; run `world plates --plan` until Meridian accepts it; run `world plates`; have the art director judge the plates like any plate
-- [ ] It says what to do when Meridian refuses (the message names the set and the reason) and stops after 3 failed attempts for one set with a report
-- [ ] It says: user media enter a set world only through `meridian run -- ref-add` with rights and a credit; no media from the web
-- [ ] It says: an object the catalog cannot build is reported in the stage summary as a wish for Meridian, the set then gets generated plates; the installation is never edited
-- [ ] `style-bible` and `new-series` point to `set-world` where they write sets and plates; `packages/core/src/stages.ts` lists it for style-character and a test pins the list
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] `set-world` says when it applies: a set the treatment or the series bible gives a set world, and Meridian ready; a set whose world folder already holds a venue file the agent did not write is left as it is
+- [x] It gives the steps: read Meridian's instructions and `meridian run -- catalog --json` / `describe`; write `sets/<set>/world/<file>.yaml` (prefab libraries under `studio/prefabs/`) from the set's description, the treatment and the user references; name it in `sets.yaml` and give the plates a `view`; run `world plates --plan` until Meridian accepts it; run `world plates`; have the art director judge the plates like any plate
+- [x] It says what to do when Meridian refuses (the message names the set and the reason) and stops after 3 failed attempts for one set with a report
+- [x] It says: user media enter a set world only through `meridian run -- ref-add` with rights and a credit; no media from the web
+- [x] It says: an object the catalog cannot build is reported in the stage summary as a wish for Meridian, the set then gets generated plates; the installation is never edited
+- [x] `style-bible` and `new-series` point to `set-world` where they write sets and plates; `packages/core/src/stages.ts` lists it for style-character and a test pins the list
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - A real run (closing story)

@@ -4,18 +4,23 @@
 
 **Progress: 123 of 133 domain stories done** · scenarios 455 of 492
 
-**269 stories** · In Progress: 0 · Ready: 20 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 249 · Superseded: 0
+**269 stories** · In Progress: 2 · Ready: 18 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 249 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-257](ST-257-world-plates-plan-canon-and-current.md) | world plates plans, renders a canon, and skips current plates | domain | Bibles | should | – | low | ST-256 |
 | [ST-255](ST-255-set-world-skill.md) | The set-world skill: the agent builds a set world and its plates | task | – | should | – | low | ST-252, ST-254, ST-257 |
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
 | [ST-258](ST-258-a-storyboard-shot-of-source-world.md) | A storyboard shot can be a world shot | domain | Storyboard | should | – | medium | ST-253 |
 | [ST-259](ST-259-a-world-direction-is-checked.md) | A world direction is checked when it is written | domain | Render | should | – | medium | ST-258 |
 | [ST-260](ST-260-world-render-renders-the-world-shots.md) | world render renders the world shots into their clips | domain | Render | should | – | medium | ST-250, ST-256, ST-259 |

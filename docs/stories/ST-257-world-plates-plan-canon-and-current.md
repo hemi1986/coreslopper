@@ -15,7 +15,7 @@ touches: ["packages/core/src/set-world.ts", "packages/cli/src/world-plates.ts", 
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: in-progress
 ---
 
 ## Story
