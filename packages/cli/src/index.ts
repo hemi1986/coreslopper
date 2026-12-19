@@ -1784,7 +1784,7 @@ program
 
 program
   .command('assets-plan [project]')
-  .description("The assets stage's asset packages, derived from the project's files (storyboard, motion registry, verdicts.jsonl, assets/queue.json): one per planned component, then the AI shots in batches of asset_batch_size. Writes nothing.")
+  .description("The assets stage's asset packages, derived from the project's files (storyboard, motion registry, verdicts.jsonl, assets/queue.json): one per planned component, then the AI shots in batches of asset_batch_size, then one for all world shots. Writes nothing.")
   .option('--next', 'Print only the id of the next open package (nothing when all are done)')
   .option('--json', 'Print the packages as JSON')
   .action((project: string | undefined, options: { next?: boolean; json?: boolean }) =>
