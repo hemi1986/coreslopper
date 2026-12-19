@@ -1060,12 +1060,28 @@ const world = program
   .description("Set worlds of a project: render the plates of its sets from their set worlds with Meridian (no provider, no cost).");
 
 world
-  .command('plates <project>')
-  .description('Render every plate that has a plate view from its set\'s set world into sets/<set>/plates/<plate>.png, write the plates\' refs into sets.yaml and the record sets/<set>/world-plates.json. Refused, with nothing rendered, when Meridian is not ready, a venue file is missing, or Meridian refuses a set world or a plate view.')
-  .action((project: string) =>
+  .command('plates [project]')
+  .description(
+    "Render every plate that has a plate view from its set's set world into sets/<set>/plates/<plate>.png, write the plates' refs into sets.yaml and the record sets/<set>/world-plates.json, and the plan viewer review/worlds/plates.html. A plate that is current (same set world, view, size and quality, image there) is not rendered again. With --plan Meridian only solves the sets and every plate view and renders nothing. Refused, with nothing rendered, when Meridian is not ready, a venue file is missing, or Meridian refuses a set world or a plate view.",
+  )
+  .option('--series <series>', "Render the plates of this series canon's set bible into the canon, at the size of the series' master format")
+  .option('--set <id>', 'Only this set; it must name a set world')
+  .option('--plan', 'Let Meridian solve the set worlds and every plate view and write the plan viewer; render nothing')
+  .action((project: string | undefined, options: { series?: string; set?: string; plan?: boolean }) =>
     run(async () => {
-      const { renderWorldPlates, worldPlatesLines } = await import('./world-plates.js');
-      console.log(worldPlatesLines(await renderWorldPlates(repoRoot(), projectDirFromArg(project))).join('\n'));
+      if (options.series !== undefined && project !== undefined) {
+        throw new ValidationError('world plates takes a project or --series <series>, not both');
+      }
+      if (options.series === undefined && project === undefined) {
+        throw new ValidationError('world plates needs a project or --series <series>');
+      }
+      const worldPlates = await import('./world-plates.js');
+      const settings = { ...(options.set !== undefined ? { set: options.set } : {}), ...(options.plan ? { plan: true } : {}) };
+      const result =
+        options.series !== undefined
+          ? await worldPlates.renderCanonWorldPlates(repoRoot(), seriesDirFromArg(options.series), {}, settings)
+          : await worldPlates.renderWorldPlates(repoRoot(), projectDirFromArg(project), {}, settings);
+      console.log(worldPlates.worldPlatesLines(result).join('\n'));
     }),
   );
 
