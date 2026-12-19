@@ -164,6 +164,15 @@ describe('set world credits in the release', () => {
     }
   });
 
+  it('reports a TODO for world shots without a world render record', async () => {
+    const dir = await setWorldProject({ 'shot-001': worldShot });
+
+    const media = await releaseMediaCredits(await loadProject(dir), dir);
+
+    expect(media.credits).toEqual([]);
+    expect(media.todos).toEqual(['assets/worlds/render.json is missing, so the credits of its set worlds are unknown (run world render)']);
+  });
+
   it('reports a TODO for a named rendered plate of a set without a record, as after set use', async () => {
     const dir = await setWorldProject({ 'shot-001': onPlate, 'shot-002': onPlate });
 

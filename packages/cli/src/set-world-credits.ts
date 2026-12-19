@@ -19,8 +19,11 @@ interface Recorded {
 function worldShotReferences(project: SetWorldProject): Recorded {
   if (!project.storyboard?.shots.some((shot) => shot.source === 'world')) return { references: [], todos: [] };
   const record = readWorldRenderRecord(project.paths.root);
-  if (record || !existsSync(join(project.paths.root, worldRenderRecordPath))) return { references: record?.credits ?? [], todos: [] };
-  return { references: [], todos: [`${worldRenderRecordPath} cannot be read, so the credits of its set worlds are unknown (run world render again)`] };
+  if (record) return { references: record.credits, todos: [] };
+  const [state, run] = existsSync(join(project.paths.root, worldRenderRecordPath))
+    ? ['cannot be read', 'run world render again']
+    : ['is missing', 'run world render'];
+  return { references: [], todos: [`${worldRenderRecordPath} ${state}, so the credits of its set worlds are unknown (${run})`] };
 }
 
 /** The references of every set a shot names a rendered plate of (`refs.plate`), from the canon or the project. */
