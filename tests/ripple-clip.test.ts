@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolveBinary } from '../packages/cli/src/media.ts';
 import { rippleClip } from '../packages/cli/src/ripple.ts';
@@ -65,15 +66,27 @@ function recorder() {
 
 const CHANGE = 'her raincoat is red';
 
+/** The clip's frame `n` as PNG, taken the way the command takes it. */
+function frameOf(clip: string, n: number): Buffer {
+  const path = join(media, `${randomUUID()}.png`);
+  execFileSync(resolveBinary('ffmpeg'), ['-y', '-v', 'error', '-i', clip, '-vf', `select=eq(n\\,${n})`, '-frames:v', '1', path]);
+  return readFileSync(path);
+}
+
+/** Options every test passes: the recorder's provider and a cache key of its own. */
+const isolated = (factory: () => Provider) => ({ providerFactory: factory, cacheKey: { test: randomUUID() } });
+
 describe('ripple', () => {
   it("ST-245: Ripple makes the next attempt of the shot's clip", async () => {
     const dir = project();
     const { calls, factory } = recorder();
-    const result = await rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 2, prompt: CHANGE, subject: 'shot-004', providerFactory: factory });
+    const result = await rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 2, prompt: CHANGE, subject: 'shot-004', ...isolated(factory) });
 
     const edit = calls.find((call) => call.operation === 'editImage')!;
     expect(edit.input.prompt).toBe(CHANGE);
     expect(edit.input.references![0]).toBe(join(dir, result.frame));
+    // The frame at second 2 is frame 48 at 24 fps.
+    expect(readFileSync(join(dir, result.frame))).toEqual(frameOf(join(dir, 'assets/clips/shot-004.mp4'), 48));
     const ripple = calls.find((call) => call.operation === 'rippleVideo')!;
     // The 120-frame clip goes as its copy filled to the Ripple's 17n+5 grid (ST-244).
     expect(ripple.input.rippleAtSeconds).toBe(2);
@@ -90,16 +103,18 @@ describe('ripple', () => {
   it('ST-245: A replaced clip keeps the old one as the previous attempt', async () => {
     const dir = project();
     const { factory } = recorder();
-    await rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 2, prompt: CHANGE, subject: 'shot-004', replace: true, providerFactory: factory });
+    await rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 2, prompt: CHANGE, subject: 'shot-004', replace: true, ...isolated(factory) });
 
-    expect(readFileSync(join(dir, 'assets/clips/shot-004.mp4'))).toEqual(readFileSync(join(dir, 'assets/clips/attempts/shot-004-a3.mp4')));
+    const attempt = readFileSync(join(dir, 'assets/clips/attempts/shot-004-a3.mp4'));
+    expect(attempt).not.toEqual(source);
+    expect(readFileSync(join(dir, 'assets/clips/shot-004.mp4'))).toEqual(attempt);
     expect(readFileSync(join(dir, 'assets/clips/attempts/shot-004-a2.mp4'))).toEqual(source);
   });
 
   it('ST-245: A ripple without a change is refused', async () => {
     const dir = project();
     const { calls, factory } = recorder();
-    await expect(rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 2, prompt: '  ', providerFactory: factory })).rejects.toThrow(
+    await expect(rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 2, prompt: '  ', ...isolated(factory) })).rejects.toThrow(
       'Pass --prompt: what the edit changes in the frame.',
     );
     expect(calls).toEqual([]);
@@ -108,10 +123,26 @@ describe('ripple', () => {
   it('ST-245: A second outside the clip is refused before the edit', async () => {
     const dir = project();
     const { calls, factory } = recorder();
-    await expect(rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 6, prompt: CHANGE, providerFactory: factory })).rejects.toThrow(
+    await expect(rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 6, prompt: CHANGE, ...isolated(factory) })).rejects.toThrow(
       'ripple: the edited frame at 6.0 s lies outside the 5.0 s clip',
     );
     expect(calls).toEqual([]);
     expect(existsSync(join(dir, 'assets/ripples'))).toBe(false);
+  });
+
+  it('never takes the file of another attempt, and refuses an attempt number that is not one', async () => {
+    const dir = project();
+    const { calls, factory } = recorder();
+    mkdirSync(join(dir, 'assets/clips/attempts'), { recursive: true });
+    writeFileSync(join(dir, 'assets/clips/attempts/shot-004-a2.mp4'), source);
+    const clip = join(dir, 'assets/clips/shot-004.mp4');
+    // Without --shot the Ripple would be attempt 2, which the queue filed.
+    await expect(rippleClip(dir, { clip, at: 2, prompt: CHANGE, ...isolated(factory) })).rejects.toThrow(
+      'ripple: assets/clips/attempts/shot-004-a2.mp4 already exists',
+    );
+    for (const attempt of [Number.NaN, 0, 1, 2.5]) {
+      await expect(rippleClip(dir, { clip, at: 2, prompt: CHANGE, attempt, ...isolated(factory) })).rejects.toThrow('--attempt must be a whole number of 2 or more');
+    }
+    expect(calls).toEqual([]);
   });
 });

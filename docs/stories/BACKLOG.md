@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 118 of 119 domain stories done** · scenarios 435 of 439
+**Progress: 119 of 119 domain stories done** · scenarios 439 of 439
 
-**242 stories** · In Progress: 1 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 238 · Superseded: 0
+**242 stories** · In Progress: 0 · Ready: 3 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 239 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-245](ST-245-ripple-a-clip-from-one-edited-frame.md) | Ripple a clip from one edited frame | domain | Generation queue | should | – | medium | ST-244 |
 
 ## Ready
 

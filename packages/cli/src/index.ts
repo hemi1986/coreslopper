@@ -1775,7 +1775,11 @@ program
     ) =>
       run(async () => {
         const at = Number(options.at);
-        if (!Number.isFinite(at) || at < 0) throw new ValidationError(`--at must be a second of 0 or more, got ${options.at}.`);
+        if (options.at.trim() === '' || !Number.isFinite(at) || at < 0) {
+          throw new ValidationError(`--at must be a second of 0 or more, got "${options.at}".`);
+        }
+        const seed = options.seed === undefined ? undefined : Number(options.seed);
+        if (seed !== undefined && !Number.isInteger(seed)) throw new ValidationError(`--seed must be a whole number, got "${options.seed}".`);
         const provider = options.provider ? validateChoice(options.provider, IMAGE_PROVIDERS, 'provider') : undefined;
         const result = await rippleClip(projectDirFromArg(project), {
           clip: options.clip,
@@ -1786,7 +1790,7 @@ program
           ...(options.attempt ? { attempt: Number(options.attempt) } : {}),
           out: options.out,
           replace: options.replace,
-          ...(options.seed ? { seed: Number(options.seed) } : {}),
+          ...(seed !== undefined ? { seed } : {}),
           provider,
         });
         console.log(JSON.stringify(result));

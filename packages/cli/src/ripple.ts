@@ -31,6 +31,8 @@ export interface RippleOptions {
   provider?: ProviderKind;
   /** Builds the provider adapters; used by tests. */
   providerFactory?: BatchRunOptions['providerFactory'];
+  /** Extra cache-key material; tests pass a unique value to keep the workspace cache out. */
+  cacheKey?: BatchRunOptions['cacheKey'];
 }
 
 export interface RippleResult {
@@ -67,8 +69,15 @@ export async function rippleClip(projectDir: string, options: RippleOptions): Pr
   // A clip's verdicts are kept apart from its keyframe's (`latestVerdicts`).
   const reviewed = options.subject ? latestVerdicts(verdicts).get(`${options.subject} (clip)`)?.attempt : undefined;
   const attempt = options.attempt ?? (reviewed ?? 1) + 1;
+  if (!Number.isInteger(attempt) || attempt < 2) throw new ValidationError(`--attempt must be a whole number of 2 or more, got ${attempt}.`);
   const attemptsDir = join(dirname(clip), 'attempts');
   const out = options.out ? resolve(options.out) : join(attemptsDir, `${stem}-a${attempt}${extension}`);
+  // An attempt is kept with its verdict: a Ripple never takes the file of another attempt.
+  if (existsSync(out)) {
+    throw new ValidationError(
+      `ripple: ${relative(root, out)} already exists; pass --shot so the Ripple is the shot's next attempt, or --attempt or --out.`,
+    );
+  }
   const shot = options.subject && SHOT_ID.test(options.subject) ? options.subject : undefined;
   const rippleItem = (edited: string) => ({
     operation: 'rippleVideo',
@@ -82,7 +91,11 @@ export async function rippleClip(projectDir: string, options: RippleOptions): Pr
     ...(shot ? { shot } : {}),
     ...(options.seed !== undefined ? { seed: options.seed } : {}),
   });
-  const batchOptions = { log: false as const, ...(options.providerFactory ? { providerFactory: options.providerFactory } : {}) };
+  const batchOptions = {
+    log: false as const,
+    ...(options.providerFactory ? { providerFactory: options.providerFactory } : {}),
+    ...(options.cacheKey ? { cacheKey: options.cacheKey } : {}),
+  };
   // The edited frame does not exist yet: the dry run checks the Ripple item (model, length, second) with the clip in
   // its place, so a Ripple that cannot run costs no edit.
   await runBatch(target, BatchSchema.parse([rippleItem(clip)]), { ...batchOptions, dryRun: true });
@@ -116,8 +129,11 @@ export async function rippleClip(projectDir: string, options: RippleOptions): Pr
     },
   ]);
   const [edited] = await runBatch(target, edit, { ...batchOptions, provider: options.provider });
-  const editedFile = edited?.result?.files[0];
-  if (!editedFile) throw new ValidationError('The edit returned no image.');
+  const editResult = edited?.result?.files[0];
+  if (!editResult) throw new ValidationError('The edit returned no image.');
+  // The edited frame stays with the project, beside the frame it was made from: the review reads it (ST-246).
+  const editedFile = join(workDir, `${stem}-a${attempt}-edited${extname(editResult) || '.png'}`);
+  await copyFile(editResult, editedFile);
 
   const [rippled] = await runBatch(target, BatchSchema.parse([rippleItem(editedFile)]), batchOptions);
   if (!rippled?.out) throw new ValidationError('The Ripple returned no clip.');
