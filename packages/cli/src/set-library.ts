@@ -153,6 +153,15 @@ async function matchSetEntry(root: string, { set, world }: IncomingSet, files: s
   }
 }
 
+/** A set bible's plate as the entry keeps it: under `id`, with its stored image and its plate view. */
+const entryPlate = (plate: SetDefinition['plates'][number], id: string, file: string | undefined): LibrarySet['plates'][number] => ({
+  id,
+  angle: plate.angle,
+  ...(plate.prompt ? { prompt: plate.prompt } : {}),
+  ...(file ? { file } : {}),
+  ...(plate.view ? { view: plate.view } : {}),
+});
+
 /** The plate's row in a target's sets.yaml, with its copied image. */
 const plateNode = (plate: LibrarySet['plates'][number], copied: (name: string) => string) => ({
   id: plate.id,
@@ -249,7 +258,7 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
         const target = context.name(plate.ref);
         const same = entry.plates.find((existing) => existing.id === plate.id);
         if (!same) {
-          entry.plates.push({ id: plate.id, angle: plate.angle, ...(plate.prompt ? { prompt: plate.prompt } : {}), ...(target ? { file: target } : {}) });
+          entry.plates.push(entryPlate(plate, plate.id, target));
           plateAdds.push(`plate:${plate.id}`);
           continue;
         }
@@ -257,7 +266,7 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
         if (same.file && target && same.file !== target && onDisk) {
           // The same plate id with another image becomes a new plate, never an overwrite.
           const plateId = freePlateId(entry, `${plate.id}-${context.slug}`);
-          entry.plates.push({ id: plateId, angle: plate.angle, ...(plate.prompt ? { prompt: plate.prompt } : {}), file: target });
+          entry.plates.push(entryPlate(plate, plateId, target));
           plateAdds.push(`plate:${plateId}`);
           continue;
         }
@@ -268,6 +277,10 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
         }
         if (!same.prompt && plate.prompt) {
           same.prompt = plate.prompt;
+          filled = true;
+        }
+        if (!same.view && plate.view) {
+          same.view = plate.view;
           filled = true;
         }
         if (filled) plateAdds.push(`plate:${same.id}`);

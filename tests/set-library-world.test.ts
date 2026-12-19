@@ -112,6 +112,15 @@ describe('taking set worlds into the library', () => {
     expect(written.world_files).toEqual(['world/studio/prefabs/dock.yaml', 'world/venue.yaml']);
     expect(written.history).toEqual([{ at: '2026-12-19T10:00:00.000Z', from: 'projects/harbor', added: [], world: 'kept' }]);
   });
+
+  it('ST-271: A plate keeps its plate view', async () => {
+    const ws = await workspace();
+    const dir = await production(ws, 'neon-rain', [hangar()], hangarFiles());
+
+    await importSets(ws, dir);
+
+    expect((await entryYaml(ws, 'hangar')).plates).toEqual([{ id: 'door-wide', angle: 'door, wide', file: 'door-wide.png', view: doorView }]);
+  });
 });
 
 describe('the library set schema', () => {
