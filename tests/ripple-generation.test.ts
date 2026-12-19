@@ -39,15 +39,30 @@ const EDITED = Buffer.from('edited frame bytes');
 const uploaded = (content: Buffer, extension: string) =>
   `coreslopper/${createHash('sha256').update(content).digest('hex').slice(0, 16)}${extension}`;
 
-/** A ComfyUI server double behind `fetch` that keeps the submitted workflows and returns one clip. */
+/** The frames of a clip's picture and whether it has a sound track. */
+function probe(bytes: Buffer): { frames: number; sound: boolean } {
+  const path = join(media, `${randomUUID()}.mp4`);
+  writeFileSync(path, bytes);
+  const ffprobe = resolveBinary('ffprobe');
+  const frames = execFileSync(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', path]);
+  const sound = execFileSync(ffprobe, ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', path]);
+  return { frames: Number(String(frames).trim()), sound: String(sound).trim() !== '' };
+}
+
+/**
+ * A ComfyUI server double behind `fetch` that keeps the submitted workflows and uploads, and returns one clip: 124
+ * frames, what the Ripple Clip node edits of a 5 s clip filled to the 17n+5 grid.
+ */
 function fakeComfy() {
   const prompts: ComfyWorkflow[] = [];
   const calls: string[] = [];
-  const answer = clip(5, `answer-${randomUUID()}`);
+  const uploads = new Map<string, Buffer>();
+  const answer = clip(124 / 24, `answer-${randomUUID()}`);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     calls.push(url);
     if (url.endsWith('/upload/image')) {
       const file = (init?.body as FormData).get('image') as File;
+      uploads.set(`coreslopper/${file.name}`, Buffer.from(await file.arrayBuffer()));
       return Response.json({ name: file.name, subfolder: 'coreslopper' });
     }
     if (url.endsWith('/prompt')) {
@@ -63,7 +78,7 @@ function fakeComfy() {
     if (url.includes('/object_info/')) return Response.json({});
     throw new Error(`unexpected fetch ${url}`);
   });
-  return { prompts, calls };
+  return { prompts, calls, uploads };
 }
 
 /** A copy of the demo project on comfyui with the video model `model`, the clip of shot-004 and an edited frame. */
@@ -120,7 +135,9 @@ describe('Ripple generation', () => {
     expect(tagged('cs_upscale').inputs.choice).toMatch(/^Steppe 2x \(/);
     const rippleClip = tagged('cs_ripple_clip');
     expect(rippleClip.class_type).toBe('WN_RippleClip');
-    expect(rippleClip.inputs).toMatchObject({ video: uploaded(source, '.mp4'), megapixels: 0.52, window_start: 0 });
+    expect(rippleClip.inputs).toMatchObject({ megapixels: 0.52, window_start: 0, duration: 124 / 24 });
+    // The 120 frames of the clip are filled to the node's 17n+5 grid with the last frame, sound and all.
+    expect(probe(comfy.uploads.get(String(rippleClip.inputs.video))!)).toEqual({ frames: 124, sound: true });
     expect(JSON.parse(String(rippleClip.inputs.markers))).toEqual([{ id: 1, frame: 48, edited: '', edited_at: null }]);
     // The spike's wiring: the graph reads the Ripple Clip's ripple, frames_to_edit and audio outputs.
     const clipId = nodesWithTitle(workflow, 'cs_ripple_clip')[0]!;
@@ -131,7 +148,20 @@ describe('Ripple generation', () => {
     const editedLoader = workflow[(apply.inputs.edited_anchor_1 as [string, number])[0]]!;
     expect(editedLoader).toMatchObject({ class_type: 'LoadImage', inputs: { image: uploaded(EDITED, '.png') } });
     expect(done!.out).toBe(join(target.paths.root, 'assets/clips/attempts/shot-004-a2.mp4'));
-    expect(readFileSync(done!.out!).length).toBeGreaterThan(0);
+    // The clip keeps its length: what the node edited is cut back to the clip's 120 frames.
+    expect(probe(readFileSync(done!.out!))).toEqual({ frames: 120, sound: true });
+  });
+
+  it('sends a clip on the 17n+5 grid as it is, and files what comes back', async () => {
+    const comfy = fakeComfy();
+    const source = clip(124 / 24, randomUUID());
+    const target = await project('minimax-h3-max', source);
+    const [done] = await run(target, 2);
+
+    const workflow = comfy.prompts[0]!;
+    const rippleClip = workflow[nodesWithTitle(workflow, 'cs_ripple_clip')[0]!]!;
+    expect(rippleClip.inputs.video).toBe(uploaded(source, '.mp4'));
+    expect(probe(readFileSync(done!.out!)).frames).toBe(124);
   });
 
   it('ST-244: A clip longer than 243 frames is refused', async () => {

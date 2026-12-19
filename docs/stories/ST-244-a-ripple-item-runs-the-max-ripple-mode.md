@@ -31,7 +31,8 @@ the uploaded clip (`duration` the clip's length on H3's 17n+5 grid at 24 fps, `w
 `round(rippleAtSeconds × 24)` with an empty `edited`), loads the uploaded edited frame on `WN_RippleApply`'s
 `edited_anchor_1`, and wires the Ripple Clip's `ripple`, `frames_to_edit` and `audio` outputs into `94:196`, `94:197`
 and `94:198` – the spike's wiring (`docs/research/ripple-spike/spike.mts`). The clip keeps its length and the source's
-sound. Refused before any call: a clip longer than 243 frames (10.1 s) and a second outside the clip. A video model choice
+sound: the node rounds a clip off the 17n+5 grid down (a real 120-frame clip came back with 107), so such a clip is
+filled up to the grid with its last frame and the result cut back to the clip's frames. Refused before any call: a clip longer than 243 frames (10.1 s) and a second outside the clip. A video model choice
 whose model has no `video_ripple` falls back to the provider's default for it, the Max workflow, as the catalog does
 for any operation (ADR 0062), on a project of another provider the local one; only a forced `--provider` without it
 refuses with the catalog's message. A window inside the clip and more than one edited frame are left out. The window, the

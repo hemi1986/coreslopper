@@ -1,4 +1,5 @@
-import { existsSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { copyFile, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -85,7 +86,7 @@ import {
   wanSize,
   type ClipOptions,
 } from './clip-options.js';
-import { cutOpening, hasSoundTrack, muxOriginalAudio, probeDuration, probeFrameCount } from './media.js';
+import { cutOpening, hasSoundTrack, keepFirstFrames, muxOriginalAudio, padToFrames, probeDuration, probeFrameCount } from './media.js';
 import { CRASH_ZOOM_POST_PROCESS_KEY, snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
@@ -335,8 +336,8 @@ export interface ResolvedItem {
   guideFrames?: ProviderGuideFrame[];
   /** The clip Extend continues (absolute) and the frames it generates, the overlap included (ST-237). */
   extend?: { video: string; frames: number };
-  /** The clip a Ripple edits (absolute) and the edited frame's second (ST-244). */
-  ripple?: { video: string; atSeconds: number };
+  /** The clip a Ripple edits (absolute), its frames, and the edited frame's second (ST-244). */
+  ripple?: { video: string; frames: number; atSeconds: number };
   /** Log lines: backend, quality, size, SeedVR2 mode. */
   notes?: string[];
 }
@@ -678,7 +679,7 @@ function checkRipple(
   projectRoot: string,
   provider: string,
   resolved: { h3Max?: boolean; catalogId: string; maxDuration?: number },
-): { video: string; atSeconds: number; seconds: number } {
+): { video: string; atSeconds: number; frames: number } {
   if (resolved.h3Max !== true) {
     throw new ValidationError(
       `ripple runs on the MiniMax H3 Max workflow (comfyui/minimax-h3-max), not ${provider}/${resolved.catalogId}`,
@@ -706,7 +707,7 @@ function checkRipple(
       `ripple: the edited frame at ${atSeconds.toFixed(1)} s lies outside the ${seconds.toFixed(1)} s clip`,
     );
   }
-  return { video, atSeconds, seconds };
+  return { video, atSeconds, frames };
 }
 
 function resolveItem(
@@ -732,9 +733,10 @@ function resolveItem(
   let ripple: ResolvedItem['ripple'];
   if (item.operation === 'rippleVideo') {
     const checked = checkRipple(item, projectRoot, quote.provider, quote.resolved);
-    ripple = { video: checked.video, atSeconds: checked.atSeconds };
-    // The clip keeps its length.
-    item = { ...item, durationSeconds: checked.seconds };
+    ripple = checked;
+    // The Ripple Clip node edits 17n+5 frames, rounding a clip off that grid down: a clip off it is filled up to the
+    // grid with its last frame, and the result cut back to the clip's frames (runBatch), so the clip keeps its length.
+    item = { ...item, durationSeconds: h3Frames(checked.frames / 24) / 24 };
     notes.push(`Ripple: edits ${relative(projectRoot, ripple.video)} from the edited frame at frame ${h3FrameAt(ripple.atSeconds)}`);
   }
   let controlPath: string | undefined;
@@ -1424,6 +1426,34 @@ function cutOverlap(files: string[]): { files: string[] } {
   return { files: files.map((file) => (file === source ? destination : file)) };
 }
 
+/**
+ * A Ripple clip off the 17n+5 grid: send a copy filled up to the grid with its last frame (and silence), and cut the
+ * result back to the clip's frames before it is cached and filed (ST-244). The copy lies in a temporary folder the
+ * caller removes. Returns nothing for a clip on the grid.
+ */
+function fillRippleClip(
+  ripple: NonNullable<ResolvedItem['ripple']>,
+  request: GenerationRequest,
+): { directory: string; note: string } | undefined {
+  const grid = h3Frames(ripple.frames / 24);
+  if (grid === ripple.frames) return undefined;
+  const directory = mkdtempSync(join(tmpdir(), 'cs-ripple-'));
+  const filled = join(directory, `${basename(ripple.video, extname(ripple.video))}-${grid}f.mp4`);
+  padToFrames(ripple.video, filled, grid, 24, hasSoundTrack(ripple.video));
+  request.rippleClip = filled;
+  request.postProcessKey = `ripple-cut-v1-${ripple.frames}frames`;
+  request.postProcess = (files) => {
+    const source = files.find((file) => VIDEO_EXTENSIONS.has(extname(file).toLowerCase()));
+    if (!source) throw new Error('Ripple produced no video file.');
+    const extension = extname(source);
+    const destination = join(dirname(source), `${basename(source, extension)}_cut${extension}`);
+    keepFirstFrames(source, destination, ripple.frames, 24);
+    rmSync(source, { force: true });
+    return { files: files.map((file) => (file === source ? destination : file)) };
+  };
+  return { directory, note: `Ripple: ${ripple.frames} frames filled to ${grid} for the Ripple Clip, cut back after` };
+}
+
 /** The log line of a ramped crash zoom's window. */
 function rampLogNote(slug: string, window: readonly [number, number], factor: number): string {
   return `${slug}: zoom window ${window[0]}-${window[1]} frames, sped up ${factor}x to ${TARGET_ZOOM_FRAMES} frames`;
@@ -1493,8 +1523,15 @@ async function runItems(
       request.postProcessKey = EXTEND_CUT_KEY;
       request.postProcess = cutOverlap;
     }
+    const filled = item.ripple ? fillRippleClip(item.ripple, request) : undefined;
+    if (filled) log(`[${index + 1}/${resolved.length}] ${item.item.role}: ${filled.note}`);
     for (const note of item.notes ?? []) log(`[${index + 1}/${resolved.length}] ${item.item.role}: ${note} · seed ${request.seed ?? 'auto'}`);
-    const result = await runner.run(request);
+    let result: Awaited<ReturnType<typeof runner.run>>;
+    try {
+      result = await runner.run(request);
+    } finally {
+      if (filled) await rm(filled.directory, { recursive: true, force: true });
+    }
     if (result.cached && camera?.crashZoom && result.zoomWindow && result.zoomFactor !== undefined) {
       const note = rampLogNote(camera.slug, result.zoomWindow, result.zoomFactor);
       item.notes = [...(item.notes ?? []), note];

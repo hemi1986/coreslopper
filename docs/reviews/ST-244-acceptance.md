@@ -51,4 +51,4 @@ One gap: the title of the test for scenario 1 uses `\'`, which `check-scenarios.
 The acceptance tester could not write in the worktree (hook); this file is its report, written by the implementer with the user's standing go.
 - Gap 1 fixed: the title is double-quoted; `check-scenarios.ts` reports "Scenario traceability OK."
 - Remark 3: the story's sentence now says a forced `--provider` refuses, the video choice falls back (code review #10).
-- Question 2 (off-grid length) and the silent clip go to the real run of ST-248, done by the implementer on the GPU.
+- Question 2 (off-grid length): a real run returned 107 of 120 frames; an off-grid clip is now filled to the grid and the result cut back to its frames (see the code review's triage). A silent clip runs and stays silent.

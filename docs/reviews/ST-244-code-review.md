@@ -21,4 +21,4 @@ Most important: #1 – `node_inputs` can still change the added Ripple Clip node
 ## Triage (by the implementer, delegated, not reviewed by the user)
 The reviewer could not write in the worktree (hook); this file is its report, written by the implementer with the user's standing go.
 - Fixed: #1 (`cs:ripple_clip` and `cs:ripple_edit` tagged and filled; test refuses `node_inputs` on both), #2 (`probeFrameCount` counts the picture's frames; test with sound past the picture), #3, #4 (the three `on_true` links asserted), #7, #8 (limit from `maxDuration`, `megapixels` required), #9, #10, #11 (`rippleClip`).
-- Open for the real run of ST-248, done by the implementer on the GPU: #5 (off-grid length) and #6 (silent clip).
+- #5 and #6 answered by real runs on the local ComfyUI (2026-12-19, testsrc clip, edited frame at 2 s): a 120-frame clip came back with 107 frames (the node rounds down to 17n+5), so `generate` now fills an off-grid clip to the grid with its last frame and silence and cuts the result back (tests: the upload has 124 frames, the filed clip 120; a clip on the grid goes as it is). A silent clip ran (301 s) and came back silent: no refusal needed.
