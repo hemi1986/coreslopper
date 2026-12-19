@@ -388,7 +388,7 @@ export async function releaseMediaCredits(project: Pick<LoadedProject, 'takes' |
   const animations = await usedLottieFiles(project);
   const worlds = usedSetWorldCredits(project);
   const credits: string[] = [];
-  for (const credit of [...sounds.map((sound) => sound.credit), ...images.map((image) => image.credit), ...animations.map((file) => file.credit), ...worlds]) {
+  for (const credit of [...sounds.map((sound) => sound.credit), ...images.map((image) => image.credit), ...animations.map((file) => file.credit), ...worlds.credits]) {
     const text = credit?.trim();
     if (text && !credits.includes(text)) credits.push(text);
   }
@@ -397,7 +397,7 @@ export async function releaseMediaCredits(project: Pick<LoadedProject, 'takes' |
     images,
     animations,
     credits,
-    todos: [...soundLicenceTodos(sounds), ...openverseImageTodos(images), ...lottieTodos(animations)],
+    todos: [...soundLicenceTodos(sounds), ...openverseImageTodos(images), ...lottieTodos(animations), ...worlds.todos],
     failures: openverseImageFailures(images),
   };
 }

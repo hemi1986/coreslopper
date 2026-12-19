@@ -169,6 +169,20 @@ describe('set world credits in the release', () => {
     expect(await mediaCredits(dir)).toEqual(['Earth texture: NASA Blue Marble']);
   });
 
+  it('reports a TODO for a record of credits that is there and cannot be read', async () => {
+    const dir = await setWorldProject({ 'shot-001': worldShot, 'shot-002': onPlate });
+    await writeRecord(join(dir, 'assets', 'worlds', 'render.json'), { version: 2 });
+    await writeRecord(join(dir, 'sets', 'hangar', 'world-plates.json'), { version: 2 });
+
+    const media = await releaseMediaCredits(await loadProject(dir), dir);
+
+    expect(media.credits).toEqual([]);
+    expect(media.todos).toEqual([
+      'assets/worlds/render.json cannot be read, so the credits of its set worlds are unknown (run world render again)',
+      'sets/hangar/world-plates.json cannot be read, so the credits of its set world are unknown (run world plates again)',
+    ]);
+  });
+
   it("reads an episode's rendered plates from its series canon", async () => {
     const dir = await setWorldProject({ 'shot-001': onPlate });
     const canon = join(dir, 'canon');
