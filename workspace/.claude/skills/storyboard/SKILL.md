@@ -14,7 +14,7 @@ license: MIT
 
 ## Inputs
 
-- `treatment.md`, `timing.json`, `timing.overrides.json`
+- `treatment.md`, `timing.json`, `timing.overrides.json`; its part `## Set worlds` (an episode: the series bible's) lists the sets that take world shots
 - `style.yaml`, `characters.yaml`, `sets.yaml` (plates, props) when present
 - The terminal recordings in `terminal/` when present
 - The user references in `references.yaml` of kind `storyboard` and `footage`: shots the user drew or filmed keep their framing and timing unless the treatment changed them.
@@ -24,7 +24,7 @@ license: MIT
 ## Process
 
 1. Read the treatment, effective timing, style bible, and character bible.
-2. Use the `grilling` skill to sharpen the shot list before writing it: what each shot must accomplish, which lyric or beat it lands on, why its source is motion, AI clip, footage, or mixed, and – for AI clips – where a camera shot carries the moment (the theme, the song's or script's peaks, the genre) and where a blockout is needed because a prompt cannot place the shot reliably (several characters moving against each other, exact blocking, a camera path the shot library lacks or that follows the figures, action H3 would read freely). Pick a camera shot from the Shot Library's `shots/INDEX.md` by what a viewer sees. A camera shot is a highlight, not every shot's default; mind what the library's shots need (opening framing, subjects, a place with foreground or a horizon); only an AI clip without lip-sync takes one (see **Camera shots**). A blockout is likewise a highlight, never every shot's default, and only an AI clip without lip-sync and without a camera shot takes one (see **Blockouts**). On a MiniMax H3 Max model, also ask where a clip has to pass through a picture at a moment the timing names (guide frames) and where a take runs longer than one clip (chained shots; see **Guide frames and chained shots**).
+2. Use the `grilling` skill to sharpen the shot list before writing it: what each shot must accomplish, which lyric or beat it lands on, why its source is motion, AI clip, footage, mixed, or world (see **World shots**), and – for AI clips – where a camera shot carries the moment (the theme, the song's or script's peaks, the genre) and where a blockout is needed because a prompt cannot place the shot reliably (several characters moving against each other, exact blocking, a camera path the shot library lacks or that follows the figures, action H3 would read freely). Pick a camera shot from the Shot Library's `shots/INDEX.md` by what a viewer sees. A camera shot is a highlight, not every shot's default; mind what the library's shots need (opening framing, subjects, a place with foreground or a horizon); only an AI clip without lip-sync takes one (see **Camera shots**). A blockout is likewise a highlight, never every shot's default, and only an AI clip without lip-sync and without a camera shot takes one (see **Blockouts**). On a MiniMax H3 Max model, also ask where a clip has to pass through a picture at a moment the timing names (guide frames) and where a take runs longer than one clip (chained shots; see **Guide frames and chained shots**).
 3. Write `storyboard.yaml`:
    - Shots ordered by start time, IDs `shot-001`, `shot-002`, …
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
@@ -40,6 +40,7 @@ license: MIT
    - Blockouts: an AI clip whose action, exact blocking or camera path a prompt cannot place reliably gets `blockout: true` and no `cameraShot`; `ai-clips` writes `assets/blockouts/<shot>.json` (`blockout.md`).
    - Guide frames: an AI clip on a MiniMax H3 Max model that has to pass through a picture at a moment the timing names gets `guideFrames`, at most three, each `{ at: <anchor>, prompt: <keyframe prompt> }` (**Guide frames and chained shots**, below).
    - Chained shots: a take longer than one clip is split into shots whose later ones name `chaining: { enabled: true, from: <the shot before> }` (**Guide frames and chained shots**, below).
+   - World shots: `source: world` with its one set in `refs.sets`, only in a set listed for world shots (**World shots**, below).
    - Text, highlights, transition, style refs, and character refs when relevant.
    - Every component a motion shot, motion layer, or overlay names that the registry does not hold gets an entry in the top-level `components` list: `{ name, purpose, craft? }`, the PascalCase name the shots use, its purpose in one sentence (the art director judges it by that), and the craft style it is built in. The assets stage builds each entry as its own asset package (`assets-plan`); until then `validate` warns that the component is not built yet. A component the list leaves out gets no package, so nothing builds it.
    - A motion shot of a production whose `style.yaml` sets `motion.craft` names a component already built in that craft, or plans a new one with that `craft` in its `components` entry.
@@ -193,6 +194,15 @@ In `storyboard.md`, list each guide frame with its reason in a "Guide frames" ta
 | Shot | Guide frame | At | Why the clip must hit it |
 |---|---|---|---|
 
+## World shots
+
+A **World Shot** (`source: world`, ADR 0075) plays a clip Meridian renders from its set's set world; the `world-shots` skill writes its world direction from the shot's description and renders it in the assets stage.
+
+- **Only in a listed set:** plan world shots only in a set that the part `## Set worlds` of the treatment (an episode: the series bible) lists with the use `world shots` or `both`. Without that part, the storyboard has no world shot.
+- **What fits a world shot:** the place itself, a vehicle or a machine, a camera move through the set, an event on a beat – a door that opens on the downbeat, sparks on the drop. Where a character is in the set, the shot is an AI clip on a rendered plate (`refs.plate` of a plate `world plates` rendered); typography and the cut stay with the film.
+- **The description is the brief:** the world direction is written from it, so it says what moves, on which beat or line, and how the camera moves ("the camera flies down the aisle; on downbeat 33 the rack door swings open").
+- **What `validate` checks:** exactly one set in `refs.sets`, and that set names a set world (`world`); no character, state, prop, lip-sync, prompts, asset, layers, motion, camera shot, blockout, guide frames, chaining or `clipIn`; at least 2 frames long; and no shot chains from a world shot. `text`, `transition` and `focus` stay as for every shot.
+
 ## Short openers
 
 A project that cuts Shorts (ADR 0066) opens each Short on a hook line chosen here, before any shot is written.
@@ -226,6 +236,7 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - Every blockout shot is an AI clip without lip-sync or camera shot, has its reason in `storyboard.md`, and writes the scene the blockout plans in its description and prompts.
 - Every shot with guide frames runs on a MiniMax H3 Max model, is a plain AI clip, has at most three, each with an anchor, a prompt that changes only what differs from the keyframe, and its reason in `storyboard.md`.
 - Every chained shot on a Max model cuts with `transition: cut` and keeps its clip under 9 s.
+- Every world shot is in a set listed for world shots, and its description says what moves, on which beat, and how the camera moves.
 - Every Terminal overrun warning of `validate` is fixed, or its cut-off is meant.
 - A project that cuts Shorts has at least three Short openers on three different lines, each composed as above, and its "Short openers" table in `storyboard.md`, each row with its "Applies" cell.
 - `storyboard.md` and the contact sheet reflect the YAML.
@@ -242,4 +253,5 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - A camera shot on every AI clip, on a lip-sync shot, or without the recipe's opening framing or foreground.
 - A blockout on every AI clip, on a lip-sync shot, or on a shot with a camera shot.
 - Guide frames on every AI clip, on a model other than MiniMax H3 Max, or with a prompt that redraws the whole scene instead of the change.
+- A world shot in a set the treatment does not list for world shots, or one that should show a character (an AI clip on a rendered plate instead).
 - Continuity kept only in prose: a state change described in one shot's description and forgotten in the next shots' refs.

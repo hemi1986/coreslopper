@@ -1,0 +1,46 @@
+---
+name: world-shots
+description: Use for the asset package `world` of the assets stage – writes a world direction per world shot (`source: world`), renders them with Meridian in one world render, and has each shot judged.
+license: MIT
+---
+
+# World Shots
+
+A **world shot** plays a clip Meridian, the optional local studio, renders from its set's set world. Its camera, the moves of the set's objects and the effects live in its **world direction** `assets/worlds/<shot>.yaml`; one **world render** files every world shot's clips in `assets/worlds/`. No provider is called and nothing is spent. Terms: `docs/glossary.md` (World Shot, World Direction, World Render).
+
+## When to use
+
+The stage runner gets the package `world` from `assets-plan`: every world shot of the storyboard. `npm run cli -- meridian status --json` says `"ready": true`; otherwise stop and put Meridian's `reason` in the stage summary.
+
+Commands run from the repository root; `<project>` is `projects/<slug>`.
+
+## The loop
+
+1. **Shots and moments.** `npm run cli -- world shots <project> --json`: per shot its set, its frames, whether its world direction exists, the world render's state, and its anchors – every section start, line start, downbeat and beat inside the shot, with its frame in the shot and the anchor to write.
+2. **Meridian's instructions.** `meridian status --json` names the installation folder (`dir`). Read `<dir>/.agents/skills/studio-camera`, `studio-director`, `studio-stage`, `studio-animation` and `studio-effects` (each a `SKILL.md`). For a set's objects and anchors, read its set world with Meridian's `plan` and `inspect`: `npm run cli -- meridian run -- plan --help` and `… inspect --help` name the arguments. Use the names they list; the installation is never edited.
+3. **Write each world direction** `assets/worlds/<shot>.yaml` from the shot's description in `storyboard.yaml`: what moves, on which beat, and how the camera moves. The keys are Meridian's take: `target` (required), the camera (`mode`, `yaw`, `pitch`, `sweep`, `fov`, `travel`, `arc`, `radius`, …), what must stay in view (`must_see`, `include`, `safe_margin`), and `actions` and `effects`. A time – an action's `start` and `end`, an effect's `start` and `stop` – is a frame of the shot or an anchor from step 1, so a move lands on its beat when the timing changes. `frames`, `shot`, `world`, `label` and `layer` come from the storyboard. `npm run cli -- validate-file <project>/assets/worlds/<shot>.yaml` checks the keys and the times.
+4. **Plan** with `npm run cli -- world render <project> --plan` until Meridian accepts every shot; `review/worlds/shots.html` shows the floor plan and each camera. A refusal names the shot and the reason (**Refusals**).
+5. **Draft:** `npm run cli -- world render <project> --draft` renders every world shot at 640x360. Then judge each shot: `npm run cli -- review-image <project> --world <shot>` (exit 2 on fail).
+6. **Fix** what a failed verdict names in the world direction, or – for the set itself – report it (**Stop**), and run steps 4 and 5 again.
+7. **Final:** once every draft passes, `npm run cli -- world render <project>`. It renders only when an input changed.
+8. **Judge again:** `review-image <project> --world <shot>` for every shot. A verdict on a draft does not count for the final world render.
+
+Done when `npm run cli -- assets-plan <project>` reports the package `world` done: the final world render is current, and each world shot's last verdict passes, or it has three failed verdicts.
+
+## Refusals
+
+A refusal keeps the earlier world render. What it means and what to change:
+
+- **Unsolved camera** (Meridian blocks the shot, or its spatial check fails): no camera holds the target in both the 16:9 and the 9:16 lens. Give the camera room – another `mode`, `yaw` or `pitch`, a larger `radius` or `fov`, a lower `fill` – or fewer names in `must_see`.
+- **Hidden target** (an object stands between the camera and the target): turn the camera past it with `yaw` and `pitch`, choose a target in view, or take the object out of `must_see` when the shot does not need it.
+- **Flat frames** (frames without contrast, a final gate even without `--strict`): the camera sees a dark or empty part of the set. Aim at a lit target; light is the set world's, so a set too dark for the shot goes into the report.
+- **Unknown name** (an anchor, object or landmark Meridian does not know): take the name from `plan` or `inspect` (step 2).
+- **coreslopper's own checks** name the file and the key: a missing world direction, a key the storyboard owns, a time outside the shot. Change what the message names.
+
+## Stop
+
+An attempt for a shot ends in a failed verdict. After three failed verdicts for one shot, stop work on it and write a report in the stage summary: the shot, each verdict's issues, the refusals, and what you changed. A set world that cannot carry the shot – its light, a missing object – is the user's to change (`set-world`), and goes into the report the same way.
+
+## Time and the GPU
+
+A final world render takes about 2 s a frame and orientation at 1920x1080 on a recent mid-range GPU; a draft is far quicker. Estimate it from the frames `world shots` lists before you start it, and say it in the summary. `world render` never runs beside a local generation batch: Meridian and a local ComfyUI share one GPU, so wait until `npm run cli -- queue status <project>` shows no item running.
