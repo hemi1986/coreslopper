@@ -11,7 +11,7 @@ touches: ["docs/meridian.md", "docs/pipeline.md", "README.md", "scripts/runtime-
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: in-progress
 ---
 
 ## Context
