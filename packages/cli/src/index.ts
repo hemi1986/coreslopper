@@ -42,6 +42,7 @@ import { reviewImage } from './review-image.js';
 import { checkShortOpening, openingExitCode } from './short-opening.js';
 import { writeShortLearnings } from './short-learnings.js';
 import { patchImage } from './patch.js';
+import { rippleClip } from './ripple.js';
 import { applyShotRound } from './review-apply.js';
 import { CLIP_AUDIO_LUFS, clipAudioTake } from './clip-audio.js';
 import { formatVerdicts, summarizeVerdicts } from './verdicts.js';
@@ -1746,6 +1747,47 @@ program
           ...(options.seed ? { seed: Number(options.seed) } : {}),
           provider,
           ...(options.series ? { seriesDir: seriesDirFromArg(options.series) } : {}),
+        });
+        console.log(JSON.stringify(result));
+      }),
+  );
+
+program
+  .command('ripple [project]')
+  .description('Change one detail of a clip from one edited frame: edit the frame at --at as an image.edit generation, let the MiniMax H3 Max Ripple carry it through the clip, and file the result as the next attempt (recorded in assets/review/ripples.jsonl).')
+  .requiredOption('--clip <mp4>', 'Clip to change')
+  .requiredOption('--at <seconds>', 'Second of the frame to edit')
+  .requiredOption('--prompt <text>', 'The change: edit prompt for the frame; the frame is image 1, --refs follow as image 2, 3, …')
+  .option('--refs <paths>', 'Extra reference images for the edit, comma-separated')
+  .option('--shot <id>', 'Shot the clip belongs to (names the attempt)')
+  .option('--attempt <n>', 'Attempt number of the result; default one after the last reviewed attempt')
+  .option('--out <mp4>', 'Where the result goes; default <clip dir>/attempts/<name>-a<attempt>.mp4')
+  .option('--replace', 'Also put the result in place of --clip; the old one is kept as the previous attempt')
+  .option('--seed <n>', 'Seed of the edit and the Ripple')
+  .option('--provider <name>', `Override the provider of the frame's edit: ${IMAGE_HELP}`)
+  .action(
+    (
+      project: string | undefined,
+      options: {
+        clip: string; at: string; prompt: string; refs?: string; shot?: string; attempt?: string; out?: string;
+        replace?: boolean; seed?: string; provider?: string;
+      },
+    ) =>
+      run(async () => {
+        const at = Number(options.at);
+        if (!Number.isFinite(at) || at < 0) throw new ValidationError(`--at must be a second of 0 or more, got ${options.at}.`);
+        const provider = options.provider ? validateChoice(options.provider, IMAGE_PROVIDERS, 'provider') : undefined;
+        const result = await rippleClip(projectDirFromArg(project), {
+          clip: options.clip,
+          at,
+          prompt: options.prompt,
+          references: parseCsv(options.refs),
+          subject: options.shot,
+          ...(options.attempt ? { attempt: Number(options.attempt) } : {}),
+          out: options.out,
+          replace: options.replace,
+          ...(options.seed ? { seed: Number(options.seed) } : {}),
+          provider,
         });
         console.log(JSON.stringify(result));
       }),

@@ -13,7 +13,7 @@ events: [EVT-ClipRippled]
 depends_on: [ST-244]
 labels: [feature:ripple]
 feature: ripple
-status: ready
+status: in-progress
 touches: [packages/cli/src/**, tests/**]
 ---
 

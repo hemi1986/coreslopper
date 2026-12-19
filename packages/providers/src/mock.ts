@@ -1,5 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
 import { silentWav } from './http.js';
 import type { Provider, ProviderInput, ProviderOutput } from './types.js';
 
@@ -73,8 +73,13 @@ export class MockProvider implements Provider {
     return writePlaceholder(input, `MOCK T2V ${input.durationSeconds ?? 5}s`, 'clip');
   }
 
+  /** The clip it is given, unchanged: a Ripple keeps a clip's frames, length and sound, so the mock files a real clip. */
   async rippleVideo(input: ProviderInput): Promise<ProviderOutput> {
-    return writePlaceholder(input, `MOCK RIPPLE at ${input.rippleAtSeconds ?? 0}s`, 'clip');
+    if (!input.rippleClip) return writePlaceholder(input, `MOCK RIPPLE at ${input.rippleAtSeconds ?? 0}s`, 'clip');
+    await mkdir(input.outputDir, { recursive: true });
+    const path = join(input.outputDir, `mock-${input.seed}-ripple${extname(input.rippleClip) || '.mp4'}`);
+    await copyFile(input.rippleClip, path);
+    return { files: [path], raw: { mock: true, label: 'MOCK RIPPLE', model: input.model } };
   }
 
   async imageToVideo(input: ProviderInput): Promise<ProviderOutput> {
