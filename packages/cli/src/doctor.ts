@@ -75,6 +75,25 @@ function toolCheck(tool: ToolCheck): DoctorCheck {
   };
 }
 
+type ObjectInfoNode = { input?: Record<string, Record<string, unknown>> };
+
+/**
+ * ComfyUI's /object_info answer for one node class: its entry, null when the server does not know the class (it
+ * answers an empty object), or undefined when the answer cannot be read.
+ */
+async function objectInfo(baseUrl: string, classType: string, fetchImpl: FetchLike): Promise<ObjectInfoNode | null | undefined> {
+  try {
+    const response = await fetchImpl(`${baseUrl}/object_info/${encodeURIComponent(classType)}`, {
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return undefined;
+    const body = (await response.json()) as Record<string, ObjectInfoNode>;
+    return Object.hasOwn(body, classType) ? body[classType]! : null;
+  } catch {
+    return undefined;
+  }
+}
+
 /** File choices of one loader input from ComfyUI's /object_info; undefined when the answer cannot be read. */
 async function loaderFiles(
   baseUrl: string,
@@ -83,12 +102,7 @@ async function loaderFiles(
   fetchImpl: FetchLike,
 ): Promise<string[] | undefined> {
   try {
-    const response = await fetchImpl(`${baseUrl}/object_info/${encodeURIComponent(classType)}`, {
-      signal: AbortSignal.timeout(3_000),
-    });
-    if (!response.ok) return undefined;
-    const body = (await response.json()) as Record<string, { input?: Record<string, Record<string, unknown>> }>;
-    const node = body[classType];
+    const node = await objectInfo(baseUrl, classType, fetchImpl);
     const spec = node?.input?.required?.[inputName] ?? node?.input?.optional?.[inputName];
     if (!Array.isArray(spec)) return undefined;
     const [first, options] = spec as [unknown, { options?: unknown } | undefined];
@@ -144,17 +158,8 @@ const RIPPLE_LORAS = ['pika_h3_flex_fl2va_v1_bf16.safetensors', 'minimax_H3_Ripp
 
 /** Whether the server knows a node class: true, false, or undefined when /object_info cannot be read. */
 async function hasNode(baseUrl: string, classType: string, fetchImpl: FetchLike): Promise<boolean | undefined> {
-  try {
-    const response = await fetchImpl(`${baseUrl}/object_info/${encodeURIComponent(classType)}`, {
-      signal: AbortSignal.timeout(3_000),
-    });
-    if (!response.ok) return undefined;
-    // ComfyUI answers an unknown class with an empty object.
-    const body = (await response.json()) as Record<string, unknown>;
-    return Object.hasOwn(body, classType);
-  } catch {
-    return undefined;
-  }
+  const node = await objectInfo(baseUrl, classType, fetchImpl);
+  return node === undefined ? undefined : node !== null;
 }
 
 /**
