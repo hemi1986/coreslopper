@@ -156,6 +156,8 @@ export const WorldRenderRecordSchema = z.object({
   credits: z.array(WorldPlateCreditSchema).default([]),
   /** The earlier episode whose world state the run started from (an episode's world render). */
   continuedFrom: z.string().min(1).optional(),
+  /** The run of an episode was asked to start every part at rest (`--fresh`): no earlier world render dates it. */
+  fresh: z.literal(true).optional(),
 });
 export type WorldRenderRecord = z.infer<typeof WorldRenderRecordSchema>;
 
@@ -169,11 +171,14 @@ export interface WorldRenderHashInput {
   shots: { shot: string; set: string; frames: number; take: Record<string, unknown> }[];
   /** The hash of every set world the shots use, by set id. */
   worlds: Record<string, string>;
+  /** An episode's: the earlier episode it starts from and the hash of that episode's stage record (ST-262). */
+  continuedFrom?: { episode: string; stageHash: string };
 }
 
 /**
  * The hash of what a world render is rendered from: the world shots with their sets and frames, the world directions,
- * the set worlds, the frame rate, the sizes and the quality settings. Key order does not matter.
+ * the set worlds, the frame rate, the sizes, the quality settings and the earlier episode's stage record. Key order
+ * does not matter.
  */
 export function worldRenderInputHash(input: WorldRenderHashInput): string {
   return sha256(canonicalJson(input));
@@ -187,8 +192,9 @@ export interface WorldRenderInputs extends Omit<WorldRenderHashInput, 'quality' 
 
 /** The input of a run of this quality. */
 export function worldRenderHashInput(inputs: WorldRenderInputs, quality: WorldRenderRecord['quality']): WorldRenderHashInput {
-  const { final, fps, orientations, shots, worlds } = inputs;
-  return { quality, settings: quality === 'draft' ? { ...WORLD_DRAFT_SETTINGS } : final, fps, orientations, shots, worlds };
+  const { final, fps, orientations, shots, worlds, continuedFrom } = inputs;
+  const settings = quality === 'draft' ? { ...WORLD_DRAFT_SETTINGS } : final;
+  return { quality, settings, fps, orientations, shots, worlds, ...(continuedFrom ? { continuedFrom } : {}) };
 }
 
 export type WorldRenderState = 'not-rendered' | 'changed' | 'draft' | 'current';
@@ -197,7 +203,8 @@ export type WorldRenderState = 'not-rendered' | 'changed' | 'draft' | 'current';
  * What a production's world render is – the one place that says so (`world render`, `qa`, the asset packages,
  * `world shots`, the board). `not-rendered`: there is no record, or a clip it names is not there. `changed`: it was
  * rendered from other inputs than those of now, or they cannot be read now (`inputs` undefined: a world direction is
- * missing or does not check). Else `draft` for a draft and `current` for a final world render.
+ * missing or does not check). Else `draft` for a draft and `current` for a final world render. A fresh world render
+ * continues nothing, so the earlier episode's stage record in `inputs` does not change it.
  */
 export function worldRenderState(
   record: WorldRenderRecord | undefined,
@@ -205,6 +212,8 @@ export function worldRenderState(
   hasClip: (file: string) => boolean,
 ): WorldRenderState {
   if (!record || record.shots.some((shot) => shot.clips.some((clip) => !hasClip(clip.file)))) return 'not-rendered';
-  if (!inputs || worldRenderInputHash(worldRenderHashInput(inputs, record.quality)) !== record.inputHash) return 'changed';
+  if (!inputs) return 'changed';
+  const from = record.fresh ? { ...inputs, continuedFrom: undefined } : inputs;
+  if (worldRenderInputHash(worldRenderHashInput(from, record.quality)) !== record.inputHash) return 'changed';
   return record.quality === 'draft' ? 'draft' : 'current';
 }

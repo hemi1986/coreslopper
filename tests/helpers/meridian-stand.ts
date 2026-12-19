@@ -68,9 +68,8 @@ export function meridianStand(): Stand {
       if (name === 'stage') {
         if (stub.stage) return answer(...stub.stage);
         const out = flag('--out');
-        const input = parseYaml(readFileSync(rest[0]!, 'utf8')) as NonNullable<Stand['input']> & {
-          shots: { world: string; actions?: { object: string; pos?: unknown; rot?: unknown }[] }[];
-        };
+        const input = parseYaml(readFileSync(rest[0]!, 'utf8')) as NonNullable<Stand['input']>;
+        const takes = input.shots as { world: string; actions?: { object: string; pos?: unknown; rot?: unknown }[] }[];
         stub.input = input;
         stub.match = rest.includes('--match') ? (JSON.parse(readFileSync(flag('--match'), 'utf8')) as StageRecord) : undefined;
         const sets: StageRecord['sets'] = {};
@@ -81,7 +80,7 @@ export function meridianStand(): Stand {
             return answer(2, { ok: false, error: 'ValueError', message: `${set}: physical set differs from --match. Check placement, assets, light and seed` });
           }
           const carried = rest.includes('--carry') ? (earlier?.state_out ?? {}) : {};
-          const moved = input.shots
+          const moved = takes
             .filter((shot) => shot.world === set)
             .flatMap((shot) => shot.actions ?? [])
             .map((action) => [action.object, { pos: action.pos ?? [0, 1, 0], rot: action.rot ?? [0, 0, 0] }]);

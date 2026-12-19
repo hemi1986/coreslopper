@@ -12,6 +12,7 @@ import {
   loadDefaults,
   meridianShotName,
   plateSizeOf,
+  sha256,
   storyboardShotOf,
   worldClipOrientations,
   worldClipPath,
@@ -32,6 +33,7 @@ import {
 } from '@coreslopper/core';
 import { callMeridian, findMeridian, meridianStatus, type RunProcess } from './meridian.js';
 import { projectSoundCues } from './script-canon.js';
+import { episodeConfigs } from './series.js';
 import { validateProject } from './validate.js';
 import { creditsOf, hashSetWorld, installFile } from './world-plates.js';
 
@@ -160,6 +162,36 @@ function directionFiles(folder: string): string[] {
     .filter((entry) => entry.isFile() && entry.name.endsWith('.yaml'))
     .map((entry) => entry.name.slice(0, -'.yaml'.length))
     .sort();
+}
+
+/** The earlier episode a world render starts from (ST-262). */
+interface EarlierWorld {
+  episode: string;
+  /** Its stage.json as it lies there: what Meridian matches and what the input hash covers. */
+  stage: Buffer;
+}
+
+/** The names of the sets a stage record holds. */
+function stageSets(stage: Buffer): string[] {
+  const record = JSON.parse(stage.toString('utf8')) as { sets?: Record<string, unknown> };
+  return Object.keys(record.sets ?? {});
+}
+
+/**
+ * The nearest earlier episode of a series – the highest episode number below `number` – whose stage record names one of
+ * `sets`, or undefined when there is none.
+ */
+async function earlierWorld(seriesDir: string, series: string, number: number, sets: string[]): Promise<EarlierWorld | undefined> {
+  const earlier = (await episodeConfigs(seriesDir, series))
+    .filter(({ config }) => config.episode! < number)
+    .sort((a, b) => b.config.episode! - a.config.episode! || a.config.slug.localeCompare(b.config.slug));
+  for (const { dir, config } of earlier) {
+    const file = join(dir, ...worldStageRecordPath.split('/'));
+    if (!existsSync(file)) continue;
+    const stage = readFileSync(file);
+    if (stageSets(stage).some((set) => sets.includes(set))) return { episode: config.slug, stage };
+  }
+  return undefined;
 }
 
 /**
@@ -293,8 +325,14 @@ export async function renderWorldShots(
 
   // What the world render would be rendered from now; read only when everything above checks.
   let inputs: WorldRenderInputs | undefined;
+  // An episode continues from the earlier episode that rendered one of its sets; a music video and a meme never do.
+  let earlier: EarlierWorld | undefined;
   if (problems.length === 0) {
+    if (paths.series && config.series && config.episode !== undefined) {
+      earlier = await earlierWorld(paths.series, config.series, config.episode, setIds);
+    }
     inputs = {
+      ...(earlier ? { continuedFrom: { episode: earlier.episode, stageHash: sha256(earlier.stage) } } : {}),
       fps: master.fps,
       orientations,
       shots: plans.map((plan) => ({ shot: plan.id, set: plan.set, frames: plan.frames, take: plan.take })),
@@ -354,9 +392,18 @@ export async function renderWorldShots(
     'utf8',
   );
 
+  // The earlier episode's stage record as it was hashed: Meridian requires the same sets and carries what was moved (F9).
+  const carried: string[] = [];
+  if (earlier) {
+    const match = join(build, 'earlier-stage.json');
+    await writeFile(match, earlier.stage);
+    carried.push('--match', match, '--carry');
+  }
+
   const out = join(build, 'stage');
   log(`→ Meridian builds ${setIds.length === 1 ? 'the set world' : 'the set worlds'} of ${setIds.join(', ')}`);
-  const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out, '--cache', cache], meridian);
+  if (earlier) log(`→ continuing from ${earlier.episode}'s world render`);
+  const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out, '--cache', cache, ...carried], meridian);
   if (!staged.ok) throw refusal([refusedBy(staged.data, staged.message, plans)]);
 
   // Every run Meridian staged writes its plan viewer, also one whose render is refused later.
@@ -458,6 +505,7 @@ export async function renderWorldShots(
       clips: orientations.map((orientation) => ({ orientation, file: worldClipPath(plan.id, orientation) })),
     })),
     credits,
+    ...(earlier ? { continuedFrom: earlier.episode } : {}),
   });
 
   // Everything is rendered: the clips replace the earlier ones, then the stage record, then the record.
