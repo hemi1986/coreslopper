@@ -1,0 +1,13 @@
+# Acceptance – ST-273: The release texts credit the media of a set world
+Base: staffellauf/2026-12-19 · Round: 1 · Reviewed commit: 406d39786e5d · Date: 2026-12-19
+
+_Rendered by `kataster staffellauf` from the run's state; the findings in it are the reviewer's JSON._
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| AT-1 | blocker | merge-blocker: rule-bypass – release media credits | packages/cli/src/set-world-credits.ts:37 | A rendered plate that arrived through `set use` adds no credit and no TODO. `set use` copies the plate image, its `view` and the set world (set-library.ts `plateNode`, `inPlace`) but no `sets/<set>/world-plates.json`. An AI clip naming that plate therefore publishes a picture made from the set world with any credit duty silently dropped. The same happens when a copied plate joins a set whose record does not list it. The comment 'A plate the record does not hold was not rendered from the set world' is wrong for these copies. No test covers a named plate without a record. | CMD-BuildReleasePackage rule in docs/domain/events.yaml: every credit for a set world used through a rendered plate a shot names gets into the platform texts. Story goal: publish without breaking a licence. ST-272 reported this state. | Keep the records as the only source of credit texts, and add a TODO when a named plate belongs to a set with `world`, has a `view` and a `ref` in the set bible (`paths.sets`), and no record lists it: the credits of its set world are unknown, run `world plates`. Running it then records them, since a plate without a record is not current. Add a test for both cases (no record, and a record without that plate), and one that a painted plate without a view still adds nothing. |
+| AT-2 | minor | test fidelity | tests/release-world-credits.test.ts | The first scenario's Given names the set "orbit", but its test sets up the world shot and the render record for "hangar". The behaviour checked is the same; only the literal differs from the Gherkin. | Scenario 'A world shot's texture credit reaches the platform texts' | Let the test helper take the set id and use "orbit" in that test. |
+
+Verdict: not accepted
+
+Not accepted yet. The three scenarios each have a test with the exact title and, on reading, it checks its Then lines, but a rendered plate copied with `set use` reaches a release with no credit and no TODO (1 merge blocker, rule-bypass). I could not run any tests (`npx vitest` and `npm test` were both denied), so this verdict rests on reading the code and on check-scenarios (3/3); the gate still has to show them green.
