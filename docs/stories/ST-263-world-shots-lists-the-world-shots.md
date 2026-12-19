@@ -25,7 +25,7 @@ Add `world shots <project> [--json]`, read from the validated storyboard, the ti
 - [x] It lists every world shot in storyboard order with its set, its first frame in the film, its frames, the frame rate, whether its world direction exists, and the world render's state from ST-261's function: not rendered, changed, draft or current
 - [x] `--json` adds per shot `anchors`: every beat, downbeat, lyric line start and section start inside the shot, each with its time in the film, its frame in the shot, and the anchor to write into a world direction
 - [x] A project without a world shot prints "no world shots" and exits 0; a storyboard that is not validated is refused as the other storyboard readers refuse it
-- [ ] Tests pin the frames and the anchor frames on a fixture with a known timing
+- [x] Tests pin the frames and the anchor frames on a fixture with a known timing
 - [ ] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkWorldDirection } from '../packages/cli/src/world-direction.ts';
 import { listWorldShots, renderWorldShots, worldShotLines } from '../packages/cli/src/world-render.ts';
 import { meridianStand } from './helpers/meridian-stand.ts';
 import { TIMING } from './helpers/world-direction-project.ts';
@@ -113,6 +114,19 @@ describe('world shots', () => {
       { time: 15, frame: 0, anchor: { type: 'downbeat', index: 2 } },
       { time: 16, frame: 30, anchor: { type: 'section', id: 'drop', edge: 'start' } },
     ]);
+  });
+
+  it('lists anchors a world direction takes and resolves to the listed frames', async () => {
+    const target = await workspace();
+    await knownTiming(target);
+    const [third] = await list(target);
+    // An action's end is after its start at frame 0.
+    const inside = third!.anchors.filter((entry) => entry.frame > 0);
+
+    await target.direction('shot-003', { target: 'door', actions: inside.map((entry) => ({ object: 'door', end: entry.anchor })) });
+    const checked = await checkWorldDirection({ projectDir: target.projectDir, shot: 'shot-003' });
+
+    expect(checked.actions.map((action) => action.end)).toEqual([15, 30, 119]);
   });
 
   it('prints "no world shots" for a project without a world shot and exits 0', async () => {
