@@ -1,0 +1,13 @@
+# Code review – ST-275: A set world goes from the set bible to the rendered film
+Base: staffellauf/2026-12-19 · Round: 1 · Reviewed commit: bbce9eff9f81 · Date: 2026-12-19
+
+_Rendered by `kataster staffellauf` from the run's state; the findings in it are the reviewer's JSON._
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| CR-1 | minor | scope | docs/features/meridian.md | The story's task asks the developer to run the feature once for real on the local GPU (meridian install, set-world, plates, two world shots with a move on a downbeat, the final world render in both orientations, the art director, the film) and to write the times and the result into docs/features/meridian.md. The branch does not change that file, so nothing on it records that run. The test suite cannot cover it (the builder has no GPU). It is also the only check of what other stories of this run said was tested only against stand-ins: the real F9 refusal and a carried part that stays in state_out, a real Plan.html drawing under the board's sandbox policy, a real Remotion render with world clips, and real reference credits in render.json, world-plates.json and the platform texts. | ST-275 Task; notes from ST-262, ST-264, ST-265, ST-270, ST-271, ST-272 and ST-273 about ST-275 | Before the feature is called done, have the developer do the GPU run and add its times and results to docs/features/meridian.md, together with the checks the other stories listed. The test branch can merge as it is. |
+| CR-2 | minor | test quality | tests/meridian-feature-check.test.ts:247 | Scenario 2's qa check only shows that the world-render row passes inside a run that fails anyway (the fixture has no song). If a world-render failure were reported in another row, this test would not notice. | tdd skill: the test checks the scenario's Then | Optionally, also assert that no other row of the report mentions the world shots or the world render as FAIL. |
+
+Verdict: ready to merge
+
+Pass. The four scenarios are tested under their exact titles through public seams: the world plates, world render, art director, render, qa, assets-plan and doctor commands, plus the board's request handler and page module. Each test checks its scenario's "Then", and the only production-side change is the Meridian stand-in in the test helper. I could not run the tests myself because Bash was denied, so this verdict comes from reading the diff, not from a test run. The one open point is the real run on the local GPU: its record in docs/features/meridian.md is not on the branch.
