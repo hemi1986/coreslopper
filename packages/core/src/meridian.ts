@@ -18,6 +18,37 @@ export const MERIDIAN_INSTALL_FOLDER = '.tools/meridian';
 /** `.env` names the user's own Meridian checkout with this variable; it is then used as it is. */
 export const MERIDIAN_DIR_VARIABLE = 'MERIDIAN_DIR';
 
+/** `.env` names the part of the GPU's name Meridian renders on under WSL; it becomes `MESA_D3D12_DEFAULT_ADAPTER_NAME`. */
+export const MERIDIAN_GPU_ADAPTER_VARIABLE = 'MERIDIAN_GPU_ADAPTER';
+
+/** The adapter `meridian install` selects under WSL when `.env` names none and nvidia-smi answers. */
+export const MERIDIAN_DEFAULT_GPU_ADAPTER = 'NVIDIA';
+
+/** Whether this process runs under WSL: the distribution's name is set. */
+export function isWsl(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.WSL_DISTRO_NAME?.trim());
+}
+
+/**
+ * The variables a Meridian call needs under WSL (docs/research/meridian-spike/README.md): without
+ * `GALLIUM_DRIVER=d3d12` Mesa renders on the CPU, without `MESA_D3D12_DEFAULT_ADAPTER_NAME` on the first adapter, which
+ * may be an integrated GPU. A variable the environment sets is kept, so only the missing ones are returned; outside WSL
+ * none is.
+ */
+export function meridianGpuEnvironment(env: NodeJS.ProcessEnv, adapter: string | undefined): Record<string, string> {
+  if (!isWsl(env)) return {};
+  const added: Record<string, string> = {};
+  if (!env.GALLIUM_DRIVER?.trim()) added.GALLIUM_DRIVER = 'd3d12';
+  const name = adapter?.trim();
+  if (name && !env.MESA_D3D12_DEFAULT_ADAPTER_NAME?.trim()) added.MESA_D3D12_DEFAULT_ADAPTER_NAME = name;
+  return added;
+}
+
+/** What the install tells when Meridian's device is the CPU. */
+export function meridianCpuAdvice(device: string | undefined): string {
+  return `Meridian renders on the CPU (${device ?? 'unknown device'}): a world render will take hours. Under WSL set ${MERIDIAN_GPU_ADAPTER_VARIABLE} in .env to a part of your GPU's name.`;
+}
+
 /** The lowest OpenGL version Meridian renders with (compute shaders). */
 export const MERIDIAN_MIN_OPENGL = { major: 4, minor: 3 } as const;
 
