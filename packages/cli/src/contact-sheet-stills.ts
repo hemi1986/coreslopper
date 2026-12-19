@@ -1,16 +1,26 @@
 import { existsSync } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
-import { ValidationError, asErrorMessage, projectPaths, repoRoot, type ResolvedShot } from '@coreslopper/core';
+import {
+  ValidationError,
+  WORLD_CLIP_ORIENTATIONS,
+  asErrorMessage,
+  projectPaths,
+  repoRoot,
+  worldClipPath,
+  worldRenderRecordPath,
+  type ResolvedShot,
+} from '@coreslopper/core';
 import { acquireHolderLock } from './file-lock.js';
 import { processAlive } from './gpu-server.js';
 import { validateProject } from './validate.js';
 
-// The contact sheet's stills (ST-082): a picture for every card that has no keyframe. A motion or mixed shot gets its
-// middle frame rendered from the project's composition, a footage shot its clip's middle frame. Stills live in
-// review/stills/<shot>.png, never in assets/keyframes/ (the generation's input). A still is outdated when the
-// storyboard or the shot's asset is newer than it; a run renders only the missing and outdated ones. A failing still
-// leaves review/stills/<shot>.error.txt, which the card shows, and the run goes on with the next shot.
+// The contact sheet's stills (ST-082): a picture for every card that has no keyframe. A motion, mixed or world shot
+// gets its middle frame rendered from the project's composition, a footage shot its clip's middle frame. Stills live
+// in review/stills/<shot>.png, never in assets/keyframes/ (the generation's input). A still is outdated when the
+// storyboard or the shot's asset – for a world shot its clips and the world render's record – is newer than it; a run
+// renders only the missing and outdated ones. A failing still leaves review/stills/<shot>.error.txt, which the card
+// shows, and the run goes on with the next shot.
 
 /** Where a shot's still and its error live, relative to the project. */
 export const STILLS_DIR = 'review/stills';
@@ -19,7 +29,7 @@ export const stillErrorPath = (shot: string) => `${STILLS_DIR}/${shot}.error.txt
 
 /** The sources that get a still: everything that is not an AI clip (those have their keyframe). */
 export function getsStill(source: ResolvedShot['source']): boolean {
-  return source === 'motion' || source === 'mixed' || source === 'footage';
+  return source === 'motion' || source === 'mixed' || source === 'footage' || source === 'world';
 }
 
 /** Renders frames of the project's composition; bundled once per run, closed at its end. */
@@ -29,7 +39,7 @@ export interface CompositionStills {
 }
 
 export interface StillsDeps {
-  /** Bundle the project's composition (only when a motion or mixed still is due). */
+  /** Bundle the project's composition (only when a motion, mixed or world still is due). */
   composition(projectDir: string): Promise<CompositionStills>;
   /** Write the middle frame of a clip as PNG. */
   clipMiddle(clip: string, output: string): Promise<void>;
@@ -59,13 +69,24 @@ async function mtime(path: string): Promise<number | undefined> {
   return info?.isFile() ? info.mtimeMs : undefined;
 }
 
-/** Every asset a shot renders from: its own `asset` and each layer's (a mixed shot keeps its clips in its layers). */
-export function shotAssets(shot: Pick<ResolvedShot, 'asset' | 'layers'>): string[] {
-  return [shot.asset, ...(shot.layers ?? []).map((layer) => layer.asset)].filter((path): path is string => Boolean(path));
+/**
+ * Every file a shot renders from: its own `asset` and each layer's (a mixed shot keeps its clips in its layers). A
+ * world shot's are the clips of its world render and the render's record: the clips keep the times Meridian wrote
+ * them, and the record is written after them.
+ */
+export function shotAssets(shot: Pick<ResolvedShot, 'id' | 'source' | 'asset' | 'layers'>): string[] {
+  const world =
+    shot.source === 'world'
+      ? [...WORLD_CLIP_ORIENTATIONS.map((orientation) => worldClipPath(shot.id, orientation)), worldRenderRecordPath]
+      : [];
+  return [shot.asset, ...(shot.layers ?? []).map((layer) => layer.asset), ...world].filter((path): path is string => Boolean(path));
 }
 
 /** Whether a shot's still exists and is newer than the storyboard and every asset the shot renders from. */
-export async function stillCurrent(projectDir: string, shot: Pick<ResolvedShot, 'id' | 'asset' | 'layers'>): Promise<boolean> {
+export async function stillCurrent(
+  projectDir: string,
+  shot: Pick<ResolvedShot, 'id' | 'source' | 'asset' | 'layers'>,
+): Promise<boolean> {
   const still = await mtime(join(projectDir, stillPath(shot.id)));
   if (still === undefined) return false;
   const storyboard = await mtime(projectPaths(projectDir).storyboard);

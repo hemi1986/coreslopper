@@ -169,6 +169,7 @@ export function ShotRenderer({
         focus={shot.focus}
         hold={hold}
         clipIn={shot.clipIn}
+        asRendered={shot.source === 'world'}
       />,
     );
   }

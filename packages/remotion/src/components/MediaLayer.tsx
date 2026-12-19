@@ -20,6 +20,7 @@ export function MediaLayer({
   focus,
   hold = 1,
   clipIn,
+  asRendered = false,
 }: {
   asset?: string;
   style: StyleBible;
@@ -35,12 +36,15 @@ export function MediaLayer({
   hold?: number;
   /** The second of the clip the shot starts showing (ST-217); the clip plays from its start without it. */
   clipIn?: number;
+  /** A world shot's clip (ADR 0075): no slow zoom and no colour overlay – the camera and the light are its own. */
+  asRendered?: boolean;
 }) {
   const live = useCurrentFrame();
   const frame = heldFrame(live, hold);
   // Focus applies only to formats narrower than the 16:9 sources (9:16, 1:1,
   // 4:5). In the master nothing is cropped, and the zoom keeps its centre.
-  const cropped = width / height < 1.7;
+  // A world clip has no zoom, and it may be the 9:16 one in a wide format, so its focus always applies.
+  const cropped = asRendered || width / height < 1.7;
   const fx = cropped ? (focus?.x ?? 0.5) : 0.5;
   const fy = cropped ? (focus?.y ?? 0.5) : 0.5;
   const position = `${(fx * 100).toFixed(2)}% ${(fy * 100).toFixed(2)}%`;
@@ -96,19 +100,20 @@ export function MediaLayer({
               height: '100%',
               objectFit: 'cover',
               objectPosition: position,
-              transform: `scale(${zoom})`,
-              transformOrigin: position,
+              ...(asRendered ? {} : { transform: `scale(${zoom})`, transformOrigin: position }),
             }}
           />
         </Freeze>
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: `linear-gradient(120deg, ${style.palette.primary}22, transparent 55%, ${style.palette.secondary}22)`,
-            mixBlendMode: 'screen',
-          }}
-        />
+        {asRendered ? null : (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: `linear-gradient(120deg, ${style.palette.primary}22, transparent 55%, ${style.palette.secondary}22)`,
+              mixBlendMode: 'screen',
+            }}
+          />
+        )}
       </div>
     );
   }

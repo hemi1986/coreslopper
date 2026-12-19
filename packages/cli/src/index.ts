@@ -209,7 +209,7 @@ program
 program
   .command('contact-sheet [project]')
   .description('Write review/contact-sheet.svg from the validated storyboard.')
-  .option('--stills', 'Also render the missing and outdated stills of motion, mixed and footage shots into review/stills/')
+  .option('--stills', 'Also render the missing and outdated stills of motion, mixed, footage and world shots into review/stills/')
   .option('--verbose', "With --stills: print the renderer's and the bundler's full output instead of writing it to renders/logs/")
   .action((project: string | undefined, options: { stills?: boolean; verbose?: boolean }) =>
     run(async () => {
