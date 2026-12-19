@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { renderStill, selectComposition } from '@remotion/renderer';
 import {
   ValidationError,
+  WORLD_CLIP_ORIENTATIONS,
   formatId,
   formatUsd,
   hashFile,
@@ -16,11 +17,13 @@ import {
   getsReleasePackage,
   repoRoot,
   scriptLines,
+  worldRenderState,
   writeTextAtomic,
   type ReleaseShape,
   type ShortsSource,
 } from '@coreslopper/core';
 import { validateProject } from './validate.js';
+import { gatherWorldRender, readWorldRenderRecord } from './world-render.js';
 import { buildVideoProps, bundleFor, masterFormatId, renderLimits } from './render.js';
 import { subtitlesPath } from './subtitles.js';
 import { SHORT_EPISODE_COVERS, listThumbnails, thumbnailProblems } from './thumbnail-files.js';
@@ -74,6 +77,36 @@ function checkAssets(project: Awaited<ReturnType<typeof loadProject>>, assetsDon
   return missing.length
     ? { name: 'Assets', result: 'FAIL', evidence: `missing: ${missing.join(', ')}` }
     : { name: 'Assets', result: 'PASS', evidence: 'all referenced assets exist' };
+}
+
+/**
+ * The world render of a project with world shots (ADR 0075): final, rendered from what is there now
+ * (`worldRenderState`), with every clip its record names and its formats play. The film plays whatever clip lies in
+ * assets/worlds/, so every reason that holds is a failure.
+ */
+async function checkWorldRender(projectDir: string): Promise<Check> {
+  const { project, worldShots, orientations, inputs } = await gatherWorldRender(repoRoot(), projectDir);
+  const hasClip = (file: string) => existsSync(join(project.paths.root, file));
+  const record = readWorldRenderRecord(project.paths.root);
+  const state = worldRenderState(record, inputs, hasClip);
+  // A shot the record does not know is named alone, else with the orientations whose clip is not recorded or is gone.
+  const missing = worldShots.flatMap(({ id }) => {
+    const clips = record?.shots.find((candidate) => candidate.shot === id)?.clips;
+    if (!clips) return [id];
+    const lacking = WORLD_CLIP_ORIENTATIONS.filter((orientation) => {
+      const clip = clips.find((candidate) => candidate.orientation === orientation);
+      return clip ? !hasClip(clip.file) : orientations.includes(orientation);
+    });
+    return lacking.length ? [`${id} (${lacking.join(', ')})`] : [];
+  });
+  const reasons: string[] = [];
+  if (missing.length) reasons.push(`world render missing for ${missing.join(', ')} – run world render`);
+  if (state === 'draft') reasons.push('the world render is a draft – run world render');
+  // `not-rendered` without a missing clip: the clip that is gone belongs to a shot that is no world shot any more.
+  if (state === 'changed' || (state === 'not-rendered' && !missing.length)) {
+    reasons.push('the world render is out of date – run world render');
+  }
+  return { name: 'World render', result: 'FAIL', evidence: reasons.join('; ') };
 }
 
 /**
@@ -454,6 +487,7 @@ export async function runQa(options: QaOptions): Promise<string> {
   });
   checks.push(checkAssets(project, project.state.stages.assets?.status === 'done'));
   checks.push(checkContinuityRefs(project));
+  if (resolved.shots.some((shot) => shot.source === 'world')) checks.push(await checkWorldRender(options.projectDir));
   const audio = projectAudioPath(project.config);
   checks.push({
     name: 'Audio',

@@ -22,7 +22,7 @@ pass `qa`: a draft is 640x360, and a changed shot length would cut or freeze the
 Add the world render to `qa`'s asset checks, with the state from ST-261's function.
 
 ## Acceptance Criteria
-- [ ] FAIL per reason, naming the shots: "world render missing for shot-003 – run world render", "the world render is a draft – run world render", "the world render is out of date – run world render"
+- [x] FAIL per reason, naming the shots: "world render missing for shot-003 – run world render", "the world render is a draft – run world render", "the world render is out of date – run world render"
 - [ ] A clip a format of the project needs and the record does not name is a FAIL with the shot and the orientation
 - [ ] PASS "world shots: 2 rendered, current" when all hold; a project without a world shot gets no row
 - [ ] Tests pin each row
