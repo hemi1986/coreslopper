@@ -184,8 +184,11 @@ export function checkWorldDirection(input: WorldDirectionInput): WorldDirectionC
 
   for (const [index, effect] of entries('effects', 'effect').entries()) {
     const name = `effect ${index + 1}`;
-    const start = effect.start === undefined ? undefined : frameOf(effect.start, `${name} start`);
     const stop = effect.stop === undefined ? undefined : frameOf(effect.stop, `${name} stop`);
+    // An effect's start is 0 when missing, as an action's is, so a stop is always ordered after a start; an effect with
+    // neither time is Meridian's to read.
+    const start =
+      effect.start === undefined ? (effect.stop === undefined ? undefined : 0) : frameOf(effect.start, `${name} start`);
     const times: WorldDirectionEffect = {};
     if (start !== undefined) {
       times.start = start;

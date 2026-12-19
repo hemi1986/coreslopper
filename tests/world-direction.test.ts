@@ -139,6 +139,10 @@ describe('world direction checks beyond the scenarios', () => {
     expect(checked.actions).toEqual([{ start: 10, end: 119 }]);
     expect(checked.effects).toEqual([{ start: 45, stop: 120 }]);
 
+    // A missing start is 0; an effect with neither time is accepted as it is.
+    const open = await workspace({ direction: { target: 'door', effects: [{ id: 'dust', kind: 'dust', stop: 60 }, { id: 'steam' }] } });
+    expect((await check(open)).effects).toEqual([{ start: 0, stop: 60 }, {}]);
+
     const cases: [Record<string, unknown>, string][] = [
       [{ actions: [{ end: 120 }] }, "shot-003: action 1 ends at frame 120, outside the shot's 120 frames"],
       [{ actions: [{ start: 5, end: 5 }] }, 'shot-003: action 1 starts at frame 5, not before it ends at frame 5'],
@@ -155,6 +159,7 @@ describe('world direction checks beyond the scenarios', () => {
       [{ effects: [{ start: 0, stop: 121 }] }, "shot-003: effect 1 stops at frame 121, outside the shot's 120 frames"],
       [{ effects: [{ start: 120, stop: 120 }] }, "shot-003: effect 1 starts at frame 120, outside the shot's 120 frames"],
       [{ effects: [{ start: 30, stop: 30 }] }, 'shot-003: effect 1 starts at frame 30, not before it stops at frame 30'],
+      [{ effects: [{ stop: 0 }] }, 'shot-003: effect 1 starts at frame 0, not before it stops at frame 0'],
     ];
     for (const [extra, message] of cases) {
       const target = await workspace({ direction: { target: 'door', ...extra } });
