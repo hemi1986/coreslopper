@@ -26,7 +26,7 @@ under the user's hands (G9, G12 in `docs/product/ux-guidelines.md`): the card fo
 Give a world shot its card on the board's contact sheet and its colour on the SVG contact sheet.
 
 ## Acceptance Criteria
-- [ ] A world shot's card shows the source "World" in a colour of its own (also in `contact-sheet.ts`'s legend), the set's name, and the still; without a clip the still is the pending card
+- [x] A world shot's card shows the source "World" in a colour of its own (also in `contact-sheet.ts`'s legend), the set's name, and the still; without a clip the still is the pending card
 - [ ] It shows the chip "not rendered", "changed" or "draft" from ST-261's function, and no chip for a current final world render
 - [ ] A click on the still plays the clip of the master's orientation, as a blockout's preview plays; the shot detail shows both clips when both exist and the world direction's note
 - [ ] A project without world shots shows no trace of the feature

@@ -39,7 +39,8 @@ function sourceColor(source: ResolvedShot['source'], style: StyleBible): string 
   if (source === 'ai-clip') return style.palette.secondary ?? '#05d9e8';
   if (source === 'footage') return style.palette.accent ?? '#f9f002';
   if (source === 'mixed') return style.palette.primary ?? '#ff2a6d';
-  if (source === 'world') return style.palette.accent ?? '#f9f002';
+  // A fixed violet: every palette role already stands for another source.
+  if (source === 'world') return '#9d7bff';
   return style.palette.text ?? '#f8f8ff';
 }
 

@@ -12,7 +12,7 @@ addStrings({
   de: {
     sheetNone: 'Noch kein Storyboard.', sheetInvalid: 'Das Storyboard ist nicht gültig:', sheetUnchecked: 'Das Storyboard lässt sich nicht prüfen, weil das Projekt nicht gültig ist:', sheetEmpty: 'Das Storyboard hat keine Shots.',
     sheetShots: function (n) { return n + ' Shots'; }, sheetNoKeyframe: 'noch kein Keyframe',
-    sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' },
+    sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt', world: 'World' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override', sheetPlanned: 'geplant',
     sheetStill: 'Still', sheetShortOpener: 'Short-Opener', sheetCameraShot: 'Kamera-Shot', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout noch nicht gerendert', sheetBlockoutChanged: 'Blockout seit dem Rendern geändert',
@@ -43,7 +43,7 @@ addStrings({
   en: {
     sheetNone: 'No storyboard yet.', sheetInvalid: 'The storyboard is not valid:', sheetUnchecked: 'The storyboard cannot be checked because the project is not valid:', sheetEmpty: 'The storyboard has no shots.',
     sheetShots: function (n) { return n + ' shots'; }, sheetNoKeyframe: 'no keyframe yet',
-    sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' },
+    sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed', world: 'World' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override', sheetPlanned: 'planned',
     sheetStill: 'Still', sheetShortOpener: 'Short opener', sheetCameraShot: 'Camera shot', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout not rendered yet', sheetBlockoutChanged: 'Blockout changed since its render',
@@ -81,6 +81,17 @@ export function clock(seconds) {
 }
 
 function sourceLabel(source) { return t('sources')[source] || source; }
+
+/** The source's chip; "World" has a colour of its own (ST-269). */
+function sourceChip(source) {
+  return el('span', { class: source === 'world' ? 'chip source-world' : 'chip', text: sourceLabel(source) });
+}
+
+/** What a world shot's card and modal add to its facts: the set it comes from. */
+function worldFacts(world) {
+  if (!world) return null;
+  return el('div', { class: 'sheet-world' }, [el('span', { class: 'sheet-set', text: world.setName })]);
+}
 
 /** The groups a card names a model for (ADR 0062): the keyframe's, the clip's, the lip-sync's. */
 const PURPOSES = ['image', 'video', 'lipsync'];
@@ -196,12 +207,13 @@ export function shotCard(slug, card) {
     blockoutPart(slug, card.blockout),
     el('figcaption', {}, [
       el('div', { class: 'sheet-head' }, [
-        el('a', { href: href }, [el('b', { text: card.id })]), el('span', { class: 'chip', text: sourceLabel(card.source) }),
+        el('a', { href: href }, [el('b', { text: card.id })]), sourceChip(card.source),
         card.cameraShot ? el('span', { class: 'chip camera-shot', text: t('sheetCameraShot') + ': ' + card.cameraShot }) : null,
         card.shortOpener ? el('span', { class: 'chip short-opener', text: t('sheetShortOpener') }) : null,
         card.drafts ? el('span', { class: 'chip notes', text: t('sheetDrafts')(card.drafts) }) : null
       ]),
       el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
+      worldFacts(card.world),
       modelLines(card.models, card.used),
       el('p', { text: card.description }),
       card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null,
@@ -657,7 +669,7 @@ export function shotModal(slug, detail) {
   }, [
     el('div', { class: 'shot-modal-box' }, [
       el('div', { class: 'shot-modal-head' }, [
-        el('h3', { text: card.id }), el('span', { class: 'chip', text: sourceLabel(card.source) }),
+        el('h3', { text: card.id }), sourceChip(card.source),
         card.cameraShot ? el('span', { class: 'chip camera-shot', text: t('sheetCameraShot') + ': ' + card.cameraShot }) : null,
         el('button', { class: 'small shot-close', text: t('shotClose'), onclick: close })
       ]),
@@ -666,6 +678,7 @@ export function shotModal(slug, detail) {
       card.keyframe || !card.still ? null : el('span', { class: 'chip still', text: t('sheetStill') }),
       el('div', { class: 'shot-facts' }, [
         el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
+        worldFacts(card.world),
         modelLines(card.models, card.used),
         el('p', { text: card.description }),
         card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null

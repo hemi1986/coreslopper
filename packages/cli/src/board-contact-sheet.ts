@@ -88,6 +88,14 @@ export interface ContactSheetCard {
   shortOpener?: true;
   /** The shot's blockout (ST-228), only when the shot plans one (`blockout: true`). */
   blockout?: CardBlockout;
+  /** Only on a world shot (ST-269). */
+  world?: CardWorld;
+}
+
+/** A world shot on its card: which set world it comes from. */
+export interface CardWorld {
+  /** The set's name. */
+  setName: string;
 }
 
 /** A guide frame on its card (ST-238); `image` is missing until it is filed. */
@@ -294,6 +302,8 @@ export type SheetSource =
       models: ModelsConfig;
       /** The section ids of a music video's built post-credits track; empty without one. */
       sceneSections: ReadonlySet<string>;
+      /** The sets' names by id. */
+      setNames: ReadonlyMap<string, string>;
     };
 
 /** Validate the project without writing, as the contact sheet and a shot's details read it. */
@@ -305,7 +315,8 @@ export async function sheetSource(projectDir: string): Promise<SheetSource> {
     // validateProject has read config/models.yaml already, so it parses here.
     const models = await loadModelsConfig();
     const sceneSections = new Set(project.postCreditsTiming?.sections.map((section) => section.id) ?? []);
-    return { status: 'ok', durationSeconds: resolved.durationSeconds, shots: resolved.shots, config: project.config, models, sceneSections };
+    const setNames = new Map(project.sets?.sets.map((set) => [set.id, set.name]) ?? []);
+    return { status: 'ok', durationSeconds: resolved.durationSeconds, shots: resolved.shots, config: project.config, models, sceneSections, setNames };
   } catch (error) {
     const details = error instanceof ValidationError ? error.details : [];
     const message = (error as Error).message;
@@ -315,15 +326,26 @@ export async function sheetSource(projectDir: string): Promise<SheetSource> {
   }
 }
 
-/** One shot's card; `manifest`: the project's manifest lines, read here when the caller has none. */
+/** A world shot's part of its card. */
+function cardWorld(shot: ResolvedShot, setNames: ReadonlyMap<string, string>): CardWorld {
+  const set = shot.refs.sets[0] ?? '';
+  return { setName: setNames.get(set) ?? set };
+}
+
+/**
+ * One shot's card; `manifest`: the project's manifest lines, read here when the caller has none. `setNames`: what a
+ * world shot's card names its set by.
+ */
 export async function shotCard(
   projectDir: string,
   shot: ResolvedShot,
   config: ProjectConfig,
   models: ModelsConfig,
   manifest?: ManifestLine[],
+  setNames: ReadonlyMap<string, string> = new Map(),
 ): Promise<ContactSheetCard> {
-  const image = await keyframe(projectDir, shot.id);
+  // A world shot has no keyframe: one left from the source it had before is not its picture.
+  const image = shot.source === 'world' ? undefined : await keyframe(projectDir, shot.id);
   const guideFrames = await cardGuideFrames(projectDir, shot);
   const blockout = await shotBlockout(projectDir, shot);
   const stills = await still(projectDir, shot);
@@ -345,17 +367,18 @@ export async function shotCard(
     ...(blockout ? { blockout } : {}),
     ...(named ? { models: named } : {}),
     ...(used ? { used } : {}),
+    ...(shot.source === 'world' ? { world: cardWorld(shot, setNames) } : {}),
   };
 }
 
-export async function contactSheet(projectDir: string): Promise<ContactSheet> {
+export async function contactSheet(projectDir: string, root?: string): Promise<ContactSheet> {
   const source = await sheetSource(projectDir);
   if (source.status !== 'ok') return source;
   const drafts = await shotDraftCounts(projectDir);
   const manifest = await manifestLines(projectDir);
   const cards = await Promise.all(
     source.shots.map(async (shot) => {
-      const card = await shotCard(projectDir, shot, source.config, source.models, manifest);
+      const card = await shotCard(projectDir, shot, source.config, source.models, manifest, source.setNames);
       return {
         ...card,
         ...(drafts[shot.id] ? { drafts: drafts[shot.id] } : {}),
