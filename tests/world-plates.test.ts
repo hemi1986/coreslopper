@@ -52,6 +52,8 @@ interface Stand {
   frame?: [number, Record<string, unknown>];
   /** What `references` answers. */
   references?: Record<string, unknown>;
+  /** Runs while Meridian stages, as an edit of the workspace during a long render. */
+  onStage?: () => void;
   /** The stage input as Meridian read it, parsed. */
   input?: { sets: Record<string, string>; shots: Record<string, unknown>[] };
 }
@@ -67,6 +69,7 @@ function stand(): Stand {
       const answer = (status: number, data: Record<string, unknown>): ProcessResult => ({ status, stdout: JSON.stringify(data), stderr: '' });
       if (name === 'doctor') return answer(0, { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' });
       if (name === 'stage') {
+        stub.onStage?.();
         if (stub.stage) return answer(...stub.stage);
         const out = rest[rest.indexOf('--out') + 1]!;
         const input = parseYaml(readFileSync(rest[0]!, 'utf8')) as NonNullable<Stand['input']>;
@@ -369,5 +372,67 @@ describe('world plates, around the scenarios', () => {
     const f = fixture();
     put(f.file('project.yaml'), readFileSync(f.file('project.yaml'), 'utf8').replace('kind: music-video\n', '').replace('title: Clip', 'title: Clip\nkind: episode\nseries: show\nepisode: 1'));
     expect(await refused(renderWorldPlates(f.root, f.project, { ...quiet, run: stand().run }))).toContain('series canon');
+  });
+
+  it('writes the refs by id when the set bible gains a set or reorders its plates while Meridian renders', async () => {
+    const f = fixture();
+    const meridian = stand();
+    meridian.onStage = () => {
+      const bible = parseYaml(readFileSync(f.file('sets.yaml'), 'utf8')) as { version: number; sets: { plates: unknown[] }[] };
+      bible.sets[0]!.plates.reverse();
+      bible.sets.unshift({ id: 'bridge', name: 'Bridge', description: 'A bridge.', prompt: 'bridge', plates: [{ id: 'door-wide', angle: 'x' }] } as never);
+      writeFileSync(f.file('sets.yaml'), JSON.stringify(bible));
+    };
+    await renderWorldPlates(f.root, f.project, { ...quiet, run: meridian.run });
+    const sets = (parseYaml(readFileSync(f.file('sets.yaml'), 'utf8')) as { sets: { id: string; plates: { id: string; ref?: string }[] }[] }).sets;
+    expect(sets.map((set) => set.id)).toEqual(['bridge', 'hangar']);
+    expect(sets[0]!.plates).toEqual([{ id: 'door-wide', angle: 'x' }]);
+    expect(Object.fromEntries(sets[1]!.plates.map((plate) => [plate.id, plate.ref]))).toEqual({
+      'door-wide': 'sets/hangar/plates/door-wide.png',
+      'deck-high': 'sets/hangar/plates/deck-high.png',
+    });
+  });
+
+  it('refuses and installs nothing when a set or plate is gone from the set bible or the file no longer checks', async () => {
+    for (const edit of [
+      (bible: { sets: { plates: { id: string }[] }[] }) => void bible.sets[0]!.plates.pop(),
+      (bible: { sets: unknown[] }) => void (bible.sets.length = 0),
+      (bible: { sets: { id: unknown }[] }) => void (bible.sets[0]!.id = 'Not A Valid Id'),
+    ]) {
+      const f = fixture();
+      const meridian = stand();
+      meridian.onStage = () => {
+        const bible = parseYaml(readFileSync(f.file('sets.yaml'), 'utf8')) as never;
+        edit(bible);
+        writeFileSync(f.file('sets.yaml'), JSON.stringify(bible));
+      };
+      const reason = await refused(renderWorldPlates(f.root, f.project, { ...quiet, run: meridian.run }));
+      expect(reason).toContain('sets.yaml changed while Meridian rendered');
+      expect(reason).toContain('nothing was installed');
+      expect(existsSync(f.file('sets/hangar/plates'))).toBe(false);
+      expect(existsSync(f.file('sets/hangar/world-plates.json'))).toBe(false);
+      expect(readFileSync(f.file('sets.yaml'), 'utf8')).not.toContain('sets/hangar/plates/');
+    }
+  });
+
+  it('names the set of an answer that names no world by whole names: hallway is not hall', async () => {
+    const hall = (id: string): string => `  - id: ${id}
+    name: ${id}
+    description: A place.
+    prompt: ${id}
+    world: sets/${id}/world/venue.yaml
+    plates:
+      - id: view-one
+        angle: one
+        view:
+          target: door
+`;
+    const f = fixture({ extra: hall('hall') + hall('hallway') });
+    for (const id of ['hall', 'hallway']) put(f.file(`sets/${id}/world/venue.yaml`), 'version: 1\n');
+    const meridian = stand();
+    meridian.stage = [2, { ok: false, error: 'ValueError', message: 'hallway: the floor is too small' }];
+    const reason = await refused(renderWorldPlates(f.root, f.project, { ...quiet, run: meridian.run }));
+    expect(reason).toContain('set hallway: hallway: the floor is too small');
+    expect(reason).not.toContain('set hall:');
   });
 });

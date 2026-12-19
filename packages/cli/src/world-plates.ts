@@ -163,6 +163,11 @@ function shotName(plateId: string, taken: Set<string>): string {
   return name;
 }
 
+/** Whether `name` stands in `text` as a whole name (`hall` is not in `hallway: …`). */
+function mentions(text: string, name: string): boolean {
+  return new RegExp(`(^|[^a-z0-9_-])${name}([^a-z0-9_-]|$)`).test(text);
+}
+
 /** What went wrong in a Meridian answer, with the set and plate it names. */
 function refusedBy(
   data: Record<string, unknown>,
@@ -172,8 +177,8 @@ function refusedBy(
 ): string {
   const named = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
   const said = message ?? "Meridian's answer was not ok";
-  const world = named(data.world) ?? sets.find((set) => said.includes(set));
-  const shot = named(data.shot) ?? plans.find((plan) => (!world || plan.set.id === world) && new RegExp(`(^|[^a-z0-9_-])${plan.shot}([^a-z0-9_-]|$)`).test(said))?.shot;
+  const world = named(data.world) ?? sets.find((set) => mentions(said, set));
+  const shot = named(data.shot) ?? plans.find((plan) => (!world || plan.set.id === world) && mentions(said, plan.shot))?.shot;
   const plan = shot ? plans.find((candidate) => candidate.shot === shot && (!world || candidate.set.id === world)) : undefined;
   const setId = world ?? plan?.set.id;
   const where = setId ? `set ${setId}${plan ? `, plate ${plan.plate.id}` : ''}: ` : '';
@@ -335,18 +340,27 @@ export async function renderWorldPlates(root: string, projectDir: string, deps: 
     credits.set(set.id, creditsOf(answer.data));
   }
 
-  // Everything is rendered: the plates replace the earlier ones.
+  // Everything is rendered. The set bible may have changed meanwhile: its refs go in by id into the file as it is now,
+  // and a set or plate that is gone, or a file that no longer checks, refuses the run before anything is installed.
+  const changed = (reason: string): ValidationError => refusal([`sets.yaml changed while Meridian rendered: ${reason}; nothing was installed`]);
+  if (!existsSync(paths.sets)) throw changed('it is gone');
+  const document = parseDocument(readFileSync(paths.sets, 'utf8'));
+  if (document.errors.length) throw changed(`it no longer parses (${document.errors[0]!.message})`);
+  const current = (document.toJS() as { sets?: { id?: unknown; plates?: { id?: unknown }[] }[] } | null)?.sets ?? [];
+  for (const plan of plans) {
+    const setIndex = current.findIndex((candidate) => candidate?.id === plan.set.id);
+    const plateIndex = setIndex < 0 ? -1 : (current[setIndex]!.plates ?? []).findIndex((candidate) => candidate?.id === plan.plate.id);
+    if (plateIndex < 0) throw changed(`set ${plan.set.id}, plate ${plan.plate.id} is gone`);
+    document.setIn(['sets', setIndex, 'plates', plateIndex, 'ref'], worldPlateImagePath(plan.set.id, plan.plate.id));
+  }
+  const checked = SetBibleSchema.safeParse(document.toJS());
+  if (!checked.success) throw changed(`it no longer checks (${checked.error.issues[0]?.message ?? 'invalid'})`);
+
+  // The plates replace the earlier ones.
   const result: RenderedSetPlates[] = [];
-  const bibleText = readFileSync(paths.sets, 'utf8');
-  const document = parseDocument(bibleText);
   for (const { set } of targets) {
     const own = plans.filter((plan) => plan.set.id === set.id);
     for (const plan of own) await installFile(plan.image, join(project, ...worldPlateImagePath(set.id, plan.plate.id).split('/')));
-    const index = bible.sets.findIndex((candidate) => candidate.id === set.id);
-    for (const plan of own) {
-      const plateIndex = set.plates.findIndex((candidate) => candidate.id === plan.plate.id);
-      document.setIn(['sets', index, 'plates', plateIndex, 'ref'], worldPlateImagePath(set.id, plan.plate.id));
-    }
     const dimensions = sizes.get(own[0]!)!;
     const record: WorldPlatesRecord = WorldPlatesRecordSchema.parse({
       version: 1,
