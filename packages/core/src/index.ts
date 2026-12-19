@@ -46,3 +46,4 @@ export * from './openverse.js';
 export * from './short-measurement.js';
 export * from './short-learnings.js';
 export * from './meridian.js';
+export * from './set-world.js';

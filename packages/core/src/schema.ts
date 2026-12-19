@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AnchorSchema } from './anchor-schema.js';
 import { kindProfile } from './kind-profile.js';
 import { PostFxListSchema } from './motion-fx.js';
+import { setWorldProblems } from './set-world.js';
 import { PROVIDER_TABLE, providerFacts, providerNames, removedProviderMessage, type ProviderName } from './provider-table.js';
 
 export { AnchorSchema };
@@ -821,6 +822,11 @@ export const PlateSchema = z.object({
   prompt: z.string().optional(),
   /** The plate image, relative to the canon or project (`sets/<set>/plates/<id>.png`). */
   ref: z.string().optional(),
+  /**
+   * The plate view (ADR 0075, ST-253): the held camera this plate is rendered with from its set's set world. Only a set
+   * with a `world` has plates with a view; `SetBibleSchema` checks the keys, Meridian the values.
+   */
+  view: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** A recurring location of a series or a music video. */
@@ -839,6 +845,11 @@ export const SetSchema = z.object({
    * references and plates are copies of the library's.
    */
   library: ScriptIdSchema.optional(),
+  /**
+   * The venue file of this set's set world (ADR 0075, ST-253): a YAML file directly in `sets/<id>/world/` of the same
+   * canon or project. `SetBibleSchema` checks the path; the file is looked for by `world plates`.
+   */
+  world: z.string().min(1).optional(),
 });
 
 /** A recurring object with one look: the reference every shot showing it uses. */
@@ -862,7 +873,10 @@ export const SetBibleSchema = z
   .superRefine((bible, ctx) => {
     duplicateIds(bible.sets, ctx, ['sets'], 'set');
     duplicateIds(bible.props, ctx, ['props'], 'prop');
-    for (const [index, set] of bible.sets.entries()) duplicateIds(set.plates, ctx, ['sets', index, 'plates'], `plate of "${set.id}"`);
+    for (const [index, set] of bible.sets.entries()) {
+      duplicateIds(set.plates, ctx, ['sets', index, 'plates'], `plate of "${set.id}"`);
+      for (const problem of setWorldProblems(set)) ctx.addIssue({ code: 'custom', path: ['sets', index, ...problem.path], message: problem.message });
+    }
   });
 
 export const SeriesSchema = z.object({
