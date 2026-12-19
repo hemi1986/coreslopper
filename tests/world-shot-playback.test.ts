@@ -3,10 +3,11 @@
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
+import { renderStills, type StillsDeps } from '../packages/cli/src/contact-sheet-stills.ts';
 import { buildVideoProps, stagePublicDir } from '../packages/cli/src/render.ts';
 import { ShotRenderer } from '../packages/remotion/src/components/ShotRenderer.tsx';
 import type { FormatId } from '../packages/remotion/src/types.ts';
@@ -162,5 +163,68 @@ describe('world shot playback', () => {
 
     expect(videos).toHaveLength(1);
     expect(markup).toContain('HANGAR');
+  });
+});
+
+describe("a world shot's still on the contact sheet", () => {
+  /** Stand-in renderers: a still of the composition is a file, and `frames` remembers which frames were asked. */
+  function stillsDeps() {
+    const asked: number[] = [];
+    const deps: StillsDeps = {
+      composition: async () => ({
+        still: async (frame, output) => {
+          asked.push(frame);
+          await writeFile(output, `frame ${frame}`);
+        },
+        close: async () => undefined,
+      }),
+      clipMiddle: async () => {
+        throw new Error("a world shot's still is a frame of the composition");
+      },
+    };
+    return { deps, asked };
+  }
+
+  const stills = (target: WorldRenderWorkspace, deps: StillsDeps) =>
+    inWorkspace(target, () => renderStills(target.projectDir, { deps, root: target.root }));
+
+  /** Sets a file's time this many seconds from now. */
+  const touch = async (target: WorldRenderWorkspace, path: string, seconds: number) => {
+    const at = new Date(Date.now() + seconds * 1000);
+    await utimes(target.file(path), at, at);
+  };
+
+  it('is the middle frame of the shot in the composition', async () => {
+    const target = await worldProject();
+    const { deps, asked } = stillsDeps();
+
+    expect(await stills(target, deps)).toEqual({ rendered: 2, current: 0, failed: 0 });
+    // shot-003 starts at 6 s and has 120 frames, shot-007 at 15 s with 90.
+    expect(asked).toEqual([239, 494]);
+    expect(await stills(target, deps)).toEqual({ rendered: 0, current: 2, failed: 0 });
+  });
+
+  it.each(['assets/worlds/shot-003.16x9.mp4', 'assets/worlds/shot-003.9x16.mp4'])('is outdated once %s is newer', async (path) => {
+    const target = await worldProject();
+    const { deps, asked } = stillsDeps();
+    await stills(target, deps);
+    asked.length = 0;
+
+    await touch(target, path, 60);
+
+    expect(await stills(target, deps)).toEqual({ rendered: 1, current: 1, failed: 0 });
+    expect(asked).toEqual([239]);
+  });
+
+  // A world render files its clips at its end with the times Meridian wrote them, and then its record.
+  it("is outdated once the world render's record is newer", async () => {
+    const target = await worldProject();
+    const { deps } = stillsDeps();
+    await stills(target, deps);
+
+    await writeFile(target.file('assets/worlds/render.json'), '{}');
+    await touch(target, 'assets/worlds/render.json', 60);
+
+    expect(await stills(target, deps)).toEqual({ rendered: 2, current: 0, failed: 0 });
   });
 });
