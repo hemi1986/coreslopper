@@ -35,6 +35,7 @@ const GENERATION: Record<ModelOperation, Operation> = {
   first_last_frame: 'firstLastFrameToVideo',
   reference_to_video: 'referenceToVideo',
   video_upscale: 'upscaleVideo',
+  video_ripple: 'rippleVideo',
   lipsync: 'lipSync',
   voice: 'generateAudio',
   voice_design: 'generateAudio',

@@ -2184,7 +2184,7 @@
     },
     "class_type": "ComfySwitchNode",
     "_meta": {
-      "title": "Ripple Clip (only read in Ripple mode)",
+      "title": "Ripple Clip (only read in Ripple mode) cs:ripple_in",
       "cnr_id": "comfy-core",
       "ver": "0.47.0"
     }
@@ -2198,7 +2198,7 @@
     },
     "class_type": "ComfySwitchNode",
     "_meta": {
-      "title": "Ripple Clip's frame, for its size (only in Ripple mode)",
+      "title": "Ripple Clip's frame, for its size (only in Ripple mode) cs:ripple_frames",
       "cnr_id": "comfy-core",
       "ver": "0.47.0"
     }
@@ -2216,7 +2216,7 @@
     },
     "class_type": "ComfySwitchNode",
     "_meta": {
-      "title": "Sound: H3's, or the clip's own sound in Ripple mode",
+      "title": "Sound: H3's, or the clip's own sound in Ripple mode cs:ripple_sound",
       "cnr_id": "comfy-core",
       "ver": "0.47.0"
     }
@@ -2239,7 +2239,7 @@
     },
     "class_type": "WN_RippleApply",
     "_meta": {
-      "title": "Needs the Ripple Clip - un-bypass it (Ripple)",
+      "title": "Needs the Ripple Clip - un-bypass it (Ripple) cs:ripple_apply",
       "aux_id": "WepeNerd/ComfyUI-WepeNerd"
     }
   },

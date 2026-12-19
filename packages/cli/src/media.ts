@@ -93,6 +93,54 @@ export function cutOpening(source: string, destination: string, frames: number, 
   );
 }
 
+/**
+ * Write `source` to `destination` lengthened to `frames` frames at `fps`: its last frame held, its sound (if any)
+ * padded with silence. One encoder thread keeps the bytes the same on every run, so the cache key holds.
+ */
+export function padToFrames(source: string, destination: string, frames: number, fps: number, sound: boolean): void {
+  const seconds = (frames / fps).toFixed(6);
+  execFileSync(
+    resolveBinary('ffmpeg'),
+    [
+      '-y', '-v', 'error',
+      '-i', source,
+      '-map', '0:v:0',
+      ...(sound ? ['-map', '0:a:0', '-af', `apad=whole_dur=${seconds}`, '-c:a', 'aac', '-b:a', '192k'] : []),
+      '-vf', `tpad=stop_mode=clone:stop=${frames}`,
+      '-frames:v', String(frames),
+      '-t', seconds,
+      '-r', String(fps),
+      '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p',
+      '-threads', '1',
+      '-fflags', '+bitexact', '-flags:v', '+bitexact', '-flags:a', '+bitexact',
+      destination,
+    ],
+    { stdio: 'pipe' },
+  );
+}
+
+/** Write `source` to `destination` cut to its first `frames` frames at `fps`, its sound with them. */
+export function keepFirstFrames(source: string, destination: string, frames: number, fps: number): void {
+  execFileSync(
+    resolveBinary('ffmpeg'),
+    [
+      '-y', '-v', 'error',
+      '-i', source,
+      '-map', '0:v:0',
+      '-map', '0:a?',
+      '-vf', `trim=end_frame=${frames},setpts=PTS-STARTPTS`,
+      '-af', `atrim=end=${(frames / fps).toFixed(6)},asetpts=PTS-STARTPTS`,
+      '-r', String(fps),
+      '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '192k',
+      '-movflags', '+faststart',
+      '-threads', '6',
+      destination,
+    ],
+    { stdio: 'pipe' },
+  );
+}
+
 /** Whether a media file has a sound track; throws when ffprobe cannot read the file. */
 export function hasSoundTrack(path: string): boolean {
   const streams = execFileSync(
@@ -101,6 +149,18 @@ export function hasSoundTrack(path: string): boolean {
     { encoding: 'utf8', stdio: 'pipe' },
   );
   return streams.trim() !== '';
+}
+
+/** The frames of a clip's video stream, counted: its length without a sound track that runs past the picture. */
+export function probeFrameCount(path: string): number {
+  const text = execFileSync(
+    resolveBinary('ffprobe'),
+    ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', path],
+    { encoding: 'utf8', stdio: 'pipe' },
+  ).trim();
+  const count = Number(text.split(',').at(-1));
+  if (!Number.isInteger(count) || count <= 0) throw new Error(`Could not count the frames of ${path}.`);
+  return count;
 }
 
 export function probeDuration(path: string): number {

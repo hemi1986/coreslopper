@@ -73,6 +73,10 @@ export class MockProvider implements Provider {
     return writePlaceholder(input, `MOCK T2V ${input.durationSeconds ?? 5}s`, 'clip');
   }
 
+  async rippleVideo(input: ProviderInput): Promise<ProviderOutput> {
+    return writePlaceholder(input, `MOCK RIPPLE at ${input.rippleAtSeconds ?? 0}s`, 'clip');
+  }
+
   async imageToVideo(input: ProviderInput): Promise<ProviderOutput> {
     return writePlaceholder(input, `MOCK CLIP ${input.durationSeconds ?? 5}s`, 'clip');
   }

@@ -149,7 +149,13 @@ describe('the MiniMax H3 Max workflow', () => {
   it('fits every clip operation, without warnings', () => {
     const inspection = inspectWorkflow(parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max'));
     expect(inspection.kind).toBe('video');
-    expect(inspection.operations).toEqual(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo']);
+    expect(inspection.operations).toEqual([
+      'textToVideo',
+      'imageToVideo',
+      'firstLastFrameToVideo',
+      'referenceToVideo',
+      'rippleVideo',
+    ]);
     expect(inspection.warnings).toEqual([]);
   });
 
@@ -186,9 +192,14 @@ describe('the MiniMax H3 Max workflow', () => {
 
   it('the catalog notes of the three Max models name both modes', async () => {
     const config = await loadModelsConfig();
+    // Ripple is an operation of its own, with its own note (ST-244).
     const notes = modelCatalog(config)
       .models.filter((model) => model.provider === 'comfyui' && model.id.startsWith('minimax-h3-max'))
-      .flatMap((model) => Object.values(model.operations).map((entry) => entry!.notes));
+      .flatMap((model) =>
+        Object.entries(model.operations)
+          .filter(([operation]) => operation !== 'video_ripple')
+          .map(([, entry]) => entry!.notes),
+      );
     expect(notes).toHaveLength(12);
     for (const note of notes) {
       expect(note).toContain('Multiframe');

@@ -220,6 +220,10 @@ export interface ComfyUploads {
   guides?: string[];
   /** Uploaded clip to continue, for cs_extend_video. */
   extend?: string;
+  /** Uploaded clip a Ripple edits, for the Ripple Clip node (ST-244). */
+  ripple?: string;
+  /** Uploaded edited frame of a Ripple, for WN_RippleApply's first anchor. */
+  edited?: string;
 }
 
 export interface ComfyUIProviderOptions {
@@ -1017,6 +1021,13 @@ export class ComfyUIProvider implements Provider {
     return this.run(input, 'generateAudio');
   }
 
+  /** Ripple a clip (`rippleClip`) from one edited frame (`references[0]`) on the MiniMax H3 Max graph (ST-244). */
+  async rippleVideo(input: ProviderInput): Promise<ProviderOutput> {
+    if (!input.rippleClip) throw new Error('rippleVideo requires the clip to edit.');
+    if (!input.references?.[0]) throw new Error('rippleVideo requires the edited frame as the first reference.');
+    return this.run(input, 'rippleVideo');
+  }
+
   /**
    * Restore or upscale a clip (`references[0]`). On an out-of-memory failure the
    * run is repeated once with the latent split into temporal chunks.
@@ -1369,6 +1380,7 @@ export class ComfyUIProvider implements Provider {
       operation !== 'generateImage' &&
       operation !== 'generateAudio' &&
       operation !== 'upscaleVideo' &&
+      operation !== 'rippleVideo' &&
       !indexed &&
       // A continued clip starts from that clip's last frames.
       input.extendVideo === undefined;
@@ -1383,6 +1395,7 @@ export class ComfyUIProvider implements Provider {
       ...(input.control ? { control: 'check.mp4' } : {}),
       ...(input.guideFrames ? { guides: input.guideFrames.map(() => 'check.png') } : {}),
       ...(input.extendVideo !== undefined ? { extend: 'check.mp4' } : {}),
+      ...(operation === 'rippleVideo' ? { ripple: 'check.mp4', edited: 'check.png' } : {}),
       indexedReferences: indexed ? references.map(() => 'check.png') : [],
     });
     const inspection = inspectWorkflow(check);
@@ -1409,6 +1422,9 @@ export class ComfyUIProvider implements Provider {
         ? { guides: await Promise.all(input.guideFrames.map((frame) => this.upload(frame.image))) }
         : {}),
       ...(input.extendVideo !== undefined ? { extend: await this.upload(input.extendVideo) } : {}),
+      ...(operation === 'rippleVideo' && input.rippleClip && startPath
+        ? { ripple: await this.upload(input.rippleClip), edited: await this.upload(startPath) }
+        : {}),
     };
     if (inspection.titles.audio) {
       // Lip-sync: the driving vocals. Voice clone: the reference voice.
