@@ -4,17 +4,11 @@
 
 **Progress: 121 of 133 domain stories done** · scenarios 447 of 492
 
-**269 stories** · In Progress: 1 · Ready: 22 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 246 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 22 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 247 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-252](ST-252-meridian-run-passes-a-command-through.md) | meridian run passes a command to the installed Meridian | task | – | should | – | medium | ST-250 |
 
 ## Ready
 

@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "199 changed files in recent history",
+        "195 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "92 changed files in recent history",
+        "88 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -706,6 +706,40 @@
         "3 layers: cli, remotion, tests",
         "3 packages",
         "13 files"
+      ]
+    },
+    {
+      "name": "meridian",
+      "terms": [
+        "driver",
+        "install",
+        "meridian",
+        "statu"
+      ],
+      "tables": [],
+      "files": [
+        "packages/cli/src/meridian.ts",
+        "packages/core/src/meridian.ts",
+        "tests/helpers/meridian-run-driver.ts",
+        "tests/meridian-install.test.ts",
+        "tests/meridian-run.test.ts",
+        "tests/meridian-status.test.ts"
+      ],
+      "packages": [
+        "?",
+        "packages/cli",
+        "packages/core"
+      ],
+      "layers": [
+        "cli",
+        "core",
+        "tests"
+      ],
+      "score": 18,
+      "reasons": [
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "6 files"
       ]
     },
     {
