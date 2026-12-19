@@ -24,11 +24,11 @@ knowing where they are. Technical decisions are recommendations, not reviewed by
 Add `meridian run -- <args…>`: it runs Meridian's command line through the module of ST-249 from the current folder and passes stdout, stderr and the exit code through unchanged.
 
 ## Acceptance Criteria
-- [ ] `meridian run -- catalog --json` prints exactly what Meridian printed and exits with its exit code (0, 2, 3 or 130)
-- [ ] The arguments reach Meridian as given, without a shell: an argument with spaces, quotes or `;` stays one argument; a test pins it
-- [ ] Without an installation it exits 1 with "Meridian is not installed – run meridian install" and runs nothing
-- [ ] Meridian's CoreSlopper adapter commands – `slots`, `board`, `suggest`, `publish`, `handoff` – are refused with "coreslopper does not use Meridian's CoreSlopper adapter (ADR 0075)"
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] `meridian run -- catalog --json` prints exactly what Meridian printed and exits with its exit code (0, 2, 3 or 130)
+- [x] The arguments reach Meridian as given, without a shell: an argument with spaces, quotes or `;` stays one argument; a test pins it
+- [x] Without an installation it exits 1 with "Meridian is not installed – run meridian install" and runs nothing
+- [x] Meridian's CoreSlopper adapter commands – `slots`, `board`, `suggest`, `publish`, `handoff` – are refused with "coreslopper does not use Meridian's CoreSlopper adapter (ADR 0075)"
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - Wrapping single Meridian commands in commands of their own

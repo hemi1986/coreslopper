@@ -42,6 +42,11 @@ export interface ProcessOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  /**
+   * Called with every chunk the process writes, as it arrives. When it is given the result's `stdout` and `stderr`
+   * stay empty: the caller has the output (a pass-through of a long render keeps no copy).
+   */
+  onOutput?: (stream: 'stdout' | 'stderr', chunk: Buffer) => void;
 }
 
 /** Runs a command with an argument list and no shell; the tests replace it. */
@@ -59,8 +64,9 @@ export const runProcess: RunProcess = (command, args, options = {}) =>
     };
     const child = spawn(command, args, { cwd: options.cwd, env: options.env ?? process.env, stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = options.timeoutMs ? setTimeout(() => child.kill('SIGKILL'), options.timeoutMs) : undefined;
-    child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
-    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    const { onOutput } = options;
+    child.stdout.on('data', (chunk: Buffer) => (onOutput ? onOutput('stdout', chunk) : (stdout += chunk.toString('utf8'))));
+    child.stderr.on('data', (chunk: Buffer) => (onOutput ? onOutput('stderr', chunk) : (stderr += chunk.toString('utf8'))));
     child.on('error', (error) => {
       if (timer) clearTimeout(timer);
       finish({ status: null, stdout, stderr, error: error.message });
@@ -408,6 +414,14 @@ export interface MeridianStatusDeps {
   timeoutMs?: number;
 }
 
+/** Why there is no installation at `target` (no `studio.py` or no Python), or undefined when there is one. */
+function meridianMissingReason(target: MeridianInstallation, platform?: NodeJS.Platform): string | undefined {
+  if (existsSync(target.python) && existsSync(join(target.dir, 'studio.py'))) return undefined;
+  return target.source === 'own'
+    ? `${MERIDIAN_DIR_VARIABLE} names ${target.dir}, which holds no studio.py and ${meridianPythonPath(platform)}`
+    : 'Meridian is not installed – run meridian install';
+}
+
 /**
  * RM-MeridianStatus: where Meridian is, and what its doctor says with the environment every other call has. The one
  * function `meridian status` and `doctor` ask; it never throws and starts no process when nothing is installed.
@@ -415,13 +429,8 @@ export interface MeridianStatusDeps {
 export async function meridianStatus(root: string, deps: MeridianStatusDeps = {}): Promise<MeridianStatus> {
   const target = findMeridian(root, { env: deps.env, platform: deps.platform });
   const base = { pinnedVersion: meridianVersionNumber(MERIDIAN_PIN.tag), source: target.source, dir: target.dir };
-  if (!existsSync(target.python) || !existsSync(join(target.dir, 'studio.py'))) {
-    const reason =
-      target.source === 'own'
-        ? `${MERIDIAN_DIR_VARIABLE} names ${target.dir}, which holds no studio.py and ${meridianPythonPath(deps.platform)}`
-        : 'Meridian is not installed – run meridian install';
-    return { ...base, installed: false, rendersOnCpu: false, ready: false, reason };
-  }
+  const missing = meridianMissingReason(target, deps.platform);
+  if (missing) return { ...base, installed: false, rendersOnCpu: false, ready: false, reason: missing };
   const answer = await callMeridian(target, ['doctor'], {
     run: deps.run,
     env: deps.env,
@@ -477,4 +486,50 @@ export async function runMeridianStatus(
   if (options.json) log(JSON.stringify(status, null, 2));
   else for (const line of meridianStatusLines(status)) log(line);
   return status;
+}
+
+/** Meridian's CoreSlopper adapter commands: they validate against the schemas of another coreslopper version (ADR 0075 decision 2). */
+export const MERIDIAN_ADAPTER_COMMANDS: readonly string[] = ['slots', 'board', 'suggest', 'publish', 'handoff'];
+
+export interface MeridianRunDeps {
+  run?: RunProcess;
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  /** Where Meridian runs, so that relative paths in the arguments mean what the user typed; default the current folder. */
+  cwd?: string;
+  /** Where Meridian's stdout and stderr go; default this process's own. */
+  stdout?: (chunk: Buffer) => void;
+  stderr?: (chunk: Buffer) => void;
+}
+
+/**
+ * The workspace's `meridian run -- <args…>` (ST-252): Meridian's own command line with the installation, Python and GPU
+ * environment of every other call. The arguments reach it as given (no shell, no `--json` added), its stdout and stderr
+ * are written as they arrive, and the return value is its exit code (0, 2, 3, 130). Throws a `ValidationError`, and
+ * starts nothing, when nothing is installed or the command belongs to Meridian's CoreSlopper adapter.
+ */
+export async function runMeridianCommand(root: string, args: string[], deps: MeridianRunDeps = {}): Promise<number> {
+  const command = args.find((arg) => arg !== '--json');
+  if (command === undefined) {
+    throw new ValidationError('meridian run needs a Meridian command after --, for example: meridian run -- catalog --json');
+  }
+  if (MERIDIAN_ADAPTER_COMMANDS.includes(command)) {
+    throw new ValidationError("coreslopper does not use Meridian's CoreSlopper adapter (ADR 0075)");
+  }
+  const target = findMeridian(root, { env: deps.env, platform: deps.platform });
+  const missing = meridianMissingReason(target, deps.platform);
+  if (missing) throw new ValidationError(missing);
+
+  const write = {
+    stdout: deps.stdout ?? ((chunk: Buffer) => void process.stdout.write(chunk)),
+    stderr: deps.stderr ?? ((chunk: Buffer) => void process.stderr.write(chunk)),
+  };
+  const result = await (deps.run ?? runProcess)(target.python, [join(target.dir, 'studio.py'), ...args], {
+    cwd: deps.cwd ?? process.cwd(),
+    env: meridianEnvironment(target.root, deps.env ?? process.env),
+    onOutput: (stream, chunk) => write[stream](chunk),
+  });
+  if (result.error) throw new ValidationError(`Meridian did not start: ${result.error}`);
+  if (result.status === null) throw new ValidationError('Meridian was stopped before it exited');
+  return result.status;
 }
