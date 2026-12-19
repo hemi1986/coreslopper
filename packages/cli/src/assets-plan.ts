@@ -14,9 +14,9 @@ import { readVerdicts } from './verdicts.js';
 export const COMPONENT_VERDICT_LIMIT = 3;
 
 export interface AssetPackage {
-  /** `component:<Name>` or `batch:<n>`. */
+  /** `component:<Name>`, `batch:<n>` or `world`. */
   id: string;
-  kind: 'component' | 'batch';
+  kind: 'component' | 'batch' | 'world';
   /** The planned component of a component package. */
   component?: string;
   /** The shots of the package, in storyboard order. */
@@ -42,7 +42,10 @@ export function isAiShot(shot: Pick<Shot, 'source' | 'layers'>): boolean {
   return shot.source === 'mixed' && (shot.layers ?? []).some((layer) => layer.type === 'ai-clip');
 }
 
-/** The asset packages of a storyboard: one per planned component, then the AI shots in batches. */
+/**
+ * The asset packages of a storyboard: one per planned component, then the AI shots in batches, then one for all world
+ * shots, which one world render covers (ADR 0075 decision 5).
+ */
 export function assetPackages(input: AssetPlanInput): AssetPackage[] {
   const { storyboard, registry, verdicts, queue } = input;
   if (!Number.isInteger(input.batchSize) || input.batchSize < 1) throw new ValidationError(`asset_batch_size must be a positive integer (got ${input.batchSize}).`);
@@ -56,7 +59,10 @@ export function assetPackages(input: AssetPlanInput): AssetPackage[] {
     const shots = ai.slice(start, start + input.batchSize);
     batches.push({ id: `batch:${batches.length + 1}`, kind: 'batch', shots, ...batchStatus(shots, queue.items) });
   }
-  return [...components, ...batches];
+  const worldShots = storyboard.shots.filter((shot) => shot.source === 'world').map((shot) => shot.id);
+  const world: AssetPackage[] =
+    worldShots.length > 0 ? [{ id: 'world', kind: 'world', shots: worldShots, status: 'open', reason: 'world render not rendered' }] : [];
+  return [...components, ...batches, ...world];
 }
 
 function componentStatus(
