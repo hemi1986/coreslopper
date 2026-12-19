@@ -20,6 +20,7 @@ export function MediaLayer({
   focus,
   hold = 1,
   clipIn,
+  asRendered = false,
 }: {
   asset?: string;
   style: StyleBible;
@@ -35,6 +36,8 @@ export function MediaLayer({
   hold?: number;
   /** The second of the clip the shot starts showing (ST-217); the clip plays from its start without it. */
   clipIn?: number;
+  /** A world shot's clip (ADR 0075): no slow zoom and no colour overlay – the camera and the light are its own. */
+  asRendered?: boolean;
 }) {
   const live = useCurrentFrame();
   const frame = heldFrame(live, hold);
@@ -96,19 +99,20 @@ export function MediaLayer({
               height: '100%',
               objectFit: 'cover',
               objectPosition: position,
-              transform: `scale(${zoom})`,
-              transformOrigin: position,
+              ...(asRendered ? {} : { transform: `scale(${zoom})`, transformOrigin: position }),
             }}
           />
         </Freeze>
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: `linear-gradient(120deg, ${style.palette.primary}22, transparent 55%, ${style.palette.secondary}22)`,
-            mixBlendMode: 'screen',
-          }}
-        />
+        {asRendered ? null : (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: `linear-gradient(120deg, ${style.palette.primary}22, transparent 55%, ${style.palette.secondary}22)`,
+              mixBlendMode: 'screen',
+            }}
+          />
+        )}
       </div>
     );
   }

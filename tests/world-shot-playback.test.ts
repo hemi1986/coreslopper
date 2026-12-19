@@ -1,0 +1,92 @@
+// ST-264: the film plays a world shot's clip as `world render` filed it. The CLI's props say which clip a format plays,
+// and ShotRenderer draws them; Remotion's video and hooks are stand-ins, so no render runs.
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { existsSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildVideoProps, stagePublicDir } from '../packages/cli/src/render.ts';
+import { ShotRenderer } from '../packages/remotion/src/components/ShotRenderer.tsx';
+import type { FormatId } from '../packages/remotion/src/types.ts';
+import { inWorkspace } from './helpers/local-motion-workspace.ts';
+import { worldRenderWorkspace, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
+
+const { videos, frames } = vi.hoisted(() => ({
+  videos: [] as { src: string; trimBefore?: number; style: Record<string, unknown> }[],
+  frames: { current: 0 },
+}));
+
+vi.mock('remotion', async (original) => ({
+  ...(await original<typeof import('remotion')>()),
+  Freeze: ({ children }: { children?: ReactNode }) => children ?? null,
+  OffthreadVideo: (props: (typeof videos)[number]) => {
+    videos.push(props);
+    return null;
+  },
+  staticFile: (path: string) => `/${path}`,
+  useCurrentFrame: () => frames.current,
+  useVideoConfig: () => ({ durationInFrames: 120, fps: 30 }),
+}));
+vi.mock('../packages/remotion/src/components/Transition.tsx', () => ({
+  Transition: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('../packages/remotion/src/components/ShotChimes.tsx', () => ({ ShotChimes: () => null }));
+vi.mock('../packages/remotion/src/hooks/useTiming.ts', () => ({
+  useEnergy: () => 0,
+  useBeat: () => ({ progress: 0, downbeat: false, index: 0 }),
+}));
+
+const workspaces: WorldRenderWorkspace[] = [];
+afterEach(async () => {
+  for (const created of workspaces.splice(0)) await rm(created.root, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  videos.length = 0;
+  frames.current = 0;
+});
+
+const BOTH = ['16x9', '9x16'] as const;
+
+/** A project whose world shot "shot-003" has the clips of a world render in the given orientations. */
+async function worldProject(clips: readonly ('16x9' | '9x16')[] = BOTH): Promise<WorldRenderWorkspace> {
+  const target = await worldRenderWorkspace();
+  workspaces.push(target);
+  await mkdir(target.file('assets/worlds'), { recursive: true });
+  for (const orientation of clips) await writeFile(target.file(`assets/worlds/shot-003.${orientation}.mp4`), orientation);
+  return target;
+}
+
+/** The props the CLI renders a format with, and "shot-003" drawn from them at a frame of the shot. */
+async function render(target: WorldRenderWorkspace, format: FormatId, frame = 60) {
+  const { props } = await inWorkspace(target, () => buildVideoProps({ projectDir: target.projectDir, format }));
+  const shot = props.shots.find((candidate) => candidate.id === 'shot-003')!;
+  frames.current = frame;
+  const markup = renderToStaticMarkup(
+    createElement(ShotRenderer, { shot, timing: props.timing, style: props.style, width: props.width, height: props.height }),
+  );
+  return { props, shot, markup };
+}
+
+/** The public path of a clip of "shot-003", as the composition asks for it. */
+const clip = (orientation: '16x9' | '9x16') => `/projects/demo/assets/worlds/shot-003.${orientation}.mp4`;
+
+describe('world shot playback', () => {
+  it('ST-264: A landscape format plays the landscape clip as rendered', async () => {
+    const target = await worldProject();
+
+    const { props, markup } = await render(target, '16x9');
+
+    expect([props.width, props.height]).toEqual([1920, 1080]);
+    expect(videos.map((video) => video.src)).toEqual([clip('16x9')]);
+    // From its first frame: nothing of the clip is skipped, and the shot's sequence starts it.
+    expect(videos[0]!.trimBefore).toBeUndefined();
+    expect(videos[0]!.style.transform).toBeUndefined();
+    expect(markup).not.toContain('mix-blend-mode');
+    // The render's public directory serves the clip.
+    const publicDir = join(target.root, '.cache', 'public');
+    await stagePublicDir(props, target.root, publicDir);
+    expect(existsSync(join(publicDir, 'projects/demo/assets/worlds/shot-003.16x9.mp4'))).toBe(true);
+  });
+});

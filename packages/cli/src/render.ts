@@ -25,6 +25,7 @@ import {
   subtitleCues,
   subtitleLanguage,
   usesThreeD,
+  worldClipPath,
   type LoadedProject,
   type MotionManifest,
   type ProjectConfig,
@@ -126,6 +127,15 @@ function withPublicMotionFiles(motion: ResolvedShot['motion'], projectRoot: stri
       }) } : {}),
     },
   };
+}
+
+/** A world shot with its world render's clip as its asset; without a clip it has none and draws the pending card. */
+function withWorldClips(shots: ResolvedShot[], projectRoot: string): ResolvedShot[] {
+  return shots.map((shot) => {
+    if (shot.source !== 'world') return shot;
+    const clip = worldClipPath(shot.id, '16x9');
+    return existsSync(join(projectRoot, clip)) ? { ...shot, asset: clip } : shot;
+  });
 }
 
 function withPublicAssets(
@@ -265,7 +275,7 @@ export async function buildVideoProps(
     style: project.style!,
     characters: project.characters!,
     timing: project.effectiveTiming!,
-    shots: withPublicAssets(shots, paths.root, root),
+    shots: withPublicAssets(withWorldClips(shots, paths.root), paths.root, root),
     ...local,
     ...(isScriptedKind(project.config.kind) ? { chat: chatProps(project) } : {}),
     ...(Object.keys(terminalRecordings).length > 0 ? { terminalRecordings } : {}),
