@@ -15,7 +15,7 @@ touches: ["packages/cli/src/set-library.ts", "tests/**"]
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: in-progress
 ---
 
 ## Story
