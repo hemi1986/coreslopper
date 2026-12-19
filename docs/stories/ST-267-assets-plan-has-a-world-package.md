@@ -26,7 +26,7 @@ Add the package `world` to `assets-plan`.
 - [x] A project with world shots has exactly one package of kind `world` that names them; a project without has none
 - [x] It is open with its reason while a world direction is missing, the world render is not rendered, changed or a draft, or a world shot has no verdict on the current final world render
 - [x] It is done when the world render is final and current and every world shot has a passing verdict on it, or failed three verdicts – as the other packages count failed verdicts; the reason then names the shot
-- [ ] World shots appear in no generation batch and in no component package; a test pins it on a storyboard that mixes all sources
+- [x] World shots appear in no generation batch and in no component package; a test pins it on a storyboard that mixes all sources
 - [ ] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope

@@ -70,6 +70,28 @@ describe('assets-plan world package', () => {
     expect(plan({ storyboard: storyboardOf(motionShot(1)) })).toEqual([]);
   });
 
+  it('puts no world shot into a generation batch or a component package, on a storyboard that mixes all sources', () => {
+    const prompts = { keyframe: 'k', video: 'v' };
+    const storyboard = StoryboardSchema.parse({
+      version: 1,
+      components: [{ name: 'A', purpose: 'The planned component.' }],
+      shots: [
+        worldShot(1),
+        shot(2, { source: 'motion', motion: { component: 'A' } }),
+        shot(3, { source: 'ai-clip', prompts }),
+        shot(4, { source: 'footage', asset: 'assets/footage/room.mp4' }),
+        shot(5, { source: 'mixed', prompts, layers: [{ type: 'ai-clip', zIndex: 0 }, { type: 'motion', component: 'A', zIndex: 1 }] }),
+        worldShot(6),
+      ],
+    });
+    expect(plan({ storyboard, batchSize: 1 }).map((entry) => [entry.kind, entry.shots])).toEqual([
+      ['component', ['shot-002', 'shot-005']],
+      ['batch', ['shot-003']],
+      ['batch', ['shot-005']],
+      ['world', ['shot-001', 'shot-006']],
+    ]);
+  });
+
   it('is open while a world direction is missing, and names the shot without one', async () => {
     const target = await workspace({ directions: { 'shot-003': SIMPLE_DIRECTION } });
 
