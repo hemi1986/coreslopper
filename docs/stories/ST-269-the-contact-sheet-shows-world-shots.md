@@ -31,7 +31,7 @@ Give a world shot its card on the board's contact sheet and its colour on the SV
 - [x] A click on the still plays the clip of the master's orientation, as a blockout's preview plays; the shot detail shows both clips when both exist and the world direction's note
 - [x] A project without world shots shows no trace of the feature
 - [x] Tests pin the card data for the four states
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - Starting a world render from the board
