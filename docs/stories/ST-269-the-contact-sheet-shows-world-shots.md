@@ -11,7 +11,7 @@ touches: ["packages/cli/src/board-contact-sheet.ts", "packages/cli/src/board/con
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: in-progress
+status: done
 ---
 
 ## Context

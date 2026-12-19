@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "153 changed files in recent history",
+        "162 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -169,7 +169,7 @@
     },
     {
       "path": "packages/core",
-      "score": 0.05,
+      "score": 0.04,
       "reasons": [
         "70 changed files in recent history",
         "shared library",
@@ -1088,6 +1088,7 @@
     {
       "name": "world",
       "terms": [
+        "contact",
         "continue",
         "direction",
         "plate",
@@ -1095,6 +1096,7 @@
         "project",
         "render",
         "sery",
+        "sheet",
         "shot",
         "skill",
         "world"
@@ -1113,6 +1115,7 @@
         "tests/qa-world-render.test.ts",
         "tests/set-world-skill.test.ts",
         "tests/set-world.test.ts",
+        "tests/world-contact-sheet.test.ts",
         "tests/world-direction.test.ts",
         "tests/world-plates.test.ts",
         "tests/world-render-continue.test.ts",
@@ -1134,7 +1137,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "18 files"
+        "19 files"
       ]
     },
     {
