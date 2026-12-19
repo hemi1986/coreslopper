@@ -2,10 +2,13 @@ import { existsSync } from 'node:fs';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import {
+  SetBibleSchema,
+  WORLD_PLATES_VIEWER,
   approvalHolds,
   hasPostCreditsScene,
   isScriptedKind,
   loadProject,
+  readYamlFile,
   productionPhase,
   projectNextAction,
   projectTemplate,
@@ -17,6 +20,7 @@ import {
   type ProductionPhase,
   type ProjectKind,
   type RenderProgress,
+  type SetBible,
   type StageView,
 } from '@coreslopper/core';
 import { reviewCounts } from './board-review.js';
@@ -113,6 +117,8 @@ export interface ProductionDetail extends ProductionProject {
   verdicts: ProductionVerdict[];
   durationSeconds?: number;
   errors: string[];
+  /** The set worlds by set name, while the project holds the plates' plan viewer (HS-309). */
+  setWorlds?: string[];
 }
 
 export interface ProductionError {
@@ -133,6 +139,18 @@ export interface ProductionSeries {
   demo: boolean;
   episodes: { episode: number; title: string; slug?: string; next?: string; status?: string }[];
   next: NextAction;
+  /** The set worlds by set name, while the canon holds the plates' plan viewer (HS-309). */
+  setWorlds?: string[];
+}
+
+/**
+ * The set worlds a project's or series' view lists with "Plan" (HS-309): those of `bible` by set name, only while
+ * `folder` holds the plates' plan viewer. An episode's sets are the canon's, and so is their viewer.
+ */
+async function setWorlds(folder: string, bible: SetBible | undefined): Promise<{ setWorlds?: string[] }> {
+  const names = (bible?.sets ?? []).filter((set) => set.world !== undefined).map((set) => set.name);
+  const viewer = await stat(join(folder, WORLD_PLATES_VIEWER)).catch(() => undefined);
+  return names.length && viewer?.isFile() ? { setWorlds: names } : {};
 }
 
 async function readJsonLoose<T>(path: string): Promise<T | undefined> {
@@ -324,6 +342,7 @@ async function collect(projectDir: string, detail: boolean): Promise<ProductionD
   // Failed first, then the newest.
   summary.verdicts = verdicts.sort((a, b) => (a.verdict === b.verdict ? (b.reviewedAt ?? '').localeCompare(a.reviewedAt ?? '') : a.verdict === 'fail' ? -1 : 1));
   summary.durationSeconds = project.timing?.audio.duration;
+  Object.assign(summary, await setWorlds(projectDir, project.sets));
   return summary;
 }
 
@@ -357,6 +376,8 @@ function canonGaps(status: SeriesStatus): string[] {
 export async function productionSeries(seriesDir: string): Promise<ProductionSeries | ProductionError> {
   try {
     const status = await collectSeriesStatus(seriesDir);
+    const setsPath = join(seriesDir, 'sets.yaml');
+    const bible = existsSync(setsPath) ? await readYamlFile(setsPath, SetBibleSchema) : undefined;
     const gaps = canonGaps(status);
     const master = status.series.formats.master;
     return {
@@ -381,6 +402,7 @@ export async function productionSeries(seriesDir: string): Promise<ProductionSer
         canonReady: gaps.length === 0,
         unplanned: status.episodes.filter((episode) => !episode.slug).map((episode) => episode.episode),
       }),
+      ...(await setWorlds(seriesDir, bible)),
     };
   } catch (error) {
     return { slug: seriesDir.split(sep).at(-1)!, error: (error as Error).message };

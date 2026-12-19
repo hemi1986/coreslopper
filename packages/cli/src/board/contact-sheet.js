@@ -5,7 +5,7 @@
 // A click on a card opens the shot's modal (ST-083) at #/p/<slug>/contact-sheet/<shot>: the picture large, the
 // shot's facts and models, the filed clip with every attempt of its queue item, and the prompts. "Send to agent"
 // sends every draft shot note as one review round (ST-085); the tab lists those rounds with their replies.
-import { addStrings, api, copyButton, el, go, local, pending, post, postLines, projectFile, setLang, showError, t, viewTabs } from './lib.js';
+import { addStrings, api, copyButton, el, go, local, pending, planViewerLink, post, postLines, projectFile, setLang, showError, t, viewTabs } from './lib.js';
 import { groupModels, groupProviders } from './models.js';
 
 addStrings({
@@ -18,7 +18,7 @@ addStrings({
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout noch nicht gerendert', sheetBlockoutChanged: 'Blockout seit dem Rendern geändert',
     sheetBlockoutControl: function (type) { return 'Steuerungsvideo (' + type + ')'; }, sheetBlockoutPreview: 'Vorschau',
     sheetGuides: 'Guide-Frames', sheetGuideMissing: function (n) { return 'Guide-Frame ' + n + ' noch nicht erzeugt'; },
-    worldStates: { 'not-rendered': 'nicht gerendert', changed: 'geändert', draft: 'Entwurf' }, shotWorld: 'World Render', shotWorldNote: 'Regienotiz',
+    worldStates: { 'not-rendered': 'nicht gerendert', changed: 'geändert', draft: 'Entwurf' }, shotWorld: 'World Render', shotWorldNote: 'Regienotiz', sheetWorldPlan: '3D-Welt · Plan',
     stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
     shotUnknown: 'Dieser Shot ist nicht im Storyboard', shotClose: 'Schließen', shotClip: 'Clip', shotNoClip: 'noch kein Clip abgelegt',
@@ -50,7 +50,7 @@ addStrings({
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout not rendered yet', sheetBlockoutChanged: 'Blockout changed since its render',
     sheetBlockoutControl: function (type) { return 'Control video (' + type + ')'; }, sheetBlockoutPreview: 'Preview',
     sheetGuides: 'Guide frames', sheetGuideMissing: function (n) { return 'Guide frame ' + n + ' not generated yet'; },
-    worldStates: { 'not-rendered': 'not rendered', changed: 'changed', draft: 'draft' }, shotWorld: 'World render', shotWorldNote: 'Direction note',
+    worldStates: { 'not-rendered': 'not rendered', changed: 'changed', draft: 'draft' }, shotWorld: 'World render', shotWorldNote: 'Direction note', sheetWorldPlan: '3D world · Plan',
     stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
     shotUnknown: 'This shot is not in the storyboard', shotClose: 'Close', shotClip: 'Clip', shotNoClip: 'no clip filed yet',
@@ -370,6 +370,7 @@ export function sheetBody(slug, sheet, sent, skipped) {
     message,
     log,
     shotRoundsPart(sheet),
+    sheet.worldPlan ? el('p', { class: 'sheet-plan' }, [planViewerLink('project', slug, 'shots.html', t('sheetWorldPlan'))]) : null,
     el('div', { class: 'sheet' }, sheet.cards.filter(function (card) { return !card.postCredits; }).map(function (card) { return shotCard(slug, card); }))
   ].concat(scenePart(slug, sheet.cards)).filter(Boolean);
 }

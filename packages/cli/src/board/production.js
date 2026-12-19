@@ -1,6 +1,6 @@
 // The production view: every project and series as the pipeline leaves them,
 // with the next step to take in Claude Code.
-import { addStrings, ago, api, bytes, copyButton, el, go, local, projectFile, setLang, showError, t, usd, viewTabs } from './lib.js';
+import { addStrings, ago, api, bytes, copyButton, el, go, local, planViewerLink, projectFile, setLang, showError, t, usd, viewTabs } from './lib.js';
 import { renderMarkdown } from './markdown.js';
 import { demoChip, demoSwitch, demosShown, onlyDemos } from './demos.js';
 import { gpuNotice, gpuStatus } from './gpu.js';
@@ -15,6 +15,7 @@ addStrings({
     budget: 'Budget', spent: 'ausgegeben', reserved: 'reserviert', since: 'seit', stage: 'Stage', status: 'Status', attempts: 'Versuche', when: 'Zeit', error: 'Fehler',
     queue: 'Generierungs-Queue', queueStates: { pending: 'offen', generating: 'generiert', reviewing: 'im Review', passed: 'bestanden', 'needs-fix': 'braucht Fix', error: 'Fehler' },
     reviews: 'Art-Director-Reviews', failedReviews: function (n) { return n + ' Review(s) nicht bestanden'; }, documents: 'Dokumente', noDocument: 'Dokument nicht gefunden', renders: 'Renders',
+    setWorlds: '3D-Welt', plan: 'Plan',
     noRenders: 'Noch kein Render.', interactiveNote: 'interaktiv',
     next: {
       interactive: function (s) { return 'In Claude Code weitermachen (' + s + '):'; },
@@ -53,6 +54,7 @@ addStrings({
     budget: 'Budget', spent: 'spent', reserved: 'reserved', since: 'for', stage: 'Stage', status: 'Status', attempts: 'Attempts', when: 'Time', error: 'Error',
     queue: 'Generation queue', queueStates: { pending: 'pending', generating: 'generating', reviewing: 'in review', passed: 'passed', 'needs-fix': 'needs a fix', error: 'error' },
     reviews: 'Art-director reviews', failedReviews: function (n) { return n + ' review(s) failed'; }, documents: 'Documents', noDocument: 'Document not found', renders: 'Renders',
+    setWorlds: '3D world', plan: 'Plan',
     noRenders: 'No render yet.', interactiveNote: 'interactive',
     next: {
       interactive: function (s) { return 'Continue in Claude Code (' + s + '):'; },
@@ -246,6 +248,17 @@ function section(title, children) {
   return el('section', { class: 'card' }, [el('h3', { text: title, style: 'margin:0 0 10px;font-size:15px' })].concat(children));
 }
 
+/**
+ * The set worlds of a project or series by set name, each with "Plan": the plates' plan viewer (HS-309). Nothing
+ * without them, which is also the case while the viewer is not written.
+ */
+function setWorldsSection(scope, slug, setWorlds) {
+  if (!setWorlds) return null;
+  return section(t('setWorlds'), [el('ul', { class: 'set-worlds' }, setWorlds.map(function (name) {
+    return el('li', { class: 'set-world' }, [el('span', { text: name }), planViewerLink(scope, slug, 'plates.html', t('plan'))]);
+  }))]);
+}
+
 function renderProject(p) {
   const main = document.getElementById('main');
   main.innerHTML = '';
@@ -284,6 +297,9 @@ function renderProject(p) {
   if (p.documents.length) main.appendChild(section(t('documents'), [el('div', { class: 'docs' }, p.documents.map(function (doc) {
     return el('a', { href: documentHash(p.slug, doc.path), text: doc.label });
   }))]));
+
+  const worlds = setWorldsSection('project', p.slug, p.setWorlds);
+  if (worlds) main.appendChild(worlds);
 
   main.appendChild(section(t('renders'), progressRows(p).concat(p.renders.length ? [el('div', { class: 'renders' }, p.renders.map(function (render) {
     return el('div', {}, [
@@ -326,6 +342,8 @@ function renderSeries(s) {
     el('div', { class: 'meta' }, [t('characters') + ' ' + s.characters + ' · ' + t('sets') + ' ' + s.sets]),
     s.canonGaps.length ? el('ul', {}, s.canonGaps.map(function (gap) { return el('li', { class: 'error', text: gap }); })) : null
   ]));
+  const worlds = setWorldsSection('series', s.slug, s.setWorlds);
+  if (worlds) main.appendChild(worlds);
   main.appendChild(section(t('episodes'), [el('table', { class: 'list' }, s.episodes.map(function (e) {
     return el('tr', { style: e.slug ? 'cursor:pointer' : '', onclick: e.slug ? function () { go('#/p/' + e.slug); } : null }, [
       el('td', { class: 'num', text: String(e.episode) }), el('td', { text: e.title }),

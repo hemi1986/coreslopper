@@ -8,6 +8,7 @@ import {
   BlockoutSchema,
   ConfigError,
   ValidationError,
+  WORLD_PLAN_VIEWER,
   asErrorMessage,
   boardServesFile,
   cameraShot as cameraShotBySlug,
@@ -162,6 +163,8 @@ export type ContactSheet =
       /** The contact sheet's review rounds with their replies, oldest first; `roundsError` when a round file is broken. */
       rounds: RoundView[];
       roundsError?: string;
+      /** The shots' plan viewer is there (`review/worlds/shots.html`): the tab links it (HS-309). */
+      worldPlan?: true;
     };
 
 /**
@@ -430,7 +433,16 @@ export async function contactSheet(projectDir: string, root?: string): Promise<C
   const { rounds, error } = await shotRounds(projectDir);
   // Only drafts on shots of the storyboard can be sent.
   const total = source.shots.reduce((sum, shot) => sum + (drafts[shot.id] ?? 0), 0);
-  return { status: 'ok', durationSeconds: source.durationSeconds, cards, drafts: total, rounds, ...(error ? { roundsError: error } : {}) };
+  const worldPlan = await fileStamp(projectDir, WORLD_PLAN_VIEWER);
+  return {
+    status: 'ok',
+    durationSeconds: source.durationSeconds,
+    cards,
+    drafts: total,
+    rounds,
+    ...(error ? { roundsError: error } : {}),
+    ...(worldPlan ? { worldPlan: true as const } : {}),
+  };
 }
 
 /**

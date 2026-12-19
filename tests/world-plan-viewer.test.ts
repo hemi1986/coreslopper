@@ -1,11 +1,15 @@
 // The board's plan viewer route (ST-270, HS-309): Meridian's plan viewers are the only served files that may run a
 // script, in a sandbox without origin and without network. Every other served file keeps the policy of ADR 0030.
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Readable } from 'node:stream';
+import { parse, stringify } from 'yaml';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
+import { FakeElement, FakeText } from './helpers/fake-dom.ts';
+import { worldRenderWorkspace, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
+import { worldSeriesWorkspace } from './helpers/world-series-project.ts';
 
 const temporary: string[] = [];
 afterEach(async () => {
@@ -153,5 +157,163 @@ describe('the plan viewer route', () => {
     const response = await get(root, '/world-plan/neon/shots.html');
 
     expect(response.status).toBe(404);
+  });
+});
+
+// ---- the links: what the board's data names and what its page modules show ----
+
+interface SheetModule {
+  sheetBody(slug: string, sheet: unknown): FakeElement[];
+}
+interface ProductionModule {
+  showProduction(key: string): Promise<unknown>;
+}
+let sheetView: SheetModule;
+let productionView: ProductionModule;
+let main: FakeElement;
+/** The workspace the page's requests go to. */
+let served = '';
+
+beforeAll(async () => {
+  vi.stubGlobal('navigator', { language: 'en-US' });
+  vi.stubGlobal('document', {
+    createElement: (tag: string) => new FakeElement(tag),
+    createTextNode: (data: string) => new FakeText(data),
+    getElementById: (id: string) => (id === 'main' ? main : null),
+    documentElement: new FakeElement('html'),
+  });
+  vi.stubGlobal('location', { hash: '' });
+  vi.stubGlobal('fetch', async (path: string) => {
+    const response = await get(served, path);
+    return { ok: response.status === 200, statusText: String(response.status), json: async () => JSON.parse(response.body) as unknown };
+  });
+  // @ts-expect-error the board's page modules are plain JS without type declarations
+  sheetView = (await import('../packages/cli/src/board/contact-sheet.js')) as SheetModule;
+  // @ts-expect-error the board's page modules are plain JS without type declarations
+  productionView = (await import('../packages/cli/src/board/production.js')) as ProductionModule;
+});
+afterAll(() => vi.unstubAllGlobals());
+
+const linksIn = (nodes: FakeElement[]) =>
+  nodes
+    .flatMap((node) => [node, ...node.all()])
+    .filter((node) => node.tagName === 'A' && /world-plan\//.test(node.getAttribute('href') ?? ''));
+const link = (node: FakeElement) => ({
+  text: node.text(),
+  href: node.getAttribute('href'),
+  target: node.getAttribute('target'),
+  rel: node.getAttribute('rel'),
+});
+const planLink = (href: string, text = 'Plan') => ({ text, href, target: '_blank', rel: 'noopener noreferrer' });
+
+describe('the contact-sheet tab', () => {
+  async function renderVideo(): Promise<WorldRenderWorkspace> {
+    const target = await worldRenderWorkspace();
+    temporary.push(target.root);
+    return target;
+  }
+  async function sheetOf(target: WorldRenderWorkspace): Promise<FakeElement[]> {
+    const response = await get(target.root, `/api/production/projects/${basename(target.projectDir)}/contact-sheet`);
+    return sheetView.sheetBody(basename(target.projectDir), JSON.parse(response.body));
+  }
+
+  it('shows "3D world · Plan" above the cards, into a new tab, once the shots\' viewer is written', async () => {
+    const target = await renderVideo();
+    await put(target.file('review/worlds/shots.html'), VIEWER);
+
+    const body = await sheetOf(target);
+
+    const slug = basename(target.projectDir);
+    expect(linksIn(body).map(link)).toEqual([planLink(`/world-plan/${slug}/shots.html`, '3D world · Plan')]);
+    const holds = (match: (node: FakeElement) => boolean) => body.findIndex((part) => [part, ...part.all()].some(match));
+    expect(holds((node) => node === linksIn(body)[0])).toBeLessThan(holds((node) => node.has('sheet-card')));
+    expect((await get(target.root, linksIn(body)[0]!.getAttribute('href')!)).body).toBe(VIEWER);
+  });
+
+  it('shows no link without the shots\' viewer, also beside the plates\' one', async () => {
+    const target = await renderVideo();
+    await put(target.file('review/worlds/plates.html'), VIEWER);
+
+    expect(linksIn(await sheetOf(target))).toEqual([]);
+  });
+});
+
+describe('a project\'s and a series\' view', () => {
+  async function show(root: string, key: string): Promise<FakeElement[]> {
+    served = root;
+    main = new FakeElement('main');
+    await productionView.showProduction(key);
+    return main.all();
+  }
+  /** Each listed set world: its name and its link. */
+  const listed = (nodes: FakeElement[]) =>
+    nodes.filter((node) => node.has('set-world')).map((row) => ({ name: row.elements()[0]!.text(), plan: linksIn([row]).map(link) }));
+
+  async function video(): Promise<WorldRenderWorkspace> {
+    const target = await worldRenderWorkspace();
+    temporary.push(target.root);
+    // A second set without a set world: it is no set world to list.
+    const bible = parse(await readFile(target.file('sets.yaml'), 'utf8')) as { sets: Record<string, unknown>[] };
+    bible.sets.push({ id: 'street', name: 'Street', description: 'A street.', prompt: 'Street.' });
+    await writeFile(target.file('sets.yaml'), stringify(bible));
+    return target;
+  }
+
+  it('lists the project\'s set worlds by set name with "Plan", into a new tab, once the plates\' viewer is written', async () => {
+    const target = await video();
+    await put(target.file('review/worlds/plates.html'), VIEWER);
+    const slug = basename(target.projectDir);
+
+    const view = await show(target.root, `project:${slug}`);
+
+    expect(listed(view)).toEqual([{ name: 'Hangar', plan: [planLink(`/world-plan/${slug}/plates.html`)] }]);
+    expect(view.filter((node) => node.tagName === 'H3').map((node) => node.text())).toContain('3D world');
+  });
+
+  it('lists none in a project without the plates\' viewer, also beside the shots\' one', async () => {
+    const target = await video();
+    await put(target.file('review/worlds/shots.html'), VIEWER);
+
+    const view = await show(target.root, `project:${basename(target.projectDir)}`);
+
+    expect(linksIn(view)).toEqual([]);
+    expect(view.filter((node) => node.tagName === 'H3').map((node) => node.text())).not.toContain('3D world');
+  });
+
+  async function series() {
+    const target = await worldSeriesWorkspace();
+    temporary.push(target.root);
+    return target;
+  }
+
+  it('lists the series\' set worlds with "Plan" once the canon holds the plates\' viewer', async () => {
+    const target = await series();
+    await put(target.canon('review/worlds/plates.html'), VIEWER);
+
+    const view = await show(target.root, 'series:orbit');
+
+    const plan = [planLink('/series-world-plan/orbit/plates.html')];
+    expect(listed(view)).toEqual([{ name: 'hangar', plan }, { name: 'bridge', plan }]);
+    expect((await get(target.root, plan[0]!.href)).body).toBe(VIEWER);
+  });
+
+  it('lists none in a series without the plates\' viewer', async () => {
+    const target = await series();
+
+    const view = await show(target.root, 'series:orbit');
+
+    expect(linksIn(view)).toEqual([]);
+    expect(listed(view)).toEqual([]);
+  });
+
+  it('lists none in an episode, whose plates\' viewer is the canon\'s: the series\' view links it', async () => {
+    const target = await series();
+    await target.episode(1, 'hangar');
+    await put(target.canon('review/worlds/plates.html'), VIEWER);
+
+    const view = await show(target.root, 'project:orbit-e01');
+
+    expect(linksIn(view)).toEqual([]);
+    expect(view.filter((node) => node.tagName === 'H2')).toHaveLength(1);
   });
 });
