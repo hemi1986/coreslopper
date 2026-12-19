@@ -123,6 +123,8 @@ flowchart LR
         CMD_ComposeImage["Compose an image"]:::cmd
         CMD_WriteBlockout["Write a blockout"]:::cmd
         CMD_RenderBlockout["Render a blockout"]:::cmd
+        CMD_WriteWorldDirection["Write a world direction"]:::cmd
+        CMD_RenderWorldShots["Render the world shots"]:::cmd
         EVT_MotionRegistryLoaded["Motion registry loaded"]:::evt
         EVT_MotionRegistryRefused["Motion registry refused"]:::evt
         EVT_PreviewRendered["Preview rendered"]:::evt
@@ -141,6 +143,10 @@ flowchart LR
         EVT_BlockoutRefused["Blockout refused"]:::evt
         EVT_ProjectMediaLinked["Project media linked"]:::evt
         EVT_DeterminismChecked["Determinism checked"]:::evt
+        EVT_WorldDirectionWritten["World direction written"]:::evt
+        EVT_WorldShotsRendered["⭐ World shots rendered"]:::evt
+        EVT_WorldRenderPlanned["World render planned"]:::evt
+        EVT_WorldRenderRefused["World render refused"]:::evt
     end
     subgraph BC_Generation["Generation"]
         CMD_RunGenerationBatch["Run a generation batch"]:::cmd
@@ -223,6 +229,8 @@ flowchart LR
         CMD_RemoveUserReference["Remove a user reference"]:::cmd
         CMD_UseLibraryCharacter["Use a library character"]:::cmd
         CMD_UseLibrarySet["Use a library set"]:::cmd
+        CMD_WriteSetWorld["Write a set world"]:::cmd
+        CMD_RenderWorldPlates["Render world plates"]:::cmd
         EVT_StyleBibleWritten["Style bible written"]:::evt
         EVT_CharacterBibleWritten["⭐ Character bible written"]:::evt
         EVT_CharacterStateAdded["Character state added"]:::evt
@@ -234,6 +242,10 @@ flowchart LR
         EVT_UserReferenceRemoved["User reference removed"]:::evt
         EVT_LibraryCharacterUsed["⭐ Library character used"]:::evt
         EVT_LibrarySetUsed["⭐ Library set used"]:::evt
+        EVT_SetWorldWritten["Set world written"]:::evt
+        EVT_WorldPlatesRendered["World plates rendered"]:::evt
+        EVT_WorldPlatesPlanned["World plates planned"]:::evt
+        EVT_WorldPlatesRefused["World plates refused"]:::evt
     end
     subgraph BC_Library["Library"]
         CMD_ImportCharacters["Take characters into the library"]:::cmd
@@ -325,6 +337,7 @@ flowchart LR
         CMD_CreateWorkspace["Create a workspace"]:::cmd
         CMD_UpdateWorkspace["Update the workspace"]:::cmd
         CMD_BuildRuntime["Build the runtime"]:::cmd
+        CMD_InstallMeridian["Install Meridian"]:::cmd
         EVT_WorkspaceCreated["Workspace created"]:::evt
         EVT_ProviderKeyStored["Provider key stored"]:::evt
         EVT_ToolInstalled["Tool installed"]:::evt
@@ -334,6 +347,8 @@ flowchart LR
         EVT_LayoutMigrated["Layout migrated"]:::evt
         EVT_RuntimeBuilt["Runtime built"]:::evt
         EVT_BoardContainerStarted["Board container started"]:::evt
+        EVT_MeridianInstalled["Meridian installed"]:::evt
+        EVT_MeridianInstallRefused["Meridian install refused"]:::evt
     end
     subgraph BC_Bench["Model bench"]
         CMD_AddBenchCase["Add a bench case"]:::cmd
@@ -443,6 +458,7 @@ flowchart LR
     EXT_ToolInstallers[["Tool installers"]]:::ext
     EXT_Docker[["Docker"]]:::ext
     EXT_ClaudeCode[["Claude Code"]]:::ext
+    EXT_Meridian[["Meridian"]]:::ext
     POL_RunNextStage{{"Run the next autonomous stage"}}:::pol
     POL_HardStop{{"A hard stop fails the stage and halts the pipeline"}}:::pol
     POL_AnswerOpenRounds{{"Open review rounds are answered before the next autonomous stage"}}:::pol
@@ -524,6 +540,8 @@ flowchart LR
     RM_AgentConversation[("Agent conversation")]:::rm
     RM_SessionClaim[("Session claim")]:::rm
     RM_AgentTab[("Agent tab")]:::rm
+    RM_MeridianStatus[("Meridian status")]:::rm
+    RM_WorldShots[("World shots")]:::rm
     ACT_SetupSkill --> CMD_CreateProject
     CMD_CreateProject --> EVT_ProjectCreated
     ACT_Orchestrator --> CMD_StartStage
@@ -908,6 +926,21 @@ flowchart LR
     CMD_ShowAgentReport --> EVT_AgentReportRefused
     ACT_User --> CMD_RemoveAgentReport
     CMD_RemoveAgentReport --> EVT_AgentReportRemoved
+    ACT_User --> CMD_InstallMeridian
+    CMD_InstallMeridian --> EVT_MeridianInstalled
+    CMD_InstallMeridian --> EVT_MeridianInstallRefused
+    ACT_StageRunner --> CMD_WriteSetWorld
+    CMD_WriteSetWorld --> EVT_SetWorldWritten
+    ACT_StageRunner --> CMD_RenderWorldPlates
+    CMD_RenderWorldPlates --> EVT_WorldPlatesRendered
+    CMD_RenderWorldPlates --> EVT_WorldPlatesPlanned
+    CMD_RenderWorldPlates --> EVT_WorldPlatesRefused
+    ACT_StageRunner --> CMD_WriteWorldDirection
+    CMD_WriteWorldDirection --> EVT_WorldDirectionWritten
+    ACT_StageRunner --> CMD_RenderWorldShots
+    CMD_RenderWorldShots --> EVT_WorldShotsRendered
+    CMD_RenderWorldShots --> EVT_WorldRenderPlanned
+    CMD_RenderWorldShots --> EVT_WorldRenderRefused
     EVT_StageCompleted --> POL_RunNextStage
     EVT_StageSkipped --> POL_RunNextStage
     POL_RunNextStage --> CMD_StartStage
@@ -1011,6 +1044,7 @@ flowchart LR
     EVT_VerdictGiven -.-> RM_AssetPackages
     EVT_AttemptFiled -.-> RM_AssetPackages
     EVT_StageStarted -.-> RM_AssetPackages
+    EVT_WorldShotsRendered -.-> RM_AssetPackages
     RM_AssetPackages -.-> ACT_Orchestrator
     RM_AssetPackages -.-> ACT_StageRunner
     EVT_ProjectCreated -.-> RM_ProductionView
@@ -1093,6 +1127,7 @@ flowchart LR
     EVT_StoryboardValidated -.-> RM_ContactSheet
     EVT_AttemptFiled -.-> RM_ContactSheet
     EVT_BlockoutRendered -.-> RM_ContactSheet
+    EVT_WorldShotsRendered -.-> RM_ContactSheet
     RM_ContactSheet -.-> ACT_User
     EVT_GenerationCompleted -.-> RM_Manifest
     EVT_GenerationReused -.-> RM_Manifest
@@ -1217,6 +1252,7 @@ flowchart LR
     EVT_ProviderKeyStored -.-> RM_DoctorReport
     EVT_ToolInstalled -.-> RM_DoctorReport
     EVT_LayoutMigrated -.-> RM_DoctorReport
+    EVT_MeridianInstalled -.-> RM_DoctorReport
     RM_DoctorReport -.-> ACT_User
     EVT_WorkspaceUpdated -.-> RM_UpdateReport
     EVT_ConflictCopyWritten -.-> RM_UpdateReport
@@ -1298,6 +1334,16 @@ flowchart LR
     EVT_BoardQuestionDismissed -.-> RM_AgentTab
     EVT_AgentSessionEnded -.-> RM_AgentTab
     RM_AgentTab -.-> ACT_User
+    EVT_MeridianInstalled -.-> RM_MeridianStatus
+    EVT_MeridianInstallRefused -.-> RM_MeridianStatus
+    EVT_WorkspaceUpdated -.-> RM_MeridianStatus
+    RM_MeridianStatus -.-> ACT_User
+    RM_MeridianStatus -.-> ACT_StageRunner
+    RM_MeridianStatus -.-> ACT_SetupSkill
+    EVT_StoryboardValidated -.-> RM_WorldShots
+    EVT_WorldDirectionWritten -.-> RM_WorldShots
+    EVT_WorldShotsRendered -.-> RM_WorldShots
+    RM_WorldShots -.-> ACT_StageRunner
     classDef evt fill:#a3391f,stroke:#e65100,color:#fff
     classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
     classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
@@ -2935,6 +2981,61 @@ flowchart LR
     classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
 ```
 
+### From a set with a set world to world shots in the film
+
+The treatment or the series bible gives a set a set world; the agent builds it with Meridian's catalog, world plates renders the set's plates from it and the art director judges them. The storyboard agent makes a shot a world shot where the picture is the place itself, or an AI clip on a rendered plate where a character is in it. In the assets stage the agent writes a world direction per world shot, world render plans, drafts and renders the clips, the art director judges each, and the render plays them as rendered (user, 2026-12-19, feature meridian)
+
+```mermaid
+flowchart LR
+    ACT_StageRunner(["Stage runner"]):::act
+    CMD_WriteSetBible["Write the set bible"]:::cmd
+    EVT_SetBibleWritten["Set bible written"]:::evt
+    CMD_WriteSetWorld["Write a set world"]:::cmd
+    EVT_SetWorldWritten["Set world written"]:::evt
+    CMD_RenderWorldPlates["Render world plates"]:::cmd
+    EVT_WorldPlatesRendered["World plates rendered"]:::evt
+    ACT_ArtDirector(["Art director"]):::act
+    CMD_GiveVerdict["Give a verdict"]:::cmd
+    EVT_VerdictGiven["⭐ Verdict given"]:::evt
+    CMD_WriteStoryboard["Write storyboard"]:::cmd
+    EVT_StoryboardWritten["⭐ Storyboard written"]:::evt
+    CMD_ValidateStoryboard["Validate storyboard"]:::cmd
+    EVT_StoryboardValidated["Storyboard validated"]:::evt
+    CMD_WriteWorldDirection["Write a world direction"]:::cmd
+    EVT_WorldDirectionWritten["World direction written"]:::evt
+    CMD_RenderWorldShots["Render the world shots"]:::cmd
+    EVT_WorldShotsRendered["⭐ World shots rendered"]:::evt
+    CMD_RenderFormat["Render a format"]:::cmd
+    EVT_FormatRendered["⭐ Format rendered"]:::evt
+    ACT_StageRunner --> CMD_WriteSetBible
+    CMD_WriteSetBible --> EVT_SetBibleWritten
+    EVT_SetBibleWritten --> CMD_WriteSetWorld
+    CMD_WriteSetWorld --> EVT_SetWorldWritten
+    EVT_SetWorldWritten --> CMD_RenderWorldPlates
+    CMD_RenderWorldPlates --> EVT_WorldPlatesRendered
+    EVT_WorldPlatesRendered --> ACT_ArtDirector
+    ACT_ArtDirector --> CMD_GiveVerdict
+    CMD_GiveVerdict --> EVT_VerdictGiven
+    EVT_VerdictGiven --> CMD_WriteStoryboard
+    CMD_WriteStoryboard --> EVT_StoryboardWritten
+    EVT_StoryboardWritten --> CMD_ValidateStoryboard
+    CMD_ValidateStoryboard --> EVT_StoryboardValidated
+    EVT_StoryboardValidated --> CMD_WriteWorldDirection
+    CMD_WriteWorldDirection --> EVT_WorldDirectionWritten
+    EVT_WorldDirectionWritten --> CMD_RenderWorldShots
+    CMD_RenderWorldShots --> EVT_WorldShotsRendered
+    EVT_WorldShotsRendered --> CMD_RenderFormat
+    CMD_RenderFormat --> EVT_FormatRendered
+    classDef evt fill:#a3391f,stroke:#e65100,color:#fff
+    classDef cmd fill:#64b5f6,stroke:#0d47a1,color:#000
+    classDef pol fill:#ce93d8,stroke:#4a148c,color:#000
+    classDef rm fill:#81c784,stroke:#1b5e20,color:#000
+    classDef act fill:#a3751f,stroke:#f57f17,color:#000
+    classDef ext fill:#f48fb1,stroke:#880e4f,color:#000
+    classDef agg fill:#ffe082,stroke:#ff6f00,color:#000
+    classDef hs fill:#e57373,stroke:#b71c1c,color:#fff
+```
+
 ## Bounded Contexts & Aggregates
 
 | Context | Purpose | Aggregates | Events |
@@ -2947,12 +3048,12 @@ flowchart LR
 | Generation (`BC-Generation`) | Turns the items of a generation batch into provider calls for a model role – each refused up front when the batch does not fit the budget, served from the generation cache when the same request ran before, recorded in the manifest, and billed to the project budget at its planned cost | Cached generation, Model roles, GPU rental, Tela server, Model set | Generation batch refused, Generation completed, Generation reused from the cache, Generation failed, Clip restored, Generation filed, Model roles changed, ComfyUI restarted, Tela started, Tela start refused, Tela stopped, GPU memory freed, Model set installed, Model set install refused, Reference module baked, GPU rented, GPU rental refused, GPU ready, GPU rental overdue, GPU shut down |
 | Series (`BC-Series`) | Keeps a series' umbrella budget and episode plan and creates its episodes with the series' formats, providers and brand | Series | Series created, Episode created, Episode refused, Canon spend recorded |
 | Scripted audio (`BC-ScriptedAudio`) | Turns the script of an episode or a meme into takes – generated, imported, taken from clips or copied from the sound library – and the takes into an episode track with speaker stems, subtitles and lip-sync audio, the scripted project's replacement for the song (HS-258; documentation only, the code stays where it is) | Script, Take registry, Episode track, Post-credits track | Script written, Script revised, Script validated, Take generated, Ambience generated, Take imported, Voice track stopped, Episode track built, Post-credits scene written, Post-credits scene removed, Post-credits scene refused, Post-credits track built, Subtitles written, Lip-sync audio cut, Library sound taken |
-| Bibles (`BC-Bibles`) | Holds what a production must look and sound like before any shot is generated – the style bible, the character bible with its character states, the set bible with plates and prop references, and the user references – per music video, or once per series canon that every episode reads and may only add to | Style bible, Character bible, Set bible, User references | Style bible written, Character bible written, Character state added, Set bible written, Plate added, Prop reference added, User reference added, User reference updated, User reference removed, Library character used, Library set used |
+| Bibles (`BC-Bibles`) | Holds what a production must look and sound like before any shot is generated – the style bible, the character bible with its character states, the set bible with plates and prop references, and the user references – per music video, or once per series canon that every episode reads and may only add to | Style bible, Character bible, Set bible, User references, Set world | Style bible written, Character bible written, Character state added, Set bible written, Plate added, Prop reference added, User reference added, User reference updated, User reference removed, Library character used, Library set used, Set world written, World plates rendered, World plates planned, World plates refused |
 | Library (`BC-Library`) | Keeps the workspace's reusable characters and sets across productions – takes the characters and sets of finished bibles in and copies a character's identity with the states the user chooses, or a set with its plates, into a new music video or series canon | Library character, Library set | Library character created, Library character extended, Library character updated, Library file added, Library file removed, Library character deleted, Library character use refused, Library set created, Library set extended, Library set updated, Library set file added, Library set file removed, Library set deleted, Library set use refused |
-| Render (`BC-Render`) | Turns a validated project into its videos and images – a render per format from one composition, previews for checks, Shorts cut from the 9:16 render, and composed images (thumbnails, covers, feed images) from a generated image and the style bible – and keeps a project's media in the media directory | Render, Short, Composed image, Blockout, Motion registry | Motion registry loaded, Motion registry refused, Preview rendered, Passage rendered, Format rendered, Still rendered, Render failed, Short cut, Short refused, Short opening judged, Short opening check refused, Image composed, Image composition refused, Blockout written, Blockout rendered, Blockout refused, Project media linked, Determinism checked |
+| Render (`BC-Render`) | Turns a validated project into its videos and images – a render per format from one composition, previews for checks, Shorts cut from the 9:16 render, and composed images (thumbnails, covers, feed images) from a generated image and the style bible – and keeps a project's media in the media directory | Render, Short, Composed image, Blockout, Motion registry, World render | Motion registry loaded, Motion registry refused, Preview rendered, Passage rendered, Format rendered, Still rendered, Render failed, Short cut, Short refused, Short opening judged, Short opening check refused, Image composed, Image composition refused, Blockout written, Blockout rendered, Blockout refused, Project media linked, Determinism checked, World direction written, World shots rendered, World render planned, World render refused |
 | Release (`BC-Release`) | Turns a finished project into everything its release needs – the release folder with its manifest, the platform texts laid out and checked against the limits, the release calendar planned across the workspace, and the release board where the user ticks off what went live and gives the one release approval | Release package, Release calendar, Release status, Short measurements | Upload data written, Release package built, Release rules broken, Upload text rendered, Release calendar planned, Release day fixed, Calendar event marked done, Live URL recorded, Short measured, Short measurement refused, Short measurements pulled, Short measurement pull refused, Release approved, Approval withdrawn, Approval refused, Release checked, Calendar event taken over, Calendar event given back |
 | Publishing (`BC-Publish`) | Gets an approved release onto the platforms – the publish command uploads by hand, privately or as drafts; the release autopilot posts every calendar event a platform API can post at its time once the user approved the release, without ever posting twice; the platform credentials and the watchdog round that runs it every few minutes | Publish log, Autopilot log, Autopilot round, Platform credentials | Platform authorized, Token rotated, Publish planned, Video uploaded, Upload failed, Autopilot round run, Post claimed, Calendar event posted, Calendar event uploaded, Video went public, Post attempt failed, Pinned comment posted, Spotify link appended, Microsite page deployed, Retry requested, Post forced, Timer installed |
-| Workspace (`BC-Workspace`) | Gives the user a private, self-contained workspace and keeps it current – init and its onboarding copy the runtime snapshot, store the provider keys and record the baseline; update merges a newer runtime against the baseline without losing the user's own edits; doctor checks the workspace, tools and keys; migrate-layout moves an old layout; the board container runs the board and its watchdog. Upstream, the runtime build decides what ships | Workspace marker, Runtime snapshot | Workspace created, Provider key stored, Tool installed, Dependencies installed, Workspace updated, Conflict copy written, Layout migrated, Runtime built, Board container started |
+| Workspace (`BC-Workspace`) | Gives the user a private, self-contained workspace and keeps it current – init and its onboarding copy the runtime snapshot, store the provider keys and record the baseline; update merges a newer runtime against the baseline without losing the user's own edits; doctor checks the workspace, tools and keys; migrate-layout moves an old layout; the board container runs the board and its watchdog. Upstream, the runtime build decides what ships | Workspace marker, Runtime snapshot, Meridian installation | Workspace created, Provider key stored, Tool installed, Dependencies installed, Workspace updated, Conflict copy written, Layout migrated, Runtime built, Board container started, Meridian installed, Meridian install refused |
 | Model bench (`BC-Bench`) | Replays fixed scenes from past projects – the bench cases – on several bench targets before a model, workflow, server or provider switch, measures every result mechanically, has the art director score it against the case's rubric and the user rate it, and ends with a recommendation per operation; it has its own budget and never produces project assets | Bench case, Bench run, Bench budget | Bench case added, Bench target added, Bench fixtures imported, Bench run planned, Bench run refused over budget, Bench result recorded, Bench result refused, Bench result failed, Bench result skipped, Bench spend recorded, Bench case scored, Bench report built, Bench result rated, Ratings exported |
 | Board (`BC-Board`) | The workspace's local page that hosts the views of the other contexts – production, review, release, the release calendar, the character library and the wizard – behind one navigation; it starts the server, routes, serves the page and the whitelisted files, guards every write and chooses the language, and owns no state of its own – every write goes to the module of the context that owns it | – | Board started, Board view opened, Board refreshed, Board file served, Board file refused, Board write refused |
 | Sound library (`BC-SoundLibrary`) | Keeps the workspace's recurring meme sounds – the user adds, describes, corrects and removes library sounds; the meme skill picks from them by what they are used for, and the voice track copies a chosen sound into a meme as a take | Library sound | Library sound added, Library sound refused, Library sound updated, Library sound remeasured, Library sound removed, Sound library checked |
@@ -3006,3 +3107,6 @@ flowchart LR
 | Board question (`AGG-BoardQuestion`) | Agent dialogue | target | – |
 | Agent session (`AGG-AgentSession`) | Agent dialogue | target | – |
 | Agent report (`AGG-AgentReport`) | Agent dialogue | target | – |
+| Meridian installation (`AGG-MeridianInstall`) | Workspace | target | – |
+| Set world (`AGG-SetWorld`) | Bibles | target | – |
+| World render (`AGG-WorldRender`) | Render | target | – |

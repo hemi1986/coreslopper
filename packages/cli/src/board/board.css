@@ -365,6 +365,9 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .shots figure { margin: 0; font-size: var(--fs-xs); }
 .shots img { width: 100%; border-radius: var(--radius); display: block; background: var(--chip); }
 .shots figcaption { color: var(--muted); margin-top: 3px; }
+ul.set-worlds { list-style: none; padding: 0; margin: 0; font-size: var(--fs-sm); }
+ul.set-worlds li { display: flex; gap: 12px; padding: 4px 0; }
+.set-worlds a, .sheet-plan a { color: var(--accent); }
 ul.activity { list-style: none; padding: 0; margin: 0 0 20px; font-size: var(--fs-sm); }
 ul.activity li { padding: 4px 0; border-bottom: var(--border); }
 ul.activity a { color: var(--accent); }

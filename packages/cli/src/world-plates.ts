@@ -8,6 +8,7 @@ import {
   SeriesSchema,
   SetBibleSchema,
   ValidationError,
+  WORLD_PLATES_VIEWER,
   WorldPlatesRecordSchema,
   isMeridianName,
   isSetWorldPath,
@@ -443,9 +444,8 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
   // Every run Meridian staged writes its plan viewer.
   const writeViewer = async (): Promise<string | undefined> => {
     if (!existsSync(join(out, 'Plan.html'))) return undefined;
-    const viewer = join('review', 'worlds', 'plates.html');
-    await installFile(join(out, 'Plan.html'), join(project, viewer));
-    return viewer;
+    await installFile(join(out, 'Plan.html'), join(project, ...WORLD_PLATES_VIEWER.split('/')));
+    return WORLD_PLATES_VIEWER;
   };
   if (plan) {
     const viewer = await writeViewer();

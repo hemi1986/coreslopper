@@ -99,6 +99,15 @@ export function media(slug, path) { return '/media/' + encodeURIComponent(slug) 
 /** A file of a project, relative to the project. */
 export function projectFile(slug, path) { return '/files/' + encodeURIComponent(slug) + '/' + encodePath(path); }
 
+/**
+ * A link to Meridian's plan viewer (`plates.html` or `shots.html`) of a project or, with `scope` 'series', a series
+ * canon (HS-309): its own route, in a new tab that gets no opener.
+ */
+export function planViewerLink(scope, slug, name, text) {
+  const route = scope === 'series' ? '/series-world-plan/' : '/world-plan/';
+  return el('a', { href: route + encodeURIComponent(slug) + '/' + name, target: '_blank', rel: 'noopener noreferrer', text: text });
+}
+
 export function copyButton(value, labels) {
   const button = el('button', { class: 'copy', text: labels.copy });
   button.onclick = function (event) {
