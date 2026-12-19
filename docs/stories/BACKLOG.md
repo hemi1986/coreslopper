@@ -4,7 +4,7 @@
 
 **Progress: 130 of 133 domain stories done** · scenarios 483 of 492
 
-**269 stories** · In Progress: 0 · Ready: 11 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 258 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 10 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 259 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,7 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-265](ST-265-qa-checks-the-world-render.md) | qa fails on a missing, draft or outdated world render | task | – | should | – | low | ST-261 |
 | [ST-266](ST-266-the-art-director-judges-a-world-shot.md) | The art director judges a world shot | task | – | should | – | low | ST-261 |
 | [ST-267](ST-267-assets-plan-has-a-world-package.md) | The asset packages hold one package for the world shots | task | – | should | – | low | ST-266 |
 | [ST-268](ST-268-world-shots-skill-and-storyboard.md) | The storyboard agent plans world shots and the world-shots skill renders them | task | – | should | – | low | ST-254, ST-263, ST-267 |
