@@ -1710,7 +1710,7 @@ program
 
 program
   .command('review-image [project]')
-  .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon, or on a motion component from one sheet of rendered stills; appends to verdicts.jsonl and prints the verdict as JSON.')
+  .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon, or on a motion component or a world shot from one sheet of rendered frames; appends to verdicts.jsonl and prints the verdict as JSON.')
   .option('--image <paths>', 'Image to judge; comma-separated for several')
   .option('--component <name>', 'Motion component to judge: the first, middle, and last frame of each shot that draws it (at most 4 shots), in 16:9, 9:16, and 1:1, on one labelled sheet')
   .option('--clip <mp4>', 'Clip to judge: its first, middle, and last frame are extracted and reviewed, and the first frame is measured against the start keyframe')
@@ -1718,14 +1718,29 @@ program
   .option('--shot <id>', 'Storyboard shot the keyframe or clip belongs to')
   .option('--blockout <shot>', 'Blockout preview to judge: its first, middle, and last frame against the shot; subject blockout:<shot>')
   .option('--ref <kind:id>', 'Continuity reference instead of a shot, e.g. state:hf7/walkman-shared, plate:house-ruin/yard-wide, prop:scarf')
+  .option('--world <shot>', 'World shot to judge: the first, middle, and last frame of each of its rendered clips on one labelled sheet; subject world:<shot>')
   .option('--attempt <n>', 'Attempt number of this image', '1')
   .option('--focus <text>', 'Extra checks, e.g. the issues the previous attempt failed on')
   .action(
     (
       project: string | undefined,
-      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; blockout?: string; component?: string; attempt: string; focus?: string },
+      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; blockout?: string; component?: string; world?: string; attempt: string; focus?: string },
     ) =>
       run(async () => {
+        if (options.world !== undefined) {
+          if (options.image || options.clip || options.startFrame || options.shot || options.blockout || options.ref || options.component !== undefined) {
+            throw new ValidationError('Pass --world alone, without --image, --clip, --start-frame, --shot, --blockout, --ref, or --component.');
+          }
+          const { reviewWorldShot } = await import('./world-review.js');
+          const verdict = await reviewWorldShot(projectDirFromArg(project), {
+            shot: options.world,
+            attempt: Number(options.attempt),
+            focus: options.focus,
+          });
+          console.log(JSON.stringify(verdict));
+          if (verdict.verdict === 'fail') process.exitCode = 2;
+          return;
+        }
         if (options.component !== undefined) {
           if (options.image || options.clip || options.startFrame || options.shot || options.blockout || options.ref) {
             throw new ValidationError('Pass --component alone, without --image, --clip, --start-frame, --shot, --blockout, or --ref.');
@@ -1757,7 +1772,7 @@ program
 
 program
   .command('verdicts [project]')
-  .description('Last art-director verdict per shot, reference, and motion component of a project or series canon (from verdicts.jsonl).')
+  .description('Last art-director verdict per shot, reference, motion component, and world shot of a project or series canon (from verdicts.jsonl).')
   .option('--failed', 'Only the subjects whose last verdict is a fail')
   .option('--json', 'Print machine-readable JSON')
   .action((project: string | undefined, options: { failed?: boolean; json?: boolean }) =>
