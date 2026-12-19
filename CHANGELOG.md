@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.26.0](https://github.com/hemi1986/coreslopper/compare/v0.25.0...v0.26.0) (2026-12-19)
+
+
+### Features
+
+* **bibles:** a set names its set world and a plate its plate view (ST-253) ([921e8ef](https://github.com/hemi1986/coreslopper/commit/921e8ef483a902a5188c6e24dd7644f06a8c1fd0))
+* **meridian:** meridian run passes a command to the installed Meridian (ST-252) ([5d7f33e](https://github.com/hemi1986/coreslopper/commit/5d7f33e3f67443659e1cd2e6e39b6ab70d82e00a))
+* **meridian:** meridian status and the Meridian rows of doctor (ST-251) ([c5b1c80](https://github.com/hemi1986/coreslopper/commit/c5b1c80c74ecbc4b1a75b9c43c9af9d6335b1e8e))
+* **meridian:** render on the GPU the workspace names under WSL (ST-250) ([1563264](https://github.com/hemi1986/coreslopper/commit/1563264636421a3da79f09086aaf56ad15400e9d))
+* **meridian:** world plates renders the plates of a set from its set world (ST-256) ([23d2de1](https://github.com/hemi1986/coreslopper/commit/23d2de123cbdcb9335ff9a6dde96cc9ee1904601))
+* **meridian:** world render renders the world shots into their clips (ST-260) ([e113b57](https://github.com/hemi1986/coreslopper/commit/e113b57b494aca814f270cb7e1debf7e53a491c5))
+* **skills:** the treatment and the series bible plan set worlds (ST-254) ([9f2e6c4](https://github.com/hemi1986/coreslopper/commit/9f2e6c4f56a80471af3b34992e29126499547572))
+* **storyboard:** a storyboard shot can be a world shot (ST-258) ([c3714d1](https://github.com/hemi1986/coreslopper/commit/c3714d136ae4808c79476fdb6da356821534e53e))
+* **storyboard:** a world direction is checked when it is written (ST-259) ([63e5dff](https://github.com/hemi1986/coreslopper/commit/63e5dff6653a754d1305f71cf0f6832c5bba9794))
+
+
+### Bug Fixes
+
+* **bibles:** refuse reserved device names as set world ids (ST-253) ([4a8fd37](https://github.com/hemi1986/coreslopper/commit/4a8fd37aad34a5a4e36c169fc2fa017535b749b0))
+* **meridian:** a doctor answer without an OpenGL version is not ready (ST-249) ([df1ec4c](https://github.com/hemi1986/coreslopper/commit/df1ec4c23084ff6418ea0c5e59bd0ea2cdf1218d))
+* **meridian:** a negative check names the storyboard shot, the stage record is checked before filing, the refusal says what is kept (ST-260) ([adc0a2b](https://github.com/hemi1986/coreslopper/commit/adc0a2b129ed5a094345c90bf5a25fd9fbabb7c5))
+* **meridian:** a plate is current only for the venue file the set names; skills exempt plates with a view from generating (ST-257, ST-255) ([5ecc839](https://github.com/hemi1986/coreslopper/commit/5ecc8397305f319f396b58902d6a8c41b87bf4ed))
+* **meridian:** name the right hint for a missing git (ST-249) ([522b3fe](https://github.com/hemi1986/coreslopper/commit/522b3fe12ac8e3774132d8131586dcf2673e6b2c))
+* **meridian:** refuse run --stage-to and relay signals in meridian run (ST-252) ([b8beb3a](https://github.com/hemi1986/coreslopper/commit/b8beb3a98c58f1ca3e6e82f91f4aa2cb1b1ddd68))
+* **meridian:** settle the open questions of the meridian run ([d1612ec](https://github.com/hemi1986/coreslopper/commit/d1612ec0c70a4d74010a75ea199af3fc3210ef66))
+* **meridian:** settle the open questions of the meridian run ([d9ddbd7](https://github.com/hemi1986/coreslopper/commit/d9ddbd768d19430f482a1c452204eec1803af9c5))
+* **meridian:** write plate refs by id and name refused sets by whole names (ST-256) ([504a99a](https://github.com/hemi1986/coreslopper/commit/504a99acb67119be2bd33d43d06cb090e1c44f27))
+* **storyboard:** an effect without a start starts at frame 0 (ST-259) ([5a01082](https://github.com/hemi1986/coreslopper/commit/5a0108235108a6f6e74cb141399a1e14135eebbc))
+* **storyboard:** the world-shot queue test fails without the world-shot skip (ST-258) ([6cd00e9](https://github.com/hemi1986/coreslopper/commit/6cd00e92ad89c36e6bb3a00548fa428ed4d7bcdd))
+* **storyboard:** type the world-direction test rows (ST-259) ([928010b](https://github.com/hemi1986/coreslopper/commit/928010ba6b97af58c00d289cc1fe31b2cb9fcedf))
+
+
+### Documentation
+
+* **meridian:** approve the stories and accept ADR 0075 (ST-249 to ST-275) ([8ae32bd](https://github.com/hemi1986/coreslopper/commit/8ae32bd3b68902e647ffe1a77530872456f37bbe))
+* **meridian:** approve the stories and accept ADR 0075 (ST-249 to ST-275) ([4f8fcd9](https://github.com/hemi1986/coreslopper/commit/4f8fcd9aaf5c6c6daf5fb027c714ff12c9d5d708))
+* **meridian:** specify set worlds and world shots through Meridian (ST-249 to ST-275) ([91e2284](https://github.com/hemi1986/coreslopper/commit/91e22842a0b643eb93ae70da4c59d6b77dcd10aa))
+* **meridian:** specify set worlds and world shots through Meridian (ST-249 to ST-275) ([9ac84c2](https://github.com/hemi1986/coreslopper/commit/9ac84c2a86ab78e896805b7011de3be2616c0e27))
+
 ## [0.25.0](https://github.com/hemi1986/coreslopper/compare/v0.24.0...v0.25.0) (2026-12-19)
 
 
