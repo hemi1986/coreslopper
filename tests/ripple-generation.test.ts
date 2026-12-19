@@ -18,14 +18,17 @@ afterEach(() => {
 });
 afterAll(() => rmSync(media, { recursive: true, force: true }));
 
-/** A small clip of `seconds` at 24 fps with a sound track; `label` makes its bytes its own. */
-function clip(seconds: number, label: string): Buffer {
+/**
+ * A small clip of `seconds` at 24 fps with a sound track of `soundSeconds` (default the same); `label` makes its
+ * bytes its own.
+ */
+function clip(seconds: number, label: string, soundSeconds = seconds): Buffer {
   const out = join(media, `${label}.mp4`);
   execFileSync(resolveBinary('ffmpeg'), [
     '-v', 'error', '-y',
-    '-f', 'lavfi', '-i', 'color=c=black:s=64x64:r=24',
-    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
-    '-t', String(seconds), '-c:v', 'libx264', '-c:a', 'aac', '-metadata', `comment=${label}`, out,
+    '-f', 'lavfi', '-i', `color=c=black:s=64x64:r=24:d=${seconds}`,
+    '-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=48000:d=${soundSeconds}`,
+    '-c:v', 'libx264', '-c:a', 'aac', '-metadata', `comment=${label}`, out,
   ]);
   return readFileSync(out);
 }
@@ -99,8 +102,8 @@ const rippleItem = (second: number) => ({
   out: 'assets/clips/attempts/shot-004-a2.mp4',
 });
 
-const run = (target: Awaited<ReturnType<typeof project>>, second: number) =>
-  runBatch(target, BatchSchema.parse([rippleItem(second)]), { log: false, cacheKey: { test: randomUUID() } });
+const run = (target: Awaited<ReturnType<typeof project>>, second: number, extra: Record<string, unknown> = {}) =>
+  runBatch(target, BatchSchema.parse([{ ...rippleItem(second), ...extra }]), { log: false, cacheKey: { test: randomUUID() } });
 
 describe('Ripple generation', () => {
   it("ST-244: A Ripple item runs the Max workflow's Ripple mode", async () => {
@@ -119,6 +122,11 @@ describe('Ripple generation', () => {
     expect(rippleClip.class_type).toBe('WN_RippleClip');
     expect(rippleClip.inputs).toMatchObject({ video: uploaded(source, '.mp4'), megapixels: 0.52, window_start: 0 });
     expect(JSON.parse(String(rippleClip.inputs.markers))).toEqual([{ id: 1, frame: 48, edited: '', edited_at: null }]);
+    // The spike's wiring: the graph reads the Ripple Clip's ripple, frames_to_edit and audio outputs.
+    const clipId = nodesWithTitle(workflow, 'cs_ripple_clip')[0]!;
+    expect(tagged('cs_ripple_in').inputs.on_true).toEqual([clipId, 1]);
+    expect(tagged('cs_ripple_frames').inputs.on_true).toEqual([clipId, 0]);
+    expect(tagged('cs_ripple_sound').inputs.on_true).toEqual([clipId, 3]);
     const apply = tagged('cs_ripple_apply');
     const editedLoader = workflow[(apply.inputs.edited_anchor_1 as [string, number])[0]]!;
     expect(editedLoader).toMatchObject({ class_type: 'LoadImage', inputs: { image: uploaded(EDITED, '.png') } });
@@ -138,6 +146,21 @@ describe('Ripple generation', () => {
     const target = await project('minimax-h3-max', clip(5, randomUUID()));
     await expect(run(target, 6)).rejects.toThrow('ripple: the edited frame at 6.0 s lies outside the 5.0 s clip');
     expect(comfy.calls).toEqual([]);
+  });
+
+  it('counts the clip by the frames of its picture, not by a sound track that runs past it', async () => {
+    const comfy = fakeComfy();
+    const target = await project('minimax-h3-max', clip(5, randomUUID(), 6));
+    await expect(run(target, 5.5)).rejects.toThrow('ripple: the edited frame at 5.5 s lies outside the 5.0 s clip');
+    expect(comfy.calls).toEqual([]);
+  });
+
+  it('refuses node_inputs that would change the Ripple Clip or the edited frame', async () => {
+    fakeComfy();
+    const target = await project('minimax-h3-max', clip(5, randomUUID()));
+    for (const key of ['cs:ripple_clip.markers', 'cs:ripple_edit.image']) {
+      await expect(run(target, 2, { params: { node_inputs: { [key]: 'x' } } })).rejects.toThrow('cannot change');
+    }
   });
 
   it('ST-244: A Ripple item runs on the Max workflow whatever the clip model', async () => {

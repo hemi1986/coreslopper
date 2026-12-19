@@ -103,6 +103,18 @@ export function hasSoundTrack(path: string): boolean {
   return streams.trim() !== '';
 }
 
+/** The frames of a clip's video stream, counted: its length without a sound track that runs past the picture. */
+export function probeFrameCount(path: string): number {
+  const text = execFileSync(
+    resolveBinary('ffprobe'),
+    ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', path],
+    { encoding: 'utf8', stdio: 'pipe' },
+  ).trim();
+  const count = Number(text.split(',').at(-1));
+  if (!Number.isInteger(count) || count <= 0) throw new Error(`Could not count the frames of ${path}.`);
+  return count;
+}
+
 export function probeDuration(path: string): number {
   const ffprobe = resolveBinary('ffprobe');
   const duration = Number(

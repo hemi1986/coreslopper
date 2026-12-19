@@ -85,7 +85,7 @@ import {
   wanSize,
   type ClipOptions,
 } from './clip-options.js';
-import { cutOpening, hasSoundTrack, muxOriginalAudio, probeDuration } from './media.js';
+import { cutOpening, hasSoundTrack, muxOriginalAudio, probeDuration, probeFrameCount } from './media.js';
 import { CRASH_ZOOM_POST_PROCESS_KEY, snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
 import { committedEpisodeBudgets } from './series.js';
 import { markVastRunning } from './gpu-server.js';
@@ -196,9 +196,9 @@ export const BatchItemSchema = z
   .refine(
     (item) =>
       item.operation === 'rippleVideo'
-        ? [item.flex, item.fl2va, item.h3].every((value) => value === undefined)
+        ? [item.flex, item.fl2va, item.h3, item.negativePrompt].every((value) => value === undefined)
         : [item.prompt, item.flex, item.fl2va, item.h3].filter((value) => value !== undefined).length === 1,
-    { message: 'Give exactly one of "prompt", "flex", "fl2va", or "h3" (a rippleVideo item takes at most a "prompt").' },
+    { message: 'Give exactly one of "prompt", "flex", "fl2va", or "h3" (a rippleVideo item takes at most a "prompt", and no "negativePrompt").' },
   )
   .refine(
     (item) =>
@@ -668,18 +668,16 @@ function cameraSwitchReason(
   return undefined;
 }
 
-/** The most frames the Ripple Clip node edits: 17n+5 at n = 14, 10.125 s at 24 fps (ST-240). */
-const RIPPLE_MAX_FRAMES = 243;
-
 /**
- * Check a Ripple item before any call: the Max workflow runs it, the clip exists and fits Ripple's 243 frames, and
- * the edited frame lies inside it (ST-244). Returns the clip's absolute path and length.
+ * Check a Ripple item before any call: the Max workflow runs it, the clip exists, its frames fit the catalog's
+ * `maxDuration` (243 frames, ST-240), and the edited frame lies inside it (ST-244). Returns the clip's absolute path
+ * and length, counted in frames of its picture.
  */
 function checkRipple(
   item: z.infer<typeof BatchItemSchema>,
   projectRoot: string,
   provider: string,
-  resolved: { h3Max?: boolean; catalogId: string },
+  resolved: { h3Max?: boolean; catalogId: string; maxDuration?: number },
 ): { video: string; atSeconds: number; seconds: number } {
   if (resolved.h3Max !== true) {
     throw new ValidationError(
@@ -688,20 +686,22 @@ function checkRipple(
   }
   const video = resolve(projectRoot, item.video!);
   if (!statSync(video, { throwIfNoEntry: false })?.isFile()) throw new ValidationError(`ripple: missing clip ${video}`);
-  let seconds: number;
+  let frames: number;
   try {
-    seconds = probeDuration(video);
+    frames = probeFrameCount(video);
   } catch {
     throw new ValidationError(`ripple: cannot read the clip ${video}`);
   }
-  if (Math.round(seconds * 24) > RIPPLE_MAX_FRAMES) {
+  const seconds = frames / 24;
+  const maxFrames = resolved.maxDuration === undefined ? undefined : h3FrameAt(resolved.maxDuration);
+  if (maxFrames !== undefined && frames > maxFrames) {
     throw new ValidationError(
-      `ripple: the clip is ${seconds.toFixed(1)} s; Ripple edits at most ${RIPPLE_MAX_FRAMES} frames ` +
-        `(${(RIPPLE_MAX_FRAMES / 24).toFixed(1)} s)`,
+      `ripple: the clip is ${seconds.toFixed(1)} s; Ripple edits at most ${maxFrames} frames ` +
+        `(${(maxFrames / 24).toFixed(1)} s)`,
     );
   }
   const atSeconds = item.rippleAtSeconds!;
-  if (Math.round(atSeconds * 24) >= Math.round(seconds * 24)) {
+  if (h3FrameAt(atSeconds) >= frames) {
     throw new ValidationError(
       `ripple: the edited frame at ${atSeconds.toFixed(1)} s lies outside the ${seconds.toFixed(1)} s clip`,
     );
@@ -735,7 +735,7 @@ function resolveItem(
     ripple = { video: checked.video, atSeconds: checked.atSeconds };
     // The clip keeps its length.
     item = { ...item, durationSeconds: checked.seconds };
-    notes.push(`Ripple: edits ${relative(projectRoot, ripple.video)} from the edited frame at frame ${Math.round(ripple.atSeconds * 24)}`);
+    notes.push(`Ripple: edits ${relative(projectRoot, ripple.video)} from the edited frame at frame ${h3FrameAt(ripple.atSeconds)}`);
   }
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
@@ -1288,7 +1288,7 @@ export function toRequest(
     ...(item.control ? { control: item.control } : {}),
     ...(item.guideFrames ? { guideFrames: item.guideFrames } : {}),
     ...(item.extend ? { extendVideo: item.extend.video } : {}),
-    ...(item.ripple ? { rippleVideo: item.ripple.video, rippleAtSeconds: item.ripple.atSeconds } : {}),
+    ...(item.ripple ? { rippleClip: item.ripple.video, rippleAtSeconds: item.ripple.atSeconds } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),

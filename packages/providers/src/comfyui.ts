@@ -1021,9 +1021,9 @@ export class ComfyUIProvider implements Provider {
     return this.run(input, 'generateAudio');
   }
 
-  /** Ripple a clip (`rippleVideo`) from one edited frame (`references[0]`) on the MiniMax H3 Max graph (ST-244). */
+  /** Ripple a clip (`rippleClip`) from one edited frame (`references[0]`) on the MiniMax H3 Max graph (ST-244). */
   async rippleVideo(input: ProviderInput): Promise<ProviderOutput> {
-    if (!input.rippleVideo) throw new Error('rippleVideo requires the clip to edit.');
+    if (!input.rippleClip) throw new Error('rippleVideo requires the clip to edit.');
     if (!input.references?.[0]) throw new Error('rippleVideo requires the edited frame as the first reference.');
     return this.run(input, 'rippleVideo');
   }
@@ -1422,8 +1422,8 @@ export class ComfyUIProvider implements Provider {
         ? { guides: await Promise.all(input.guideFrames.map((frame) => this.upload(frame.image))) }
         : {}),
       ...(input.extendVideo !== undefined ? { extend: await this.upload(input.extendVideo) } : {}),
-      ...(operation === 'rippleVideo' && input.rippleVideo && startPath
-        ? { ripple: await this.upload(input.rippleVideo), edited: await this.upload(startPath) }
+      ...(operation === 'rippleVideo' && input.rippleClip && startPath
+        ? { ripple: await this.upload(input.rippleClip), edited: await this.upload(startPath) }
         : {}),
     };
     if (inspection.titles.audio) {

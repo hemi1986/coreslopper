@@ -37,8 +37,8 @@ export interface ProviderInput {
   /** A clip the generation continues from its last frames and sound, instead of a start frame (MiniMax H3 Max only). */
   extendVideo?: string;
   /** The clip a Ripple edits; the edited frame is `references[0]` (MiniMax H3 Max only, ST-244). */
-  rippleVideo?: string;
-  /** The edited frame's second in `rippleVideo`. */
+  rippleClip?: string;
+  /** The edited frame's second in `rippleClip`. */
   rippleAtSeconds?: number;
   /** Audio file that drives a lipSync generation (vocal stem or a cut vocal segment). */
   audio?: string;
@@ -82,7 +82,7 @@ export interface Provider {
    */
   upscaleVideo?(input: ProviderInput): Promise<ProviderOutput>;
   /**
-   * Edit a clip (`rippleVideo`) so it changes as one edited frame (`references[0]`) at `rippleAtSeconds` shows, keeping
+   * Edit a clip (`rippleClip`) so it changes as one edited frame (`references[0]`) at `rippleAtSeconds` shows, keeping
    * its motion, timing and sound. Optional: only the MiniMax H3 Max workflow implements it.
    */
   rippleVideo?(input: ProviderInput): Promise<ProviderOutput>;

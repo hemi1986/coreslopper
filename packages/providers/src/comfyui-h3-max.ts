@@ -5,7 +5,7 @@
  * mode does not use. Speed, upscale, size and the sound pass come from the
  * catalog params and are checked against the graph's own choices.
  */
-import { ConfigError, REF2VA_LIMITS, ValidationError } from '@coreslopper/core';
+import { ConfigError, REF2VA_LIMITS, ValidationError, h3FrameAt } from '@coreslopper/core';
 import type { ComfyUploads, ComfyWorkflow } from './comfyui.js';
 import type { Operation, ProviderGuideFrame, ProviderInput } from './types.js';
 
@@ -31,6 +31,9 @@ const H3_MAX_TAGS = {
   rippleFrames: 'cs_ripple_frames',
   rippleSound: 'cs_ripple_sound',
   rippleApply: 'cs_ripple_apply',
+  /** The two nodes the adapter adds for a Ripple: the Ripple Clip and the edited frame's loader. */
+  rippleClip: 'cs_ripple_clip',
+  rippleEdit: 'cs_ripple_edit',
   output: 'cs_output',
 } as const;
 
@@ -310,7 +313,16 @@ export function buildH3MaxPrompt(
   const fill = (tag: string) => tagged(workflow, tag).forEach((id) => filled.add(id));
   if (input.control) [H3_MAX_TAGS.controlStrength, H3_MAX_TAGS.controlVideo].forEach(fill);
   if (extend) [H3_MAX_TAGS.extendVideo, H3_MAX_TAGS.extendSound].forEach(fill);
-  if (ripple) [H3_MAX_TAGS.rippleIn, H3_MAX_TAGS.rippleFrames, H3_MAX_TAGS.rippleSound, H3_MAX_TAGS.rippleApply].forEach(fill);
+  if (ripple) {
+    for (const tag of [
+      H3_MAX_TAGS.rippleIn,
+      H3_MAX_TAGS.rippleFrames,
+      H3_MAX_TAGS.rippleSound,
+      H3_MAX_TAGS.rippleApply,
+      H3_MAX_TAGS.rippleClip,
+      H3_MAX_TAGS.rippleEdit,
+    ]) fill(tag);
+  }
   if (guideFrames) {
     for (let index = 0; index < references.length; index += 1) fill(`cs_ref_${index}`);
     for (let index = 0; index < guideFrames.length; index += 1) [`cs_guide_${index}`, `cs_guide_at_${index}`].forEach(fill);
@@ -362,7 +374,11 @@ function addRipple(workflow: ComfyWorkflow, input: ProviderInput, uploads: Comfy
     throw new ValidationError(`A Ripple needs the edited frame's second, 0 or more, got ${String(at)}.`);
   }
   if (!uploads.ripple || !uploads.edited) throw new ConfigError(`ComfyUI workflow ${label} needs the clip and the edited frame.`);
-  const megapixels = Number(input.params?.megapixels ?? 0.52);
+  // The catalog's video_ripple entry sets the size; the Ripple Clip node sizes the frames itself.
+  const megapixels = Number(input.params?.megapixels);
+  if (!Number.isFinite(megapixels) || megapixels <= 0) {
+    throw new ConfigError(`ComfyUI workflow ${label}: a Ripple needs params.megapixels, the size it edits at.`);
+  }
   workflow.ripple_clip = {
     class_type: 'WN_RippleClip',
     inputs: {
@@ -370,7 +386,7 @@ function addRipple(workflow: ComfyWorkflow, input: ProviderInput, uploads: Comfy
       duration: input.durationSeconds,
       megapixels,
       window_start: 0,
-      markers: JSON.stringify([{ id: 1, frame: Math.round(at * 24), edited: '', edited_at: null }]),
+      markers: JSON.stringify([{ id: 1, frame: h3FrameAt(at), edited: '', edited_at: null }]),
       crop: '',
       allow_upscale: false,
       resize_method: 'lanczos',
@@ -379,7 +395,11 @@ function addRipple(workflow: ComfyWorkflow, input: ProviderInput, uploads: Comfy
     },
     _meta: { title: 'Ripple Clip cs:ripple_clip' },
   };
-  workflow.ripple_edit = { class_type: 'LoadImage', inputs: { image: uploads.edited }, _meta: { title: 'Edited frame' } };
+  workflow.ripple_edit = {
+    class_type: 'LoadImage',
+    inputs: { image: uploads.edited },
+    _meta: { title: 'Edited frame cs:ripple_edit' },
+  };
   workflow[onlyTagged(workflow, H3_MAX_TAGS.rippleIn, label)]!.inputs.on_true = ['ripple_clip', 1];
   workflow[onlyTagged(workflow, H3_MAX_TAGS.rippleFrames, label)]!.inputs.on_true = ['ripple_clip', 0];
   workflow[onlyTagged(workflow, H3_MAX_TAGS.rippleSound, label)]!.inputs.on_true = ['ripple_clip', 3];
