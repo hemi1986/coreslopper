@@ -58,43 +58,51 @@ async function get(root: string, url: string) {
 }
 
 describe('the file routes', () => {
-  it.each([
-    '/files/neon/review/worlds/plates.html',
-    '/files/neon/review/worlds/shots.html',
-    '/series-files/orbit/review/worlds/plates.html',
-    '/series-files/orbit/review/worlds/shots.html',
-  ])('serve the plan viewer at %s with the policy without scripts', async (url) => {
-    const response = await get(await workspace(), url);
+  it('serve a plan viewer of a project and of a canon with the policy without scripts', async () => {
+    const root = await workspace();
 
-    expect(response.status).toBe(200);
-    expect(response.headers['content-security-policy']).toBe(WITHOUT_SCRIPTS);
-    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    for (const url of [
+      '/files/neon/review/worlds/plates.html',
+      '/files/neon/review/worlds/shots.html',
+      '/series-files/orbit/review/worlds/plates.html',
+      '/series-files/orbit/review/worlds/shots.html',
+    ]) {
+      const response = await get(root, url);
+
+      expect(response.status, url).toBe(200);
+      expect(response.headers['content-security-policy'], url).toBe(WITHOUT_SCRIPTS);
+      expect(response.headers['x-content-type-options'], url).toBe('nosniff');
+    }
   });
 });
 
 describe('the plan viewer route', () => {
-  it.each([
-    '/world-plan/neon/plates.html',
-    '/world-plan/neon/shots.html',
-    '/series-world-plan/orbit/plates.html',
-    '/series-world-plan/orbit/shots.html',
-  ])('serves %s with scripts in a sandbox without origin and network, to the character', async (url) => {
-    const response = await get(await workspace(), url);
+  it('serves both viewers of a project and of a canon with scripts in a sandbox without origin and network, the header to the character', async () => {
+    const root = await workspace();
 
-    expect(response.status).toBe(200);
-    expect(response.headers['content-security-policy']).toBe(PLAN_POLICY);
-    expect(response.headers['x-content-type-options']).toBe('nosniff');
-    expect(response.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(response.body).toBe(VIEWER);
+    for (const url of [
+      '/world-plan/neon/plates.html',
+      '/world-plan/neon/shots.html',
+      '/series-world-plan/orbit/plates.html',
+      '/series-world-plan/orbit/shots.html',
+    ]) {
+      const response = await get(root, url);
+
+      expect(response.status, url).toBe(200);
+      expect(response.headers['content-security-policy'], url).toBe(PLAN_POLICY);
+      expect(response.headers['x-content-type-options'], url).toBe('nosniff');
+      expect(response.headers['content-type'], url).toBe('text/html; charset=utf-8');
+      expect(response.body, url).toBe(VIEWER);
+    }
   });
 
   /** 404, and no script policy on the answer. */
   async function refused(url: string, root?: string): Promise<void> {
     const response = await get(root ?? (await workspace()), url);
 
-    expect(response.status).toBe(404);
-    expect(response.headers['content-security-policy']).toBeUndefined();
-    expect(response.body).not.toContain('<script>');
+    expect(response.status, url).toBe(404);
+    expect(response.headers['content-security-policy'], url).toBeUndefined();
+    expect(response.body, url).not.toContain('<script>');
   }
 
   it.each([
@@ -125,15 +133,21 @@ describe('the plan viewer route', () => {
     ['/world-plan/neon/%2e%2e/neon/plates.html'],
   ])('answers .. with 404: %s', (url) => refused(url));
 
-  it.each([
-    ['/world-plan/neon%2Fplates.html'],
-    ['/world-plan%2Fneon/plates.html'],
-    ['/world-plan/neon/..%2Fneon%2Freview%2Fworlds%2Fplates.html'],
-    ['/world-plan/neon%2F..%2Forbit/plates.html'],
-    ['/series-world-plan/orbit%2fshots.html'],
-    ['/world-plan/neon/plate%73.html'],
-    ['/world-plan/neon/plates.html%00'],
-  ])('answers an encoded slash or any other escape with 404: %s', (url) => refused(url));
+  it('answers an encoded slash or any other percent escape with 404', async () => {
+    const root = await workspace();
+
+    for (const url of [
+      '/world-plan/neon%2Fplates.html',
+      '/world-plan%2Fneon/plates.html',
+      '/world-plan/neon/..%2Fneon%2Freview%2Fworlds%2Fplates.html',
+      '/world-plan/neon%2F..%2Forbit/plates.html',
+      '/series-world-plan/orbit%2fshots.html',
+      '/world-plan/neon/plate%73.html',
+      '/world-plan/neon/plates.html%00',
+    ]) {
+      await refused(url, root);
+    }
+  });
 
   it.each([
     ['/world-plan/nope/plates.html'],
@@ -217,7 +231,7 @@ describe('the contact-sheet tab', () => {
     return sheetView.sheetBody(basename(target.projectDir), JSON.parse(response.body));
   }
 
-  it('shows "3D world · Plan" above the cards, into a new tab, once the shots\' viewer is written', async () => {
+  it('shows "3D world · Plan" above the cards, into a new tab, once the plan viewer of the shots is written', async () => {
     const target = await renderVideo();
     await put(target.file('review/worlds/shots.html'), VIEWER);
 
