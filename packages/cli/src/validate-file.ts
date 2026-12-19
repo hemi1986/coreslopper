@@ -365,7 +365,7 @@ async function validateLibrarySet(path: string): Promise<void> {
   const entry = await readYamlFile(path, LibrarySetSchema);
   const dir = dirname(path);
   if (entry.id !== basename(dir)) throw new ValidationError(`set.yaml says id "${entry.id}", but its folder is "${basename(dir)}".`);
-  const files = [...entry.refs, ...entry.plates.map((plate) => plate.file)].filter(Boolean) as string[];
+  const files = [...entry.refs, ...entry.plates.map((plate) => plate.file), ...(entry.world_files ?? [])].filter(Boolean) as string[];
   const missing = files.filter((file) => !existsSync(join(dir, file)));
   if (missing.length) throw new ValidationError(`library set ${entry.id} names files that are missing: ${missing.join(', ')}`);
 }

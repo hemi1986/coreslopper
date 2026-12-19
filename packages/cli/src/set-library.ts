@@ -1,6 +1,7 @@
-import { existsSync, statSync } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
-import { basename, join, resolve, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, statSync } from 'node:fs';
+import { copyFile, mkdir, readdir, stat } from 'node:fs/promises';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { isMap, isSeq, type YAMLSeq } from 'yaml';
 import { LibrarySetSchema, SetBibleSchema, ValidationError, isScriptId, readYamlFile, type LibrarySet, type SetDefinition } from '@coreslopper/core';
 import {
@@ -13,11 +14,13 @@ import {
   libraryEntryFile,
   librarySourceLabel,
   slugOfName,
+  type LibraryImportContext,
   type LibraryIncoming,
 } from './library-entry.js';
 
 // The workspace's set library: `library/sets/<id>/set.yaml` with the set's
-// files next to it (ADR 0052). The user adds sets and their files by hand
+// files next to it (ADR 0052), those of its set world below `world/`, where
+// only an import puts them. The user adds sets and their files by hand
 // (`addLibrarySet`, `addLibrarySetFile`), corrects an entry's words
 // (`updateLibrarySet`), takes a reference or a plate out again
 // (`removeLibrarySetFile`) and deletes an entry (`removeLibrarySet`); the sets
@@ -27,8 +30,81 @@ import {
 // never touches a finished video. The board's Sets view reads `listLibrarySets`
 // (RM-SetLibrary) and writes through the same commands.
 
+/** Meridian's cache at the top of a set world: never part of the set world. */
+const CACHE_FOLDER = '.meridian';
+
+/** A set world on its way into the library: its venue file and every file of it, as paths in the entry. */
+interface IncomingWorld {
+  venue: string;
+  files: { path: string; source: string }[];
+}
+
+/** A set of a set bible, with its set world once the import has looked for it. */
+interface IncomingSet {
+  set: SetDefinition;
+  world?: IncomingWorld;
+}
+
+/**
+ * The set world of a production's set: every file of `sets/<set>/world/` but Meridian's cache, by its path in the
+ * entry. Undefined when its venue file does not exist. A link is refused: it could bring a file from elsewhere into
+ * the library.
+ */
+async function readSetWorld(sourceDir: string, set: SetDefinition): Promise<IncomingWorld | undefined> {
+  const folder = join(sourceDir, 'sets', set.id, 'world');
+  const refuse = (path: string, what: string) =>
+    new ValidationError(`set ${set.id}: its set world holds ${what}, ${JSON.stringify(`sets/${set.id}/${path}`)}; the library takes plain files and folders only`);
+  const top = lstatSync(folder, { throwIfNoEntry: false });
+  if (top?.isSymbolicLink()) throw refuse('world', 'a link');
+  if (!top?.isDirectory()) return undefined;
+  const files: IncomingWorld['files'] = [];
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    for (const item of await readdir(dir, { withFileTypes: true })) {
+      if (prefix === 'world' && item.name === CACHE_FOLDER) continue;
+      const path = `${prefix}/${item.name}`;
+      const source = join(dir, item.name);
+      if (/[\\\u0000-\u001f]/.test(item.name)) throw refuse(path, 'a name with a backslash or a control character');
+      if (item.isDirectory()) await walk(source, path);
+      else if (item.isFile()) files.push({ path, source });
+      else throw refuse(path, item.isSymbolicLink() ? 'a link' : 'a non-file');
+    }
+  };
+  await walk(folder, 'world');
+  files.sort((a, b) => (a.path < b.path ? -1 : 1));
+  // `SetBibleSchema` holds `world` to `sets/<set>/world/<venue>`.
+  const venue = set.world!.slice(`sets/${set.id}/`.length);
+  return files.some((file) => file.path === venue) ? { venue, files } : undefined;
+}
+
+/**
+ * Stages the incoming set world for an entry that has none, keeping the folder's layout, and returns its paths in the
+ * entry. An entry with a set world keeps its own, and the history row says so. An entry whose `world/` is gone – a
+ * fresh checkout ignores media – takes the incoming one, as a plate without its image does.
+ */
+async function takeSetWorld(entry: LibrarySet, incoming: IncomingSet, context: LibraryImportContext): Promise<string[]> {
+  const target = join(context.dir, 'world');
+  const present = lstatSync(target, { throwIfNoEntry: false }) !== undefined;
+  if (entry.world !== undefined && present) {
+    if (incoming.world) context.history.world = 'kept';
+    return [];
+  }
+  const { world } = incoming;
+  if (!world) return [];
+  if (present) throw new ValidationError(`the library folder for "${entry.id}" holds a world/ its set.yaml does not name; move it away`);
+  const staged = join(context.dir, `.incoming-${randomUUID()}`);
+  context.staged.push({ from: staged, to: target });
+  for (const file of world.files) {
+    const copy = join(staged, ...file.path.split('/').slice(1));
+    await mkdir(dirname(copy), { recursive: true });
+    await copyFile(file.source, copy);
+  }
+  entry.world = world.venue;
+  entry.world_files = world.files.map((file) => file.path);
+  return entry.world_files;
+}
+
 /** The sets of a production or canon, as the bible names them. */
-async function readBible(root: string, sourceDir: string): Promise<LibraryIncoming<SetDefinition>[]> {
+async function readBible(root: string, sourceDir: string): Promise<LibraryIncoming<IncomingSet>[]> {
   const file = join(sourceDir, 'sets.yaml');
   if (!existsSync(file)) throw new ValidationError(`${librarySourceLabel(root, sourceDir)} has no sets.yaml`);
   const bible = await readYamlFile(file, SetBibleSchema);
@@ -38,7 +114,7 @@ async function readBible(root: string, sourceDir: string): Promise<LibraryIncomi
     description: set.description,
     prompt: set.prompt,
     named: [...set.refs, ...set.plates.map((plate) => plate.ref)],
-    data: set,
+    data: { set },
   }));
 }
 
@@ -57,20 +133,34 @@ function freePlateId(entry: LibrarySet, base: string): string {
 }
 
 /** The library entry for an incoming set: its link, a same-id entry with shared content, or a new free id. */
-async function matchSetEntry(root: string, set: SetDefinition, files: string[], slug: string): Promise<string> {
+async function matchSetEntry(root: string, { set, world }: IncomingSet, files: string[], slug: string): Promise<string> {
   if (set.library && existsSync(libraryEntryFile(root, 'sets', set.library))) return set.library;
   const base = set.id;
   const taken = await idTaken(root, base);
   if (!taken) return base;
   if (taken === 'entry') {
-    const known = await entryFileHashes(libraryEntryDir(root, 'sets', base), 'sets');
+    const dir = libraryEntryDir(root, 'sets', base);
+    const known = await entryFileHashes(dir, 'sets');
     for (const file of files) if (known.has(await fileHash(file))) return base;
+    // The venue file is a shared file too: a set that brings only its set world finds its entry again.
+    const venue = world?.files.find((file) => file.path === world.venue);
+    const own = venue && join(dir, ...venue.path.split('/'));
+    if (own && existsSync(own) && (await fileHash(own)) === (await fileHash(venue.source))) return base;
   }
   for (let n = 1; ; n += 1) {
     const candidate = numbered(`${base}-${slug}`, n);
     if (!(await idTaken(root, candidate))) return candidate;
   }
 }
+
+/** A set bible's plate as the entry keeps it: under `id`, with its stored image and its plate view. */
+const entryPlate = (plate: SetDefinition['plates'][number], id: string, file: string | undefined): LibrarySet['plates'][number] => ({
+  id,
+  angle: plate.angle,
+  ...(plate.prompt ? { prompt: plate.prompt } : {}),
+  ...(file ? { file } : {}),
+  ...(plate.view ? { view: plate.view } : {}),
+});
 
 /** The plate's row in a target's sets.yaml, with its copied image. */
 const plateNode = (plate: LibrarySet['plates'][number], copied: (name: string) => string) => ({
@@ -80,7 +170,7 @@ const plateNode = (plate: LibrarySet['plates'][number], copied: (name: string) =
   ...(plate.file ? { ref: copied(plate.file) } : {}),
 });
 
-const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, SetDefinition, undefined>({
+const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, undefined>({
   kind: 'sets',
   noun: 'set',
   entryFile: 'set.yaml',
@@ -145,10 +235,16 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, SetDefinition, 
       const resolved = resolve(sourceDir, path);
       return resolved.startsWith(resolve(sourceDir) + sep) && statSync(resolved, { throwIfNoEntry: false })?.isFile() === true;
     },
+    beside: async (sourceDir, incoming) => {
+      const { set } = incoming.data;
+      if (set.world === undefined) return { found: false, missing: [] };
+      incoming.data.world = await readSetWorld(sourceDir, set);
+      return incoming.data.world ? { found: true, missing: [] } : { found: false, missing: [set.world] };
+    },
     match: (root, incoming, files, slug) => matchSetEntry(root, incoming.data, files, slug),
     fields: () => ({ refs: [], plates: [] }),
-    merge: (entry, incoming, context) => {
-      const set = incoming.data;
+    merge: async (entry, incoming, context) => {
+      const { set } = incoming.data;
       const refAdds: string[] = [];
       for (const ref of set.refs) {
         const target = context.name(ref);
@@ -162,7 +258,7 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, SetDefinition, 
         const target = context.name(plate.ref);
         const same = entry.plates.find((existing) => existing.id === plate.id);
         if (!same) {
-          entry.plates.push({ id: plate.id, angle: plate.angle, ...(plate.prompt ? { prompt: plate.prompt } : {}), ...(target ? { file: target } : {}) });
+          entry.plates.push(entryPlate(plate, plate.id, target));
           plateAdds.push(`plate:${plate.id}`);
           continue;
         }
@@ -170,7 +266,7 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, SetDefinition, 
         if (same.file && target && same.file !== target && onDisk) {
           // The same plate id with another image becomes a new plate, never an overwrite.
           const plateId = freePlateId(entry, `${plate.id}-${context.slug}`);
-          entry.plates.push({ id: plateId, angle: plate.angle, ...(plate.prompt ? { prompt: plate.prompt } : {}), file: target });
+          entry.plates.push(entryPlate(plate, plateId, target));
           plateAdds.push(`plate:${plateId}`);
           continue;
         }
@@ -183,9 +279,13 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, SetDefinition, 
           same.prompt = plate.prompt;
           filled = true;
         }
+        if (!same.view && plate.view) {
+          same.view = plate.view;
+          filled = true;
+        }
         if (filled) plateAdds.push(`plate:${same.id}`);
       }
-      return [...refAdds, ...plateAdds];
+      return [...refAdds, ...plateAdds, ...(await takeSetWorld(entry, incoming.data, context))];
     },
     skipWithoutFiles: 'report',
     intoNeedsNamed: '--into names one entry; name the set with --id as well',
