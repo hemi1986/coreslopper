@@ -613,16 +613,25 @@ export function renderArtifactKeys(file: string): { inputs: string; file: string
 /**
  * A hash of everything that decides a full render's pixels and sound: the
  * props (storyboard, timing, style, assets, fonts), the audio file's bytes and
- * a post-credits track's bytes (ADR 0063). Without a track the hash is the one
- * of before, so a song-only render keeps its record.
+ * a post-credits track's bytes (ADR 0063), and the bytes of the world clips
+ * the film plays, so a new world render makes the format renders stale
+ * (ADR 0075). Without a track or a world clip the hash is the one of before,
+ * so an existing render keeps its record.
  */
 export async function renderInputsHash(props: VideoProps, root = repoRoot()): Promise<string> {
   const audio = props.audioSrc ? join(root, props.audioSrc) : undefined;
   const audioHash = audio && existsSync(audio) ? await hashFileStream(audio) : null;
   const track = props.postCredits ? join(root, props.postCredits.src) : undefined;
   const postCreditsHash = track ? (existsSync(track) ? await hashFileStream(track) : null) : undefined;
+  const worldClipHashes: Record<string, string | null> = {};
+  for (const shot of props.shots) {
+    if (shot.source !== 'world' || !shot.asset) continue;
+    const clip = join(root, shot.asset);
+    worldClipHashes[shot.asset] = existsSync(clip) ? await hashFileStream(clip) : null;
+  }
+  const worlds = Object.keys(worldClipHashes).length > 0 ? { worldClipHashes } : {};
   return createHash('sha256')
-    .update(JSON.stringify({ props, audioHash, crf: 18, ...(postCreditsHash !== undefined ? { postCreditsHash } : {}) }))
+    .update(JSON.stringify({ props, audioHash, crf: 18, ...(postCreditsHash !== undefined ? { postCreditsHash } : {}), ...worlds }))
     .digest('hex');
 }
 
