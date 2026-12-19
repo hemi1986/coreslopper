@@ -1,7 +1,7 @@
 // ST-260: `world render <project>` renders every world shot into its clips, tested with a stand-in for Meridian.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { parse as parseYaml, stringify } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -13,9 +13,9 @@ import {
   type WorldRenderInputs,
   type WorldRenderRecord,
 } from '../packages/core/src/index.ts';
-import type { ProcessResult, RunProcess } from '../packages/cli/src/meridian.ts';
 import { hashSetWorld } from '../packages/cli/src/world-plates.ts';
 import { renderWorldShots, worldRenderLines } from '../packages/cli/src/world-render.ts';
+import { meridianStand as stand, put, type Stand } from './helpers/meridian-stand.ts';
 import { worldRenderWorkspace, type WorldRenderOptions, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
 
 const workspaces: WorldRenderWorkspace[] = [];
@@ -27,102 +27,6 @@ async function workspace(options: WorldRenderOptions = {}): Promise<WorldRenderW
   const created = await worldRenderWorkspace(options);
   workspaces.push(created);
   return created;
-}
-
-function put(path: string, content: string | Buffer = ''): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, content);
-}
-
-interface Call {
-  command: string;
-  args: string[];
-}
-
-interface Stand {
-  run: RunProcess;
-  calls: Call[];
-  /** What `stage` answers instead of staging, as `[exit, json]`. */
-  stage?: [number, Record<string, unknown>];
-  /** What `produce` answers instead of rendering. */
-  produce?: [number, Record<string, unknown>];
-  /** What `doctor` answers instead of ok. */
-  doctor?: [number, Record<string, unknown>];
-  /** The credits.json `produce` writes. */
-  credits?: Record<string, unknown>;
-  /** The stage input as Meridian read it. */
-  input?: { fps: number; sets: Record<string, string>; shots: Record<string, unknown>[] };
-  /** The production.yaml as `produce` read it. */
-  production?: { portrait: boolean };
-  /** What Meridian wrote on stderr while it ran. */
-  progress: string[];
-}
-
-/** Meridian as a stand-in: it answers the way F1, F4, F7, F10 and F11 of the research say and writes what they say. */
-function stand(): Stand {
-  const calls: Call[] = [];
-  const stub: Stand = {
-    calls,
-    progress: [],
-    run: async (command, args, options) => {
-      const [, name, ...rest] = args;
-      calls.push({ command, args: args.slice(1) });
-      const flag = (key: string) => rest[rest.indexOf(key) + 1]!;
-      const answer = (status: number, data: Record<string, unknown>): ProcessResult => {
-        const stdout = JSON.stringify(data);
-        // As the real process does with a progress callback: hand the output over as it comes and keep no copy.
-        if (options?.onOutput) {
-          options.onOutput('stderr', Buffer.from(`${String(name)}: working\n`));
-          options.onOutput('stdout', Buffer.from(stdout));
-          return { status, stdout: '', stderr: '' };
-        }
-        return { status, stdout, stderr: '' };
-      };
-      if (name === 'doctor') return answer(...(stub.doctor ?? [0, { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' }]));
-      if (name === 'stage') {
-        if (stub.stage) return answer(...stub.stage);
-        const out = flag('--out');
-        const input = parseYaml(readFileSync(rest[0]!, 'utf8')) as NonNullable<Stand['input']>;
-        stub.input = input;
-        put(join(out, 'stage.json'), JSON.stringify({ version: 1, shots: input.shots.map((shot) => ({ shot: shot.shot, world: shot.world })), sets: {} }));
-        put(join(out, 'Plan.html'), '<html>plan</html>');
-        put(
-          join(out, 'production.yaml'),
-          stringify({
-            version: 1,
-            id: 'world-render',
-            title: 'x',
-            portrait: true,
-            coreslopper: false,
-            sets: Object.fromEntries(Object.keys(input.sets).map((set) => [set, { project: `sets/${set}` }])),
-            edit: input.shots.map((shot) => ({ world: shot.world, shot: shot.shot })),
-          }),
-        );
-        return answer(0, { ok: true, rendered: false, folder: out });
-      }
-      if (name === 'produce') {
-        if (stub.produce) return answer(...stub.produce);
-        const production = parseYaml(readFileSync(rest[0]!, 'utf8')) as { portrait: boolean; edit: { shot: string }[] };
-        stub.production = production;
-        const out = flag('--out');
-        const canvases = production.portrait ? ['16x9', '9x16'] : ['16x9'];
-        const shots = production.edit.map((entry, index) => ({ id: `shot-${String(index + 1).padStart(3, '0')}`, original: entry.shot }));
-        put(join(out, 'production.json'), JSON.stringify({ version: 1, edit: { shots } }));
-        // F12: the short edge is `--height`, else the profile's; the portrait canvas swaps width and height. The
-        // stand-in's clip says its own size.
-        const short = rest.includes('--height') ? Number(flag('--height')) : flag('--profile') === 'draft' ? 360 : 1080;
-        const long = (short * 16) / 9;
-        for (const canvas of canvases) {
-          const size = canvas === '16x9' ? `${long}x${short}` : `${short}x${long}`;
-          for (const shot of shots) put(join(out, canvas, 'clips', `${shot.id}.mp4`), `${canvas} ${shot.original} ${size}`);
-        }
-        if (stub.credits) put(join(out, 'credits.json'), JSON.stringify(stub.credits));
-        return answer(0, { ok: true, complete: true, key: 'k' });
-      }
-      return answer(2, { ok: false, error: 'ValueError', message: `unknown command ${String(name)}` });
-    },
-  };
-  return stub;
 }
 
 const text = (error: unknown): string => {

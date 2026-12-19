@@ -773,11 +773,12 @@ An anchor becomes the frame of its moment inside the shot; one that falls outsid
 |---|---|---|---|
 | Meridian version | the version that rendered | yes | EVT-WorldShotsRendered |
 | Quality | `draft` (Meridian's draft profile, 640x360) \| `final` (the master's short side, with samples, rays and crf from `config/defaults.yaml` `meridian` – 48, 512 and 14 by default) | yes | EVT-WorldShotsRendered |
-| Input hash | hash of what was rendered from: the world shots with their sets and frames, the world directions, the set worlds, the frame rate, the sizes and the quality settings | yes | EVT-WorldShotsRendered |
+| Input hash | hash of what was rendered from: the world shots with their sets and frames, the world directions, the set worlds, the frame rate, the sizes and the quality settings – and, for an episode's run that continues from an earlier episode, that episode and the hash of its stage record | yes | EVT-WorldShotsRendered |
 | Shots | per world shot, in storyboard order: ShotId, its set, its frames and its clips (Clip, below) | yes | EVT-WorldShotsRendered (Shots, Clips) |
 | Sets | the sets the run built; shots of one set share its clock | yes | EVT-WorldShotsRendered |
 | Credits | the credits Meridian reports for the sets' references; they reach the platform texts | default empty | EVT-WorldShotsRendered |
 | Continued from | an episode's earlier episode whose world state the run started from – the nearest one of its series whose stage record names one of its sets; none with `--fresh` | no | EVT-WorldShotsRendered |
+| Fresh | `true`, set only by an episode's `--fresh` run: no earlier episode's render dates such a record, so its state leaves that stage record out. `world render` without `--fresh` renders it again once there is an earlier episode to continue from | no | EVT-WorldShotsRendered |
 
 **Clip** (value object): Orientation (`16x9` \| `9x16`), File (`<shot>.16x9.mp4` \| `<shot>.9x16.mp4`) –
 exactly the shot's frames at the master's frame rate, with the master's short side; the 16:9 clip when the project has

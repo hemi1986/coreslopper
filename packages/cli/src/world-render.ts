@@ -8,10 +8,12 @@ import {
   WorldRenderRecordSchema,
   checkWorldDirection,
   isMeridianName,
+  isPinnedMeridianVersion,
   isSetWorldPath,
   loadDefaults,
   meridianShotName,
   plateSizeOf,
+  sha256,
   storyboardShotOf,
   worldClipOrientations,
   worldClipPath,
@@ -30,8 +32,9 @@ import {
   type WorldRenderInputs,
   type WorldRenderRecord,
 } from '@coreslopper/core';
-import { callMeridian, findMeridian, meridianStatus, type RunProcess } from './meridian.js';
+import { callMeridian, findMeridian, meridianStatus, type MeridianStatus, type RunProcess } from './meridian.js';
 import { projectSoundCues } from './script-canon.js';
+import { episodeConfigs } from './series.js';
 import { validateProject } from './validate.js';
 import { creditsOf, hashSetWorld, installFile } from './world-plates.js';
 
@@ -43,7 +46,7 @@ import { creditsOf, hashSetWorld, installFile } from './world-plates.js';
  * anything is filed.
  *
  * ST-261: a plan stops after the stage and writes the plan viewer only; a draft renders with Meridian's draft profile;
- * a run on a current world render of the asked quality calls Meridian not at all.
+ * a run on a current world render of the asked quality renders nothing.
  */
 
 export interface WorldRenderDeps {
@@ -83,6 +86,8 @@ export interface WorldRenderOptions {
   plan?: boolean;
   /** Render with Meridian's draft profile (640x360) in place of the final quality. */
   draft?: boolean;
+  /** Start every part at rest: an episode's run continues no earlier episode (ST-262). */
+  fresh?: boolean;
 }
 
 const REFUSED = 'world render is refused, nothing was filed and the earlier world render is kept';
@@ -153,6 +158,12 @@ function refusedBy(data: Record<string, unknown>, message: string | undefined, p
   return `${where}${text}`;
 }
 
+/** The set of this run that Meridian says is not the one of `--match` (F9), or undefined when it says something else. */
+function differingSet(message: string | undefined, sets: string[]): string | undefined {
+  const named = /([a-z][a-z0-9_-]*): physical set differs from --match/.exec(message ?? '')?.[1];
+  return named && sets.includes(named) ? named : undefined;
+}
+
 /** A directory's `.yaml` files by name (without `.yaml`), sorted; empty when there is none. */
 function directionFiles(folder: string): string[] {
   if (!existsSync(folder)) return [];
@@ -160,6 +171,51 @@ function directionFiles(folder: string): string[] {
     .filter((entry) => entry.isFile() && entry.name.endsWith('.yaml'))
     .map((entry) => entry.name.slice(0, -'.yaml'.length))
     .sort();
+}
+
+/** The earlier episode a world render starts from (ST-262). */
+interface EarlierWorld {
+  episode: string;
+  /** Its stage.json as it lies there: what Meridian matches and what the input hash covers. */
+  stage: Buffer;
+  /** The file holds no stage record, so which sets it names is unknown. */
+  unreadable?: true;
+}
+
+/** The names of the sets a stage record holds, or undefined when the file is no stage record. */
+function stageSets(stage: Buffer): string[] | undefined {
+  try {
+    const { sets } = JSON.parse(stage.toString('utf8')) as { sets?: unknown };
+    return sets && typeof sets === 'object' && !Array.isArray(sets) ? Object.keys(sets) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the project holds a stage record a later episode can continue from. */
+function hasStageRecord(projectDir: string): boolean {
+  const file = join(projectDir, ...worldStageRecordPath.split('/'));
+  return existsSync(file) && stageSets(readFileSync(file)) !== undefined;
+}
+
+/**
+ * The nearest earlier episode of a series – the highest episode number below `number` – whose stage record names one of
+ * `sets`, or undefined when there is none. A stage record that cannot be read ends the search: an older episode would
+ * not be the nearest one.
+ */
+async function earlierWorld(seriesDir: string, series: string, number: number, sets: string[]): Promise<EarlierWorld | undefined> {
+  const earlier = (await episodeConfigs(seriesDir, series))
+    .filter(({ config }) => config.episode! < number)
+    .sort((a, b) => b.config.episode! - a.config.episode! || a.config.slug.localeCompare(b.config.slug));
+  for (const { dir, config } of earlier) {
+    const file = join(dir, ...worldStageRecordPath.split('/'));
+    if (!existsSync(file)) continue;
+    const stage = readFileSync(file);
+    const named = stageSets(stage);
+    if (!named) return { episode: config.slug, stage, unreadable: true };
+    if (named.some((set) => sets.includes(set))) return { episode: config.slug, stage };
+  }
+  return undefined;
 }
 
 /**
@@ -293,8 +349,14 @@ export async function renderWorldShots(
 
   // What the world render would be rendered from now; read only when everything above checks.
   let inputs: WorldRenderInputs | undefined;
+  // An episode continues from the earlier episode that rendered one of its sets; a music video and a meme never do.
+  let earlier: EarlierWorld | undefined;
   if (problems.length === 0) {
+    if (paths.series && config.series && config.episode !== undefined) {
+      earlier = await earlierWorld(paths.series, config.series, config.episode, setIds);
+    }
     inputs = {
+      ...(earlier ? { continuedFrom: { episode: earlier.episode, stageHash: sha256(earlier.stage) } } : {}),
       fps: master.fps,
       orientations,
       shots: plans.map((plan) => ({ shot: plan.id, set: plan.set, frames: plan.frames, take: plan.take })),
@@ -303,21 +365,47 @@ export async function renderWorldShots(
     };
   }
 
+  // Meridian's doctor is asked at most once, and only when something depends on its answer.
+  let asked: Promise<MeridianStatus> | undefined;
+  const askMeridian = () => (asked ??= meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform }));
+  // Whether another Meridian is installed by now than the one of `version`: its sets would not match that world
+  // render's stage record (F9). The workspace's installation is the pinned one, so the pinned version needs no question.
+  const otherMeridian = async (version: string): Promise<boolean> => {
+    const { source } = findMeridian(workspace, { env: deps.env, platform: deps.platform });
+    if (source === 'workspace' && isPinnedMeridianVersion(version)) return false;
+    const installed = (await askMeridian()).version;
+    return installed !== undefined && installed !== version;
+  };
+
   // A run on a current world render of the asked quality renders nothing; a plan renders nothing anyway.
   if (inputs && !options.plan) {
     const record = readWorldRenderRecord(projectRoot);
     const state = worldRenderState(record, inputs, (file) => existsSync(join(projectRoot, file)));
-    if (record && state === (options.draft ? 'draft' : 'current')) {
-      return { kind: 'current', quality, shots: record.shots.map((shot) => shot.shot) };
+    // A run that asks for another start than the world render had renders it again: `--fresh` one that continued an
+    // episode, a run without it a fresh one that now has an earlier episode to continue from.
+    const otherStart = options.fresh
+      ? record?.continuedFrom !== undefined
+      : record?.fresh === true && earlier !== undefined && !earlier.unreadable;
+    if (record && state === (options.draft ? 'draft' : 'current') && !otherStart) {
+      // It is rendered again all the same when a later episode could not continue from it.
+      if (hasStageRecord(projectRoot) && !(await otherMeridian(record.meridianVersion))) {
+        return { kind: 'current', quality, shots: record.shots.map((shot) => shot.shot) };
+      }
     }
     // A draft would replace the clips of the final world render with 640x360 ones.
     if (options.draft && state === 'current') throw refusal(['the world render is final and current']);
   }
 
-  const status = await meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform });
+  if (earlier?.unreadable && !options.fresh) {
+    problems.push(`${earlier.episode}'s ${worldStageRecordPath} cannot be read: render that episode again, or run with --fresh`);
+  }
+
+  const status = await askMeridian();
   if (!status.ready) problems.unshift(status.reason ?? 'Meridian is not ready');
   if (problems.length || !inputs) throw refusal(problems);
-  const hashInput = worldRenderHashInput(inputs, quality);
+  // The earlier episode this run starts from; `--fresh` starts from none.
+  const from = options.fresh ? undefined : earlier;
+  const hashInput = worldRenderHashInput(options.fresh ? { ...inputs, continuedFrom: undefined } : inputs, quality);
   const { settings } = hashInput;
 
   const meridianTarget = findMeridian(workspace, { env: deps.env, platform: deps.platform });
@@ -354,10 +442,26 @@ export async function renderWorldShots(
     'utf8',
   );
 
+  // The earlier episode's stage record as it was hashed: Meridian requires the same sets and carries what was moved (F9).
+  const carried: string[] = [];
+  if (from) {
+    const match = join(build, 'earlier-stage.json');
+    await writeFile(match, from.stage);
+    carried.push('--match', match, '--carry');
+  }
+
   const out = join(build, 'stage');
   log(`→ Meridian builds ${setIds.length === 1 ? 'the set world' : 'the set worlds'} of ${setIds.join(', ')}`);
-  const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out, '--cache', cache], meridian);
-  if (!staged.ok) throw refusal([refusedBy(staged.data, staged.message, plans)]);
+  if (from) log(`→ continuing from ${from.episode}'s world render`);
+  const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out, '--cache', cache, ...carried], meridian);
+  if (!staged.ok) {
+    const set = from && differingSet(staged.message, setIds);
+    throw refusal([
+      set
+        ? `set ${set} differs from ${from!.episode}'s world render: render that episode again, or run with --fresh`
+        : refusedBy(staged.data, staged.message, plans),
+    ]);
+  }
 
   // Every run Meridian staged writes its plan viewer, also one whose render is refused later.
   let viewer: string | undefined;
@@ -458,6 +562,8 @@ export async function renderWorldShots(
       clips: orientations.map((orientation) => ({ orientation, file: worldClipPath(plan.id, orientation) })),
     })),
     credits,
+    ...(from ? { continuedFrom: from.episode } : {}),
+    ...(options.fresh && paths.series ? { fresh: true } : {}),
   });
 
   // Everything is rendered: the clips replace the earlier ones, then the stage record, then the record.
