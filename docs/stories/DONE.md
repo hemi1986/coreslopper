@@ -250,6 +250,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-265](ST-265-qa-checks-the-world-render.md) | qa fails on a missing, draft or outdated world render | task | – | should | – | low | ST-261 |
 | [ST-269](ST-269-the-contact-sheet-shows-world-shots.md) | The contact sheet shows world shots and the state of their world render | task | – | should | – | low | ST-261, ST-264 |
 | [ST-270](ST-270-the-board-opens-the-plan-viewer.md) | The board opens Meridian's plan viewer in a sandbox | task | – | should | – | high | ST-257, ST-261, ST-269 |
+| [ST-271](ST-271-a-set-import-brings-the-set-world.md) | A set import brings the set world into the library | domain | Library | should | – | low | ST-253 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
