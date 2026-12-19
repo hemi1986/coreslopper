@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 126 of 133 domain stories done** · scenarios 467 of 492
+**Progress: 127 of 133 domain stories done** · scenarios 471 of 492
 
-**269 stories** · In Progress: 1 · Ready: 15 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 253 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 15 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 254 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-260](ST-260-world-render-renders-the-world-shots.md) | world render renders the world shots into their clips | domain | Render | should | – | medium | ST-250, ST-256, ST-259 |
 
 ## Ready
 
