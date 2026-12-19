@@ -75,7 +75,7 @@ function text(value: unknown): string | undefined {
 
 /**
  * What Meridian's `doctor --json` says (docs/research/meridian-studio.md F1, F3): `ok`, `version`, `gpu`, `opengl`;
- * an error has `message`. An answer that is ok but names an OpenGL older than 4.3 is not ready.
+ * an error has `message`. An answer that is ok but names no OpenGL version, or one older than 4.3, is not ready.
  */
 export function meridianDoctorFacts(answer: Record<string, unknown>): MeridianDoctorFacts {
   const version = text(answer.version);
@@ -84,8 +84,9 @@ export function meridianDoctorFacts(answer: Record<string, unknown>): MeridianDo
   if (answer.ok !== true) {
     return { ok: false, version, device, opengl, reason: text(answer.message) ?? text(answer.error) ?? "Meridian's doctor did not answer ok" };
   }
-  if (opengl !== undefined && !hasMeridianOpenGl(opengl)) {
-    return { ok: false, version, device, opengl, reason: `OpenGL 4.3 is not available (Meridian found ${opengl})` };
+  if (!hasMeridianOpenGl(opengl)) {
+    const found = opengl ? `Meridian found ${opengl}` : 'Meridian named no OpenGL version';
+    return { ok: false, version, device, opengl, reason: `OpenGL 4.3 is not available (${found})` };
   }
   return { ok: true, version, device, opengl };
 }
