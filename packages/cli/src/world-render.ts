@@ -41,6 +41,9 @@ import { creditsOf, hashSetWorld, installFile } from './world-plates.js';
  * the clips with the record. No provider is called and nothing is spent. A refusal leaves the earlier clips, the record
  * and the stage record as they were: everything is checked before Meridian runs, and everything is rendered before
  * anything is filed.
+ *
+ * ST-261: a plan stops after the stage and writes the plan viewer only; a draft renders with Meridian's draft profile;
+ * a run on a current world render of the asked quality calls Meridian not at all.
  */
 
 export interface WorldRenderDeps {
@@ -173,6 +176,7 @@ export async function renderWorldShots(
   const log = deps.log ?? ((line: string) => console.log(line));
   const progress = deps.progress ?? ((text: string) => void process.stderr.write(text));
   const workspace = resolve(root);
+  if (options.plan && options.draft) throw new ValidationError('world render takes --plan or --draft, not both');
 
   // The validated storyboard: a storyboard that does not check is refused by the storyboard's own checks.
   const { project, resolved } = await validateProject(resolve(projectDir), { write: false });

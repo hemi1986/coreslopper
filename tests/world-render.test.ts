@@ -4,7 +4,15 @@ import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse as parseYaml, stringify } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ValidationError, WorldRenderRecordSchema } from '../packages/core/src/index.ts';
+import {
+  ValidationError,
+  WorldRenderRecordSchema,
+  worldRenderHashInput,
+  worldRenderInputHash,
+  worldRenderState,
+  type WorldRenderInputs,
+  type WorldRenderRecord,
+} from '../packages/core/src/index.ts';
 import type { ProcessResult, RunProcess } from '../packages/cli/src/meridian.ts';
 import { hashSetWorld } from '../packages/cli/src/world-plates.ts';
 import { renderWorldShots, worldRenderLines } from '../packages/cli/src/world-render.ts';
@@ -293,6 +301,117 @@ describe('world render: plan, draft and current', () => {
     expect(message).toContain('the world render is final and current');
     expect(meridian.calls).toEqual([]);
     expect(worlds(target)).toEqual(earlier);
+  });
+});
+
+const recordOf = (target: WorldRenderWorkspace) =>
+  WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
+
+describe('world render: drafts, plans and states beyond the scenarios', () => {
+  it('renders the final quality over a draft, a current draft only once, and a draft over a changed final one', async () => {
+    const target = await workspace();
+    await render(target, stand(), {}, { draft: true });
+
+    const again = stand();
+    expect(worldRenderLines(await render(target, again, {}, { draft: true }))).toEqual(['world render: 2 shots current']);
+    expect(again.calls).toEqual([]);
+
+    const final = stand();
+    await render(target, final);
+    expect(stages(final).map((call) => call.args[0])).toEqual(['stage', 'produce']);
+    expect(recordOf(target).quality).toBe('final');
+
+    // The camera changed: the final world render is out of date, so a draft may replace it.
+    await target.direction('shot-003', { target: 'deck' });
+    await render(target, stand(), {}, { draft: true });
+    expect(recordOf(target).quality).toBe('draft');
+  });
+
+  it('keeps a draft current when only the final quality of the workspace would differ', async () => {
+    const target = await workspace();
+    await render(target, stand(), {}, { draft: true });
+    // A smaller master changes the size of the final clips, not of the 640x360 draft.
+    const config = parseYaml(readFileSync(target.file('project.yaml'), 'utf8')) as { formats: { master: object } };
+    config.formats.master = { aspect: '16:9', width: 1280, height: 720, fps: 30 };
+    writeFileSync(target.file('project.yaml'), stringify(config));
+
+    const meridian = stand();
+    expect((await render(target, meridian, {}, { draft: true })).kind).toBe('current');
+    expect(meridian.calls).toEqual([]);
+  });
+
+  it('plans over a current final world render and leaves it alone', async () => {
+    const target = await workspace();
+    await render(target, stand());
+    const earlier = worlds(target);
+
+    const meridian = stand();
+    expect((await render(target, meridian, {}, { plan: true })).kind).toBe('planned');
+    expect(stages(meridian).map((call) => call.args[0])).toEqual(['stage']);
+    expect(worlds(target)).toEqual(earlier);
+    expect(existsSync(join(target.root, '.cache', 'meridian', 'demo-world-plan'))).toBe(false);
+  });
+
+  it('refuses a plan Meridian refuses or writes no viewer for, and --plan with --draft', async () => {
+    const target = await workspace();
+    const refusedPlan = stand();
+    refusedPlan.stage = [3, { ok: false, message: 's002 cannot be solved' }];
+    expect(await refused(render(target, refusedPlan, {}, { plan: true }))).toContain('shot-007 cannot be solved');
+
+    const silent = stand();
+    const run = silent.run;
+    silent.run = async (command, args, options) => {
+      const result = await run(command, args, options);
+      if (args[1] === 'stage') await rm(join(args[args.indexOf('--out') + 1]!, 'Plan.html'));
+      return result;
+    };
+    expect(await refused(render(target, silent, {}, { plan: true }))).toContain('Meridian wrote no Plan.html');
+
+    const both = stand();
+    expect(await refused(render(target, both, {}, { plan: true, draft: true }))).toContain('--plan or --draft, not both');
+    expect(both.calls).toEqual([]);
+    expect(existsSync(target.file('review/worlds/shots.html'))).toBe(false);
+  });
+
+  it('writes the plan viewer of a run whose render Meridian refuses', async () => {
+    const target = await workspace();
+    const meridian = stand();
+    meridian.produce = [3, { ok: false, message: 'flat frames' }];
+    await refused(render(target, meridian));
+    expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
+    expect(existsSync(target.file('assets/worlds/render.json'))).toBe(false);
+  });
+
+  it('says what a world render is: not rendered, changed, draft or current', () => {
+    const inputs: WorldRenderInputs = {
+      fps: 30,
+      orientations: ['16x9'],
+      shots: [{ shot: 'shot-003', set: 'hangar', frames: 120, take: { shot: 's001', target: 'door' } }],
+      worlds: { hangar: 'a'.repeat(64) },
+      final: { shortSide: 1080, samples: 48, rays: 512, crf: 14 },
+    };
+    const record = (quality: 'draft' | 'final'): WorldRenderRecord => ({
+      version: 1,
+      meridianVersion: '0.3.0',
+      quality,
+      settings: worldRenderHashInput(inputs, quality).settings,
+      inputHash: worldRenderInputHash(worldRenderHashInput(inputs, quality)),
+      fps: 30,
+      sets: ['hangar'],
+      shots: [{ shot: 'shot-003', set: 'hangar', frames: 120, clips: [{ orientation: '16x9', file: 'assets/worlds/shot-003.16x9.mp4' }] }],
+      credits: [],
+    });
+    const there = () => true;
+    const changed: WorldRenderInputs = { ...inputs, worlds: { hangar: 'b'.repeat(64) } };
+
+    expect(worldRenderState(undefined, inputs, there)).toBe('not-rendered');
+    expect(worldRenderState(record('final'), inputs, () => false)).toBe('not-rendered');
+    expect(worldRenderState(record('final'), inputs, there)).toBe('current');
+    expect(worldRenderState(record('draft'), inputs, there)).toBe('draft');
+    expect(worldRenderState(record('final'), changed, there)).toBe('changed');
+    expect(worldRenderState(record('draft'), changed, there)).toBe('changed');
+    // The inputs cannot be read now, for example without a world direction.
+    expect(worldRenderState(record('final'), undefined, there)).toBe('changed');
   });
 });
 

@@ -1094,7 +1094,6 @@ world
   .option('--draft', "Render with Meridian's draft profile (640x360) to judge the cameras and moves before the final render")
   .action((project: string, options: { plan?: boolean; draft?: boolean }) =>
     run(async () => {
-      if (options.plan && options.draft) throw new ValidationError('world render takes --plan or --draft, not both');
       const worldRender = await import('./world-render.js');
       const settings = { ...(options.plan ? { plan: true } : {}), ...(options.draft ? { draft: true } : {}) };
       const result = await worldRender.renderWorldShots(repoRoot(), projectDirFromArg(project), {}, settings);

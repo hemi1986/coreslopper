@@ -1,7 +1,7 @@
 /**
  * The world render of a production (ADR 0075 decisions 3, 5 and 6, ST-260): what `world render` hands Meridian for one
- * world shot, the record of what it rendered and the hash that says whether that is still current. This module only
- * shapes and checks data – it never looks at the file system and never starts Meridian.
+ * world shot, the record of what it rendered, the hash that says whether that is still current and the state a world
+ * render is in (ST-261). This module only shapes and checks data – it never looks at the file system and never starts Meridian.
  */
 import { z } from 'zod';
 import { canonicalJson, sha256 } from './hash.js';
