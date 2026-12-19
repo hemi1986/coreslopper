@@ -486,6 +486,17 @@ export const DefaultsSchema = z.object({
     .default({ target_seconds: { min: 10, max: 20 } }),
   /** The board's hosted agent sessions (ADR 0069): `agent: false` leaves the board with the command to copy only. */
   board: z.object({ agent: z.boolean().default(true) }).default({ agent: true }),
+  /**
+   * The final quality Meridian renders plates and world shots with (ADR 0075, feature `meridian`): `samples` and `rays`
+   * are its `--samples` and `--rays`, `crf` the clips' quality. A workspace whose file lacks the block gets these.
+   */
+  meridian: z
+    .object({
+      samples: z.number().int().min(1).max(256).default(48),
+      rays: z.number().int().min(64).max(4096).multipleOf(64).default(512),
+      crf: z.number().int().min(0).max(30).default(14),
+    })
+    .default({ samples: 48, rays: 512, crf: 14 }),
   asset_batch_size: z.number().int().positive().default(5),
   retries: z.object({
     max_attempts: z.number().int().positive().default(4),
