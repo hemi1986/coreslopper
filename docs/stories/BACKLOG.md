@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 124 of 133 domain stories done** · scenarios 459 of 492
+**Progress: 125 of 133 domain stories done** · scenarios 463 of 492
 
-**269 stories** · In Progress: 1 · Ready: 17 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 251 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 17 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 252 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-258](ST-258-a-storyboard-shot-of-source-world.md) | A storyboard shot can be a world shot | domain | Storyboard | should | – | medium | ST-253 |
 
 ## Ready
 
