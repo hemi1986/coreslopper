@@ -100,7 +100,7 @@ Done when the grilling frontier is empty, the user has confirmed shared understa
 
 ### 7. Treatment
 
-Follow `.claude/skills/video-treatment/SKILL.md`, using `grilling` only for decisions the brief left open (core idea, visual world, shot mix per section). Summarize the treatment in a few lines and ask whether it fits; revise once if the user wants changes. Then ask for the optional post-credits scene and, with a yes, write it as [post-credits.md](post-credits.md) describes.
+Follow `.claude/skills/video-treatment/SKILL.md`, using `grilling` only for decisions the brief left open (core idea, visual world, shot mix per section). Summarize the treatment in a few lines (with its part `Set worlds`, when it has one) and ask whether it fits; revise once if the user wants changes. Then ask for the optional post-credits scene and, with a yes, write it as [post-credits.md](post-credits.md) describes.
 
 Done when `treatment.md` is written, the user has accepted it, the post-credits scene is decided (none, or a `script.yaml` the hook accepted and the user confirmed), and `npm run cli -- stage-done projects/<slug> treatment --outputs treatment.md` (plus `,script.yaml` with a scene) succeeded.
 

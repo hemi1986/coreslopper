@@ -1057,7 +1057,7 @@ set
 
 const meridian = program
   .command('meridian')
-  .description('Meridian, the optional local 3D studio that builds set worlds: install.');
+  .description('Meridian, the optional local 3D studio that builds set worlds: install, status.');
 
 meridian
   .command('install')
@@ -1066,6 +1066,17 @@ meridian
     run(async () => {
       const { runMeridianInstall } = await import('./meridian.js');
       await runMeridianInstall(repoRoot());
+    }),
+  );
+
+meridian
+  .command('status')
+  .description('Say whether Meridian is installed, its version and pinned version, the device, the OpenGL version, and whether it is ready; exits 0 in every state.')
+  .option('--json', 'Print the fields as JSON (for the setup skills and the stage runner)')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { runMeridianStatus } = await import('./meridian.js');
+      await runMeridianStatus(repoRoot(), { json: options.json });
     }),
   );
 

@@ -40,6 +40,8 @@ Done when `new` succeeded and `setup` is `done`.
 
 Read `bible.md`, the episode's entry in the episode plan, the canon's characters (with their `face` display rules) and sets, the episode's user references (`npm run cli -- reference list projects/<slug>`: a storyboard or script draft is the starting point), and the `script.yaml` of the previous episode of the series, if one exists, for continuity. Then use the `grilling` skill until the episode is fully decided: what happens and how it ends, the scenes and the set each plays in, who speaks which line in which kind (`dialogue`, `voiceover`, `announcement`, `chat`, `sfx`, `pause`), the pauses that carry tension, the ambience of each scene, and the target length inside `limits.episode_seconds`.
 
+A scene that plays in a set the bible's part `## Set worlds` lists for `world shots` or `both` may carry a world shot (the place itself, no character in frame); ask which beats of the scene the camera of that place carries. In any other set the episode plans no world shot, and a bible without the part leaves set worlds out of the grilling; when the story needs one in a set the part does not list, the user adds it to the series bible first, like any canon change.
+
 Ground every question in the canon. When the story needs a character or set the canon lacks, stop the grilling on that branch and tell the user to add it to the series canon first; an episode cannot add one.
 
 Done when the grilling frontier is empty and the user confirmed shared understanding.

@@ -17,6 +17,7 @@ import {
   meridianDoctorFacts,
   meridianGpuEnvironment,
   meridianPythonPath,
+  meridianVersionNumber,
   type MeridianDoctorFacts,
 } from '@coreslopper/core';
 import { updateEnvFile } from './publish-auth.js';
@@ -377,4 +378,103 @@ export async function runMeridianInstall(root: string, deps: MeridianInstallDeps
   if (result.kind === 'refused') throw new ValidationError(result.reason);
   for (const line of meridianInstallLines(result, root)) log(line);
   return result;
+}
+
+/** How long Meridian's doctor may take before `status` and `doctor` call it not answering (ST-251). */
+export const MERIDIAN_STATUS_TIMEOUT_MS = 60_000;
+
+/** RM-MeridianStatus plus `dir`, the installation's folder. */
+export interface MeridianStatus {
+  installed: boolean;
+  /** The version Meridian's doctor reported. */
+  version?: string;
+  pinnedVersion: string;
+  /** `workspace`: `.tools/meridian/`; `own`: the checkout `MERIDIAN_DIR` names. */
+  source: MeridianInstallation['source'];
+  device?: string;
+  openglVersion?: string;
+  /** Meridian renders on the CPU: ready, but slow. */
+  rendersOnCpu: boolean;
+  ready: boolean;
+  /** Why it is not ready. */
+  reason?: string;
+  dir: string;
+}
+
+export interface MeridianStatusDeps {
+  run?: RunProcess;
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  timeoutMs?: number;
+}
+
+/**
+ * RM-MeridianStatus: where Meridian is, and what its doctor says with the environment every other call has. The one
+ * function `meridian status` and `doctor` ask; it never throws and starts no process when nothing is installed.
+ */
+export async function meridianStatus(root: string, deps: MeridianStatusDeps = {}): Promise<MeridianStatus> {
+  const target = findMeridian(root, { env: deps.env, platform: deps.platform });
+  const base = { pinnedVersion: meridianVersionNumber(MERIDIAN_PIN.tag), source: target.source, dir: target.dir };
+  if (!existsSync(target.python) || !existsSync(join(target.dir, 'studio.py'))) {
+    const reason =
+      target.source === 'own'
+        ? `${MERIDIAN_DIR_VARIABLE} names ${target.dir}, which holds no studio.py and ${meridianPythonPath(deps.platform)}`
+        : 'Meridian is not installed – run meridian install';
+    return { ...base, installed: false, rendersOnCpu: false, ready: false, reason };
+  }
+  const answer = await callMeridian(target, ['doctor'], {
+    run: deps.run,
+    env: deps.env,
+    timeoutMs: deps.timeoutMs ?? MERIDIAN_STATUS_TIMEOUT_MS,
+  });
+  const facts = meridianDoctorFacts(answer.data);
+  const silent = answer.exit === null && !answer.message?.startsWith('Meridian did not start');
+  const reason = facts.ok
+    ? undefined
+    : silent
+      ? 'Meridian did not answer'
+      : ((!answer.ok ? answer.message : undefined) ?? facts.reason ?? "Meridian's doctor did not answer ok");
+  return {
+    ...base,
+    installed: true,
+    version: facts.version ? meridianVersionNumber(facts.version) : undefined,
+    device: facts.device,
+    openglVersion: facts.opengl,
+    rendersOnCpu: isCpuDevice(facts.device),
+    ready: facts.ok,
+    ...(reason ? { reason } : {}),
+  };
+}
+
+/** Whether an installation of the workspace is another version than the pinned one; an own checkout is not compared. */
+export function meridianVersionDiffers(status: MeridianStatus): boolean {
+  return status.installed && status.source === 'workspace' && status.version !== undefined && !isPinnedMeridianVersion(status.version);
+}
+
+/** The lines `meridian status` prints. */
+export function meridianStatusLines(status: MeridianStatus): string[] {
+  if (!status.installed) {
+    return status.source === 'own' ? [status.reason!] : ['Meridian is not installed (optional, for 3D set worlds) – run meridian install'];
+  }
+  const source = status.source === 'own' ? `own checkout (${MERIDIAN_DIR_VARIABLE})` : MERIDIAN_INSTALL_FOLDER;
+  const lines = [
+    `Meridian ${status.version ?? 'version unknown'} (pinned ${status.pinnedVersion}), source ${source}: ${status.dir}`,
+    `Device: ${status.device ?? 'unknown'} – OpenGL ${status.openglVersion ?? 'unknown'}`,
+  ];
+  if (status.rendersOnCpu) lines.push(meridianCpuAdvice(status.device));
+  if (meridianVersionDiffers(status)) lines.push(`The installed version is not the pinned one – run meridian install`);
+  lines.push(status.ready ? 'Ready' : `Not ready: ${status.reason}`);
+  return lines;
+}
+
+/** The workspace's `meridian status [--json]`; it exits 0 in every state. */
+export async function runMeridianStatus(
+  root: string,
+  options: { json?: boolean; log?: (line: string) => void } & MeridianStatusDeps = {},
+): Promise<MeridianStatus> {
+  const log = options.log ?? ((line: string) => console.log(line));
+  const status = await meridianStatus(root, options);
+  if (options.json) log(JSON.stringify(status, null, 2));
+  else for (const line of meridianStatusLines(status)) log(line);
+  return status;
 }

@@ -11,7 +11,7 @@ touches: ["packages/cli/src/meridian.ts", "packages/cli/src/doctor.ts", "package
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: in-progress
 ---
 
 ## Context
@@ -23,12 +23,12 @@ fail `doctor`. Technical decisions are recommendations, not reviewed by the user
 Add `meridian status [--json]` and the Meridian rows of `doctor`, both from one function that asks the installation of ST-249 with the environment of ST-250.
 
 ## Acceptance Criteria
-- [ ] `meridian status` names: not installed (with `meridian install`), or the version, the pinned version, the source (`.tools/meridian` or `MERIDIAN_DIR`), the device, the OpenGL version, "renders on the CPU" when it does, and ready or the reason it is not; it exits 0 in every state
-- [ ] `--json` gives the fields of RM-MeridianStatus and `dir`, the installation's folder
-- [ ] Meridian's doctor is given 60 s; no answer in that time is "Meridian did not answer", not ready
-- [ ] `doctor` shows in the group `tool`, never required: Meridian not installed ("optional: 3D set worlds – meridian install"), a version other than the pinned one ("run meridian install"), the CPU as the device; an own checkout of `MERIDIAN_DIR` is named and its version is not compared
-- [ ] Tests pin each state with the stand-in for Meridian
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] `meridian status` names: not installed (with `meridian install`), or the version, the pinned version, the source (`.tools/meridian` or `MERIDIAN_DIR`), the device, the OpenGL version, "renders on the CPU" when it does, and ready or the reason it is not; it exits 0 in every state
+- [x] `--json` gives the fields of RM-MeridianStatus and `dir`, the installation's folder
+- [x] Meridian's doctor is given 60 s; no answer in that time is "Meridian did not answer", not ready
+- [x] `doctor` shows in the group `tool`, never required: Meridian not installed ("optional: 3D set worlds – meridian install"), a version other than the pinned one ("run meridian install"), the CPU as the device; an own checkout of `MERIDIAN_DIR` is named and its version is not compared
+- [x] Tests pin each state with the stand-in for Meridian
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - A chip on the board for Meridian
