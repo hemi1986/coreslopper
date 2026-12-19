@@ -36,12 +36,17 @@ export interface ImageVerdict {
 /** Below this PSNR the first frame of a clip no longer shows its start keyframe; the reviewer is told to compare them. */
 export const START_DRIFT_DB = 20;
 
+/** The only reasons to fail a world shot (ST-266): it has no keyframe, so these are about the rendered picture. */
+export const WORLD_BLOCKING_DEFECTS =
+  "an empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, a break with the style bible";
+
 /**
  * The only reasons to fail an image. A loop that fails on taste never converges, so every
  * other finding is a note and the image passes.
  */
 export const BLOCKING_DEFECTS =
-  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot\'s keyframe; a clip that does not reach a guide frame at its second; a continued clip whose first frame visibly jumps from the last frame of its predecessor; a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks';
+  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot\'s keyframe; a clip that does not reach a guide frame at its second; a continued clip whose first frame visibly jumps from the last frame of its predecessor; a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks; in a world shot, ' +
+  WORLD_BLOCKING_DEFECTS;
 
 export const VERDICT_JSON_SCHEMA = {
   type: 'object',

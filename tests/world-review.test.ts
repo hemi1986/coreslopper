@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { SheetTile } from '../packages/cli/src/component-review.ts';
 import { mediaInfo } from '../packages/cli/src/image-ops.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
-import type { ImageVerdict } from '../packages/cli/src/review-image.ts';
+import { BLOCKING_DEFECTS, type ImageVerdict } from '../packages/cli/src/review-image.ts';
 import { readWorldRenderRecord, renderWorldShots } from '../packages/cli/src/world-render.ts';
 import { reviewWorldShot, type WorldReviewDeps } from '../packages/cli/src/world-review.ts';
 import { meridianStand } from './helpers/meridian-stand.ts';
@@ -141,6 +141,32 @@ describe('review-image --world', () => {
       { inputHash: final, quality: 'final' },
       { inputHash: changed, quality: 'final' },
     ]);
+  });
+
+  const DEFECTS =
+    "an empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, a break with the style bible";
+
+  it('names the world-shot defects in BLOCKING_DEFECTS and the review prompt', async () => {
+    const target = await workspace();
+    await render(target);
+    const fake = fakes();
+
+    await review(target, 'shot-003', fake);
+
+    expect(BLOCKING_DEFECTS).toContain(`in a world shot, ${DEFECTS}`);
+    expect(fake.prompts[0]).toContain(`Fail only for a blocking defect: ${DEFECTS}.`);
+    expect(fake.prompts[0]).not.toContain('draft');
+  });
+
+  it('judges a draft for every world-shot defect but not for its picture quality', async () => {
+    const target = await workspace();
+    await render(target, { draft: true });
+    const fake = fakes();
+
+    await review(target, 'shot-003', fake);
+
+    expect(fake.prompts[0]).toContain(`Fail only for a blocking defect: ${DEFECTS}.`);
+    expect(fake.prompts[0]).toContain('This is a draft at 640x360: judge it for all of these defects, but not for its picture quality');
   });
 
   it.skipIf(!ffmpeg)('reads the frames of the filed clips and puts them on a sheet with ffmpeg', async () => {

@@ -5,7 +5,7 @@ import { ensureDir, worldDirectionPath, type WorldClipOrientation } from '@cores
 import { claudeRunner } from './claude-agent.js';
 import { makeComponentSheet, type FramePosition, type SheetTile } from './component-review.js';
 import { clipFrame } from './image-ops.js';
-import { VERDICT_JSON_SCHEMA, judge, notesOnlyPass, type ImageVerdict } from './review-image.js';
+import { VERDICT_JSON_SCHEMA, WORLD_BLOCKING_DEFECTS, judge, notesOnlyPass, type ImageVerdict } from './review-image.js';
 import { validateProject } from './validate.js';
 import { readWorldRenderRecord } from './world-render.js';
 
@@ -48,6 +48,8 @@ export function buildWorldReviewPrompt(input: {
   /** The world direction as its file holds it. */
   direction: { path: string; content: string };
   style: string;
+  /** The quality of the world render; a draft is not judged for its picture quality. */
+  quality: 'draft' | 'final';
   focus?: string;
   attempt?: number;
 }): string {
@@ -59,7 +61,13 @@ export function buildWorldReviewPrompt(input: {
     `Its set's description: ${input.set.description}`,
     `The world direction ${input.direction.path}, what was asked of Meridian:\n${input.direction.content.trim()}`,
     `Check it against the style bible ${input.style}.`,
+    `Fail only for a blocking defect: ${WORLD_BLOCKING_DEFECTS}. A recognizable real person or trademark fails here as everywhere. Everything else (light, texture, small artefacts, taste, timing you cannot see in stills) is a note: the verdict stays pass and the note goes into issues prefixed "note:".`,
   ];
+  if (input.quality === 'draft') {
+    lines.push(
+      'This is a draft at 640x360: judge it for all of these defects, but not for its picture quality (resolution, noise, aliasing, soft edges), which is neither a defect nor a note.',
+    );
+  }
   if ((input.attempt ?? 1) > 1) {
     lines.push(
       `This is attempt ${input.attempt}, rendered again to fix the previous blocking defects${input.focus ? `: ${input.focus}` : ''}. Check that those are fixed and that no new blocking defect appeared; raise no new notes.`,
@@ -122,6 +130,7 @@ export async function reviewWorldShot(projectDir: string, options: ReviewWorldSh
     set: { id: set.id, description: set.description },
     direction: { path: rel(direction), content: readFileSync(direction, 'utf8') },
     style: rel(project.paths.style),
+    quality: record.quality,
     focus: options.focus,
     attempt: options.attempt,
   });
