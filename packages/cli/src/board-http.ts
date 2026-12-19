@@ -52,11 +52,24 @@ export async function body(req: IncomingMessage): Promise<unknown> {
   }
 }
 
+/**
+ * Served files are data, never a page that runs: an SVG or HTML file opened from the board gets no scripts (ADR 0030).
+ * This holds for every served file but the plan viewers on their own route (`PLAN_VIEWER_POLICY`).
+ */
+const SERVED_FILE_POLICY = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox";
+
+/**
+ * The one exception (ADR 0075 decision 9, HS-309): Meridian's plan viewer draws with an inline script. `sandbox`
+ * without `allow-same-origin` gives it an opaque origin – no cookie, no storage, no request to the board – and
+ * `default-src 'none'` forbids every fetch. Only the plan viewer route may send it.
+ */
+export const PLAN_VIEWER_POLICY =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; sandbox allow-scripts";
+
 /** Serve a file of a release folder, with byte ranges so videos seek. */
-export async function serveMedia(req: IncomingMessage, res: ServerResponse, base: string, rel: string): Promise<void> {
-  // Served files are data, never a page that runs: an SVG or HTML file opened from here gets no scripts.
+export async function serveMedia(req: IncomingMessage, res: ServerResponse, base: string, rel: string, policy = SERVED_FILE_POLICY): Promise<void> {
   res.setHeader('x-content-type-options', 'nosniff');
-  res.setHeader('content-security-policy', "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+  res.setHeader('content-security-policy', policy);
   const target = resolve(base, rel);
   if (!target.startsWith(resolve(base) + sep)) return send(res, 403, 'forbidden', 'text/plain');
   const info = await stat(target).catch(() => undefined);

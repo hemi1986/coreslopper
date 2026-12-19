@@ -12,7 +12,9 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-const WITHOUT_SCRIPTS = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox";
+const PLAN_POLICY =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; sandbox allow-scripts";
+const WITHOUT_SCRIPTS ="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox";
 
 const VIEWER = '<!doctype html><title>Plan</title><script>document.title = "drawn";</script>';
 
@@ -63,5 +65,22 @@ describe('the file routes', () => {
     expect(response.status).toBe(200);
     expect(response.headers['content-security-policy']).toBe(WITHOUT_SCRIPTS);
     expect(response.headers['x-content-type-options']).toBe('nosniff');
+  });
+});
+
+describe('the plan viewer route', () => {
+  it.each([
+    '/world-plan/neon/plates.html',
+    '/world-plan/neon/shots.html',
+    '/series-world-plan/orbit/plates.html',
+    '/series-world-plan/orbit/shots.html',
+  ])('serves %s with scripts in a sandbox without origin and network, to the character', async (url) => {
+    const response = await get(await workspace(), url);
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-security-policy']).toBe(PLAN_POLICY);
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    expect(response.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(response.body).toBe(VIEWER);
   });
 });
