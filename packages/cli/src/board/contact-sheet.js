@@ -12,12 +12,13 @@ addStrings({
   de: {
     sheetNone: 'Noch kein Storyboard.', sheetInvalid: 'Das Storyboard ist nicht gültig:', sheetUnchecked: 'Das Storyboard lässt sich nicht prüfen, weil das Projekt nicht gültig ist:', sheetEmpty: 'Das Storyboard hat keine Shots.',
     sheetShots: function (n) { return n + ' Shots'; }, sheetNoKeyframe: 'noch kein Keyframe',
-    sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt' },
+    sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt', world: 'World' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override', sheetPlanned: 'geplant',
     sheetStill: 'Still', sheetShortOpener: 'Short-Opener', sheetCameraShot: 'Kamera-Shot', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout noch nicht gerendert', sheetBlockoutChanged: 'Blockout seit dem Rendern geändert',
     sheetBlockoutControl: function (type) { return 'Steuerungsvideo (' + type + ')'; }, sheetBlockoutPreview: 'Vorschau',
     sheetGuides: 'Guide-Frames', sheetGuideMissing: function (n) { return 'Guide-Frame ' + n + ' noch nicht erzeugt'; },
+    worldStates: { 'not-rendered': 'nicht gerendert', changed: 'geändert', draft: 'Entwurf' }, shotWorld: 'World Render', shotWorldNote: 'Regienotiz',
     stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
     shotUnknown: 'Dieser Shot ist nicht im Storyboard', shotClose: 'Schließen', shotClip: 'Clip', shotNoClip: 'noch kein Clip abgelegt',
@@ -43,12 +44,13 @@ addStrings({
   en: {
     sheetNone: 'No storyboard yet.', sheetInvalid: 'The storyboard is not valid:', sheetUnchecked: 'The storyboard cannot be checked because the project is not valid:', sheetEmpty: 'The storyboard has no shots.',
     sheetShots: function (n) { return n + ' shots'; }, sheetNoKeyframe: 'no keyframe yet',
-    sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed' },
+    sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed', world: 'World' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override', sheetPlanned: 'planned',
     sheetStill: 'Still', sheetShortOpener: 'Short opener', sheetCameraShot: 'Camera shot', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout not rendered yet', sheetBlockoutChanged: 'Blockout changed since its render',
     sheetBlockoutControl: function (type) { return 'Control video (' + type + ')'; }, sheetBlockoutPreview: 'Preview',
     sheetGuides: 'Guide frames', sheetGuideMissing: function (n) { return 'Guide frame ' + n + ' not generated yet'; },
+    worldStates: { 'not-rendered': 'not rendered', changed: 'changed', draft: 'draft' }, shotWorld: 'World render', shotWorldNote: 'Direction note',
     stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
     shotUnknown: 'This shot is not in the storyboard', shotClose: 'Close', shotClip: 'Clip', shotNoClip: 'no clip filed yet',
@@ -81,6 +83,23 @@ export function clock(seconds) {
 }
 
 function sourceLabel(source) { return t('sources')[source] || source; }
+
+/** The source's chip; "World" has a colour of its own (ST-269). */
+function sourceChip(source) {
+  return el('span', { class: source === 'world' ? 'chip source-world' : 'chip', text: sourceLabel(source) });
+}
+
+/**
+ * What a world shot's card and modal add to its facts: the set it comes from, and a chip while what is shown is not
+ * the final picture ("not rendered", "changed" or "draft"; a current world render has none).
+ */
+function worldFacts(world) {
+  if (!world) return null;
+  return el('div', { class: 'sheet-world' }, [
+    el('span', { class: 'sheet-set', text: world.setName }),
+    world.state === 'current' ? null : el('span', { class: 'chip world-state', 'data-state': world.state, text: t('worldStates')[world.state] })
+  ]);
+}
 
 /** The groups a card names a model for (ADR 0062): the keyframe's, the clip's, the lip-sync's. */
 const PURPOSES = ['image', 'video', 'lipsync'];
@@ -180,7 +199,26 @@ function guideFramesPart(slug, card, href) {
 }
 
 /**
- * One shot's card: the keyframe, else the still (with its "Still" chip), else a placeholder with the source; the
+ * The picture of a world shot that has a clip (ST-269): its still, the clip playing in its place on a click, as a
+ * blockout's preview plays. Without a still yet the player shows the clip itself.
+ */
+function worldPlayer(slug, card) {
+  const still = fileOf(slug, card.still);
+  const video = el('video', {
+    class: 'sheet-world-video', src: fileOf(slug, card.world.clip), poster: still, preload: still ? 'none' : 'metadata', muted: true, playsinline: true
+  });
+  const mark = still ? el('span', { class: 'chip still', text: t('sheetStill') }) : null;
+  video.addEventListener('click', function (event) {
+    keepInSheet(event);
+    if (mark) mark.setAttribute('hidden', '');
+    if (video.play) Promise.resolve(video.play()).catch(function () {});
+  });
+  return el('div', { class: 'sheet-still', onclick: keepInSheet }, [video, mark]);
+}
+
+/**
+ * One shot's card: the keyframe, else the still (with its "Still" chip), else a placeholder with the source; a world
+ * shot with a clip plays it in that place (`worldPlayer`); the
  * guide frames when the shot has any; the blockout once the shot plans one; then the shot's facts and the error of a failed still. A click anywhere on it
  * opens the shot's modal.
  */
@@ -189,19 +227,21 @@ export function shotCard(slug, card) {
   const still = !keyframe && fileOf(slug, card.still);
   const href = shotHash(slug, card.id);
   return el('figure', { class: 'sheet-card', 'data-shot': card.id, onclick: function () { go(href); } }, [
-    keyframe ? frame(href, keyframe, card.id)
+    card.world && card.world.clip ? worldPlayer(slug, card)
+      : keyframe ? frame(href, keyframe, card.id)
       : still ? el('div', { class: 'sheet-still' }, [frame(href, still, card.id), el('span', { class: 'chip still', text: t('sheetStill') })])
         : el('a', { class: 'sheet-frame placeholder', href: href }, [el('b', { text: sourceLabel(card.source) }), el('span', { text: t('sheetNoKeyframe') })]),
     guideFramesPart(slug, card, href),
     blockoutPart(slug, card.blockout),
     el('figcaption', {}, [
       el('div', { class: 'sheet-head' }, [
-        el('a', { href: href }, [el('b', { text: card.id })]), el('span', { class: 'chip', text: sourceLabel(card.source) }),
+        el('a', { href: href }, [el('b', { text: card.id })]), sourceChip(card.source),
         card.cameraShot ? el('span', { class: 'chip camera-shot', text: t('sheetCameraShot') + ': ' + card.cameraShot }) : null,
         card.shortOpener ? el('span', { class: 'chip short-opener', text: t('sheetShortOpener') }) : null,
         card.drafts ? el('span', { class: 'chip notes', text: t('sheetDrafts')(card.drafts) }) : null
       ]),
       el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
+      worldFacts(card.world),
       modelLines(card.models, card.used),
       el('p', { text: card.description }),
       card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null,
@@ -375,6 +415,25 @@ function clipPart(slug, clip) {
     el('h4', { text: t('shotAttempts') + ' (' + clip.attempts.length + ')' }),
     clip.queueError ? el('p', { class: 'error', text: t('shotQueueError') + ' ' + clip.queueError }) : null,
     clip.attempts.length ? strip : el('p', { class: 'empty', text: t('shotNoAttempts') })
+  ]);
+}
+
+/**
+ * A world shot's part of the modal (ST-269): the clips that are there, 16:9 before 9:16, paused at their first frame
+ * until the user presses play, and the note of its world direction.
+ */
+function worldPart(slug, world) {
+  const clips = world.clips.map(function (clip) {
+    return el('figure', { class: 'shot-world-clip', 'data-orientation': clip.orientation }, [
+      el('figcaption', { class: 'sub shot-world-orientation', text: clip.orientation.replace('x', ':') }),
+      el('video', { class: 'shot-player', src: fileOf(slug, clip), controls: true, preload: 'metadata', muted: true, playsinline: true })
+    ]);
+  });
+  return el('section', { class: 'shot-world' }, [
+    el('h4', { text: t('shotWorld') }),
+    clips.length ? el('div', { class: 'shot-world-clips' }, clips) : el('p', { class: 'empty', text: t('shotNoClip') }),
+    world.note ? el('h4', { text: t('shotWorldNote') }) : null,
+    world.note ? el('p', { class: 'shot-world-note', text: world.note }) : null
   ]);
 }
 
@@ -643,8 +702,8 @@ function shotNotes(slug, detail) {
 }
 
 /**
- * A shot's modal (ST-083) over the grid; closing it goes back to the contact sheet's address. A motion shot has no
- * prompts, so its modal has no prompt section (ST-094).
+ * A shot's modal (ST-083) over the grid; closing it goes back to the contact sheet's address. A motion shot (ST-094)
+ * and a world shot have no prompts, so their modals have no prompt section.
  */
 export function shotModal(slug, detail) {
   const card = detail.card;
@@ -657,7 +716,7 @@ export function shotModal(slug, detail) {
   }, [
     el('div', { class: 'shot-modal-box' }, [
       el('div', { class: 'shot-modal-head' }, [
-        el('h3', { text: card.id }), el('span', { class: 'chip', text: sourceLabel(card.source) }),
+        el('h3', { text: card.id }), sourceChip(card.source),
         card.cameraShot ? el('span', { class: 'chip camera-shot', text: t('sheetCameraShot') + ': ' + card.cameraShot }) : null,
         el('button', { class: 'small shot-close', text: t('shotClose'), onclick: close })
       ]),
@@ -666,6 +725,7 @@ export function shotModal(slug, detail) {
       card.keyframe || !card.still ? null : el('span', { class: 'chip still', text: t('sheetStill') }),
       el('div', { class: 'shot-facts' }, [
         el('div', { class: 'sub', text: card.section + ' · ' + clock(card.startSeconds) + '–' + clock(card.endSeconds) }),
+        worldFacts(card.world),
         modelLines(card.models, card.used),
         el('p', { text: card.description }),
         card.text ? el('p', { class: 'sheet-text', text: '“' + card.text + '”' }) : null
@@ -673,7 +733,8 @@ export function shotModal(slug, detail) {
       notes.panel,
       notes.list,
       detail.clip ? clipPart(slug, detail.clip) : null,
-      card.source === 'motion' ? null : notes.prompts
+      detail.world ? worldPart(slug, detail.world) : null,
+      card.source === 'motion' || card.source === 'world' ? null : notes.prompts
     ])
   ]);
   return overlay;

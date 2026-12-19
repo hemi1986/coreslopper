@@ -14,15 +14,19 @@ import {
   findCatalogModel,
   loadModelsConfig,
   modelCatalog,
+  playedWorldClip,
   projectPaths,
+  repoRoot,
   resolveOperation,
   sha256,
+  worldRenderState,
   type Blockout,
   type BlockoutRenderRecord,
   type ModelOperation,
   type ModelsConfig,
   type ProjectConfig,
   type ResolvedShot,
+  type WorldRenderState,
 } from '@coreslopper/core';
 import { json } from './board-http.js';
 import {
@@ -40,6 +44,7 @@ import { assetGeneration, manifestLines, type ManifestLine, type UsedModel } fro
 import { shotDraftCounts, shotRounds } from './board-shot-notes-file.js';
 import type { RoundView } from './board-review.js';
 import { StoryboardValidationError, validateProject } from './validate.js';
+import { gatherWorldRender, readWorldRenderRecord } from './world-render.js';
 
 // The board's contact sheet (RM-ContactSheet, G-70): one card per shot of the
 // resolved storyboard, in playing order, with the shot's keyframe from
@@ -88,6 +93,25 @@ export interface ContactSheetCard {
   shortOpener?: true;
   /** The shot's blockout (ST-228), only when the shot plans one (`blockout: true`). */
   blockout?: CardBlockout;
+  /** Only on a world shot (ST-269). */
+  world?: CardWorld;
+}
+
+/** A world shot on its card: which set world it comes from, and whether what is shown is the final picture. */
+export interface CardWorld {
+  /** The set's name. */
+  setName: string;
+  /** The state of the production's world render (`worldRenderState`, ST-261): the same on every world shot. */
+  state: WorldRenderState;
+  /** The clip the master format plays (`playedWorldClip`), when there is one. */
+  clip?: { path: string; modified: string };
+}
+
+/** What the cards of a production's world shots share. */
+export interface WorldSheet {
+  state: WorldRenderState;
+  /** The sets' names by id. */
+  setNames: ReadonlyMap<string, string>;
 }
 
 /** A guide frame on its card (ST-238); `image` is missing until it is filed. */
@@ -294,6 +318,8 @@ export type SheetSource =
       models: ModelsConfig;
       /** The section ids of a music video's built post-credits track; empty without one. */
       sceneSections: ReadonlySet<string>;
+      /** The sets' names by id. */
+      setNames: ReadonlyMap<string, string>;
     };
 
 /** Validate the project without writing, as the contact sheet and a shot's details read it. */
@@ -305,7 +331,8 @@ export async function sheetSource(projectDir: string): Promise<SheetSource> {
     // validateProject has read config/models.yaml already, so it parses here.
     const models = await loadModelsConfig();
     const sceneSections = new Set(project.postCreditsTiming?.sections.map((section) => section.id) ?? []);
-    return { status: 'ok', durationSeconds: resolved.durationSeconds, shots: resolved.shots, config: project.config, models, sceneSections };
+    const setNames = new Map(project.sets?.sets.map((set) => [set.id, set.name]) ?? []);
+    return { status: 'ok', durationSeconds: resolved.durationSeconds, shots: resolved.shots, config: project.config, models, sceneSections, setNames };
   } catch (error) {
     const details = error instanceof ValidationError ? error.details : [];
     const message = (error as Error).message;
@@ -315,15 +342,49 @@ export async function sheetSource(projectDir: string): Promise<SheetSource> {
   }
 }
 
-/** One shot's card; `manifest`: the project's manifest lines, read here when the caller has none. */
+/**
+ * What a production's world shots share, or nothing when `shots` holds none. The state is that of ST-261's function;
+ * when what a world render would be rendered from cannot be read, the function is asked without it, as for inputs that
+ * do not check. `root`: the workspace whose final quality counts, default the one around the working directory.
+ */
+export async function worldSheet(
+  projectDir: string,
+  source: Pick<Extract<SheetSource, { status: 'ok' }>, 'shots' | 'setNames'>,
+  root?: string,
+): Promise<WorldSheet | undefined> {
+  if (!source.shots.some((shot) => shot.source === 'world')) return undefined;
+  const inputs = await Promise.resolve()
+    .then(() => gatherWorldRender(root ?? repoRoot(), projectDir))
+    .then(
+      (gathered) => gathered.inputs,
+      () => undefined,
+    );
+  const hasClip = (file: string) => existsSync(join(projectDir, file));
+  return { state: worldRenderState(readWorldRenderRecord(projectDir), inputs, hasClip), setNames: source.setNames };
+}
+
+/** A world shot's part of its card. */
+async function cardWorld(projectDir: string, shot: ResolvedShot, config: ProjectConfig, world: WorldSheet): Promise<CardWorld> {
+  const set = shot.refs.sets[0] ?? '';
+  const played = playedWorldClip(shot.id, config.formats.master, (file) => existsSync(join(projectDir, file)));
+  const clip = played ? await fileStamp(projectDir, played) : undefined;
+  return { setName: world.setNames.get(set) ?? set, state: world.state, ...(clip ? { clip } : {}) };
+}
+
+/**
+ * One shot's card; `manifest`: the project's manifest lines, read here when the caller has none. `world`: what a world
+ * shot's card says about its world (`worldSheet`); without it the card has no `world`.
+ */
 export async function shotCard(
   projectDir: string,
   shot: ResolvedShot,
   config: ProjectConfig,
   models: ModelsConfig,
   manifest?: ManifestLine[],
+  world?: WorldSheet,
 ): Promise<ContactSheetCard> {
-  const image = await keyframe(projectDir, shot.id);
+  // A world shot has no keyframe: one left from the source it had before is not its picture.
+  const image = shot.source === 'world' ? undefined : await keyframe(projectDir, shot.id);
   const guideFrames = await cardGuideFrames(projectDir, shot);
   const blockout = await shotBlockout(projectDir, shot);
   const stills = await still(projectDir, shot);
@@ -345,17 +406,19 @@ export async function shotCard(
     ...(blockout ? { blockout } : {}),
     ...(named ? { models: named } : {}),
     ...(used ? { used } : {}),
+    ...(shot.source === 'world' && world ? { world: await cardWorld(projectDir, shot, config, world) } : {}),
   };
 }
 
-export async function contactSheet(projectDir: string): Promise<ContactSheet> {
+export async function contactSheet(projectDir: string, root?: string): Promise<ContactSheet> {
   const source = await sheetSource(projectDir);
   if (source.status !== 'ok') return source;
   const drafts = await shotDraftCounts(projectDir);
   const manifest = await manifestLines(projectDir);
+  const world = await worldSheet(projectDir, source, root);
   const cards = await Promise.all(
     source.shots.map(async (shot) => {
-      const card = await shotCard(projectDir, shot, source.config, source.models, manifest);
+      const card = await shotCard(projectDir, shot, source.config, source.models, manifest, world);
       return {
         ...card,
         ...(drafts[shot.id] ? { drafts: drafts[shot.id] } : {}),

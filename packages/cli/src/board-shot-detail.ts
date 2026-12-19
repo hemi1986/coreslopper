@@ -1,5 +1,20 @@
-import { asErrorMessage, boardCatalog, modelCatalog, projectPaths, type BoardCatalog, type ResolvedShot, type ShotNote } from '@coreslopper/core';
-import { fileStamp, sheetSource, shotCard, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  WORLD_CLIP_ORIENTATIONS,
+  asErrorMessage,
+  boardCatalog,
+  modelCatalog,
+  projectPaths,
+  worldClipPath,
+  worldDirectionPath,
+  type BoardCatalog,
+  type ResolvedShot,
+  type ShotNote,
+  type WorldClipOrientation,
+} from '@coreslopper/core';
+import { parse as parseYaml } from 'yaml';
+import { fileStamp, sheetSource, shotCard, worldSheet, type ContactSheet, type ContactSheetCard } from './board-contact-sheet.js';
 import { manifestLines, type ManifestLine } from './board-manifest.js';
 import { loadShotNotes, notesOfShot } from './board-shot-notes-file.js';
 import { loadQueue, type QueueAttempt, type QueueEntry } from './queue.js';
@@ -28,6 +43,14 @@ export interface ShotAttempt {
   filed: boolean;
 }
 
+/** A world shot's details (ST-269). */
+export interface ShotWorld {
+  /** The clips of the world render that are there, 16:9 before 9:16. */
+  clips: (ShotFile & { orientation: WorldClipOrientation })[];
+  /** The `note` of the shot's world direction, when it has one. */
+  note?: string;
+}
+
 export type ShotDetail =
   | Exclude<ContactSheet, { status: 'ok' }>
   | { status: 'unknown'; shot: string }
@@ -37,6 +60,8 @@ export type ShotDetail =
       prompts: { keyframe?: string; video?: string };
       /** Only for a shot that generates a clip (`ai-clip`, `mixed`): the filed clip and the attempts. */
       clip?: { filed?: ShotFile; attempts: ShotAttempt[]; queueError?: string };
+      /** Only for a world shot. */
+      world?: ShotWorld;
       /** The shot's notes (ST-084), drafts and sent ones, in the order added; `notesError` when the notes file is broken. */
       notes: ShotNote[];
       notesError?: string;
@@ -120,13 +145,39 @@ async function shotClip(projectDir: string, shot: ResolvedShot): Promise<NonNull
   return { ...(filed ? { filed } : {}), attempts, ...(queueError ? { queueError } : {}) };
 }
 
-/** GET /api/production/projects/<slug>/contact-sheet/<shot>: one shot's details for the contact sheet's modal. */
-export async function shotDetail(projectDir: string, shotId: string): Promise<ShotDetail> {
+/** A world direction's `note`; none when the file is missing, is not YAML or names no text. */
+async function directionNote(projectDir: string, shot: string): Promise<string | undefined> {
+  try {
+    const direction = parseYaml(await readFile(join(projectDir, worldDirectionPath(shot)), 'utf8')) as { note?: unknown } | null;
+    const note = direction?.note;
+    return typeof note === 'string' && note.trim() ? note.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function shotWorld(projectDir: string, shot: ResolvedShot): Promise<ShotWorld> {
+  const found = await Promise.all(
+    WORLD_CLIP_ORIENTATIONS.map(async (orientation) => {
+      const file = await fileStamp(projectDir, worldClipPath(shot.id, orientation));
+      return file ? { orientation, ...file } : undefined;
+    }),
+  );
+  const note = await directionNote(projectDir, shot.id);
+  return { clips: found.filter((clip) => clip !== undefined), ...(note ? { note } : {}) };
+}
+
+/**
+ * GET /api/production/projects/<slug>/contact-sheet/<shot>: one shot's details for the contact sheet's modal. `root`:
+ * the workspace a world shot's state is read in (`worldSheet`).
+ */
+export async function shotDetail(projectDir: string, shotId: string, root?: string): Promise<ShotDetail> {
   const source = await sheetSource(projectDir);
   if (source.status !== 'ok') return source;
   const shot = source.shots.find((candidate) => candidate.id === shotId);
   if (!shot) return { status: 'unknown', shot: shotId };
-  const card = await shotCard(projectDir, shot, source.config, source.models);
+  const world = await worldSheet(projectDir, { shots: [shot], setNames: source.setNames }, root);
+  const card = await shotCard(projectDir, shot, source.config, source.models, undefined, world);
   const prompts = {
     ...(shot.prompts?.keyframe ? { keyframe: shot.prompts.keyframe } : {}),
     ...(shot.prompts?.video ? { video: shot.prompts.video } : {}),
@@ -144,6 +195,7 @@ export async function shotDetail(projectDir: string, shotId: string): Promise<Sh
     card,
     prompts,
     ...(generates ? { clip: await shotClip(projectDir, shot) } : {}),
+    ...(shot.source === 'world' ? { world: await shotWorld(projectDir, shot) } : {}),
     notes,
     ...(notesError ? { notesError } : {}),
     catalog: boardCatalog(modelCatalog(source.models)),
