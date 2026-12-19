@@ -294,6 +294,11 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chip.source-world { background: var(--tint-world); color: var(--world); font-weight: 600; }
 .sheet-world { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .chip.world-state { background: var(--tint-warn); color: var(--warn); font-weight: 600; }
+.sheet-world-video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--sheet-bg); cursor: pointer; }
+.sheet-still .chip.still[hidden] { display: none; }
+.shot-world-clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.shot-world-clip { margin: 0; min-width: 0; }
+.shot-world-note { overflow-wrap: anywhere; }
 /* The models of a card (ST-081): one line per purpose; a shot's own override is the highlighted chip. */
 .sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
 .sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }

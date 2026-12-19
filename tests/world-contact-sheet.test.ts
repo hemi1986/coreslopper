@@ -8,6 +8,7 @@ import { Readable } from 'node:stream';
 import { parse, stringify } from 'yaml';
 import { loadProject } from '../packages/core/src/index.ts';
 import { contactSheet, type ContactSheet } from '../packages/cli/src/board-contact-sheet.ts';
+import { shotDetail, type ShotDetail } from '../packages/cli/src/board-shot-detail.ts';
 import { renderContactSheetSvg } from '../packages/cli/src/contact-sheet.ts';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
 import { renderWorldShots } from '../packages/cli/src/world-render.ts';
@@ -113,6 +114,56 @@ describe('the card data of a world shot', () => {
     const sheet = JSON.parse((await request(handler, `/api/production/projects/${slug}/contact-sheet`)).body) as ContactSheet;
 
     expect(ok(sheet).cards.filter((entry) => entry.world).map((entry) => entry.world!.state)).toEqual(['current', 'current']);
+  });
+});
+
+describe('a world shot\'s details', () => {
+  const detailOf = async (target: WorldRenderWorkspace, shot: string) => {
+    const detail = await shotDetail(target.projectDir, shot, target.root);
+    if (detail.status !== 'ok') throw new Error(`expected a shot, got ${JSON.stringify(detail)}`);
+    return detail;
+  };
+  const both = (shot: string) => (['16x9', '9x16'] as const).map((orientation) => ({ orientation, ...clip(shot, orientation) }));
+
+  it('name both clips and the world direction\'s note', async () => {
+    const target = await workspace();
+    await render(target);
+
+    const detail = await detailOf(target, 'shot-003');
+
+    expect(detail.world).toEqual({ clips: both('shot-003'), note: 'The door rises.' });
+    expect(detail.card.world).toMatchObject({ setName: 'Hangar', state: 'current' });
+  });
+
+  it('name only the clips that are there', async () => {
+    const target = await workspace({ formats: { master: [1920, 1080] } });
+    await render(target);
+
+    expect((await detailOf(target, 'shot-007')).world!.clips).toEqual(both('shot-007').slice(0, 1));
+  });
+
+  it.each([
+    ['there is no world direction', undefined],
+    ['the world direction has no note', 'target: door\n'],
+    ['the world direction is no mapping', 'just words\n'],
+    ['the world direction is not YAML', 'target: [door\n'],
+  ])('have no note when %s', async (_case, content) => {
+    const target = await workspace({ directions: {} });
+    if (content !== undefined) await target.direction('shot-003', content);
+
+    expect((await detailOf(target, 'shot-003')).world).toEqual({ clips: [] });
+  });
+
+  it('come from the board\'s route', async () => {
+    const target = await workspace();
+    await render(target);
+    const handler = boardHandler({ root: target.root, refresh: async () => undefined });
+    const slug = target.projectDir.split(sep).at(-1)!;
+
+    const detail = JSON.parse((await request(handler, `/api/production/projects/${slug}/contact-sheet/shot-003`)).body) as ShotDetail;
+
+    expect(detail).toMatchObject({ card: { world: { state: 'current' } }, world: { note: 'The door rises.' } });
+    expect((await request(handler, `/files/${slug}/assets/worlds/shot-003.9x16.mp4`)).status).toBe(200);
   });
 });
 
@@ -230,6 +281,74 @@ describe('the contact sheet world card', () => {
     const all = sheetNodes(card({ world: { setName: 'Hangar', state: 'current' } }));
 
     expect(byClass(all, 'world-state')).toEqual([]);
+  });
+
+  const world = (extra: Record<string, unknown> = {}) => ({ setName: 'Hangar', state: 'current', ...extra });
+  const still = file('review/stills/shot-003.png');
+  const played = file('assets/worlds/shot-003.16x9.mp4');
+
+  it('plays the clip on a click on the still, without opening the shot', () => {
+    const all = sheetNodes(card({ still, world: world({ clip: played }) }));
+    const video = all.find((node) => node.tagName === 'VIDEO')!;
+
+    expect([video.getAttribute('src'), video.getAttribute('poster')]).toEqual([url(played.path), url(still.path)]);
+    expect(video.getAttribute('preload')).toBe('none');
+    expect(byClass(all, 'still').map((node) => node.text())).toEqual(['Still']);
+
+    const stop = vi.fn();
+    video.listeners.get('click')!({ stopPropagation: stop });
+    expect(stop).toHaveBeenCalled();
+    expect(video.played).toBe(1);
+    // The mark "Still" does not stay over the playing clip.
+    expect(byClass(all, 'still')[0]!.getAttribute('hidden')).toBe('');
+  });
+
+  it('shows the clip itself while there is no still yet', () => {
+    const video = sheetNodes(card({ world: world({ clip: played }) })).find((node) => node.tagName === 'VIDEO')!;
+
+    expect([video.getAttribute('src'), video.getAttribute('poster'), video.getAttribute('preload')]).toEqual([url(played.path), null, 'metadata']);
+  });
+
+  it('shows the still, the pending card, and no video without a clip', () => {
+    const all = sheetNodes(card({ still, world: world({ state: 'not-rendered' }) }));
+
+    expect(all.some((node) => node.tagName === 'VIDEO')).toBe(false);
+    expect(all.find((node) => node.tagName === 'IMG')!.getAttribute('src')).toBe(url(still.path));
+  });
+
+  const detail = (worldDetail: Record<string, unknown>) => ({
+    status: 'ok',
+    card: card({ still, world: world({ state: 'draft', clip: played }) }),
+    prompts: {},
+    notes: [],
+    catalog: {},
+    world: worldDetail,
+  });
+  const modalNodes = (worldDetail: Record<string, unknown>) => nodes([view.shotModal('demo', detail(worldDetail))]);
+
+  it('shows both clips and the world direction\'s note in the shot detail, and no prompts', () => {
+    const clips = [
+      { orientation: '16x9', ...played },
+      { orientation: '9x16', ...file('assets/worlds/shot-003.9x16.mp4') },
+    ];
+    const all = modalNodes({ clips, note: 'The door rises.' });
+
+    const videos = all.filter((node) => node.tagName === 'VIDEO');
+    expect(videos.map((node) => node.getAttribute('src'))).toEqual([url(played.path), url('assets/worlds/shot-003.9x16.mp4')]);
+    expect(videos.every((node) => node.getAttribute('controls') === '')).toBe(true);
+    expect(byClass(all, 'shot-world-orientation').map((node) => node.text())).toEqual(['16:9', '9:16']);
+    expect(byClass(all, 'shot-world-note').map((node) => node.text())).toEqual(['The door rises.']);
+    expect(byClass(all, 'world-state').map((node) => node.text())).toEqual(['draft']);
+    expect(byClass(all, 'sheet-set').map((node) => node.text())).toEqual(['Hangar']);
+    expect(byClass(all, 'shot-prompts')).toEqual([]);
+  });
+
+  it('says "no clip filed yet" in the shot detail without a clip, and shows no note without one', () => {
+    const all = modalNodes({ clips: [] });
+
+    expect(all.some((node) => node.tagName === 'VIDEO')).toBe(false);
+    expect(byClass(all, 'shot-world')[0]!.text()).toContain('no clip filed yet');
+    expect(byClass(all, 'shot-world-note')).toEqual([]);
   });
 
   it('gives a world shot a colour of its own on the SVG contact sheet', async () => {
