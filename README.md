@@ -187,6 +187,7 @@ Your projects, `.env`, and your own edits to workflow files are kept. If a file 
 | The release autopilot: one approval, then the calendar posts by API | [docs/publishing.md](docs/publishing.md#release-autopilot), [ADR 0029](docs/adr/0029-release-autopilot.md) |
 | Uploading to YouTube and TikTok | [docs/publishing.md](docs/publishing.md) |
 | Local video clips with ComfyUI | [comfyui/README.md](comfyui/README.md) |
+| 3D set worlds with Meridian (optional) | [docs/meridian.md](docs/meridian.md) |
 | Optional MCP servers | [docs/mcp.md](docs/mcp.md) |
 | How it works inside | [docs/architecture.md](docs/architecture.md), [docs/adr/](docs/adr/) |
 | Terms used everywhere | [docs/glossary.md](docs/glossary.md) |
