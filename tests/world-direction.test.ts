@@ -102,13 +102,14 @@ describe('world direction checks beyond the scenarios', () => {
     const target = await workspace({ direction: 'target: door\n' });
     await writeFile(target.directionPath('shot-009'), 'target: door\n');
     expect((await refusal(() => check(target, 'shot-009')))[0]).toBe('assets/worlds/shot-009.yaml: shot-009 is not in the storyboard');
-    for (const [text, message] of [
+    const rows: [string, string][] = [
       ['- door\n', 'a world direction is a mapping with at least a target'],
       ['', 'a world direction is a mapping with at least a target'],
       ['note: a door\n', 'a world direction needs a target'],
       ['target: "  "\n', 'a world direction needs a target'],
       ['target: door\nspeed: 3\n', 'unknown key "speed" (a world direction has target, note, mode, include,'],
-    ]) {
+    ];
+    for (const [text, message] of rows) {
       await writeFile(target.directionPath(), text);
       const [first] = await refusal(() => check(target));
       expect(first).toContain(`assets/worlds/shot-003.yaml: ${message}`);
