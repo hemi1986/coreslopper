@@ -1,7 +1,8 @@
 // `qa` of a project with world shots: the "World render" row fails on a missing, draft or outdated world render.
 // Meridian is a stand-in; "shot-003" and "shot-007" are the fixture's world shots.
-import { readFile, rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parse, stringify } from 'yaml';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runQa } from '../packages/cli/src/qa.ts';
 import { renderWorldShots } from '../packages/cli/src/world-render.ts';
@@ -69,5 +70,18 @@ describe('qa of the world render', () => {
     await target.direction('shot-003', { target: 'deck' });
 
     expect(await rows(target)).toEqual(fail(OUT_OF_DATE));
+  });
+
+  it('fails a clip a format needs and the record does not name, with the shot and the orientation', async () => {
+    const target = await workspace({ formats: { master: [1920, 1080] } });
+    await render(target);
+    // A 9:16 format added after the world render: the record names no 9x16 clip.
+    const config = parse(await readFile(target.file('project.yaml'), 'utf8')) as { formats: { derivatives: unknown[] } };
+    config.formats.derivatives = [{ aspect: '9:16', width: 1080, height: 1920, fps: 30 }];
+    await writeFile(target.file('project.yaml'), stringify(config));
+
+    expect(await rows(target)).toEqual(
+      fail('world render missing for shot-003 (9x16), shot-007 (9x16) – run world render', OUT_OF_DATE),
+    );
   });
 });
