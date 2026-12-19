@@ -64,6 +64,7 @@ export class GenerationRunner {
     const audioHash = request.audio ? await hashFile(request.audio) : undefined;
     const controlHash = request.control ? await hashFile(request.control.video) : undefined;
     const extendHash = request.extendVideo !== undefined ? await hashFile(request.extendVideo) : undefined;
+    const rippleHash = request.rippleVideo !== undefined ? await hashFile(request.rippleVideo) : undefined;
     // A guide frame is its picture and its second; where the image lies does not matter.
     const guideFrameHashes = request.guideFrames
       ? await Promise.all(request.guideFrames.map(async ({ image, atSeconds }) => ({ sha256: await hashFile(image), atSeconds })))
@@ -90,6 +91,7 @@ export class GenerationRunner {
         : {}),
       ...(guideFrameHashes ? { guideFrames: guideFrameHashes } : {}),
       ...(extendHash ? { extendVideo: extendHash } : {}),
+      ...(rippleHash ? { rippleVideo: rippleHash, rippleAtSeconds: request.rippleAtSeconds } : {}),
       ...(audioHash ? { audio: audioHash } : {}),
       ...(request.audioStartSeconds !== undefined ? { audioStartSeconds: request.audioStartSeconds } : {}),
       ...(fingerprint ? { fingerprint } : {}),
@@ -124,6 +126,9 @@ export class GenerationRunner {
         ...(request.control ? { control: request.control } : {}),
         ...(request.guideFrames ? { guideFrames: request.guideFrames } : {}),
         ...(request.extendVideo !== undefined ? { extendVideo: request.extendVideo } : {}),
+        ...(request.rippleVideo !== undefined
+          ? { rippleVideo: request.rippleVideo, rippleAtSeconds: request.rippleAtSeconds }
+          : {}),
         audio: request.audio,
         audioStartSeconds: request.audioStartSeconds,
         seed,
@@ -149,6 +154,9 @@ export class GenerationRunner {
       else if (request.operation === 'generateAudio') {
         if (!provider.generateAudio) throw new Error(`The ${provider.name} provider cannot generate audio.`);
         output = await provider.generateAudio(input);
+      } else if (request.operation === 'rippleVideo') {
+        if (!provider.rippleVideo) throw new Error(`The ${provider.name} provider cannot ripple a clip.`);
+        output = await provider.rippleVideo(input);
       } else if (request.operation === 'upscaleVideo') {
         if (!provider.upscaleVideo) throw new Error(`The ${provider.name} provider cannot restore or upscale video.`);
         output = await provider.upscaleVideo(input);

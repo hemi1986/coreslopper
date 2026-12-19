@@ -7,7 +7,8 @@ export type Operation =
   | 'referenceToVideo'
   | 'lipSync'
   | 'generateAudio'
-  | 'upscaleVideo';
+  | 'upscaleVideo'
+  | 'rippleVideo';
 
 /** A control video and how strongly it steers a clip (ADR 0073). */
 export interface ProviderControl {
@@ -35,6 +36,10 @@ export interface ProviderInput {
   guideFrames?: ProviderGuideFrame[];
   /** A clip the generation continues from its last frames and sound, instead of a start frame (MiniMax H3 Max only). */
   extendVideo?: string;
+  /** The clip a Ripple edits; the edited frame is `references[0]` (MiniMax H3 Max only, ST-244). */
+  rippleVideo?: string;
+  /** The edited frame's second in `rippleVideo`. */
+  rippleAtSeconds?: number;
   /** Audio file that drives a lipSync generation (vocal stem or a cut vocal segment). */
   audio?: string;
   /** Where the driving audio starts in `audio`, in seconds (local lip-sync cuts the stem itself). */
@@ -76,6 +81,11 @@ export interface Provider {
    * only local backends implement it.
    */
   upscaleVideo?(input: ProviderInput): Promise<ProviderOutput>;
+  /**
+   * Edit a clip (`rippleVideo`) so it changes as one edited frame (`references[0]`) at `rippleAtSeconds` shows, keeping
+   * its motion, timing and sound. Optional: only the MiniMax H3 Max workflow implements it.
+   */
+  rippleVideo?(input: ProviderInput): Promise<ProviderOutput>;
   /**
    * Generate a clip, with sound, from 1–n reference images (`references[k]` is
    * `<Picture k+1>` in the prompt): identity anchors, not a start frame.

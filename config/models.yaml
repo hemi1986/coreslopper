@@ -1089,6 +1089,18 @@ catalog:
           the finished clip. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
+      video_ripple:
+        model: h3-max
+        params:
+          upscale: Steppe 2x
+          megapixels: 0.52
+        maxDuration: 10.125
+        h3: base
+        h3Max: true
+        default: true
+        notes: "The Max workflow's Ripple mode (ComfyUI-WepeNerd, ST-244): one edited frame carried through a whole clip of
+          at most 243 frames, at 0.52 MP with Steppe 2x (1920x1088 at 16:9), about 6 min per 3 s on 16 GB (ST-240).
+          Its own LoRAs (Pika Flex FL2VA, minimax_H3_Ripple-v1), 6 steps; the clip keeps its length and sound."
   - provider: comfyui
     id: minimax-h3-max-fast
     label: MiniMax H3 Max fast (local)

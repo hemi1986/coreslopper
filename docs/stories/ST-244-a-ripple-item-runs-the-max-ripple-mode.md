@@ -13,7 +13,7 @@ events: [EVT-GenerationBatchRefused, EVT-GenerationCompleted, EVT-GenerationReus
 depends_on: [ST-240]
 labels: [feature:ripple]
 feature: ripple
-status: ready
+status: in-progress
 touches: [packages/providers/src/**, packages/cli/src/generate.ts, packages/core/src/**, config/models.yaml, tests/**]
 ---
 
@@ -24,15 +24,16 @@ workflow's Ripple mode, so that a clip changes as the edited frame shows while i
 ## Context
 Feature `ripple`, HS-305 (resolved by the ST-240 spike, `docs/research/ripple-spike/README.md`). A batch item gets the operation `rippleVideo`: `video` (the
 source clip), `references` (exactly one: the edited frame) and `rippleAtSeconds` (the edited frame's second in the
-clip). The catalog operation is `video_ripple`, offered only by `comfyui/minimax-h3-max` (and its `-fast` variant),
+clip). The catalog operation is `video_ripple`, offered only by `comfyui/minimax-h3-max` (and the mock's copy of it),
 with `megapixels: 0.52` and `upscale: Steppe 2x` in the catalog entry: 1920x1088 at 16:9, about 6 minutes for 3 s on
 16 GB. The comfyui adapter puts the graph in mode "Ripple (edit a clip)" (index 8), adds a `WN_RippleClip` node fed by
 the uploaded clip (`duration` the clip's length on H3's 17n+5 grid at 24 fps, `window_start` 0, one marker at
 `round(rippleAtSeconds × 24)` with an empty `edited`), loads the uploaded edited frame on `WN_RippleApply`'s
 `edited_anchor_1`, and wires the Ripple Clip's `ripple`, `frames_to_edit` and `audio` outputs into `94:196`, `94:197`
 and `94:198` – the spike's wiring (`docs/research/ripple-spike/spike.mts`). The clip keeps its length and the source's
-sound. Refused before any call: a clip longer than 243 frames (10.1 s), a second outside the clip, and any model whose
-catalog has no `video_ripple`. A window inside the clip and more than one edited frame are left out. The window, the
+sound. Refused before any call: a clip longer than 243 frames (10.1 s) and a second outside the clip. A video model choice
+whose model has no `video_ripple` falls back to the provider's default for it, the Max workflow, as the catalog does
+for any operation (ADR 0062); a provider without it refuses with the catalog's message. A window inside the clip and more than one edited frame are left out. The window, the
 defaults and the refusals are delegated decisions, not reviewed by the user.
 
 ## Acceptance Criteria
@@ -54,10 +55,10 @@ Scenario: An edited frame outside the clip is refused
   When the queue run generates a Ripple item of them
   Then the batch is refused before any call with "ripple: the edited frame at 6.0 s lies outside the 5.0 s clip"
 
-Scenario: Another video model refuses a Ripple item
-  Given a 5-second clip and an edited frame of its second 2 whose model resolves to "comfyui/minimax-h3"
+Scenario: A Ripple item runs on the Max workflow whatever the clip model
+  Given a 5-second clip and an edited frame of its second 2 whose video model is "comfyui/minimax-h3"
   When the queue run generates a Ripple item of them
-  Then the batch is refused before any call with "ripple runs on the MiniMax H3 Max workflow (comfyui/minimax-h3-max), not comfyui/minimax-h3"
+  Then the item runs on "comfyui/minimax-h3-max" in the mode "Ripple (edit a clip)"
 
 ## Out of Scope
 - A window inside a longer clip, and more than one edited frame

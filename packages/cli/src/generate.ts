@@ -104,6 +104,7 @@ export const BatchItemSchema = z
       'referenceToVideo',
       'lipSync',
       'generateAudio',
+      'rippleVideo',
     ]),
     role: z.string().min(1),
     /** Camera shot of the shot library (`camera-shots.ts`) a clip renders (ADR 0072). */
@@ -117,6 +118,10 @@ export const BatchItemSchema = z
      * continues it (Extend, ST-237); any other model starts from the item's first reference, that clip's last frame.
      */
     chainClip: z.string().min(1).optional(),
+    /** rippleVideo: the clip the Ripple edits, relative to the project (ST-244); `references` holds the edited frame. */
+    video: z.string().min(1).optional(),
+    /** rippleVideo: the edited frame's second in `video`. */
+    rippleAtSeconds: z.number().min(0).optional(),
     /** Name of the item in logs and in the generation queue, e.g. `keyframe:shot-008`. */
     id: z.string().min(1).optional(),
     /**
@@ -188,9 +193,28 @@ export const BatchItemSchema = z
   .refine((item) => item.operation !== 'lipSync' || item.references.length <= REF2VA_LIMITS.images, {
     message: `lipSync takes a start frame and an optional end frame (Pika lip-sync: up to ${REF2VA_LIMITS.images} references).`,
   })
-  .refine((item) => [item.prompt, item.flex, item.fl2va, item.h3].filter((value) => value !== undefined).length === 1, {
-    message: 'Give exactly one of "prompt", "flex", "fl2va", or "h3".',
+  .refine(
+    (item) =>
+      item.operation === 'rippleVideo'
+        ? [item.flex, item.fl2va, item.h3].every((value) => value === undefined)
+        : [item.prompt, item.flex, item.fl2va, item.h3].filter((value) => value !== undefined).length === 1,
+    { message: 'Give exactly one of "prompt", "flex", "fl2va", or "h3" (a rippleVideo item takes at most a "prompt").' },
+  )
+  .refine(
+    (item) =>
+      item.operation !== 'rippleVideo' ||
+      (item.video !== undefined && item.rippleAtSeconds !== undefined && item.references.length === 1),
+    { message: 'rippleVideo needs "video" (the clip), "rippleAtSeconds" and exactly one reference: the edited frame.' },
+  )
+  .refine((item) => (item.video === undefined && item.rippleAtSeconds === undefined) || item.operation === 'rippleVideo', {
+    message: '"video" and "rippleAtSeconds" are only for rippleVideo.',
   })
+  .refine(
+    (item) =>
+      item.operation !== 'rippleVideo' ||
+      [item.cameraShot, item.control, item.guideFrames, item.chainClip, item.audio].every((value) => value === undefined),
+    { message: 'rippleVideo takes no camera shot, control video, guide frames, chained clip or audio.' },
+  )
   .refine(
     (item) => item.fl2va === undefined || item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo',
     { message: '"fl2va" prompts are only for imageToVideo and firstLastFrameToVideo on pika-h3-flf2va.' },
@@ -217,7 +241,10 @@ export const BatchItemSchema = z
     ...item,
     prompt:
       item.prompt ??
-      (item.flex
+      // A Ripple's change is in the edited frame; its prompt only names the Ripple.
+      (item.operation === 'rippleVideo'
+        ? `Ripple at ${item.rippleAtSeconds} s`
+        : item.flex
         ? renderFlexPrompt(item.flex)
         : item.h3
           ? renderH3Prompt(item.h3)
@@ -308,6 +335,8 @@ export interface ResolvedItem {
   guideFrames?: ProviderGuideFrame[];
   /** The clip Extend continues (absolute) and the frames it generates, the overlap included (ST-237). */
   extend?: { video: string; frames: number };
+  /** The clip a Ripple edits (absolute) and the edited frame's second (ST-244). */
+  ripple?: { video: string; atSeconds: number };
   /** Log lines: backend, quality, size, SeedVR2 mode. */
   notes?: string[];
 }
@@ -639,6 +668,47 @@ function cameraSwitchReason(
   return undefined;
 }
 
+/** The most frames the Ripple Clip node edits: 17n+5 at n = 14, 10.125 s at 24 fps (ST-240). */
+const RIPPLE_MAX_FRAMES = 243;
+
+/**
+ * Check a Ripple item before any call: the Max workflow runs it, the clip exists and fits Ripple's 243 frames, and
+ * the edited frame lies inside it (ST-244). Returns the clip's absolute path and length.
+ */
+function checkRipple(
+  item: z.infer<typeof BatchItemSchema>,
+  projectRoot: string,
+  provider: string,
+  resolved: { h3Max?: boolean; catalogId: string },
+): { video: string; atSeconds: number; seconds: number } {
+  if (resolved.h3Max !== true) {
+    throw new ValidationError(
+      `ripple runs on the MiniMax H3 Max workflow (comfyui/minimax-h3-max), not ${provider}/${resolved.catalogId}`,
+    );
+  }
+  const video = resolve(projectRoot, item.video!);
+  if (!statSync(video, { throwIfNoEntry: false })?.isFile()) throw new ValidationError(`ripple: missing clip ${video}`);
+  let seconds: number;
+  try {
+    seconds = probeDuration(video);
+  } catch {
+    throw new ValidationError(`ripple: cannot read the clip ${video}`);
+  }
+  if (Math.round(seconds * 24) > RIPPLE_MAX_FRAMES) {
+    throw new ValidationError(
+      `ripple: the clip is ${seconds.toFixed(1)} s; Ripple edits at most ${RIPPLE_MAX_FRAMES} frames ` +
+        `(${(RIPPLE_MAX_FRAMES / 24).toFixed(1)} s)`,
+    );
+  }
+  const atSeconds = item.rippleAtSeconds!;
+  if (Math.round(atSeconds * 24) >= Math.round(seconds * 24)) {
+    throw new ValidationError(
+      `ripple: the edited frame at ${atSeconds.toFixed(1)} s lies outside the ${seconds.toFixed(1)} s clip`,
+    );
+  }
+  return { video, atSeconds, seconds };
+}
+
 function resolveItem(
   item: z.infer<typeof BatchItemSchema>,
   config: BatchConfig,
@@ -659,6 +729,14 @@ function resolveItem(
   });
   if (item.guideFrames) checkGuideFrameItem(item, quote);
   const notes: string[] = [];
+  let ripple: ResolvedItem['ripple'];
+  if (item.operation === 'rippleVideo') {
+    const checked = checkRipple(item, projectRoot, quote.provider, quote.resolved);
+    ripple = { video: checked.video, atSeconds: checked.atSeconds };
+    // The clip keeps its length.
+    item = { ...item, durationSeconds: checked.seconds };
+    notes.push(`Ripple: edits ${relative(projectRoot, ripple.video)} from the edited frame at frame ${Math.round(ripple.atSeconds * 24)}`);
+  }
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
   // A camera shot the bench passed on Pika runs the Pika graph as it ships (ST-242).
@@ -1179,6 +1257,7 @@ function resolveItem(
       : {}),
     ...(guideFrames ? { guideFrames } : {}),
     ...(extend ? { extend } : {}),
+    ...(ripple ? { ripple } : {}),
     ...(item.audioStartSeconds !== undefined ? { audioStartSeconds: item.audioStartSeconds } : {}),
     // A local or vast lip-sync workflow sets its clip length from the driving audio, and
     // Higgsfield and Topview pick their clip length from it (fal reads the audio itself).
@@ -1209,6 +1288,7 @@ export function toRequest(
     ...(item.control ? { control: item.control } : {}),
     ...(item.guideFrames ? { guideFrames: item.guideFrames } : {}),
     ...(item.extend ? { extendVideo: item.extend.video } : {}),
+    ...(item.ripple ? { rippleVideo: item.ripple.video, rippleAtSeconds: item.ripple.atSeconds } : {}),
     model: item.model,
     prompt: item.prompt ?? item.item.prompt,
     ...(item.item.negativePrompt ? { negativePrompt: item.item.negativePrompt } : {}),

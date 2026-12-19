@@ -97,7 +97,7 @@ function modelPick<T extends z.ZodTypeAny>(provider: T) {
 /** The operations of the model catalog (ADR 0062), by group; the order of `MODEL_OPERATIONS` in core/models.ts. */
 export const MODEL_GROUP_OPERATIONS = {
   image: ['text_to_image', 'image_edit', 'character_sheet', 'background_removal'],
-  video: ['text_to_video', 'image_to_video', 'first_last_frame', 'reference_to_video', 'video_upscale'],
+  video: ['text_to_video', 'image_to_video', 'first_last_frame', 'reference_to_video', 'video_upscale', 'video_ripple'],
   lipsync: ['lipsync'],
   audio: ['voice', 'voice_design', 'sfx', 'music'],
 } as const;

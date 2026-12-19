@@ -116,6 +116,9 @@
                       "ref"
                     ]
                   },
+                  "h3Max": {
+                    "type": "boolean"
+                  },
                   "notes": {
                     "type": "string"
                   }
@@ -202,6 +205,9 @@
                       "base",
                       "ref"
                     ]
+                  },
+                  "h3Max": {
+                    "type": "boolean"
                   },
                   "notes": {
                     "type": "string"
@@ -290,6 +296,9 @@
                       "ref"
                     ]
                   },
+                  "h3Max": {
+                    "type": "boolean"
+                  },
                   "notes": {
                     "type": "string"
                   }
@@ -376,6 +385,9 @@
                       "base",
                       "ref"
                     ]
+                  },
+                  "h3Max": {
+                    "type": "boolean"
                   },
                   "notes": {
                     "type": "string"
@@ -464,6 +476,9 @@
                       "ref"
                     ]
                   },
+                  "h3Max": {
+                    "type": "boolean"
+                  },
                   "notes": {
                     "type": "string"
                   }
@@ -550,6 +565,9 @@
                       "base",
                       "ref"
                     ]
+                  },
+                  "h3Max": {
+                    "type": "boolean"
                   },
                   "notes": {
                     "type": "string"
@@ -638,6 +656,9 @@
                       "ref"
                     ]
                   },
+                  "h3Max": {
+                    "type": "boolean"
+                  },
                   "notes": {
                     "type": "string"
                   }
@@ -724,6 +745,9 @@
                       "base",
                       "ref"
                     ]
+                  },
+                  "h3Max": {
+                    "type": "boolean"
                   },
                   "notes": {
                     "type": "string"
@@ -812,6 +836,99 @@
                       "ref"
                     ]
                   },
+                  "h3Max": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              "video_ripple": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "pricing": {
+                    "type": "object",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "second",
+                          "request"
+                        ]
+                      },
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "usd"
+                    ]
+                  },
+                  "rent": {
+                    "type": "object",
+                    "properties": {
+                      "usd": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "clipSeconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "usd",
+                      "clipSeconds"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "pika": {
+                    "type": "string",
+                    "enum": [
+                      "fl2va",
+                      "ref2va"
+                    ]
+                  },
+                  "wan": {
+                    "type": "boolean"
+                  },
+                  "h3": {
+                    "type": "string",
+                    "enum": [
+                      "base",
+                      "ref"
+                    ]
+                  },
+                  "h3Max": {
+                    "type": "boolean"
+                  },
                   "notes": {
                     "type": "string"
                   }
@@ -898,6 +1015,9 @@
                       "base",
                       "ref"
                     ]
+                  },
+                  "h3Max": {
+                    "type": "boolean"
                   },
                   "notes": {
                     "type": "string"
@@ -986,6 +1106,9 @@
                       "ref"
                     ]
                   },
+                  "h3Max": {
+                    "type": "boolean"
+                  },
                   "notes": {
                     "type": "string"
                   }
@@ -1072,6 +1195,9 @@
                       "base",
                       "ref"
                     ]
+                  },
+                  "h3Max": {
+                    "type": "boolean"
                   },
                   "notes": {
                     "type": "string"
@@ -1160,6 +1286,9 @@
                       "ref"
                     ]
                   },
+                  "h3Max": {
+                    "type": "boolean"
+                  },
                   "notes": {
                     "type": "string"
                   }
@@ -1246,6 +1375,9 @@
                       "base",
                       "ref"
                     ]
+                  },
+                  "h3Max": {
+                    "type": "boolean"
                   },
                   "notes": {
                     "type": "string"

@@ -68,6 +68,8 @@ export function operationOfItem(operation: string, role: string): ModelOperation
       return 'lipsync';
     case 'upscaleVideo':
       return 'video_upscale';
+    case 'rippleVideo':
+      return 'video_ripple';
     case 'generateAudio':
       if (role === 'audio.music') return 'music';
       if (role === 'audio.sfx') return 'sfx';
@@ -90,6 +92,7 @@ export function operationOfRole(role: string): ModelOperation | undefined {
   if (role === 'video.text_to_video') return 'text_to_video';
   if (role === 'video.reference_to_video') return 'reference_to_video';
   if (role === 'video.upscale') return 'video_upscale';
+  if (role === 'video.ripple') return 'video_ripple';
   if (role === 'video.lipsync') return 'lipsync';
   if (role === 'audio.music') return 'music';
   if (role === 'audio.sfx') return 'sfx';
