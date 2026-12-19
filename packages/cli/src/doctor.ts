@@ -75,6 +75,25 @@ function toolCheck(tool: ToolCheck): DoctorCheck {
   };
 }
 
+type ObjectInfoNode = { input?: Record<string, Record<string, unknown>> };
+
+/**
+ * ComfyUI's /object_info answer for one node class: its entry, null when the server does not know the class (it
+ * answers an empty object), or undefined when the answer cannot be read.
+ */
+async function objectInfo(baseUrl: string, classType: string, fetchImpl: FetchLike): Promise<ObjectInfoNode | null | undefined> {
+  try {
+    const response = await fetchImpl(`${baseUrl}/object_info/${encodeURIComponent(classType)}`, {
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return undefined;
+    const body = (await response.json()) as Record<string, ObjectInfoNode>;
+    return Object.hasOwn(body, classType) ? body[classType]! : null;
+  } catch {
+    return undefined;
+  }
+}
+
 /** File choices of one loader input from ComfyUI's /object_info; undefined when the answer cannot be read. */
 async function loaderFiles(
   baseUrl: string,
@@ -83,12 +102,7 @@ async function loaderFiles(
   fetchImpl: FetchLike,
 ): Promise<string[] | undefined> {
   try {
-    const response = await fetchImpl(`${baseUrl}/object_info/${encodeURIComponent(classType)}`, {
-      signal: AbortSignal.timeout(3_000),
-    });
-    if (!response.ok) return undefined;
-    const body = (await response.json()) as Record<string, { input?: Record<string, Record<string, unknown>> }>;
-    const node = body[classType];
+    const node = await objectInfo(baseUrl, classType, fetchImpl);
     const spec = node?.input?.required?.[inputName] ?? node?.input?.optional?.[inputName];
     if (!Array.isArray(spec)) return undefined;
     const [first, options] = spec as [unknown, { options?: unknown } | undefined];
@@ -138,6 +152,55 @@ export async function controlModelChecks(
   return checks;
 }
 
+/** The node and the two LoRAs the Max workflow's Ripple mode reads besides the Max files (ST-240, ST-247). */
+const RIPPLE_NODE = 'WN_RippleClip';
+const RIPPLE_LORAS = ['pika_h3_flex_fl2va_v1_bf16.safetensors', 'minimax_H3_Ripple-v1.safetensors'] as const;
+
+/** Whether the server knows a node class: true, false, or undefined when /object_info cannot be read. */
+async function hasNode(baseUrl: string, classType: string, fetchImpl: FetchLike): Promise<boolean | undefined> {
+  const node = await objectInfo(baseUrl, classType, fetchImpl);
+  return node === undefined ? undefined : node !== null;
+}
+
+/**
+ * What a Ripple Edit needs on the local ComfyUI server besides the Max files: the ComfyUI-WepeNerd node pack and two
+ * LoRAs. Without them a Ripple fails only on its first run; the check is skipped when /object_info cannot be read.
+ */
+export async function rippleModelChecks(
+  baseUrl = comfyUIBaseUrl(),
+  fetchImpl: FetchLike = fetch,
+): Promise<DoctorCheck[]> {
+  const checks: DoctorCheck[] = [];
+  const node = await hasNode(baseUrl, RIPPLE_NODE, fetchImpl);
+  if (node !== undefined) {
+    checks.push({
+      id: 'comfyui-node-wepenerd',
+      name: 'ComfyUI node pack ComfyUI-WepeNerd',
+      ok: node,
+      detail: node
+        ? `${RIPPLE_NODE} is installed (only needed by a Ripple Edit)`
+        : `${RIPPLE_NODE} is missing; install ComfyUI-WepeNerd (https://github.com/WepeNerd/ComfyUI-WepeNerd) for a Ripple Edit`,
+      required: false,
+      group: 'local',
+    });
+  }
+  const loras = await loaderFiles(baseUrl, 'LoraLoaderModelOnly', 'lora_name', fetchImpl);
+  for (const file of loras ? RIPPLE_LORAS : []) {
+    const present = loras!.includes(file);
+    checks.push({
+      id: `comfyui-model-${file}`,
+      name: `ComfyUI model ${file}`,
+      ok: present,
+      detail: present
+        ? 'installed in models/loras (only needed by a Ripple Edit)'
+        : `models/loras/${file} is missing; the Max workflow's downloads.md links it (comfyui/README.md, MiniMax H3 Ultimate Max)`,
+      required: false,
+      group: 'local',
+    });
+  }
+  return checks;
+}
+
 /** Optional local backend: server reachability and the workflow exports. */
 export async function comfyUIChecks(
   root: string,
@@ -157,6 +220,7 @@ export async function comfyUIChecks(
       group: 'local',
     },
     ...(server.ok ? await controlModelChecks(baseUrl, fetchImpl) : []),
+    ...(server.ok ? await rippleModelChecks(baseUrl, fetchImpl) : []),
   ];
   if (reports.length === 0) {
     checks.push({
