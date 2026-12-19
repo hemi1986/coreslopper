@@ -178,3 +178,33 @@ export interface WorldRenderHashInput {
 export function worldRenderInputHash(input: WorldRenderHashInput): string {
   return sha256(canonicalJson(input));
 }
+
+/** What a world render would be rendered from now, whatever its quality. */
+export interface WorldRenderInputs extends Omit<WorldRenderHashInput, 'quality' | 'settings'> {
+  /** The settings of a final run: the master's short side with the workspace's final quality. */
+  final: WorldRenderRecord['settings'];
+}
+
+/** The input of a run of this quality. */
+export function worldRenderHashInput(inputs: WorldRenderInputs, quality: WorldRenderRecord['quality']): WorldRenderHashInput {
+  const { final, fps, orientations, shots, worlds } = inputs;
+  return { quality, settings: quality === 'draft' ? { ...WORLD_DRAFT_SETTINGS } : final, fps, orientations, shots, worlds };
+}
+
+export type WorldRenderState = 'not-rendered' | 'changed' | 'draft' | 'current';
+
+/**
+ * What a production's world render is – the one place that says so (`world render`, `qa`, the asset packages,
+ * `world shots`, the board). `not-rendered`: there is no record, or a clip it names is not there. `changed`: it was
+ * rendered from other inputs than those of now, or they cannot be read now (`inputs` undefined: a world direction is
+ * missing or does not check). Else `draft` for a draft and `current` for a final world render.
+ */
+export function worldRenderState(
+  record: WorldRenderRecord | undefined,
+  inputs: WorldRenderInputs | undefined,
+  hasClip: (file: string) => boolean,
+): WorldRenderState {
+  if (!record || record.shots.some((shot) => shot.clips.some((clip) => !hasClip(clip.file)))) return 'not-rendered';
+  if (!inputs || worldRenderInputHash(worldRenderHashInput(inputs, record.quality)) !== record.inputHash) return 'changed';
+  return record.quality === 'draft' ? 'draft' : 'current';
+}

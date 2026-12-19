@@ -205,6 +205,8 @@ describe('world render', () => {
     const target = await workspace();
     const meridian = stand();
     await render(target, meridian);
+    // An input changed since (ST-261: a current world render is not rendered again), so the next run calls Meridian.
+    await target.direction('shot-003', { target: 'deck' });
     const earlier = worlds(target);
     expect(Object.keys(earlier)).toEqual([
       'render.json',
@@ -265,6 +267,19 @@ describe('world render: plan, draft and current', () => {
     expect(record.settings).toEqual({ shortSide: 360, samples: 2, rays: 64, crf: 15 });
     expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
     expect(worldRenderLines(result)[0]).toBe('✔ 1 world shot rendered in draft quality with Meridian 0.3.0');
+  });
+
+  it('ST-261: A current final world render is not rendered again', async () => {
+    const target = await workspace();
+    await render(target, stand());
+    const earlier = worlds(target);
+
+    const meridian = stand();
+    const result = await render(target, meridian);
+
+    expect(meridian.calls).toEqual([]);
+    expect(worlds(target)).toEqual(earlier);
+    expect(worldRenderLines(result)).toEqual(['world render: 2 shots current']);
   });
 });
 
@@ -329,8 +344,10 @@ describe('world render beyond the scenarios', () => {
 
     const record = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
     expect(record.inputHash).toMatch(/^[0-9a-f]{64}$/);
-    // The same inputs give the same hash; a changed set world gives another.
+    // The same inputs give the same hash; a changed set world gives another. A lost clip makes the same inputs render again.
+    await rm(target.file('assets/worlds/shot-003.16x9.mp4'));
     await render(target, meridian);
+    expect(existsSync(target.file('assets/worlds/shot-003.16x9.mp4'))).toBe(true);
     const again = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
     expect(again.inputHash).toBe(record.inputHash);
     const before = hashSetWorld(target.file('sets/hangar/world'));
@@ -463,6 +480,7 @@ describe('world render beyond the scenarios', () => {
     // No stage record: refused before any clip is filed, the earlier world render stays.
     const earlier = stand();
     await render(target, earlier);
+    await target.direction('shot-003', { target: 'deck' });
     const kept = worlds(target);
     const lost = stand();
     const run = lost.run;
