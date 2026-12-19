@@ -15,7 +15,7 @@ touches: ["packages/remotion/src/**", "packages/cli/src/render.ts", "packages/cl
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: done
 ---
 
 ## Story

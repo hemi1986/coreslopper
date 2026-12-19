@@ -1,0 +1,7 @@
+{"version":1,"target":"ST-267","entries":[
+{"key":"2026-12-19|1","target":"ST-267","phase":"implementierung","harness":"claude-code","run":"2026-12-19","session":"6cccfb1d-be70-4a05-a338-8388f86468e6","agent":"story-builder","agentType":"story-builder","model":null,"provider":null,"start":"2026-12-19T18:47:12.122Z","end":"2026-12-19T18:51:10.940Z","messages":1,"tokens":{"input":54,"output":33128,"reasoning":0,"cacheRead":2782289,"cacheWrite":139408,"cacheWrite1h":0},"harnessCostUsd":1.1672489000000001,"agentMs":238818,"userWaitMs":0,"recorded":"2026-12-19T18:54:10.539Z"}
+],"steps":[
+{"run":"2026-12-19","step":"implement","n":1,"round":0,"harness":"claude","session":"6cccfb1d-be70-4a05-a338-8388f86468e6","model":null,"startedAt":"2026-12-19T18:47:12.122Z","ms":238818,"usage":{"input":54,"output":33128,"cacheRead":2782289,"cacheWrite":139408,"costUsd":1.1672489000000001},"result":"ready"},
+{"run":"2026-12-19","step":"gates","n":2,"round":0,"harness":null,"session":null,"model":null,"startedAt":"2026-12-19T18:51:10.999Z","ms":177024,"usage":null,"result":"ok"},
+{"run":"2026-12-19","step":"merge","n":3,"round":0,"harness":null,"session":null,"model":null,"startedAt":"2026-12-19T18:54:08.033Z","ms":2502,"usage":null,"result":"merged"}
+]}

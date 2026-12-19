@@ -1,13 +1,21 @@
 // ST-260: `world render <project>` renders every world shot into its clips, tested with a stand-in for Meridian.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { parse as parseYaml, stringify } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ValidationError, WorldRenderRecordSchema } from '../packages/core/src/index.ts';
-import type { ProcessResult, RunProcess } from '../packages/cli/src/meridian.ts';
+import {
+  ValidationError,
+  WorldRenderRecordSchema,
+  worldRenderHashInput,
+  worldRenderInputHash,
+  worldRenderState,
+  type WorldRenderInputs,
+  type WorldRenderRecord,
+} from '../packages/core/src/index.ts';
 import { hashSetWorld } from '../packages/cli/src/world-plates.ts';
 import { renderWorldShots, worldRenderLines } from '../packages/cli/src/world-render.ts';
+import { meridianStand as stand, put, type Stand } from './helpers/meridian-stand.ts';
 import { worldRenderWorkspace, type WorldRenderOptions, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
 
 const workspaces: WorldRenderWorkspace[] = [];
@@ -21,95 +29,6 @@ async function workspace(options: WorldRenderOptions = {}): Promise<WorldRenderW
   return created;
 }
 
-function put(path: string, content: string | Buffer = ''): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, content);
-}
-
-interface Call {
-  command: string;
-  args: string[];
-}
-
-interface Stand {
-  run: RunProcess;
-  calls: Call[];
-  /** What `stage` answers instead of staging, as `[exit, json]`. */
-  stage?: [number, Record<string, unknown>];
-  /** What `produce` answers instead of rendering. */
-  produce?: [number, Record<string, unknown>];
-  /** What `doctor` answers instead of ok. */
-  doctor?: [number, Record<string, unknown>];
-  /** The credits.json `produce` writes. */
-  credits?: Record<string, unknown>;
-  /** The stage input as Meridian read it. */
-  input?: { fps: number; sets: Record<string, string>; shots: Record<string, unknown>[] };
-  /** The production.yaml as `produce` read it. */
-  production?: { portrait: boolean };
-  /** What Meridian wrote on stderr while it ran. */
-  progress: string[];
-}
-
-/** Meridian as a stand-in: it answers the way F1, F4, F7, F10 and F11 of the research say and writes what they say. */
-function stand(): Stand {
-  const calls: Call[] = [];
-  const stub: Stand = {
-    calls,
-    progress: [],
-    run: async (command, args, options) => {
-      const [, name, ...rest] = args;
-      calls.push({ command, args: args.slice(1) });
-      const flag = (key: string) => rest[rest.indexOf(key) + 1]!;
-      const answer = (status: number, data: Record<string, unknown>): ProcessResult => {
-        const stdout = JSON.stringify(data);
-        // As the real process does with a progress callback: hand the output over as it comes and keep no copy.
-        if (options?.onOutput) {
-          options.onOutput('stderr', Buffer.from(`${String(name)}: working\n`));
-          options.onOutput('stdout', Buffer.from(stdout));
-          return { status, stdout: '', stderr: '' };
-        }
-        return { status, stdout, stderr: '' };
-      };
-      if (name === 'doctor') return answer(...(stub.doctor ?? [0, { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' }]));
-      if (name === 'stage') {
-        if (stub.stage) return answer(...stub.stage);
-        const out = flag('--out');
-        const input = parseYaml(readFileSync(rest[0]!, 'utf8')) as NonNullable<Stand['input']>;
-        stub.input = input;
-        put(join(out, 'stage.json'), JSON.stringify({ version: 1, shots: input.shots.map((shot) => ({ shot: shot.shot, world: shot.world })), sets: {} }));
-        put(join(out, 'Plan.html'), '<html>plan</html>');
-        put(
-          join(out, 'production.yaml'),
-          stringify({
-            version: 1,
-            id: 'world-render',
-            title: 'x',
-            portrait: true,
-            coreslopper: false,
-            sets: Object.fromEntries(Object.keys(input.sets).map((set) => [set, { project: `sets/${set}` }])),
-            edit: input.shots.map((shot) => ({ world: shot.world, shot: shot.shot })),
-          }),
-        );
-        return answer(0, { ok: true, rendered: false, folder: out });
-      }
-      if (name === 'produce') {
-        if (stub.produce) return answer(...stub.produce);
-        const production = parseYaml(readFileSync(rest[0]!, 'utf8')) as { portrait: boolean; edit: { shot: string }[] };
-        stub.production = production;
-        const out = flag('--out');
-        const canvases = production.portrait ? ['16x9', '9x16'] : ['16x9'];
-        const shots = production.edit.map((entry, index) => ({ id: `shot-${String(index + 1).padStart(3, '0')}`, original: entry.shot }));
-        put(join(out, 'production.json'), JSON.stringify({ version: 1, edit: { shots } }));
-        for (const canvas of canvases) for (const shot of shots) put(join(out, canvas, 'clips', `${shot.id}.mp4`), `${canvas} ${shot.original}`);
-        if (stub.credits) put(join(out, 'credits.json'), JSON.stringify(stub.credits));
-        return answer(0, { ok: true, complete: true, key: 'k' });
-      }
-      return answer(2, { ok: false, error: 'ValueError', message: `unknown command ${String(name)}` });
-    },
-  };
-  return stub;
-}
-
 const text = (error: unknown): string => {
   expect(error).toBeInstanceOf(ValidationError);
   const refusal = error as ValidationError;
@@ -121,8 +40,18 @@ async function refused(promise: Promise<unknown>): Promise<string> {
 }
 
 const quiet = { log: () => undefined, platform: 'linux' as const, env: {} };
-const render = (target: WorldRenderWorkspace, meridian: Stand, extra: { progress?: (text: string) => void } = {}) =>
-  renderWorldShots(target.root, target.projectDir, { ...quiet, run: meridian.run, progress: (line) => meridian.progress.push(line), ...extra });
+const render = (
+  target: WorldRenderWorkspace,
+  meridian: Stand,
+  extra: { progress?: (text: string) => void } = {},
+  options: Parameters<typeof renderWorldShots>[3] = {},
+) =>
+  renderWorldShots(
+    target.root,
+    target.projectDir,
+    { ...quiet, run: meridian.run, progress: (line) => meridian.progress.push(line), ...extra },
+    options,
+  );
 const stages = (meridian: Stand) => meridian.calls.filter((call) => ['stage', 'produce'].includes(call.args[0]!));
 
 /** What a run left in `assets/worlds/`: every file with its content. */
@@ -139,8 +68,8 @@ describe('world render', () => {
 
     expect(result.kind).toBe('rendered');
     for (const shot of ['shot-003', 'shot-007']) {
-      expect(readFileSync(target.file(`assets/worlds/${shot}.16x9.mp4`), 'utf8')).toBe(`16x9 ${shot === 'shot-003' ? 's001' : 's002'}`);
-      expect(readFileSync(target.file(`assets/worlds/${shot}.9x16.mp4`), 'utf8')).toBe(`9x16 ${shot === 'shot-003' ? 's001' : 's002'}`);
+      expect(readFileSync(target.file(`assets/worlds/${shot}.16x9.mp4`), 'utf8')).toBe(`16x9 ${shot === 'shot-003' ? 's001' : 's002'} 1920x1080`);
+      expect(readFileSync(target.file(`assets/worlds/${shot}.9x16.mp4`), 'utf8')).toBe(`9x16 ${shot === 'shot-003' ? 's001' : 's002'} 1080x1920`);
     }
 
     const record = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
@@ -188,6 +117,8 @@ describe('world render', () => {
     const target = await workspace();
     const meridian = stand();
     await render(target, meridian);
+    // An input changed since (ST-261: a current world render is not rendered again), so the next run calls Meridian.
+    await target.direction('shot-003', { target: 'deck' });
     const earlier = worlds(target);
     expect(Object.keys(earlier)).toEqual([
       'render.json',
@@ -215,6 +146,176 @@ describe('world render', () => {
     const meridian = stand();
     expect(await refused(render(target, meridian))).toContain('no world shot in the storyboard');
     expect(stages(meridian)).toEqual([]);
+  });
+});
+
+describe('world render: plan, draft and current', () => {
+  it('ST-261: A plan renders nothing and writes the plan viewer', async () => {
+    const target = await workspace();
+    const meridian = stand();
+    const before = worlds(target);
+    const result = await render(target, meridian, {}, { plan: true });
+
+    expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
+    expect(stages(meridian).map((call) => call.args[0])).toEqual(['stage']);
+    // No clip, no record, no stage record: `assets/worlds/` is as it was.
+    expect(worlds(target)).toEqual(before);
+    expect(worldRenderLines(result)).toEqual(['✔ 2 world shots planned, nothing rendered', 'Plan viewer: review/worlds/shots.html']);
+  });
+
+  it('ST-261: A draft files draft clips', async () => {
+    const target = await workspace({ worldShots: ['shot-003'] });
+    const meridian = stand();
+    const result = await render(target, meridian, {}, { draft: true });
+
+    expect(readFileSync(target.file('assets/worlds/shot-003.16x9.mp4'), 'utf8')).toBe('16x9 s001 640x360');
+    expect(readFileSync(target.file('assets/worlds/shot-003.9x16.mp4'), 'utf8')).toBe('9x16 s001 360x640');
+    const produce = meridian.calls.find((call) => call.args[0] === 'produce')!;
+    expect(produce.args[produce.args.indexOf('--profile') + 1]).toBe('draft');
+
+    const record = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
+    expect(record.quality).toBe('draft');
+    // Meridian's draft profile (F12), not the final quality of the workspace.
+    expect(record.settings).toEqual({ shortSide: 360, samples: 2, rays: 64, crf: 15 });
+    expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
+    expect(worldRenderLines(result)[0]).toBe('✔ 1 world shot rendered in draft quality with Meridian 0.3.0');
+  });
+
+  it('ST-261: A current final world render is not rendered again', async () => {
+    const target = await workspace();
+    await render(target, stand());
+    const earlier = worlds(target);
+
+    const meridian = stand();
+    const result = await render(target, meridian);
+
+    expect(meridian.calls).toEqual([]);
+    expect(worlds(target)).toEqual(earlier);
+    expect(worldRenderLines(result)).toEqual(['world render: 2 shots current']);
+  });
+
+  it('ST-261: A draft over a current final world render is refused', async () => {
+    const target = await workspace();
+    await render(target, stand());
+    const earlier = worlds(target);
+
+    const meridian = stand();
+    const message = await refused(render(target, meridian, {}, { draft: true }));
+
+    expect(message).toContain('the world render is final and current');
+    expect(meridian.calls).toEqual([]);
+    expect(worlds(target)).toEqual(earlier);
+  });
+});
+
+const recordOf = (target: WorldRenderWorkspace) =>
+  WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
+
+describe('world render: drafts, plans and states beyond the scenarios', () => {
+  it('renders the final quality over a draft, a current draft only once, and a draft over a changed final one', async () => {
+    const target = await workspace();
+    await render(target, stand(), {}, { draft: true });
+
+    const again = stand();
+    expect(worldRenderLines(await render(target, again, {}, { draft: true }))).toEqual(['world render: 2 shots current']);
+    expect(again.calls).toEqual([]);
+
+    const final = stand();
+    await render(target, final);
+    expect(stages(final).map((call) => call.args[0])).toEqual(['stage', 'produce']);
+    expect(recordOf(target).quality).toBe('final');
+
+    // The camera changed: the final world render is out of date, so a draft may replace it.
+    await target.direction('shot-003', { target: 'deck' });
+    await render(target, stand(), {}, { draft: true });
+    expect(recordOf(target).quality).toBe('draft');
+  });
+
+  it('keeps a draft current when only the final quality of the workspace would differ', async () => {
+    const target = await workspace();
+    await render(target, stand(), {}, { draft: true });
+    // A smaller master changes the size of the final clips, not of the 640x360 draft.
+    const config = parseYaml(readFileSync(target.file('project.yaml'), 'utf8')) as { formats: { master: object } };
+    config.formats.master = { aspect: '16:9', width: 1280, height: 720, fps: 30 };
+    writeFileSync(target.file('project.yaml'), stringify(config));
+
+    const meridian = stand();
+    expect((await render(target, meridian, {}, { draft: true })).kind).toBe('current');
+    expect(meridian.calls).toEqual([]);
+  });
+
+  it('plans over a current final world render and leaves it alone', async () => {
+    const target = await workspace();
+    await render(target, stand());
+    const earlier = worlds(target);
+
+    const meridian = stand();
+    expect((await render(target, meridian, {}, { plan: true })).kind).toBe('planned');
+    expect(stages(meridian).map((call) => call.args[0])).toEqual(['stage']);
+    expect(worlds(target)).toEqual(earlier);
+    expect(existsSync(join(target.root, '.cache', 'meridian', 'demo-world-plan'))).toBe(false);
+  });
+
+  it('refuses a plan Meridian refuses or writes no viewer for, and --plan with --draft', async () => {
+    const target = await workspace();
+    const refusedPlan = stand();
+    refusedPlan.stage = [3, { ok: false, message: 's002 cannot be solved' }];
+    expect(await refused(render(target, refusedPlan, {}, { plan: true }))).toContain('shot-007 cannot be solved');
+
+    const silent = stand();
+    const run = silent.run;
+    silent.run = async (command, args, options) => {
+      const result = await run(command, args, options);
+      if (args[1] === 'stage') await rm(join(args[args.indexOf('--out') + 1]!, 'Plan.html'));
+      return result;
+    };
+    expect(await refused(render(target, silent, {}, { plan: true }))).toContain('Meridian wrote no Plan.html');
+
+    const both = stand();
+    expect(await refused(render(target, both, {}, { plan: true, draft: true }))).toContain('--plan or --draft, not both');
+    expect(both.calls).toEqual([]);
+    expect(existsSync(target.file('review/worlds/shots.html'))).toBe(false);
+  });
+
+  it('writes the plan viewer of a run whose render Meridian refuses', async () => {
+    const target = await workspace();
+    const meridian = stand();
+    meridian.produce = [3, { ok: false, message: 'flat frames' }];
+    await refused(render(target, meridian));
+    expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
+    expect(existsSync(target.file('assets/worlds/render.json'))).toBe(false);
+  });
+
+  it('says what a world render is: not rendered, changed, draft or current', () => {
+    const inputs: WorldRenderInputs = {
+      fps: 30,
+      orientations: ['16x9'],
+      shots: [{ shot: 'shot-003', set: 'hangar', frames: 120, take: { shot: 's001', target: 'door' } }],
+      worlds: { hangar: 'a'.repeat(64) },
+      final: { shortSide: 1080, samples: 48, rays: 512, crf: 14 },
+    };
+    const record = (quality: 'draft' | 'final'): WorldRenderRecord => ({
+      version: 1,
+      meridianVersion: '0.3.0',
+      quality,
+      settings: worldRenderHashInput(inputs, quality).settings,
+      inputHash: worldRenderInputHash(worldRenderHashInput(inputs, quality)),
+      fps: 30,
+      sets: ['hangar'],
+      shots: [{ shot: 'shot-003', set: 'hangar', frames: 120, clips: [{ orientation: '16x9', file: 'assets/worlds/shot-003.16x9.mp4' }] }],
+      credits: [],
+    });
+    const there = () => true;
+    const changed: WorldRenderInputs = { ...inputs, worlds: { hangar: 'b'.repeat(64) } };
+
+    expect(worldRenderState(undefined, inputs, there)).toBe('not-rendered');
+    expect(worldRenderState(record('final'), inputs, () => false)).toBe('not-rendered');
+    expect(worldRenderState(record('final'), inputs, there)).toBe('current');
+    expect(worldRenderState(record('draft'), inputs, there)).toBe('draft');
+    expect(worldRenderState(record('final'), changed, there)).toBe('changed');
+    expect(worldRenderState(record('draft'), changed, there)).toBe('changed');
+    // The inputs cannot be read now, for example without a world direction.
+    expect(worldRenderState(record('final'), undefined, there)).toBe('changed');
   });
 });
 
@@ -279,8 +380,10 @@ describe('world render beyond the scenarios', () => {
 
     const record = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
     expect(record.inputHash).toMatch(/^[0-9a-f]{64}$/);
-    // The same inputs give the same hash; a changed set world gives another.
+    // The same inputs give the same hash; a changed set world gives another. A lost clip makes the same inputs render again.
+    await rm(target.file('assets/worlds/shot-003.16x9.mp4'));
     await render(target, meridian);
+    expect(existsSync(target.file('assets/worlds/shot-003.16x9.mp4'))).toBe(true);
     const again = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
     expect(again.inputHash).toBe(record.inputHash);
     const before = hashSetWorld(target.file('sets/hangar/world'));
@@ -304,7 +407,7 @@ describe('world render beyond the scenarios', () => {
     const result = await render(portrait, meridian);
     expect(meridian.production?.portrait).toBe(true);
     expect(readdirSync(portrait.file('assets/worlds')).filter((name) => name.endsWith('.mp4'))).toEqual(['shot-003.9x16.mp4', 'shot-007.9x16.mp4']);
-    expect(result.shots.map((shot) => shot.clips.map((clip) => clip.orientation))).toEqual([['9x16'], ['9x16']]);
+    expect(result.kind === 'rendered' && result.shots.map((shot) => shot.clips.map((clip) => clip.orientation))).toEqual([['9x16'], ['9x16']]);
     const produce = meridian.calls.find((call) => call.args[0] === 'produce')!;
     expect(produce.args[produce.args.indexOf('--height') + 1]).toBe('1080');
 
@@ -413,6 +516,7 @@ describe('world render beyond the scenarios', () => {
     // No stage record: refused before any clip is filed, the earlier world render stays.
     const earlier = stand();
     await render(target, earlier);
+    await target.direction('shot-003', { target: 'deck' });
     const kept = worlds(target);
     const lost = stand();
     const run = lost.run;

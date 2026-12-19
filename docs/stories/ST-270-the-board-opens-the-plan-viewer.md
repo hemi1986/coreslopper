@@ -11,7 +11,7 @@ touches: ["packages/cli/src/release-board.ts", "packages/cli/src/board-http.ts",
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md, https://www.w3.org/TR/CSP3/#directive-sandbox]
-status: ready
+status: done
 ---
 
 ## Context
@@ -32,12 +32,12 @@ Technical decisions are recommendations, not reviewed by the user (delegated, 20
 Add the plan viewer route and its links.
 
 ## Acceptance Criteria
-- [ ] `GET` of the new route answers the two file names with the header above, for a project and for a canon; a test pins the header to the character
-- [ ] The route takes a project or series id the board knows and one of the two names – no other path part reaches the disk; any other name, `..`, an encoded slash or an unknown project is 404; tests pin each
-- [ ] The same file through the existing file routes still gets the policy without scripts; a test pins it
-- [ ] The contact-sheet tab shows "3D world · Plan" above the cards when `review/worlds/shots.html` exists, and a project's or series' view lists its set worlds by set name with "Plan" when `review/worlds/plates.html` exists; both open a new tab; without the file there is no link
-- [ ] ADR 0030's rule stays in the code's comment for every other served file
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] `GET` of the new route answers the two file names with the header above, for a project and for a canon; a test pins the header to the character
+- [x] The route takes a project or series id the board knows and one of the two names – no other path part reaches the disk; any other name, `..`, an encoded slash or an unknown project is 404; tests pin each
+- [x] The same file through the existing file routes still gets the policy without scripts; a test pins it
+- [x] The contact-sheet tab shows "3D world · Plan" above the cards when `review/worlds/shots.html` exists, and a project's or series' view lists its set worlds by set name with "Plan" when `review/worlds/plates.html` exists; both open a new tab; without the file there is no link
+- [x] ADR 0030's rule stays in the code's comment for every other served file
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - Embedding the viewer in a board page

@@ -6,11 +6,13 @@
   --bg: #f3f5f8; --panel: #ffffff; --chip: #eaeef4; --ink: #1b2432; --muted: #5d6b7e; --line: #d7dde6;
   --accent: #2457d6; --on-accent: #ffffff; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --on-status: #ffffff;
   --media-bg: #000000; --sheet-bg: #ffffff; --shadow: 0 1px 2px rgba(0, 0, 0, .08);
+  --world: #7c3aed; /* a world shot (ST-269) */
   /* Tinted backgrounds follow the colours above in both modes */
   --tint-accent: color-mix(in srgb, var(--accent) 15%, var(--panel));
   --tint-ok: color-mix(in srgb, var(--ok) 15%, var(--panel));
   --tint-warn: color-mix(in srgb, var(--warn) 15%, var(--panel));
   --tint-bad: color-mix(in srgb, var(--bad) 15%, var(--panel));
+  --tint-world: color-mix(in srgb, var(--world) 15%, var(--panel));
   /* Type */
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -28,6 +30,7 @@
     --bg: #0f141c; --panel: #171e29; --chip: #1f2835; --ink: #e6ebf2; --muted: #93a1b5; --line: #2a3646;
     --accent: #6c9cff; --on-accent: #0b1220; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --on-status: #0b1220;
     --media-bg: #000000; --sheet-bg: #ffffff; --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+    --world: #c4a5ff;
   }
 }
 * { box-sizing: border-box; }
@@ -287,6 +290,15 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sheet-blockout-video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--sheet-bg); cursor: pointer; }
 .sheet-blockout p { margin: 0; }
 .sheet-blockout .chip.blockout { background: var(--tint-accent); color: var(--accent); font-weight: 600; }
+/* A world shot (ST-269): its source chip has a colour of its own; below the times, the set it comes from. */
+.chip.source-world { background: var(--tint-world); color: var(--world); font-weight: 600; }
+.sheet-world { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.chip.world-state { background: var(--tint-warn); color: var(--warn); font-weight: 600; }
+.sheet-world-video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--sheet-bg); cursor: pointer; }
+.sheet-still .chip.still[hidden] { display: none; }
+.shot-world-clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.shot-world-clip { margin: 0; min-width: 0; }
+.shot-world-note { overflow-wrap: anywhere; }
 /* The models of a card (ST-081): one line per purpose; a shot's own override is the highlighted chip. */
 .sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
 .sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
@@ -353,6 +365,9 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .shots figure { margin: 0; font-size: var(--fs-xs); }
 .shots img { width: 100%; border-radius: var(--radius); display: block; background: var(--chip); }
 .shots figcaption { color: var(--muted); margin-top: 3px; }
+ul.set-worlds { list-style: none; padding: 0; margin: 0; font-size: var(--fs-sm); }
+ul.set-worlds li { display: flex; gap: 12px; padding: 4px 0; }
+.set-worlds a, .sheet-plan a { color: var(--accent); }
 ul.activity { list-style: none; padding: 0; margin: 0 0 20px; font-size: var(--fs-sm); }
 ul.activity li { padding: 4px 0; border-bottom: var(--border); }
 ul.activity a { color: var(--accent); }

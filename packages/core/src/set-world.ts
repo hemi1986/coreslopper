@@ -120,6 +120,9 @@ export const worldPlatesRecordPath = (setId: string): string => `sets/${setId}/w
 /** Where the still of a plate with a plate view lies, relative to the project or canon. */
 export const worldPlateImagePath = (setId: string, plateId: string): string => `sets/${setId}/plates/${plateId}.png`;
 
+/** The plan viewer Meridian wrote for the last `world plates` run it staged, relative to the project or canon. */
+export const WORLD_PLATES_VIEWER = 'review/worlds/plates.html';
+
 /** The short sides Meridian renders: an even number from 144 to 4320 (`docs/research/meridian-studio.md` F12). */
 export const MERIDIAN_SHORT_SIDE = { min: 144, max: 4320 } as const;
 

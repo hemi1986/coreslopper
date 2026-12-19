@@ -42,7 +42,7 @@ export interface SeriesBudget {
 }
 
 /** The episode projects of a series: its siblings in `projects/` whose project.yaml names it. */
-async function episodeConfigs(seriesDir: string, slug: string) {
+export async function episodeConfigs(seriesDir: string, slug: string) {
   const projectsDir = dirname(resolve(seriesDir));
   const configs: Array<{ dir: string; config: ProjectConfig }> = [];
   for (const entry of existsSync(projectsDir) ? readdirSync(projectsDir, { withFileTypes: true }) : []) {

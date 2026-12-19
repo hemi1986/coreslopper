@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, lstatSync, type Dirent } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
-import { basename, extname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { isMap, isSeq, parse as parseYaml, parseDocument, stringify, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
 import type { ZodType } from 'zod';
@@ -25,10 +25,11 @@ export const LIBRARY_FILE_LIMITS = {
   audio: ['.wav'],
 } as const;
 
-const KINDS = {
-  characters: { noun: 'character', file: 'character.yaml' },
-  sets: { noun: 'set', file: 'set.yaml' },
-} as const;
+/** `folders`: the folders an entry may hold beside its files; a library set's `world/` is its set world. */
+const KINDS: Record<'characters' | 'sets', { noun: string; file: string; folders: readonly string[] }> = {
+  characters: { noun: 'character', file: 'character.yaml', folders: [] },
+  sets: { noun: 'set', file: 'set.yaml', folders: ['world'] },
+};
 
 export type LibraryEntryKind = keyof typeof KINDS;
 
@@ -169,6 +170,10 @@ export interface LibraryImportContext {
   dir: string;
   /** The stored name of a source path, when it was copied. */
   name: (path: string | undefined) => string | undefined;
+  /** The staged copies of this import; a merge that stages more adds them here, to be committed or discarded with the rest. */
+  staged: StagedCopy[];
+  /** What the history row says beside the files it brought. */
+  history: Record<string, string>;
 }
 
 /**
@@ -181,6 +186,11 @@ export interface LibraryImportConfig<Entry, Data = unknown> {
   read: (root: string, sourceDir: string) => Promise<LibraryIncoming<Data>[]>;
   /** Whether the source names a file the import may take (inside the production, a plain file for sets). */
   present: (sourceDir: string, path: string) => boolean;
+  /**
+   * What an item brings beside the files it names, looked for before anything of it is written: whether there is
+   * something for the merge to take in (a set's set world), and which of its paths do not exist. May refuse the item.
+   */
+  beside?: (sourceDir: string, incoming: LibraryIncoming<Data>) => Promise<{ found: boolean; missing: string[] }>;
   /** The library entry an incoming item belongs in. */
   match: (root: string, incoming: LibraryIncoming<Data>, files: string[], slug: string) => Promise<string>;
   /** Fields a kind adds to a new entry (refs, states, plates, face). */
@@ -216,6 +226,8 @@ export interface LibraryImportOutcome {
 /** The options of `library use`: the character states to take along. */
 export interface LibraryUseOptions {
   states?: string[] | 'all';
+  /** Only say what the use would write; every refusal of the use applies, and nothing is written. */
+  planOnly?: boolean;
 }
 
 /** One file to copy into a target: its name in the entry's folder and the subfolder it goes to. */
@@ -228,6 +240,11 @@ export interface LibraryUseFile {
 /** What a kind takes from an entry, and what its row therefore knows. */
 export interface LibraryUsePlan<Data = unknown> {
   files: LibraryUseFile[];
+  /**
+   * Files that keep their path below the entry's folder in the target too (a set's set world): the layout is part of
+   * them, so they are not stored by content, and none of them overwrites a file of the target.
+   */
+  inPlace?: string[];
   /** The kind's chosen items (a character's chosen states), for the row and its labels. */
   data: Data;
   /** Whether the entry's own folder may hold a nested folder, like a set's `plates/`. */
@@ -246,26 +263,30 @@ export interface LibraryUseConfig<Entry, Data = unknown> {
   empty: string;
   /** The bible schema the written document must satisfy. */
   schema: ZodType;
-  /** What to copy, with the kind's choice rule; refuses missing or unknown files. */
-  plan: (entry: Entry, options: LibraryUseOptions, dir: string) => Promise<LibraryUsePlan<Data>>;
+  /** What to copy, with the kind's choice rule, given the target's row of that id; refuses missing or unknown files. */
+  plan: (entry: Entry, options: LibraryUseOptions, dir: string, existing?: YAMLMap) => Promise<LibraryUsePlan<Data>>;
   /** Refuse a target row of the same id that does not come from this entry. */
   refuse?: (existing: YAMLMap, targetDir: string) => void;
   /** The row for a target that takes the entry afresh. */
-  row: (entry: Entry, plan: LibraryUsePlan<Data>, copied: (name: string) => string) => { node: Record<string, unknown>; labels: string[] };
-  /** Add what the target lacks; the labels added and whether the row changed. */
+  row: (entry: Entry, plan: LibraryUsePlan<Data>, copied: (name: string) => string) => { node: Record<string, unknown>; labels: string[]; world?: boolean };
+  /** Add what the target lacks; the labels added, whether the row changed, and whether it gains a set's `world`. */
   merge: (
     existing: YAMLMap,
     doc: Document,
     entry: Entry,
     plan: LibraryUsePlan<Data>,
     copied: (name: string) => string,
-  ) => { labels: string[]; changed: boolean };
+  ) => { labels: string[]; changed: boolean; world?: boolean };
 }
 
 /** One use's result, before a kind maps it to its own words. */
 export interface LibraryUseOutcome {
   id: string;
   updated: boolean;
+  /** True when the target's bible is written (a plan: would be). */
+  changed: boolean;
+  /** True when that writes the row's `world` (a set's set world). */
+  world: boolean;
   files: string[];
   labels: string[];
 }
@@ -587,9 +608,10 @@ export function defineLibraryKind<
     for (const item of incoming) {
       if (options.sourceId && item.sourceId !== options.sourceId) continue;
       const named = item.named.filter((path): path is string => Boolean(path));
-      const missing = named.filter((path) => !config.importSource.present(sourceDir, path));
+      const beside = await config.importSource.beside?.(sourceDir, item);
+      const missing = [...named.filter((path) => !config.importSource.present(sourceDir, path)), ...(beside?.missing ?? [])];
       const files = named.filter((path) => config.importSource.present(sourceDir, path)).map((path) => resolve(sourceDir, path));
-      if (!files.length) {
+      if (!files.length && !beside?.found) {
         if (options.sourceId) throw new ValidationError(`${item.sourceId} in ${from} has no files to take into the library`);
         if (config.importSource.skipWithoutFiles === 'report') outcomes.push({ sourceId: item.sourceId, created: false, skipped: true, added: [], missing });
         continue;
@@ -604,6 +626,8 @@ export function defineLibraryKind<
         at,
         dir,
         name: (path) => (path ? copies.names.get(resolve(sourceDir, path)) : undefined),
+        staged: copies.staged,
+        history: {},
       };
       const before = created ? undefined : await load(root, id);
       const entry: Entry = before
@@ -624,7 +648,7 @@ export function defineLibraryKind<
       let saved = false;
       try {
         changes = [...new Set([...copies.added, ...(await config.importSource.merge(entry, item, context))])];
-        if (!created && (changes.length || config.importSource.historyAlways)) entry.history.push({ at, from, added: changes });
+        if (!created && (changes.length || config.importSource.historyAlways)) entry.history.push({ at, from, added: changes, ...context.history });
         if (created || changes.length || config.importSource.historyAlways) {
           await save(root, entry);
           saved = true;
@@ -658,22 +682,27 @@ export function defineLibraryKind<
     if (target === 'episode') throw new ValidationError(config.use.episodeRefusal);
     if (!target) throw new ValidationError(`${targetDir} is neither a project nor a series canon`);
 
+    const file = join(targetDir, config.useFile);
+    const doc = parseDocument(existsSync(file) ? await readFile(file, 'utf8') : config.use.empty);
+    if (doc.errors.length) throw new ValidationError(`Invalid YAML in ${file}: ${doc.errors[0]!.message}`);
+    if (!isSeq(doc.get(config.kind))) doc.set(config.kind, doc.createNode([]));
+    const list = doc.get(config.kind) as YAMLSeq;
+    // `characters: []` parses as a flow sequence; entries go in block style like a hand-written bible.
+    list.flow = false;
+    const existing = list.items.find((item) => isMap(item) && item.get('id') === id) as YAMLMap | undefined;
+    if (existing) config.use.refuse?.(existing, targetDir);
+
     const sourceDir = entryDir(root, id);
-    const plan = await config.use.plan(entry, options, sourceDir);
+    const plan = await config.use.plan(entry, options, sourceDir, existing);
     const folder = join(targetDir, config.kind, id);
     const folderExisted = existsSync(folder);
     const subs = [...new Set(plan.files.map((file) => file.sub ?? ''))];
     const copies = new Map<string, Awaited<ReturnType<typeof copyByContent>>>();
-    for (const sub of subs) {
-      const sources = plan.files.filter((file) => (file.sub ?? '') === sub).map((file) => join(sourceDir, file.name));
-      const copyOptions: CopyOptions = { stage: true, ...(plan.nestedFolders && !sub ? { nestedFolders: true as const } : {}) };
-      copies.set(sub, await copyByContent(sources, sub ? join(folder, sub) : folder, config.kind, copyOptions));
-    }
-    const staged = [...copies.values()].flatMap((copy) => copy.staged);
+    const staged: StagedCopy[] = [];
     /** Discard the staged copies; a folder this use created goes with them. */
     const cleanup = async () => {
       await discardCopies(staged);
-      if (!folderExisted) await rm(folder, { recursive: true, force: true });
+      if (!folderExisted && !options.planOnly) await rm(folder, { recursive: true, force: true });
     };
     const copied = (name: string) => {
       const sub = plan.files.find((file) => file.name === name)?.sub ?? '';
@@ -681,39 +710,63 @@ export function defineLibraryKind<
       if (!target) throw new ValidationError(`the library ${config.noun} "${id}" lost ${name} during the copy`);
       return `${config.kind}/${id}/${sub ? `${sub}/` : ''}${target}`;
     };
-    const files = subs.flatMap((sub) => copies.get(sub)!.added.map((name) => `${config.kind}/${id}/${sub ? `${sub}/` : ''}${name}`));
+    /** Stage the files that keep their place; the paths the target lacks. */
+    const copyInPlace = async (): Promise<string[]> => {
+      const added: string[] = [];
+      for (const path of new Set(plan.inPlace)) {
+        const source = join(sourceDir, path);
+        const to = join(folder, path);
+        const there = fileBelow(folder, path);
+        if (there === 'file' && (await fileHash(to)) === (await fileHash(source))) continue;
+        if (there !== 'absent') throw new ValidationError(`${basename(targetDir)} holds another ${config.kind}/${id}/${path}; move it away first`);
+        added.push(path);
+        if (options.planOnly) continue;
+        // Staged beside the folders it goes into, so a failed use leaves none of them behind.
+        await mkdir(folder, { recursive: true });
+        const from = join(folder, `.incoming-${randomUUID()}${extname(path)}`);
+        staged.push({ from, to });
+        await copyFile(source, from);
+      }
+      return added;
+    };
 
     try {
-      const file = join(targetDir, config.useFile);
-      const doc = parseDocument(existsSync(file) ? await readFile(file, 'utf8') : config.use.empty);
-      if (doc.errors.length) throw new ValidationError(`Invalid YAML in ${file}: ${doc.errors[0]!.message}`);
-      if (!isSeq(doc.get(config.kind))) doc.set(config.kind, doc.createNode([]));
-      const list = doc.get(config.kind) as YAMLSeq;
-      // `characters: []` parses as a flow sequence; entries go in block style like a hand-written bible.
-      list.flow = false;
-      const existing = list.items.find((item) => isMap(item) && item.get('id') === id) as YAMLMap | undefined;
+      for (const sub of subs) {
+        const sources = plan.files.filter((file) => (file.sub ?? '') === sub).map((file) => join(sourceDir, file.name));
+        const copyOptions: CopyOptions = { stage: true, dryRun: options.planOnly === true, ...(plan.nestedFolders && !sub ? { nestedFolders: true as const } : {}) };
+        const copy = await copyByContent(sources, sub ? join(folder, sub) : folder, config.kind, copyOptions);
+        copies.set(sub, copy);
+        staged.push(...copy.staged);
+      }
+      const files = [
+        ...subs.flatMap((sub) => copies.get(sub)!.added.map((name) => `${config.kind}/${id}/${sub ? `${sub}/` : ''}${name}`)),
+        ...(await copyInPlace()).map((path) => `${config.kind}/${id}/${path}`),
+      ];
       let updated = false;
       let labels: string[] = [];
       let changed = false;
+      let world = false;
       if (existing) {
         updated = true;
-        config.use.refuse?.(existing, targetDir);
         const merged = config.use.merge(existing, doc, entry, plan, copied);
         labels = merged.labels;
         changed = merged.changed;
+        world = merged.world === true;
       } else {
         const row = config.use.row(entry, plan, copied);
         labels = row.labels;
+        world = row.world === true;
         list.add(doc.createNode(row.node));
         changed = true;
       }
       if (updated && !changed) {
         // Nothing to add to the bible; the copies above only restore files the target lost.
         await commitCopies(staged);
-        return { id, updated, files, labels: [] };
+        return { id, updated, changed, world, files, labels: [] };
       }
       const parsed = config.use.schema.safeParse(doc.toJS());
       if (!parsed.success) throw new ValidationError(`${config.useFile} would be invalid: ${parsed.error.issues[0]?.message ?? 'unknown error'}`);
+      if (options.planOnly) return { id, updated, changed, world, files, labels };
       const before = existsSync(file) ? await readFile(file, 'utf8') : undefined;
       try {
         await writeTextAtomic(file, doc.toString());
@@ -729,7 +782,7 @@ export function defineLibraryKind<
         await cleanup();
         throw error;
       }
-      return { id, updated, files, labels };
+      return { id, updated, changed, world, files, labels };
     } catch (error) {
       await cleanup();
       throw error;
@@ -877,6 +930,8 @@ export interface CopyOptions {
    * interrupted copy never leaves a plain file the entry does not name.
    */
   stage?: boolean;
+  /** Write nothing: only name the files a copy would bring (the plan of a use). */
+  dryRun?: boolean;
   /**
    * Copy into a target folder that may hold a nested one, like a production's
    * `sets/<id>/` with `plates/` beside its references. Only a copy into a
@@ -887,8 +942,9 @@ export interface CopyOptions {
 
 /**
  * The files of an entry's folder by content hash, each mapped to its name. The
- * entry file and dot files (a staged copy) are skipped; a link or non-file is
- * refused, since the entry may only name plain files of its folder.
+ * entry file, dot files (a staged copy) and the folders a kind's entry may hold
+ * (a set's `world/`, whose files keep their places) are skipped; a link or other
+ * non-file is refused, since the entry may only name plain files of its folder.
  */
 export const entryFileHashes = (dir: string, kind: LibraryEntryKind) => scanFileHashes(dir, kind, false);
 
@@ -898,7 +954,7 @@ async function scanFileHashes(dir: string, kind: LibraryEntryKind, nestedFolders
   for (const item of await readdir(dir, { withFileTypes: true }).catch(() => [] as Dirent[])) {
     if (item.name === KINDS[kind].file || item.name.startsWith('.')) continue;
     if (!item.isFile()) {
-      if (nestedFolders && item.isDirectory()) continue;
+      if (item.isDirectory() && (nestedFolders || KINDS[kind].folders.includes(item.name))) continue;
       throw new ValidationError(`the library ${KINDS[kind].noun} folder holds a ${item.isSymbolicLink() ? 'link' : 'non-file'} "${item.name}"; move it away`);
     }
     hashes.set(await fileHash(join(dir, item.name)), item.name);
@@ -918,12 +974,13 @@ export async function copyByContent(
   kind: LibraryEntryKind,
   options: CopyOptions = {},
 ): Promise<{ names: Map<string, string>; added: string[]; staged: StagedCopy[] }> {
-  await mkdir(dir, { recursive: true });
+  if (!options.dryRun) await mkdir(dir, { recursive: true });
   const known = await scanFileHashes(dir, kind, options.nestedFolders === true);
   const names = new Map<string, string>();
   const added: string[] = [];
   const staged: StagedCopy[] = [];
-  const taken = new Set<string>();
+  // A file is never named like a folder the kind's entry may hold.
+  const taken = new Set<string>(KINDS[kind].folders);
   for (const source of sources) {
     if (names.has(source)) continue;
     const hash = await fileHash(source);
@@ -934,7 +991,9 @@ export async function copyByContent(
     }
     const name = freeName(dir, source, taken);
     taken.add(name);
-    if (options.stage) {
+    if (options.dryRun) {
+      // Named below, never written.
+    } else if (options.stage) {
       const from = join(dir, `.incoming-${randomUUID()}${extname(name)}`);
       await copyFile(source, from);
       staged.push({ from, to: join(dir, name) });
@@ -950,10 +1009,30 @@ export async function copyByContent(
 
 /** Rename staged copies onto the names the written entry holds. */
 export async function commitCopies(staged: StagedCopy[]): Promise<void> {
-  for (const copy of staged) await rename(copy.from, copy.to);
+  for (const copy of staged) {
+    await mkdir(dirname(copy.to), { recursive: true });
+    await rename(copy.from, copy.to);
+  }
+}
+
+/**
+ * What lies at the `/` path `path` below `folder`, looked at part by part so no link is followed: `file` (a plain
+ * file), `absent`, or `other` (a link, a non-file, or a file where a folder belongs).
+ */
+export function fileBelow(folder: string, path: string): 'file' | 'absent' | 'other' {
+  const parts = path.split('/');
+  let at = folder;
+  for (const [index, part] of parts.entries()) {
+    at = join(at, part);
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    if (!found) return 'absent';
+    if (index === parts.length - 1 ? !found.isFile() : !found.isDirectory()) return 'other';
+  }
+  return 'file';
 }
 
 /** Remove staged copies that no entry will name. */
 export async function discardCopies(staged: StagedCopy[]): Promise<void> {
-  for (const copy of staged) await rm(copy.from, { force: true });
+  // A staged copy may be a whole folder (a set world).
+  for (const copy of staged) await rm(copy.from, { recursive: true, force: true });
 }

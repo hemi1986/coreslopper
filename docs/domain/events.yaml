@@ -3184,7 +3184,7 @@ commands:
     name: Open a file on the board
     actor: ACT-User
     produces: [EVT-BoardFileServed, EVT-BoardFileRefused]
-    description: "GET /files/<project>/<path>, /series-files/<series>/<path>, /media/<project>/<path> (the release folder) or /library-files/<id>/<name>; the views embed them as images, players and links (release-board.ts:128-151,259-266,402-411,503)"
+    description: "GET /files/<project>/<path>, /series-files/<series>/<path>, /media/<project>/<path> (the release folder) or /library-files/<id>/<name>; the views embed them as images, players and links (release-board.ts:128-151,259-266,402-411,503). The plan viewers plates.html and shots.html have their own routes, /world-plan/<project>/<name> and /series-world-plan/<series>/<name>, which the views link into a new tab"
     rules:
       - A project serves only renders/, review/, assets/, characters/, sets/, props/ and its written documents; a series canon its characters/, sets/, props/, assets/, review/ and bible.md; never project.yaml, state.json or a dot file (the code does this, release-board.ts:66-68,402-408; tests/board-production.test.ts; ADR 0030)
       - The release folder follows the same dot-file rule (decided 2026-11-22, HS-248; /media checks only that the path stays in the folder – gap register)

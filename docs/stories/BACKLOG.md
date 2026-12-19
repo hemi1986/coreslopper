@@ -2,30 +2,10 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 127 of 133 domain stories done** · scenarios 471 of 492
+**Progress: 133 of 133 domain stories done** · scenarios 492 of 492
 
-**269 stories** · In Progress: 0 · Ready: 15 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 254 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 0 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 269 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## Ready
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-261](ST-261-world-render-plan-draft-and-current.md) | world render plans, drafts, and renders nothing twice | domain | Render | should | – | low | ST-260 |
-| [ST-262](ST-262-an-episode-continues-the-world-state.md) | An episode's world render continues where the earlier episode ended | domain | Render | should | – | medium | ST-261 |
-| [ST-263](ST-263-world-shots-lists-the-world-shots.md) | world shots lists the world shots with their frames and anchors | task | – | should | – | low | ST-261 |
-| [ST-264](ST-264-the-film-plays-world-shots-as-rendered.md) | The film plays a world shot as it was rendered | domain | Render | should | – | medium | ST-260 |
-| [ST-265](ST-265-qa-checks-the-world-render.md) | qa fails on a missing, draft or outdated world render | task | – | should | – | low | ST-261 |
-| [ST-266](ST-266-the-art-director-judges-a-world-shot.md) | The art director judges a world shot | task | – | should | – | low | ST-261 |
-| [ST-267](ST-267-assets-plan-has-a-world-package.md) | The asset packages hold one package for the world shots | task | – | should | – | low | ST-266 |
-| [ST-268](ST-268-world-shots-skill-and-storyboard.md) | The storyboard agent plans world shots and the world-shots skill renders them | task | – | should | – | low | ST-254, ST-263, ST-267 |
-| [ST-269](ST-269-the-contact-sheet-shows-world-shots.md) | The contact sheet shows world shots and the state of their world render | task | – | should | – | low | ST-261, ST-264 |
-| [ST-270](ST-270-the-board-opens-the-plan-viewer.md) | The board opens Meridian's plan viewer in a sandbox | task | – | should | – | high | ST-257, ST-261, ST-269 |
-| [ST-271](ST-271-a-set-import-brings-the-set-world.md) | A set import brings the set world into the library | domain | Library | should | – | low | ST-253 |
-| [ST-272](ST-272-using-a-library-set-copies-its-set-world.md) | Using a library set copies its set world | domain | Bibles | should | – | low | ST-271 |
-| [ST-273](ST-273-release-texts-credit-world-media.md) | The release texts credit the media of a set world | domain | Release | should | – | medium | ST-257, ST-261 |
-| [ST-274](ST-274-meridian-guide-and-workspace-files.md) | The Meridian guide, the workspace files and the licence note | chore | – | should | – | low | ST-255, ST-268, ST-270 |
-| [ST-275](ST-275-a-set-world-reaches-the-film.md) | A set world goes from the set bible to the rendered film | feature-check | – | should | – | medium | all of `meridian` |

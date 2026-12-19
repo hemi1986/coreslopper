@@ -15,7 +15,7 @@ touches: ["packages/core/src/world-render.ts", "packages/cli/src/world-render.ts
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: done
 ---
 
 ## Story

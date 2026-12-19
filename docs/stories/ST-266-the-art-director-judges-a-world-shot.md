@@ -11,7 +11,7 @@ touches: ["packages/cli/src/review-image.ts", "packages/cli/src/index.ts", "work
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: done
 ---
 
 ## Context
@@ -24,11 +24,11 @@ camera (F11 in `docs/research/meridian-studio.md`), not a wrong picture. Load `w
 Add `review-image <project> --world <shot>` with the verdict subject `world:<shot>`, and teach the art director the defects of a world shot.
 
 ## Acceptance Criteria
-- [ ] It builds one sheet of the first, middle and last frame of each filed clip of the shot and hands the art director the shot's description, its set's description, the world direction and the style bible; no keyframe and no start-frame comparison
-- [ ] The verdict records the world render's input hash and quality; a verdict on a draft or on an earlier world render does not count for the current final one (ST-267)
-- [ ] `BLOCKING_DEFECTS` and `workspace/.claude/agents/art-director.md` name the world-shot defects of CMD-GiveVerdict: an empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, a break with the style bible; a draft is judged for all of them except picture quality; a test pins the text
-- [ ] A shot that is no world shot, and a world shot without a clip, are refused with the reason
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] It builds one sheet of the first, middle and last frame of each filed clip of the shot and hands the art director the shot's description, its set's description, the world direction and the style bible; no keyframe and no start-frame comparison
+- [x] The verdict records the world render's input hash and quality; a verdict on a draft or on an earlier world render does not count for the current final one (ST-267)
+- [x] `BLOCKING_DEFECTS` and `workspace/.claude/agents/art-director.md` name the world-shot defects of CMD-GiveVerdict: an empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, a break with the style bible; a draft is judged for all of them except picture quality; a test pins the text
+- [x] A shot that is no world shot, and a world shot without a clip, are refused with the reason
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - An approval by the user

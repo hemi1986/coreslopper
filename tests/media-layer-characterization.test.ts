@@ -82,4 +82,22 @@ describe('MediaLayer', () => {
     expect(videos).toEqual([]);
     expect(images).toEqual([]);
   });
+
+  it('zooms a video and lays the colour overlay over it', () => {
+    frames.current = 7;
+    const markup = draw();
+
+    // The interpolate stand-in returns its input, so the zoom reads as the frame.
+    expect(videos[0]!.style).toMatchObject({ transform: 'scale(7)', objectFit: 'cover', objectPosition: '50.00% 50.00%' });
+    expect(markup).toContain('mix-blend-mode:screen');
+  });
+
+  it('keeps the focus point in view only in a format narrower than the master', () => {
+    const focus = { x: 0.2, y: 0.8 };
+    draw({ focus });
+    draw({ focus, width: 1080, height: 1920 });
+
+    expect(videos[0]!.style).toMatchObject({ objectPosition: '50.00% 50.00%' });
+    expect(videos[1]!.style).toMatchObject({ objectPosition: '20.00% 80.00%' });
+  });
 });

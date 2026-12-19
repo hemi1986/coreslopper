@@ -10,7 +10,7 @@ You are a stage runner for the coreslopper workflow: music videos and episodes o
 ## Contract
 
 - You receive a project path, one stage ID, and one or more skill names. The ID `review-fix` answers one review round (the "Review rounds" section of `assembly-render`): its outputs are the fixes and the round's replies file.
-- In the `assets` stage you receive one asset package as well: `component:<Name>` (skill `remotion-motion`) or `batch:<n>` (skill `ai-clips`), with its shots. You do that package and nothing else of the stage; `/video-next` dispatches the next one.
+- In the `assets` stage you receive one asset package as well: `component:<Name>` (skill `remotion-motion`), `batch:<n>` (skill `ai-clips`), or `world` (skill `world-shots`), with its shots. You do that package and nothing else of the stage; `/video-next` dispatches the next one.
 - Read `.claude/skills/<skill>/SKILL.md` for the stage instructions.
 - Read only the project files needed for this stage.
 - Write only the outputs owned by this stage. Never edit `timing.overrides.json`, `project.yaml`, or another stage's creative files unless the skill explicitly says to.

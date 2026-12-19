@@ -3,8 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, NoAgentReport, ValidationError, sessionId, boardServesFile, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
-import { MIME, body, json, send, serveMedia } from './board-http.js';
+import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, NoAgentReport, ValidationError, sessionId, boardServesFile, boardPlanViewer, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
+import { MIME, PLAN_VIEWER_POLICY, body, json, send, serveMedia } from './board-http.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
 import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
 import { releaseRoutes } from './release-board-routes.js';
@@ -571,7 +571,7 @@ export function boardHandler(options: BoardOptions = {}) {
       const sheetMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet$/.exec(path);
       if (req.method === 'GET' && sheetMatch) {
         const { contactSheet } = await import('./board-contact-sheet.js');
-        return json(res, await contactSheet(await workspaceDir(projectDirs, sheetMatch[1]!, 'project')));
+        return json(res, await contactSheet(await workspaceDir(projectDirs, sheetMatch[1]!, 'project'), root));
       }
       const stillsMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/stills$/.exec(path);
       if (req.method === 'POST' && stillsMatch) {
@@ -592,7 +592,7 @@ export function boardHandler(options: BoardOptions = {}) {
       const shotMatch = /^\/api\/production\/projects\/([^/]+)\/contact-sheet\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && shotMatch) {
         const { shotDetail } = await import('./board-shot-detail.js');
-        return json(res, await shotDetail(await workspaceDir(projectDirs, shotMatch[1]!, 'project'), shotMatch[2]!));
+        return json(res, await shotDetail(await workspaceDir(projectDirs, shotMatch[1]!, 'project'), shotMatch[2]!, root));
       }
       const productionMatch = /^\/api\/production\/(projects|series)\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && productionMatch) {
@@ -839,6 +839,18 @@ export function boardHandler(options: BoardOptions = {}) {
       if (release.matches(path)) {
         const handled = await release.handle(req, res, path, url.searchParams);
         if (handled) return;
+      }
+      // Meridian's plan viewer (HS-309), the one served file that may run a script. It is matched against the address
+      // as sent: no `..`, encoded slash or other percent escape can name a second file.
+      const sent = (req.url ?? '').split('?')[0]!;
+      if (req.method === 'GET' && /^\/(series-)?world-plan\//.test(sent)) {
+        const planMatch = /^\/(world-plan|series-world-plan)\/([^/]+)\/([^/]+)$/.exec(sent);
+        const [, route, slug, name] = planMatch ?? [];
+        const viewer = boardPlanViewer(name ?? '');
+        const dirs = route === 'series-world-plan' ? seriesDirs : projectDirs;
+        const base = viewer ? (await dirs(root)).find((dir) => dir.split(sep).at(-1) === slug) : undefined;
+        if (!viewer || !base) return send(res, 404, 'not found', 'text/plain');
+        return serveMedia(req, res, base, viewer, PLAN_VIEWER_POLICY);
       }
       const fileMatch = /^\/(files|series-files)\/([^/]+)\/(.+)$/.exec(path);
       if (req.method === 'GET' && fileMatch) {

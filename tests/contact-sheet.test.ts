@@ -57,6 +57,17 @@ describe('contact sheet', () => {
     expect(render(false)).not.toContain('SHORT OPENER');
   });
 
+  it('colours a card by its source from the style palette', async () => {
+    const project = await loadProject(join(process.cwd(), 'projects/demo'));
+    const style = { ...project.style!, palette: { text: '#111111', secondary: '#222222', accent: '#333333', primary: '#444444' } };
+    const colourOf = (source: 'motion' | 'ai-clip' | 'footage' | 'mixed') => {
+      const shot = { ...project.storyboard!.shots[0]!, source, guideFrames: undefined, startSeconds: 0, endSeconds: 2, startFrame: 0, endFrame: 60, durationInFrames: 60 };
+      return /<rect width="\d+" height="5" rx="2.5" fill="(#\w+)"/.exec(renderContactSheetSvg('T', 12, undefined, [shot], style))![1];
+    };
+
+    expect([colourOf('motion'), colourOf('ai-clip'), colourOf('footage'), colourOf('mixed')]).toEqual(['#111111', '#222222', '#333333', '#444444']);
+  });
+
   it("shows a shot's camera shot by name", async () => {
     const project = await loadProject(join(process.cwd(), 'projects/demo'));
     const shot = {

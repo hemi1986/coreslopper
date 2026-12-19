@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "147 changed files in recent history",
+        "189 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,27 +160,27 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.13,
+      "score": 0.1,
       "reasons": [
-        "20 changed files in recent history",
+        "15 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/core",
-      "score": 0.06,
+      "score": 0.04,
       "reasons": [
-        "86 changed files in recent history",
+        "65 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
     },
     {
       "path": "packages/providers",
-      "score": 0.03,
+      "score": 0.02,
       "reasons": [
-        "46 changed files in recent history",
+        "34 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -712,18 +712,25 @@
       "name": "meridian",
       "terms": [
         "driver",
+        "feature",
+        "file",
         "install",
         "meridian",
-        "statu"
+        "stand",
+        "statu",
+        "workspace"
       ],
       "tables": [],
       "files": [
         "packages/cli/src/meridian.ts",
         "packages/core/src/meridian.ts",
         "tests/helpers/meridian-run-driver.ts",
+        "tests/helpers/meridian-stand.ts",
+        "tests/meridian-feature-check.test.ts",
         "tests/meridian-install.test.ts",
         "tests/meridian-run.test.ts",
-        "tests/meridian-status.test.ts"
+        "tests/meridian-status.test.ts",
+        "tests/meridian-workspace-files.test.ts"
       ],
       "packages": [
         "?",
@@ -739,7 +746,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "6 files"
+        "9 files"
       ]
     },
     {
@@ -809,7 +816,8 @@
         "text",
         "timer",
         "version",
-        "vertical"
+        "vertical",
+        "world"
       ],
       "tables": [],
       "files": [
@@ -855,6 +863,7 @@
         "tests/release-short-episode.test.ts",
         "tests/release-story-caption.test.ts",
         "tests/release-vertical-version.test.ts",
+        "tests/release-world-credits.test.ts",
         "tests/release-x-main.test.ts",
         "tests/release.test.ts"
       ],
@@ -872,7 +881,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "44 files"
+        "45 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -1086,28 +1095,50 @@
     {
       "name": "world",
       "terms": [
+        "contact",
+        "continue",
+        "credit",
         "direction",
+        "plan",
         "plate",
+        "playback",
         "project",
         "render",
+        "review",
+        "sery",
+        "sheet",
+        "shot",
         "skill",
+        "viewer",
         "world"
       ],
       "tables": [],
       "files": [
+        "packages/cli/src/set-world-credits.ts",
         "packages/cli/src/world-direction.ts",
         "packages/cli/src/world-plates.ts",
         "packages/cli/src/world-render.ts",
+        "packages/cli/src/world-review.ts",
         "packages/core/src/set-world.ts",
         "packages/core/src/world-direction.ts",
         "packages/core/src/world-render.ts",
         "tests/helpers/world-direction-project.ts",
         "tests/helpers/world-render-project.ts",
+        "tests/helpers/world-series-project.ts",
+        "tests/qa-world-render.test.ts",
+        "tests/set-library-world.test.ts",
         "tests/set-world-skill.test.ts",
         "tests/set-world.test.ts",
+        "tests/world-contact-sheet.test.ts",
         "tests/world-direction.test.ts",
+        "tests/world-plan-viewer.test.ts",
         "tests/world-plates.test.ts",
-        "tests/world-render.test.ts"
+        "tests/world-render-continue.test.ts",
+        "tests/world-render.test.ts",
+        "tests/world-review.test.ts",
+        "tests/world-shot-playback.test.ts",
+        "tests/world-shots-skill.test.ts",
+        "tests/world-shots.test.ts"
       ],
       "packages": [
         "?",
@@ -1123,7 +1154,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "13 files"
+        "25 files"
       ]
     },
     {

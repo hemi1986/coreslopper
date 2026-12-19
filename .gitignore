@@ -36,10 +36,20 @@ projects/*/audio/*
 !projects/*/audio/.gitkeep
 projects/*/assets/*
 !projects/*/assets/.gitkeep
+# World directions are text artifacts; the world shots' clips and records beside them are not (docs/meridian.md)
+!projects/*/assets/worlds/
+projects/*/assets/worlds/*
+!projects/*/assets/worlds/*.yaml
 projects/*/characters/*
 !projects/*/characters/.gitkeep
 projects/*/sets/*
 !projects/*/sets/.gitkeep
+# A set world's text files stay tracked, not its media and Meridian's cache; the plates beside it are media
+!projects/*/sets/*/
+projects/*/sets/*/*
+!projects/*/sets/*/world/
+projects/*/sets/*/world/**/assets/
+projects/*/sets/*/world/**/.meridian/
 projects/*/props/*
 !projects/*/props/.gitkeep
 projects/*/renders/*
@@ -52,6 +62,8 @@ projects/*/review/verdicts.jsonl
 projects/*/review/frames/
 # The contact sheet's stills (ST-082) are rendered from the storyboard
 projects/*/review/stills/
+# Meridian's plan viewers of the last runs
+projects/*/review/worlds/
 
 # Legacy layout before migrate-layout (series/<slug>/ beside projects/); keeps old canons' media out until they move
 series/*/characters/*

@@ -209,7 +209,7 @@ program
 program
   .command('contact-sheet [project]')
   .description('Write review/contact-sheet.svg from the validated storyboard.')
-  .option('--stills', 'Also render the missing and outdated stills of motion, mixed and footage shots into review/stills/')
+  .option('--stills', 'Also render the missing and outdated stills of motion, mixed, footage and world shots into review/stills/')
   .option('--verbose', "With --stills: print the renderer's and the bundler's full output instead of writing it to renders/logs/")
   .action((project: string | undefined, options: { stills?: boolean; verbose?: boolean }) =>
     run(async () => {
@@ -993,17 +993,25 @@ set
 
 set
   .command('use <target> <id>')
-  .description('Copy a library set into a music video or a series canon: references to sets/<id>/, every plate to sets/<id>/plates/, the entry to sets.yaml with library: <id>.')
+  .description('Copy a library set into a music video or a series canon: references to sets/<id>/, every plate to sets/<id>/plates/, its set world to sets/<id>/world/ (a set that names one already keeps its own), the entry to sets.yaml with library: <id>.')
   .option('--series', 'The target is a series canon')
-  .action((target: string, id: string, options: { series?: boolean }) =>
+  .option('--plan', 'List the files it would copy and write nothing')
+  .action((target: string, id: string, options: { series?: boolean; plan?: boolean }) =>
     run(async () => {
       const { useSet } = await import('./set-library.js');
       const dir = options.series ? seriesDirFromArg(target) : projectDirFromArg(target);
-      const result = await useSet(repoRoot(), dir, id);
+      const result = await useSet(repoRoot(), dir, id, { plan: options.plan });
       const files = `${result.files.length} ${result.files.length === 1 ? 'file' : 'files'}`;
       const plates = `${result.plates.length} ${result.plates.length === 1 ? 'plate' : 'plates'}`;
-      if (result.updated && !result.files.length && !result.plates.length) console.log(`✔ ${result.set} is already in ${basename(dir)}`);
-      else console.log(`✔ ${result.set} ${result.updated ? 'updated in' : 'added to'} ${basename(dir)}: ${files}, ${plates}`);
+      if (options.plan) {
+        const world = result.world ? ' sets.yaml would name its set world.' : '';
+        console.log(`Plan for ${result.set} in ${basename(dir)}: ${files} to copy, ${plates} to add.${world} Nothing is written.`);
+        for (const file of result.files) console.log(`  ${file}`);
+      } else if (result.updated && !result.changed && !result.files.length) console.log(`✔ ${result.set} is already in ${basename(dir)}`);
+      else {
+        const world = result.world ? '; sets.yaml now names its set world' : '';
+        console.log(`✔ ${result.set} ${result.updated ? 'updated in' : 'added to'} ${basename(dir)}: ${files}, ${plates}${world}`);
+      }
     }),
   );
 
@@ -1088,13 +1096,35 @@ world
 world
   .command('render <project>')
   .description(
-    "Render every world shot of the storyboard from its set world and world direction into assets/worlds/<shot>.16x9.mp4 and <shot>.9x16.mp4 (a project with portrait formats only files the 9:16 clip), with the record assets/worlds/render.json and Meridian's stage record assets/worlds/stage.json. Meridian's progress is printed as it comes (about 2 s a frame and orientation at 1920x1080 on a fast GPU). Refused, with nothing rendered and the earlier clips kept, when Meridian is not ready, the storyboard has no world shot, a world shot has no valid world direction, a venue file is missing, or Meridian refuses an input or a rendered frame.",
+    "Render every world shot of the storyboard from its set world and world direction into assets/worlds/<shot>.16x9.mp4 and <shot>.9x16.mp4 (a project with portrait formats only files the 9:16 clip), with the record assets/worlds/render.json and Meridian's stage record assets/worlds/stage.json. Every run Meridian staged writes its plan viewer review/worlds/shots.html. With --plan Meridian only builds the sets and solves every camera: nothing is rendered or recorded. With --draft it renders Meridian's draft profile (640x360) over the earlier clips and records the quality draft; it is refused while a final world render is current. An episode's run starts from the world state of the nearest earlier episode of its series whose stage record names one of its sets, so what an action moved there starts where it ended; a set that differs from that render is refused, and --fresh starts every part at rest. A run on a current world render of the asked quality renders nothing, except that --fresh renders one that continued an episode again, and a run without it one that was rendered with --fresh when there is an earlier episode to continue from. It also renders again when assets/worlds/stage.json is missing or cannot be read, or when another Meridian version rendered it than the one installed. Meridian's progress is printed as it comes (about 2 s a frame and orientation at 1920x1080 on a fast GPU). Refused, with nothing rendered and the earlier clips kept, when Meridian is not ready, the storyboard has no world shot, a world shot has no valid world direction, a venue file is missing, or Meridian refuses an input or a rendered frame.",
   )
-  .action((project: string) =>
+  .option('--plan', 'Let Meridian build the sets and solve every camera in both orientations and write the plan viewer; render nothing')
+  .option('--draft', "Render with Meridian's draft profile (640x360) to judge the cameras and moves before the final render")
+  .option('--fresh', "An episode only: start every part at rest instead of continuing from the earlier episode's world render")
+  .action((project: string, options: { plan?: boolean; draft?: boolean; fresh?: boolean }) =>
     run(async () => {
       const worldRender = await import('./world-render.js');
-      const result = await worldRender.renderWorldShots(repoRoot(), projectDirFromArg(project));
+      const settings = {
+        ...(options.plan ? { plan: true } : {}),
+        ...(options.draft ? { draft: true } : {}),
+        ...(options.fresh ? { fresh: true } : {}),
+      };
+      const result = await worldRender.renderWorldShots(repoRoot(), projectDirFromArg(project), {}, settings);
       console.log(worldRender.worldRenderLines(result).join('\n'));
+    }),
+  );
+
+world
+  .command('shots <project>')
+  .description(
+    "List every world shot of the storyboard in its order: its set, its first frame in the film, its frames at the master's frame rate, whether its world direction assets/worlds/<shot>.yaml exists, and the state of the production's world render – not rendered, changed, draft or current. With --json each shot also has its anchors: every section start, lyric line start, downbeat and beat inside it, with its time in the film, its frame in the shot and the anchor to write into a world direction. Meridian is not called and nothing is written.",
+  )
+  .option('--json', 'Print the world shots as JSON, with the anchors inside each shot')
+  .action((project: string, options: { json?: boolean }) =>
+    run(async () => {
+      const worldRender = await import('./world-render.js');
+      const shots = await worldRender.listWorldShots(repoRoot(), projectDirFromArg(project));
+      console.log(options.json && shots.length > 0 ? JSON.stringify(shots) : worldRender.worldShotLines(shots).join('\n'));
     }),
   );
 
@@ -1680,7 +1710,7 @@ program
 
 program
   .command('review-image [project]')
-  .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon, or on a motion component from one sheet of rendered stills; appends to verdicts.jsonl and prints the verdict as JSON.')
+  .description('Art-director verdict on one generated image or clip (headless claude) of a project or series canon, or on a motion component or a world shot from one sheet of rendered frames; appends to verdicts.jsonl and prints the verdict as JSON.')
   .option('--image <paths>', 'Image to judge; comma-separated for several')
   .option('--component <name>', 'Motion component to judge: the first, middle, and last frame of each shot that draws it (at most 4 shots), in 16:9, 9:16, and 1:1, on one labelled sheet')
   .option('--clip <mp4>', 'Clip to judge: its first, middle, and last frame are extracted and reviewed, and the first frame is measured against the start keyframe')
@@ -1688,14 +1718,29 @@ program
   .option('--shot <id>', 'Storyboard shot the keyframe or clip belongs to')
   .option('--blockout <shot>', 'Blockout preview to judge: its first, middle, and last frame against the shot; subject blockout:<shot>')
   .option('--ref <kind:id>', 'Continuity reference instead of a shot, e.g. state:hf7/walkman-shared, plate:house-ruin/yard-wide, prop:scarf')
+  .option('--world <shot>', 'World shot to judge: the first, middle, and last frame of each of its rendered clips on one labelled sheet; subject world:<shot>')
   .option('--attempt <n>', 'Attempt number of this image', '1')
   .option('--focus <text>', 'Extra checks, e.g. the issues the previous attempt failed on')
   .action(
     (
       project: string | undefined,
-      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; blockout?: string; component?: string; attempt: string; focus?: string },
+      options: { image?: string; clip?: string; startFrame?: string; shot?: string; ref?: string; blockout?: string; component?: string; world?: string; attempt: string; focus?: string },
     ) =>
       run(async () => {
+        if (options.world !== undefined) {
+          if (options.image || options.clip || options.startFrame || options.shot || options.blockout || options.ref || options.component !== undefined) {
+            throw new ValidationError('Pass --world alone, without --image, --clip, --start-frame, --shot, --blockout, --ref, or --component.');
+          }
+          const { reviewWorldShot } = await import('./world-review.js');
+          const verdict = await reviewWorldShot(projectDirFromArg(project), {
+            shot: options.world,
+            attempt: Number(options.attempt),
+            focus: options.focus,
+          });
+          console.log(JSON.stringify(verdict));
+          if (verdict.verdict === 'fail') process.exitCode = 2;
+          return;
+        }
         if (options.component !== undefined) {
           if (options.image || options.clip || options.startFrame || options.shot || options.blockout || options.ref) {
             throw new ValidationError('Pass --component alone, without --image, --clip, --start-frame, --shot, --blockout, or --ref.');
@@ -1727,7 +1772,7 @@ program
 
 program
   .command('verdicts [project]')
-  .description('Last art-director verdict per shot, reference, and motion component of a project or series canon (from verdicts.jsonl).')
+  .description('Last art-director verdict per shot, reference, motion component, and world shot of a project or series canon (from verdicts.jsonl).')
   .option('--failed', 'Only the subjects whose last verdict is a fail')
   .option('--json', 'Print machine-readable JSON')
   .action((project: string | undefined, options: { failed?: boolean; json?: boolean }) =>
@@ -1739,7 +1784,7 @@ program
 
 program
   .command('assets-plan [project]')
-  .description("The assets stage's asset packages, derived from the project's files (storyboard, motion registry, verdicts.jsonl, assets/queue.json): one per planned component, then the AI shots in batches of asset_batch_size. Writes nothing.")
+  .description("The assets stage's asset packages, derived from the project's files (storyboard, motion registry, verdicts.jsonl, assets/queue.json): one per planned component, then the AI shots in batches of asset_batch_size, then one for all world shots. Writes nothing.")
   .option('--next', 'Print only the id of the next open package (nothing when all are done)')
   .option('--json', 'Print the packages as JSON')
   .action((project: string | undefined, options: { next?: boolean; json?: boolean }) =>

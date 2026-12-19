@@ -1,22 +1,24 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { ValidationError, drawnComponents, loadDefaults, loadProject, type MotionManifest, type Shot, type Storyboard } from '@coreslopper/core';
+import { ValidationError, drawnComponents, loadDefaults, loadProject, type MotionManifest, type Shot, type Storyboard, type WorldRenderState } from '@coreslopper/core';
 import { loadMotionRegistry } from './local-motion.js';
 import { loadQueue, type Queue, type QueueEntry } from './queue.js';
 import type { ImageVerdict } from './review-image.js';
 import { readVerdicts } from './verdicts.js';
+import { listWorldShots, readWorldRenderRecord } from './world-render.js';
 
 // RM-AssetPackages (ST-154): the assets stage cut into asset packages, each one stage runner in a fresh context. The
 // packages and their status are derived from the project's files – the storyboard, the motion registry, the verdict
-// log and the generation queue – with no state of their own, so a stopped run resumes by itself.
+// log, the generation queue and, for the world shots, the world directions and the world render – with no state of
+// their own, so a stopped run resumes by itself.
 
-/** Failed verdicts after which a component is accepted as it is. */
-export const COMPONENT_VERDICT_LIMIT = 3;
+/** Failed verdicts after which a component or a world shot is accepted as it is. */
+export const VERDICT_LIMIT = 3;
 
 export interface AssetPackage {
-  /** `component:<Name>` or `batch:<n>`. */
+  /** `component:<Name>`, `batch:<n>` or `world`. */
   id: string;
-  kind: 'component' | 'batch';
+  kind: 'component' | 'batch' | 'world';
   /** The planned component of a component package. */
   component?: string;
   /** The shots of the package, in storyboard order. */
@@ -26,14 +28,26 @@ export interface AssetPackage {
   reason: string;
 }
 
+/** What the world package reads of the project's world directions and world render. */
+export interface WorldPackageState {
+  /** The world shots without a world direction. */
+  missingDirections: string[];
+  /** The state of the production's world render, which covers all world shots. */
+  render: WorldRenderState;
+  /** The input hash in the world render's record, when there is one. */
+  inputHash?: string;
+}
+
 export interface AssetPlanInput {
   storyboard: Pick<Storyboard, 'components' | 'shots'>;
   /** The motion registry: built-in and local components. */
   registry: MotionManifest;
   /** The project's verdict log, oldest first. */
-  verdicts: readonly Pick<ImageVerdict, 'subject' | 'verdict'>[];
+  verdicts: readonly Pick<ImageVerdict, 'subject' | 'verdict' | 'worldRender'>[];
   queue: Pick<Queue, 'items'>;
   batchSize: number;
+  /** Read for a storyboard with world shots; without it their world render counts as not rendered. */
+  world?: WorldPackageState;
 }
 
 /** An AI shot: an `ai-clip` shot, or a `mixed` shot with an AI layer. */
@@ -42,7 +56,10 @@ export function isAiShot(shot: Pick<Shot, 'source' | 'layers'>): boolean {
   return shot.source === 'mixed' && (shot.layers ?? []).some((layer) => layer.type === 'ai-clip');
 }
 
-/** The asset packages of a storyboard: one per planned component, then the AI shots in batches. */
+/**
+ * The asset packages of a storyboard: one per planned component, then the AI shots in batches, then one for all world
+ * shots, which one world render covers (ADR 0075 decision 5).
+ */
 export function assetPackages(input: AssetPlanInput): AssetPackage[] {
   const { storyboard, registry, verdicts, queue } = input;
   if (!Number.isInteger(input.batchSize) || input.batchSize < 1) throw new ValidationError(`asset_batch_size must be a positive integer (got ${input.batchSize}).`);
@@ -56,7 +73,59 @@ export function assetPackages(input: AssetPlanInput): AssetPackage[] {
     const shots = ai.slice(start, start + input.batchSize);
     batches.push({ id: `batch:${batches.length + 1}`, kind: 'batch', shots, ...batchStatus(shots, queue.items) });
   }
-  return [...components, ...batches];
+  const worldShots = storyboard.shots.filter((shot) => shot.source === 'world').map((shot) => shot.id);
+  const world: AssetPackage[] =
+    worldShots.length > 0 ? [{ id: 'world', kind: 'world', shots: worldShots, ...worldStatus(worldShots, input.world, verdicts) }] : [];
+  return [...components, ...batches, ...world];
+}
+
+const RENDER_REASON: Record<Exclude<WorldRenderState, 'current'>, string> = {
+  'not-rendered': 'world render not rendered',
+  changed: 'world render changed',
+  draft: 'world render is a draft',
+};
+
+function worldStatus(
+  shots: readonly string[],
+  world: WorldPackageState = { missingDirections: [], render: 'not-rendered' },
+  log: AssetPlanInput['verdicts'],
+): Pick<AssetPackage, 'status' | 'reason'> {
+  if (world.missingDirections.length > 0) return { status: 'open', reason: `no world direction: ${world.missingDirections.join(', ')}` };
+  if (world.render !== 'current') return { status: 'open', reason: RENDER_REASON[world.render] };
+  const unjudged: string[] = [];
+  const failing: string[] = [];
+  const accepted: string[] = [];
+  for (const shot of shots) {
+    const verdicts = log.filter((verdict) => verdict.subject === `world:${shot}`);
+    // Only a verdict on the current final world render closes the shot: it names the input hash and quality it judged.
+    const latest = verdicts.filter((verdict) => verdict.worldRender?.quality === 'final' && verdict.worldRender.inputHash === world.inputHash).at(-1);
+    if (!latest) {
+      unjudged.push(shot);
+      continue;
+    }
+    if (latest.verdict === 'pass') continue;
+    // Failed verdicts count over every world render, drafts too, as a component's count over every build of it: each
+    // fix renders anew, so a count on the current render alone would never reach the limit.
+    const failed = verdicts.filter((verdict) => verdict.verdict === 'fail').length;
+    if (failed >= VERDICT_LIMIT) accepted.push(shot);
+    else failing.push(`${shot} (${failed} of ${VERDICT_LIMIT})`);
+  }
+  const open = [
+    ...(unjudged.length > 0 ? [`no verdict on the current world render: ${unjudged.join(', ')}`] : []),
+    ...(failing.length > 0 ? [`last verdict failed: ${failing.join(', ')}`] : []),
+  ];
+  if (open.length > 0) return { status: 'open', reason: open.join('; ') };
+  return { status: 'done', reason: accepted.length > 0 ? `accepted after ${VERDICT_LIMIT} failed verdicts: ${accepted.join(', ')}` : '' };
+}
+
+/** The world directions and the world render as `world shots` lists them, for a storyboard with world shots. */
+async function worldPackageState(projectDir: string): Promise<WorldPackageState> {
+  const shots = await listWorldShots(process.cwd(), projectDir);
+  return {
+    missingDirections: shots.filter((shot) => !shot.worldDirection).map((shot) => shot.shot),
+    render: shots[0]?.worldRender ?? 'not-rendered',
+    inputHash: readWorldRenderRecord(projectDir)?.inputHash,
+  };
 }
 
 function componentStatus(
@@ -70,8 +139,8 @@ function componentStatus(
   if (!latest) return { status: 'open', reason: 'no verdict' };
   if (latest.verdict === 'pass') return { status: 'done', reason: '' };
   const failed = verdicts.filter((verdict) => verdict.verdict === 'fail').length;
-  if (failed >= COMPONENT_VERDICT_LIMIT) return { status: 'done', reason: `accepted after ${COMPONENT_VERDICT_LIMIT} failed verdicts` };
-  return { status: 'open', reason: `last verdict failed (${failed} of ${COMPONENT_VERDICT_LIMIT})` };
+  if (failed >= VERDICT_LIMIT) return { status: 'done', reason: `accepted after ${VERDICT_LIMIT} failed verdicts` };
+  return { status: 'open', reason: `last verdict failed (${failed} of ${VERDICT_LIMIT})` };
 }
 
 /** The queue items of a shot: those judged as the shot, or generated for it. */
@@ -113,12 +182,14 @@ export async function assetsPlan(projectDir: string, options: AssetsPlanOptions 
   if (existsSync(join(projectDir, 'series.yaml'))) throw new ValidationError('A series canon has no assets stage; pass a project.');
   const project = await loadProject(projectDir);
   if (!project.storyboard) throw new ValidationError(`storyboard.yaml is missing in ${project.paths.root}.`);
+  const hasWorldShots = project.storyboard.shots.some((shot) => shot.source === 'world');
   return assetPackages({
     storyboard: project.storyboard,
     registry: options.registry ?? (await loadMotionRegistry()).manifest,
     verdicts: readVerdicts(join(project.paths.assets, 'review', 'verdicts.jsonl')),
     queue: loadQueue(project.paths.assets),
     batchSize: options.batchSize ?? (await loadDefaults()).asset_batch_size,
+    ...(hasWorldShots ? { world: await worldPackageState(project.paths.root) } : {}),
   });
 }
 
