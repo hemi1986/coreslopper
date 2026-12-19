@@ -83,6 +83,7 @@ export const SHIPPED = [
   'docs/board.md',
   'docs/glossary.md',
   'docs/mcp.md',
+  'docs/meridian.md',
   'docs/motion-kits.md',
   'docs/onboarding.md',
   'docs/pipeline.md',

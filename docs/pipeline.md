@@ -154,6 +154,8 @@ npm run cli -- world render projects/my-video         # final quality
 
 A final world render takes about 2 s a frame and orientation at 1920x1080 on a recent mid-range GPU, and never runs beside a local generation batch: Meridian and a local ComfyUI share one GPU. After a new world render, the film is rendered again. An episode's world render continues from the earlier episode that used the same set, unless it runs with `--fresh`.
 
+Installation, the GPU under WSL, continuity across episodes, limits, and licenses: [meridian.md](meridian.md).
+
 ## 8. Assembly
 
 - Skill: `assembly-render`

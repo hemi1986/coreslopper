@@ -134,6 +134,11 @@ describe('the runtime of this repository', () => {
     }
   });
 
+  it('ships the Meridian guide and links it from the docs index in the README', () => {
+    expect(plan.get('docs/meridian.md')).toBe('docs/meridian.md');
+    expect(readFileSync('README.md', 'utf8')).toMatch(/^\|.*\]\(docs\/meridian\.md\).*\|$/m);
+  });
+
   it('ships the workspace ignore rules and keeps each of them in the repository', () => {
     expect(plan.get('.gitignore')).toBe('workspace/.gitignore');
     const rules = (file: string) =>
