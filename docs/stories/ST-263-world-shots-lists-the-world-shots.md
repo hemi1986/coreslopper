@@ -11,7 +11,7 @@ touches: ["packages/cli/src/world-render.ts", "packages/cli/src/index.ts", "pack
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: in-progress
+status: done
 ---
 
 ## Context

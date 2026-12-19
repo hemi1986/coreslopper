@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "140 changed files in recent history",
+        "147 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,7 +160,7 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.14,
+      "score": 0.13,
       "reasons": [
         "20 changed files in recent history",
         "shared library",
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "76 changed files in recent history",
+        "75 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -1094,6 +1094,7 @@
         "project",
         "render",
         "sery",
+        "shot",
         "skill",
         "world"
       ],
@@ -1113,7 +1114,8 @@
         "tests/world-direction.test.ts",
         "tests/world-plates.test.ts",
         "tests/world-render-continue.test.ts",
-        "tests/world-render.test.ts"
+        "tests/world-render.test.ts",
+        "tests/world-shots.test.ts"
       ],
       "packages": [
         "?",
@@ -1129,7 +1131,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "15 files"
+        "16 files"
       ]
     },
     {

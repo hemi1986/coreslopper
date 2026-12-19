@@ -4,7 +4,7 @@
 
 **Progress: 129 of 133 domain stories done** · scenarios 479 of 492
 
-**269 stories** · In Progress: 0 · Ready: 13 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 256 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 12 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 257 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,7 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-263](ST-263-world-shots-lists-the-world-shots.md) | world shots lists the world shots with their frames and anchors | task | – | should | – | low | ST-261 |
 | [ST-264](ST-264-the-film-plays-world-shots-as-rendered.md) | The film plays a world shot as it was rendered | domain | Render | should | – | medium | ST-260 |
 | [ST-265](ST-265-qa-checks-the-world-render.md) | qa fails on a missing, draft or outdated world render | task | – | should | – | low | ST-261 |
 | [ST-266](ST-266-the-art-director-judges-a-world-shot.md) | The art director judges a world shot | task | – | should | – | low | ST-261 |
