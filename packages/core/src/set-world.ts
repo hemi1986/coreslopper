@@ -165,6 +165,8 @@ export type WorldPlateCredit = z.infer<typeof WorldPlateCreditSchema>;
 export const WorldPlatesRecordSchema = z.object({
   version: z.literal(1),
   set: z.string().min(1),
+  /** The venue file the set named in `world` at the run; a record without it (an earlier version) is never current. */
+  world: z.string().min(1).optional(),
   /** Hash of the set world the run rendered from (every file of the world folder but `.meridian/`). */
   worldHash: z.string().regex(/^[0-9a-f]{64}$/),
   meridianVersion: z.string().min(1),

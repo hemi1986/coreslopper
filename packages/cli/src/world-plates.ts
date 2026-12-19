@@ -266,6 +266,7 @@ function currentPlates(
   if (
     hash === undefined ||
     !record ||
+    record.world !== set.world ||
     record.worldHash !== hash ||
     record.size.orientation !== size.orientation ||
     record.size.shortSide !== size.shortSide ||
@@ -532,6 +533,7 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
     const record: WorldPlatesRecord = WorldPlatesRecordSchema.parse({
       version: 1,
       set: set.id,
+      world: set.world,
       worldHash: hashes.get(set.id),
       meridianVersion: status.version ?? 'unknown',
       size: { orientation: size.orientation, shortSide: size.shortSide, ...dimensions },

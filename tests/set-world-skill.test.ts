@@ -58,5 +58,8 @@ describe('the set-world skill', () => {
   it('style-bible and new-series point to it where they write sets and plates', () => {
     expect(read('style-bible')).toContain('.claude/skills/set-world/SKILL.md');
     expect(read('new-series')).toContain('.claude/skills/set-world/SKILL.md');
+    // The exception sits in the generate step itself, before an agent has generated the plates.
+    expect(read('style-bible')).toMatch(/Generate each plate empty[^\n]*except a plate with a `view`/);
+    expect(read('new-series')).toMatch(/\*\*Plates\*\*: one empty frame per plate, except a plate with a `view`/);
   });
 });

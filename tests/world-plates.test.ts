@@ -589,6 +589,32 @@ describe('world plates, around the scenarios of ST-257', () => {
     }
   });
 
+  it('renders every plate again when world names another venue file of the same folder, and when a record names none', async () => {
+    const f = fixture();
+    await renderWorldPlates(f.root, f.project, { ...quiet, run: stand().run });
+    put(f.file('sets/hangar/world/retry.yaml'), 'version: 1\n');
+    put(f.file('sets.yaml'), readFileSync(f.file('sets.yaml'), 'utf8').replace('world: sets/hangar/world/venue.yaml', 'world: sets/hangar/world/retry.yaml'));
+    // The folder holds a new file, so the hash changed too: render once to make the retry file current.
+    await renderWorldPlates(f.root, f.project, { ...quiet, run: stand().run });
+    const record = WorldPlatesRecordSchema.parse(JSON.parse(readFileSync(f.file('sets/hangar/world-plates.json'), 'utf8')));
+    expect(record.world).toBe('sets/hangar/world/retry.yaml');
+
+    // Switch back: the folder and the views are as they were, only the venue file the set names differs.
+    put(f.file('sets.yaml'), readFileSync(f.file('sets.yaml'), 'utf8').replace('world: sets/hangar/world/retry.yaml', 'world: sets/hangar/world/venue.yaml'));
+    const meridian = stand();
+    const result = await renderWorldPlates(f.root, f.project, { ...quiet, run: meridian.run });
+    expect(result.kind).toBe('rendered');
+    expect(meridian.input?.sets).toEqual({ hangar: 'sets/hangar/venue.yaml' });
+    expect(meridian.input?.shots.map((shot) => shot.shot)).toEqual(['door-wide', 'deck-high']);
+
+    // A record of an earlier version names no venue file: it is never current.
+    const earlier = JSON.parse(readFileSync(f.file('sets/hangar/world-plates.json'), 'utf8')) as Record<string, unknown>;
+    delete earlier.world;
+    put(f.file('sets/hangar/world-plates.json'), JSON.stringify(earlier));
+    const again = stand();
+    expect((await renderWorldPlates(f.root, f.project, { ...quiet, run: again.run })).kind).toBe('rendered');
+  });
+
   it('does not touch the set world, Meridian\'s caches or other sets when --set names one set', async () => {
     const other = `  - id: bay
     name: Bay
