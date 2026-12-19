@@ -1,6 +1,7 @@
 // ST-262: an episode's world render continues where the earlier episode ended, tested with a stand-in for Meridian.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ValidationError, WorldRenderRecordSchema } from '../packages/core/src/index.ts';
 import { renderWorldShots } from '../packages/cli/src/world-render.ts';
@@ -228,6 +229,70 @@ describe('world render of an episode beyond the scenarios', () => {
     }
 
     expect((await render(series, second, { fresh: true })).result.kind).toBe('rendered');
+  });
+
+  /** A stand-in for a Meridian of this version; `generator` says whether its sets have the same signatures. */
+  const meridianOf = (version: string, generator?: string): Stand => {
+    const meridian = meridianStand();
+    meridian.doctor = [0, { ok: true, version, gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' }];
+    meridian.generator = generator;
+    return meridian;
+  };
+  const differs = "set hangar differs from orbit-e01's world render: render that episode again, or run with --fresh";
+
+  it('renders the earlier episode again after the pinned Meridian changed, and the later one then continues', async () => {
+    const series = await workspace();
+    const first = await series.episode(1, 'hangar');
+    // Rendered with the version pinned before: the workspace's installation is the pinned one now.
+    await render(series, first, {}, meridianOf('0.2.0', 'old'));
+    const second = await series.episode(2, 'hangar');
+    expect((await refused(render(series, second, {}, meridianOf('0.3.0', 'new')))).details).toEqual([differs]);
+
+    expect((await render(series, first, {}, meridianOf('0.3.0', 'new'))).result.kind).toBe('rendered');
+    expect(recordOf(first).meridianVersion).toBe('0.3.0');
+    expect((await render(series, second, {}, meridianOf('0.3.0', 'new'))).result.kind).toBe('rendered');
+    expect(recordOf(second).continuedFrom).toBe('orbit-e01');
+  });
+
+  it('renders again after an own Meridian checkout changed its version', async () => {
+    const series = await workspace();
+    const first = await series.episode(1, 'hangar');
+    await render(series, first);
+    const meridian = meridianOf('0.4.0');
+
+    const env = { MERIDIAN_DIR: join(series.root, '.tools', 'meridian') };
+    const result = await renderWorldShots(series.root, first.dir, { ...quiet, env, run: meridian.run });
+
+    expect(result.kind).toBe('rendered');
+    expect(recordOf(first).meridianVersion).toBe('0.4.0');
+    // One doctor answers both questions: which version is installed, and whether it is ready.
+    expect(meridian.calls.filter((call) => call.args[0] === 'doctor')).toHaveLength(1);
+  });
+
+  it('keeps a world render of the installed Meridian current, also when that is not the pinned one', async () => {
+    const series = await workspace();
+    const first = await series.episode(1, 'hangar');
+    await render(series, first, {}, meridianOf('0.2.0'));
+
+    const again = await render(series, first, {}, meridianOf('0.2.0'));
+
+    expect(again.result.kind).toBe('current');
+    expect(again.meridian.calls.map((call) => call.args[0])).toEqual(['doctor']);
+  });
+
+  it('renders the earlier episode again when its stage record is broken or gone, and the later one then continues', async () => {
+    const series = await workspace();
+    const first = await series.episode(1, 'hangar');
+    await render(series, first);
+    const second = await series.episode(2, 'hangar');
+    const file = first.file('assets/worlds/stage.json');
+
+    for (const damage of [() => writeFileSync(file, '{"sets":'), () => unlinkSync(file)]) {
+      damage();
+      expect((await render(series, first)).result.kind).toBe('rendered');
+      await render(series, second);
+      expect(recordOf(second).continuedFrom).toBe('orbit-e01');
+    }
   });
 
   it('gives another refusal of Meridian as Meridian says it', async () => {

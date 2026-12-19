@@ -38,6 +38,8 @@ export interface Stand {
   input?: { fps: number; sets: Record<string, string>; shots: Record<string, unknown>[] };
   /** The stage record of `--match` as Meridian read it. */
   match?: StageRecord;
+  /** Meridian's generator code, part of every set's signature (F9): another one makes the same set differ. */
+  generator?: string;
   /** The production.yaml as `produce` read it. */
   production?: { portrait: boolean };
   /** What Meridian wrote on stderr while it ran. */
@@ -74,7 +76,10 @@ export function meridianStand(): Stand {
         stub.match = rest.includes('--match') ? (JSON.parse(readFileSync(flag('--match'), 'utf8')) as StageRecord) : undefined;
         const sets: StageRecord['sets'] = {};
         for (const [set, venue] of Object.entries(input.sets)) {
-          const signature = createHash('sha256').update(readFileSync(join(dirname(rest[0]!), venue))).digest('hex');
+          const signature = createHash('sha256')
+            .update(readFileSync(join(dirname(rest[0]!), venue)))
+            .update(stub.generator ?? '')
+            .digest('hex');
           const earlier = stub.match?.sets[set];
           if (earlier && earlier.signature !== signature) {
             return answer(2, { ok: false, error: 'ValueError', message: `${set}: physical set differs from --match. Check placement, assets, light and seed` });

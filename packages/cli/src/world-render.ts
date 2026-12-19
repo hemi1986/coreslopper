@@ -8,6 +8,7 @@ import {
   WorldRenderRecordSchema,
   checkWorldDirection,
   isMeridianName,
+  isPinnedMeridianVersion,
   isSetWorldPath,
   loadDefaults,
   meridianShotName,
@@ -31,7 +32,7 @@ import {
   type WorldRenderInputs,
   type WorldRenderRecord,
 } from '@coreslopper/core';
-import { callMeridian, findMeridian, meridianStatus, type RunProcess } from './meridian.js';
+import { callMeridian, findMeridian, meridianStatus, type MeridianStatus, type RunProcess } from './meridian.js';
 import { projectSoundCues } from './script-canon.js';
 import { episodeConfigs } from './series.js';
 import { validateProject } from './validate.js';
@@ -45,7 +46,7 @@ import { creditsOf, hashSetWorld, installFile } from './world-plates.js';
  * anything is filed.
  *
  * ST-261: a plan stops after the stage and writes the plan viewer only; a draft renders with Meridian's draft profile;
- * a run on a current world render of the asked quality calls Meridian not at all.
+ * a run on a current world render of the asked quality renders nothing.
  */
 
 export interface WorldRenderDeps {
@@ -189,6 +190,12 @@ function stageSets(stage: Buffer): string[] | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Whether the project holds a stage record a later episode can continue from. */
+function hasStageRecord(projectDir: string): boolean {
+  const file = join(projectDir, ...worldStageRecordPath.split('/'));
+  return existsSync(file) && stageSets(readFileSync(file)) !== undefined;
 }
 
 /**
@@ -358,6 +365,18 @@ export async function renderWorldShots(
     };
   }
 
+  // Meridian's doctor is asked at most once, and only when something depends on its answer.
+  let asked: Promise<MeridianStatus> | undefined;
+  const askMeridian = () => (asked ??= meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform }));
+  // Whether another Meridian is installed by now than the one of `version`: its sets would not match that world
+  // render's stage record (F9). The workspace's installation is the pinned one, so the pinned version needs no question.
+  const otherMeridian = async (version: string): Promise<boolean> => {
+    const { source } = findMeridian(workspace, { env: deps.env, platform: deps.platform });
+    if (source === 'workspace' && isPinnedMeridianVersion(version)) return false;
+    const installed = (await askMeridian()).version;
+    return installed !== undefined && installed !== version;
+  };
+
   // A run on a current world render of the asked quality renders nothing; a plan renders nothing anyway.
   if (inputs && !options.plan) {
     const record = readWorldRenderRecord(projectRoot);
@@ -368,7 +387,10 @@ export async function renderWorldShots(
       ? record?.continuedFrom !== undefined
       : record?.fresh === true && earlier !== undefined && !earlier.unreadable;
     if (record && state === (options.draft ? 'draft' : 'current') && !otherStart) {
-      return { kind: 'current', quality, shots: record.shots.map((shot) => shot.shot) };
+      // It is rendered again all the same when a later episode could not continue from it.
+      if (hasStageRecord(projectRoot) && !(await otherMeridian(record.meridianVersion))) {
+        return { kind: 'current', quality, shots: record.shots.map((shot) => shot.shot) };
+      }
     }
     // A draft would replace the clips of the final world render with 640x360 ones.
     if (options.draft && state === 'current') throw refusal(['the world render is final and current']);
@@ -378,7 +400,7 @@ export async function renderWorldShots(
     problems.push(`${earlier.episode}'s ${worldStageRecordPath} cannot be read: render that episode again, or run with --fresh`);
   }
 
-  const status = await meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform });
+  const status = await askMeridian();
   if (!status.ready) problems.unshift(status.reason ?? 'Meridian is not ready');
   if (problems.length || !inputs) throw refusal(problems);
   // The earlier episode this run starts from; `--fresh` starts from none.
