@@ -227,6 +227,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-238](ST-238-the-contact-sheet-shows-a-shots-guide-frames.md) | The contact sheet shows a shot's guide frames | task | – | could | – | low | ST-235 |
 | [ST-241](ST-241-h3-max-phase-2-feature-check.md) | Guide frames and a continued clip go from the storyboard to the render | feature-check | – | should | – | medium | all of `h3-max` |
 | [ST-244](ST-244-a-ripple-item-runs-the-max-ripple-mode.md) | A Ripple item edits a clip from one edited frame in the Max workflow | domain | Generation | should | – | medium | ST-240 |
+| [ST-245](ST-245-ripple-a-clip-from-one-edited-frame.md) | Ripple a clip from one edited frame | domain | Generation queue | should | – | medium | ST-244 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

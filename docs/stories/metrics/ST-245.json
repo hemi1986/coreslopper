@@ -1,0 +1,4 @@
+{"version":1,"target":"ST-245","entries":[],"reviews":[
+{"key":"code-reviewer|2026-12-19T01:19:37.085Z","agent":"code-reviewer","verdict":"fix-blockers-first","blocker":0,"major":2,"minor":7,"question":0,"at":"2026-12-19T01:19:37.085Z"},
+{"key":"acceptance-tester|2026-12-19T01:19:37.168Z","agent":"acceptance-tester","verdict":"accepted-with-remarks","blocker":0,"major":0,"minor":4,"question":1,"at":"2026-12-19T01:19:37.168Z"}
+]}

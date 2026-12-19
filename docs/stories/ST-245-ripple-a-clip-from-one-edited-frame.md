@@ -13,8 +13,8 @@ events: [EVT-ClipRippled]
 depends_on: [ST-244]
 labels: [feature:ripple]
 feature: ripple
-status: ready
-touches: [packages/cli/src/**, tests/**]
+status: done
+touches: [packages/cli/src/**, packages/providers/src/mock.ts, tests/**]
 ---
 
 ## Story
