@@ -4,7 +4,7 @@
 
 **Progress: 133 of 133 domain stories done** · scenarios 492 of 492
 
-**269 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 264 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 4 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 265 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,7 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-266](ST-266-the-art-director-judges-a-world-shot.md) | The art director judges a world shot | task | – | should | – | low | ST-261 |
 | [ST-267](ST-267-assets-plan-has-a-world-package.md) | The asset packages hold one package for the world shots | task | – | should | – | low | ST-266 |
 | [ST-268](ST-268-world-shots-skill-and-storyboard.md) | The storyboard agent plans world shots and the world-shots skill renders them | task | – | should | – | low | ST-254, ST-263, ST-267 |
 | [ST-274](ST-274-meridian-guide-and-workspace-files.md) | The Meridian guide, the workspace files and the licence note | chore | – | should | – | low | ST-255, ST-268, ST-270 |
