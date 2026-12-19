@@ -30,7 +30,7 @@ Give a world shot its card on the board's contact sheet and its colour on the SV
 - [x] It shows the chip "not rendered", "changed" or "draft" from ST-261's function, and no chip for a current final world render
 - [ ] A click on the still plays the clip of the master's orientation, as a blockout's preview plays; the shot detail shows both clips when both exist and the world direction's note
 - [ ] A project without world shots shows no trace of the feature
-- [ ] Tests pin the card data for the four states
+- [x] Tests pin the card data for the four states
 - [ ] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope

@@ -3,10 +3,15 @@
 // the set "hangar" ("Hangar").
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { parse, stringify } from 'yaml';
 import { loadProject } from '../packages/core/src/index.ts';
 import { contactSheet, type ContactSheet } from '../packages/cli/src/board-contact-sheet.ts';
 import { renderContactSheetSvg } from '../packages/cli/src/contact-sheet.ts';
+import { boardHandler } from '../packages/cli/src/release-board.ts';
+import { renderWorldShots } from '../packages/cli/src/world-render.ts';
+import { meridianStand } from './helpers/meridian-stand.ts';
 import { worldRenderWorkspace, type WorldRenderOptions, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
 
 const workspaces: { root: string }[] = [];
@@ -33,7 +38,101 @@ async function put(target: WorldRenderWorkspace, path: string, content: string):
   await writeFile(target.file(path), content);
 }
 
+/** `world render` with a stand-in for Meridian. */
+const render = (target: WorldRenderWorkspace, options: { draft?: boolean } = {}) =>
+  renderWorldShots(
+    target.root,
+    target.projectDir,
+    { run: meridianStand().run, log: () => undefined, progress: () => undefined, platform: 'linux', env: {} },
+    options,
+  );
+
+const WORLD_SHOTS = ['shot-003', 'shot-007'];
+/** Every world shot's card data, by shot. */
+const worldCards = async (target: WorldRenderWorkspace) =>
+  (await cardsOf(target)).filter((entry) => entry.source === 'world').map((entry) => ({ id: entry.id, world: entry.world }));
+const clip = (shot: string, orientation: '16x9' | '9x16') => ({ path: `assets/worlds/${shot}.${orientation}.mp4`, modified: expect.any(String) });
+const rendered = (state: string, orientation: '16x9' | '9x16' = '16x9') =>
+  WORLD_SHOTS.map((id) => ({ id, world: { setName: 'Hangar', state, clip: clip(id, orientation) } }));
+
+describe('the card data of a world shot', () => {
+  it('is not rendered and names no clip before a world render', async () => {
+    const target = await workspace();
+
+    expect(await worldCards(target)).toEqual(WORLD_SHOTS.map((id) => ({ id, world: { setName: 'Hangar', state: 'not-rendered' } })));
+  });
+
+  it('is a draft, with the clip of the master\'s orientation, after a draft', async () => {
+    const target = await workspace();
+    await render(target, { draft: true });
+
+    expect(await worldCards(target)).toEqual(rendered('draft'));
+  });
+
+  it('is current after a final world render', async () => {
+    const target = await workspace();
+    await render(target);
+
+    expect(await worldCards(target)).toEqual(rendered('current'));
+  });
+
+  it('is changed once a world direction changes', async () => {
+    const target = await workspace();
+    await render(target);
+    await target.direction('shot-003', { target: 'deck' });
+
+    expect(await worldCards(target)).toEqual(rendered('changed'));
+  });
+
+  it('names the 9:16 clip when the master format is portrait', async () => {
+    const target = await workspace({ formats: { master: [1080, 1920], derivatives: [[1920, 1080]] } });
+    await render(target);
+
+    expect(await worldCards(target)).toEqual(rendered('current', '9x16'));
+  });
+
+  it('is changed, not an error, when what it would be rendered from cannot be read', async () => {
+    const target = await workspace();
+    await render(target);
+    await writeFile(join(target.root, 'config', 'defaults.yaml'), 'meridian: nonsense\n');
+
+    expect(await worldCards(target)).toEqual(rendered('changed'));
+  });
+
+  it('is read from the board\'s workspace, so the board\'s route shows a final world render as current', async () => {
+    const target = await workspace();
+    // Another final quality than the repository's: only the workspace's own makes this render current.
+    const defaults = join(target.root, 'config', 'defaults.yaml');
+    const config = parse(await readFile(defaults, 'utf8')) as { meridian: { samples: number } };
+    config.meridian.samples += 1;
+    await writeFile(defaults, stringify(config));
+    await render(target);
+
+    const handler = boardHandler({ root: target.root, refresh: async () => undefined });
+    const slug = target.projectDir.split(sep).at(-1)!;
+    const sheet = JSON.parse((await request(handler, `/api/production/projects/${slug}/contact-sheet`)).body) as ContactSheet;
+
+    expect(ok(sheet).cards.filter((entry) => entry.world).map((entry) => entry.world!.state)).toEqual(['current', 'current']);
+  });
+});
+
 // ---- the tab's module ----
+
+async function request(handler: ReturnType<typeof boardHandler>, address: string): Promise<{ status: number; body: string }> {
+  const req = Object.assign(Readable.from([]), { method: 'GET', url: address, headers: { host: '127.0.0.1:4000' } });
+  let status = 200;
+  let body = '';
+  const res = {
+    writeHead(code: number) { status = code; return res; },
+    setHeader() { return res; },
+    getHeader() { return undefined; },
+    write(chunk: string | Buffer) { body += chunk.toString(); return true; },
+    end(chunk?: string | Buffer) { if (chunk) body += chunk.toString(); },
+    on() { return res; }, once() { return res; }, emit() { return true; },
+  };
+  await handler(req as never, res as never);
+  return { status, body };
+}
 
 class FakeElement {
   tagName: string;
@@ -115,6 +214,22 @@ describe('the contact sheet world card', () => {
     expect(all.find((node) => node.tagName === 'IMG')!.getAttribute('src')).toBe(url('review/stills/shot-003.png'));
     const css = await readFile(join(process.cwd(), 'packages/cli/src/board/board.css'), 'utf8');
     expect(css).toMatch(/\.chip\.source-world \{[^}]*color: var\(--world\)/);
+  });
+
+  it.each([
+    ['not-rendered', 'not rendered'],
+    ['changed', 'changed'],
+    ['draft', 'draft'],
+  ])('shows the chip of a %s world render: "%s"', (state, words) => {
+    const all = sheetNodes(card({ world: { setName: 'Hangar', state } }));
+
+    expect(byClass(all, 'world-state').map((node) => [node.getAttribute('data-state'), node.text()])).toEqual([[state, words]]);
+  });
+
+  it('shows no chip for a current final world render', () => {
+    const all = sheetNodes(card({ world: { setName: 'Hangar', state: 'current' } }));
+
+    expect(byClass(all, 'world-state')).toEqual([]);
   });
 
   it('gives a world shot a colour of its own on the SVG contact sheet', async () => {
