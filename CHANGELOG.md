@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.25.0](https://github.com/hemi1986/coreslopper/compare/v0.24.0...v0.25.0) (2026-12-19)
+
+
+### Features
+
+* **blockout:** a blockout states its length and has one mannequin per character (ST-231) ([cd5da25](https://github.com/hemi1986/coreslopper/commit/cd5da257840bd08e2b0702c00c9a7716cd6f3f85))
+* **camera-shots, blockout-control:** marathon 2026-12-16-2 – ST-215 to ST-222 ([950f9a2](https://github.com/hemi1986/coreslopper/commit/950f9a2293d5fbdc9f2a5512bb2492883e206a84))
+* **camera-shots:** marathon 2026-12-16 – ST-211 to ST-214 ([5cd11a3](https://github.com/hemi1986/coreslopper/commit/5cd11a3d1e25c2c96aeb42a2e686edac89e5b40d))
+* **comfyui:** MiniMax H3 Image runs on the local server (ST-210) ([990dbc1](https://github.com/hemi1986/coreslopper/commit/990dbc10db2bfd9d6ab7f727562ab626ac59b89e))
+* **comfyui:** MiniMax H3 Image runs on the local server (ST-210) ([e9ba2a8](https://github.com/hemi1986/coreslopper/commit/e9ba2a83767b19289226fd469e7beb094d4849f2))
+* **comfyui:** plain MiniMax H3 runs on the local server (ST-209) ([f6e5f63](https://github.com/hemi1986/coreslopper/commit/f6e5f637d77bf6d92d611bbe4b90175ff7b181a6))
+* **comfyui:** plain MiniMax H3 runs on the local server (ST-209) ([7556b46](https://github.com/hemi1986/coreslopper/commit/7556b465bc674f2f29086404e57c06da361cd786))
+* **comfyui:** run the local video operations on MiniMax H3 Ultimate Max (ST-232) ([0e24c9b](https://github.com/hemi1986/coreslopper/commit/0e24c9b2b939774e96b061e7772b73b72d75030f))
+* **comfyui:** the local video operations run on MiniMax H3 Ultimate Max (ST-232) ([9757ca6](https://github.com/hemi1986/coreslopper/commit/9757ca68b2caaeaddd45585b5fdca4d174a47d40))
+* **generation:** a camera shot benched on Pika runs on Pika (ST-242) ([4a5485c](https://github.com/hemi1986/coreslopper/commit/4a5485c27b13681986acc95f1ccd87fd8806e06e))
+* **generation:** a Ripple item edits a clip from one edited frame in the Max workflow (ST-244) ([7793f2f](https://github.com/hemi1986/coreslopper/commit/7793f2fa80990ced017e03c8cab9d39119457fa8))
+* **generation:** a Ripple item edits a clip from one edited frame in the Max workflow (ST-244) ([c21c2dd](https://github.com/hemi1986/coreslopper/commit/c21c2ddabf76de9dd18f6cf061c42f62356b63d1))
+* **queue:** ripple a clip from one edited frame (ST-245) ([3f627e9](https://github.com/hemi1986/coreslopper/commit/3f627e9114d727a6d8350b92e037b0ab746684f1))
+* **queue:** ripple a clip from one edited frame (ST-245) ([52d1d28](https://github.com/hemi1986/coreslopper/commit/52d1d28b01f518637557f62aab797338f282d08c))
+* **skills:** plan, prompt and judge guide frames and continued clips (ST-239) ([e143c56](https://github.com/hemi1986/coreslopper/commit/e143c5658b70700315e76ece56ced286ca3fc4d0))
+* **vast:** first/last frame runs the multiframe reference graph (ST-208) ([3c1deb6](https://github.com/hemi1986/coreslopper/commit/3c1deb68e7ff2b86c46d357e5daf81b342154fe3))
+* **vast:** first/last frame runs the multiframe reference graph (ST-208) ([05a4e51](https://github.com/hemi1986/coreslopper/commit/05a4e511dbdea57b05b3e5ee49305d4406d9810c))
+* **verdict:** judge a Ripple attempt against its edited frame, and teach when to ripple (ST-246) ([df9cfe4](https://github.com/hemi1986/coreslopper/commit/df9cfe4d701220c83e5e5143714458f1d350d1ba))
+* **verdict:** judge a Ripple attempt against its edited frame, and teach when to ripple (ST-246) ([1dbbfe3](https://github.com/hemi1986/coreslopper/commit/1dbbfe335b604ab474a83baeb2b7390f8b71f676))
+
+
+### Bug Fixes
+
+* **comfyui:** review fixes for the H3 Max workflow (ST-232) ([79a0f31](https://github.com/hemi1986/coreslopper/commit/79a0f3183a11619e91ac19714915d30ea4f90e5a))
+* **generate:** keep a continued clip's frame count on ffmpeg 7 (ST-237) ([9da3b81](https://github.com/hemi1986/coreslopper/commit/9da3b81b876750c6985231682b09b407854babe1))
+* **generation:** fill an off-grid Ripple clip to 17n+5 and cut the result back (ST-244) ([b4a3d90](https://github.com/hemi1986/coreslopper/commit/b4a3d90bbabf4e6d258d469cc7b1055127c17e65))
+* **generation:** guard the Ripple Clip from node_inputs and count the clip's frames (ST-244) ([f9b41bd](https://github.com/hemi1986/coreslopper/commit/f9b41bd7dde899c75c1ddf8a6868d60d76b73035))
+* **queue:** keep every attempt file and check the ripple flags (ST-245) ([40d22fc](https://github.com/hemi1986/coreslopper/commit/40d22fc4e1229e83f53c743ef65782e26958bdbc))
+* **verdict:** match a Ripple record only while it holds the file, and keep the queue off Ripple attempts (ST-246) ([927a89a](https://github.com/hemi1986/coreslopper/commit/927a89a36f686b785b6da4c689a97b613c47e08b))
+
+
+### Documentation
+
+* **adr:** accept ADR 0072 camera shots ([079bd30](https://github.com/hemi1986/coreslopper/commit/079bd307051f348f99e085555fefe8ec89d8e4bb))
+* **adr:** accept ADR 0072 camera shots ([2ec7353](https://github.com/hemi1986/coreslopper/commit/2ec73534fdf7aa945f207367e2b7bd93a0a47c85))
+* **ai-clips:** write a Flex prompt for a camera shot benched on Pika (ST-243) ([c20bb05](https://github.com/hemi1986/coreslopper/commit/c20bb0574f113c91c7ed66115951e265ba12dfe8))
+* **ai-clips:** write a Flex prompt for a camera shot benched on Pika (ST-243) ([3264c9b](https://github.com/hemi1986/coreslopper/commit/3264c9b66240406f0a63c239285a18760e1a1c28))
+* **blockout-control:** approve ST-220 to ST-230 ([565fe72](https://github.com/hemi1986/coreslopper/commit/565fe72b848a793bdb6f37cf1cd33a164285e145))
+* **blockout-control:** discovery – research, model, ADR 0073 and stories ST-220 to ST-230 ([3219c68](https://github.com/hemi1986/coreslopper/commit/3219c6814ed430e1a0c4861670c23e449eb4ea2b))
+* **blockout-control:** discovery for blockout-steered clips (ST-220–ST-230) ([41bd561](https://github.com/hemi1986/coreslopper/commit/41bd56122d4459c5c7679bf2d18e7690064901fa))
+* **blockout-control:** the spike runs on the parked ControlNet export (ST-220) ([1d50621](https://github.com/hemi1986/coreslopper/commit/1d5062121ed556cd9fd418d3e30e277cf6f7daed))
+* **blockout-control:** the spike runs on the parked ControlNet export (ST-220) ([12065e8](https://github.com/hemi1986/coreslopper/commit/12065e88a66482c9841001406b281aca65fc0fe3))
+* **camera-shots:** discovery for H3 camera shots from the shot library ([2d9f289](https://github.com/hemi1986/coreslopper/commit/2d9f289baaee71a44ab7d1afbe6f26a3c2abac0d))
+* **camera-shots:** discovery for H3 camera shots from the shot library ([e547ca4](https://github.com/hemi1986/coreslopper/commit/e547ca4795ce1a4ca4c0802825a64d0f693d7b8f))
+* **h3-max:** discovery of phase 2 – guide frames, continued clips and the Ripple spike (ST-233 to ST-241) ([01de772](https://github.com/hemi1986/coreslopper/commit/01de772e28acd8802a3b64bdad1d271fbbf921d7))
+* **h3-max:** discovery of phase 2 – guide frames, continued clips, Ripple spike (ST-233 to ST-241) ([330efb1](https://github.com/hemi1986/coreslopper/commit/330efb13b3650795e12e71cf2d0f7ba1b5cf7776))
+* **h3-max:** set ST-233 to ST-241 ready and render the backlog ([e510119](https://github.com/hemi1986/coreslopper/commit/e51011978631e1764a243ecb3967febdf8f87ebd))
+* **h3-max:** ST-233 to ST-241 ready ([c368d07](https://github.com/hemi1986/coreslopper/commit/c368d07bb94de9059d0b1f3cc66fd058b19296d4))
+* **h3-max:** ST-233 to ST-241 ready ([2a0c12f](https://github.com/hemi1986/coreslopper/commit/2a0c12f4804628f199a4d0d8ce5b96b8a0feac27))
+* **research:** bench camera shots on Pika H3 Flex (ST-219) ([ac97c6c](https://github.com/hemi1986/coreslopper/commit/ac97c6cbd4610e748f5c4a5e87a44e0c8d26ded6))
+* **research:** Ripple spike on the local GPU (ST-240) ([2c6bed4](https://github.com/hemi1986/coreslopper/commit/2c6bed4061fb9df9bba5552d0d61dc393d833e08))
+* **ripple:** model the Ripple feature and write its stories (ST-244–ST-248) ([9a7fc38](https://github.com/hemi1986/coreslopper/commit/9a7fc389b8fd95f645156c9b279f4c72200bb299))
+* **ripple:** model the Ripple feature and write its stories (ST-244–ST-248) ([02a15b5](https://github.com/hemi1986/coreslopper/commit/02a15b573ce744aa7be97c0f926c0f6d04480a87))
+* **stories:** name the paths ST-224 to ST-229 touch ([e9eaa59](https://github.com/hemi1986/coreslopper/commit/e9eaa5998eb177bc06185f4564a94bb1c02c797f))
+
 ## [0.24.0](https://github.com/hemi1986/coreslopper/compare/v0.23.0...v0.24.0) (2026-12-16)
 
 
