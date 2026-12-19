@@ -89,4 +89,19 @@ describe('world render of an episode', () => {
     expect(readdirSync(second.file('assets/worlds'))).toEqual(['shot-001.yaml']);
     expect(existsSync(second.file('review/worlds/shots.html'))).toBe(false);
   });
+
+  it('ST-262: A fresh run starts every part at rest', async () => {
+    const series = await workspace();
+    const first = await series.episode(1, 'hangar');
+    await first.direction(OPEN_DOOR);
+    await render(series, first);
+    const second = await series.episode(2, 'hangar');
+
+    const { meridian } = await render(series, second, { fresh: true });
+
+    expect(stageArgs(meridian)).not.toContain('--match');
+    expect(stageArgs(meridian)).not.toContain('--carry');
+    expect(stageRecordOf(second).sets.hangar!.state_in).toEqual({});
+    expect(recordOf(second).continuedFrom).toBeUndefined();
+  });
 });

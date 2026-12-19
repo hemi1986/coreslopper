@@ -85,6 +85,8 @@ export interface WorldRenderOptions {
   plan?: boolean;
   /** Render with Meridian's draft profile (640x360) in place of the final quality. */
   draft?: boolean;
+  /** Start every part at rest: an episode's run continues no earlier episode (ST-262). */
+  fresh?: boolean;
 }
 
 const REFUSED = 'world render is refused, nothing was filed and the earlier world render is kept';
@@ -351,7 +353,8 @@ export async function renderWorldShots(
   if (inputs && !options.plan) {
     const record = readWorldRenderRecord(projectRoot);
     const state = worldRenderState(record, inputs, (file) => existsSync(join(projectRoot, file)));
-    if (record && state === (options.draft ? 'draft' : 'current')) {
+    // `--fresh` asks for every part at rest, which a world render that continued an episode does not have.
+    if (record && state === (options.draft ? 'draft' : 'current') && !(options.fresh && record.continuedFrom)) {
       return { kind: 'current', quality, shots: record.shots.map((shot) => shot.shot) };
     }
     // A draft would replace the clips of the final world render with 640x360 ones.
@@ -361,7 +364,9 @@ export async function renderWorldShots(
   const status = await meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform });
   if (!status.ready) problems.unshift(status.reason ?? 'Meridian is not ready');
   if (problems.length || !inputs) throw refusal(problems);
-  const hashInput = worldRenderHashInput(inputs, quality);
+  // The earlier episode this run starts from; `--fresh` starts from none.
+  const from = options.fresh ? undefined : earlier;
+  const hashInput = worldRenderHashInput(options.fresh ? { ...inputs, continuedFrom: undefined } : inputs, quality);
   const { settings } = hashInput;
 
   const meridianTarget = findMeridian(workspace, { env: deps.env, platform: deps.platform });
@@ -400,21 +405,21 @@ export async function renderWorldShots(
 
   // The earlier episode's stage record as it was hashed: Meridian requires the same sets and carries what was moved (F9).
   const carried: string[] = [];
-  if (earlier) {
+  if (from) {
     const match = join(build, 'earlier-stage.json');
-    await writeFile(match, earlier.stage);
+    await writeFile(match, from.stage);
     carried.push('--match', match, '--carry');
   }
 
   const out = join(build, 'stage');
   log(`→ Meridian builds ${setIds.length === 1 ? 'the set world' : 'the set worlds'} of ${setIds.join(', ')}`);
-  if (earlier) log(`→ continuing from ${earlier.episode}'s world render`);
+  if (from) log(`→ continuing from ${from.episode}'s world render`);
   const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out, '--cache', cache, ...carried], meridian);
   if (!staged.ok) {
-    const set = earlier && differingSet(staged.message, setIds);
+    const set = from && differingSet(staged.message, setIds);
     throw refusal([
       set
-        ? `set ${set} differs from ${earlier!.episode}'s world render: render that episode again, or run with --fresh`
+        ? `set ${set} differs from ${from!.episode}'s world render: render that episode again, or run with --fresh`
         : refusedBy(staged.data, staged.message, plans),
     ]);
   }
@@ -518,7 +523,8 @@ export async function renderWorldShots(
       clips: orientations.map((orientation) => ({ orientation, file: worldClipPath(plan.id, orientation) })),
     })),
     credits,
-    ...(earlier ? { continuedFrom: earlier.episode } : {}),
+    ...(from ? { continuedFrom: from.episode } : {}),
+    ...(options.fresh && paths.series ? { fresh: true } : {}),
   });
 
   // Everything is rendered: the clips replace the earlier ones, then the stage record, then the record.
