@@ -4,18 +4,11 @@
 
 **Progress: 121 of 133 domain stories done** · scenarios 447 of 492
 
-**269 stories** · In Progress: 2 · Ready: 23 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 244 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 23 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 246 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-251](ST-251-meridian-status-and-doctor.md) | meridian status and doctor report Meridian | task | – | should | – | low | ST-250 |
-| [ST-254](ST-254-treatment-and-series-bible-plan-set-worlds.md) | The treatment and the series bible plan set worlds | chore | – | should | – | low | ST-251 |
 
 ## Ready
 
