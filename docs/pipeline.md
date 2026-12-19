@@ -106,9 +106,9 @@ Completion: schema, anchors, coverage, references (including plates, props, and 
 
 ## 7. Asset production
 
-- Skills: `remotion-motion`, `ai-clips`, `footage`
+- Skills: `remotion-motion`, `ai-clips`, `footage`, `world-shots`
 - Input: storyboard, style, characters, model config
-- Output: components, keyframes, clips, footage proxies, `assets/manifest.jsonl`
+- Output: components, keyframes, clips, footage proxies, `assets/manifest.jsonl`, and for world shots the world directions and the world render in `assets/worlds/` ([Set worlds and world shots](#set-worlds-and-world-shots))
 
 ```bash
 npm run cli -- estimate --role image.keyframe --units 8 --project projects/my-video
@@ -126,6 +126,33 @@ It writes `assets/poses/dance-a.json` (COCO-17 keypoints of one tracked person p
 Each operation runs on the model the project's **Model Choice** resolves to in `config/models.yaml` (ADR 0062; `npm run cli -- models projects/<slug>` prints it). On a Higgsfield project lip-sync runs on Higgsfield Speak v2 unless `providers.lipsync` names another provider (fal.ai OmniHuman is cheaper for short lines, see [providers.md](providers.md#lip-sync)). With `providers.video: comfyui`, clips and lip-sync render locally from `comfyui/workflows/` at $0 ([comfyui/README.md](../comfyui/README.md), [ADR 0053](adr/0053-local-lipsync-by-default.md)); `new` writes `providers.lipsync` into `project.yaml`, so set it to `fal` there to lip-sync in the cloud.
 
 Completion: every shot has its source asset or a documented reason; every character shot used references; a shot with `refs.plate` has a keyframe edited from its plate, with its states and props as references; manifest and budget reconciled; art-director passes.
+
+### Set worlds and world shots
+
+Optional, with [Meridian](adr/0075-meridian-as-an-installed-tool-for-set-worlds.md), a local 3D studio that renders on the workspace's GPU without a provider call. The part `## Set worlds` of the treatment or the series bible says which set is built in 3D and what for. The `set-world` skill builds it in `style-character` and renders its plates. The storyboard plans a shot of source `world` only in a set listed for world shots; the `world-shots` skill writes one world direction per such shot and renders them all in one world render.
+
+```bash
+npm run cli -- meridian install                       # once per workspace; optional
+npm run cli -- meridian status --json                 # ready, or why not
+npm run cli -- meridian run -- catalog --json         # Meridian's own command line
+npm run cli -- world plates projects/my-video --set server-room --plan
+npm run cli -- world plates projects/my-video --set server-room
+npm run cli -- world shots projects/my-video --json   # frames and anchors per world shot
+npm run cli -- world render projects/my-video --plan  # solve every camera, render nothing
+npm run cli -- world render projects/my-video --draft # 640x360
+npm run cli -- review-image projects/my-video --world shot-007
+npm run cli -- world render projects/my-video         # final quality
+```
+
+| Files | What they hold |
+|---|---|
+| `sets/<set>/world/` | The set world: the venue file and its prefab libraries |
+| `sets/<set>/plates/<plate>.png`, `sets/<set>/world-plates.json` | The rendered plates and the record of what they were rendered from |
+| `assets/worlds/<shot>.yaml` | A world shot's world direction, written by the agent |
+| `assets/worlds/<shot>.16x9.mp4`, `<shot>.9x16.mp4`, `render.json`, `stage.json` | The clips of the world render, its record, and Meridian's stage record |
+| `review/worlds/plates.html`, `shots.html` | Meridian's plan viewers |
+
+A final world render takes about 2 s a frame and orientation at 1920x1080 on a recent mid-range GPU, and never runs beside a local generation batch: Meridian and a local ComfyUI share one GPU. After a new world render, the film is rendered again. An episode's world render continues from the earlier episode that used the same set, unless it runs with `--fresh`.
 
 ## 8. Assembly
 

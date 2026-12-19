@@ -61,7 +61,7 @@ The `assets` stage runs as asset packages: one `stage-runner` per package, each 
 
 1. Run `npm run cli -- assets-plan projects/<slug>`. It prints one line per package (`<id>  <status>  <shots>  <reason>`), then `Next: <id>` or `All asset packages done.`
 2. On `All asset packages done.`, run `stage-done` (step 5 above) with the outputs the runners reported, and go on with the stage loop.
-3. Dispatch one `stage-runner` for the `Next:` package. Beside what step 3 above names, the prompt carries the package id, its shots from the plan line, and its skill: `remotion-motion` for `component:<Name>`, `ai-clips` for `batch:<n>`. The runner does only that package and returns its summary.
+3. Dispatch one `stage-runner` for the `Next:` package. Beside what step 3 above names, the prompt carries the package id, its shots from the plan line, and its skill: `remotion-motion` for `component:<Name>`, `ai-clips` for `batch:<n>`, `world-shots` for `world`. The runner does only that package and returns its summary.
 4. On `STATUS: blocked`, handle it as step 4 above.
 5. Run `npm run cli -- assets-plan projects/<slug> --next`. A different id, or nothing: back to 1. The same id again: dispatch one more runner for it, with the reason from the plan line. When it is still open after that second runner, run `stage-fail` with `"<id> still open: <reason>"` and stop.
 
