@@ -83,4 +83,75 @@ describe('the plan viewer route', () => {
     expect(response.headers['content-type']).toBe('text/html; charset=utf-8');
     expect(response.body).toBe(VIEWER);
   });
+
+  /** 404, and no script policy on the answer. */
+  async function refused(url: string, root?: string): Promise<void> {
+    const response = await get(root ?? (await workspace()), url);
+
+    expect(response.status).toBe(404);
+    expect(response.headers['content-security-policy']).toBeUndefined();
+    expect(response.body).not.toContain('<script>');
+  }
+
+  it.each([
+    ['/world-plan/neon/other.html'],
+    ['/world-plan/neon/plates.htm'],
+    ['/world-plan/neon/PLATES.html'],
+    ['/world-plan/neon/review'],
+    ['/world-plan/neon/'],
+    ['/world-plan/neon'],
+    ['/world-plan/neon/plates.html/'],
+    ['/world-plan/neon/review/worlds/plates.html'],
+    ['/series-world-plan/orbit/bible.md'],
+  ])('answers any other name with 404: %s', async (url) => {
+    const root = await workspace();
+    for (const slug of ['neon', 'orbit']) await put(join(root, 'projects', slug, 'review', 'worlds', 'other.html'), VIEWER);
+
+    await refused(url, root);
+  });
+
+  it.each([
+    ['/world-plan/neon/../neon/plates.html'],
+    ['/world-plan/orbit/../neon/plates.html'],
+    ['/world-plan/neon/sub/../plates.html'],
+    ['/world-plan/neon/./plates.html'],
+    ['/world-plan/../plates.html'],
+    ['/world-plan/neon/..'],
+    ['/world-plan/%2e%2e/plates.html'],
+    ['/world-plan/neon/%2e%2e/neon/plates.html'],
+  ])('answers .. with 404: %s', (url) => refused(url));
+
+  it.each([
+    ['/world-plan/neon%2Fplates.html'],
+    ['/world-plan%2Fneon/plates.html'],
+    ['/world-plan/neon/..%2Fneon%2Freview%2Fworlds%2Fplates.html'],
+    ['/world-plan/neon%2F..%2Forbit/plates.html'],
+    ['/series-world-plan/orbit%2fshots.html'],
+    ['/world-plan/neon/plate%73.html'],
+    ['/world-plan/neon/plates.html%00'],
+  ])('answers an encoded slash or any other escape with 404: %s', (url) => refused(url));
+
+  it.each([
+    ['/world-plan/nope/plates.html'],
+    ['/series-world-plan/nope/plates.html'],
+    // A series is no project, and a project no series.
+    ['/world-plan/orbit/plates.html'],
+    ['/series-world-plan/neon/plates.html'],
+  ])('answers an unknown project or series with 404: %s', (url) => refused(url));
+
+  it('answers 404 for a folder the board does not know as a project, though it holds a viewer', async () => {
+    const root = await workspace();
+    await put(join(root, 'projects', 'stray', 'review', 'worlds', 'plates.html'), VIEWER);
+
+    await refused('/world-plan/stray/plates.html', root);
+  });
+
+  it('answers 404 while the viewer is not written', async () => {
+    const root = await workspace();
+    await rm(join(root, 'projects', 'neon', 'review', 'worlds', 'shots.html'));
+
+    const response = await get(root, '/world-plan/neon/shots.html');
+
+    expect(response.status).toBe(404);
+  });
 });
