@@ -241,6 +241,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-257](ST-257-world-plates-plan-canon-and-current.md) | world plates plans, renders a canon, and skips current plates | domain | Bibles | should | – | low | ST-256 |
 | [ST-255](ST-255-set-world-skill.md) | The set-world skill: the agent builds a set world and its plates | task | – | should | – | low | ST-252, ST-254, ST-257 |
 | [ST-258](ST-258-a-storyboard-shot-of-source-world.md) | A storyboard shot can be a world shot | domain | Storyboard | should | – | medium | ST-253 |
+| [ST-259](ST-259-a-world-direction-is-checked.md) | A world direction is checked when it is written | domain | Render | should | – | medium | ST-258 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
