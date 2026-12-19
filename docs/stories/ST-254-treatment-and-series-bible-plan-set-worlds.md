@@ -11,7 +11,7 @@ touches: ["workspace/.claude/skills/video-treatment/**", "workspace/.claude/skil
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: done
 ---
 
 ## Context
@@ -25,11 +25,11 @@ effects (HS-308). Load `writing-for-agents` before editing a skill.
 Teach the setup skills to propose set worlds when Meridian is ready, and to record the decision where the later stages read it.
 
 ## Acceptance Criteria
-- [ ] `video-treatment`: the shot mix names `world` beside motion, AI clip, footage and mixed; a part "Set worlds" lists every set that gets a set world and its use – world shots, plates only, or both – with the reason; the skill proposes it only when `meridian status --json` says ready, and names what a set world fits and what it does not
-- [ ] `new-series`: the series bible gets the same part for the sets of the canon; `new-episode` reads it and plans world shots only in sets it lists
-- [ ] Without a ready Meridian no skill brings set worlds up; when the user asks for one, the skill names `meridian install`
-- [ ] The skills read what Meridian can build from `meridian run -- catalog --json` before they promise a set, and say so when the catalog has nothing that fits
-- [ ] `npm test` and the gate are green
+- [x] `video-treatment`: the shot mix names `world` beside motion, AI clip, footage and mixed; a part "Set worlds" lists every set that gets a set world and its use – world shots, plates only, or both – with the reason; the skill proposes it only when `meridian status --json` says ready, and names what a set world fits and what it does not
+- [x] `new-series`: the series bible gets the same part for the sets of the canon; `new-episode` reads it and plans world shots only in sets it lists
+- [x] Without a ready Meridian no skill brings set worlds up; when the user asks for one, the skill names `meridian install`
+- [x] The skills read what Meridian can build from `meridian run -- catalog --json` before they promise a set, and say so when the catalog has nothing that fits
+- [x] `npm test` and the gate are green
 
 ## Out of Scope
 - Building the set world (ST-255)

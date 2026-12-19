@@ -1055,6 +1055,43 @@ set
     }),
   );
 
+const meridian = program
+  .command('meridian')
+  .description('Meridian, the optional local 3D studio that builds set worlds: install, status, run.');
+
+meridian
+  .command('install')
+  .description('Install the pinned Meridian into .tools/meridian/ (git, uv, Python 3.12, its doctor); MERIDIAN_DIR in .env names an own checkout that is used as it is.')
+  .action(() =>
+    run(async () => {
+      const { runMeridianInstall } = await import('./meridian.js');
+      await runMeridianInstall(repoRoot());
+    }),
+  );
+
+meridian
+  .command('status')
+  .description('Say whether Meridian is installed, its version and pinned version, the device, the OpenGL version, and whether it is ready; exits 0 in every state.')
+  .option('--json', 'Print the fields as JSON (for the setup skills and the stage runner)')
+  .action((options: { json?: boolean }) =>
+    run(async () => {
+      const { runMeridianStatus } = await import('./meridian.js');
+      await runMeridianStatus(repoRoot(), { json: options.json });
+    }),
+  );
+
+meridian
+  .command('run')
+  .description("Run Meridian's own command line with the workspace's installation and GPU environment: meridian run -- catalog --json. Its output and exit code pass through unchanged; its CoreSlopper adapter commands (slots, board, suggest, publish, handoff) are refused.")
+  .argument('[args...]', "Meridian's arguments, after --")
+  .allowUnknownOption()
+  .action((args: string[]) =>
+    run(async () => {
+      const { runMeridianCommand } = await import('./meridian.js');
+      process.exitCode = await runMeridianCommand(repoRoot(), args);
+    }),
+  );
+
 const sound = program
   .command('sound')
   .description('The workspace sound library (library/sounds/<id>/): list, add, edit, remove, check.');

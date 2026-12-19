@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 119 of 133 domain stories done** · scenarios 439 of 492
+**Progress: 122 of 133 domain stories done** · scenarios 451 of 492
 
-**269 stories** · In Progress: 0 · Ready: 27 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 242 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 21 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 248 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -14,12 +14,6 @@ Done and superseded stories: [DONE.md](DONE.md)
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
-| [ST-249](ST-249-install-meridian.md) | meridian install puts the pinned Meridian into the workspace | domain | Workspace | should | – | high | – |
-| [ST-250](ST-250-meridian-renders-on-the-gpu-under-wsl.md) | Under WSL Meridian renders on the GPU the workspace names | domain | Workspace | should | – | medium | ST-249 |
-| [ST-251](ST-251-meridian-status-and-doctor.md) | meridian status and doctor report Meridian | task | – | should | – | low | ST-250 |
-| [ST-252](ST-252-meridian-run-passes-a-command-through.md) | meridian run passes a command to the installed Meridian | task | – | should | – | medium | ST-250 |
-| [ST-253](ST-253-a-set-names-its-set-world.md) | A set names its set world and a plate its plate view | domain | Bibles | should | – | medium | – |
-| [ST-254](ST-254-treatment-and-series-bible-plan-set-worlds.md) | The treatment and the series bible plan set worlds | chore | – | should | – | low | ST-251 |
 | [ST-256](ST-256-world-plates-renders-plates.md) | world plates renders the plates of a set from its set world | domain | Bibles | should | – | medium | ST-250, ST-253 |
 | [ST-257](ST-257-world-plates-plan-canon-and-current.md) | world plates plans, renders a canon, and skips current plates | domain | Bibles | should | – | low | ST-256 |
 | [ST-255](ST-255-set-world-skill.md) | The set-world skill: the agent builds a set world and its plates | task | – | should | – | low | ST-252, ST-254, ST-257 |

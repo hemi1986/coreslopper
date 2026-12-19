@@ -231,6 +231,12 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-246](ST-246-the-art-director-judges-a-ripple-attempt.md) | The art director judges a Ripple attempt against its edited frame, and the agents know when to ripple | task | – | should | – | low | ST-245 |
 | [ST-247](ST-247-ripple-files-in-the-file-list-and-doctor.md) | The file list and doctor name what Ripple needs | chore | – | should | – | low | ST-244 |
 | [ST-248](ST-248-ripple-feature-check.md) | An edited frame ripples through a clip into the render | feature-check | – | should | – | medium | all of `ripple` |
+| [ST-249](ST-249-install-meridian.md) | meridian install puts the pinned Meridian into the workspace | domain | Workspace | should | – | high | – |
+| [ST-250](ST-250-meridian-renders-on-the-gpu-under-wsl.md) | Under WSL Meridian renders on the GPU the workspace names | domain | Workspace | should | – | medium | ST-249 |
+| [ST-251](ST-251-meridian-status-and-doctor.md) | meridian status and doctor report Meridian | task | – | should | – | low | ST-250 |
+| [ST-252](ST-252-meridian-run-passes-a-command-through.md) | meridian run passes a command to the installed Meridian | task | – | should | – | medium | ST-250 |
+| [ST-253](ST-253-a-set-names-its-set-world.md) | A set names its set world and a plate its plate view | domain | Bibles | should | – | medium | – |
+| [ST-254](ST-254-treatment-and-series-bible-plan-set-worlds.md) | The treatment and the series bible plan set worlds | chore | – | should | – | low | ST-251 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

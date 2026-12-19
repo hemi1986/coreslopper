@@ -15,7 +15,7 @@ touches: ["packages/core/src/schema.ts", "packages/core/src/set-world.ts", "pack
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: done
 ---
 
 ## Story
