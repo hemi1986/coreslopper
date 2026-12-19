@@ -1,8 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { meridianDirSetting, meridianEnvironment } from '../packages/cli/src/meridian.ts';
 
 /** The ignore rules a workspace gets: `workspace/.gitignore` in the repository, `.gitignore` in a workspace. */
 const RULES = existsSync('workspace/.gitignore') ? 'workspace/.gitignore' : '.gitignore';
@@ -37,6 +38,23 @@ const IGNORED = [
   'projects/my-video/assets/keyframes/shot-001.png',
   'projects/my-video/assets/blockouts/shot-001.yaml',
 ];
+
+describe('.env.example and Meridian', () => {
+  it('names MERIDIAN_DIR and MERIDIAN_GPU_ADAPTER, and a copy of it sets neither', () => {
+    const example = readFileSync('.env.example', 'utf8');
+    const root = mkdtempSync(join(tmpdir(), 'meridian-env-'));
+    try {
+      writeFileSync(join(root, '.env'), example);
+      for (const name of ['MERIDIAN_DIR', 'MERIDIAN_GPU_ADAPTER']) {
+        expect(example).toMatch(new RegExp(`^# ${name}=$`, 'm'));
+      }
+      expect(meridianDirSetting(root, {})).toBeUndefined();
+      expect(meridianEnvironment(root, { WSL_DISTRO_NAME: 'Ubuntu' })).not.toHaveProperty('MESA_D3D12_DEFAULT_ADAPTER_NAME');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("the workspace's git and set worlds (ADR 0075)", () => {
   let workspace: string;
