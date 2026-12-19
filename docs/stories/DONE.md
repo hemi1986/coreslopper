@@ -249,6 +249,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-264](ST-264-the-film-plays-world-shots-as-rendered.md) | The film plays a world shot as it was rendered | domain | Render | should | – | medium | ST-260 |
 | [ST-265](ST-265-qa-checks-the-world-render.md) | qa fails on a missing, draft or outdated world render | task | – | should | – | low | ST-261 |
 | [ST-266](ST-266-the-art-director-judges-a-world-shot.md) | The art director judges a world shot | task | – | should | – | low | ST-261 |
+| [ST-267](ST-267-assets-plan-has-a-world-package.md) | The asset packages hold one package for the world shots | task | – | should | – | low | ST-266 |
 | [ST-269](ST-269-the-contact-sheet-shows-world-shots.md) | The contact sheet shows world shots and the state of their world render | task | – | should | – | low | ST-261, ST-264 |
 | [ST-270](ST-270-the-board-opens-the-plan-viewer.md) | The board opens Meridian's plan viewer in a sandbox | task | – | should | – | high | ST-257, ST-261, ST-269 |
 | [ST-271](ST-271-a-set-import-brings-the-set-world.md) | A set import brings the set world into the library | domain | Library | should | – | low | ST-253 |

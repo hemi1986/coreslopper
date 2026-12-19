@@ -180,7 +180,7 @@
       "path": "packages/providers",
       "score": 0.02,
       "reasons": [
-        "36 changed files in recent history",
+        "34 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
