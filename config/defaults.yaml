@@ -28,6 +28,12 @@ render:
 board:
   agent: true
 
+# The final quality Meridian renders plates and world shots with (ADR 0075): its --samples, --rays and the clips' crf.
+meridian:
+  samples: 48
+  rays: 512
+  crf: 14
+
 asset_batch_size: 5
 
 retries:

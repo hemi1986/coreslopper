@@ -4,6 +4,7 @@
  * Meridian checks the values when the plates are planned – and it never looks at the file system: whether the venue
  * file exists is `world plates`' to say.
  */
+import { z } from 'zod';
 
 /** The keys of a held camera a plate view may carry (`docs/research/meridian-studio.md`); `target` is required. */
 export const PLATE_VIEW_KEYS = [
@@ -112,3 +113,79 @@ export function setWorldProblems(set: SetWorldInput): SetWorldProblem[] {
   }
   return problems;
 }
+
+/** Where a set's rendered plates are recorded, relative to the project or canon (`world plates`, ST-256). */
+export const worldPlatesRecordPath = (setId: string): string => `sets/${setId}/world-plates.json`;
+
+/** Where the still of a plate with a plate view lies, relative to the project or canon. */
+export const worldPlateImagePath = (setId: string, plateId: string): string => `sets/${setId}/plates/${plateId}.png`;
+
+/** The short sides Meridian renders: an even number from 144 to 4320 (`docs/research/meridian-studio.md` F12). */
+export const MERIDIAN_SHORT_SIDE = { min: 144, max: 4320 } as const;
+
+/** What a master format means for a plate: its orientation and the short side Meridian is asked for. */
+export interface PlateSize {
+  /** A master taller than wide gets 9:16 plates, every other master 16:9 ones (Meridian renders only these two). */
+  orientation: 'landscape' | 'portrait';
+  shortSide: number;
+  /** Set when Meridian cannot render this short side. */
+  problem?: string;
+}
+
+/** The plate size of a master format. */
+export function plateSizeOf(master: { width: number; height: number }): PlateSize {
+  const shortSide = Math.min(master.width, master.height);
+  const orientation = master.height > master.width ? 'portrait' : 'landscape';
+  const fits = Number.isInteger(shortSide) && shortSide % 2 === 0 && shortSide >= MERIDIAN_SHORT_SIDE.min && shortSide <= MERIDIAN_SHORT_SIDE.max;
+  return {
+    orientation,
+    shortSide,
+    ...(fits
+      ? {}
+      : {
+          problem: `the master format's short side is ${shortSide}; Meridian renders an even short side from ${MERIDIAN_SHORT_SIDE.min} to ${MERIDIAN_SHORT_SIDE.max}`,
+        }),
+  };
+}
+
+/** What a reference of a set world credits: Meridian's report of a texture, a mesh or a plate (`docs/research/meridian-studio.md` F16). */
+export const WorldPlateCreditSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().optional(),
+  role: z.string().min(1),
+  credit: z.string().optional(),
+  rights: z.string().optional(),
+});
+export type WorldPlateCredit = z.infer<typeof WorldPlateCreditSchema>;
+
+/**
+ * `sets/<set>/world-plates.json`: what one run of `world plates` rendered for one set (AGG-SetWorld, "Rendered plates").
+ * A rendered plate is current only while `worldHash` equals the hash of the set world and its view is unchanged.
+ */
+export const WorldPlatesRecordSchema = z.object({
+  version: z.literal(1),
+  set: z.string().min(1),
+  /** Hash of the set world the run rendered from (every file of the world folder but `.meridian/`). */
+  worldHash: z.string().regex(/^[0-9a-f]{64}$/),
+  meridianVersion: z.string().min(1),
+  /** The orientation, the master's short side and the size of the images. */
+  size: z.object({
+    orientation: z.enum(['landscape', 'portrait']),
+    shortSide: z.number().int().positive(),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+  }),
+  /** The final quality of `config/defaults.yaml` `meridian` the plates were rendered with. */
+  quality: z.object({ samples: z.number().int().positive(), rays: z.number().int().positive() }),
+  plates: z.array(
+    z.object({
+      id: z.string().min(1),
+      /** The image, relative to the project or canon. */
+      ref: z.string().min(1),
+      /** The plate view at the render. */
+      view: z.record(z.string(), z.unknown()),
+    }),
+  ),
+  credits: z.array(WorldPlateCreditSchema).default([]),
+});
+export type WorldPlatesRecord = z.infer<typeof WorldPlatesRecordSchema>;

@@ -1055,6 +1055,20 @@ set
     }),
   );
 
+const world = program
+  .command('world')
+  .description("Set worlds of a project: render the plates of its sets from their set worlds with Meridian (no provider, no cost).");
+
+world
+  .command('plates <project>')
+  .description('Render every plate that has a plate view from its set\'s set world into sets/<set>/plates/<plate>.png, write the plates\' refs into sets.yaml and the record sets/<set>/world-plates.json. Refused, with nothing rendered, when Meridian is not ready, a venue file is missing, or Meridian refuses a set world or a plate view.')
+  .action((project: string) =>
+    run(async () => {
+      const { renderWorldPlates, worldPlatesLines } = await import('./world-plates.js');
+      console.log(worldPlatesLines(await renderWorldPlates(repoRoot(), projectDirFromArg(project))).join('\n'));
+    }),
+  );
+
 const meridian = program
   .command('meridian')
   .description('Meridian, the optional local 3D studio that builds set worlds: install, status, run.');
