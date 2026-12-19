@@ -297,6 +297,26 @@ describe('runQueue', () => {
     expect(readFileSync(join(project.paths.root, 'assets/clips/shot-001.mp4'), 'utf8')).toBe('clip:shot-001 a2');
   });
 
+  it('files a new attempt past an attempt file it does not own, such as a Ripple attempt', async () => {
+    const project = await demo();
+    addToQueue(project, [image('shot-001'), clip('shot-001')]);
+    const { deps } = fakeDeps(project, (entry) => (entry.kind === 'clip' ? fail('none') : pass));
+    await runQueue(project.paths.root, { deps });
+    retryItem(project.paths.assets, 'clip:shot-001', { prompt: 'slower motion' });
+    // A Ripple of attempt 1 took the number the retry would use (ST-245).
+    const ripple = join(project.paths.root, 'assets/clips/attempts/shot-001-a2.mp4');
+    writeFileSync(ripple, 'ripple attempt');
+    await runQueue(project.paths.root, { deps });
+
+    expect(readFileSync(ripple, 'utf8')).toBe('ripple attempt');
+    const entry = loadQueue(project.paths.assets).items.find((item) => item.id === 'clip:shot-001')!;
+    expect(entry.attempts.map((attempt) => [attempt.n, attempt.file])).toEqual([
+      [1, 'assets/clips/attempts/shot-001-a1.mp4'],
+      [3, 'assets/clips/attempts/shot-001-a3.mp4'],
+    ]);
+    expect(entry.attempt).toBe(3);
+  });
+
   it('chains a clip from the last frame of the clip before it', async () => {
     const project = await demo();
     addToQueue(project, [
