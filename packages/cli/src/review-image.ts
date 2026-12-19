@@ -36,7 +36,7 @@ export const START_DRIFT_DB = 20;
  * other finding is a note and the image passes.
  */
 export const BLOCKING_DEFECTS =
-  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot\'s keyframe; a clip that does not reach a guide frame at its second; a continued clip whose first frame visibly jumps from the last frame of its predecessor';
+  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot\'s keyframe; a clip that does not reach a guide frame at its second; a continued clip whose first frame visibly jumps from the last frame of its predecessor; a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks';
 
 export const VERDICT_JSON_SCHEMA = {
   type: 'object',
@@ -95,6 +95,8 @@ export function buildReviewPrompt(input: {
   attempt?: number;
   /** A clip review: the clip, its start keyframe, and how far the first frame is from it. */
   clip?: { path: string; startFrame?: string; psnr?: number };
+  /** A Ripple attempt (ST-246): the change, the edited frame and its second in the clip. */
+  ripple?: { change: string; edited: string; second: number };
 }): string {
   const lines = [
     input.blockout
@@ -141,6 +143,11 @@ export function buildReviewPrompt(input: {
         `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (keyframe prompt, cameraShot, refs.plate, refs.props, refs.states) and check the image against it and against those reference images.`,
       );
     }
+  }
+  if (input.ripple) {
+    lines.push(
+      `The clip is a Ripple attempt: its frame at ${input.ripple.second} s was edited ("${input.ripple.change}", the edited frame ${input.ripple.edited}) and the edit carried through the whole clip, which renders every frame again. Judge it like a new clip, and check that the change holds from the first frame to the last and that nothing changed beyond it; a face or small detail that drifts from the edited frame is a blocking defect only where the defects below name it.`,
+    );
   }
   if (input.guideChecks?.length) {
     const checks = input.guideChecks.map((check) => `at ${check.atSeconds} s ${check.frame} against ${check.image}`);
@@ -227,6 +234,36 @@ function normalise(value: Record<string, unknown>): Pick<ImageVerdict, 'verdict'
     issues: Array.isArray(value.issues) ? value.issues.map(String) : [],
     fix_prompt: String(value.fix_prompt ?? 'none'),
   };
+}
+
+/** What the review reads of a Ripple's record in `assets/review/ripples.jsonl` (ST-245). */
+interface RippleRecord {
+  clip: string;
+  out: string;
+  second: number;
+  change: string;
+  edited: string;
+  replaced?: boolean;
+}
+
+/**
+ * The last Ripple record of a clip under review, by the clip's project-relative path: its attempt file, or the clip a
+ * replacing Ripple took the place of. A torn line from a killed run is left out.
+ */
+function rippleRecordOf(path: string, clip: string): RippleRecord | undefined {
+  if (!existsSync(path)) return undefined;
+  let found: RippleRecord | undefined;
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    let record: RippleRecord;
+    try {
+      record = JSON.parse(line) as RippleRecord;
+    } catch {
+      continue;
+    }
+    if (record.out === clip || (record.replaced === true && record.clip === clip)) found = record;
+  }
+  return found;
 }
 
 /** Neighbouring keyframes of a shot that exist on disk (previous and next shot). */
@@ -330,9 +367,14 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   // A clip is also measured against the keyframe it starts from: a model that lets go of the start frame shows here.
   // A camera-shot clip and a clip with a control video are reference-to-video without a keyframe or plate (ADR 0072,
   // 0073), so they have no start frame to measure.
+  // A Ripple attempt is judged against its edited frame instead: the change may touch the first frame too.
+  // The record names its files relative to the project.
+  const ripple = clip && project ? rippleRecordOf(join(project.paths.assets, 'review', 'ripples.jsonl'), relative(project.paths.root, clip)) : undefined;
+  const edited = ripple ? join(project!.paths.root, ripple.edited) : undefined;
+  if (edited && !existsSync(edited)) throw new ValidationError(`Missing edited frame of the Ripple: ${edited}`);
   let startFrame: string | undefined;
   let startFramePsnr: number | undefined;
-  if (clip && options.shot && cameraShot === undefined && !blockoutShot) {
+  if (clip && options.shot && cameraShot === undefined && !blockoutShot && !ripple) {
     const candidates = options.startFrame
       ? [resolve(options.startFrame)]
       : [join(keyframesDir, 'chain', `${options.shot}-start.png`), join(keyframesDir, `${options.shot}.png`)];
@@ -363,12 +405,14 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     focus: options.focus,
     attempt: options.attempt,
     ...(clip ? { clip: { path: rel(clip), ...(startFrame ? { startFrame: rel(startFrame) } : {}), ...(startFramePsnr !== undefined ? { psnr: startFramePsnr } : {}) } } : {}),
+    ...(ripple && edited ? { ripple: { change: ripple.change, edited: rel(edited), second: ripple.second } } : {}),
   });
 
   // Media linked to CORESLOPPER_MEDIA_DIR lives outside the workspace; let the reviewer read it.
   const extraFiles = [
     ...images,
     ...(startFrame ? [startFrame] : []),
+    ...(edited ? [edited] : []),
     ...(previewFrames ?? []),
     ...(guideFrame ? [guideFrame.keyframe] : []),
     ...guideChecks.flatMap((check) => [check.frame, check.image]),

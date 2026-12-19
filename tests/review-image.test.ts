@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { buildReviewPrompt, parseVerdict, reviewImage } from '../packages/cli/src/review-image.ts';
+import { BLOCKING_DEFECTS, buildReviewPrompt, parseVerdict, reviewImage } from '../packages/cli/src/review-image.ts';
 
 describe('parseVerdict', () => {
   it('reads structured output from claude -p --output-format json', () => {
@@ -500,5 +500,17 @@ describe('anti-nitpick rules', () => {
     expect(prompt).toContain('third arm');
     expect(prompt).toContain('raise no new notes');
     expect(prompt).toContain('Fail only for a blocking defect');
+  });
+});
+
+describe('the Ripple defect', () => {
+  // The art director fails a Ripple attempt for the same defect the review prompt names (ST-246).
+  it('is named alike in the review prompt, the art director agent and the glossary', () => {
+    const defect = 'a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks';
+    expect(BLOCKING_DEFECTS).toContain(defect);
+    expect(readFileSync(join(process.cwd(), 'docs/glossary.md'), 'utf8')).toContain(defect);
+    const agent = readFileSync(join(process.cwd(), 'workspace/.claude/agents/art-director.md'), 'utf8');
+    expect(agent).toContain('a change that does not hold from the first frame to the last, or a Ripple that changes more than the change asks, is a blocking defect');
+    expect(agent).toContain('For a Ripple attempt, its edited frame and the change.');
   });
 });

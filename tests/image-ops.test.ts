@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -226,6 +226,35 @@ describe.skipIf(!ffmpeg)('with ffmpeg', () => {
       },
     });
     expect(prompt).toContain('starts from the approved keyframe');
+  });
+
+  it('judges a Ripple attempt against its edited frame and change, not against the keyframe', async () => {
+    const project = demoProject();
+    const shot = 'shot-001';
+    solid(join(project, `assets/keyframes/${shot}.png`), 'blue');
+    mkdirSync(join(project, 'assets/clips/attempts'), { recursive: true });
+    mkdirSync(join(project, 'assets/ripples'), { recursive: true });
+    mkdirSync(join(project, 'assets/review'), { recursive: true });
+    const clip = fadeClip(join(project, `assets/clips/attempts/${shot}-a3.mp4`));
+    solid(join(project, `assets/ripples/${shot}-a3-edited.png`), 'green');
+    const record = { clip: `assets/clips/${shot}.mp4`, second: 1, out: `assets/clips/attempts/${shot}-a3.mp4`, attempt: 3, frame: `assets/ripples/${shot}-a3-frame.png`, edited: `assets/ripples/${shot}-a3-edited.png`, replaced: false, change: 'her raincoat is red', references: [], subject: shot, time: '2026-12-19T10:00:00.000Z' };
+    writeFileSync(join(project, 'assets/review/ripples.jsonl'), `{torn\n${JSON.stringify(record)}\n`);
+    let prompt = '';
+    const verdict = await reviewImage(project, {
+      clip,
+      shot,
+      attempt: 3,
+      runner: async (text) => {
+        prompt = text;
+        return JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
+      },
+    });
+    expect(prompt).toMatch(/The clip is a Ripple attempt: its frame at 1 s was edited \("her raincoat is red", the edited frame \S*assets\/ripples\/shot-001-a3-edited\.png\)/);
+    expect(prompt).toContain('a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks');
+    // The first frame is not measured against the keyframe: the change may touch it too.
+    expect(prompt).not.toContain('PSNR');
+    expect(prompt).not.toContain('starts from the approved keyframe');
+    expect(verdict).not.toHaveProperty('startFramePsnr');
   });
 });
 
