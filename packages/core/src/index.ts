@@ -48,3 +48,4 @@ export * from './short-learnings.js';
 export * from './meridian.js';
 export * from './set-world.js';
 export * from './world-direction.js';
+export * from './world-render.js';

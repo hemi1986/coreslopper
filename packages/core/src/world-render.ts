@@ -1,0 +1,177 @@
+/**
+ * The world render of a production (ADR 0075 decisions 3, 5 and 6, ST-260): what `world render` hands Meridian for one
+ * world shot, the record of what it rendered and the hash that says whether that is still current. This module only
+ * shapes and checks data – it never looks at the file system and never starts Meridian.
+ */
+import { z } from 'zod';
+import { canonicalJson, sha256 } from './hash.js';
+import { WorldPlateCreditSchema } from './set-world.js';
+import type { WorldDirectionEffect } from './world-direction.js';
+
+/** Where a production's world render lies, relative to the project. */
+export const WORLD_RENDER_FOLDER = 'assets/worlds';
+/** The record of what the last run rendered (AGG-WorldRender). */
+export const worldRenderRecordPath = `${WORLD_RENDER_FOLDER}/render.json`;
+/** Meridian's stage record of the last run, kept as Meridian wrote it: the world state a later episode continues from. */
+export const worldStageRecordPath = `${WORLD_RENDER_FOLDER}/stage.json`;
+/** The plan viewer Meridian wrote for the last run it staged, relative to the project. */
+export const WORLD_PLAN_VIEWER = 'review/worlds/shots.html';
+
+/** The two orientations Meridian renders (`docs/research/meridian-studio.md` F5, F12). */
+export const WORLD_CLIP_ORIENTATIONS = ['16x9', '9x16'] as const;
+export type WorldClipOrientation = (typeof WORLD_CLIP_ORIENTATIONS)[number];
+
+/** Where a world shot's clip of one orientation lies, relative to the project. */
+export const worldClipPath = (shot: string, orientation: WorldClipOrientation): string =>
+  `${WORLD_RENDER_FOLDER}/${shot}.${orientation}.mp4`;
+
+/** The most characters of a take's `note` (`docs/research/meridian-studio.md` F5). */
+export const WORLD_NOTE_MAX = 600;
+
+/** The shot name Meridian gets for the world shot at this position (from 0) of the storyboard: `s001`, `s002`, … */
+export const meridianShotName = (index: number): string => `s${String(index + 1).padStart(3, '0')}`;
+
+/** The shot a Meridian name stands for: the id at that position of `shots`, or undefined when the name is no `sNNN` of them. */
+export function storyboardShotOf(name: string, shots: readonly string[]): string | undefined {
+  const match = /^s(\d{3,})$/.exec(name);
+  return match ? shots[Number(match[1]) - 1] : undefined;
+}
+
+/** What a project's formats say about the clips: the 16:9 clip when one is not taller than wide, the 9:16 clip when one is. */
+export function worldClipOrientations(formats: readonly { width: number; height: number }[]): WorldClipOrientation[] {
+  const orientations: WorldClipOrientation[] = [];
+  if (formats.some((format) => format.height <= format.width)) orientations.push('16x9');
+  if (formats.some((format) => format.height > format.width)) orientations.push('9x16');
+  return orientations;
+}
+
+/** The text of a take's `note`: the direction's own, else the shot's description, cut to what Meridian takes. */
+export function worldNote(direction: Record<string, unknown>, description: string): string {
+  const own = typeof direction.note === 'string' && direction.note.trim() ? direction.note : description;
+  return [...own.trim()].slice(0, WORLD_NOTE_MAX).join('');
+}
+
+const isMapping = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export interface WorldTakeInput {
+  /** The name Meridian knows the shot by (`meridianShotName`). */
+  name: string;
+  /** The storyboard's shot id; Meridian shows it as the shot's label. */
+  label: string;
+  /** The set, which is the take's `world`. */
+  set: string;
+  /** The shot's frames at the master's frame rate. */
+  frames: number;
+  /** The storyboard's description, the note when the direction has none. */
+  description: string;
+  /** The parsed world direction, already checked. */
+  direction: Record<string, unknown>;
+  /** The resolved times of its actions and effects, in order, from `checkWorldDirection`. */
+  actions: { start?: number; end?: number }[];
+  effects: WorldDirectionEffect[];
+}
+
+/**
+ * One world shot as Meridian's stage input takes it (F5): the direction's keys with its times as frames of the shot,
+ * and what the storyboard owns – the shot's name, its world, its length and its label.
+ */
+export function worldTake(input: WorldTakeInput): Record<string, unknown> {
+  const { direction, actions, effects } = input;
+  const { actions: ownActions, effects: ownEffects, note: _note, ...keys } = direction;
+  void _note;
+  const take: Record<string, unknown> = {
+    ...keys,
+    shot: input.name,
+    world: input.set,
+    label: input.label,
+    frames: input.frames,
+    note: worldNote(direction, input.description),
+  };
+  if (Array.isArray(ownActions)) {
+    take.actions = ownActions.map((entry, index) => {
+      const times = actions[index] ?? {};
+      return {
+        ...(isMapping(entry) ? entry : {}),
+        ...(times.start !== undefined ? { start: times.start } : {}),
+        ...(times.end !== undefined ? { end: times.end } : {}),
+      };
+    });
+  }
+  if (Array.isArray(ownEffects)) {
+    take.effects = ownEffects.map((entry, index) => {
+      const times = effects[index] ?? {};
+      return {
+        ...(isMapping(entry) ? entry : {}),
+        ...(times.start !== undefined ? { start: times.start } : {}),
+        ...(times.stop !== undefined ? { stop: times.stop } : {}),
+      };
+    });
+  }
+  return take;
+}
+
+/** One orientation's clip of a world shot. */
+export const WorldRenderClipSchema = z.object({
+  orientation: z.enum(WORLD_CLIP_ORIENTATIONS),
+  /** The file relative to the project: `assets/worlds/<shot>.<orientation>.mp4`. */
+  file: z.string().min(1),
+});
+export type WorldRenderClip = z.infer<typeof WorldRenderClipSchema>;
+
+/**
+ * `assets/worlds/render.json`: what one run of `world render` rendered, all from that run (AGG-WorldRender, "World
+ * render record"). A world render is current only while `inputHash` equals the hash of the inputs now.
+ */
+export const WorldRenderRecordSchema = z.object({
+  version: z.literal(1),
+  /** The version of Meridian that rendered. */
+  meridianVersion: z.string().min(1),
+  quality: z.enum(['draft', 'final']),
+  /** The master's short side, the samples and rays of `config/defaults.yaml` `meridian`, and the clips' crf the run used. */
+  settings: z.object({
+    shortSide: z.number().int().positive(),
+    samples: z.number().int().positive(),
+    rays: z.number().int().positive(),
+    crf: z.number().int().min(0),
+  }),
+  inputHash: z.string().regex(/^[0-9a-f]{64}$/),
+  /** The master's frame rate. */
+  fps: z.number().int().positive(),
+  /** The sets the run built, in the order of their first shot. */
+  sets: z.array(z.string().min(1)),
+  /** Per world shot, in storyboard order. */
+  shots: z.array(
+    z.object({
+      shot: z.string().min(1),
+      set: z.string().min(1),
+      frames: z.number().int().positive(),
+      clips: z.array(WorldRenderClipSchema).min(1),
+    }),
+  ),
+  /** The credits Meridian reports for the sets' references; they reach the platform texts. */
+  credits: z.array(WorldPlateCreditSchema).default([]),
+  /** The earlier episode whose world state the run started from (an episode's world render). */
+  continuedFrom: z.string().min(1).optional(),
+});
+export type WorldRenderRecord = z.infer<typeof WorldRenderRecordSchema>;
+
+export interface WorldRenderHashInput {
+  quality: 'draft' | 'final';
+  settings: WorldRenderRecord['settings'];
+  fps: number;
+  /** The orientations the run files. */
+  orientations: readonly WorldClipOrientation[];
+  /** Every world shot in storyboard order with its set, its frames and the take Meridian gets (the world direction as resolved). */
+  shots: { shot: string; set: string; frames: number; take: Record<string, unknown> }[];
+  /** The hash of every set world the shots use, by set id. */
+  worlds: Record<string, string>;
+}
+
+/**
+ * The hash of what a world render is rendered from: the world shots with their sets and frames, the world directions,
+ * the set worlds, the frame rate, the sizes and the quality settings. Key order does not matter.
+ */
+export function worldRenderInputHash(input: WorldRenderHashInput): string {
+  return sha256(canonicalJson(input));
+}

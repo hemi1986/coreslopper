@@ -134,7 +134,7 @@ export function pngSize(file: string): { width: number; height: number } | undef
 }
 
 /** Moves a file into place by rename; across file systems it is copied beside its destination first. */
-async function installFile(source: string, destination: string): Promise<void> {
+export async function installFile(source: string, destination: string): Promise<void> {
   await mkdir(dirname(destination), { recursive: true });
   try {
     await rename(source, destination);

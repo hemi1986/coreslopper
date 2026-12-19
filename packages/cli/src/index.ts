@@ -1057,7 +1057,7 @@ set
 
 const world = program
   .command('world')
-  .description("Set worlds of a project: render the plates of its sets from their set worlds with Meridian (no provider, no cost).");
+  .description("Set worlds of a project: render the plates of its sets and its world shots from their set worlds with Meridian (no provider, no cost).");
 
 world
   .command('plates [project]')
@@ -1082,6 +1082,19 @@ world
           ? await worldPlates.renderCanonWorldPlates(repoRoot(), seriesDirFromArg(options.series), {}, settings)
           : await worldPlates.renderWorldPlates(repoRoot(), projectDirFromArg(project), {}, settings);
       console.log(worldPlates.worldPlatesLines(result).join('\n'));
+    }),
+  );
+
+world
+  .command('render <project>')
+  .description(
+    "Render every world shot of the storyboard from its set world and world direction into assets/worlds/<shot>.16x9.mp4 and <shot>.9x16.mp4 (a project with portrait formats only files the 9:16 clip), with the record assets/worlds/render.json and Meridian's stage record assets/worlds/stage.json. Meridian's progress is printed as it comes (about 2 s a frame and orientation at 1920x1080 on a fast GPU). Refused, with nothing rendered and the earlier clips kept, when Meridian is not ready, the storyboard has no world shot, a world shot has no valid world direction, a venue file is missing, or Meridian refuses an input or a rendered frame.",
+  )
+  .action((project: string) =>
+    run(async () => {
+      const worldRender = await import('./world-render.js');
+      const result = await worldRender.renderWorldShots(repoRoot(), projectDirFromArg(project));
+      console.log(worldRender.worldRenderLines(result).join('\n'));
     }),
   );
 

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { localMotionWorkspace, type KitWorkspace } from './local-motion-workspace.ts';
 
-const TIMING = {
+export const TIMING = {
   version: 1,
   audio: { path: 'audio/song.wav', duration: 20, sampleRate: 48_000 },
   bpm: 120,
@@ -18,14 +18,14 @@ const TIMING = {
   meta: { generator: 'test' },
 };
 
-const STYLE = {
+export const STYLE = {
   version: 1,
   name: 'World direction test',
   palette: { background: '#101010', text: '#ffffff' },
   typography: { body: { family: 'Inter', weight: 400 } },
 };
 
-const CHARACTERS = { version: 1, characters: [{ id: 'mara', name: 'Mara', description: 'A woman in a raincoat.' }] };
+export const CHARACTERS = { version: 1, characters: [{ id: 'mara', name: 'Mara', description: 'A woman in a raincoat.' }] };
 
 const SETS = {
   version: 1,
