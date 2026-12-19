@@ -16,8 +16,10 @@ import {
   worldClipOrientations,
   worldClipPath,
   worldDirectionPath,
+  worldRenderHashInput,
   worldRenderInputHash,
   worldRenderRecordPath,
+  worldRenderState,
   worldStageRecordPath,
   worldTake,
   writeJsonAtomic,
@@ -25,6 +27,7 @@ import {
   type WorldDirectionAction,
   type WorldDirectionEffect,
   type WorldPlateCredit,
+  type WorldRenderInputs,
   type WorldRenderRecord,
 } from '@coreslopper/core';
 import { callMeridian, findMeridian, meridianStatus, type RunProcess } from './meridian.js';
@@ -38,6 +41,9 @@ import { creditsOf, hashSetWorld, installFile } from './world-plates.js';
  * the clips with the record. No provider is called and nothing is spent. A refusal leaves the earlier clips, the record
  * and the stage record as they were: everything is checked before Meridian runs, and everything is rendered before
  * anything is filed.
+ *
+ * ST-261: a plan stops after the stage and writes the plan viewer only; a draft renders with Meridian's draft profile;
+ * a run on a current world render of the asked quality calls Meridian not at all.
  */
 
 export interface WorldRenderDeps {
@@ -56,15 +62,27 @@ export interface RenderedWorldShot {
   clips: { orientation: WorldClipOrientation; file: string }[];
 }
 
-/** EVT-WorldShotsRendered. */
-export interface WorldRenderResult {
-  kind: 'rendered';
-  quality: 'final';
-  meridianVersion: string;
-  sets: string[];
-  shots: RenderedWorldShot[];
-  /** The plan viewer Meridian wrote, relative to the project. */
-  viewer?: string;
+export type WorldRenderResult =
+  /** EVT-WorldShotsRendered. */
+  | {
+      kind: 'rendered';
+      quality: 'draft' | 'final';
+      meridianVersion: string;
+      sets: string[];
+      shots: RenderedWorldShot[];
+      /** The plan viewer Meridian wrote, relative to the project. */
+      viewer?: string;
+    }
+  /** EVT-WorldRenderPlanned: Meridian built the sets and solved every camera; nothing was rendered or recorded. */
+  | { kind: 'planned'; sets: string[]; shots: string[]; viewer: string }
+  /** The world render of the asked quality is current: Meridian was not called. */
+  | { kind: 'current'; quality: 'draft' | 'final'; shots: string[] };
+
+export interface WorldRenderOptions {
+  /** Let Meridian build the sets and solve every camera and write the plan viewer; render nothing. */
+  plan?: boolean;
+  /** Render with Meridian's draft profile (640x360) in place of the final quality. */
+  draft?: boolean;
 }
 
 const REFUSED = 'world render is refused, nothing was filed and the earlier world render is kept';
@@ -149,10 +167,16 @@ function directionFiles(folder: string): string[] {
  * solves, and files the clips as `assets/worlds/<shot>.16x9.mp4` and `<shot>.9x16.mp4`. Throws a `ValidationError`
  * for a refusal.
  */
-export async function renderWorldShots(root: string, projectDir: string, deps: WorldRenderDeps = {}): Promise<WorldRenderResult> {
+export async function renderWorldShots(
+  root: string,
+  projectDir: string,
+  deps: WorldRenderDeps = {},
+  options: WorldRenderOptions = {},
+): Promise<WorldRenderResult> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const progress = deps.progress ?? ((text: string) => void process.stderr.write(text));
   const workspace = resolve(root);
+  if (options.plan && options.draft) throw new ValidationError('world render takes --plan or --draft, not both');
 
   // The validated storyboard: a storyboard that does not check is refused by the storyboard's own checks.
   const { project, resolved } = await validateProject(resolve(projectDir), { write: false });
@@ -163,13 +187,12 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
   const size = plateSizeOf(master);
   const orientations = worldClipOrientations([master, ...config.formats.derivatives]);
   const portrait = orientations.includes('9x16');
-  const quality = (await loadDefaults(workspace)).meridian;
+  const { samples, rays, crf } = (await loadDefaults(workspace)).meridian;
+  const quality = options.draft ? 'draft' : 'final';
 
   const problems: string[] = [];
   const worldShots = resolved.shots.filter((shot) => shot.source === 'world');
 
-  const status = await meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform });
-  if (!status.ready) problems.push(status.reason ?? 'Meridian is not ready');
   if (worldShots.length === 0) problems.push('no world shot in the storyboard');
   if (size.problem) problems.push(size.problem);
   if (master.fps > MERIDIAN_FPS_MAX) problems.push(`the master format runs at ${master.fps} fps; Meridian takes at most ${MERIDIAN_FPS_MAX}`);
@@ -267,22 +290,49 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
       problems.push(`set ${id}: the venue file ${world} does not exist`);
     }
   }
-  if (problems.length) throw refusal(problems);
+
+  // What the world render would be rendered from now; read only when everything above checks.
+  let inputs: WorldRenderInputs | undefined;
+  if (problems.length === 0) {
+    inputs = {
+      fps: master.fps,
+      orientations,
+      shots: plans.map((plan) => ({ shot: plan.id, set: plan.set, frames: plan.frames, take: plan.take })),
+      worlds: Object.fromEntries(setIds.map((id) => [id, hashSetWorld(join(setsRoot, 'sets', id, 'world'))])),
+      final: { shortSide: size.shortSide, samples, rays, crf },
+    };
+  }
+
+  // A run on a current world render of the asked quality renders nothing; a plan renders nothing anyway.
+  if (inputs && !options.plan) {
+    const record = readWorldRenderRecord(projectRoot);
+    const state = worldRenderState(record, inputs, (file) => existsSync(join(projectRoot, file)));
+    if (record && state === (options.draft ? 'draft' : 'current')) {
+      return { kind: 'current', quality, shots: record.shots.map((shot) => shot.shot) };
+    }
+    // A draft would replace the clips of the final world render with 640x360 ones.
+    if (options.draft && state === 'current') throw refusal(['the world render is final and current']);
+  }
+
+  const status = await meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform });
+  if (!status.ready) problems.unshift(status.reason ?? 'Meridian is not ready');
+  if (problems.length || !inputs) throw refusal(problems);
+  const hashInput = worldRenderHashInput(inputs, quality);
+  const { settings } = hashInput;
 
   const meridianTarget = findMeridian(workspace, { env: deps.env, platform: deps.platform });
   const meridian = { run: deps.run, env: deps.env, onProgress: progress };
 
   // The stage input: a copy of every set world beside the stage file, and the world shots in storyboard order.
-  const build = join(workspace, '.cache', 'meridian', `${config.slug}-world-render`);
+  // A plan has its own folder, so it leaves the one of a render that is still running alone.
+  const build = join(workspace, '.cache', 'meridian', `${config.slug}-world-${options.plan ? 'plan' : 'render'}`);
   const cache = join(workspace, '.cache', 'meridian', 'cache');
   await rm(build, { recursive: true, force: true });
   await mkdir(build, { recursive: true });
   await mkdir(cache, { recursive: true });
-  const worlds: Record<string, string> = {};
   const sets: Record<string, string> = {};
   for (const id of setIds) {
     const folder = join(setsRoot, 'sets', id, 'world');
-    worlds[id] = hashSetWorld(folder);
     await cp(folder, join(build, 'sets', id), {
       recursive: true,
       verbatimSymlinks: true,
@@ -309,6 +359,18 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
   const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out, '--cache', cache], meridian);
   if (!staged.ok) throw refusal([refusedBy(staged.data, staged.message, plans)]);
 
+  // Every run Meridian staged writes its plan viewer, also one whose render is refused later.
+  let viewer: string | undefined;
+  if (existsSync(join(out, 'Plan.html'))) {
+    await installFile(join(out, 'Plan.html'), join(projectRoot, ...WORLD_PLAN_VIEWER.split('/')));
+    viewer = WORLD_PLAN_VIEWER;
+  }
+  if (options.plan) {
+    if (!viewer) throw refusal(['Meridian wrote no Plan.html']);
+    await rm(build, { recursive: true, force: true });
+    return { kind: 'planned', sets: setIds, shots: plans.map((plan) => plan.id), viewer };
+  }
+
   // The production Meridian staged: portrait when the project has a format taller than wide.
   const productionFile = join(out, 'production.yaml');
   if (!existsSync(productionFile)) throw refusal(['Meridian wrote no production.yaml']);
@@ -317,27 +379,26 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
   await writeFile(productionFile, String(production), 'utf8');
 
   const produced = join(build, 'produce');
-  log(`→ Meridian renders ${plans.length === 1 ? 'one world shot' : `${plans.length} world shots`} (final quality, about 2 s a frame and orientation at 1920x1080 on a fast GPU)`);
+  const effort = options.draft ? 'draft quality, 640x360' : 'final quality, about 2 s a frame and orientation at 1920x1080 on a fast GPU';
+  log(`→ Meridian renders ${plans.length === 1 ? 'one world shot' : `${plans.length} world shots`} (${effort})`);
+  // A draft is Meridian's own profile; the final quality is the workspace's on top of the master profile.
+  const profile = options.draft
+    ? ['--profile', 'draft']
+    : [
+        '--profile',
+        'master',
+        '--height',
+        String(settings.shortSide),
+        '--samples',
+        String(settings.samples),
+        '--rays',
+        String(settings.rays),
+        '--crf',
+        String(settings.crf),
+      ];
   const answer = await callMeridian(
     meridianTarget,
-    [
-      'produce',
-      productionFile,
-      '--out',
-      produced,
-      '--profile',
-      'master',
-      '--height',
-      String(size.shortSide),
-      '--samples',
-      String(quality.samples),
-      '--rays',
-      String(quality.rays),
-      '--crf',
-      String(quality.crf),
-      '--cache',
-      cache,
-    ],
+    ['produce', productionFile, '--out', produced, ...profile, '--cache', cache],
     { ...meridian, relaySignals: true },
   );
   if (!answer.ok) throw refusal([refusedBy(answer.data, answer.message, plans)]);
@@ -382,20 +443,12 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
     }
   }
 
-  const settings = { shortSide: size.shortSide, samples: quality.samples, rays: quality.rays, crf: quality.crf };
   const record = WorldRenderRecordSchema.parse({
     version: 1,
     meridianVersion: status.version ?? 'unknown',
-    quality: 'final',
+    quality,
     settings,
-    inputHash: worldRenderInputHash({
-      quality: 'final',
-      settings,
-      fps: master.fps,
-      orientations,
-      shots: plans.map((plan) => ({ shot: plan.id, set: plan.set, frames: plan.frames, take: plan.take })),
-      worlds,
-    }),
+    inputHash: worldRenderInputHash(hashInput),
     fps: master.fps,
     sets: setIds,
     shots: plans.map((plan) => ({
@@ -422,17 +475,11 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
     if (/\.(16x9|9x16)\.mp4$/.test(name) && !kept.has(name)) await rm(join(directions, name), { force: true });
   }
 
-  // Every run Meridian staged writes its plan viewer.
-  let viewer: string | undefined;
-  if (existsSync(join(out, 'Plan.html'))) {
-    await installFile(join(out, 'Plan.html'), join(projectRoot, ...WORLD_PLAN_VIEWER.split('/')));
-    viewer = WORLD_PLAN_VIEWER;
-  }
   await rm(build, { recursive: true, force: true });
 
   return {
     kind: 'rendered',
-    quality: 'final',
+    quality,
     meridianVersion: record.meridianVersion,
     sets: record.sets,
     shots: record.shots.map((shot) => ({ ...shot })),
@@ -443,6 +490,10 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
 /** The lines `world render` prints for a result. */
 export function worldRenderLines(result: WorldRenderResult): string[] {
   const count = `${result.shots.length} ${result.shots.length === 1 ? 'world shot' : 'world shots'}`;
+  if (result.kind === 'current') {
+    return [`world render: ${result.shots.length} ${result.shots.length === 1 ? 'shot' : 'shots'} current`];
+  }
+  if (result.kind === 'planned') return [`✔ ${count} planned, nothing rendered`, `Plan viewer: ${result.viewer}`];
   const lines = [`✔ ${count} rendered in ${result.quality} quality with Meridian ${result.meridianVersion}`];
   for (const shot of result.shots) {
     lines.push(`  ${shot.shot} (set ${shot.set}, ${shot.frames} frames): ${shot.clips.map((clip) => basename(clip.file)).join(', ')}`);

@@ -1088,12 +1088,15 @@ world
 world
   .command('render <project>')
   .description(
-    "Render every world shot of the storyboard from its set world and world direction into assets/worlds/<shot>.16x9.mp4 and <shot>.9x16.mp4 (a project with portrait formats only files the 9:16 clip), with the record assets/worlds/render.json and Meridian's stage record assets/worlds/stage.json. Meridian's progress is printed as it comes (about 2 s a frame and orientation at 1920x1080 on a fast GPU). Refused, with nothing rendered and the earlier clips kept, when Meridian is not ready, the storyboard has no world shot, a world shot has no valid world direction, a venue file is missing, or Meridian refuses an input or a rendered frame.",
+    "Render every world shot of the storyboard from its set world and world direction into assets/worlds/<shot>.16x9.mp4 and <shot>.9x16.mp4 (a project with portrait formats only files the 9:16 clip), with the record assets/worlds/render.json and Meridian's stage record assets/worlds/stage.json. Every run Meridian staged writes its plan viewer review/worlds/shots.html. With --plan Meridian only builds the sets and solves every camera: nothing is rendered or recorded. With --draft it renders Meridian's draft profile (640x360) over the earlier clips and records the quality draft; it is refused while a final world render is current. A run on a current world render of the asked quality renders nothing. Meridian's progress is printed as it comes (about 2 s a frame and orientation at 1920x1080 on a fast GPU). Refused, with nothing rendered and the earlier clips kept, when Meridian is not ready, the storyboard has no world shot, a world shot has no valid world direction, a venue file is missing, or Meridian refuses an input or a rendered frame.",
   )
-  .action((project: string) =>
+  .option('--plan', 'Let Meridian build the sets and solve every camera in both orientations and write the plan viewer; render nothing')
+  .option('--draft', "Render with Meridian's draft profile (640x360) to judge the cameras and moves before the final render")
+  .action((project: string, options: { plan?: boolean; draft?: boolean }) =>
     run(async () => {
       const worldRender = await import('./world-render.js');
-      const result = await worldRender.renderWorldShots(repoRoot(), projectDirFromArg(project));
+      const settings = { ...(options.plan ? { plan: true } : {}), ...(options.draft ? { draft: true } : {}) };
+      const result = await worldRender.renderWorldShots(repoRoot(), projectDirFromArg(project), {}, settings);
       console.log(worldRender.worldRenderLines(result).join('\n'));
     }),
   );
