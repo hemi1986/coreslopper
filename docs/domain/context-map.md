@@ -7,7 +7,8 @@
 Contexts and aggregates are those of `docs/domain/events.yaml`. The cut is a documentation cut: several contexts
 share a package today (`packages/cli`), and nothing here asks the code to move. Scripted audio (HS-258) and the
 sound library (feature `meme`, ADR 0051, proposed) were drawn with care; Agent dialogue (feature `a2ui-board`,
-2026-12-13, ADR 0069, accepted) is the newest.
+2026-12-13, ADR 0069, accepted) is the newest context. Meridian (feature `meridian`, 2026-12-19, ADR 0075, proposed)
+is the first external system drawn on the map; it adds aggregates to Workspace, Bibles and Render and no context.
 
 ```mermaid
 flowchart LR
@@ -29,6 +30,7 @@ flowchart LR
   Publish[BC-Publish]
   Bench[BC-Bench]
   Dialogue[BC-Dialogue]
+  Meridian[EXT-Meridian]
 
   Series -->|Customer/Supplier: creates episode projects| Pipeline
   Pipeline -->|Customer/Supplier: voice-track, episode-track stages| Scripted
@@ -47,7 +49,7 @@ flowchart LR
   Storyboard -->|Published Language: resolved storyboard, Short openers| Render
   Scripted -->|Customer/Supplier: episode track, subtitles| Render
   Render -->|Customer/Supplier: renders| Review
-  Render -->|Customer/Supplier: renders, composed images, Short records| Release
+  Render -->|Customer/Supplier: renders, composed images, Short records, world render credits| Release
   Release -->|Published Language: Short learnings| Storyboard
   Release -->|Published Language: Short learnings| Render
   Scripted -->|Customer/Supplier: takes and subtitles| Release
@@ -59,6 +61,13 @@ flowchart LR
   Board -->|Conformist: hosts the agent panel and Agent tab, writes through Dialogue| Dialogue
   Board -->|Conformist: served-file rule for a surface's media| Dialogue
   Pipeline -->|Conformist: next action's command as the first message| Dialogue
+  Meridian -->|Conformist: doctor, behind one adapter| Workspace
+  Meridian -->|Conformist: catalog, schema, stage, frame, behind one adapter| Bibles
+  Meridian -->|Conformist: stage, produce, behind one adapter| Render
+  Workspace -->|Published Language: Meridian status| Bibles
+  Workspace -->|Published Language: Meridian status| Render
+  Bibles -->|Conformist: set worlds, rendered plates by set id| Render
+  Bibles -->|Customer/Supplier: credits of rendered plates| Release
 ```
 
 ## Contexts
@@ -121,14 +130,25 @@ Owner role: the analysis and Scripted audio write the measured timing; only the 
 ### BC-Bibles – Bibles
 Purpose: what a production must look and sound like before any shot – style, character and set bibles, user
 references – per music video, per meme, or once per series canon that episodes only add to.
-Core terms: Style Bible, Character Bible, Set Bible, Plate, Prop Reference, Character State, User Reference.
+Aggregate added by feature `meridian`: `AGG-SetWorld` (target) – a set's world for Meridian and the plates rendered
+from it.
+Core terms: Style Bible, Character Bible, Set Bible, Plate, Prop Reference, Character State, User Reference, Set
+World, Plate View.
 Owner role: the agent in style-character (for a meme from pitch and script, inventing characters when none were
-chosen); the user owns the user references.
+chosen); the user owns the user references. The set-world skill writes a set world only for a set the treatment or
+the series bible gives one; a set world the user put into the folder is used as it is.
+Relationships (feature `meridian`):
+- Conformist to Meridian: a set world is laid out as Meridian's venue file and prefab libraries, built from what its
+  catalog and schemas offer, and its plates are rendered through `stage` and `frame`; nothing is coded into Meridian.
+- Downstream of Workspace's Meridian status: no set world is written and no plate rendered while Meridian is not
+  ready.
+- Supplier to Render (the set worlds the world shots are rendered from) and to Release (the credits Meridian reports
+  for the references of a set whose rendered plate a shot names).
 
 ### BC-Library – Library
 Purpose: the workspace's reusable characters and sets; takes finished characters and sets in and copies a
-character's identity with its chosen states, or a set with its references and every plate, into a music video, a
-meme or a series canon. The library and the bibles exchange copies only (ADR 0043, ADR 0052).
+character's identity with its chosen states, or a set with its references, every plate and its set world, into a
+music video, a meme or a series canon. The library and the bibles exchange copies only (ADR 0043, ADR 0052).
 Aggregates: `AGG-LibraryCharacter` (as-is), `AGG-LibrarySet` (target, feature `set-library`).
 Core terms: Character Library, Library Character, Character Use, Set Library, Library Set, Set Import, Set Use.
 Owner role: the user. The sound library stays its own context (ADR 0051): its entries are used as takes, not
@@ -136,7 +156,7 @@ copied into a bible.
 
 ### BC-Storyboard – Storyboard
 Purpose: turns treatment or script, effective timing and bibles into an ordered, checked list of shots.
-Core terms: Storyboard, Shot, Shot Source, Anchor, Short Opener, Hook Line. Owner role: the agent, only in its stage or at the
+Core terms: Storyboard, Shot, Shot Source, Anchor, Short Opener, Hook Line, World Shot. Owner role: the agent, only in its stage or at the
 user's request.
 It marks the Short openers – the hook lines where Shorts start – before anything is generated (ADR 0066, accepted), and
 reads the Short learnings of BC-Release when it chooses them.
@@ -160,6 +180,17 @@ A Short starts on a Short opener of the storyboard; its Short record and opening
 which sees only four frames) are read by BC-Release's QA, and the Short pick reads the Short learnings (ADR 0066, accepted).
 The motion registry (ADR 0065) is read by BC-Storyboard as a published language: validation checks shot sources
 and props against it, the renderer draws from it, and a workspace extends it from `local/motion/` only.
+Aggregate added by feature `meridian`: `AGG-WorldRender` (target) – the world directions and clips of a production's
+world shots, with the record of what they were rendered from. Core terms added: World Direction, World Render,
+World State.
+Relationships (feature `meridian`):
+- Conformist to Meridian: `world render` writes Meridian's stage input from the validated storyboard, the set worlds
+  and the world directions, and takes Meridian's clips, checks and credits as they come, through `stage` and
+  `produce`. Timing, anchors and filing stay here.
+- Conformist to Bibles: the set worlds a world shot is rendered from, by set id.
+- Downstream of Workspace's Meridian status: a run while Meridian is not ready is refused.
+- Supplier to Release: the credits of the world render reach the platform texts. Inside Render, the format render
+  plays a world shot's clip as rendered.
 
 ### BC-Review – Review
 Purpose: the user's frame-accurate notes on renders, sent in rounds and answered note by note.
@@ -180,7 +211,10 @@ Core terms: Publish Log, Release Autopilot, Platform Credentials, Watchdog. Owne
 
 ### BC-Workspace – Workspace
 Purpose: a private, self-contained workspace kept current by init, update and doctor; upstream decides what ships.
-Core terms: Workspace, Runtime Snapshot, Baseline, Conflict Copy. Owner role: the user runs it.
+Core terms: Workspace, Runtime Snapshot, Baseline, Conflict Copy, Meridian. Owner role: the user runs it.
+Aggregate added by feature `meridian`: `AGG-MeridianInstall` (target) – the pinned Meridian in `.tools/meridian/`,
+or the user's own checkout named by `MERIDIAN_DIR`; only `meridian install` changes it, init and update never do.
+Its status (`RM-MeridianStatus`) is read by Bibles, Render and the setup skills and is never a required check.
 
 ### BC-Bench – Model bench
 Purpose: replays fixed scenes on several targets before a model switch, with its own budget, never producing
@@ -193,6 +227,8 @@ owning context. Target (ADR 0069, accepted; HS-285): it updates its open pages l
 (`POL-AnnounceBoardChanges`), never while the user types or a medium plays, and keeps the Refresh button; on the
 user's click it starts an agent session, whose state stays with Agent dialogue.
 Core terms: Board. Owner role: the user starts it.
+It serves exactly Meridian's plan viewers `review/worlds/*.html` of a project or canon on their own route, with
+scripts allowed in a sandbox without origin and network (HS-309); every other served file still never runs a script.
 
 ### BC-Dialogue – Agent dialogue
 Purpose: carries what passes between an agent session and the user beside the pipeline's files – board questions
@@ -214,3 +250,18 @@ Relationships:
 - Conformist to Pipeline's next action (`RM-NextAction`): Start in board sends the action's command unchanged as the
   hosted session's first message; Pipeline neither knows nor adapts to the session that runs it (recommendation, not
   reviewed by the user – delegated, 2026-12-13).
+
+## External systems
+
+### EXT-Meridian – Meridian
+The optional local 3D studio (`github.com/hemi1986/meridian`, MIT): a Python command line that builds sets from data
+files and renders stills and per-shot clips on the workspace's GPU; it calls no service (`docs/research/meridian-studio.md`
+F1, F13, F14).
+Pattern: coreslopper is a Conformist to Meridian's general command line contract – `stage`, `produce`, `frame`,
+`doctor`, `catalog`, `schema` – one JSON object per call with Meridian's exit codes (F1–F4, F10–F12), behind one
+adapter module. It does not use Meridian's own CoreSlopper adapter (`slots`, `board`, `publish`, `handoff`), which
+pins the schemas of coreslopper 0.24.0 and refuses a shot source it does not know (F17; HS-307; ADR 0075, proposed).
+Used by: Workspace (`AGG-MeridianInstall`: install and `doctor`), Bibles (`AGG-SetWorld`: `catalog`, `schema`,
+`stage`, `frame`) and Render (`AGG-WorldRender`: `stage`, `produce`).
+Limits taken as they are: no depth video, motion reference or alpha, figures only as prepared plates or rigged models,
+and only 16:9 and 9:16 (F18, HS-308); a world shot shows no character.

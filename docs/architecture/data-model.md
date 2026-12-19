@@ -13,6 +13,10 @@
 > **Target** additions from feature `a2ui-board` (user, 2026-12-13; ADR 0069, accepted): `AGG-BoardQuestion`,
 > `AGG-AgentSession` and `AGG-AgentReport` of BC-Dialogue. No code exists for them yet.
 >
+> **Target** additions from feature `meridian` (2026-12-19; ADR 0075, proposed): `AGG-MeridianInstall` of
+> BC-Workspace, `AGG-SetWorld` of BC-Bibles and `AGG-WorldRender` of BC-Render, the set's `world` and the plate's
+> `view` in the set bible, the shot source `world` and the library set's world. No code exists for them yet.
+>
 > `AGG-TelaServer` and `AGG-ModelSet` of feature `tela-provider` were built and removed again by ST-207 (ADR 0071
 > rejected, 2026-12-16); `docs/domain/events.yaml` keeps them as the record of their done stories.
 
@@ -248,7 +252,7 @@ and in an episode the script (`packages/core/src/timing.ts:455-577`). One model 
 | Id | ShotId `shot-NNN`, unique | yes |
 | Section | SectionId of the effective timing (a scene id in an episode) | yes |
 | Start, End | Anchor (BC-Timing); End after Start, at least one frame | yes |
-| Source | Shot Source: motion, ai-clip, footage, mixed | yes |
+| Source | Shot Source: motion, ai-clip, footage, mixed, world (target, feature `meridian`: a World Shot – exactly one set, and that set has a set world; no character on screen, no lip-sync, prompts, asset, layers, camera shot, blockout, guide frames, chaining or clip in-point; at least 2 frames) | yes |
 | Description | text | yes |
 | Camera | text, default `static`; direction for the prompts, read by no code (HS-75) | default |
 | Text, Highlights | on-screen text; highlights are words of it (HS-81) | no, default empty |
@@ -269,7 +273,8 @@ and in an episode the script (`packages/core/src/timing.ts:455-577`). One model 
 
 **Not in the aggregate** – the resolved storyboard (RM-ResolvedStoryboard: seconds and frames per shot, made on
 demand), the storyboard table `storyboard.md` (RM-StoryboardTable), the contact sheet `review/contact-sheet.svg`
-(RM-ContactSheet), and the sets, plates, props and character states the references point to (bibles and canon).
+(RM-ContactSheet), the sets, plates, props and character states the references point to (bibles and canon), and a
+world shot's world direction and clips (`AGG-WorldRender`).
 
 Decided 2026-11-21, ahead of the code: lip-sync checks for both project kinds (user and recommendation, HS-72); a
 lip-sync shot needs no video prompt and a chained shot no keyframe prompt (HS-73); every layer renderable
@@ -499,7 +504,48 @@ whole. An episode has none of its own; it reads the canon's (`packages/core/src/
 | Set | id (unique), name, description, prompt anchor, reference frames (Paths) | id, name, description, prompt yes | EVT-SetBibleWritten |
 | Library set | per set: id of the library set it is a copy of | no | EVT-LibrarySetUsed |
 | Plate | per set: id (unique in the set), angle, prompt, reference image (Path) | id, angle yes | EVT-PlateAdded |
+| Set world (target) | per set: `world`, the venue file of its set world – a YAML file in `sets/<set>/world/` of the same canon or project (`AGG-SetWorld`). A set that names one has an id Meridian takes as a name: a lowercase letter, then at most 47 lowercase letters, digits, hyphens or underscores | no | EVT-SetBibleWritten (Set worlds); EVT-SetWorldWritten (Set, Venue file); EVT-LibrarySetUsed (Set world copied) |
+| Plate view (target) | per plate: `view`, the camera's keys only – at least target; never mode, actions, effects or a key the set bible owns. Only when its set names a set world; a plate with a plate view is rendered from the set world, and the render is its reference image | no | EVT-SetBibleWritten (Plate views) |
 | Prop reference | id (unique), name, description (shape, colour, material, size, attachments), prompt, reference images (Paths) | id, name, description yes | EVT-PropReferenceAdded |
+
+### AGG-SetWorld – Set world (target)
+
+The folder `sets/<set>/world/` of a music video, a meme or a series canon (BC-Bibles): the one venue file its set names
+in `world`, with the prefab libraries, references and models beside it as Meridian lays them out – data only, never
+code. The set-world skill writes it (CMD-WriteSetWorld) in style-character or with the canon, only for a set the
+treatment or the series bible gives a set world and only when Meridian is ready; a set world the user put into the
+folder is used as it is. `world plates <project> | --series <series> [--set <id>] [--plan]` (CMD-RenderWorldPlates)
+renders every plate with a plate view from it at rest – no part moved, no effect – into
+`sets/<set>/plates/<plate>.png`, and records them in `sets/<set>/world-plates.json`. It never calls a provider and
+costs nothing. In a series canon an episode adds plates with plate views and never changes a set world. The
+workspace's git tracks the set world's text files; the media among its references, Meridian's caches and the rendered
+plates it does not. Feature `meridian` (2026-12-19).
+
+**Set world (root)**
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Set | SetId of the set bible's set that names it in `world`; one set world per set | yes | EVT-SetWorldWritten |
+| Venue file | the one YAML file in `sets/<set>/world/` the set names, in Meridian's venue schema | yes | EVT-SetWorldWritten |
+| Libraries | Meridian's prefab libraries beside the venue file | no | EVT-SetWorldWritten |
+| References | the references and models beside it (images, models), as Meridian lays them out | no | EVT-SetWorldWritten |
+| Rendered plates | Rendered plates (value object, below), `sets/<set>/world-plates.json`; replaced by each render of the set | after the first render | EVT-WorldPlatesRendered |
+
+**Rendered plates** (value object; one run on one set, `sets/<set>/world-plates.json`)
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Plates | per plate with a plate view: PlateId and its still `sets/<set>/plates/<plate>.png` – written into the set bible as the plate's reference image | yes | EVT-WorldPlatesRendered (Plates) |
+| Plate views | per rendered plate, its plate view at the render | yes | EVT-WorldPlatesRendered (Plate views) |
+| Set world hash | hash of the set world the run rendered from | yes | EVT-WorldPlatesRendered |
+| Size | the master format's orientation, 16:9 or 9:16, with the master's short side; the final quality of `config/defaults.yaml` `meridian` | yes | EVT-WorldPlatesRendered |
+| Meridian version | the version that rendered them | yes | EVT-WorldPlatesRendered |
+| Credits | the credits Meridian reports for the set's references; they reach the platform texts when a shot uses the plate | default empty | EVT-WorldPlatesRendered |
+
+**Derived, not stored**: whether a rendered plate is current (the Set world hash equals the hash of the set world now
+and its plate view is unchanged). **Not in the aggregate**: the plan viewer `review/worlds/plates.html` of the project
+or canon (EVT-WorldPlatesPlanned: Sets, Plates, Plan viewer), which the board serves on its own sandboxed route
+(HS-309). A refusal (EVT-WorldPlatesRefused: Set, Plate, Reason) renders nothing and leaves earlier plates in place.
 
 ### AGG-UserReferences – User references (as-is)
 
@@ -547,6 +593,7 @@ once by content.
 | Origin | `projects/<slug>` or `manual` | yes | EVT-LibrarySetCreated |
 | Added | Timestamp | yes | EVT-LibrarySetCreated |
 | History | list: when, from where, which files and plates | default empty | EVT-LibrarySetExtended |
+| Set world (target) | the entry's folder `world/`: its venue file and every other file, each named by `set.yaml`. An import takes a set's world in when the entry has none and keeps the entry's own otherwise; a use copies it to `sets/<id>/world/` unless the target set names its own | no | EVT-LibrarySetCreated (Set world); EVT-LibrarySetExtended (Set world added); EVT-LibrarySetUsed (Set world copied) |
 
 **Derived**: where a library set is used (every `sets.yaml` naming it in `library`) and its cover (the first plate,
 else the first reference), computed on every read.
@@ -686,6 +733,64 @@ control video the shot's clip carries.
 its Characters equal the shot's characters on screen now), and the Blockout field of a contact sheet card
 (RM-ContactSheet). A refusal (EVT-BlockoutRefused: Shot, Reason) writes nothing and leaves the files of an earlier
 render in place. Which control types the Fun ControlNet follows from a synthetic blockout is open (HS-304).
+
+### AGG-WorldRender – World render (target)
+
+One per production, in `assets/worlds/`, for all its world shots (BC-Render): per world shot its world direction
+`<shot>.yaml`, written by the world-shots skill in the assets stage (CMD-WriteWorldDirection) and checked by the hook
+on every edit, and its clips `<shot>.16x9.mp4` and `<shot>.9x16.mp4`; beside them the record `render.json` and
+the stage record `stage.json`, Meridian's, of the last run. `world render <project> [--plan | --draft] [--fresh]`
+(CMD-RenderWorldShots) writes Meridian's stage input from the validated storyboard, the set worlds and the world
+directions, and lets Meridian render one clip per world shot and orientation through its general command line
+(ADR 0075, proposed). It never calls a provider and costs nothing. Feature `meridian` (2026-12-19).
+
+**World render (root)**
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| World directions | World Direction (entity, below); exactly one per world shot of the storyboard, none for another shot | one per world shot before a run | EVT-WorldDirectionWritten |
+| Record | World render record (value object, below); replaced whole by each run that renders | after the first run | EVT-WorldShotsRendered |
+| Stage record | Meridian's `assets/worlds/stage.json` of the last run, kept as Meridian wrote it; replaced by each run that renders | after the first run | EVT-WorldShotsRendered (Stage record) |
+| World state | where every part an action moved stood at the end of the run; held only in the stage record – coreslopper stores no world state of its own – and what a later episode continues from | after the first run | EVT-WorldShotsRendered (World state) |
+
+**World Direction** (entity; `assets/worlds/<shot>.yaml`) – what Meridian takes for one take, never what the
+storyboard owns: shot, world, frames, label and layer are refused.
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Shot | ShotId of a world shot; the file's name, not a key in it | yes | EVT-WorldDirectionWritten |
+| Note | text for Meridian; without one the shot's description is the note | default the shot's description | EVT-WorldDirectionWritten |
+| Target | what the camera looks at in the set world | yes | EVT-WorldDirectionWritten |
+| Camera move | the camera's move | no | EVT-WorldDirectionWritten |
+| Actions | moves of the set world's parts; start and end each a frame of the shot or an Anchor (BC-Timing) inside it | no | EVT-WorldDirectionWritten |
+| Effects | effects such as steam, dust or sparks; start and stop each a frame of the shot or an Anchor inside it | no | EVT-WorldDirectionWritten |
+
+An anchor becomes the frame of its moment inside the shot; one that falls outside the shot is refused.
+
+**World render record** (value object; `render.json`, all from one run)
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Meridian version | the version that rendered | yes | EVT-WorldShotsRendered |
+| Quality | `draft` (Meridian's draft profile, 640x360) \| `final` (the master's short side, with samples, rays and crf from `config/defaults.yaml` `meridian` – 48, 512 and 14 by default) | yes | EVT-WorldShotsRendered |
+| Input hash | hash of what was rendered from: the world shots with their sets and frames, the world directions, the set worlds, the frame rate, the sizes and the quality settings | yes | EVT-WorldShotsRendered |
+| Shots | per world shot, in storyboard order: ShotId, its set, its frames and its clips (Clip, below) | yes | EVT-WorldShotsRendered (Shots, Clips) |
+| Sets | the sets the run built; shots of one set share its clock | yes | EVT-WorldShotsRendered |
+| Credits | the credits Meridian reports for the sets' references; they reach the platform texts | default empty | EVT-WorldShotsRendered |
+| Continued from | an episode's earlier episode whose world state the run started from – the nearest one of its series whose stage record names one of its sets; none with `--fresh` | no | EVT-WorldShotsRendered |
+
+**Clip** (value object): Orientation (`16x9` \| `9x16`), File (`<shot>.16x9.mp4` \| `<shot>.9x16.mp4`) –
+exactly the shot's frames at the master's frame rate, with the master's short side; the 16:9 clip when the project has
+a format that is not taller than wide, the 9:16 clip when it has one that is taller than wide. A project with portrait
+formats only still renders both orientations and files the 9:16 clip (HS-308) – EVT-WorldShotsRendered (Clips).
+
+**Derived, not stored**: per world shot whether its world direction exists and the state of the world render – not
+rendered, changed, draft or current – with its set, frames, frame rate and the anchors inside it (RM-WorldShots);
+current means the Input hash equals the hash of the inputs now. **Not in the aggregate**: the world shots themselves
+(`AGG-Storyboard`), the set worlds (`AGG-SetWorld`), the plan viewer `review/worlds/shots.html`
+(EVT-WorldRenderPlanned: Shots, Sets, Plan viewer), and Meridian's caches in `.cache/meridian/`, from which the same
+inputs are served without rendering again. A refusal (EVT-WorldRenderRefused: Shot, Set, Reason) leaves the clips,
+the record and the stage record of the earlier run in place.
 
 ### AGG-MotionRegistry – Motion registry (target)
 
@@ -901,6 +1006,29 @@ publish slice), `GETTING_STARTED.md`, an optional `.mcp.json`, and the conflict 
 | Files | map of runtime path → source path: `SHIPPED` at the same path, `workspace/*` at the root | yes | EVT-RuntimeBuilt |
 | Package | the root `package.json`, private, without `bin`, `files`, `publishConfig` and the build scripts | yes | EVT-RuntimeBuilt |
 | Version | SemVer, the package's | yes | EVT-RuntimeBuilt |
+
+### AGG-MeridianInstall – Meridian installation (target)
+
+The workspace's Meridian (`EXT-Meridian`): the pinned version, v0.3.0, in `.tools/meridian/` with its own Python 3.12
+environment in `.tools/meridian/.venv`, put there only by `meridian install` (CMD-InstallMeridian) – init and update
+never touch it. With `MERIDIAN_DIR` in `.env` the user's own checkout is used as it is, whatever its version, and
+`meridian install` installs nothing. Optional: no check requires it, and the setup skills read its status before they
+propose set worlds. Agents never edit it; a set world is data. Feature `meridian` (2026-12-19).
+
+**Meridian installation (root)**
+
+| Attribute | Type | Required | Source |
+|---|---|---|---|
+| Version | Meridian's version; the pinned one is v0.3.0 – a tag and the commit it stands for, and a download whose commit is another one is not installed; an own checkout may have any version; a workspace update may bring a new pin | yes | EVT-MeridianInstalled; EVT-WorkspaceUpdated (the pin); RM-MeridianStatus (Version, Pinned version) |
+| Folder | `.tools/meridian/`, or the own checkout `MERIDIAN_DIR` names | yes | EVT-MeridianInstalled (Folder); RM-MeridianStatus (Source) |
+| Device | the device Meridian's doctor reports; `llvmpipe` or `softpipe` is the CPU – ready, but slow | yes | EVT-MeridianInstalled; RM-MeridianStatus (Device, Renders on the CPU) |
+| OpenGL version | as Meridian's doctor reports it; ready needs 4.3 or newer | yes | EVT-MeridianInstalled; RM-MeridianStatus |
+| GPU adapter | under WSL: `MERIDIAN_GPU_ADAPTER` of `.env`, which Meridian runs with as `MESA_D3D12_DEFAULT_ADAPTER_NAME` (with `GALLIUM_DRIVER=d3d12` unless the environment sets it); install writes `NVIDIA` when it is unset and nvidia-smi answers | no | EVT-MeridianInstalled |
+| Reason | why the last install was refused: uv or git missing, an own checkout set, the download or the package install failed, no OpenGL 4.3 | when refused | EVT-MeridianInstallRefused; RM-MeridianStatus |
+
+**Derived, not stored**: Installed, Ready (Meridian's doctor answers ok with OpenGL 4.3 or newer) and Renders on the
+CPU (RM-MeridianStatus); `meridian status` and doctor's Meridian rows show them and never fail a check. A refused
+install leaves an earlier installation as it was.
 
 ### AGG-BenchCase – Bench case (as-is)
 
@@ -1294,6 +1422,62 @@ stateDiagram-v2
   shown --> [*]: Agent report removed
 ```
 
+### A Meridian installation (meridian, target)
+
+```mermaid
+stateDiagram-v2
+  [*] --> not_installed
+  [*] --> own_checkout: MERIDIAN_DIR set in .env
+  not_installed --> ready: Meridian installed
+  not_installed --> not_installed: Meridian install refused
+  ready --> ready: Meridian installed (the pinned version already ready, nothing changes) / Meridian install refused (stays as it was)
+  ready --> other_version: Workspace updated (a new pin arrives)
+  other_version --> ready: Meridian installed (replaced by the pinned version)
+  other_version --> other_version: Meridian install refused (stays as it was)
+  own_checkout --> own_checkout: Meridian install refused (an own checkout is used as it is)
+```
+
+`ready` includes a device that is the CPU (ready, but slow). `other_version`: after a workspace update brings a new
+pin, RM-MeridianStatus reports the installation as another version than the pinned one until `meridian install` runs.
+
+### A world plate (meridian, target)
+
+```mermaid
+stateDiagram-v2
+  [*] --> not_rendered: the plate gains a plate view (its set names a set world)
+  not_rendered --> not_rendered: World plates planned / World plates refused
+  not_rendered --> current: World plates rendered
+  current --> current: World plates rendered (the same set world and view)
+  current --> stale: Set world written, or the plate's view changes
+  stale --> stale: World plates planned / World plates refused (the earlier plate stays, still not current)
+  stale --> current: World plates rendered
+```
+
+A plate has no draft: its still always has the final quality. `stale` is derived from the Set world hash and the plate
+view of the rendered plates.
+
+### A world render (meridian, target)
+
+```mermaid
+stateDiagram-v2
+  [*] --> not_rendered
+  not_rendered --> not_rendered: World direction written / World render planned / World render refused
+  not_rendered --> draft: World shots rendered (--draft)
+  not_rendered --> final: World shots rendered
+  draft --> draft: World shots rendered (--draft)
+  draft --> final: World shots rendered
+  final --> draft: World shots rendered (--draft, files draft clips over the final ones)
+  final --> final: World shots rendered (the same inputs, served from Meridian's caches)
+  draft --> stale: World direction written, or the world shots, a set world, the frame rate, the formats or the quality settings change
+  final --> stale: World direction written, or the world shots, a set world, the frame rate, the formats or the quality settings change
+  stale --> stale: World render planned / World render refused (the earlier clips and record stay, still not current)
+  stale --> draft: World shots rendered (--draft)
+  stale --> final: World shots rendered
+```
+
+`stale` is derived: the record's Input hash differs from the hash of the inputs now. RM-WorldShots shows the states
+as not rendered, draft, current (`final`) and changed (`stale`).
+
 ## Overview
 
 ```mermaid
@@ -1370,8 +1554,21 @@ erDiagram
   BLOCKOUT ||--o{ PROP : "simple solids, at most 20"
   BLOCKOUT ||--|{ CAMERA_KEY : "in time order"
   BLOCKOUT ||--o| RENDERED_BLOCKOUT : "preview, depth and pose video"
+  WORKSPACE ||--o| MERIDIAN_INSTALLATION : ".tools/meridian/ or MERIDIAN_DIR"
+  SET ||--o| SET_WORLD : "names in world"
+  SET_WORLD ||--o| RENDERED_PLATES : "plates rendered from it"
+  PLATE }o--o| SET_WORLD : "plate view on"
+  SHOT }o--o| SET_WORLD : "world shot rendered from"
+  PROJECT ||--o| WORLD_RENDER : "assets/worlds/"
+  WORLD_RENDER ||--o{ WORLD_DIRECTION : "one per world shot"
+  WORLD_DIRECTION |o--|| SHOT : "directs the world shot"
+  WORLD_RENDER ||--o| WORLD_RENDER_RECORD : "render.json"
+  WORLD_RENDER_RECORD ||--o{ CLIP : "16:9 and 9:16 per world shot"
+  CLIP }o--|| SHOT : "of"
+  WORLD_RENDER }o--o| WORLD_RENDER : "continues the world state of the earlier episode"
   PROJECT ||--o{ RENDER : "one per format and variant"
   RENDER }o--|| SHOT : "renders every resolved"
+  RENDER }o--o{ CLIP : "plays a world shot's clip as rendered"
   RENDER ||--o{ SHORT : "the 9:16 render is cut into"
   SHORT ||--o| COMPOSED_IMAGE : "thumbnail, TikTok cover"
   SHORT ||--o| SHORT_RECORD : "name.short.json"
