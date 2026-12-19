@@ -173,6 +173,13 @@ export interface MeridianCallOptions {
   /** Where relative paths in the arguments resolve; default the installation's folder. */
   cwd?: string;
   timeoutMs?: number;
+  /**
+   * Called with what Meridian writes on stderr as it arrives – its progress (F1). The answer is read as before; a long
+   * render shows the user that it works.
+   */
+  onProgress?: (text: string) => void;
+  /** Ignore Ctrl-C here and hand it on to Meridian, which answers it with its last JSON line (`ProcessOptions.relaySignals`). */
+  relaySignals?: boolean;
 }
 
 function tail(text: string, lines = 3): string {
@@ -191,12 +198,26 @@ export async function callMeridian(
   options: MeridianCallOptions = {},
 ): Promise<MeridianAnswer> {
   const run = options.run ?? runProcess;
+  const { onProgress } = options;
+  // With a progress callback the process hands over its output as it comes and keeps no copy: collect it here.
+  const streamed = { stdout: '', stderr: '' };
   const result = await run(target.python, [join(target.dir, 'studio.py'), ...args, '--json'], {
     cwd: options.cwd ?? target.dir,
     env: meridianEnvironment(target.root, options.env ?? process.env),
     timeoutMs: options.timeoutMs,
+    ...(options.relaySignals ? { relaySignals: true } : {}),
+    ...(onProgress
+      ? {
+          onOutput: (stream: 'stdout' | 'stderr', chunk: Buffer) => {
+            streamed[stream] += chunk.toString('utf8');
+            if (stream === 'stderr') onProgress(chunk.toString('utf8'));
+          },
+        }
+      : {}),
   });
   if (result.error) return { exit: null, ok: false, data: {}, message: `Meridian did not start: ${result.error}` };
+  result.stdout ||= streamed.stdout;
+  result.stderr ||= streamed.stderr;
 
   let data: Record<string, unknown> = {};
   try {
