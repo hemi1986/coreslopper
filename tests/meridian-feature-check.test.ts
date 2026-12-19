@@ -23,14 +23,15 @@ import { boardHandler } from '../packages/cli/src/release-board.ts';
 import { renderProject } from '../packages/cli/src/render.ts';
 import { validateProject } from '../packages/cli/src/validate.ts';
 import { pngSize, renderWorldPlates } from '../packages/cli/src/world-plates.ts';
-import { renderWorldShots } from '../packages/cli/src/world-render.ts';
+import { readWorldRenderRecord, renderWorldShots } from '../packages/cli/src/world-render.ts';
 import { reviewWorldShot, type WorldReviewDeps } from '../packages/cli/src/world-review.ts';
 import { ShotRenderer } from '../packages/remotion/src/components/ShotRenderer.tsx';
 import type { FormatId, VideoProps } from '../packages/remotion/src/types.ts';
 import { FakeElement, FakeText } from './helpers/fake-dom.ts';
 import { inWorkspace } from './helpers/local-motion-workspace.ts';
-import { meridianStand } from './helpers/meridian-stand.ts';
+import { meridianStand, type StageRecord } from './helpers/meridian-stand.ts';
 import { worldRenderWorkspace } from './helpers/world-render-project.ts';
+import { worldSeriesWorkspace, type Episode } from './helpers/world-series-project.ts';
 
 const { renderer, videos } = vi.hoisted(() => ({
   renderer: {
@@ -260,4 +261,25 @@ describe('meridian feature check', () => {
       });
     });
   }, 60_000);
+
+  it('ST-275: The next episode continues the world state', async () => {
+    const series = await sandbox(worldSeriesWorkspace());
+    const first = await series.episode(1, 'hangar');
+    await first.direction({ target: 'door', note: 'The door opens.', actions: [{ object: 'door', end: 30, pos: [0, 3, 0] }] });
+    await renderWorldShots(series.root, first.dir, meridianDeps());
+    const second = await series.episode(2, 'hangar');
+    const meridian = meridianStand();
+
+    await renderWorldShots(series.root, second.dir, meridianDeps(meridian));
+
+    const stageRecord = async (episode: Episode) =>
+      JSON.parse(await readFile(episode.file('assets/worlds/stage.json'), 'utf8')) as StageRecord;
+    const opened = { door: { pos: [0, 3, 0], rot: [0, 0, 0] } };
+    const stage = meridian.calls.find((call) => call.args[0] === 'stage')!.args;
+    expect(stage).toEqual(expect.arrayContaining(['--match', '--carry']));
+    expect(meridian.match).toEqual(await stageRecord(first));
+    expect((await stageRecord(first)).sets.hangar!.state_out).toEqual(opened);
+    expect((await stageRecord(second)).sets.hangar!.state_in).toEqual(opened);
+    expect(readWorldRenderRecord(second.dir)!.continuedFrom).toBe(basename(first.dir));
+  });
 });
