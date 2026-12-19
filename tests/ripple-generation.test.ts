@@ -103,7 +103,7 @@ const run = (target: Awaited<ReturnType<typeof project>>, second: number) =>
   runBatch(target, BatchSchema.parse([rippleItem(second)]), { log: false, cacheKey: { test: randomUUID() } });
 
 describe('Ripple generation', () => {
-  it('ST-244: A Ripple item runs the Max workflow\'s Ripple mode', async () => {
+  it("ST-244: A Ripple item runs the Max workflow's Ripple mode", async () => {
     const comfy = fakeComfy();
     const source = clip(5, randomUUID());
     const target = await project('minimax-h3-max', source);
