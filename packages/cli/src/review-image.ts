@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { BlockoutRenderRecordSchema, ValidationError, ensureDir, loadProject } from '@coreslopper/core';
@@ -146,7 +146,7 @@ export function buildReviewPrompt(input: {
   }
   if (input.ripple) {
     lines.push(
-      `The clip is a Ripple attempt: its frame at ${input.ripple.second} s was edited ("${input.ripple.change}", the edited frame ${input.ripple.edited}) and the edit carried through the whole clip, which renders every frame again. Judge it like a new clip, and check that the change holds from the first frame to the last and that nothing changed beyond it; a face or small detail that drifts from the edited frame is a blocking defect only where the defects below name it.`,
+      `The clip is a Ripple attempt: its frame at ${input.ripple.second} s was edited ("${input.ripple.change}", the edited frame ${input.ripple.edited}) and the edit carried through the whole clip, which renders every frame again. Judge it like a new clip, and check that the change holds from the first frame to the last and that nothing changed beyond it; a face or small detail that drifts from the edited frame is a blocking defect only where the defects below name it. Against a predecessor the change itself is no jump.`,
     );
   }
   if (input.guideChecks?.length) {
@@ -244,14 +244,21 @@ interface RippleRecord {
   change: string;
   edited: string;
   replaced?: boolean;
+  /** When the Ripple filed its attempt (ISO); the files are written before the record. */
+  time: string;
 }
+
+/** A file written this long after its record no longer holds the Ripple: another generation replaced it. */
+const RIPPLE_RECORD_SLACK_MS = 2_000;
 
 /**
  * The last Ripple record of a clip under review, by the clip's project-relative path: its attempt file, or the clip a
- * replacing Ripple took the place of. A torn line from a killed run is left out.
+ * replacing Ripple took the place of – while the file is still the Ripple's, not written after its record. A torn
+ * line from a killed run is left out.
  */
-function rippleRecordOf(path: string, clip: string): RippleRecord | undefined {
+function rippleRecordOf(path: string, clip: string, file: string): RippleRecord | undefined {
   if (!existsSync(path)) return undefined;
+  const written = statSync(file).mtimeMs;
   let found: RippleRecord | undefined;
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (!line.trim()) continue;
@@ -261,7 +268,8 @@ function rippleRecordOf(path: string, clip: string): RippleRecord | undefined {
     } catch {
       continue;
     }
-    if (record.out === clip || (record.replaced === true && record.clip === clip)) found = record;
+    if (record.out !== clip && !(record.replaced === true && record.clip === clip)) continue;
+    found = written <= Date.parse(record.time) + RIPPLE_RECORD_SLACK_MS ? record : undefined;
   }
   return found;
 }
@@ -369,18 +377,22 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   // 0073), so they have no start frame to measure.
   // A Ripple attempt is judged against its edited frame instead: the change may touch the first frame too.
   // The record names its files relative to the project.
-  const ripple = clip && project ? rippleRecordOf(join(project.paths.assets, 'review', 'ripples.jsonl'), relative(project.paths.root, clip)) : undefined;
+  const ripple = clip && project ? rippleRecordOf(join(project.paths.assets, 'review', 'ripples.jsonl'), relative(project.paths.root, clip), clip) : undefined;
   const edited = ripple ? join(project!.paths.root, ripple.edited) : undefined;
   if (edited && !existsSync(edited)) throw new ValidationError(`Missing edited frame of the Ripple: ${edited}`);
   let startFrame: string | undefined;
   let startFramePsnr: number | undefined;
-  if (clip && options.shot && cameraShot === undefined && !blockoutShot && !ripple) {
+  if (clip && options.shot && cameraShot === undefined && !blockoutShot) {
+    // A Ripple attempt keeps only a chained shot's start frame, its predecessor's last frame: what must follow on.
+    const chainStart = join(keyframesDir, 'chain', `${options.shot}-start.png`);
     const candidates = options.startFrame
       ? [resolve(options.startFrame)]
-      : [join(keyframesDir, 'chain', `${options.shot}-start.png`), join(keyframesDir, `${options.shot}.png`)];
+      : ripple
+        ? [chainStart]
+        : [chainStart, join(keyframesDir, `${options.shot}.png`)];
     startFrame = candidates.find((path) => existsSync(path));
     if (options.startFrame && !startFrame) throw new ValidationError(`Missing start frame: ${candidates[0]}`);
-    if (startFrame && !options.frames) {
+    if (startFrame && !options.frames && !ripple) {
       const psnr = imagePsnr(images[0]!, startFrame);
       startFramePsnr = Number.isFinite(psnr) ? Number(psnr.toFixed(1)) : 99;
     }
@@ -388,6 +400,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   const chainedFrom = storyboardShot?.chaining?.enabled ? storyboardShot.chaining.from : undefined;
   const continues =
     startFrame !== undefined && startFrame === join(keyframesDir, 'chain', `${options.shot}-start.png`) ? chainedFrom : undefined;
+  if (ripple && continues === undefined) startFrame = undefined;
   const prompt = buildReviewPrompt({
     projectDir: rel(resolve(projectDir)),
     images: images.map(rel),

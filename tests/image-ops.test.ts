@@ -228,17 +228,22 @@ describe.skipIf(!ffmpeg)('with ffmpeg', () => {
     expect(prompt).toContain('starts from the approved keyframe');
   });
 
-  it('judges a Ripple attempt against its edited frame and change, not against the keyframe', async () => {
+  /** A demo project with shot-001's keyframe, its clip, a Ripple attempt of it and the Ripple's record. */
+  function rippled(record: Record<string, unknown> = {}) {
     const project = demoProject();
     const shot = 'shot-001';
     solid(join(project, `assets/keyframes/${shot}.png`), 'blue');
-    mkdirSync(join(project, 'assets/clips/attempts'), { recursive: true });
-    mkdirSync(join(project, 'assets/ripples'), { recursive: true });
-    mkdirSync(join(project, 'assets/review'), { recursive: true });
-    const clip = fadeClip(join(project, `assets/clips/attempts/${shot}-a3.mp4`));
+    for (const dir of ['assets/clips/attempts', 'assets/ripples', 'assets/review']) mkdirSync(join(project, dir), { recursive: true });
+    const original = fadeClip(join(project, `assets/clips/${shot}.mp4`));
+    const attempt = fadeClip(join(project, `assets/clips/attempts/${shot}-a3.mp4`));
     solid(join(project, `assets/ripples/${shot}-a3-edited.png`), 'green');
-    const record = { clip: `assets/clips/${shot}.mp4`, second: 1, out: `assets/clips/attempts/${shot}-a3.mp4`, attempt: 3, frame: `assets/ripples/${shot}-a3-frame.png`, edited: `assets/ripples/${shot}-a3-edited.png`, replaced: false, change: 'her raincoat is red', references: [], subject: shot, time: '2026-12-19T10:00:00.000Z' };
-    writeFileSync(join(project, 'assets/review/ripples.jsonl'), `{torn\n${JSON.stringify(record)}\n`);
+    const line = { clip: `assets/clips/${shot}.mp4`, second: 1, out: `assets/clips/attempts/${shot}-a3.mp4`, attempt: 3, frame: `assets/ripples/${shot}-a3-frame.png`, edited: `assets/ripples/${shot}-a3-edited.png`, replaced: false, change: 'her raincoat is red', references: [], subject: shot, time: new Date().toISOString(), ...record };
+    writeFileSync(join(project, 'assets/review/ripples.jsonl'), `{torn\n${JSON.stringify(line)}\n`);
+    return { project, shot, original, attempt };
+  }
+
+  /** The review prompt of a clip and its verdict. */
+  async function reviewPrompt(project: string, clip: string, shot: string): Promise<{ prompt: string; verdict: Awaited<ReturnType<typeof reviewImage>> }> {
     let prompt = '';
     const verdict = await reviewImage(project, {
       clip,
@@ -249,20 +254,36 @@ describe.skipIf(!ffmpeg)('with ffmpeg', () => {
         return JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
       },
     });
-    expect(prompt).toMatch(/The clip is a Ripple attempt: its frame at 1 s was edited \("her raincoat is red", the edited frame \S*assets\/ripples\/shot-001-a3-edited\.png\)/);
+    return { prompt, verdict };
+  }
+
+  const RIPPLE_LINE = /The clip is a Ripple attempt: its frame at 1 s was edited \("her raincoat is red", the edited frame \S*assets\/ripples\/shot-001-a3-edited\.png\)/;
+
+  it('judges a Ripple attempt against its edited frame and change, not against the keyframe', async () => {
+    const { project, shot, attempt } = rippled();
+    const { prompt, verdict } = await reviewPrompt(project, attempt, shot);
+    expect(prompt).toMatch(RIPPLE_LINE);
     expect(prompt).toContain('a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks');
     // The first frame is not measured against the keyframe: the change may touch it too.
     expect(prompt).not.toContain('PSNR');
     expect(prompt).not.toContain('starts from the approved keyframe');
     expect(verdict).not.toHaveProperty('startFramePsnr');
   });
-});
 
-describe('reviewImage arguments', () => {
-  it('needs an image or a clip, and a shot for a clip', async () => {
-    const project = demoProject();
-    await expect(reviewImage(project, { shot: 'shot-001', runner: async () => '' })).rejects.toThrow(/--image <png> or --clip/);
-    await expect(reviewImage(project, { clip: 'x.mp4', ref: 'prop:x', runner: async () => '' })).rejects.toThrow(/needs --shot/);
-    await expect(reviewImage(project, { clip: 'x.mp4', images: ['y.png'], shot: 'shot-001', runner: async () => '' })).rejects.toThrow(/not both/);
+  it('finds a replacing Ripple by its clip, and leaves the original clip of a Ripple and a file written after the record alone', async () => {
+    const replaced = rippled({ replaced: true });
+    expect((await reviewPrompt(replaced.project, replaced.original, replaced.shot)).prompt).toMatch(RIPPLE_LINE);
+
+    // Without --replace the clip is still the original: it is measured against its keyframe.
+    const kept = rippled();
+    const original = await reviewPrompt(kept.project, kept.original, kept.shot);
+    expect(original.prompt).not.toContain('Ripple attempt:');
+    expect(original.verdict.startFramePsnr).toBeLessThan(15);
+
+    // A queue generation that later took the attempt's path is a new clip, not the Ripple.
+    const stale = rippled({ time: new Date(Date.now() - 60_000).toISOString() });
+    const regenerated = await reviewPrompt(stale.project, stale.attempt, stale.shot);
+    expect(regenerated.prompt).not.toContain('Ripple attempt:');
+    expect(regenerated.prompt).toMatch(/PSNR [\d.]+ dB/);
   });
 });

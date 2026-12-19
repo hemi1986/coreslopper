@@ -1000,7 +1000,12 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       }
 
       const out = resolveOut(project.paths.root, entry.out, project.paths.series);
-      const attemptFile = attemptPath(out, entry.attempt, extname(generated.file) || extname(out));
+      const extension = extname(generated.file) || extname(out);
+      // An attempt file the entry does not own – a Ripple's (ST-245) – keeps its verdict: the attempt moves past it.
+      while (existsSync(attemptPath(out, entry.attempt, extension)) && !entry.attempts.some((item) => item.n === entry.attempt)) {
+        entry.attempt += 1;
+      }
+      const attemptFile = attemptPath(out, entry.attempt, extension);
       await ensureDir(dirname(attemptFile));
       await copyFile(generated.file, attemptFile);
       const record: QueueAttempt = {
@@ -1014,6 +1019,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         await copyFile(generated.file, out);
       }
       patch(entry.id, (current) => {
+        current.attempt = record.n;
         current.attempts = [...current.attempts.filter((item) => item.n !== record.n), record];
         current.provider = undefined;
         current.status = current.review ? 'reviewing' : 'passed';
