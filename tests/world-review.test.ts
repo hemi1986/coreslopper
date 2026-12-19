@@ -2,12 +2,14 @@
 // frame of each of its filed clips. The fixture's world render comes from a stand-in for Meridian, whose clips are
 // text files, so the frame extraction and the sheet are fakes; one test runs them on real clips with ffmpeg.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SheetTile } from '../packages/cli/src/component-review.ts';
 import { mediaInfo } from '../packages/cli/src/image-ops.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
-import { renderWorldShots } from '../packages/cli/src/world-render.ts';
+import type { ImageVerdict } from '../packages/cli/src/review-image.ts';
+import { readWorldRenderRecord, renderWorldShots } from '../packages/cli/src/world-render.ts';
 import { reviewWorldShot, type WorldReviewDeps } from '../packages/cli/src/world-review.ts';
 import { meridianStand } from './helpers/meridian-stand.ts';
 import { worldRenderWorkspace, type WorldRenderOptions, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
@@ -111,6 +113,34 @@ describe('review-image --world', () => {
     expect(verdict).toMatchObject({ subject: 'world:shot-003', attempt: 1, verdict: 'pass', image: expect.stringContaining('world-shot-003.png') });
     expect(verdict.clip).toBeUndefined();
     expect(verdict.startFramePsnr).toBeUndefined();
+  });
+
+  it('records the input hash and quality of the world render it judged, so an earlier or draft one can be told apart', async () => {
+    const target = await workspace();
+    const rendered = () => readWorldRenderRecord(target.projectDir)!;
+    const log = () =>
+      readFileSync(target.file('assets/review/verdicts.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as ImageVerdict);
+
+    await render(target, { draft: true });
+    const draft = rendered().inputHash;
+    await review(target, 'shot-003');
+    await render(target);
+    const final = rendered().inputHash;
+    await review(target, 'shot-003');
+    await target.direction('shot-003', { target: 'door', note: 'The door rises slowly.' });
+    await render(target);
+    const changed = rendered().inputHash;
+    await review(target, 'shot-003');
+
+    expect(new Set([draft, final, changed]).size).toBe(3);
+    expect(log().map((verdict) => verdict.worldRender)).toEqual([
+      { inputHash: draft, quality: 'draft' },
+      { inputHash: final, quality: 'final' },
+      { inputHash: changed, quality: 'final' },
+    ]);
   });
 
   it.skipIf(!ffmpeg)('reads the frames of the filed clips and puts them on a sheet with ffmpeg', async () => {

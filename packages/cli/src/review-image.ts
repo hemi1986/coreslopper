@@ -26,6 +26,11 @@ export interface ImageVerdict {
   clip?: string;
   /** A clip review: PSNR in dB of the first frame against the start keyframe (see START_DRIFT_DB). */
   startFramePsnr?: number;
+  /**
+   * A world shot review: the input hash and quality of the world render it judged, from `assets/worlds/render.json`.
+   * A verdict on a draft or on an earlier world render does not count for the current final one.
+   */
+  worldRender?: { inputHash: string; quality: 'draft' | 'final' };
 }
 
 /** Below this PSNR the first frame of a clip no longer shows its start keyframe; the reviewer is told to compare them. */

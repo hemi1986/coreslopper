@@ -135,6 +135,8 @@ export async function reviewWorldShot(projectDir: string, options: ReviewWorldSh
     attempt: options.attempt ?? 1,
     ...notesOnlyPass(await judge(run, prompt)),
     reviewedAt: new Date().toISOString(),
+    // Read before the frames were: a world render that files meanwhile leaves this verdict on the earlier one.
+    worldRender: { inputHash: record.inputHash, quality: record.quality },
   };
   const log = join(project.paths.assets, 'review', 'verdicts.jsonl');
   await ensureDir(dirname(log));
