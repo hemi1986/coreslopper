@@ -268,21 +268,25 @@ export interface LibraryUseConfig<Entry, Data = unknown> {
   /** Refuse a target row of the same id that does not come from this entry. */
   refuse?: (existing: YAMLMap, targetDir: string) => void;
   /** The row for a target that takes the entry afresh. */
-  row: (entry: Entry, plan: LibraryUsePlan<Data>, copied: (name: string) => string) => { node: Record<string, unknown>; labels: string[] };
-  /** Add what the target lacks; the labels added and whether the row changed. */
+  row: (entry: Entry, plan: LibraryUsePlan<Data>, copied: (name: string) => string) => { node: Record<string, unknown>; labels: string[]; world?: boolean };
+  /** Add what the target lacks; the labels added, whether the row changed, and whether it gains a set's `world`. */
   merge: (
     existing: YAMLMap,
     doc: Document,
     entry: Entry,
     plan: LibraryUsePlan<Data>,
     copied: (name: string) => string,
-  ) => { labels: string[]; changed: boolean };
+  ) => { labels: string[]; changed: boolean; world?: boolean };
 }
 
 /** One use's result, before a kind maps it to its own words. */
 export interface LibraryUseOutcome {
   id: string;
   updated: boolean;
+  /** True when the target's bible is written (a plan: would be). */
+  changed: boolean;
+  /** True when that writes the row's `world` (a set's set world). */
+  world: boolean;
   files: string[];
   labels: string[];
 }
@@ -741,25 +745,28 @@ export function defineLibraryKind<
       let updated = false;
       let labels: string[] = [];
       let changed = false;
+      let world = false;
       if (existing) {
         updated = true;
         const merged = config.use.merge(existing, doc, entry, plan, copied);
         labels = merged.labels;
         changed = merged.changed;
+        world = merged.world === true;
       } else {
         const row = config.use.row(entry, plan, copied);
         labels = row.labels;
+        world = row.world === true;
         list.add(doc.createNode(row.node));
         changed = true;
       }
       if (updated && !changed) {
         // Nothing to add to the bible; the copies above only restore files the target lost.
         await commitCopies(staged);
-        return { id, updated, files, labels: [] };
+        return { id, updated, changed, world, files, labels: [] };
       }
       const parsed = config.use.schema.safeParse(doc.toJS());
       if (!parsed.success) throw new ValidationError(`${config.useFile} would be invalid: ${parsed.error.issues[0]?.message ?? 'unknown error'}`);
-      if (options.planOnly) return { id, updated, files, labels };
+      if (options.planOnly) return { id, updated, changed, world, files, labels };
       const before = existsSync(file) ? await readFile(file, 'utf8') : undefined;
       try {
         await writeTextAtomic(file, doc.toString());
@@ -775,7 +782,7 @@ export function defineLibraryKind<
         await cleanup();
         throw error;
       }
-      return { id, updated, files, labels };
+      return { id, updated, changed, world, files, labels };
     } catch (error) {
       await cleanup();
       throw error;

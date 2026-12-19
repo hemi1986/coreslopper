@@ -1004,10 +1004,14 @@ set
       const files = `${result.files.length} ${result.files.length === 1 ? 'file' : 'files'}`;
       const plates = `${result.plates.length} ${result.plates.length === 1 ? 'plate' : 'plates'}`;
       if (options.plan) {
-        console.log(`Plan for ${result.set} in ${basename(dir)}: ${files} to copy, ${plates} to add. Nothing is written.`);
+        const world = result.world ? ' sets.yaml would name its set world.' : '';
+        console.log(`Plan for ${result.set} in ${basename(dir)}: ${files} to copy, ${plates} to add.${world} Nothing is written.`);
         for (const file of result.files) console.log(`  ${file}`);
-      } else if (result.updated && !result.files.length && !result.plates.length) console.log(`✔ ${result.set} is already in ${basename(dir)}`);
-      else console.log(`✔ ${result.set} ${result.updated ? 'updated in' : 'added to'} ${basename(dir)}: ${files}, ${plates}`);
+      } else if (result.updated && !result.changed && !result.files.length) console.log(`✔ ${result.set} is already in ${basename(dir)}`);
+      else {
+        const world = result.world ? '; sets.yaml now names its set world' : '';
+        console.log(`✔ ${result.set} ${result.updated ? 'updated in' : 'added to'} ${basename(dir)}: ${files}, ${plates}${world}`);
+      }
     }),
   );
 
