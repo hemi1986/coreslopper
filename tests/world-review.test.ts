@@ -158,6 +158,9 @@ describe('review-image --world', () => {
     expect(BLOCKING_DEFECTS).toContain(`in a world shot, ${DEFECTS}`);
     expect(fake.prompts[0]).toContain(`Fail only for a blocking defect: ${DEFECTS}.`);
     expect(fake.prompts[0]).not.toContain('draft');
+    const agent = readFileSync(join(process.cwd(), 'workspace/.claude/agents/art-director.md'), 'utf8');
+    expect(agent).toContain(`Blocking defects: ${DEFECTS}.`);
+    expect(agent).toContain('A draft (640x360) is judged for all of them except picture quality.');
   });
 
   it('judges a draft for every world-shot defect but not for its picture quality', async () => {
