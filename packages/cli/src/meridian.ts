@@ -3,17 +3,23 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
+  MERIDIAN_DEFAULT_GPU_ADAPTER,
   MERIDIAN_DIR_VARIABLE,
+  MERIDIAN_GPU_ADAPTER_VARIABLE,
   MERIDIAN_INSTALL_FOLDER,
   MERIDIAN_PIN,
   MERIDIAN_REPOSITORY,
   ValidationError,
   isCpuDevice,
   isPinnedMeridianVersion,
+  isWsl,
+  meridianCpuAdvice,
   meridianDoctorFacts,
+  meridianGpuEnvironment,
   meridianPythonPath,
   type MeridianDoctorFacts,
 } from '@coreslopper/core';
+import { updateEnvFile } from './publish-auth.js';
 import { detectTools } from './tools.js';
 
 /**
@@ -71,21 +77,28 @@ export interface MeridianInstallation {
   python: string;
   /** `workspace`: `.tools/meridian/`; `own`: the checkout `MERIDIAN_DIR` names. */
   source: 'workspace' | 'own';
+  /** The workspace whose `.env` the calls read (`MERIDIAN_GPU_ADAPTER`). */
+  root: string;
 }
 
-function installation(dir: string, source: MeridianInstallation['source'], platform: NodeJS.Platform): MeridianInstallation {
-  return { dir, python: join(dir, ...meridianPythonPath(platform).split('/')), source };
+function installation(
+  dir: string,
+  source: MeridianInstallation['source'],
+  platform: NodeJS.Platform,
+  root: string,
+): MeridianInstallation {
+  return { dir, python: join(dir, ...meridianPythonPath(platform).split('/')), source, root: resolve(root) };
 }
 
-/** The value `MERIDIAN_DIR` has in the environment or, failing that, in the workspace's `.env`. */
-export function meridianDirSetting(root: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const fromEnv = env[MERIDIAN_DIR_VARIABLE]?.trim();
+/** The value a variable has in the environment or, failing that, in the workspace's `.env`; empty counts as not set. */
+function meridianSetting(root: string, name: string, env: NodeJS.ProcessEnv): string | undefined {
+  const fromEnv = env[name]?.trim();
   if (fromEnv) return fromEnv;
   const file = join(root, '.env');
   if (!existsSync(file)) return undefined;
   try {
     for (const line of readFileSync(file, 'utf8').split('\n')) {
-      const match = line.match(new RegExp(`^\\s*(?:export\\s+)?${MERIDIAN_DIR_VARIABLE}\\s*=\\s*(.*?)\\s*$`));
+      const match = line.match(new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=\\s*(.*?)\\s*$`));
       if (!match) continue;
       const value = match[1]!.replace(/^(['"])(.*)\1$/, '$2').trim();
       if (value) return value;
@@ -96,6 +109,17 @@ export function meridianDirSetting(root: string, env: NodeJS.ProcessEnv = proces
   return undefined;
 }
 
+/** The value `MERIDIAN_DIR` has in the environment or, failing that, in the workspace's `.env`. */
+export function meridianDirSetting(root: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return meridianSetting(root, MERIDIAN_DIR_VARIABLE, env);
+}
+
+/** The environment Meridian runs with: under WSL it renders on the GPU the workspace names, not on the CPU. */
+export function meridianEnvironment(root: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  if (!isWsl(env)) return env;
+  return { ...env, ...meridianGpuEnvironment(env, meridianSetting(root, MERIDIAN_GPU_ADAPTER_VARIABLE, env)) };
+}
+
 /** Where Meridian is: the own checkout `MERIDIAN_DIR` names, else `.tools/meridian/`. Whether it is there is not checked. */
 export function findMeridian(
   root: string,
@@ -103,8 +127,8 @@ export function findMeridian(
 ): MeridianInstallation {
   const platform = options.platform ?? process.platform;
   const own = meridianDirSetting(root, options.env);
-  if (own) return installation(resolve(root, own), 'own', platform);
-  return installation(join(resolve(root), ...MERIDIAN_INSTALL_FOLDER.split('/')), 'workspace', platform);
+  if (own) return installation(resolve(root, own), 'own', platform, root);
+  return installation(join(resolve(root), ...MERIDIAN_INSTALL_FOLDER.split('/')), 'workspace', platform, root);
 }
 
 export interface MeridianAnswer {
@@ -120,7 +144,7 @@ export interface MeridianAnswer {
 
 export interface MeridianCallOptions {
   run?: RunProcess;
-  /** The environment Meridian runs with; default `process.env`. */
+  /** The environment Meridian runs with, plus the GPU variables of `meridianEnvironment`; default `process.env`. */
   env?: NodeJS.ProcessEnv;
   /** Where relative paths in the arguments resolve; default the installation's folder. */
   cwd?: string;
@@ -145,7 +169,7 @@ export async function callMeridian(
   const run = options.run ?? runProcess;
   const result = await run(target.python, [join(target.dir, 'studio.py'), ...args, '--json'], {
     cwd: options.cwd ?? target.dir,
-    env: options.env ?? process.env,
+    env: meridianEnvironment(target.root, options.env ?? process.env),
     timeoutMs: options.timeoutMs,
   });
   if (result.error) return { exit: null, ok: false, data: {}, message: `Meridian did not start: ${result.error}` };
@@ -181,6 +205,8 @@ export interface MeridianFacts {
   folder: string;
   device?: string;
   opengl?: string;
+  /** Under WSL: `MERIDIAN_GPU_ADAPTER`, the part of the GPU's name Meridian renders on. */
+  adapter?: string;
   /** Meridian renders on the CPU: ready, but slow. */
   cpu: boolean;
 }
@@ -199,12 +225,13 @@ function refused(reason: string): MeridianInstallResult {
   return { kind: 'refused', reason };
 }
 
-function factsOf(facts: MeridianDoctorFacts, folder: string): MeridianFacts {
+function factsOf(facts: MeridianDoctorFacts, folder: string, adapter?: string): MeridianFacts {
   return {
     version: MERIDIAN_PIN.tag,
     folder,
     device: facts.device,
     opengl: facts.opengl,
+    ...(adapter ? { adapter } : {}),
     cpu: isCpuDevice(facts.device),
   };
 }
@@ -241,12 +268,29 @@ export async function installMeridian(root: string, deps: MeridianInstallDeps = 
   const target = join(workspace, ...MERIDIAN_INSTALL_FOLDER.split('/'));
   const staging = `${target}.installing`;
   const previous = `${target}.previous`;
-  const existing = installation(target, 'workspace', platform);
+  const existing = installation(target, 'workspace', platform, workspace);
   const env = deps.env ?? process.env;
 
+  // Under WSL the doctor must run on the GPU the workspace names, so `.env` gets it first.
+  let adapterChecked = false;
+  const adapterFor = async (): Promise<string | undefined> => {
+    if (!isWsl(env)) return undefined;
+    if (!adapterChecked) {
+      adapterChecked = true;
+      if (!meridianSetting(workspace, MERIDIAN_GPU_ADAPTER_VARIABLE, env)) {
+        const smi = await run('nvidia-smi', ['-L'], { env, timeoutMs: 15_000 });
+        if (!smi.error && smi.status === 0) {
+          await updateEnvFile({ [MERIDIAN_GPU_ADAPTER_VARIABLE]: MERIDIAN_DEFAULT_GPU_ADAPTER }, join(workspace, '.env'));
+        }
+      }
+    }
+    return meridianSetting(workspace, MERIDIAN_GPU_ADAPTER_VARIABLE, env);
+  };
+
   if (existsSync(existing.python) && existsSync(join(target, 'studio.py'))) {
+    await adapterFor();
     const facts = meridianDoctorFacts((await callMeridian(existing, ['doctor'], { run, env })).data);
-    if (facts.ok && isPinnedMeridianVersion(facts.version)) return { kind: 'current', ...factsOf(facts, target) };
+    if (facts.ok && isPinnedMeridianVersion(facts.version)) return { kind: 'current', ...factsOf(facts, target, await adapterFor()) };
   }
 
   await mkdir(toolsDir, { recursive: true });
@@ -282,7 +326,7 @@ export async function installMeridian(root: string, deps: MeridianInstallDeps = 
     return fail(`Meridian ${MERIDIAN_PIN.tag} has no studio.py and requirements.txt; it is not installed`);
   }
 
-  const candidate = installation(staging, 'workspace', platform);
+  const candidate = installation(staging, 'workspace', platform, workspace);
   const venv = await step('Creating the Python 3.12 environment', 'uv', ['venv', '--python', '3.12', join(staging, '.venv')], staging);
   if (venv) return fail(venv);
   const packages = await step('Installing Meridian\'s packages', 'uv', [
@@ -291,6 +335,7 @@ export async function installMeridian(root: string, deps: MeridianInstallDeps = 
   if (packages) return fail(packages);
 
   log("→ Checking Meridian (doctor)");
+  const adapter = await adapterFor();
   const answer = await callMeridian(candidate, ['doctor'], { run, env });
   const facts = meridianDoctorFacts(answer.data);
   if (!answer.ok || !facts.ok) return fail(facts.reason ?? answer.message ?? "Meridian's doctor did not answer ok");
@@ -304,7 +349,7 @@ export async function installMeridian(root: string, deps: MeridianInstallDeps = 
     return fail(`Meridian could not be moved into ${MERIDIAN_INSTALL_FOLDER}: ${error instanceof Error ? error.message : String(error)}`);
   }
   await rm(previous, { recursive: true, force: true });
-  return { kind: 'installed', ...factsOf(facts, target) };
+  return { kind: 'installed', ...factsOf(facts, target, adapter) };
 }
 
 /** The lines the command prints for a result. */
@@ -320,7 +365,7 @@ export function meridianInstallLines(result: MeridianInstallResult, root: string
       const device = result.device ? `device ${result.device}${result.cpu ? ' (the CPU – renders are slow)' : ''}` : 'device unknown';
       const opengl = result.opengl ? `OpenGL ${result.opengl}` : 'OpenGL unknown';
       const head = result.kind === 'current' ? `Meridian ${result.version} is installed` : `✔ Meridian ${result.version} installed in ${here(result.folder)}`;
-      return [`${head} – ${device}, ${opengl}`];
+      return [`${head} – ${device}, ${opengl}`, ...(result.cpu ? [meridianCpuAdvice(result.device)] : [])];
     }
   }
 }

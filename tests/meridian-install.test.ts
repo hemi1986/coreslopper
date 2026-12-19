@@ -45,13 +45,16 @@ interface FakeOptions {
   /** What the doctor of a given version answers (stdout JSON and exit code); default ok. */
   doctor?: Record<string, { status: number; answer: Record<string, unknown> }>;
   failStep?: 'clone' | 'venv' | 'pip';
+  /** Whether nvidia-smi answers; default yes. */
+  nvidiaSmi?: boolean;
 }
 
 const OK_DOCTOR = { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6.0 NVIDIA 576.80' };
 
 /** Stand-ins for git, uv and Meridian's Python: they write what the real tools would write and record every call. */
-function fakeWorld(options: FakeOptions = {}): { run: RunProcess; calls: string[] } {
+function fakeWorld(options: FakeOptions = {}): { run: RunProcess; calls: string[]; doctorEnvs: NodeJS.ProcessEnv[] } {
   const calls: string[] = [];
+  const doctorEnvs: NodeJS.ProcessEnv[] = [];
   const run: RunProcess = async (command, args, runOptions = {}): Promise<ProcessResult> => {
     calls.push([command, ...args].join(' '));
     const done = (stdout = ''): ProcessResult => ({ status: 0, stdout, stderr: '' });
@@ -73,16 +76,19 @@ function fakeWorld(options: FakeOptions = {}): { run: RunProcess; calls: string[
       if (options.failStep === 'pip') return { status: 1, stdout: '', stderr: 'No matching distribution' };
       return done();
     }
+    if (command === 'nvidia-smi') {
+      return options.nvidiaSmi === false ? { status: null, stdout: '', stderr: '', error: 'spawn nvidia-smi ENOENT' } : done('GPU 0: NVIDIA GeForce RTX 5070 Ti\n');
+    }
     if (command.endsWith(join('.venv', 'bin', 'python')) && args[0]?.endsWith('studio.py')) {
+      doctorEnvs.push({ ...runOptions.env });
       const folder = dirname(args[0]);
       const version = readFileSync(join(folder, 'VERSION'), 'utf8');
       const scripted = options.doctor?.[version] ?? { status: 0, answer: { ...OK_DOCTOR, version } };
       return { status: scripted.status, stdout: JSON.stringify(scripted.answer), stderr: '' };
     }
-    void runOptions;
     return { status: 127, stdout: '', stderr: `unexpected ${command}` };
   };
-  return { run, calls };
+  return { run, calls, doctorEnvs };
 }
 
 /** A workspace that already holds an installation of this version in `.tools/meridian/`. */
@@ -160,6 +166,93 @@ describe('Meridian install', () => {
     await expect(runMeridianInstall(root, { ...withTools, run: world.run, log: () => undefined })).rejects.toThrow('OpenGL 4.3 is not available');
     expect(readFileSync(join(root, '.tools', 'meridian', 'VERSION'), 'utf8')).toBe('0.2.0');
     expect(readdirSync(join(root, '.tools'))).toEqual(['meridian']);
+  });
+});
+
+describe('Meridian on the GPU', () => {
+  const wsl = { ...withTools, env: { WSL_DISTRO_NAME: 'Ubuntu' } };
+
+  it('ST-250: Under WSL the install selects the NVIDIA GPU', async () => {
+    const root = workspace();
+    const world = fakeWorld();
+    const result = await installMeridian(root, { ...wsl, run: world.run, log: () => undefined });
+
+    expect(result.kind).toBe('installed');
+    expect(readFileSync(join(root, '.env'), 'utf8')).toContain('MERIDIAN_GPU_ADAPTER=NVIDIA\n');
+    expect(world.doctorEnvs).toHaveLength(1);
+    expect(world.doctorEnvs[0]).toMatchObject({ GALLIUM_DRIVER: 'd3d12', MESA_D3D12_DEFAULT_ADAPTER_NAME: 'NVIDIA' });
+    expect(result).toMatchObject({ adapter: 'NVIDIA' });
+  });
+
+  it('ST-250: A driver the environment sets is kept', async () => {
+    const root = workspace();
+    const world = fakeWorld();
+    await installMeridian(root, { ...wsl, env: { ...wsl.env, GALLIUM_DRIVER: 'zink' }, run: world.run, log: () => undefined });
+
+    expect(world.doctorEnvs[0]).toMatchObject({ GALLIUM_DRIVER: 'zink', MESA_D3D12_DEFAULT_ADAPTER_NAME: 'NVIDIA' });
+  });
+
+  it('ST-250: Outside WSL no driver variable is set', async () => {
+    const root = workspace();
+    const world = fakeWorld();
+    await installMeridian(root, { ...withTools, run: world.run, log: () => undefined });
+
+    expect(world.doctorEnvs).toHaveLength(1);
+    expect(world.doctorEnvs[0]).not.toHaveProperty('GALLIUM_DRIVER');
+    expect(world.doctorEnvs[0]).not.toHaveProperty('MESA_D3D12_DEFAULT_ADAPTER_NAME');
+    expect(world.calls.some((call) => call.startsWith('nvidia-smi'))).toBe(false);
+    expect(existsSync(join(root, '.env'))).toBe(false);
+  });
+
+  it('ST-250: The CPU as the device is named', async () => {
+    const root = workspace();
+    const cpu = { status: 0, answer: { ok: true, version: '0.3.0', gpu: 'llvmpipe (LLVM 20.1.2, 256 bits)', opengl: '4.5 (Core Profile) Mesa 25.2.8' } };
+    const lines: string[] = [];
+    const result = await runMeridianInstall(root, { ...withTools, run: fakeWorld({ doctor: { '0.3.0': cpu } }).run, log: (line) => lines.push(line) });
+
+    expect(result.kind).toBe('installed');
+    expect(lines).toContain(
+      "Meridian renders on the CPU (llvmpipe (LLVM 20.1.2, 256 bits)): a world render will take hours. Under WSL set MERIDIAN_GPU_ADAPTER in .env to a part of your GPU's name.",
+    );
+  });
+
+  it('keeps an adapter the workspace names, and a MESA variable the environment sets', async () => {
+    const root = workspace();
+    writeFileSync(join(root, '.env'), 'FAL_KEY=x\nMERIDIAN_GPU_ADAPTER=RTX 4090\n');
+    const world = fakeWorld();
+    await installMeridian(root, { ...wsl, run: world.run, log: () => undefined });
+    expect(world.doctorEnvs[0]).toMatchObject({ GALLIUM_DRIVER: 'd3d12', MESA_D3D12_DEFAULT_ADAPTER_NAME: 'RTX 4090' });
+    expect(world.calls.some((call) => call.startsWith('nvidia-smi'))).toBe(false);
+    expect(readFileSync(join(root, '.env'), 'utf8')).toBe('FAL_KEY=x\nMERIDIAN_GPU_ADAPTER=RTX 4090\n');
+
+    const other = workspace();
+    const second = fakeWorld();
+    await installMeridian(other, { ...wsl, env: { ...wsl.env, MESA_D3D12_DEFAULT_ADAPTER_NAME: 'AMD' }, run: second.run, log: () => undefined });
+    expect(second.doctorEnvs[0]).toMatchObject({ MESA_D3D12_DEFAULT_ADAPTER_NAME: 'AMD' });
+  });
+
+  it('writes no adapter when nvidia-smi does not answer, and still sets the driver', async () => {
+    const root = workspace();
+    const world = fakeWorld({ nvidiaSmi: false });
+    const result = await installMeridian(root, { ...wsl, run: world.run, log: () => undefined });
+
+    expect(existsSync(join(root, '.env'))).toBe(false);
+    expect(world.doctorEnvs[0]).toMatchObject({ GALLIUM_DRIVER: 'd3d12' });
+    expect(world.doctorEnvs[0]).not.toHaveProperty('MESA_D3D12_DEFAULT_ADAPTER_NAME');
+    expect(result).not.toHaveProperty('adapter', 'NVIDIA');
+  });
+
+  it('runs every Meridian call with the GPU variables of the workspace', async () => {
+    const root = workspace();
+    installed(root, '0.3.0');
+    writeFileSync(join(root, '.env'), 'MERIDIAN_GPU_ADAPTER=NVIDIA\n');
+    const seen: NodeJS.ProcessEnv[] = [];
+    const run: RunProcess = async (_command, _args, options) => {
+      seen.push({ ...options?.env });
+      return { status: 0, stdout: '{"ok":true}', stderr: '' };
+    };
+    await callMeridian(findMeridian(root, { env: {}, platform: 'linux' }), ['doctor'], { run, env: { WSL_DISTRO_NAME: 'Ubuntu' } });
+    expect(seen[0]).toMatchObject({ WSL_DISTRO_NAME: 'Ubuntu', GALLIUM_DRIVER: 'd3d12', MESA_D3D12_DEFAULT_ADAPTER_NAME: 'NVIDIA' });
   });
 });
 
