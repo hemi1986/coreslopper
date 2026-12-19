@@ -4,17 +4,22 @@
 
 **Progress: 121 of 133 domain stories done** · scenarios 447 of 492
 
-**269 stories** · In Progress: 0 · Ready: 23 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 246 · Superseded: 0
+**269 stories** · In Progress: 1 · Ready: 22 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 246 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-252](ST-252-meridian-run-passes-a-command-through.md) | meridian run passes a command to the installed Meridian | task | – | should | – | medium | ST-250 |
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
 | [ST-253](ST-253-a-set-names-its-set-world.md) | A set names its set world and a plate its plate view | domain | Bibles | should | – | medium | – |
 | [ST-256](ST-256-world-plates-renders-plates.md) | world plates renders the plates of a set from its set world | domain | Bibles | should | – | medium | ST-250, ST-253 |
 | [ST-257](ST-257-world-plates-plan-canon-and-current.md) | world plates plans, renders a canon, and skips current plates | domain | Bibles | should | – | low | ST-256 |

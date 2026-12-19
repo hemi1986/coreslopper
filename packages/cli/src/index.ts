@@ -1057,7 +1057,7 @@ set
 
 const meridian = program
   .command('meridian')
-  .description('Meridian, the optional local 3D studio that builds set worlds: install, status.');
+  .description('Meridian, the optional local 3D studio that builds set worlds: install, status, run.');
 
 meridian
   .command('install')
@@ -1077,6 +1077,18 @@ meridian
     run(async () => {
       const { runMeridianStatus } = await import('./meridian.js');
       await runMeridianStatus(repoRoot(), { json: options.json });
+    }),
+  );
+
+meridian
+  .command('run')
+  .description("Run Meridian's own command line with the workspace's installation and GPU environment: meridian run -- catalog --json. Its output and exit code pass through unchanged; its CoreSlopper adapter commands (slots, board, suggest, publish, handoff) are refused.")
+  .argument('[args...]', "Meridian's arguments, after --")
+  .allowUnknownOption()
+  .action((args: string[]) =>
+    run(async () => {
+      const { runMeridianCommand } = await import('./meridian.js');
+      process.exitCode = await runMeridianCommand(repoRoot(), args);
     }),
   );
 
