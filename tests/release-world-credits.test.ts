@@ -1,0 +1,119 @@
+// ST-273: the release texts credit the media of a set world. The two records are written here as `world render`
+// (ST-260) and `world plates` (ST-256) write them; `release` runs with fake media tools and no Meridian.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parse, stringify } from 'yaml';
+import { buildRelease, releaseMediaCredits } from '../packages/cli/src/release.ts';
+import { WorldPlatesRecordSchema, WorldRenderRecordSchema, loadProject, type WorldPlateCredit } from '../packages/core/src/index.ts';
+import { cleanupFixtures, fakeDeps, fixture } from './helpers/release-fixture.ts';
+
+afterEach(cleanupFixtures);
+
+const texture = (credit?: string): WorldPlateCredit => ({ id: 'earth', role: 'texture', rights: 'licensed', ...(credit ? { credit } : {}) });
+
+type Shot = Record<string, unknown> & { refs: Record<string, unknown> };
+
+/** A music video with the set world "hangar" and its plate "wide"; `shots` changes shots of the storyboard by id. */
+async function setWorldProject(shots: Record<string, (shot: Shot) => Shot> = {}): Promise<string> {
+  const dir = await fixture();
+  await writeFile(
+    join(dir, 'sets.yaml'),
+    stringify({
+      version: 1,
+      sets: [
+        {
+          id: 'hangar',
+          name: 'Hangar',
+          description: 'A hangar.',
+          prompt: 'Hangar.',
+          world: 'sets/hangar/world/venue.yaml',
+          plates: [{ id: 'wide', angle: 'wide', view: { target: 'door' } }],
+        },
+      ],
+    }),
+  );
+  const storyboard = parse(await readFile(join(dir, 'storyboard.yaml'), 'utf8')) as { shots: Shot[] };
+  storyboard.shots = storyboard.shots.map((shot) => shots[shot.id as string]?.(shot) ?? shot);
+  await writeFile(join(dir, 'storyboard.yaml'), stringify(storyboard));
+  return dir;
+}
+
+/** The shot as a world shot in "hangar". */
+const worldShot = ({ motion: _motion, camera: _camera, ...shot }: Shot): Shot => ({
+  ...shot,
+  source: 'world',
+  refs: { ...shot.refs, characters: [], sets: ['hangar'] },
+});
+
+/** The shot as an AI clip whose keyframe starts from a plate of "hangar". */
+const onPlate = ({ motion: _motion, ...shot }: Shot): Shot => ({
+  ...shot,
+  source: 'ai-clip',
+  prompts: { keyframe: 'The hangar.', video: 'A slow push.' },
+  refs: { ...shot.refs, sets: ['hangar'], plate: 'hangar/wide' },
+});
+
+async function writeRecord(file: string, record: unknown): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, `${JSON.stringify(record, null, 2)}\n`);
+}
+
+/** `assets/worlds/render.json` as a world render of "shot-001" in "hangar" writes it. */
+const renderRecord = (dir: string, credits: WorldPlateCredit[]) =>
+  writeRecord(
+    join(dir, 'assets', 'worlds', 'render.json'),
+    WorldRenderRecordSchema.parse({
+      version: 1,
+      meridianVersion: '0.3.0',
+      quality: 'final',
+      settings: { shortSide: 1080, samples: 8, rays: 256, crf: 15 },
+      inputHash: 'a'.repeat(64),
+      fps: 30,
+      sets: ['hangar'],
+      shots: [{ shot: 'shot-001', set: 'hangar', frames: 120, clips: [{ orientation: '16x9', file: 'assets/worlds/shot-001.16x9.mp4' }] }],
+      credits,
+    }),
+  );
+
+/** `sets/hangar/world-plates.json` as `world plates` writes it for the plate "wide", under a canon or project folder. */
+const platesRecord = (folder: string, credits: WorldPlateCredit[]) =>
+  writeRecord(
+    join(folder, 'sets', 'hangar', 'world-plates.json'),
+    WorldPlatesRecordSchema.parse({
+      version: 1,
+      set: 'hangar',
+      world: 'sets/hangar/world/venue.yaml',
+      worldHash: 'b'.repeat(64),
+      meridianVersion: '0.3.0',
+      size: { orientation: 'landscape', shortSide: 1080, width: 1920, height: 1080 },
+      quality: { samples: 8, rays: 256 },
+      plates: [{ id: 'wide', ref: 'sets/hangar/plates/wide.png', view: { target: 'door' } }],
+      credits,
+    }),
+  );
+
+/** Builds the release package; returns the descriptions and captions of every post and `texts/youtube.md`. */
+async function release(dir: string) {
+  const result = await buildRelease({ projectDir: dir, root: dir, deps: fakeDeps() });
+  const youtube = await readFile(join(dir, 'renders', 'release', 'texts', 'youtube.md'), 'utf8');
+  const description = result.manifest.plan!.posts.find((post) => post.id === 'youtube')!.texts.description!.value;
+  return { result, youtube, description };
+}
+
+const mediaCredits = async (dir: string) => (await releaseMediaCredits(await loadProject(dir), dir)).credits;
+
+const occurrences = (text: string, part: string): number => text.split(part).length - 1;
+
+describe('set world credits in the release', () => {
+  it("ST-273: A world shot's texture credit reaches the platform texts", async () => {
+    const dir = await setWorldProject({ 'shot-001': worldShot });
+    await renderRecord(dir, [texture('Earth texture: NASA Blue Marble')]);
+
+    const { youtube, description } = await release(dir);
+
+    expect(await mediaCredits(dir)).toEqual(['Earth texture: NASA Blue Marble']);
+    expect(description).toContain('Earth texture: NASA Blue Marble');
+    expect(youtube).toContain('Earth texture: NASA Blue Marble');
+  });
+});
