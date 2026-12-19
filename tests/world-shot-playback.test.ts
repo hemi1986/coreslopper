@@ -118,4 +118,16 @@ describe('world shot playback', () => {
     expect(videos.map((video) => video.src)).toEqual([clip('16x9')]);
     expect(videos[0]!.style).toMatchObject({ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '33.33% 50.00%' });
   });
+
+  it('ST-264: A world shot without a clip shows the pending card', async () => {
+    const target = await worldProject([]);
+
+    const { props, shot, markup } = await render(target, '16x9');
+
+    expect([props.width, props.height]).toEqual([1920, 1080]);
+    expect(shot.asset).toBeUndefined();
+    expect(markup).toContain('ASSET PENDING');
+    expect(markup).toContain('The hangar door rises in shot-003.');
+    expect(videos).toEqual([]);
+  });
 });
