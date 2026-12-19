@@ -4,17 +4,22 @@
 
 **Progress: 126 of 133 domain stories done** · scenarios 467 of 492
 
-**269 stories** · In Progress: 0 · Ready: 16 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 253 · Superseded: 0
+**269 stories** · In Progress: 1 · Ready: 15 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 253 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-260](ST-260-world-render-renders-the-world-shots.md) | world render renders the world shots into their clips | domain | Render | should | – | medium | ST-250, ST-256, ST-259 |
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
 | [ST-261](ST-261-world-render-plan-draft-and-current.md) | world render plans, drafts, and renders nothing twice | domain | Render | should | – | low | ST-260 |
 | [ST-262](ST-262-an-episode-continues-the-world-state.md) | An episode's world render continues where the earlier episode ended | domain | Render | should | – | medium | ST-261 |
 | [ST-263](ST-263-world-shots-lists-the-world-shots.md) | world shots lists the world shots with their frames and anchors | task | – | should | – | low | ST-261 |
