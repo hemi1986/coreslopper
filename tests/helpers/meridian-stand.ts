@@ -1,15 +1,35 @@
-// Meridian as a stand-in for the tests of `world render` (ST-260): it answers the way F1, F4, F7, F10 and F11 of the
-// research say and writes what they say. Its stage record holds per set a signature – the hash of the venue file it
+// Meridian as a stand-in for the tests of `world render` (ST-260) and, for the feature check (ST-275), `world plates`:
+// it answers the way F1, F4, F7, F10 and F11 of the research say and writes what they say. Its stage record holds per set a signature – the hash of the venue file it
 // was staged from – and the world state, and `--match` and `--carry` work on them as F9 says (ST-262).
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import { parse as parseYaml, stringify } from 'yaml';
 import type { ProcessResult, RunProcess } from '../../packages/cli/src/meridian.ts';
 
 export function put(path: string, content: string | Buffer = ''): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
+}
+
+/** A black PNG of the given size. */
+function png(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const check = Buffer.alloc(4);
+    check.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, check]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth; colour type 0 is grey
+  const rows = Buffer.alloc((width + 1) * height);
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 export interface Call {
@@ -91,10 +111,13 @@ export function meridianStand(): Stand {
             .map((action) => [action.object, { pos: action.pos ?? [0, 1, 0], rot: action.rot ?? [0, 0, 0] }]);
           sets[set] = { signature, state_in: carried, state_out: { ...carried, ...Object.fromEntries(moved) } };
         }
-        put(
-          join(out, 'stage.json'),
-          JSON.stringify({ version: 1, shots: input.shots.map((shot) => ({ shot: shot.shot, world: shot.world })), sets }),
-        );
+        // `local` is a shot's frame range in the run (F4): `frame` renders a plate at its first one.
+        let start = 0;
+        const shots = input.shots.map((shot) => {
+          const local = [start, (start += Number(shot.frames))];
+          return { shot: shot.shot, world: shot.world, local };
+        });
+        put(join(out, 'stage.json'), JSON.stringify({ version: 1, shots, sets }));
         put(join(out, 'Plan.html'), '<html>plan</html>');
         put(
           join(out, 'production.yaml'),
@@ -129,6 +152,16 @@ export function meridianStand(): Stand {
         if (stub.credits) put(join(out, 'credits.json'), JSON.stringify(stub.credits));
         return answer(0, { ok: true, complete: true, key: 'k' });
       }
+      if (name === 'frame') {
+        // F7: one still of a staged set, `--height` high and 16:9 wide, the other way round with `--portrait`.
+        const short = Number(flag('--height'));
+        const long = 2 * Math.round((short * 8) / 9);
+        const size = rest.includes('--portrait') ? [short, long] : [long, short];
+        const file = flag('--out');
+        put(file, png(size[0]!, size[1]!));
+        return answer(0, { ok: true, file, size, frame: Number(flag('--frame')) });
+      }
+      if (name === 'references') return answer(0, { ok: true, references: [] });
       return answer(2, { ok: false, error: 'ValueError', message: `unknown command ${String(name)}` });
     },
   };
