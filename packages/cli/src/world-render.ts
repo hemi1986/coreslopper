@@ -56,15 +56,23 @@ export interface RenderedWorldShot {
   clips: { orientation: WorldClipOrientation; file: string }[];
 }
 
-/** EVT-WorldShotsRendered. */
-export interface WorldRenderResult {
-  kind: 'rendered';
-  quality: 'final';
-  meridianVersion: string;
-  sets: string[];
-  shots: RenderedWorldShot[];
-  /** The plan viewer Meridian wrote, relative to the project. */
-  viewer?: string;
+export type WorldRenderResult =
+  /** EVT-WorldShotsRendered. */
+  | {
+      kind: 'rendered';
+      quality: 'final';
+      meridianVersion: string;
+      sets: string[];
+      shots: RenderedWorldShot[];
+      /** The plan viewer Meridian wrote, relative to the project. */
+      viewer?: string;
+    }
+  /** EVT-WorldRenderPlanned: Meridian built the sets and solved every camera; nothing was rendered or recorded. */
+  | { kind: 'planned'; sets: string[]; shots: string[]; viewer: string };
+
+export interface WorldRenderOptions {
+  /** Let Meridian build the sets and solve every camera and write the plan viewer; render nothing. */
+  plan?: boolean;
 }
 
 const REFUSED = 'world render is refused, nothing was filed and the earlier world render is kept';
@@ -149,7 +157,12 @@ function directionFiles(folder: string): string[] {
  * solves, and files the clips as `assets/worlds/<shot>.16x9.mp4` and `<shot>.9x16.mp4`. Throws a `ValidationError`
  * for a refusal.
  */
-export async function renderWorldShots(root: string, projectDir: string, deps: WorldRenderDeps = {}): Promise<WorldRenderResult> {
+export async function renderWorldShots(
+  root: string,
+  projectDir: string,
+  deps: WorldRenderDeps = {},
+  options: WorldRenderOptions = {},
+): Promise<WorldRenderResult> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const progress = deps.progress ?? ((text: string) => void process.stderr.write(text));
   const workspace = resolve(root);
@@ -273,7 +286,8 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
   const meridian = { run: deps.run, env: deps.env, onProgress: progress };
 
   // The stage input: a copy of every set world beside the stage file, and the world shots in storyboard order.
-  const build = join(workspace, '.cache', 'meridian', `${config.slug}-world-render`);
+  // A plan has its own folder, so it leaves the one of a render that is still running alone.
+  const build = join(workspace, '.cache', 'meridian', `${config.slug}-world-${options.plan ? 'plan' : 'render'}`);
   const cache = join(workspace, '.cache', 'meridian', 'cache');
   await rm(build, { recursive: true, force: true });
   await mkdir(build, { recursive: true });
@@ -308,6 +322,18 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
   log(`→ Meridian builds ${setIds.length === 1 ? 'the set world' : 'the set worlds'} of ${setIds.join(', ')}`);
   const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out, '--cache', cache], meridian);
   if (!staged.ok) throw refusal([refusedBy(staged.data, staged.message, plans)]);
+
+  // Every run Meridian staged writes its plan viewer, also one whose render is refused later.
+  let viewer: string | undefined;
+  if (existsSync(join(out, 'Plan.html'))) {
+    await installFile(join(out, 'Plan.html'), join(projectRoot, ...WORLD_PLAN_VIEWER.split('/')));
+    viewer = WORLD_PLAN_VIEWER;
+  }
+  if (options.plan) {
+    if (!viewer) throw refusal(['Meridian wrote no Plan.html']);
+    await rm(build, { recursive: true, force: true });
+    return { kind: 'planned', sets: setIds, shots: plans.map((plan) => plan.id), viewer };
+  }
 
   // The production Meridian staged: portrait when the project has a format taller than wide.
   const productionFile = join(out, 'production.yaml');
@@ -422,12 +448,6 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
     if (/\.(16x9|9x16)\.mp4$/.test(name) && !kept.has(name)) await rm(join(directions, name), { force: true });
   }
 
-  // Every run Meridian staged writes its plan viewer.
-  let viewer: string | undefined;
-  if (existsSync(join(out, 'Plan.html'))) {
-    await installFile(join(out, 'Plan.html'), join(projectRoot, ...WORLD_PLAN_VIEWER.split('/')));
-    viewer = WORLD_PLAN_VIEWER;
-  }
   await rm(build, { recursive: true, force: true });
 
   return {
@@ -443,6 +463,7 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
 /** The lines `world render` prints for a result. */
 export function worldRenderLines(result: WorldRenderResult): string[] {
   const count = `${result.shots.length} ${result.shots.length === 1 ? 'world shot' : 'world shots'}`;
+  if (result.kind === 'planned') return [`✔ ${count} planned, nothing rendered`, `Plan viewer: ${result.viewer}`];
   const lines = [`✔ ${count} rendered in ${result.quality} quality with Meridian ${result.meridianVersion}`];
   for (const shot of result.shots) {
     lines.push(`  ${shot.shot} (set ${shot.set}, ${shot.frames} frames): ${shot.clips.map((clip) => basename(clip.file)).join(', ')}`);

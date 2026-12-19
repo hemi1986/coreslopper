@@ -121,8 +121,18 @@ async function refused(promise: Promise<unknown>): Promise<string> {
 }
 
 const quiet = { log: () => undefined, platform: 'linux' as const, env: {} };
-const render = (target: WorldRenderWorkspace, meridian: Stand, extra: { progress?: (text: string) => void } = {}) =>
-  renderWorldShots(target.root, target.projectDir, { ...quiet, run: meridian.run, progress: (line) => meridian.progress.push(line), ...extra });
+const render = (
+  target: WorldRenderWorkspace,
+  meridian: Stand,
+  extra: { progress?: (text: string) => void } = {},
+  options: Parameters<typeof renderWorldShots>[3] = {},
+) =>
+  renderWorldShots(
+    target.root,
+    target.projectDir,
+    { ...quiet, run: meridian.run, progress: (line) => meridian.progress.push(line), ...extra },
+    options,
+  );
 const stages = (meridian: Stand) => meridian.calls.filter((call) => ['stage', 'produce'].includes(call.args[0]!));
 
 /** What a run left in `assets/worlds/`: every file with its content. */
@@ -218,6 +228,21 @@ describe('world render', () => {
   });
 });
 
+describe('world render: plan, draft and current', () => {
+  it('ST-261: A plan renders nothing and writes the plan viewer', async () => {
+    const target = await workspace();
+    const meridian = stand();
+    const before = worlds(target);
+    const result = await render(target, meridian, {}, { plan: true });
+
+    expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
+    expect(stages(meridian).map((call) => call.args[0])).toEqual(['stage']);
+    // No clip, no record, no stage record: `assets/worlds/` is as it was.
+    expect(worlds(target)).toEqual(before);
+    expect(worldRenderLines(result)).toEqual(['✔ 2 world shots planned, nothing rendered', 'Plan viewer: review/worlds/shots.html']);
+  });
+});
+
 describe('world render beyond the scenarios', () => {
   it('hands Meridian the storyboard, the world directions and the final quality', async () => {
     const target = await workspace({
@@ -304,7 +329,7 @@ describe('world render beyond the scenarios', () => {
     const result = await render(portrait, meridian);
     expect(meridian.production?.portrait).toBe(true);
     expect(readdirSync(portrait.file('assets/worlds')).filter((name) => name.endsWith('.mp4'))).toEqual(['shot-003.9x16.mp4', 'shot-007.9x16.mp4']);
-    expect(result.shots.map((shot) => shot.clips.map((clip) => clip.orientation))).toEqual([['9x16'], ['9x16']]);
+    expect(result.kind === 'rendered' && result.shots.map((shot) => shot.clips.map((clip) => clip.orientation))).toEqual([['9x16'], ['9x16']]);
     const produce = meridian.calls.find((call) => call.args[0] === 'produce')!;
     expect(produce.args[produce.args.indexOf('--height') + 1]).toBe('1080');
 
