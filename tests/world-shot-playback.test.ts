@@ -3,13 +3,14 @@
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { existsSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parse, stringify } from 'yaml';
 import { buildVideoProps, stagePublicDir } from '../packages/cli/src/render.ts';
 import { ShotRenderer } from '../packages/remotion/src/components/ShotRenderer.tsx';
 import type { FormatId } from '../packages/remotion/src/types.ts';
-import { inWorkspace } from './helpers/local-motion-workspace.ts';
+import { editShots, inWorkspace } from './helpers/local-motion-workspace.ts';
 import { worldRenderWorkspace, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
 
 const { videos, frames } = vi.hoisted(() => ({
@@ -58,6 +59,13 @@ async function worldProject(clips: readonly ('16x9' | '9x16')[] = BOTH): Promise
   return target;
 }
 
+/** Adds a derivative format to the project. */
+async function addFormat(target: WorldRenderWorkspace, aspect: string, width: number, height: number): Promise<void> {
+  const config = parse(await readFile(target.file('project.yaml'), 'utf8')) as { formats: { derivatives: unknown[] } };
+  config.formats.derivatives.push({ aspect, width, height, fps: 30 });
+  await writeFile(target.file('project.yaml'), stringify(config));
+}
+
 /** The props the CLI renders a format with, and "shot-003" drawn from them at a frame of the shot. */
 async function render(target: WorldRenderWorkspace, format: FormatId, frame = 60) {
   const { props } = await inWorkspace(target, () => buildVideoProps({ projectDir: target.projectDir, format }));
@@ -97,5 +105,17 @@ describe('world shot playback', () => {
 
     expect([props.width, props.height]).toEqual([1080, 1920]);
     expect(videos.map((video) => video.src)).toEqual([clip('9x16')]);
+  });
+
+  it('ST-264: A square format crops the landscape clip around the focus', async () => {
+    const target = await worldProject();
+    await editShots(target, { 'shot-003': { focus: { x: 1 / 3, y: 0.5 } } });
+    await addFormat(target, '1:1', 1080, 1080);
+
+    const { props } = await render(target, '1x1');
+
+    expect([props.width, props.height]).toEqual([1080, 1080]);
+    expect(videos.map((video) => video.src)).toEqual([clip('16x9')]);
+    expect(videos[0]!.style).toMatchObject({ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '33.33% 50.00%' });
   });
 });
