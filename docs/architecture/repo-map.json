@@ -160,9 +160,9 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.12,
+      "score": 0.1,
       "reasons": [
-        "21 changed files in recent history",
+        "15 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.04,
       "reasons": [
-        "69 changed files in recent history",
+        "65 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -712,6 +712,7 @@
       "name": "meridian",
       "terms": [
         "driver",
+        "feature",
         "file",
         "install",
         "meridian",
@@ -725,6 +726,7 @@
         "packages/core/src/meridian.ts",
         "tests/helpers/meridian-run-driver.ts",
         "tests/helpers/meridian-stand.ts",
+        "tests/meridian-feature-check.test.ts",
         "tests/meridian-install.test.ts",
         "tests/meridian-run.test.ts",
         "tests/meridian-status.test.ts",
@@ -744,7 +746,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "8 files"
+        "9 files"
       ]
     },
     {

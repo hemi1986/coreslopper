@@ -46,7 +46,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | episode | cli, core, tests | 6 | – | 3 layers: cli, core, tests; 3 packages; 6 files | – |
 | gpu | cli, core, tests | 11 | – | 3 layers: cli, core, tests; 3 packages; 11 files | – |
 | local | cli, remotion, tests | 13 | – | 3 layers: cli, remotion, tests; 3 packages; 13 files | – |
-| meridian | cli, core, tests | 8 | – | 3 layers: cli, core, tests; 3 packages; 8 files | – |
+| meridian | cli, core, tests | 9 | – | 3 layers: cli, core, tests; 3 packages; 9 files | – |
 | post | cli, remotion, tests | 6 | – | 3 layers: cli, remotion, tests; 3 packages; 6 files | – |
 | release | cli, core, tests | 45 | – | 3 layers: cli, core, tests; 3 packages; 45 files | yes |
 | review | cli, core, tests | 9 | – | 3 layers: cli, core, tests; 3 packages; 9 files | yes |
@@ -87,8 +87,8 @@ node .claude/skills/adopt/scripts/repo-map.ts --adopt-slice <name>
 | 1 | `packages/cli` (@coreslopper/cli) | 0.61 | 189 changed files in recent history; shared library; shared infrastructure – not a domain slice |
 | 2 | `scripts/audio-analysis` (coreslopper-audio-analysis) | 0.15 | no churn or consumers recorded |
 | 3 | `scripts/pose` (coreslopper-pose) | 0.15 | no churn or consumers recorded |
-| 4 | `packages/remotion` (@coreslopper/remotion) | 0.12 | 21 changed files in recent history; shared library; shared infrastructure – not a domain slice |
-| 5 | `packages/core` (@coreslopper/core) | 0.04 | 69 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
+| 4 | `packages/remotion` (@coreslopper/remotion) | 0.10 | 15 changed files in recent history; shared library; shared infrastructure – not a domain slice |
+| 5 | `packages/core` (@coreslopper/core) | 0.04 | 65 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 | 6 | `packages/providers` (@coreslopper/providers) | 0.02 | 34 changed files in recent history; shared library; layer package – hosts many concepts, not a domain slice |
 
 ## Suggested first slice
