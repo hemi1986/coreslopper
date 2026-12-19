@@ -22,8 +22,8 @@ Commands run from the repository root; `<project>` is `projects/<slug>`.
 4. **Plan** with `npm run cli -- world render <project> --plan` until Meridian accepts every shot; `review/worlds/shots.html` shows the floor plan and each camera. A refusal names the shot and the reason (**Refusals**).
 5. **Draft:** `npm run cli -- world render <project> --draft` renders every world shot at 640x360. Then judge each shot: `npm run cli -- review-image <project> --world <shot>` (exit 2 on fail).
 6. **Fix** what a failed verdict names in the world direction, or – for the set itself – report it (**Stop**), and run steps 4 and 5 again.
-7. **Final:** once every draft passes, `npm run cli -- world render <project>`. It renders only when an input changed.
-8. **Judge again:** `review-image <project> --world <shot>` for every shot. A verdict on a draft does not count for the final world render.
+7. **Final:** once every draft passes or its shot has stopped (**Stop**), `npm run cli -- world render <project>`. It renders only when an input changed.
+8. **Judge again:** `review-image <project> --world <shot>` for every shot, also for a stopped shot: the package closes only when each has a verdict on this render. A verdict on a draft does not count for the final world render.
 
 Done when `npm run cli -- assets-plan <project>` reports the package `world` done: the final world render is current, and each world shot's last verdict passes, or it has three failed verdicts.
 
@@ -36,6 +36,7 @@ A refusal keeps the earlier world render. What it means and what to change:
 - **Flat frames** (frames without contrast, a final gate even without `--strict`): the camera sees a dark or empty part of the set. Aim at a lit target; light is the set world's, so a set too dark for the shot goes into the report.
 - **Unknown name** (an anchor, object or landmark Meridian does not know): take the name from `plan` or `inspect` (step 2).
 - **coreslopper's own checks** name the file and the key: a missing world direction, a key the storyboard owns, a time outside the shot. Change what the message names.
+- **`set <id> differs from <episode>'s world render`**, or that episode's `stage.json` cannot be read (episodes only): the run cannot continue where the earlier episode ended. The choice is the user's – render that episode again, or start every part at rest with `--fresh` – so stop and put both in the stage summary. Once the user chose `--fresh`, pass `--fresh` on every later `world render` of this production: a run without it continues from the earlier episode again.
 
 ## Stop
 
