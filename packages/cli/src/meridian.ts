@@ -47,6 +47,11 @@ export interface ProcessOptions {
    * stay empty: the caller has the output (a pass-through of a long render keeps no copy).
    */
   onOutput?: (stream: 'stdout' | 'stderr', chunk: Buffer) => void;
+  /**
+   * While the process runs, this process ignores SIGINT (the terminal sends it to the process too, and its last answer
+   * would be lost with a dead reader) and hands SIGTERM and SIGHUP on to it. The handlers go when it ends.
+   */
+  relaySignals?: boolean;
 }
 
 /** Runs a command with an argument list and no shell; the tests replace it. */
@@ -67,12 +72,24 @@ export const runProcess: RunProcess = (command, args, options = {}) =>
     const { onOutput } = options;
     child.stdout.on('data', (chunk: Buffer) => (onOutput ? onOutput('stdout', chunk) : (stdout += chunk.toString('utf8'))));
     child.stderr.on('data', (chunk: Buffer) => (onOutput ? onOutput('stderr', chunk) : (stderr += chunk.toString('utf8'))));
-    child.on('error', (error) => {
+    const relayed: [NodeJS.Signals, () => void][] = options.relaySignals
+      ? [
+          ['SIGINT', () => undefined],
+          ['SIGTERM', () => void child.kill('SIGTERM')],
+          ['SIGHUP', () => void child.kill('SIGHUP')],
+        ]
+      : [];
+    for (const [signal, handler] of relayed) process.on(signal, handler);
+    const release = (): void => {
       if (timer) clearTimeout(timer);
+      for (const [signal, handler] of relayed) process.off(signal, handler);
+    };
+    child.on('error', (error) => {
+      release();
       finish({ status: null, stdout, stderr, error: error.message });
     });
     child.on('close', (status) => {
-      if (timer) clearTimeout(timer);
+      release();
       finish({ status, stdout, stderr });
     });
   });
@@ -491,6 +508,19 @@ export async function runMeridianStatus(
 /** Meridian's CoreSlopper adapter commands: they validate against the schemas of another coreslopper version (ADR 0075 decision 2). */
 export const MERIDIAN_ADAPTER_COMMANDS: readonly string[] = ['slots', 'board', 'suggest', 'publish', 'handoff'];
 
+/**
+ * Meridian's own `run` hands its result off through the adapter when it gets `--stage-to` (research F17). argparse
+ * accepts any unambiguous prefix of a long option, so every prefix of `--stage-to` from `--s` on is refused, with or
+ * without `=value`: a prefix that is not unambiguous would only be an error for Meridian anyway.
+ */
+function handsOffToAdapter(command: string, args: string[]): boolean {
+  if (command !== 'run') return false;
+  return args.some((arg) => {
+    const name = arg.split('=')[0]!;
+    return name.length >= 3 && '--stage-to'.startsWith(name);
+  });
+}
+
 export interface MeridianRunDeps {
   run?: RunProcess;
   env?: NodeJS.ProcessEnv;
@@ -513,7 +543,7 @@ export async function runMeridianCommand(root: string, args: string[], deps: Mer
   if (command === undefined) {
     throw new ValidationError('meridian run needs a Meridian command after --, for example: meridian run -- catalog --json');
   }
-  if (MERIDIAN_ADAPTER_COMMANDS.includes(command)) {
+  if (MERIDIAN_ADAPTER_COMMANDS.includes(command) || handsOffToAdapter(command, args)) {
     throw new ValidationError("coreslopper does not use Meridian's CoreSlopper adapter (ADR 0075)");
   }
   const target = findMeridian(root, { env: deps.env, platform: deps.platform });
@@ -528,6 +558,7 @@ export async function runMeridianCommand(root: string, args: string[], deps: Mer
     cwd: deps.cwd ?? process.cwd(),
     env: meridianEnvironment(target.root, deps.env ?? process.env),
     onOutput: (stream, chunk) => write[stream](chunk),
+    relaySignals: true,
   });
   if (result.error) throw new ValidationError(`Meridian did not start: ${result.error}`);
   if (result.status === null) throw new ValidationError('Meridian was stopped before it exited');
