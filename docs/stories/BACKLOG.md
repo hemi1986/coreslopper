@@ -4,17 +4,22 @@
 
 **Progress: 119 of 133 domain stories done** · scenarios 439 of 492
 
-**269 stories** · In Progress: 0 · Ready: 27 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 242 · Superseded: 0
+**269 stories** · In Progress: 1 · Ready: 26 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 242 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-249](ST-249-install-meridian.md) | meridian install puts the pinned Meridian into the workspace | domain | Workspace | should | – | high | – |
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
 | [ST-250](ST-250-meridian-renders-on-the-gpu-under-wsl.md) | Under WSL Meridian renders on the GPU the workspace names | domain | Workspace | should | – | medium | ST-249 |
 | [ST-251](ST-251-meridian-status-and-doctor.md) | meridian status and doctor report Meridian | task | – | should | – | low | ST-250 |
 | [ST-252](ST-252-meridian-run-passes-a-command-through.md) | meridian run passes a command to the installed Meridian | task | – | should | – | medium | ST-250 |

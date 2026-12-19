@@ -1055,6 +1055,20 @@ set
     }),
   );
 
+const meridian = program
+  .command('meridian')
+  .description('Meridian, the optional local 3D studio that builds set worlds: install.');
+
+meridian
+  .command('install')
+  .description('Install the pinned Meridian into .tools/meridian/ (git, uv, Python 3.12, its doctor); MERIDIAN_DIR in .env names an own checkout that is used as it is.')
+  .action(() =>
+    run(async () => {
+      const { runMeridianInstall } = await import('./meridian.js');
+      await runMeridianInstall(repoRoot());
+    }),
+  );
+
 const sound = program
   .command('sound')
   .description('The workspace sound library (library/sounds/<id>/): list, add, edit, remove, check.');
