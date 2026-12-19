@@ -157,6 +157,23 @@ describe('set worlds at the edges of an import', () => {
     expect(written.history).toEqual([{ at: '2026-12-19T11:00:00.000Z', from: 'projects/harbor', added: result!.added }]);
   });
 
+  it('refuses a library set that names a set world file which is not there', async () => {
+    const { entryDir } = await libraryWithWorld();
+    await rm(join(entryDir, 'world', 'studio', 'prefabs', 'dock.yaml'));
+
+    await expect(validateChangedFile(join(entryDir, 'set.yaml'))).rejects.toThrow(/names files that are missing: world\/studio\/prefabs\/dock\.yaml/);
+  });
+
+  it('does not say the entry kept its set world when the imported venue file is missing', async () => {
+    const { ws } = await libraryWithWorld();
+    const canon = await production(ws, 'harbor', [hangar({ library: 'hangar' })], { 'sets/hangar/plates/door-wide.png': 'door-wide' });
+
+    const [result] = await importSets(ws, canon, { now: new Date('2026-12-19T12:00:00Z') });
+
+    expect(result!.missing).toEqual(['sets/hangar/world/venue.yaml']);
+    expect((await entryYaml(ws, 'hangar')).history).toEqual([{ at: '2026-12-19T12:00:00.000Z', from: 'projects/harbor', added: [] }]);
+  });
+
   it('takes in a set that brings only its set world, and finds its entry again', async () => {
     const ws = await workspace();
     const dir = await production(ws, 'neon-rain', [hangar({ plates: [] })], hangarFiles());

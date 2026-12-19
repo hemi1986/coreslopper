@@ -85,7 +85,7 @@ async function takeSetWorld(entry: LibrarySet, incoming: IncomingSet, context: L
   const target = join(context.dir, 'world');
   const present = lstatSync(target, { throwIfNoEntry: false }) !== undefined;
   if (entry.world !== undefined && present) {
-    if (incoming.set.world !== undefined) context.history.world = 'kept';
+    if (incoming.world) context.history.world = 'kept';
     return [];
   }
   const { world } = incoming;
