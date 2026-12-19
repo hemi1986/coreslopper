@@ -169,13 +169,17 @@ describe('storyboard world shot', () => {
     const project = {
       paths: { root: '/nonexistent', assets: '/nonexistent/assets' },
       config: { kind: 'music-video' },
-      storyboard: StoryboardSchema.parse({ version: 1, shots: [worldShot()] }),
+      // The shot carries prompts (storyboard validation would refuse them), so only the world-shot skip keeps it out.
+      storyboard: StoryboardSchema.parse({
+        version: 1,
+        shots: [worldShot({ prompts: { keyframe: 'A hangar.', video: 'The door rises.' } })],
+      }),
     } as never;
 
     for (const kind of ['keyframe', 'clip'] as const) {
       const { items, skipped } = await buildShotItems(project, { kind, shots: ['003'] });
       expect(items).toEqual([]);
-      expect(skipped[0]).toMatchObject({ shot: 'shot-003' });
+      expect(skipped).toEqual([{ shot: 'shot-003', reason: 'world shot: Meridian renders it from the set world (world render)' }]);
     }
   });
 });
