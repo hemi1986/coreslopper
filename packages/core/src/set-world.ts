@@ -34,6 +34,8 @@ const OWNED_KEYS = ['shot', 'world', 'frames', 'note', 'label', 'layer'] as cons
 
 /** A set id Meridian takes as a name (`docs/research/meridian-studio.md` F5). */
 const MERIDIAN_NAME = /^[a-z][a-z0-9_-]{0,47}$/;
+/** Names Meridian refuses for a set whatever their shape: the reserved device names (`docs/research/meridian-studio.md` F5). */
+const RESERVED_DEVICE_NAME = /^(con|nul|aux|prn|com[0-9]|lpt[0-9])$/;
 const VENUE_FILE = /^[^/\\\u0000-\u001f]+\.ya?ml$/;
 
 /** One problem with where it is: a path inside the set. */
@@ -55,9 +57,12 @@ export function isSetWorldPath(setId: string, world: string): boolean {
   return world.startsWith(prefix) && VENUE_FILE.test(world.slice(prefix.length));
 }
 
-/** Whether an id is one Meridian takes as a name: a lowercase letter, then at most 47 lowercase letters, digits, `-` or `_`. */
+/**
+ * Whether an id is one Meridian takes as a name: a lowercase letter, then at most 47 lowercase letters, digits, `-` or
+ * `_`, and not a reserved device name (`con`, `nul`, `aux`, `prn`, `com0`-`com9`, `lpt0`-`lpt9`).
+ */
 export function isMeridianName(id: string): boolean {
-  return MERIDIAN_NAME.test(id);
+  return MERIDIAN_NAME.test(id) && !RESERVED_DEVICE_NAME.test(id);
 }
 
 /** What is wrong with one plate view's keys; one line per problem. */
@@ -90,7 +95,7 @@ export function setWorldProblems(set: SetWorldInput): SetWorldProblem[] {
     if (!isMeridianName(set.id)) {
       problems.push({
         path: ['id'],
-        message: `set ${set.id}: a set with a world has an id of a lowercase letter, then at most 47 lowercase letters, digits, - or _`,
+        message: `set ${set.id}: a set with a set world has an id of a lowercase letter, then at most 47 lowercase letters, digits, - or _, and not a device name such as con or com1`,
       });
     }
   }

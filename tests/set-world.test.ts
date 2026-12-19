@@ -117,10 +117,19 @@ describe('the id of a set with a set world', () => {
     for (const id of ['a' + 'b'.repeat(48), '1hangar', '_hangar', 'Hangar', 'han gar']) expect(isMeridianName(id), id).toBe(false);
   });
 
+  it('is not a reserved device name', async () => {
+    for (const id of ['con', 'nul', 'aux', 'prn', 'com0', 'com1', 'com9', 'lpt0', 'lpt9']) expect(isMeridianName(id), id).toBe(false);
+    for (const id of ['com10', 'console', 'aux1', 'lpt', 'com']) expect(isMeridianName(id), id).toBe(true);
+    const details = await refusal(setBible({ id: 'aux', world: 'sets/aux/world/venue.yaml' }));
+    expect(details).toContain('set aux: a set with a set world has an id of');
+    expect(details).toContain('not a device name such as con or com1');
+    expect(await check(setBible({ id: 'aux' }))).toBe('sets');
+  });
+
   it('is refused with that rule when the set names a world', async () => {
     const id = '2nd-hangar';
     const details = await refusal(setBible({ id, world: `sets/${id}/world/venue.yaml` }));
-    expect(details).toContain(`set ${id}: a set with a world has an id of a lowercase letter, then at most 47 lowercase letters, digits, - or _`);
+    expect(details).toContain(`set ${id}: a set with a set world has an id of a lowercase letter, then at most 47 lowercase letters, digits, - or _, and not a device name such as con or com1`);
   });
 
   it('is not restricted for a set without a world', async () => {
