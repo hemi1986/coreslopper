@@ -18,6 +18,7 @@ addStrings({
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout noch nicht gerendert', sheetBlockoutChanged: 'Blockout seit dem Rendern geändert',
     sheetBlockoutControl: function (type) { return 'Steuerungsvideo (' + type + ')'; }, sheetBlockoutPreview: 'Vorschau',
     sheetGuides: 'Guide-Frames', sheetGuideMissing: function (n) { return 'Guide-Frame ' + n + ' noch nicht erzeugt'; },
+    worldStates: { 'not-rendered': 'nicht gerendert', changed: 'geändert', draft: 'Entwurf' },
     stillStatus: { rendered: 'gerendert', current: 'aktuell', failed: 'fehlgeschlagen' },
     sheetStillsDone: function (d) { return d.rendered + ' gerendert, ' + d.current + ' aktuell, ' + d.failed + ' fehlgeschlagen. Aktualisieren, um die Stills zu sehen.'; },
     shotUnknown: 'Dieser Shot ist nicht im Storyboard', shotClose: 'Schließen', shotClip: 'Clip', shotNoClip: 'noch kein Clip abgelegt',
@@ -49,6 +50,7 @@ addStrings({
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout not rendered yet', sheetBlockoutChanged: 'Blockout changed since its render',
     sheetBlockoutControl: function (type) { return 'Control video (' + type + ')'; }, sheetBlockoutPreview: 'Preview',
     sheetGuides: 'Guide frames', sheetGuideMissing: function (n) { return 'Guide frame ' + n + ' not generated yet'; },
+    worldStates: { 'not-rendered': 'not rendered', changed: 'changed', draft: 'draft' },
     stillStatus: { rendered: 'rendered', current: 'current', failed: 'failed' },
     sheetStillsDone: function (d) { return d.rendered + ' rendered, ' + d.current + ' current, ' + d.failed + ' failed. Refresh to see the stills.'; },
     shotUnknown: 'This shot is not in the storyboard', shotClose: 'Close', shotClip: 'Clip', shotNoClip: 'no clip filed yet',
@@ -87,10 +89,16 @@ function sourceChip(source) {
   return el('span', { class: source === 'world' ? 'chip source-world' : 'chip', text: sourceLabel(source) });
 }
 
-/** What a world shot's card and modal add to its facts: the set it comes from. */
+/**
+ * What a world shot's card and modal add to its facts: the set it comes from, and a chip while what is shown is not
+ * the final picture ("not rendered", "changed" or "draft"; a current world render has none).
+ */
 function worldFacts(world) {
   if (!world) return null;
-  return el('div', { class: 'sheet-world' }, [el('span', { class: 'sheet-set', text: world.setName })]);
+  return el('div', { class: 'sheet-world' }, [
+    el('span', { class: 'sheet-set', text: world.setName }),
+    world.state === 'current' ? null : el('span', { class: 'chip world-state', 'data-state': world.state, text: t('worldStates')[world.state] })
+  ]);
 }
 
 /** The groups a card names a model for (ADR 0062): the keyframe's, the clip's, the lip-sync's. */

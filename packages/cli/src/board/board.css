@@ -293,6 +293,7 @@ table.list td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A world shot (ST-269): its source chip has a colour of its own; below the times, the set it comes from. */
 .chip.source-world { background: var(--tint-world); color: var(--world); font-weight: 600; }
 .sheet-world { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.chip.world-state { background: var(--tint-warn); color: var(--warn); font-weight: 600; }
 /* The models of a card (ST-081): one line per purpose; a shot's own override is the highlighted chip. */
 .sheet-models { margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
 .sheet-model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
