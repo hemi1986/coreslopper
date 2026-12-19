@@ -25,10 +25,11 @@ export const LIBRARY_FILE_LIMITS = {
   audio: ['.wav'],
 } as const;
 
-const KINDS = {
-  characters: { noun: 'character', file: 'character.yaml' },
-  sets: { noun: 'set', file: 'set.yaml' },
-} as const;
+/** `folders`: the folders an entry may hold beside its files; a library set's `world/` is its set world. */
+const KINDS: Record<'characters' | 'sets', { noun: string; file: string; folders: readonly string[] }> = {
+  characters: { noun: 'character', file: 'character.yaml', folders: [] },
+  sets: { noun: 'set', file: 'set.yaml', folders: ['world'] },
+};
 
 export type LibraryEntryKind = keyof typeof KINDS;
 
@@ -169,6 +170,10 @@ export interface LibraryImportContext {
   dir: string;
   /** The stored name of a source path, when it was copied. */
   name: (path: string | undefined) => string | undefined;
+  /** The staged copies of this import; a merge that stages more adds them here, to be committed or discarded with the rest. */
+  staged: StagedCopy[];
+  /** What the history row says beside the files it brought. */
+  history: Record<string, string>;
 }
 
 /**
@@ -181,6 +186,11 @@ export interface LibraryImportConfig<Entry, Data = unknown> {
   read: (root: string, sourceDir: string) => Promise<LibraryIncoming<Data>[]>;
   /** Whether the source names a file the import may take (inside the production, a plain file for sets). */
   present: (sourceDir: string, path: string) => boolean;
+  /**
+   * What an item brings beside the files it names, looked for before anything of it is written: whether there is
+   * something for the merge to take in (a set's set world), and which of its paths do not exist. May refuse the item.
+   */
+  beside?: (sourceDir: string, incoming: LibraryIncoming<Data>) => Promise<{ found: boolean; missing: string[] }>;
   /** The library entry an incoming item belongs in. */
   match: (root: string, incoming: LibraryIncoming<Data>, files: string[], slug: string) => Promise<string>;
   /** Fields a kind adds to a new entry (refs, states, plates, face). */
@@ -587,9 +597,10 @@ export function defineLibraryKind<
     for (const item of incoming) {
       if (options.sourceId && item.sourceId !== options.sourceId) continue;
       const named = item.named.filter((path): path is string => Boolean(path));
-      const missing = named.filter((path) => !config.importSource.present(sourceDir, path));
+      const beside = await config.importSource.beside?.(sourceDir, item);
+      const missing = [...named.filter((path) => !config.importSource.present(sourceDir, path)), ...(beside?.missing ?? [])];
       const files = named.filter((path) => config.importSource.present(sourceDir, path)).map((path) => resolve(sourceDir, path));
-      if (!files.length) {
+      if (!files.length && !beside?.found) {
         if (options.sourceId) throw new ValidationError(`${item.sourceId} in ${from} has no files to take into the library`);
         if (config.importSource.skipWithoutFiles === 'report') outcomes.push({ sourceId: item.sourceId, created: false, skipped: true, added: [], missing });
         continue;
@@ -604,6 +615,8 @@ export function defineLibraryKind<
         at,
         dir,
         name: (path) => (path ? copies.names.get(resolve(sourceDir, path)) : undefined),
+        staged: copies.staged,
+        history: {},
       };
       const before = created ? undefined : await load(root, id);
       const entry: Entry = before
@@ -624,7 +637,7 @@ export function defineLibraryKind<
       let saved = false;
       try {
         changes = [...new Set([...copies.added, ...(await config.importSource.merge(entry, item, context))])];
-        if (!created && (changes.length || config.importSource.historyAlways)) entry.history.push({ at, from, added: changes });
+        if (!created && (changes.length || config.importSource.historyAlways)) entry.history.push({ at, from, added: changes, ...context.history });
         if (created || changes.length || config.importSource.historyAlways) {
           await save(root, entry);
           saved = true;
@@ -887,8 +900,9 @@ export interface CopyOptions {
 
 /**
  * The files of an entry's folder by content hash, each mapped to its name. The
- * entry file and dot files (a staged copy) are skipped; a link or non-file is
- * refused, since the entry may only name plain files of its folder.
+ * entry file, dot files (a staged copy) and the folders a kind's entry may hold
+ * (a set's `world/`, whose files keep their places) are skipped; a link or other
+ * non-file is refused, since the entry may only name plain files of its folder.
  */
 export const entryFileHashes = (dir: string, kind: LibraryEntryKind) => scanFileHashes(dir, kind, false);
 
@@ -898,7 +912,7 @@ async function scanFileHashes(dir: string, kind: LibraryEntryKind, nestedFolders
   for (const item of await readdir(dir, { withFileTypes: true }).catch(() => [] as Dirent[])) {
     if (item.name === KINDS[kind].file || item.name.startsWith('.')) continue;
     if (!item.isFile()) {
-      if (nestedFolders && item.isDirectory()) continue;
+      if (item.isDirectory() && (nestedFolders || KINDS[kind].folders.includes(item.name))) continue;
       throw new ValidationError(`the library ${KINDS[kind].noun} folder holds a ${item.isSymbolicLink() ? 'link' : 'non-file'} "${item.name}"; move it away`);
     }
     hashes.set(await fileHash(join(dir, item.name)), item.name);
@@ -923,7 +937,8 @@ export async function copyByContent(
   const names = new Map<string, string>();
   const added: string[] = [];
   const staged: StagedCopy[] = [];
-  const taken = new Set<string>();
+  // A file is never named like a folder the kind's entry may hold.
+  const taken = new Set<string>(KINDS[kind].folders);
   for (const source of sources) {
     if (names.has(source)) continue;
     const hash = await fileHash(source);
@@ -955,5 +970,6 @@ export async function commitCopies(staged: StagedCopy[]): Promise<void> {
 
 /** Remove staged copies that no entry will name. */
 export async function discardCopies(staged: StagedCopy[]): Promise<void> {
-  for (const copy of staged) await rm(copy.from, { force: true });
+  // A staged copy may be a whole folder (a set world).
+  for (const copy of staged) await rm(copy.from, { recursive: true, force: true });
 }

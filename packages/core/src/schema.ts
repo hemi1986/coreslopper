@@ -2298,12 +2298,23 @@ export const LibraryPlateSchema = z.object({
   prompt: z.string().optional(),
   /** The plate image, a file of this folder. */
   file: LibraryFileSchema.optional(),
+  /** The plate view (ADR 0075): the camera of this plate on the entry's set world, as the set bible named it. */
+  view: z.record(z.string(), z.unknown()).optional(),
 });
+
+/** The venue file of a library set's set world: a YAML file directly in the entry's `world/`. */
+const LibraryVenueSchema = z.string().regex(/^world\/[^/\\\u0000-\u001f]+\.ya?ml$/, 'world is a YAML file in world/');
+
+/** A file of a library set's set world: a path below the entry's `world/`, with no `.` or `..` part. */
+const LibraryWorldFileSchema = z
+  .string()
+  .regex(/^world(\/(?!\.{1,2}(\/|$))[^/\\\u0000-\u001f]+)+$/, 'a set world file is a path below world/ inside the entry folder');
 
 /**
  * `library/sets/<id>/set.yaml`: a set of the workspace's set library. Its
- * files lie next to it. A project or canon takes a copy (`set use`) with every
- * reference and every plate, since the plates are the same place in one light.
+ * files lie next to it, those of its set world below `world/`. A project or
+ * canon takes a copy (`set use`) with every reference and every plate, since
+ * the plates are the same place in one light.
  */
 export const LibrarySetSchema = z
   .object({
@@ -2315,6 +2326,10 @@ export const LibrarySetSchema = z
     /** Reference start frames, each a file of this folder. */
     refs: z.array(LibraryFileSchema).default([]),
     plates: z.array(LibraryPlateSchema).default([]),
+    /** The venue file of the entry's set world (ADR 0075); absent without one. */
+    world: LibraryVenueSchema.optional(),
+    /** Every file of the set world, the venue file among them. */
+    world_files: z.array(LibraryWorldFileSchema).optional(),
     /** Free words for finding the set on the board: "bar", "night", "neon". */
     tags: z.array(z.string().min(1)).default([]),
     /** Where the set came from first: `projects/<slug>` or `manual`. */
@@ -2322,10 +2337,23 @@ export const LibrarySetSchema = z
     added: z.string().min(1),
     /** Every later import into this entry: when, from where, which files and plates it brought. */
     history: z
-      .array(z.object({ at: z.string().min(1), from: z.string().min(1), added: z.array(z.string()).default([]) }))
+      .array(
+        z.object({
+          at: z.string().min(1),
+          from: z.string().min(1),
+          added: z.array(z.string()).default([]),
+          /** `kept`: the import held a set world and the entry kept its own. */
+          world: z.literal('kept').optional(),
+        }),
+      )
       .default([]),
   })
-  .superRefine((entry, ctx) => duplicateIds(entry.plates, ctx, ['plates'], 'plate'));
+  .superRefine((entry, ctx) => {
+    duplicateIds(entry.plates, ctx, ['plates'], 'plate');
+    if ((entry.world !== undefined || entry.world_files !== undefined) && !(entry.world && entry.world_files?.includes(entry.world))) {
+      ctx.addIssue({ code: 'custom', path: ['world'], message: 'world names the venue file, and world_files lists it with every other file of the set world' });
+    }
+  });
 
 /** The one audio file of a library sound, next to its `sound.yaml`. */
 export const LIBRARY_SOUND_FILE = 'sound.wav';
