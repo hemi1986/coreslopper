@@ -1,0 +1,132 @@
+// review-image --world (ST-266): the art director judges a world shot from one sheet of the first, middle and last
+// frame of each of its filed clips. The fixture's world render comes from a stand-in for Meridian, whose clips are
+// text files, so the frame extraction and the sheet are fakes; one test runs them on real clips with ffmpeg.
+import { execFileSync } from 'node:child_process';
+import { rm, writeFile } from 'node:fs/promises';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { SheetTile } from '../packages/cli/src/component-review.ts';
+import { mediaInfo } from '../packages/cli/src/image-ops.ts';
+import { resolveBinary } from '../packages/cli/src/media.ts';
+import { renderWorldShots } from '../packages/cli/src/world-render.ts';
+import { reviewWorldShot, type WorldReviewDeps } from '../packages/cli/src/world-review.ts';
+import { meridianStand } from './helpers/meridian-stand.ts';
+import { worldRenderWorkspace, type WorldRenderOptions, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
+
+let ffmpeg: string | undefined;
+try {
+  ffmpeg = resolveBinary('ffmpeg');
+  resolveBinary('ffprobe');
+} catch {
+  ffmpeg = undefined;
+}
+
+const workspaces: WorldRenderWorkspace[] = [];
+afterEach(async () => {
+  for (const created of workspaces.splice(0)) await rm(created.root, { recursive: true, force: true });
+});
+
+async function workspace(options: WorldRenderOptions = {}): Promise<WorldRenderWorkspace> {
+  const created = await worldRenderWorkspace(options);
+  workspaces.push(created);
+  return created;
+}
+
+const render = (target: WorldRenderWorkspace, options: Parameters<typeof renderWorldShots>[3] = {}) =>
+  renderWorldShots(
+    target.root,
+    target.projectDir,
+    { run: meridianStand().run, log: () => undefined, progress: () => undefined, platform: 'linux', env: {} },
+    options,
+  );
+
+const PASS = JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } });
+
+/** Fakes that write a small file per frame and sheet and remember every call. */
+function fakes(answer = PASS) {
+  const frames: string[] = [];
+  const sheets: { tiles: SheetTile[]; output: string }[] = [];
+  const prompts: string[] = [];
+  const deps: WorldReviewDeps = {
+    async frame(clip, position, output) {
+      frames.push(`${clip} ${position}`);
+      await writeFile(output, 'png');
+      return output;
+    },
+    async sheet(tiles, output) {
+      sheets.push({ tiles, output });
+      await writeFile(output, 'sheet');
+    },
+    async runner(prompt) {
+      prompts.push(prompt);
+      return answer;
+    },
+  };
+  return { deps, frames, sheets, prompts };
+}
+
+const review = (target: WorldRenderWorkspace, shot: string, fake = fakes(), extra: { attempt?: number; focus?: string } = {}) =>
+  reviewWorldShot(target.projectDir, { shot, deps: fake.deps, ...extra });
+
+describe('review-image --world', () => {
+  it('builds one sheet of the first, middle and last frame of each filed clip of the shot', async () => {
+    const target = await workspace();
+    await render(target);
+    const fake = fakes();
+
+    await review(target, 'shot-003', fake);
+
+    expect(fake.frames).toEqual(
+      ['16x9', '9x16'].flatMap((orientation) =>
+        ['first', 'middle', 'last'].map((position) => `${target.file(`assets/worlds/shot-003.${orientation}.mp4`)} ${position}`),
+      ),
+    );
+    expect(fake.sheets).toHaveLength(1);
+    const { tiles, output } = fake.sheets[0]!;
+    expect(output).toBe(target.file('assets/review/sheets/world-shot-003.png'));
+    expect(tiles.map((tile) => `${tile.shot} ${tile.format} ${tile.position} ${tile.frame}`)).toEqual([
+      'shot-003 16x9 first 0',
+      'shot-003 16x9 middle 60',
+      'shot-003 16x9 last 119',
+      'shot-003 9x16 first 0',
+      'shot-003 9x16 middle 60',
+      'shot-003 9x16 last 119',
+    ]);
+  });
+
+  it('hands the art director the shot, its set, the world direction and the style bible, and no keyframe', async () => {
+    const target = await workspace({ directions: { 'shot-003': { target: 'door', note: 'The door rises slowly.' }, 'shot-007': { target: 'door' } } });
+    await render(target);
+    const fake = fakes();
+
+    const verdict = await review(target, 'shot-003', fake);
+
+    const prompt = fake.prompts[0]!;
+    expect(prompt).toContain('world shot shot-003');
+    expect(prompt).toContain('world-shot-003.png');
+    expect(prompt).toContain('The hangar door rises in shot-003.');
+    expect(prompt).toContain('A hangar.');
+    expect(prompt).toContain('note: The door rises slowly.');
+    expect(prompt).toContain('style.yaml');
+    expect(prompt).not.toMatch(/keyframe|start frame|PSNR/i);
+    expect(verdict).toMatchObject({ subject: 'world:shot-003', attempt: 1, verdict: 'pass', image: expect.stringContaining('world-shot-003.png') });
+    expect(verdict.clip).toBeUndefined();
+    expect(verdict.startFramePsnr).toBeUndefined();
+  });
+
+  it.skipIf(!ffmpeg)('reads the frames of the filed clips and puts them on a sheet with ffmpeg', async () => {
+    const target = await workspace();
+    await render(target);
+    for (const [orientation, size] of [['16x9', '320x180'], ['9x16', '180x320']]) {
+      execFileSync(ffmpeg!, ['-y', '-v', 'error', '-f', 'lavfi', '-i', `testsrc=size=${size}:rate=30:duration=4`, '-pix_fmt', 'yuv420p', target.file(`assets/worlds/shot-003.${orientation}.mp4`)]);
+    }
+    const fake = fakes();
+
+    await reviewWorldShot(target.projectDir, { shot: 'shot-003', deps: { runner: fake.deps.runner! } });
+
+    const sheet = mediaInfo(target.file('assets/review/sheets/world-shot-003.png'));
+    expect(sheet.kind).toBe('image');
+    // Three 384 px wide 16:9 tiles side by side, the 9:16 row under them.
+    expect(sheet.width).toBe(3 * 384 + 4 * 8);
+    expect(sheet.height!).toBeGreaterThan(216 + 384);
+  });
+});
