@@ -4,17 +4,22 @@
 
 **Progress: 124 of 133 domain stories done** · scenarios 459 of 492
 
-**269 stories** · In Progress: 0 · Ready: 18 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 251 · Superseded: 0
+**269 stories** · In Progress: 1 · Ready: 17 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 251 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
 
-## Ready
+## In Progress
 
 | ID | Title | Type | Context | Priority | Size | Risk | Depends on |
 |---|---|---|---|---|---|---|---|
 | [ST-258](ST-258-a-storyboard-shot-of-source-world.md) | A storyboard shot can be a world shot | domain | Storyboard | should | – | medium | ST-253 |
+
+## Ready
+
+| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
+|---|---|---|---|---|---|---|---|
 | [ST-259](ST-259-a-world-direction-is-checked.md) | A world direction is checked when it is written | domain | Render | should | – | medium | ST-258 |
 | [ST-260](ST-260-world-render-renders-the-world-shots.md) | world render renders the world shots into their clips | domain | Render | should | – | medium | ST-250, ST-256, ST-259 |
 | [ST-261](ST-261-world-render-plan-draft-and-current.md) | world render plans, drafts, and renders nothing twice | domain | Render | should | – | low | ST-260 |
