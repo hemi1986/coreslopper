@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "192 changed files in recent history",
+        "188 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "91 changed files in recent history",
+        "90 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]

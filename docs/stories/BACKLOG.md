@@ -2,20 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 123 of 133 domain stories done** · scenarios 455 of 492
+**Progress: 124 of 133 domain stories done** · scenarios 459 of 492
 
-**269 stories** · In Progress: 2 · Ready: 18 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 249 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 18 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 251 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-257](ST-257-world-plates-plan-canon-and-current.md) | world plates plans, renders a canon, and skips current plates | domain | Bibles | should | – | low | ST-256 |
-| [ST-255](ST-255-set-world-skill.md) | The set-world skill: the agent builds a set world and its plates | task | – | should | – | low | ST-252, ST-254, ST-257 |
 
 ## Ready
 
