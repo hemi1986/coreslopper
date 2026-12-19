@@ -54,7 +54,7 @@ function stand(result: ProcessResult | Record<string, unknown>): { run: RunProce
 const linux = { platform: 'linux' as const, env: {} };
 
 describe('Meridian status', () => {
-  it('ST-251: not installed names the command and starts no process', async () => {
+  it('not installed names the command and starts no process', async () => {
     const root = workspace();
     const meridian = stand(GOOD);
     const status = await meridianStatus(root, { ...linux, run: meridian.run });
@@ -67,7 +67,7 @@ describe('Meridian status', () => {
     ]);
   });
 
-  it('ST-251: a ready installation names version, source, device and OpenGL, and passes the 60 s limit', async () => {
+  it('a ready installation names version, source, device and OpenGL, and passes the 60 s limit', async () => {
     const root = workspace();
     install(join(root, '.tools', 'meridian'));
     const meridian = stand(GOOD);
@@ -87,7 +87,7 @@ describe('Meridian status', () => {
     expect(checks[0]).toMatchObject({ ok: true, required: false, group: 'tool' });
   });
 
-  it('ST-251: --json gives the fields and the installation folder', async () => {
+  it('--json gives the fields and the installation folder', async () => {
     const root = workspace();
     install(join(root, '.tools', 'meridian'));
     const lines: string[] = [];
@@ -105,7 +105,7 @@ describe('Meridian status', () => {
     });
   });
 
-  it('ST-251: another version than the pinned one is named, with meridian install', async () => {
+  it('another version than the pinned one is named, with meridian install', async () => {
     const root = workspace();
     install(join(root, '.tools', 'meridian'));
     const meridian = stand({ ...GOOD, version: '0.2.0' });
@@ -118,7 +118,7 @@ describe('Meridian status', () => {
     expect(row!.detail).toContain(`pinned ${MERIDIAN_PIN.tag.replace(/^v/, '')} – run meridian install`);
   });
 
-  it('ST-251: an own checkout is named and its version is not compared', async () => {
+  it('an own checkout is named and its version is not compared', async () => {
     const root = workspace();
     const own = join(root, 'my-meridian');
     install(own);
@@ -134,7 +134,7 @@ describe('Meridian status', () => {
     expect(checks[0]!.detail).toContain('not compared');
   });
 
-  it('ST-251: the CPU as the device is ready, says it renders on the CPU, and warns in doctor', async () => {
+  it('the CPU as the device is ready, says it renders on the CPU, and warns in doctor', async () => {
     const root = workspace();
     install(join(root, '.tools', 'meridian'));
     const meridian = stand({ ...GOOD, gpu: 'llvmpipe (LLVM 19.1.1, 256 bits)', opengl: '4.5 (Core Profile) Mesa 25.2.8' });
@@ -149,7 +149,7 @@ describe('Meridian status', () => {
     expect(checks[1]!.detail).toContain('renders on the CPU');
   });
 
-  it('ST-251: a doctor that is not ok gives its reason; no answer in time is "did not answer"', async () => {
+  it('a doctor that is not ok gives its reason; no answer in time is "did not answer"', async () => {
     const root = workspace();
     install(join(root, '.tools', 'meridian'));
     const old = await meridianStatus(root, { ...linux, run: stand({ ...GOOD, opengl: '3.3 Mesa' }).run });
