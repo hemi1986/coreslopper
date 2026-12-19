@@ -1,27 +1,98 @@
 /**
  * ST-275: the closing check of feature meridian. In a sandbox workspace a set world goes through the plates, a world
  * shot and its world render into the film, and an episode continues the earlier one. Meridian is the tests' stand-in,
- * so no GPU is needed; the board is its request handler and its page module on a fake DOM.
+ * so no GPU is needed; the board is its request handler and its page module on a fake DOM. Remotion's bundler and
+ * renderer are stubbed, so the film renders without a browser: what a render plays is read from the props it gets and
+ * from the shot drawn from them.
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { Readable } from 'node:stream';
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { SetBibleSchema } from '../packages/core/src/index.ts';
+import { assetsPlan } from '../packages/cli/src/assets-plan.ts';
+import { resolveBinary } from '../packages/cli/src/media.ts';
+import { runQa } from '../packages/cli/src/qa.ts';
 import { boardHandler } from '../packages/cli/src/release-board.ts';
+import { renderProject } from '../packages/cli/src/render.ts';
 import { validateProject } from '../packages/cli/src/validate.ts';
 import { pngSize, renderWorldPlates } from '../packages/cli/src/world-plates.ts';
+import { renderWorldShots } from '../packages/cli/src/world-render.ts';
+import { reviewWorldShot, type WorldReviewDeps } from '../packages/cli/src/world-review.ts';
+import { ShotRenderer } from '../packages/remotion/src/components/ShotRenderer.tsx';
+import type { FormatId, VideoProps } from '../packages/remotion/src/types.ts';
 import { FakeElement, FakeText } from './helpers/fake-dom.ts';
 import { inWorkspace } from './helpers/local-motion-workspace.ts';
 import { meridianStand } from './helpers/meridian-stand.ts';
 import { worldRenderWorkspace } from './helpers/world-render-project.ts';
 
+const { renderer, videos } = vi.hoisted(() => ({
+  renderer: {
+    serveUrl: '',
+    publicDir: '',
+    /** Per `renderMedia` call: its props, and the text of every shot's asset as the render's public directory serves it. */
+    calls: [] as { props: unknown; served: Record<string, string> }[],
+  },
+  videos: [] as { src: string }[],
+}));
+
+vi.mock('@remotion/bundler', () => ({
+  bundle: async (options: { publicDir: string }) => {
+    renderer.publicDir = options.publicDir;
+    return renderer.serveUrl;
+  },
+}));
+
+vi.mock('@remotion/renderer', () => ({
+  selectComposition: async (options: { id: string; inputProps: VideoProps }) => {
+    const { durationInFrames, width, height, fps } = options.inputProps;
+    return { id: options.id, durationInFrames, width, height, fps };
+  },
+  renderMedia: async (options: { inputProps: VideoProps; outputLocation: string }) => {
+    const served = Object.fromEntries(
+      options.inputProps.shots.flatMap((shot) => (shot.asset ? [[shot.id, readFileSync(join(renderer.publicDir, shot.asset), 'utf8')]] : [])),
+    );
+    renderer.calls.push({ props: options.inputProps, served });
+    execFileSync(resolveBinary('ffmpeg'), [
+      '-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x36:r=30:d=0.2',
+      '-pix_fmt', 'yuv420p', '-c:v', 'libx264', options.outputLocation,
+    ]);
+  },
+  renderStill: async () => undefined,
+}));
+
+vi.mock('remotion', async (original) => ({
+  ...(await original<typeof import('remotion')>()),
+  Freeze: ({ children }: { children?: ReactNode }) => children ?? null,
+  OffthreadVideo: (props: { src: string }) => {
+    videos.push(props);
+    return null;
+  },
+  staticFile: (path: string) => `/${path}`,
+  useCurrentFrame: () => 0,
+  useVideoConfig: () => ({ durationInFrames: 120, fps: 30 }),
+}));
+vi.mock('../packages/remotion/src/components/Transition.tsx', () => ({
+  Transition: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('../packages/remotion/src/components/ShotChimes.tsx', () => ({ ShotChimes: () => null }));
+vi.mock('../packages/remotion/src/hooks/useTiming.ts', () => ({
+  useEnergy: () => 0,
+  useBeat: () => ({ progress: 0, downbeat: false, index: 0 }),
+}));
+
 const roots: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  renderer.calls.length = 0;
+  videos.length = 0;
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
@@ -81,6 +152,35 @@ async function projectPage(root: string, slug: string): Promise<FakeElement[]> {
   return main.all();
 }
 
+/** Renders a format of the film, and draws `shot` from the props the renderer got, as the composition would. */
+async function film(projectDir: string, format: FormatId, shot: string) {
+  renderer.serveUrl ||= await mkdtemp(join(tmpdir(), 'cs-st275-serve-'));
+  if (!roots.includes(renderer.serveUrl)) roots.push(renderer.serveUrl);
+  renderer.calls.length = 0;
+  videos.length = 0;
+  await renderProject({ projectDir, format });
+  const [{ props: inputProps, served }] = renderer.calls as [(typeof renderer.calls)[number]];
+  const props = inputProps as VideoProps;
+  const drawn = props.shots.find((candidate) => candidate.id === shot)!;
+  renderToStaticMarkup(
+    createElement(ShotRenderer, { shot: drawn, timing: props.timing, style: props.style, width: props.width, height: props.height }),
+  );
+  return { size: [props.width, props.height], plays: videos.map((video) => video.src), clip: served[shot] };
+}
+
+/** An art director that passes what it is shown; the frames and the sheet are stand-ins, the clips being no videos. */
+function passingArtDirector(): WorldReviewDeps {
+  const write = async (output: string) => {
+    await writeFile(output, 'png');
+    return output;
+  };
+  return {
+    frame: (_clip, _position, output) => write(output),
+    sheet: async (_tiles, output) => void (await write(output)),
+    runner: async () => JSON.stringify({ structured_output: { verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' } }),
+  };
+}
+
 describe('meridian feature check', () => {
   it('ST-275: A set world becomes the plates of its set', async () => {
     const target = await sandbox(worldRenderWorkspace());
@@ -111,4 +211,53 @@ describe('meridian feature check', () => {
     expect(viewer.status).toBe(200);
     expect(viewer.body).toBe(readFileSync(target.file('review/worlds/plates.html'), 'utf8'));
   });
+
+  it('ST-275: A world shot reaches both renders', async () => {
+    // "shot-003" runs from 6 s to 10 s at 30 fps; the song's third downbeat, at 8 s, is its frame 60.
+    const target = await sandbox(
+      worldRenderWorkspace({
+        worldShots: ['shot-003'],
+        directions: {
+          'shot-003': {
+            target: 'door',
+            note: 'The door rises and stops on the downbeat.',
+            actions: [{ object: 'door', end: { type: 'downbeat', index: 2 }, pos: [0, 3, 0] }],
+          },
+        },
+      }),
+    );
+    const meridian = meridianStand();
+
+    await inWorkspace(target, async () => {
+      await validateProject(target.projectDir);
+      await renderWorldShots(target.root, target.projectDir, meridianDeps(meridian));
+      await reviewWorldShot(target.projectDir, { shot: 'shot-003', deps: passingArtDirector() });
+
+      expect(meridian.input!.shots).toMatchObject([{ actions: [{ object: 'door', start: 0, end: 60 }] }]);
+      const slug = basename(target.projectDir);
+      expect(await film(target.projectDir, '16x9', 'shot-003')).toEqual({
+        size: [1920, 1080],
+        plays: [`/projects/${slug}/assets/worlds/shot-003.16x9.mp4`],
+        clip: '16x9 s001 1920x1080',
+      });
+      expect(await film(target.projectDir, '9x16', 'shot-003')).toEqual({
+        size: [1080, 1920],
+        plays: [`/projects/${slug}/assets/worlds/shot-003.9x16.mp4`],
+        clip: '9x16 s001 1080x1920',
+      });
+
+      // The fixture has no song, so `qa` fails on other rows; the world render's row passes.
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      await expect(runQa({ projectDir: target.projectDir })).rejects.toThrow(/QA failed/);
+      const report = await readFile(target.file('review/report.md'), 'utf8');
+      expect(report.split('\n').filter((line) => line.startsWith('| World render |'))).toEqual([
+        '| World render | PASS | world shots: 1 rendered, current |',
+      ]);
+      expect((await assetsPlan(target.projectDir)).find((entry) => entry.id === 'world')).toMatchObject({
+        shots: ['shot-003'],
+        status: 'done',
+        reason: '',
+      });
+    });
+  }, 60_000);
 });
