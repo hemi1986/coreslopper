@@ -29,7 +29,7 @@ Give a world shot its card on the board's contact sheet and its colour on the SV
 - [x] A world shot's card shows the source "World" in a colour of its own (also in `contact-sheet.ts`'s legend), the set's name, and the still; without a clip the still is the pending card
 - [x] It shows the chip "not rendered", "changed" or "draft" from ST-261's function, and no chip for a current final world render
 - [x] A click on the still plays the clip of the master's orientation, as a blockout's preview plays; the shot detail shows both clips when both exist and the world direction's note
-- [ ] A project without world shots shows no trace of the feature
+- [x] A project without world shots shows no trace of the feature
 - [x] Tests pin the card data for the four states
 - [ ] `npm test`, `npm run typecheck` and the gate are green
 

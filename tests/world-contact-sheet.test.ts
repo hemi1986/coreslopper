@@ -167,6 +167,22 @@ describe('a world shot\'s details', () => {
   });
 });
 
+describe('a project without world shots', () => {
+  it('has no world data on its cards or in a shot\'s details, even beside a left-over world render', async () => {
+    const target = await workspace({ worldShots: [], directions: {} });
+    await put(target, 'assets/worlds/shot-003.16x9.mp4', 'left over');
+
+    const cards = await cardsOf(target);
+    const detail = await shotDetail(target.projectDir, 'shot-003', target.root);
+
+    expect(cards.map((entry) => entry.source)).toEqual(['ai-clip', 'ai-clip', 'ai-clip', 'ai-clip', 'ai-clip']);
+    expect(JSON.stringify(cards)).not.toContain('world');
+    expect(detail.status).toBe('ok');
+    expect(detail).not.toHaveProperty('world');
+    expect(detail).not.toHaveProperty('card.world');
+  });
+});
+
 // ---- the tab's module ----
 
 async function request(handler: ReturnType<typeof boardHandler>, address: string): Promise<{ status: number; body: string }> {
@@ -349,6 +365,15 @@ describe('the contact sheet world card', () => {
     expect(all.some((node) => node.tagName === 'VIDEO')).toBe(false);
     expect(byClass(all, 'shot-world')[0]!.text()).toContain('no clip filed yet');
     expect(byClass(all, 'shot-world-note')).toEqual([]);
+  });
+
+  it('shows nothing of the feature on a card or in a modal of another source', () => {
+    const other = card({ source: 'ai-clip', still: undefined });
+    const all = [...sheetNodes(other), ...nodes([view.shotModal('demo', { status: 'ok', card: other, prompts: {}, notes: [], catalog: {} })])];
+
+    expect(all.filter((node) => /world/.test(node.className))).toEqual([]);
+    expect(all.map((node) => node.textContent).join(' ')).not.toContain('World');
+    expect(byClass(all, 'shot-prompts')).toHaveLength(1);
   });
 
   it('gives a world shot a colour of its own on the SVG contact sheet', async () => {
