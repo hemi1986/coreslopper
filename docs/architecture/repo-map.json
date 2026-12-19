@@ -712,10 +712,12 @@
       "name": "meridian",
       "terms": [
         "driver",
+        "file",
         "install",
         "meridian",
         "stand",
-        "statu"
+        "statu",
+        "workspace"
       ],
       "tables": [],
       "files": [
@@ -725,7 +727,8 @@
         "tests/helpers/meridian-stand.ts",
         "tests/meridian-install.test.ts",
         "tests/meridian-run.test.ts",
-        "tests/meridian-status.test.ts"
+        "tests/meridian-status.test.ts",
+        "tests/meridian-workspace-files.test.ts"
       ],
       "packages": [
         "?",
@@ -741,7 +744,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "7 files"
+        "8 files"
       ]
     },
     {

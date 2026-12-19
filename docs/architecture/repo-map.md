@@ -46,7 +46,7 @@ Files that share a concept stem or a table across layers. These are suggestions 
 | episode | cli, core, tests | 6 | – | 3 layers: cli, core, tests; 3 packages; 6 files | – |
 | gpu | cli, core, tests | 11 | – | 3 layers: cli, core, tests; 3 packages; 11 files | – |
 | local | cli, remotion, tests | 13 | – | 3 layers: cli, remotion, tests; 3 packages; 13 files | – |
-| meridian | cli, core, tests | 7 | – | 3 layers: cli, core, tests; 3 packages; 7 files | – |
+| meridian | cli, core, tests | 8 | – | 3 layers: cli, core, tests; 3 packages; 8 files | – |
 | post | cli, remotion, tests | 6 | – | 3 layers: cli, remotion, tests; 3 packages; 6 files | – |
 | release | cli, core, tests | 45 | – | 3 layers: cli, core, tests; 3 packages; 45 files | yes |
 | review | cli, core, tests | 9 | – | 3 layers: cli, core, tests; 3 packages; 9 files | yes |
