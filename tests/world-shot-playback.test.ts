@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { renderStills, type StillsDeps } from '../packages/cli/src/contact-sheet-stills.ts';
-import { buildVideoProps, stagePublicDir } from '../packages/cli/src/render.ts';
+import { buildVideoProps, renderInputsHash, stagePublicDir } from '../packages/cli/src/render.ts';
 import { ShotRenderer } from '../packages/remotion/src/components/ShotRenderer.tsx';
 import type { FormatId } from '../packages/remotion/src/types.ts';
 import { editShots, inWorkspace } from './helpers/local-motion-workspace.ts';
@@ -153,6 +153,16 @@ describe('world shot playback', () => {
 
     expect(videos.map((video) => video.src)).toEqual([clip('9x16')]);
     expect(videos[0]!.style).toMatchObject({ objectFit: 'cover', objectPosition: '50.00% 50.00%' });
+  });
+
+  it("a new world render makes a format's render record stale", async () => {
+    const target = await worldProject();
+    const { props } = await render(target, '16x9');
+    const before = await renderInputsHash(props, target.root);
+
+    await writeFile(target.file('assets/worlds/shot-003.16x9.mp4'), 'rendered again');
+
+    expect(await renderInputsHash(props, target.root)).not.toBe(before);
   });
 
   it("keeps the shot's text over the clip", async () => {

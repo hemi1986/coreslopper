@@ -12,10 +12,10 @@ moves on the beat, one world render in 16:9 and 9:16, judged by the art director
 rendered. An episode continues where the earlier one left the set. The user sees world shots on the contact sheet
 and opens Meridian's plan from the board; they approve nothing (ADR 0075, `FLOW-Meridian`).
 
-**Real run (open, no times or result yet):** in a `npm run dev:workspace` sandbox on the local GPU: `meridian install`,
-`set-world`, plates, two world shots with a downbeat move, final world render in both orientations, art director, film.
-Check: real F9 refusal; an unmoved carried part stays in `state_out`; `Plan.html` draws on the board; both clips in a
-real render; film re-rendered after the world render; credits in platform texts.
+**Real run (open):** `npm run dev:workspace` sandbox, local GPU: `meridian install`, `set-world`, plates, two
+world shots with a downbeat move, final world render (16:9, 9:16), art director, film. Check: real F9 refusal; a
+part moved in episode 1, untouched in 2, stays moved in 3; `Plan.html` draws on the board; both clips in a real
+render; `release` renders the film again after a new world render; credits in platform texts.
 
 ## Out of scope
 
