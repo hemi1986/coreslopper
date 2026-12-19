@@ -56,4 +56,16 @@ describe('world render of an episode', () => {
     expect(recordOf(second).continuedFrom).toBe('orbit-e01');
     expect(recordOf(first).continuedFrom).toBeUndefined();
   });
+
+  it('ST-262: An episode whose sets no earlier episode rendered starts at rest', async () => {
+    const series = await workspace();
+    await render(series, await series.episode(1, 'bridge'));
+    const second = await series.episode(2, 'hangar');
+
+    const { meridian } = await render(series, second);
+
+    expect(stageArgs(meridian)).not.toContain('--match');
+    expect(stageArgs(meridian)).not.toContain('--carry');
+    expect(recordOf(second).continuedFrom).toBeUndefined();
+  });
 });
