@@ -11,7 +11,7 @@ touches: ["packages/cli/src/meridian.ts", "packages/cli/src/index.ts", "tests/**
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: in-progress
 ---
 
 ## Context
