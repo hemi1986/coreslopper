@@ -1109,13 +1109,14 @@ world
 world
   .command('shots <project>')
   .description(
-    "List every world shot of the storyboard in its order: its set, its first frame in the film, its frames at the master's frame rate, whether its world direction assets/worlds/<shot>.yaml exists, and the state of the production's world render – not rendered, changed, draft or current. Meridian is not called and nothing is written.",
+    "List every world shot of the storyboard in its order: its set, its first frame in the film, its frames at the master's frame rate, whether its world direction assets/worlds/<shot>.yaml exists, and the state of the production's world render – not rendered, changed, draft or current. With --json each shot also has its anchors: every section start, lyric line start, downbeat and beat inside it, with its time in the film, its frame in the shot and the anchor to write into a world direction. Meridian is not called and nothing is written.",
   )
-  .action((project: string) =>
+  .option('--json', 'Print the world shots as JSON, with the anchors inside each shot')
+  .action((project: string, options: { json?: boolean }) =>
     run(async () => {
       const worldRender = await import('./world-render.js');
       const shots = await worldRender.listWorldShots(repoRoot(), projectDirFromArg(project));
-      console.log(worldRender.worldShotLines(shots).join('\n'));
+      console.log(options.json ? JSON.stringify(shots) : worldRender.worldShotLines(shots).join('\n'));
     }),
   );
 

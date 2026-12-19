@@ -1,9 +1,10 @@
 // ST-263: `world shots <project>` lists the world shots with their frames, their world direction and the state of the
 // world render. The fixture plays at 30 fps: "shot-003" runs from 6 to 10 s, "shot-007" from 15 to 18 s.
-import { rm } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { listWorldShots, renderWorldShots, worldShotLines } from '../packages/cli/src/world-render.ts';
 import { meridianStand } from './helpers/meridian-stand.ts';
+import { TIMING } from './helpers/world-direction-project.ts';
 import { worldRenderWorkspace, type WorldRenderOptions, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
 import { worldSeriesWorkspace } from './helpers/world-series-project.ts';
 
@@ -28,6 +29,20 @@ const render = (target: { root: string; projectDir: string }, options: Parameter
     { run: meridianStand().run, log: () => undefined, progress: () => undefined, platform: 'linux', env: {} },
     options,
   );
+
+/** A timing with beats, downbeats, lines and a section start in and around the two world shots. */
+async function knownTiming(target: WorldRenderWorkspace): Promise<void> {
+  const section = (id: string, start: number, end: number) => ({ id, label: id, start, end, confidence: 1, sources: ['fixture'] });
+  const line = (id: string, start: number, end: number) => ({ id, section: 'scene', start, end, text: id, words: [] });
+  const timing = {
+    ...TIMING,
+    beats: [5.5, 6, 6.5, 9.98, 10],
+    downbeats: [6, 10, 15],
+    sections: [section('scene', 0, 16), section('drop', 16, 20)],
+    lines: [line('line-1', 5, 7), line('line-2', 7, 8)],
+  };
+  await writeFile(target.file('timing.json'), JSON.stringify(timing));
+}
 
 describe('world shots', () => {
   it('lists every world shot in storyboard order with its set, its frames, its world direction and the world render', async () => {
@@ -67,6 +82,28 @@ describe('world shots', () => {
 
     await rm(target.file('assets/worlds/shot-003.16x9.mp4'));
     expect(await states()).toEqual(['not-rendered', 'not-rendered']);
+  });
+
+  it('lists every beat, downbeat, lyric line start and section start inside a shot, with its frame in the shot', async () => {
+    const target = await workspace();
+    await knownTiming(target);
+
+    const [third, seventh] = await list(target);
+
+    // "shot-003" holds the frames 180 to 299 of the film. 9.98 s is its last frame but one (119); 10 s is already the
+    // next shot's, and so are the beat at 5.5 s and the line that starts at 5 s, which are the shot before.
+    expect(third!.anchors).toEqual([
+      { time: 6, frame: 0, anchor: { type: 'downbeat', index: 0 } },
+      { time: 6, frame: 0, anchor: { type: 'beat', index: 1 } },
+      { time: 6.5, frame: 15, anchor: { type: 'beat', index: 2 } },
+      { time: 7, frame: 30, anchor: { type: 'line', id: 'line-2', edge: 'start' } },
+      { time: 9.98, frame: 119, anchor: { type: 'beat', index: 3 } },
+    ]);
+    // "shot-007" holds the frames 450 to 539.
+    expect(seventh!.anchors).toEqual([
+      { time: 15, frame: 0, anchor: { type: 'downbeat', index: 2 } },
+      { time: 16, frame: 30, anchor: { type: 'section', id: 'drop', edge: 'start' } },
+    ]);
   });
 
   it('lists a world render that continued an earlier episode as current, until that episode is rendered anew', async () => {

@@ -22,6 +22,7 @@ import {
   worldRenderInputHash,
   worldRenderRecordPath,
   worldRenderState,
+  worldShotAnchors,
   worldStageRecordPath,
   worldTake,
   writeJsonAtomic,
@@ -32,6 +33,7 @@ import {
   type WorldRenderInputs,
   type WorldRenderRecord,
   type WorldRenderState,
+  type WorldShotAnchor,
 } from '@coreslopper/core';
 import { callMeridian, findMeridian, meridianStatus, type MeridianStatus, type RunProcess } from './meridian.js';
 import { projectSoundCues } from './script-canon.js';
@@ -625,6 +627,8 @@ export interface ListedWorldShot {
   worldDirection: boolean;
   /** The state of the production's world render, which covers all world shots. */
   worldRender: WorldRenderState;
+  /** What inside the shot its world direction can move on. */
+  anchors: WorldShotAnchor[];
 }
 
 /**
@@ -643,6 +647,8 @@ export async function listWorldShots(root: string, projectDir: string): Promise<
     fps: project.config.formats.master.fps,
     worldDirection: existsSync(join(projectRoot, worldDirectionPath(shot.id))),
     worldRender,
+    // A validated project has its timing.
+    anchors: worldShotAnchors(project.effectiveTiming!, shot, project.config.formats.master.fps),
   }));
 }
 
