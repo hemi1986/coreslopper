@@ -136,6 +136,33 @@ describe('taking set worlds into the library', () => {
   });
 });
 
+/** A workspace whose library set "hangar" came from the music video "neon-rain", and a music video "harbor" without it. */
+async function libraryAndTarget(files: Record<string, string> = hangarFiles()): Promise<{ ws: string; entryDir: string; target: string }> {
+  const ws = await cliWorkspace();
+  await importSets(ws, await production(ws, 'neon-rain', [hangar()], files));
+  const target = await createProject({ root: ws, slug: 'harbor', budget: 40 });
+  return { ws, entryDir: setEntryDir(ws, 'hangar'), target };
+}
+
+const bibleSet = async (dir: string) => parse(await readFile(join(dir, 'sets.yaml'), 'utf8')).sets[0];
+
+describe('using a library set with a set world', () => {
+  it("ST-272: A library set's world is copied into the production", async () => {
+    const { ws, target } = await libraryAndTarget();
+
+    const used = await useSet(ws, target, 'hangar');
+
+    expect(await readFile(join(target, 'sets', 'hangar', 'world', 'venue.yaml'), 'utf8')).toBe(venue);
+    expect(await readFile(join(target, 'sets', 'hangar', 'world', 'studio', 'prefabs', 'dock.yaml'), 'utf8')).toBe(prefabs);
+    expect(await filesBelow(join(target, 'sets', 'hangar'))).toEqual(['plates/door-wide.png', 'world/studio/prefabs/dock.yaml', 'world/venue.yaml']);
+    expect(used.files).toEqual(['sets/hangar/plates/door-wide.png', 'sets/hangar/world/studio/prefabs/dock.yaml', 'sets/hangar/world/venue.yaml']);
+    const set = await bibleSet(target);
+    expect(set.world).toBe('sets/hangar/world/venue.yaml');
+    expect(set.plates).toEqual([{ id: 'door-wide', angle: 'door, wide', ref: 'sets/hangar/plates/door-wide.png', view: doorView }]);
+    expect(await validateChangedFile(join(target, 'sets.yaml'))).toBe('sets');
+  });
+});
+
 describe('set worlds at the edges of an import', () => {
   /** A library whose set "hangar" came from the music video "neon-rain", with its set world. */
   async function libraryWithWorld(): Promise<{ ws: string; entryDir: string }> {
@@ -268,7 +295,7 @@ describe('set worlds at the edges of an import', () => {
     await createSeriesCanon(ws, { slug: 'harbor', title: 'Harbor', budget: 50, format: '9x16', imageProvider: 'mock', videoProvider: 'mock', audioProvider: 'mock' } as never);
     const used = await useSet(ws, join(ws, 'projects', 'harbor'), 'hangar');
 
-    expect(used.files).toEqual(['sets/hangar/bay.png', 'sets/hangar/plates/door-wide.png']);
+    expect(used.files).toEqual(['sets/hangar/bay.png', 'sets/hangar/plates/door-wide.png', 'sets/hangar/world/studio/prefabs/dock.yaml', 'sets/hangar/world/venue.yaml']);
     expect(await readFile(join(entryDir, 'world', 'venue.yaml'), 'utf8')).toBe(venue);
   });
 

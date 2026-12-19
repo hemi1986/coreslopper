@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, lstatSync, type Dirent } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
-import { basename, extname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { isMap, isSeq, parse as parseYaml, parseDocument, stringify, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
 import type { ZodType } from 'zod';
@@ -238,6 +238,11 @@ export interface LibraryUseFile {
 /** What a kind takes from an entry, and what its row therefore knows. */
 export interface LibraryUsePlan<Data = unknown> {
   files: LibraryUseFile[];
+  /**
+   * Files that keep their path below the entry's folder in the target too (a set's set world): the layout is part of
+   * them, so they are not stored by content, and none of them overwrites a file of the target.
+   */
+  inPlace?: string[];
   /** The kind's chosen items (a character's chosen states), for the row and its labels. */
   data: Data;
   /** Whether the entry's own folder may hold a nested folder, like a set's `plates/`. */
@@ -677,12 +682,7 @@ export function defineLibraryKind<
     const folderExisted = existsSync(folder);
     const subs = [...new Set(plan.files.map((file) => file.sub ?? ''))];
     const copies = new Map<string, Awaited<ReturnType<typeof copyByContent>>>();
-    for (const sub of subs) {
-      const sources = plan.files.filter((file) => (file.sub ?? '') === sub).map((file) => join(sourceDir, file.name));
-      const copyOptions: CopyOptions = { stage: true, ...(plan.nestedFolders && !sub ? { nestedFolders: true as const } : {}) };
-      copies.set(sub, await copyByContent(sources, sub ? join(folder, sub) : folder, config.kind, copyOptions));
-    }
-    const staged = [...copies.values()].flatMap((copy) => copy.staged);
+    const staged: StagedCopy[] = [];
     /** Discard the staged copies; a folder this use created goes with them. */
     const cleanup = async () => {
       await discardCopies(staged);
@@ -694,9 +694,37 @@ export function defineLibraryKind<
       if (!target) throw new ValidationError(`the library ${config.noun} "${id}" lost ${name} during the copy`);
       return `${config.kind}/${id}/${sub ? `${sub}/` : ''}${target}`;
     };
-    const files = subs.flatMap((sub) => copies.get(sub)!.added.map((name) => `${config.kind}/${id}/${sub ? `${sub}/` : ''}${name}`));
+    /** Stage the files that keep their place; the paths the target lacks. */
+    const copyInPlace = async (): Promise<string[]> => {
+      const added: string[] = [];
+      for (const path of new Set(plan.inPlace)) {
+        const source = join(sourceDir, path);
+        const to = join(folder, path);
+        const there = fileBelow(folder, path);
+        if (there === 'file' && (await fileHash(to)) === (await fileHash(source))) continue;
+        if (there !== 'absent') throw new ValidationError(`${basename(targetDir)} holds another ${config.kind}/${id}/${path}; move it away first`);
+        added.push(path);
+        // Staged beside the folders it goes into, so a failed use leaves none of them behind.
+        await mkdir(folder, { recursive: true });
+        const from = join(folder, `.incoming-${randomUUID()}${extname(path)}`);
+        staged.push({ from, to });
+        await copyFile(source, from);
+      }
+      return added;
+    };
 
     try {
+      for (const sub of subs) {
+        const sources = plan.files.filter((file) => (file.sub ?? '') === sub).map((file) => join(sourceDir, file.name));
+        const copyOptions: CopyOptions = { stage: true, ...(plan.nestedFolders && !sub ? { nestedFolders: true as const } : {}) };
+        const copy = await copyByContent(sources, sub ? join(folder, sub) : folder, config.kind, copyOptions);
+        copies.set(sub, copy);
+        staged.push(...copy.staged);
+      }
+      const files = [
+        ...subs.flatMap((sub) => copies.get(sub)!.added.map((name) => `${config.kind}/${id}/${sub ? `${sub}/` : ''}${name}`)),
+        ...(await copyInPlace()).map((path) => `${config.kind}/${id}/${path}`),
+      ];
       const file = join(targetDir, config.useFile);
       const doc = parseDocument(existsSync(file) ? await readFile(file, 'utf8') : config.use.empty);
       if (doc.errors.length) throw new ValidationError(`Invalid YAML in ${file}: ${doc.errors[0]!.message}`);
@@ -965,7 +993,26 @@ export async function copyByContent(
 
 /** Rename staged copies onto the names the written entry holds. */
 export async function commitCopies(staged: StagedCopy[]): Promise<void> {
-  for (const copy of staged) await rename(copy.from, copy.to);
+  for (const copy of staged) {
+    await mkdir(dirname(copy.to), { recursive: true });
+    await rename(copy.from, copy.to);
+  }
+}
+
+/**
+ * What lies at the `/` path `path` below `folder`, looked at part by part so no link is followed: `file` (a plain
+ * file), `absent`, or `other` (a link, a non-file, or a file where a folder belongs).
+ */
+export function fileBelow(folder: string, path: string): 'file' | 'absent' | 'other' {
+  const parts = path.split('/');
+  let at = folder;
+  for (const [index, part] of parts.entries()) {
+    at = join(at, part);
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    if (!found) return 'absent';
+    if (index === parts.length - 1 ? !found.isFile() : !found.isDirectory()) return 'other';
+  }
+  return 'file';
 }
 
 /** Remove staged copies that no entry will name. */

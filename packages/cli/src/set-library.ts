@@ -9,6 +9,7 @@ import {
   defineLibraryKind,
   entryFileHashes,
   entryText,
+  fileBelow,
   fileHash,
   libraryEntryDir,
   libraryEntryFile,
@@ -162,13 +163,20 @@ const entryPlate = (plate: SetDefinition['plates'][number], id: string, file: st
   ...(plate.view ? { view: plate.view } : {}),
 });
 
-/** The plate's row in a target's sets.yaml, with its copied image. */
-const plateNode = (plate: LibrarySet['plates'][number], copied: (name: string) => string) => ({
+/**
+ * The plate's row in a target's sets.yaml, with its copied image. Its plate view only goes into a set that names a
+ * set world, as the set bible demands.
+ */
+const plateNode = (plate: LibrarySet['plates'][number], copied: (name: string) => string, withView: boolean) => ({
   id: plate.id,
   angle: plate.angle,
   ...(plate.prompt ? { prompt: plate.prompt } : {}),
   ...(plate.file ? { ref: copied(plate.file) } : {}),
+  ...(withView && plate.view ? { view: plate.view } : {}),
 });
+
+/** A target set's `world`: the entry's venue file at its place below `sets/<id>/`. */
+const targetWorld = (entry: LibrarySet) => `sets/${entry.id}/${entry.world}`;
 
 const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, undefined>({
   kind: 'sets',
@@ -300,9 +308,15 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
       const present = new Set((await entryFileHashes(dir, 'sets')).values());
       const named = [...entry.refs, ...entry.plates.flatMap((plate) => (plate.file ? [plate.file] : []))];
       const absent = named.filter((name) => !present.has(name));
+      // The set world's files are gitignored media too: a fresh checkout has the names without them.
+      const world = (entry.world_files ?? []).map((path) => ({ path, found: fileBelow(dir, path) }));
+      absent.push(...world.filter((file) => file.found === 'absent').map((file) => file.path));
       if (absent.length) throw new ValidationError(`library files of ${entry.id} are missing: ${absent.join(', ')}`);
+      const odd = world.find((file) => file.found === 'other');
+      if (odd) throw new ValidationError(`the library set folder holds a link or non-file at "${odd.path}"; move it away`);
       return {
         files: [...entry.refs.map((name) => ({ name })), ...entry.plates.flatMap((plate) => (plate.file ? [{ name: plate.file, sub: 'plates' }] : []))],
+        inPlace: world.map((file) => file.path),
         data: undefined,
         nestedFolders: true,
       };
@@ -327,8 +341,9 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
         description: entry.description,
         prompt: entry.prompt,
         refs: entry.refs.map((name) => copied(name)),
-        plates: entry.plates.map((plate) => plateNode(plate, copied)),
+        plates: entry.plates.map((plate) => plateNode(plate, copied, entry.world !== undefined)),
         library: entry.id,
+        ...(entry.world !== undefined ? { world: targetWorld(entry) } : {}),
       },
     }),
     merge: (existing, doc, entry, _plan, copied) => {
@@ -348,7 +363,7 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
       const havePlates = new Set(plateList.items.map((item) => (isMap(item) ? String(item.get('id')) : '')));
       for (const plate of entry.plates) {
         if (havePlates.has(plate.id)) continue;
-        plateList.add(doc.createNode(plateNode(plate, copied)));
+        plateList.add(doc.createNode(plateNode(plate, copied, existing.has('world'))));
         addedPlates.push(plate.id);
       }
       return { labels: addedPlates, changed: addedRefs.length > 0 || addedPlates.length > 0 };
