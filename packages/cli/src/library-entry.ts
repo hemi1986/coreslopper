@@ -226,6 +226,8 @@ export interface LibraryImportOutcome {
 /** The options of `library use`: the character states to take along. */
 export interface LibraryUseOptions {
   states?: string[] | 'all';
+  /** Only say what the use would write; every refusal of the use applies, and nothing is written. */
+  planOnly?: boolean;
 }
 
 /** One file to copy into a target: its name in the entry's folder and the subfolder it goes to. */
@@ -696,7 +698,7 @@ export function defineLibraryKind<
     /** Discard the staged copies; a folder this use created goes with them. */
     const cleanup = async () => {
       await discardCopies(staged);
-      if (!folderExisted) await rm(folder, { recursive: true, force: true });
+      if (!folderExisted && !options.planOnly) await rm(folder, { recursive: true, force: true });
     };
     const copied = (name: string) => {
       const sub = plan.files.find((file) => file.name === name)?.sub ?? '';
@@ -714,6 +716,7 @@ export function defineLibraryKind<
         if (there === 'file' && (await fileHash(to)) === (await fileHash(source))) continue;
         if (there !== 'absent') throw new ValidationError(`${basename(targetDir)} holds another ${config.kind}/${id}/${path}; move it away first`);
         added.push(path);
+        if (options.planOnly) continue;
         // Staged beside the folders it goes into, so a failed use leaves none of them behind.
         await mkdir(folder, { recursive: true });
         const from = join(folder, `.incoming-${randomUUID()}${extname(path)}`);
@@ -726,7 +729,7 @@ export function defineLibraryKind<
     try {
       for (const sub of subs) {
         const sources = plan.files.filter((file) => (file.sub ?? '') === sub).map((file) => join(sourceDir, file.name));
-        const copyOptions: CopyOptions = { stage: true, ...(plan.nestedFolders && !sub ? { nestedFolders: true as const } : {}) };
+        const copyOptions: CopyOptions = { stage: true, dryRun: options.planOnly === true, ...(plan.nestedFolders && !sub ? { nestedFolders: true as const } : {}) };
         const copy = await copyByContent(sources, sub ? join(folder, sub) : folder, config.kind, copyOptions);
         copies.set(sub, copy);
         staged.push(...copy.staged);
@@ -756,6 +759,7 @@ export function defineLibraryKind<
       }
       const parsed = config.use.schema.safeParse(doc.toJS());
       if (!parsed.success) throw new ValidationError(`${config.useFile} would be invalid: ${parsed.error.issues[0]?.message ?? 'unknown error'}`);
+      if (options.planOnly) return { id, updated, files, labels };
       const before = existsSync(file) ? await readFile(file, 'utf8') : undefined;
       try {
         await writeTextAtomic(file, doc.toString());
@@ -919,6 +923,8 @@ export interface CopyOptions {
    * interrupted copy never leaves a plain file the entry does not name.
    */
   stage?: boolean;
+  /** Write nothing: only name the files a copy would bring (the plan of a use). */
+  dryRun?: boolean;
   /**
    * Copy into a target folder that may hold a nested one, like a production's
    * `sets/<id>/` with `plates/` beside its references. Only a copy into a
@@ -961,7 +967,7 @@ export async function copyByContent(
   kind: LibraryEntryKind,
   options: CopyOptions = {},
 ): Promise<{ names: Map<string, string>; added: string[]; staged: StagedCopy[] }> {
-  await mkdir(dir, { recursive: true });
+  if (!options.dryRun) await mkdir(dir, { recursive: true });
   const known = await scanFileHashes(dir, kind, options.nestedFolders === true);
   const names = new Map<string, string>();
   const added: string[] = [];
@@ -978,7 +984,9 @@ export async function copyByContent(
     }
     const name = freeName(dir, source, taken);
     taken.add(name);
-    if (options.stage) {
+    if (options.dryRun) {
+      // Named below, never written.
+    } else if (options.stage) {
       const from = join(dir, `.incoming-${randomUUID()}${extname(name)}`);
       await copyFile(source, from);
       staged.push({ from, to: join(dir, name) });

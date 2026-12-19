@@ -181,6 +181,24 @@ describe('using a library set with a set world', () => {
     expect(await readFile(join(world, 'venue.yaml'), 'utf8')).toBe('version: 1\nseed: 7\n');
     expect(await readFile(join(target, 'sets.yaml'), 'utf8')).toBe(bible);
   });
+
+  it("ST-272: The plan lists the world's files", async () => {
+    const { ws, target } = await libraryAndTarget(hangarFiles({ 'sets/hangar/world/references/door.jpg': 'door' }));
+    const before = await filesBelow(target);
+
+    const result = spawnSync(join(root, 'node_modules', '.bin', 'tsx'), [join(root, 'packages', 'cli', 'src', 'index.ts'), 'set', 'use', 'projects/harbor', 'hangar', '--plan'], { cwd: ws, encoding: 'utf8' });
+
+    expect(result.status, result.stderr).toBe(0);
+    const lines = result.stdout.split('\n').map((line) => line.trim());
+    expect(lines.filter((line) => line.startsWith('sets/hangar/world/'))).toEqual([
+      'sets/hangar/world/references/door.jpg',
+      'sets/hangar/world/studio/prefabs/dock.yaml',
+      'sets/hangar/world/venue.yaml',
+    ]);
+    expect(lines).toContain('sets/hangar/plates/door-wide.png');
+    expect(await filesBelow(target)).toEqual(before);
+    expect(existsSync(join(target, 'sets', 'hangar'))).toBe(false);
+  });
 });
 
 describe('set worlds at the edges of an import', () => {

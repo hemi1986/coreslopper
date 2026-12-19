@@ -993,16 +993,20 @@ set
 
 set
   .command('use <target> <id>')
-  .description('Copy a library set into a music video or a series canon: references to sets/<id>/, every plate to sets/<id>/plates/, the entry to sets.yaml with library: <id>.')
+  .description('Copy a library set into a music video or a series canon: references to sets/<id>/, every plate to sets/<id>/plates/, its set world to sets/<id>/world/ (a set that names one already keeps its own), the entry to sets.yaml with library: <id>.')
   .option('--series', 'The target is a series canon')
-  .action((target: string, id: string, options: { series?: boolean }) =>
+  .option('--plan', 'List the files it would copy and write nothing')
+  .action((target: string, id: string, options: { series?: boolean; plan?: boolean }) =>
     run(async () => {
       const { useSet } = await import('./set-library.js');
       const dir = options.series ? seriesDirFromArg(target) : projectDirFromArg(target);
-      const result = await useSet(repoRoot(), dir, id);
+      const result = await useSet(repoRoot(), dir, id, { plan: options.plan });
       const files = `${result.files.length} ${result.files.length === 1 ? 'file' : 'files'}`;
       const plates = `${result.plates.length} ${result.plates.length === 1 ? 'plate' : 'plates'}`;
-      if (result.updated && !result.files.length && !result.plates.length) console.log(`✔ ${result.set} is already in ${basename(dir)}`);
+      if (options.plan) {
+        console.log(`Plan for ${result.set} in ${basename(dir)}: ${files} to copy, ${plates} to add. Nothing is written.`);
+        for (const file of result.files) console.log(`  ${file}`);
+      } else if (result.updated && !result.files.length && !result.plates.length) console.log(`✔ ${result.set} is already in ${basename(dir)}`);
       else console.log(`✔ ${result.set} ${result.updated ? 'updated in' : 'added to'} ${basename(dir)}: ${files}, ${plates}`);
     }),
   );

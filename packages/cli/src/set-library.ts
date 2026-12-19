@@ -599,7 +599,7 @@ export interface UseSetResult {
   set: string;
   /** True when the target had the set from the library already and only gained files or plates. */
   updated: boolean;
-  /** Paths written, relative to the target. */
+  /** Paths written (with `plan`, that it would write), relative to the target. */
   files: string[];
   /** Plates added to the target's set. */
   plates: string[];
@@ -609,9 +609,12 @@ export interface UseSetResult {
  * CMD-UseLibrarySet (`set use`): copy a library set into a music video or a
  * series canon (EVT-LibrarySetUsed). Its references and every plate come along
  * – there is no choice of plates – to `sets/<id>/` and `sets/<id>/plates/`, and
- * the entry goes into the target's sets.yaml with `library: <id>`.
+ * the entry goes into the target's sets.yaml with `library: <id>`. Its set
+ * world is copied to `sets/<id>/world/` with its layout and named in the set's
+ * `world`; a target set that names a set world already keeps its own. With
+ * `plan` nothing is written (`set use --plan`).
  */
-export async function useSet(root: string, targetDir: string, id: string): Promise<UseSetResult> {
-  const result = await kind.useIn(root, targetDir, id);
+export async function useSet(root: string, targetDir: string, id: string, options: { plan?: boolean } = {}): Promise<UseSetResult> {
+  const result = await kind.useIn(root, targetDir, id, { planOnly: options.plan === true });
   return { set: result.id, updated: result.updated, files: result.files, plates: result.labels };
 }
