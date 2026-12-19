@@ -1,0 +1,13 @@
+# Code review – ST-261: world render plans, drafts, and renders nothing twice
+Base: staffellauf/2026-12-19 · Round: 1 · Reviewed commit: 1b1bdbc1b6e2 · Date: 2026-12-19
+
+_Rendered by `kataster staffellauf` from the run's state; the findings in it are the reviewer's JSON._
+
+| # | Severity | Area | File:line | Finding | Source (ADR, rule, glossary, smell) | Suggested direction |
+|---|---|---|---|---|---|---|
+| CR-1 | minor | design | packages/cli/src/world-render.ts:294 | `worldRenderState` is meant to be the one place that says what a world render is, for `world render`, `qa`, the asset packages, `world shots` and the board. But the inputs it needs (fps, orientations, plans with their takes, hashes of the set worlds, final settings) are put together inline inside `renderWorldShots`, mixed in with the refusal checks. Every other caller would have to copy that code, and any copy that drifts makes those callers report a different state than this command. | Story context: 'One function in packages/core says what a world render is … for this command, qa, the asset packages, world shots and the board'; codebase-design (shallow module, duplicated code waiting to happen) | Move the input assembly into its own exported function in the CLI module, something like `worldRenderInputsOf(project)` returning `WorldRenderInputs \| undefined` plus its problems, and have `renderWorldShots` call it. The consumer stories can then call it next to `worldRenderState`. |
+| CR-2 | minor | domain | packages/core/src/world-render.ts:208 | `worldRenderState` checks only the clips the record names. If `assets/worlds/stage.json` is missing, the state is still `current` and the run skips Meridian, so the stage record never comes back. The invariant counts the stage record as part of the world render, and a later episode continues from it. | AGG-WorldRender invariant: 'the record render.json and Meridian's stage.json of the last run'; the stage-record invariant | Also treat a missing stage record as `not-rendered` (pass a second presence check, or check `stage.json` in `hasClip`). Could be left to ST-262, which reads the stage record. |
+
+Verdict: ready to merge
+
+Pass. All four scenarios are built and each has a test that checks its "Then". `--plan` stops after the stage and leaves `assets/worlds/` alone, `--draft` uses Meridian's draft profile (F12 settings 640x360, 2/64/15) and records `draft`, a current run of the asked quality never calls Meridian, and a draft over a current final world render is refused before Meridian starts. Most important: the code that builds the inputs the new state function needs is inside `renderWorldShots`, so `qa`, `world shots` and the board cannot reuse it yet.
