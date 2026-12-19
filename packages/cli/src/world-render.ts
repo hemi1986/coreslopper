@@ -306,6 +306,8 @@ export async function renderWorldShots(
     if (record && state === (options.draft ? 'draft' : 'current')) {
       return { kind: 'current', quality, shots: record.shots.map((shot) => shot.shot) };
     }
+    // A draft would replace the clips of the final world render with 640x360 ones.
+    if (options.draft && state === 'current') throw refusal(['the world render is final and current']);
   }
 
   const status = await meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform });

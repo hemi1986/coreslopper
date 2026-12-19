@@ -281,6 +281,19 @@ describe('world render: plan, draft and current', () => {
     expect(worlds(target)).toEqual(earlier);
     expect(worldRenderLines(result)).toEqual(['world render: 2 shots current']);
   });
+
+  it('ST-261: A draft over a current final world render is refused', async () => {
+    const target = await workspace();
+    await render(target, stand());
+    const earlier = worlds(target);
+
+    const meridian = stand();
+    const message = await refused(render(target, meridian, {}, { draft: true }));
+
+    expect(message).toContain('the world render is final and current');
+    expect(meridian.calls).toEqual([]);
+    expect(worlds(target)).toEqual(earlier);
+  });
 });
 
 describe('world render beyond the scenarios', () => {
