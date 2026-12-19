@@ -15,7 +15,7 @@ touches: ["packages/core/src/schema.ts", "packages/cli/src/set-library.ts", "pac
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: in-progress
 ---
 
 ## Story
