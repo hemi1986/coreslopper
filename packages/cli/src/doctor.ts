@@ -19,11 +19,12 @@ import {
   type ComfyModelFileHint,
   type FetchLike,
 } from '@coreslopper/providers';
-import { loadModelsConfig, loadReleaseSchedule, modelCatalog, removedProviderMessage, scheduleZoneWarning } from '@coreslopper/core';
+import { MERIDIAN_DIR_VARIABLE, meridianCpuAdvice, loadModelsConfig, loadReleaseSchedule, modelCatalog, removedProviderMessage, scheduleZoneWarning } from '@coreslopper/core';
 import { detectTools, type ToolCheck } from './tools.js';
 import { isWorkspace, loadWorkspaceEnv } from './workspace.js';
 import { LEGACY_LAYOUT_HINT, legacySeries } from './migrate-layout.js';
 import { vastProjects } from './gpu-watch.js';
+import { meridianStatus, meridianVersionDiffers, type MeridianStatusDeps } from './meridian.js';
 
 export interface DoctorCheck {
   id: string;
@@ -198,6 +199,37 @@ export async function rippleModelChecks(
       group: 'local',
     });
   }
+  return checks;
+}
+
+/**
+ * Meridian's rows (RM-DoctorReport, ST-251): never required. Not installed, another version than the pinned one and the
+ * CPU as the device are warnings; an own checkout of `MERIDIAN_DIR` is named and its version is not compared.
+ */
+export async function meridianChecks(root: string, deps: MeridianStatusDeps = {}): Promise<DoctorCheck[]> {
+  const status = await meridianStatus(root, deps);
+  const row = (id: string, name: string, ok: boolean, detail: string): DoctorCheck => ({ id, name, ok, detail, required: false, group: 'tool' });
+  if (!status.installed) {
+    return [
+      row(
+        'meridian',
+        'Meridian',
+        false,
+        status.source === 'own' ? `${status.reason} (optional: 3D set worlds)` : 'not installed (optional: 3D set worlds – meridian install)',
+      ),
+    ];
+  }
+  const own = status.source === 'own';
+  const where = own ? `own checkout ${status.dir} (${MERIDIAN_DIR_VARIABLE}), version ${status.version ?? 'unknown'} not compared` : `version ${status.version ?? 'unknown'}`;
+  const checks: DoctorCheck[] = [];
+  if (!status.ready) {
+    checks.push(row('meridian', 'Meridian', false, `${where}: not ready – ${status.reason}`));
+  } else if (meridianVersionDiffers(status)) {
+    checks.push(row('meridian', 'Meridian', false, `${where}, pinned ${status.pinnedVersion} – run meridian install`));
+  } else {
+    checks.push(row('meridian', 'Meridian', true, `${where}, ${status.device ?? 'unknown device'}, OpenGL ${status.openglVersion ?? 'unknown'}`));
+  }
+  if (status.rendersOnCpu) checks.push(row('meridian-device', 'Meridian device', false, meridianCpuAdvice(status.device)));
   return checks;
 }
 
@@ -492,6 +524,7 @@ export async function runDoctor(root: string, options: DoctorOptions = {}): Prom
     ...(await vastChecks(root)),
     ...publishChecks(),
     ...detectTools(root).map(toolCheck),
+    ...(await meridianChecks(root)),
     ...(await comfyUIChecks(root, options.fetchImpl)),
   ];
 
