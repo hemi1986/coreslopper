@@ -261,8 +261,8 @@ export interface LibraryUseConfig<Entry, Data = unknown> {
   empty: string;
   /** The bible schema the written document must satisfy. */
   schema: ZodType;
-  /** What to copy, with the kind's choice rule; refuses missing or unknown files. */
-  plan: (entry: Entry, options: LibraryUseOptions, dir: string) => Promise<LibraryUsePlan<Data>>;
+  /** What to copy, with the kind's choice rule, given the target's row of that id; refuses missing or unknown files. */
+  plan: (entry: Entry, options: LibraryUseOptions, dir: string, existing?: YAMLMap) => Promise<LibraryUsePlan<Data>>;
   /** Refuse a target row of the same id that does not come from this entry. */
   refuse?: (existing: YAMLMap, targetDir: string) => void;
   /** The row for a target that takes the entry afresh. */
@@ -676,8 +676,18 @@ export function defineLibraryKind<
     if (target === 'episode') throw new ValidationError(config.use.episodeRefusal);
     if (!target) throw new ValidationError(`${targetDir} is neither a project nor a series canon`);
 
+    const file = join(targetDir, config.useFile);
+    const doc = parseDocument(existsSync(file) ? await readFile(file, 'utf8') : config.use.empty);
+    if (doc.errors.length) throw new ValidationError(`Invalid YAML in ${file}: ${doc.errors[0]!.message}`);
+    if (!isSeq(doc.get(config.kind))) doc.set(config.kind, doc.createNode([]));
+    const list = doc.get(config.kind) as YAMLSeq;
+    // `characters: []` parses as a flow sequence; entries go in block style like a hand-written bible.
+    list.flow = false;
+    const existing = list.items.find((item) => isMap(item) && item.get('id') === id) as YAMLMap | undefined;
+    if (existing) config.use.refuse?.(existing, targetDir);
+
     const sourceDir = entryDir(root, id);
-    const plan = await config.use.plan(entry, options, sourceDir);
+    const plan = await config.use.plan(entry, options, sourceDir, existing);
     const folder = join(targetDir, config.kind, id);
     const folderExisted = existsSync(folder);
     const subs = [...new Set(plan.files.map((file) => file.sub ?? ''))];
@@ -725,20 +735,11 @@ export function defineLibraryKind<
         ...subs.flatMap((sub) => copies.get(sub)!.added.map((name) => `${config.kind}/${id}/${sub ? `${sub}/` : ''}${name}`)),
         ...(await copyInPlace()).map((path) => `${config.kind}/${id}/${path}`),
       ];
-      const file = join(targetDir, config.useFile);
-      const doc = parseDocument(existsSync(file) ? await readFile(file, 'utf8') : config.use.empty);
-      if (doc.errors.length) throw new ValidationError(`Invalid YAML in ${file}: ${doc.errors[0]!.message}`);
-      if (!isSeq(doc.get(config.kind))) doc.set(config.kind, doc.createNode([]));
-      const list = doc.get(config.kind) as YAMLSeq;
-      // `characters: []` parses as a flow sequence; entries go in block style like a hand-written bible.
-      list.flow = false;
-      const existing = list.items.find((item) => isMap(item) && item.get('id') === id) as YAMLMap | undefined;
       let updated = false;
       let labels: string[] = [];
       let changed = false;
       if (existing) {
         updated = true;
-        config.use.refuse?.(existing, targetDir);
         const merged = config.use.merge(existing, doc, entry, plan, copied);
         labels = merged.labels;
         changed = merged.changed;

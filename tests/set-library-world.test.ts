@@ -161,6 +161,26 @@ describe('using a library set with a set world', () => {
     expect(set.plates).toEqual([{ id: 'door-wide', angle: 'door, wide', ref: 'sets/hangar/plates/door-wide.png', view: doorView }]);
     expect(await validateChangedFile(join(target, 'sets.yaml'))).toBe('sets');
   });
+
+  it('ST-272: A set that already names a set world keeps its own', async () => {
+    const { ws, entryDir, target } = await libraryAndTarget();
+    await useSet(ws, target, 'hangar');
+    const world = join(target, 'sets', 'hangar', 'world');
+    await writeFile(join(world, 'venue.yaml'), 'version: 1\nseed: 7\n');
+    await rm(join(world, 'studio'), { recursive: true });
+    // The library set has a file the copy never had.
+    await put(entryDir, { 'world/crane.yaml': 'version: 1\n' });
+    const entry = await entryYaml(ws, 'hangar');
+    await writeFile(join(entryDir, 'set.yaml'), stringify({ ...entry, world_files: [...entry.world_files, 'world/crane.yaml'] }));
+    const bible = await readFile(join(target, 'sets.yaml'), 'utf8');
+
+    const again = await useSet(ws, target, 'hangar');
+
+    expect(again).toMatchObject({ set: 'hangar', updated: true, files: [], plates: [] });
+    expect(await filesBelow(world)).toEqual(['venue.yaml']);
+    expect(await readFile(join(world, 'venue.yaml'), 'utf8')).toBe('version: 1\nseed: 7\n');
+    expect(await readFile(join(target, 'sets.yaml'), 'utf8')).toBe(bible);
+  });
 });
 
 describe('set worlds at the edges of an import', () => {

@@ -303,13 +303,15 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
     episodeRefusal: 'an episode takes its sets from the series canon; use the set in the series instead',
     empty: 'version: 1\nsets: []\n',
     schema: SetBibleSchema,
-    plan: async (entry, _options, dir) => {
+    plan: async (entry, _options, dir, existing) => {
       // The guarded scan: a link or non-file in the entry's folder is refused, never copied out.
       const present = new Set((await entryFileHashes(dir, 'sets')).values());
       const named = [...entry.refs, ...entry.plates.flatMap((plate) => (plate.file ? [plate.file] : []))];
       const absent = named.filter((name) => !present.has(name));
+      // A target set that names a set world keeps its own: nothing of the entry's goes to it.
+      const paths = existing?.has('world') ? [] : (entry.world_files ?? []);
       // The set world's files are gitignored media too: a fresh checkout has the names without them.
-      const world = (entry.world_files ?? []).map((path) => ({ path, found: fileBelow(dir, path) }));
+      const world = paths.map((path) => ({ path, found: fileBelow(dir, path) }));
       absent.push(...world.filter((file) => file.found === 'absent').map((file) => file.path));
       if (absent.length) throw new ValidationError(`library files of ${entry.id} are missing: ${absent.join(', ')}`);
       const odd = world.find((file) => file.found === 'other');
@@ -358,6 +360,9 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
         refList.add(doc.createNode(path));
         addedRefs.push(path);
       }
+      // A set that names no set world yet takes the entry's, whose files the plan brought.
+      const adopts = entry.world !== undefined && !existing.has('world');
+      if (adopts) existing.set('world', targetWorld(entry));
       const platesNode = existing.get('plates');
       const plateList = isSeq(platesNode) ? platesNode : (existing.set('plates', doc.createNode([])), existing.get('plates') as YAMLSeq);
       const havePlates = new Set(plateList.items.map((item) => (isMap(item) ? String(item.get('id')) : '')));
@@ -366,7 +371,7 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
         plateList.add(doc.createNode(plateNode(plate, copied, existing.has('world'))));
         addedPlates.push(plate.id);
       }
-      return { labels: addedPlates, changed: addedRefs.length > 0 || addedPlates.length > 0 };
+      return { labels: addedPlates, changed: adopts || addedRefs.length > 0 || addedPlates.length > 0 };
     },
   },
 });
