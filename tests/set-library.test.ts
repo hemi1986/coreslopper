@@ -929,6 +929,8 @@ describe('using a library set', () => {
     expect(result).toEqual({
       set: 'bar',
       updated: false,
+      changed: true,
+      world: false,
       files: ['sets/bar/start.png', 'sets/bar/plates/counter.png', 'sets/bar/plates/door.png'],
       plates: ['counter', 'door'],
     });
@@ -963,7 +965,7 @@ describe('using a library set', () => {
 
     const result = await useSet(ws, dir, 'bar');
 
-    expect(result).toEqual({ set: 'bar', updated: true, files: ['sets/bar/plates/door.png'], plates: ['door'] });
+    expect(result).toEqual({ set: 'bar', updated: true, changed: true, world: false, files: ['sets/bar/plates/door.png'], plates: ['door'] });
     const bible = parse(await readFile(join(dir, 'sets.yaml'), 'utf8'));
     expect(bible.sets).toHaveLength(1);
     expect(bible.sets[0].plates).toEqual([

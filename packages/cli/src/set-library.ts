@@ -3,12 +3,13 @@ import { existsSync, lstatSync, statSync } from 'node:fs';
 import { copyFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { isMap, isSeq, type YAMLSeq } from 'yaml';
-import { LibrarySetSchema, SetBibleSchema, ValidationError, isScriptId, readYamlFile, type LibrarySet, type SetDefinition } from '@coreslopper/core';
+import { LibrarySetSchema, SetBibleSchema, ValidationError, isMeridianName, isScriptId, readYamlFile, type LibrarySet, type SetDefinition } from '@coreslopper/core';
 import {
   LIBRARY_FILE_LIMITS,
   defineLibraryKind,
   entryFileHashes,
   entryText,
+  fileBelow,
   fileHash,
   libraryEntryDir,
   libraryEntryFile,
@@ -118,6 +119,9 @@ async function readBible(root: string, sourceDir: string): Promise<LibraryIncomi
   }));
 }
 
+/** The longest id Meridian takes as a name, which a set with a set world needs (`isMeridianName`). */
+const MERIDIAN_NAME_LENGTH = 48;
+
 /** `base`, or `base-2`, `base-3` …, within 80 characters so a counter is never cut away. */
 function numbered(base: string, n: number, max = 80): string {
   const suffix = n === 1 ? '' : `-${n}`;
@@ -147,8 +151,10 @@ async function matchSetEntry(root: string, { set, world }: IncomingSet, files: s
     const own = venue && join(dir, ...venue.path.split('/'));
     if (own && existsSync(own) && (await fileHash(own)) === (await fileHash(venue.source))) return base;
   }
+  // A set with a set world keeps an id that can hold one, or no production could take it again.
+  const max = set.world === undefined ? undefined : MERIDIAN_NAME_LENGTH;
   for (let n = 1; ; n += 1) {
-    const candidate = numbered(`${base}-${slug}`, n);
+    const candidate = numbered(`${base}-${slug}`, n, max);
     if (!(await idTaken(root, candidate))) return candidate;
   }
 }
@@ -162,13 +168,20 @@ const entryPlate = (plate: SetDefinition['plates'][number], id: string, file: st
   ...(plate.view ? { view: plate.view } : {}),
 });
 
-/** The plate's row in a target's sets.yaml, with its copied image. */
-const plateNode = (plate: LibrarySet['plates'][number], copied: (name: string) => string) => ({
+/**
+ * The plate's row in a target's sets.yaml, with its copied image. Its plate view only goes into a set that names a
+ * set world, as the set bible demands.
+ */
+const plateNode = (plate: LibrarySet['plates'][number], copied: (name: string) => string, withView: boolean) => ({
   id: plate.id,
   angle: plate.angle,
   ...(plate.prompt ? { prompt: plate.prompt } : {}),
   ...(plate.file ? { ref: copied(plate.file) } : {}),
+  ...(withView && plate.view ? { view: plate.view } : {}),
 });
+
+/** A target set's `world`: the entry's venue file at its place below `sets/<id>/`. */
+const targetWorld = (entry: LibrarySet) => `sets/${entry.id}/${entry.world}`;
 
 const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, undefined>({
   kind: 'sets',
@@ -295,14 +308,27 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
     episodeRefusal: 'an episode takes its sets from the series canon; use the set in the series instead',
     empty: 'version: 1\nsets: []\n',
     schema: SetBibleSchema,
-    plan: async (entry, _options, dir) => {
+    plan: async (entry, _options, dir, existing) => {
       // The guarded scan: a link or non-file in the entry's folder is refused, never copied out.
       const present = new Set((await entryFileHashes(dir, 'sets')).values());
       const named = [...entry.refs, ...entry.plates.flatMap((plate) => (plate.file ? [plate.file] : []))];
       const absent = named.filter((name) => !present.has(name));
+      // A target set that names a set world keeps its own: nothing of the entry's goes to it.
+      const paths = existing?.has('world') ? [] : (entry.world_files ?? []);
+      if (paths.length && !isMeridianName(entry.id)) {
+        throw new ValidationError(
+          `the library id "${entry.id}" cannot hold a set world: Meridian takes a lowercase letter, then at most ${MERIDIAN_NAME_LENGTH - 1} lowercase letters, digits, - or _, and no device name such as con or com1`,
+        );
+      }
+      // The set world's files are gitignored media too: a fresh checkout has the names without them.
+      const world = paths.map((path) => ({ path, found: fileBelow(dir, path) }));
+      absent.push(...world.filter((file) => file.found === 'absent').map((file) => file.path));
       if (absent.length) throw new ValidationError(`library files of ${entry.id} are missing: ${absent.join(', ')}`);
+      const odd = world.find((file) => file.found === 'other');
+      if (odd) throw new ValidationError(`the library set folder holds a link or non-file at "${odd.path}"; move it away`);
       return {
         files: [...entry.refs.map((name) => ({ name })), ...entry.plates.flatMap((plate) => (plate.file ? [{ name: plate.file, sub: 'plates' }] : []))],
+        inPlace: world.map((file) => file.path),
         data: undefined,
         nestedFolders: true,
       };
@@ -327,9 +353,11 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
         description: entry.description,
         prompt: entry.prompt,
         refs: entry.refs.map((name) => copied(name)),
-        plates: entry.plates.map((plate) => plateNode(plate, copied)),
+        plates: entry.plates.map((plate) => plateNode(plate, copied, entry.world !== undefined)),
         library: entry.id,
+        ...(entry.world !== undefined ? { world: targetWorld(entry) } : {}),
       },
+      world: entry.world !== undefined,
     }),
     merge: (existing, doc, entry, _plan, copied) => {
       const addedRefs: string[] = [];
@@ -343,15 +371,26 @@ const kind = defineLibraryKind<LibrarySet, 'set', NewLibrarySet, IncomingSet, un
         refList.add(doc.createNode(path));
         addedRefs.push(path);
       }
+      // A set that names no set world yet takes the entry's, whose files the plan brought.
+      const adopts = entry.world !== undefined && !existing.has('world');
+      if (adopts) existing.set('world', targetWorld(entry));
       const platesNode = existing.get('plates');
       const plateList = isSeq(platesNode) ? platesNode : (existing.set('plates', doc.createNode([])), existing.get('plates') as YAMLSeq);
-      const havePlates = new Set(plateList.items.map((item) => (isMap(item) ? String(item.get('id')) : '')));
+      const havePlates = new Map(plateList.items.filter(isMap).map((item) => [String(item.get('id')), item]));
       for (const plate of entry.plates) {
-        if (havePlates.has(plate.id)) continue;
-        plateList.add(doc.createNode(plateNode(plate, copied)));
-        addedPlates.push(plate.id);
+        const have = havePlates.get(plate.id);
+        if (!have) {
+          plateList.add(doc.createNode(plateNode(plate, copied, existing.has('world'))));
+          addedPlates.push(plate.id);
+          continue;
+        }
+        // A plate the set has takes the entry's view as the set world arrives – only where its image is the entry's
+        // (or neither has one), since `world plates` later replaces that image.
+        if (adopts && plate.view && !have.has('view') && have.get('ref') === (plate.file ? copied(plate.file) : undefined)) {
+          have.set('view', doc.createNode(plate.view));
+        }
       }
-      return { labels: addedPlates, changed: addedRefs.length > 0 || addedPlates.length > 0 };
+      return { labels: addedPlates, changed: adopts || addedRefs.length > 0 || addedPlates.length > 0, world: adopts };
     },
   },
 });
@@ -579,7 +618,11 @@ export interface UseSetResult {
   set: string;
   /** True when the target had the set from the library already and only gained files or plates. */
   updated: boolean;
-  /** Paths written, relative to the target. */
+  /** True when sets.yaml is written (with `plan`, would be). */
+  changed: boolean;
+  /** True when that writes the set's `world`. */
+  world: boolean;
+  /** Paths written (with `plan`, that it would write), relative to the target. */
   files: string[];
   /** Plates added to the target's set. */
   plates: string[];
@@ -589,9 +632,12 @@ export interface UseSetResult {
  * CMD-UseLibrarySet (`set use`): copy a library set into a music video or a
  * series canon (EVT-LibrarySetUsed). Its references and every plate come along
  * – there is no choice of plates – to `sets/<id>/` and `sets/<id>/plates/`, and
- * the entry goes into the target's sets.yaml with `library: <id>`.
+ * the entry goes into the target's sets.yaml with `library: <id>`. Its set
+ * world is copied to `sets/<id>/world/` with its layout and named in the set's
+ * `world`; a target set that names a set world already keeps its own. With
+ * `plan` nothing is written (`set use --plan`).
  */
-export async function useSet(root: string, targetDir: string, id: string): Promise<UseSetResult> {
-  const result = await kind.useIn(root, targetDir, id);
-  return { set: result.id, updated: result.updated, files: result.files, plates: result.labels };
+export async function useSet(root: string, targetDir: string, id: string, options: { plan?: boolean } = {}): Promise<UseSetResult> {
+  const result = await kind.useIn(root, targetDir, id, { planOnly: options.plan === true });
+  return { set: result.id, updated: result.updated, changed: result.changed, world: result.world, files: result.files, plates: result.labels };
 }

@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { LibrarySetSchema, ValidationError } from '../packages/core/src/index.ts';
 import { createSeriesCanon } from '../packages/cli/src/board-wizard.ts';
 import { createProject } from '../packages/cli/src/new-project.ts';
-import { addLibrarySetFile, importSets, setEntryDir, useSet } from '../packages/cli/src/set-library.ts';
+import { addLibrarySet, addLibrarySetFile, importSets, setEntryDir, useSet } from '../packages/cli/src/set-library.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 
 const root = process.cwd();
@@ -133,6 +133,252 @@ describe('taking set worlds into the library', () => {
     await importSets(ws, dir);
 
     expect((await entryYaml(ws, 'hangar')).plates).toEqual([{ id: 'door-wide', angle: 'door, wide', file: 'door-wide.png', view: doorView }]);
+  });
+});
+
+/** A workspace whose library set "hangar" came from the music video "neon-rain", and a music video "harbor" without it. */
+async function libraryAndTarget(files: Record<string, string> = hangarFiles()): Promise<{ ws: string; entryDir: string; target: string }> {
+  const ws = await cliWorkspace();
+  await importSets(ws, await production(ws, 'neon-rain', [hangar()], files));
+  const target = await createProject({ root: ws, slug: 'harbor', budget: 40 });
+  return { ws, entryDir: setEntryDir(ws, 'hangar'), target };
+}
+
+const bibleSet = async (dir: string) => parse(await readFile(join(dir, 'sets.yaml'), 'utf8')).sets[0];
+
+describe('using a library set with a set world', () => {
+  it("ST-272: A library set's world is copied into the production", async () => {
+    const { ws, target } = await libraryAndTarget();
+
+    const used = await useSet(ws, target, 'hangar');
+
+    expect(await readFile(join(target, 'sets', 'hangar', 'world', 'venue.yaml'), 'utf8')).toBe(venue);
+    expect(await readFile(join(target, 'sets', 'hangar', 'world', 'studio', 'prefabs', 'dock.yaml'), 'utf8')).toBe(prefabs);
+    expect(await filesBelow(join(target, 'sets', 'hangar'))).toEqual(['plates/door-wide.png', 'world/studio/prefabs/dock.yaml', 'world/venue.yaml']);
+    expect(used.files).toEqual(['sets/hangar/plates/door-wide.png', 'sets/hangar/world/studio/prefabs/dock.yaml', 'sets/hangar/world/venue.yaml']);
+    const set = await bibleSet(target);
+    expect(set.world).toBe('sets/hangar/world/venue.yaml');
+    expect(set.plates).toEqual([{ id: 'door-wide', angle: 'door, wide', ref: 'sets/hangar/plates/door-wide.png', view: doorView }]);
+    expect(await validateChangedFile(join(target, 'sets.yaml'))).toBe('sets');
+  });
+
+  it('ST-272: A set that already names a set world keeps its own', async () => {
+    const { ws, entryDir, target } = await libraryAndTarget();
+    await useSet(ws, target, 'hangar');
+    const world = join(target, 'sets', 'hangar', 'world');
+    await writeFile(join(world, 'venue.yaml'), 'version: 1\nseed: 7\n');
+    await rm(join(world, 'studio'), { recursive: true });
+    // The library set has a file the copy never had.
+    await put(entryDir, { 'world/crane.yaml': 'version: 1\n' });
+    const entry = await entryYaml(ws, 'hangar');
+    await writeFile(join(entryDir, 'set.yaml'), stringify({ ...entry, world_files: [...entry.world_files, 'world/crane.yaml'] }));
+    const bible = await readFile(join(target, 'sets.yaml'), 'utf8');
+
+    const again = await useSet(ws, target, 'hangar');
+
+    expect(again).toMatchObject({ set: 'hangar', updated: true, files: [], plates: [] });
+    expect(await filesBelow(world)).toEqual(['venue.yaml']);
+    expect(await readFile(join(world, 'venue.yaml'), 'utf8')).toBe('version: 1\nseed: 7\n');
+    expect(await readFile(join(target, 'sets.yaml'), 'utf8')).toBe(bible);
+  });
+
+  it("ST-272: The plan lists the world's files", async () => {
+    const { ws, target } = await libraryAndTarget(hangarFiles({ 'sets/hangar/world/references/door.jpg': 'door' }));
+    const before = await filesBelow(target);
+
+    const result = spawnSync(join(root, 'node_modules', '.bin', 'tsx'), [join(root, 'packages', 'cli', 'src', 'index.ts'), 'set', 'use', 'projects/harbor', 'hangar', '--plan'], { cwd: ws, encoding: 'utf8' });
+
+    expect(result.status, result.stderr).toBe(0);
+    const lines = result.stdout.split('\n').map((line) => line.trim());
+    expect(lines.filter((line) => line.startsWith('sets/hangar/world/'))).toEqual([
+      'sets/hangar/world/references/door.jpg',
+      'sets/hangar/world/studio/prefabs/dock.yaml',
+      'sets/hangar/world/venue.yaml',
+    ]);
+    expect(lines).toContain('sets/hangar/plates/door-wide.png');
+    expect(await filesBelow(target)).toEqual(before);
+    expect(existsSync(join(target, 'sets', 'hangar'))).toBe(false);
+  });
+});
+
+describe('set worlds at the edges of a use', () => {
+  const nothingUsed = (target: string) => {
+    expect(existsSync(join(target, 'sets', 'hangar'))).toBe(false);
+    expect(existsSync(join(target, 'sets.yaml'))).toBe(false);
+  };
+
+  it('refuses an entry whose set world files are not there, as after a fresh checkout', async () => {
+    const { ws, entryDir, target } = await libraryAndTarget();
+    await rm(join(entryDir, 'world'), { recursive: true });
+
+    await expect(useSet(ws, target, 'hangar')).rejects.toThrow(/library files of hangar are missing: world\/studio\/prefabs\/dock\.yaml, world\/venue\.yaml/);
+
+    nothingUsed(target);
+  });
+
+  it.each([
+    ['a file of the set world', 'world/venue.yaml'],
+    ['a folder of the set world', 'world/studio'],
+  ])('refuses a link in the library set as %s and copies nothing from it', async (_what, path) => {
+    const { ws, entryDir, target } = await libraryAndTarget();
+    const secret = join(ws, 'secret');
+    await put(secret, { 'venue.yaml': 'token: 123', 'studio/prefabs/dock.yaml': 'token: 123' });
+    await rm(join(entryDir, path), { recursive: true });
+    await symlink(join(secret, path.slice('world/'.length)), join(entryDir, path));
+
+    const refused = await useSet(ws, target, 'hangar').catch((error: unknown) => error);
+
+    expect(refused).toBeInstanceOf(ValidationError);
+    expect((refused as Error).message).toMatch(/holds a link or non-file at "world\//);
+    nothingUsed(target);
+  });
+
+  it('refuses to overwrite a set world file of the target that the set does not name', async () => {
+    const { ws, target } = await libraryAndTarget();
+    await put(target, { 'sets/hangar/world/venue.yaml': 'by hand' });
+
+    const refused = await useSet(ws, target, 'hangar').catch((error: unknown) => error);
+
+    expect(refused).toBeInstanceOf(ValidationError);
+    expect((refused as Error).message).toMatch(/holds another sets\/hangar\/world\/venue\.yaml/);
+    expect(await filesBelow(join(target, 'sets', 'hangar'))).toEqual(['world/venue.yaml']);
+    expect(await readFile(join(target, 'sets', 'hangar', 'world', 'venue.yaml'), 'utf8')).toBe('by hand');
+    expect(existsSync(join(target, 'sets.yaml'))).toBe(false);
+  });
+
+  it('writes nothing through a world folder of the target that is a link', async () => {
+    const { ws, target } = await libraryAndTarget();
+    const elsewhere = join(ws, 'elsewhere');
+    await mkdir(elsewhere);
+    await mkdir(join(target, 'sets', 'hangar'), { recursive: true });
+    await symlink(elsewhere, join(target, 'sets', 'hangar', 'world'));
+
+    await expect(useSet(ws, target, 'hangar')).rejects.toThrow(ValidationError);
+
+    expect(await readdir(elsewhere)).toEqual([]);
+    expect(existsSync(join(target, 'sets.yaml'))).toBe(false);
+  });
+
+  it('takes a set world that already lies in the target with the same content', async () => {
+    const { ws, target } = await libraryAndTarget();
+    await put(target, { 'sets/hangar/world/venue.yaml': venue });
+
+    const used = await useSet(ws, target, 'hangar');
+
+    expect(used.files).toEqual(['sets/hangar/plates/door-wide.png', 'sets/hangar/world/studio/prefabs/dock.yaml']);
+    expect((await bibleSet(target)).world).toBe('sets/hangar/world/venue.yaml');
+  });
+
+  it.skipIf(process.getuid?.() === 0)('leaves no part of the set behind when a set world file cannot be copied', async () => {
+    const { ws, entryDir, target } = await libraryAndTarget();
+    await chmod(join(entryDir, 'world', 'venue.yaml'), 0o000);
+
+    await expect(useSet(ws, target, 'hangar')).rejects.toThrow(/EACCES|permission/i);
+
+    nothingUsed(target);
+  });
+
+  /** A target that took "hangar" while the entry had no set world yet; the entry has its world again afterwards. */
+  async function takenBeforeTheWorld() {
+    const made = await libraryAndTarget();
+    const file = join(made.entryDir, 'set.yaml');
+    const entry = await entryYaml(made.ws, 'hangar');
+    const { world, world_files, ...without } = entry;
+    await writeFile(file, stringify(without));
+    await useSet(made.ws, made.target, 'hangar');
+    await writeFile(file, stringify(entry));
+    return { ...made, world: world as string, worldFiles: world_files as string[] };
+  }
+
+  const plateWithoutView = { id: 'door-wide', angle: 'door, wide', ref: 'sets/hangar/plates/door-wide.png' };
+
+  const setUseCli = (ws: string, ...options: string[]) =>
+    spawnSync(join(root, 'node_modules', '.bin', 'tsx'), [join(root, 'packages', 'cli', 'src', 'index.ts'), 'set', 'use', 'projects/harbor', 'hangar', ...options], { cwd: ws, encoding: 'utf8' });
+
+  it('gives a set taken before the entry had a set world that world and the plate views on the next use', async () => {
+    const { ws, target, world, worldFiles } = await takenBeforeTheWorld();
+
+    const again = await useSet(ws, target, 'hangar');
+
+    expect(again).toMatchObject({ updated: true, changed: true, world: true, plates: [], files: worldFiles.map((path) => `sets/hangar/${path}`) });
+    const set = await bibleSet(target);
+    expect(set.world).toBe(`sets/hangar/${world}`);
+    expect(set.plates).toEqual([{ ...plateWithoutView, view: doorView }]);
+    expect(await validateChangedFile(join(target, 'sets.yaml'))).toBe('sets');
+  });
+
+  it('gives no plate view to a plate whose image in the target is another one', async () => {
+    const { ws, target } = await takenBeforeTheWorld();
+    await writeFile(join(target, 'sets', 'hangar', 'plates', 'door-wide.png'), 'painted over');
+
+    await useSet(ws, target, 'hangar');
+
+    expect((await bibleSet(target)).plates).toEqual([plateWithoutView]);
+  });
+
+  it('leaves the plates of a set that already names a set world without the views they lack', async () => {
+    const { ws, target } = await libraryAndTarget();
+    await useSet(ws, target, 'hangar');
+    const bible = parse(await readFile(join(target, 'sets.yaml'), 'utf8'));
+    delete bible.sets[0].plates[0].view;
+    await writeFile(join(target, 'sets.yaml'), stringify(bible));
+
+    const again = await useSet(ws, target, 'hangar');
+
+    expect(again).toMatchObject({ changed: false, world: false });
+    expect((await bibleSet(target)).plates).toEqual([plateWithoutView]);
+  });
+
+  it('says that the set world is written when a use changes only sets.yaml', async () => {
+    const { ws, target } = await takenBeforeTheWorld();
+    await put(target, { 'sets/hangar/world/venue.yaml': venue, 'sets/hangar/world/studio/prefabs/dock.yaml': prefabs });
+
+    const planned = setUseCli(ws, '--plan');
+    const used = setUseCli(ws);
+    const again = setUseCli(ws);
+
+    expect(planned.stdout).toContain('0 files to copy, 0 plates to add. sets.yaml would name its set world. Nothing is written.');
+    expect(used.stdout).toContain('hangar updated in harbor: 0 files, 0 plates; sets.yaml now names its set world');
+    expect(again.stdout).toContain('hangar is already in harbor');
+  });
+
+  it('names the cause when the library id cannot hold a set world, and writes nothing', async () => {
+    const { ws, target } = await libraryAndTarget();
+    await addLibrarySet(ws, { name: '7th Hangar', description: 'a hangar', prompt: 'hangar' });
+    await importSets(ws, join(ws, 'projects', 'neon-rain'), { set: 'hangar', into: '7th-hangar' });
+
+    await expect(useSet(ws, target, '7th-hangar')).rejects.toThrow(/the library id "7th-hangar" cannot hold a set world/);
+
+    expect(existsSync(join(target, 'sets', '7th-hangar'))).toBe(false);
+    expect(existsSync(join(target, 'sets.yaml'))).toBe(false);
+  });
+
+  it('gives an imported set with a set world a new library id that can hold it', async () => {
+    const { ws, target } = await libraryAndTarget();
+    await addLibrarySet(ws, { name: 'Dock', description: 'a dock', prompt: 'dock' });
+    const slug = 'a-music-video-with-a-very-long-name-about-a-harbor-at-night';
+    const dock = {
+      ...hangar({ id: 'dock', world: 'sets/dock/world/venue.yaml', plates: [] }),
+    };
+    const dir = await production(ws, slug, [dock], { 'sets/dock/world/venue.yaml': venue });
+
+    const [result] = await importSets(ws, dir);
+
+    expect(result!.id).toBe(`dock-${slug}`.slice(0, 48));
+    await useSet(ws, target, result!.id!);
+    expect((await bibleSet(target)).world).toBe(`sets/${result!.id}/world/venue.yaml`);
+  });
+
+  it('leaves the plate views of an entry without a set world in the library', async () => {
+    const { ws, entryDir, target } = await libraryAndTarget();
+    const { world: _world, world_files: _files, ...without } = await entryYaml(ws, 'hangar');
+    await writeFile(join(entryDir, 'set.yaml'), stringify(without));
+
+    await useSet(ws, target, 'hangar');
+
+    const set = await bibleSet(target);
+    expect(set).not.toHaveProperty('world');
+    expect(set.plates).toEqual([{ id: 'door-wide', angle: 'door, wide', ref: 'sets/hangar/plates/door-wide.png' }]);
   });
 });
 
@@ -268,7 +514,7 @@ describe('set worlds at the edges of an import', () => {
     await createSeriesCanon(ws, { slug: 'harbor', title: 'Harbor', budget: 50, format: '9x16', imageProvider: 'mock', videoProvider: 'mock', audioProvider: 'mock' } as never);
     const used = await useSet(ws, join(ws, 'projects', 'harbor'), 'hangar');
 
-    expect(used.files).toEqual(['sets/hangar/bay.png', 'sets/hangar/plates/door-wide.png']);
+    expect(used.files).toEqual(['sets/hangar/bay.png', 'sets/hangar/plates/door-wide.png', 'sets/hangar/world/studio/prefabs/dock.yaml', 'sets/hangar/world/venue.yaml']);
     expect(await readFile(join(entryDir, 'world', 'venue.yaml'), 'utf8')).toBe(venue);
   });
 
