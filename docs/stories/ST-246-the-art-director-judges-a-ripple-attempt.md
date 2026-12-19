@@ -9,7 +9,7 @@ risk: low
 depends_on: [ST-245]
 labels: [feature:ripple]
 feature: ripple
-status: in-progress
+status: done
 touches: [packages/cli/src/review-image.ts, packages/cli/src/queue.ts, workspace/.claude/agents/art-director.md, workspace/.claude/skills/ai-clips/**, workspace/AGENTS.md, tests/**]
 ---
 

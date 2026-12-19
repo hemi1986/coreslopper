@@ -4,17 +4,11 @@
 
 **Progress: 119 of 119 domain stories done** · scenarios 439 of 439
 
-**242 stories** · In Progress: 1 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 239 · Superseded: 0
+**242 stories** · In Progress: 0 · Ready: 2 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 240 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-246](ST-246-the-art-director-judges-a-ripple-attempt.md) | The art director judges a Ripple attempt against its edited frame, and the agents know when to ripple | task | – | should | – | low | ST-245 |
 
 ## Ready
 
