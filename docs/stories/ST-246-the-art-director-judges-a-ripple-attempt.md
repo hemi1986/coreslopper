@@ -9,8 +9,8 @@ risk: low
 depends_on: [ST-245]
 labels: [feature:ripple]
 feature: ripple
-status: ready
-touches: [packages/cli/src/review-image.ts, workspace/.claude/agents/art-director.md, workspace/.claude/skills/ai-clips/**, workspace/AGENTS.md, tests/**]
+status: done
+touches: [packages/cli/src/review-image.ts, packages/cli/src/queue.ts, workspace/.claude/agents/art-director.md, workspace/.claude/skills/ai-clips/**, workspace/AGENTS.md, tests/**]
 ---
 
 ## Context
@@ -27,13 +27,13 @@ Pass the Ripple record into the clip review, add the Ripple defect to `BLOCKING_
 and teach `ai-clips` and the workspace `AGENTS.md` when and how to ripple.
 
 ## Acceptance Criteria
-- [ ] `review-image --clip` of a clip with a record in `ripples.jsonl` hands the art director the edited frame and the
+- [x] `review-image --clip` of a clip with a record in `ripples.jsonl` hands the art director the edited frame and the
       change, and skips the start-frame PSNR check; a test pins both
-- [ ] `BLOCKING_DEFECTS` and `workspace/.claude/agents/art-director.md` name the Ripple defect: a change that does not
+- [x] `BLOCKING_DEFECTS` and `workspace/.claude/agents/art-director.md` name the Ripple defect: a change that does not
       hold from the first frame to the last, or a Ripple that changes more than the change asks; a test pins the text
-- [ ] `ai-clips` (`SKILL.md`, the review loop) says when to ripple instead of regenerating and gives the command, its
+- [x] `ai-clips` (`SKILL.md`, the review loop) says when to ripple instead of regenerating and gives the command, its
       time on 16 GB and its final-pass use; `workspace/AGENTS.md` names the command
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - A Ripple requeued automatically from a verdict
