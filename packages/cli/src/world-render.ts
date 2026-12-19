@@ -362,8 +362,12 @@ export async function renderWorldShots(
   if (inputs && !options.plan) {
     const record = readWorldRenderRecord(projectRoot);
     const state = worldRenderState(record, inputs, (file) => existsSync(join(projectRoot, file)));
-    // `--fresh` asks for every part at rest, which a world render that continued an episode does not have.
-    if (record && state === (options.draft ? 'draft' : 'current') && !(options.fresh && record.continuedFrom)) {
+    // A run that asks for another start than the world render had renders it again: `--fresh` one that continued an
+    // episode, a run without it a fresh one that now has an earlier episode to continue from.
+    const otherStart = options.fresh
+      ? record?.continuedFrom !== undefined
+      : record?.fresh === true && earlier !== undefined && !earlier.unreadable;
+    if (record && state === (options.draft ? 'draft' : 'current') && !otherStart) {
       return { kind: 'current', quality, shots: record.shots.map((shot) => shot.shot) };
     }
     // A draft would replace the clips of the final world render with 640x360 ones.

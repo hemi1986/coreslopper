@@ -135,7 +135,7 @@ describe('world render of an episode beyond the scenarios', () => {
     expect(recordOf(second).continuedFrom).toBe('orbit-e01');
   });
 
-  it('keeps a fresh world render current whatever the earlier episode renders', async () => {
+  it('keeps a fresh world render current for --fresh, and continues it again without', async () => {
     const series = await workspace();
     const first = await series.episode(1, 'hangar');
     await render(series, first);
@@ -145,14 +145,25 @@ describe('world render of an episode beyond the scenarios', () => {
     await first.direction(OPEN_DOOR);
     await render(series, first);
 
-    for (const options of [{}, { fresh: true }]) {
-      const again = await render(series, second, options);
-      expect(again.result.kind).toBe('current');
-      expect(again.meridian.calls).toEqual([]);
-    }
+    const fresh = await render(series, second, { fresh: true });
+    expect(fresh.result.kind).toBe('current');
+    expect(fresh.meridian.calls).toEqual([]);
+
+    expect((await render(series, second)).result.kind).toBe('rendered');
+    expect(recordOf(second).continuedFrom).toBe('orbit-e01');
   });
 
-  it('renders a continued world render again with --fresh, and continues again after a change', async () => {
+  it('keeps a fresh world render current without --fresh while there is no earlier episode to continue from', async () => {
+    const series = await workspace();
+    const second = await series.episode(2, 'hangar');
+    await render(series, second, { fresh: true });
+
+    const again = await render(series, second);
+    expect(again.result.kind).toBe('current');
+    expect(again.meridian.calls).toEqual([]);
+  });
+
+  it('renders a continued world render again with --fresh, and continues again without it', async () => {
     const series = await workspace();
     await render(series, await series.episode(1, 'hangar'));
     const second = await series.episode(2, 'hangar');
@@ -161,8 +172,7 @@ describe('world render of an episode beyond the scenarios', () => {
     expect((await render(series, second, { fresh: true })).result.kind).toBe('rendered');
     expect(recordOf(second).continuedFrom).toBeUndefined();
 
-    await second.direction({ target: 'deck', note: 'The deck.' });
-    await render(series, second);
+    expect((await render(series, second)).result.kind).toBe('rendered');
     expect(recordOf(second).continuedFrom).toBe('orbit-e01');
   });
 
@@ -173,7 +183,8 @@ describe('world render of an episode beyond the scenarios', () => {
     await render(series, await series.episode(1, 'hangar'));
 
     expect((await render(series, second, { fresh: true })).result.kind).toBe('rendered');
-    expect((await render(series, second)).result.kind).toBe('current');
+    expect(recordOf(second).fresh).toBe(true);
+    expect((await render(series, second, { fresh: true })).result.kind).toBe('current');
   });
 
   it('continues from the highest earlier episode whose stage record names one of its sets', async () => {
