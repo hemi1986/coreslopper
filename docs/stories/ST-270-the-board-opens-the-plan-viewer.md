@@ -11,7 +11,7 @@ touches: ["packages/cli/src/release-board.ts", "packages/cli/src/board-http.ts",
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md, https://www.w3.org/TR/CSP3/#directive-sandbox]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Context

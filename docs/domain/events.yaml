@@ -5433,7 +5433,7 @@ hotspots:
     question: "Should coreslopper drive Meridian through Meridian's own CoreSlopper adapter (slots, board, publish, handoff) or through its general stage, produce and frame commands?"
     refs: [CMD-RenderWorldShots, AGG-WorldRender]
     status: resolved
-    resolution: "Through the general commands (ADR 0075, proposed). The adapter validates a storyboard against the schemas of coreslopper 0.24.0 and refuses a shot source it does not know (docs/research/meridian-studio.md F17), so every schema change here would break it; stage takes the shots, their sets and frames as plain data and returns clips, which leaves timing, anchors and filing with coreslopper (feature meridian; a recommendation, not reviewed by the user – delegated)."
+    resolution: "Through the general commands (ADR 0075). The adapter validates a storyboard against the schemas of coreslopper 0.24.0 and refuses a shot source it does not know (docs/research/meridian-studio.md F17), so every schema change here would break it; stage takes the shots, their sets and frames as plain data and returns clips, which leaves timing, anchors and filing with coreslopper (feature meridian; a recommendation, not reviewed by the user – delegated)."
   - id: HS-308
     question: "Meridian 0.3.0 exports no depth video, no motion reference and no alpha, takes figures only as prepared plates or rigged models, and renders only 16:9 and 9:16 – what does this feature do about them?"
     refs: [AGG-WorldRender, AGG-SetWorld]

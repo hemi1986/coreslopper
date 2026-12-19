@@ -11,7 +11,7 @@ touches: ["workspace/.claude/skills/world-shots/**", "workspace/.claude/skills/s
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Context

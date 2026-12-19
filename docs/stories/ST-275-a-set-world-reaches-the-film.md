@@ -11,7 +11,7 @@ touches: ["tests/**", "docs/features/meridian.md"]
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Context

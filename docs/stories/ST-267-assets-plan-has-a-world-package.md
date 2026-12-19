@@ -11,7 +11,7 @@ touches: ["packages/cli/src/assets-plan.ts", "tests/**"]
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready-for-human-review
+status: ready
 ---
 
 ## Context
