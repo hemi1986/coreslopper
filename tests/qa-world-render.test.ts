@@ -6,7 +6,7 @@ import { parse, stringify } from 'yaml';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runQa } from '../packages/cli/src/qa.ts';
 import { renderWorldShots } from '../packages/cli/src/world-render.ts';
-import { inWorkspace } from './helpers/local-motion-workspace.ts';
+import { editShots, inWorkspace } from './helpers/local-motion-workspace.ts';
 import { meridianStand } from './helpers/meridian-stand.ts';
 import { worldRenderWorkspace, type WorldRenderOptions, type WorldRenderWorkspace } from './helpers/world-render-project.ts';
 
@@ -90,6 +90,21 @@ describe('qa of the world render', () => {
     await render(target);
 
     expect(await rows(target)).toEqual(['| World render | PASS | world shots: 2 rendered, current |']);
+  });
+
+  it('calls the world render out of date when the gone clip is of a shot that is no world shot any more', async () => {
+    const target = await workspace();
+    await render(target);
+    await editShots(target, {
+      'shot-007': {
+        source: 'ai-clip',
+        prompts: { keyframe: 'assets/keyframes/shot-007.png', video: 'A slow camera move.' },
+        refs: { style: [], characters: ['mara'] },
+      },
+    });
+    await rm(target.file('assets/worlds/shot-007.16x9.mp4'));
+
+    expect(await rows(target)).toEqual(fail(OUT_OF_DATE));
   });
 
   it('gives a project without a world shot no row', async () => {
