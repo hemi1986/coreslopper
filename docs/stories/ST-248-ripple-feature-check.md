@@ -9,7 +9,7 @@ risk: medium
 depends_on: [ST-244, ST-245, ST-246, ST-247]
 labels: [feature:ripple]
 feature: ripple
-status: ready
+status: done
 touches: [tests/**, docs/features/ripple.md]
 ---
 

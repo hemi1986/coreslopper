@@ -230,6 +230,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-245](ST-245-ripple-a-clip-from-one-edited-frame.md) | Ripple a clip from one edited frame | domain | Generation queue | should | – | medium | ST-244 |
 | [ST-246](ST-246-the-art-director-judges-a-ripple-attempt.md) | The art director judges a Ripple attempt against its edited frame, and the agents know when to ripple | task | – | should | – | low | ST-245 |
 | [ST-247](ST-247-ripple-files-in-the-file-list-and-doctor.md) | The file list and doctor name what Ripple needs | chore | – | should | – | low | ST-244 |
+| [ST-248](ST-248-ripple-feature-check.md) | An edited frame ripples through a clip into the render | feature-check | – | should | – | medium | all of `ripple` |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |
