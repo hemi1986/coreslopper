@@ -689,6 +689,55 @@ function validateBlockout(shot: Shot): void {
   }
 }
 
+/** The fewest frames a world shot lasts (F5 in docs/research/meridian-studio.md). */
+export const WORLD_SHOT_MIN_FRAMES = 2;
+
+/**
+ * A world shot (ADR 0075 decision 4, ST-258): exactly one set, and that set has a set world; it shows no character,
+ * state or prop, is no lip-sync shot, has no prompts, asset, layers, camera shot, blockout, guide frames, chaining or
+ * clip in-point, and lasts at least WORLD_SHOT_MIN_FRAMES. Every broken rule is reported, each with the shot's id: the
+ * first as the error's message, the others as its details.
+ */
+function validateWorldShot(shot: Shot, sets: SetBible | undefined, frames: number): void {
+  if (shot.source !== 'world') return;
+  const problems: string[] = [];
+  const problem = (text: string) => problems.push(`${shot.id}: ${text}`);
+  const names = (ids: readonly string[]) => [...new Set(ids)].join(', ');
+
+  if (shot.refs.sets.length !== 1) {
+    problem(
+      shot.refs.sets.length === 0
+        ? 'a world shot names exactly one set in refs.sets, and this one names none'
+        : `a world shot names exactly one set in refs.sets, and this one names ${shot.refs.sets.length} (${names(shot.refs.sets)})`,
+    );
+  } else {
+    const id = shot.refs.sets[0]!;
+    // validateSets refused a set the bible lacks, so the set is found.
+    const set = sets?.sets.find((candidate) => candidate.id === id);
+    if (set && set.world === undefined) problem(`a world shot needs a set with a set world, and ${id} has none`);
+  }
+  const characters = [...shot.refs.characters, ...(shot.lipSync ? [shot.lipSync.character] : [])];
+  if (characters.length > 0) problem(`a world shot shows no character (${names(characters)})`);
+  if (shot.lipSync) problem('a world shot is no lip-sync shot');
+  const states = Object.keys(shot.refs.states);
+  if (states.length > 0) problem(`a world shot names no character state (${names(states)})`);
+  if (shot.refs.props.length > 0) problem(`a world shot names no prop (${names(shot.refs.props)})`);
+  if (shot.prompts !== undefined) problem('a world shot has no prompts');
+  if (shot.asset !== undefined) problem('a world shot has no asset');
+  if (shot.layers !== undefined) problem('a world shot has no layers');
+  if (shot.cameraShot !== undefined) {
+    problem('a world shot has no cameraShot – its camera is in the world direction');
+  }
+  if (shot.blockout) problem('a world shot plans no blockout');
+  if (shot.guideFrames !== undefined) problem('a world shot has no guide frames');
+  if (shot.chaining?.enabled) problem('a world shot is not chained');
+  if (shot.clipIn !== undefined) problem('a world shot has no clipIn');
+  if (frames < WORLD_SHOT_MIN_FRAMES) {
+    problem(`a world shot lasts at least ${WORLD_SHOT_MIN_FRAMES} frames, and this one lasts ${frames}`);
+  }
+  if (problems.length > 0) throw new ValidationError(problems[0]!, problems.slice(1));
+}
+
 /** Seconds to the millisecond, so that float noise (14.3 - 14) neither shows in a message nor decides a limit. */
 const toMillisecond = (seconds: number) => Math.round(seconds * 1000) / 1000;
 
@@ -1071,6 +1120,7 @@ export function resolveStoryboard(
     validateContinuity(shot, characters, sets, episode);
     validatePlanned(shot, planned, registry, context.assetsPending === true, warnings);
     validateSource(shot, shotRegistry);
+    validateWorldShot(shot, sets, endFrame - startFrame);
     validateCameraShot(shot);
     validateBlockout(shot);
     validateGuideFrames(shot);
