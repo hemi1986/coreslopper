@@ -100,7 +100,14 @@ function stand(): Stand {
         const canvases = production.portrait ? ['16x9', '9x16'] : ['16x9'];
         const shots = production.edit.map((entry, index) => ({ id: `shot-${String(index + 1).padStart(3, '0')}`, original: entry.shot }));
         put(join(out, 'production.json'), JSON.stringify({ version: 1, edit: { shots } }));
-        for (const canvas of canvases) for (const shot of shots) put(join(out, canvas, 'clips', `${shot.id}.mp4`), `${canvas} ${shot.original}`);
+        // F12: the short edge is `--height`, else the profile's; the portrait canvas swaps width and height. The
+        // stand-in's clip says its own size.
+        const short = rest.includes('--height') ? Number(flag('--height')) : flag('--profile') === 'draft' ? 360 : 1080;
+        const long = (short * 16) / 9;
+        for (const canvas of canvases) {
+          const size = canvas === '16x9' ? `${long}x${short}` : `${short}x${long}`;
+          for (const shot of shots) put(join(out, canvas, 'clips', `${shot.id}.mp4`), `${canvas} ${shot.original} ${size}`);
+        }
         if (stub.credits) put(join(out, 'credits.json'), JSON.stringify(stub.credits));
         return answer(0, { ok: true, complete: true, key: 'k' });
       }
@@ -149,8 +156,8 @@ describe('world render', () => {
 
     expect(result.kind).toBe('rendered');
     for (const shot of ['shot-003', 'shot-007']) {
-      expect(readFileSync(target.file(`assets/worlds/${shot}.16x9.mp4`), 'utf8')).toBe(`16x9 ${shot === 'shot-003' ? 's001' : 's002'}`);
-      expect(readFileSync(target.file(`assets/worlds/${shot}.9x16.mp4`), 'utf8')).toBe(`9x16 ${shot === 'shot-003' ? 's001' : 's002'}`);
+      expect(readFileSync(target.file(`assets/worlds/${shot}.16x9.mp4`), 'utf8')).toBe(`16x9 ${shot === 'shot-003' ? 's001' : 's002'} 1920x1080`);
+      expect(readFileSync(target.file(`assets/worlds/${shot}.9x16.mp4`), 'utf8')).toBe(`9x16 ${shot === 'shot-003' ? 's001' : 's002'} 1080x1920`);
     }
 
     const record = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
@@ -240,6 +247,24 @@ describe('world render: plan, draft and current', () => {
     // No clip, no record, no stage record: `assets/worlds/` is as it was.
     expect(worlds(target)).toEqual(before);
     expect(worldRenderLines(result)).toEqual(['✔ 2 world shots planned, nothing rendered', 'Plan viewer: review/worlds/shots.html']);
+  });
+
+  it('ST-261: A draft files draft clips', async () => {
+    const target = await workspace({ worldShots: ['shot-003'] });
+    const meridian = stand();
+    const result = await render(target, meridian, {}, { draft: true });
+
+    expect(readFileSync(target.file('assets/worlds/shot-003.16x9.mp4'), 'utf8')).toBe('16x9 s001 640x360');
+    expect(readFileSync(target.file('assets/worlds/shot-003.9x16.mp4'), 'utf8')).toBe('9x16 s001 360x640');
+    const produce = meridian.calls.find((call) => call.args[0] === 'produce')!;
+    expect(produce.args[produce.args.indexOf('--profile') + 1]).toBe('draft');
+
+    const record = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
+    expect(record.quality).toBe('draft');
+    // Meridian's draft profile (F12), not the final quality of the workspace.
+    expect(record.settings).toEqual({ shortSide: 360, samples: 2, rays: 64, crf: 15 });
+    expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
+    expect(worldRenderLines(result)[0]).toBe('✔ 1 world shot rendered in draft quality with Meridian 0.3.0');
   });
 });
 

@@ -4,6 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml, parseDocument, stringify } from 'yaml';
 import {
   ValidationError,
+  WORLD_DRAFT_SETTINGS,
   WORLD_PLAN_VIEWER,
   WorldRenderRecordSchema,
   checkWorldDirection,
@@ -60,7 +61,7 @@ export type WorldRenderResult =
   /** EVT-WorldShotsRendered. */
   | {
       kind: 'rendered';
-      quality: 'final';
+      quality: 'draft' | 'final';
       meridianVersion: string;
       sets: string[];
       shots: RenderedWorldShot[];
@@ -73,6 +74,8 @@ export type WorldRenderResult =
 export interface WorldRenderOptions {
   /** Let Meridian build the sets and solve every camera and write the plan viewer; render nothing. */
   plan?: boolean;
+  /** Render with Meridian's draft profile (640x360) in place of the final quality. */
+  draft?: boolean;
 }
 
 const REFUSED = 'world render is refused, nothing was filed and the earlier world render is kept';
@@ -176,7 +179,9 @@ export async function renderWorldShots(
   const size = plateSizeOf(master);
   const orientations = worldClipOrientations([master, ...config.formats.derivatives]);
   const portrait = orientations.includes('9x16');
-  const quality = (await loadDefaults(workspace)).meridian;
+  const { samples, rays, crf } = (await loadDefaults(workspace)).meridian;
+  const quality = options.draft ? 'draft' : 'final';
+  const settings = options.draft ? { ...WORLD_DRAFT_SETTINGS } : { shortSide: size.shortSide, samples, rays, crf };
 
   const problems: string[] = [];
   const worldShots = resolved.shots.filter((shot) => shot.source === 'world');
@@ -343,27 +348,26 @@ export async function renderWorldShots(
   await writeFile(productionFile, String(production), 'utf8');
 
   const produced = join(build, 'produce');
-  log(`→ Meridian renders ${plans.length === 1 ? 'one world shot' : `${plans.length} world shots`} (final quality, about 2 s a frame and orientation at 1920x1080 on a fast GPU)`);
+  const effort = options.draft ? 'draft quality, 640x360' : 'final quality, about 2 s a frame and orientation at 1920x1080 on a fast GPU';
+  log(`→ Meridian renders ${plans.length === 1 ? 'one world shot' : `${plans.length} world shots`} (${effort})`);
+  // A draft is Meridian's own profile; the final quality is the workspace's on top of the master profile.
+  const profile = options.draft
+    ? ['--profile', 'draft']
+    : [
+        '--profile',
+        'master',
+        '--height',
+        String(settings.shortSide),
+        '--samples',
+        String(settings.samples),
+        '--rays',
+        String(settings.rays),
+        '--crf',
+        String(settings.crf),
+      ];
   const answer = await callMeridian(
     meridianTarget,
-    [
-      'produce',
-      productionFile,
-      '--out',
-      produced,
-      '--profile',
-      'master',
-      '--height',
-      String(size.shortSide),
-      '--samples',
-      String(quality.samples),
-      '--rays',
-      String(quality.rays),
-      '--crf',
-      String(quality.crf),
-      '--cache',
-      cache,
-    ],
+    ['produce', productionFile, '--out', produced, ...profile, '--cache', cache],
     { ...meridian, relaySignals: true },
   );
   if (!answer.ok) throw refusal([refusedBy(answer.data, answer.message, plans)]);
@@ -408,14 +412,13 @@ export async function renderWorldShots(
     }
   }
 
-  const settings = { shortSide: size.shortSide, samples: quality.samples, rays: quality.rays, crf: quality.crf };
   const record = WorldRenderRecordSchema.parse({
     version: 1,
     meridianVersion: status.version ?? 'unknown',
-    quality: 'final',
+    quality,
     settings,
     inputHash: worldRenderInputHash({
-      quality: 'final',
+      quality,
       settings,
       fps: master.fps,
       orientations,
@@ -452,7 +455,7 @@ export async function renderWorldShots(
 
   return {
     kind: 'rendered',
-    quality: 'final',
+    quality,
     meridianVersion: record.meridianVersion,
     sets: record.sets,
     shots: record.shots.map((shot) => ({ ...shot })),

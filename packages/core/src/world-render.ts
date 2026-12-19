@@ -108,6 +108,9 @@ export function worldTake(input: WorldTakeInput): Record<string, unknown> {
   return take;
 }
 
+/** What Meridian's draft profile renders with (`docs/research/meridian-studio.md` F12, its crf F10): 640x360. */
+export const WORLD_DRAFT_SETTINGS = { shortSide: 360, samples: 2, rays: 64, crf: 15 } as const;
+
 /** One orientation's clip of a world shot. */
 export const WorldRenderClipSchema = z.object({
   orientation: z.enum(WORLD_CLIP_ORIENTATIONS),
@@ -125,7 +128,10 @@ export const WorldRenderRecordSchema = z.object({
   /** The version of Meridian that rendered. */
   meridianVersion: z.string().min(1),
   quality: z.enum(['draft', 'final']),
-  /** The master's short side, the samples and rays of `config/defaults.yaml` `meridian`, and the clips' crf the run used. */
+  /**
+   * The short side, samples, rays and crf the run used: the master's short side with `config/defaults.yaml` `meridian`,
+   * or for a draft `WORLD_DRAFT_SETTINGS`.
+   */
   settings: z.object({
     shortSide: z.number().int().positive(),
     samples: z.number().int().positive(),
