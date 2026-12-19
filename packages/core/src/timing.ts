@@ -694,8 +694,8 @@ export const WORLD_SHOT_MIN_FRAMES = 2;
 
 /**
  * A world shot (ADR 0075 decision 4, ST-258): exactly one set, and that set has a set world; it shows no character,
- * state or prop, is no lip-sync shot, has no prompts, asset, layers, camera shot, blockout, guide frames, chaining or
- * clip in-point, and lasts at least WORLD_SHOT_MIN_FRAMES. Every broken rule is reported, each with the shot's id: the
+ * state or prop, is no lip-sync shot, has no prompts, asset, layers, motion, camera shot, blockout, guide frames,
+ * chaining or clip in-point, and lasts at least WORLD_SHOT_MIN_FRAMES; no shot chains from it (user, 2026-12-19). Every broken rule is reported, each with the shot's id: the
  * first as the error's message, the others as its details.
  */
 function validateWorldShot(shot: Shot, sets: SetBible | undefined, frames: number): void {
@@ -725,6 +725,7 @@ function validateWorldShot(shot: Shot, sets: SetBible | undefined, frames: numbe
   if (shot.prompts !== undefined) problem('a world shot has no prompts');
   if (shot.asset !== undefined) problem('a world shot has no asset');
   if (shot.layers !== undefined) problem('a world shot has no layers');
+  if (shot.motion !== undefined) problem('a world shot has no motion – it plays its world render');
   if (shot.cameraShot !== undefined) {
     problem('a world shot has no cameraShot – its camera is in the world direction');
   }
@@ -1205,6 +1206,11 @@ export function resolveStoryboard(
     }
     if (source.endFrame > shot.startFrame + toleranceFrames) {
       throw new ValidationError(`Shot "${shot.id}" chains from a shot that does not end before it starts.`);
+    }
+    if (source.source === 'world') {
+      throw new ValidationError(
+        `Shot "${shot.id}" chains from world shot "${source.id}" – a world shot's clip comes from world render, not the queue.`,
+      );
     }
   }
 

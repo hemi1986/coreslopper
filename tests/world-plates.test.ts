@@ -1,7 +1,7 @@
 // ST-256: `world plates <project>` renders the plates of a set from its set world, tested with a stand-in for Meridian.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { parse as parseYaml } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -544,11 +544,13 @@ describe('world plates --plan, --series, --set, and current plates (ST-257)', ()
     const meridian = stand();
     const result = await renderWorldPlates(f.root, f.project, { ...quiet, run: meridian.run }, { set: 'hangar' });
 
-    expect(meridian.input?.shots.map((shot) => shot.shot)).toEqual(['deck-high']);
-    expect(meridian.input?.shots[0]).toMatchObject({ target: 'deck', pitch: 35, yaw: 90 });
+    // Every plate view is staged, so the plan viewer shows them all; only the changed one is rendered.
+    expect(meridian.input?.shots.map((shot) => shot.shot)).toEqual(['door-wide', 'deck-high']);
+    expect(meridian.input?.shots[1]).toMatchObject({ target: 'deck', pitch: 35, yaw: 90 });
     const frames = meridian.calls.filter((call) => call.args[0] === 'frame');
     expect(frames).toHaveLength(1);
-    expect(frames[0]!.args).toEqual(expect.arrayContaining(['--frame', '0']));
+    expect(framed(meridian)).toEqual(['deck-high']);
+    expect(frames[0]!.args).toEqual(expect.arrayContaining(['--frame', '2']));
     // door-wide is the file of the first run, untouched.
     expect(readFileSync(f.file('sets/hangar/plates/door-wide.png')).subarray(-4).toString()).toBe('kept');
     const record = WorldPlatesRecordSchema.parse(JSON.parse(readFileSync(f.file('sets/hangar/world-plates.json'), 'utf8')));
@@ -568,6 +570,13 @@ describe('world plates --plan, --series, --set, and current plates (ST-257)', ()
   });
 });
 
+/** The plates a run rendered: the image each `frame` call writes. */
+function framed(meridian: { calls: { args: string[] }[] }): string[] {
+  return meridian.calls
+    .filter((call) => call.args[0] === 'frame')
+    .map((call) => basename(call.args[call.args.indexOf('--out') + 1]!, '.png'));
+}
+
 describe('world plates, around the scenarios of ST-257', () => {
   it('renders every plate again when the set world, the master format, the quality or an image changed', async () => {
     const edits: [string, (f: Fixture) => void][] = [
@@ -584,8 +593,8 @@ describe('world plates, around the scenarios of ST-257', () => {
       const meridian = stand();
       const result = await renderWorldPlates(f.root, f.project, { ...quiet, run: meridian.run });
       expect(result.kind, what).toBe('rendered');
-      const rendered = meridian.input?.shots.map((shot) => shot.shot);
-      expect(rendered, what).toEqual(what === 'a missing image' || what === 'the ref in the set bible' ? ['deck-high'] : ['door-wide', 'deck-high']);
+      expect(meridian.input?.shots.map((shot) => shot.shot), what).toEqual(['door-wide', 'deck-high']);
+      expect(framed(meridian), what).toEqual(what === 'a missing image' || what === 'the ref in the set bible' ? ['deck-high'] : ['door-wide', 'deck-high']);
     }
   });
 
@@ -682,7 +691,9 @@ describe('world plates, around the scenarios of ST-257', () => {
     put(f.file('sets/bay/world/venue.yaml'), 'version: 1\nenvironment: {sun: [0, 0, 1]}\n');
     const meridian = stand();
     const result = await renderWorldPlates(f.root, f.project, { ...quiet, run: meridian.run });
-    expect(meridian.input?.sets).toEqual({ bay: 'sets/bay/venue.yaml' });
+    // The current hangar is staged beside bay for the plan viewer, but only bay's plate is rendered.
+    expect(meridian.input?.sets).toEqual({ hangar: 'sets/hangar/venue.yaml', bay: 'sets/bay/venue.yaml' });
+    expect(framed(meridian)).toEqual(['bay-wide']);
     expect(worldPlatesLines(result)).toContain('world plates: 2 plates current');
   });
 });

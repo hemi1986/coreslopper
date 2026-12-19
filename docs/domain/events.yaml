@@ -294,6 +294,7 @@ aggregates:
       - A shot may plan a blockout; only an AI clip that is no lip-sync shot and names no camera shot plans one (user, 2026-12-16, feature blockout-control)
       - A shot may name one to three guide frames, each an anchor and a keyframe prompt; only an AI clip that is no lip-sync shot, names no camera shot, plans no blockout and is not chained names any, and each lies at least 0.5 seconds after the shot's start and after the guide frame before it, and not after the shot's end (user, 2026-12-18, feature h3-max; the anchor form, the limits and the 0.5 seconds are a recommendation, not reviewed by the user – delegated)
       - "A world shot names exactly one set and that set has a set world; it shows no character, is no lip-sync shot, and has no prompts, asset, layers, camera shot, blockout, guide frames, chaining or clip in-point; it lasts at least 2 frames (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - A world shot has no motion – it plays its world render – and no shot chains from a world shot, whose clip comes from world render, not the queue (user, 2026-12-19, feature meridian)
   - id: AGG-CachedGeneration
     name: Cached generation
     context: BC-Generation
@@ -3400,6 +3401,7 @@ commands:
       - "The still has the final quality of config/defaults.yaml meridian; the plate's ref is written into the set bible (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "A refusal names the set, the plate and Meridian's own message (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "Every run Meridian staged, a plan included, writes the plan viewer review/worlds/plates.html; a plate that is current is not rendered again (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - A run that renders a plate stages every plate view of every set in scope, current ones included, so the plan viewer shows them all; only the plates that are not current are rendered (user, 2026-12-19, feature meridian)
   - id: CMD-WriteWorldDirection
     name: Write a world direction
     actor: ACT-StageRunner
