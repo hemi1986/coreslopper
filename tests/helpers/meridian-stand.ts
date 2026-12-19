@@ -1,0 +1,132 @@
+// Meridian as a stand-in for the tests of `world render` (ST-260): it answers the way F1, F4, F7, F10 and F11 of the
+// research say and writes what they say. Its stage record holds per set a signature – the hash of the venue file it
+// was staged from – and the world state, and `--match` and `--carry` work on them as F9 says (ST-262).
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { parse as parseYaml, stringify } from 'yaml';
+import type { ProcessResult, RunProcess } from '../../packages/cli/src/meridian.ts';
+
+export function put(path: string, content: string | Buffer = ''): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+export interface Call {
+  command: string;
+  args: string[];
+}
+
+export interface StageRecord {
+  version: number;
+  shots: { shot: string; world: string }[];
+  sets: Record<string, { signature: string; state_in: Record<string, unknown>; state_out: Record<string, unknown> }>;
+}
+
+export interface Stand {
+  run: RunProcess;
+  calls: Call[];
+  /** What `stage` answers instead of staging, as `[exit, json]`. */
+  stage?: [number, Record<string, unknown>];
+  /** What `produce` answers instead of rendering. */
+  produce?: [number, Record<string, unknown>];
+  /** What `doctor` answers instead of ok. */
+  doctor?: [number, Record<string, unknown>];
+  /** The credits.json `produce` writes. */
+  credits?: Record<string, unknown>;
+  /** The stage input as Meridian read it. */
+  input?: { fps: number; sets: Record<string, string>; shots: Record<string, unknown>[] };
+  /** The stage record of `--match` as Meridian read it. */
+  match?: StageRecord;
+  /** The production.yaml as `produce` read it. */
+  production?: { portrait: boolean };
+  /** What Meridian wrote on stderr while it ran. */
+  progress: string[];
+}
+
+/** A new stand-in. */
+export function meridianStand(): Stand {
+  const calls: Call[] = [];
+  const stub: Stand = {
+    calls,
+    progress: [],
+    run: async (command, args, options) => {
+      const [, name, ...rest] = args;
+      calls.push({ command, args: args.slice(1) });
+      const flag = (key: string) => rest[rest.indexOf(key) + 1]!;
+      const answer = (status: number, data: Record<string, unknown>): ProcessResult => {
+        const stdout = JSON.stringify(data);
+        // As the real process does with a progress callback: hand the output over as it comes and keep no copy.
+        if (options?.onOutput) {
+          options.onOutput('stderr', Buffer.from(`${String(name)}: working\n`));
+          options.onOutput('stdout', Buffer.from(stdout));
+          return { status, stdout: '', stderr: '' };
+        }
+        return { status, stdout, stderr: '' };
+      };
+      if (name === 'doctor') return answer(...(stub.doctor ?? [0, { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' }]));
+      if (name === 'stage') {
+        if (stub.stage) return answer(...stub.stage);
+        const out = flag('--out');
+        const input = parseYaml(readFileSync(rest[0]!, 'utf8')) as NonNullable<Stand['input']> & {
+          shots: { world: string; actions?: { object: string; pos?: unknown; rot?: unknown }[] }[];
+        };
+        stub.input = input;
+        stub.match = rest.includes('--match') ? (JSON.parse(readFileSync(flag('--match'), 'utf8')) as StageRecord) : undefined;
+        const sets: StageRecord['sets'] = {};
+        for (const [set, venue] of Object.entries(input.sets)) {
+          const signature = createHash('sha256').update(readFileSync(join(dirname(rest[0]!), venue))).digest('hex');
+          const earlier = stub.match?.sets[set];
+          if (earlier && earlier.signature !== signature) {
+            return answer(2, { ok: false, error: 'ValueError', message: `${set}: physical set differs from --match. Check placement, assets, light and seed` });
+          }
+          const carried = rest.includes('--carry') ? (earlier?.state_out ?? {}) : {};
+          const moved = input.shots
+            .filter((shot) => shot.world === set)
+            .flatMap((shot) => shot.actions ?? [])
+            .map((action) => [action.object, { pos: action.pos ?? [0, 1, 0], rot: action.rot ?? [0, 0, 0] }]);
+          sets[set] = { signature, state_in: carried, state_out: { ...carried, ...Object.fromEntries(moved) } };
+        }
+        put(
+          join(out, 'stage.json'),
+          JSON.stringify({ version: 1, shots: input.shots.map((shot) => ({ shot: shot.shot, world: shot.world })), sets }),
+        );
+        put(join(out, 'Plan.html'), '<html>plan</html>');
+        put(
+          join(out, 'production.yaml'),
+          stringify({
+            version: 1,
+            id: 'world-render',
+            title: 'x',
+            portrait: true,
+            coreslopper: false,
+            sets: Object.fromEntries(Object.keys(input.sets).map((set) => [set, { project: `sets/${set}` }])),
+            edit: input.shots.map((shot) => ({ world: shot.world, shot: shot.shot })),
+          }),
+        );
+        return answer(0, { ok: true, rendered: false, folder: out });
+      }
+      if (name === 'produce') {
+        if (stub.produce) return answer(...stub.produce);
+        const production = parseYaml(readFileSync(rest[0]!, 'utf8')) as { portrait: boolean; edit: { shot: string }[] };
+        stub.production = production;
+        const out = flag('--out');
+        const canvases = production.portrait ? ['16x9', '9x16'] : ['16x9'];
+        const shots = production.edit.map((entry, index) => ({ id: `shot-${String(index + 1).padStart(3, '0')}`, original: entry.shot }));
+        put(join(out, 'production.json'), JSON.stringify({ version: 1, edit: { shots } }));
+        // F12: the short edge is `--height`, else the profile's; the portrait canvas swaps width and height. The
+        // stand-in's clip says its own size.
+        const short = rest.includes('--height') ? Number(flag('--height')) : flag('--profile') === 'draft' ? 360 : 1080;
+        const long = (short * 16) / 9;
+        for (const canvas of canvases) {
+          const size = canvas === '16x9' ? `${long}x${short}` : `${short}x${long}`;
+          for (const shot of shots) put(join(out, canvas, 'clips', `${shot.id}.mp4`), `${canvas} ${shot.original} ${size}`);
+        }
+        if (stub.credits) put(join(out, 'credits.json'), JSON.stringify(stub.credits));
+        return answer(0, { ok: true, complete: true, key: 'k' });
+      }
+      return answer(2, { ok: false, error: 'ValueError', message: `unknown command ${String(name)}` });
+    },
+  };
+  return stub;
+}
