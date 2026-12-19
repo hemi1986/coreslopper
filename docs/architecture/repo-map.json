@@ -51,7 +51,7 @@
       "roleReasons": [
         "generic package name (@coreslopper/core)",
         "55 concept stems in this package",
-        "36 shared with other packages"
+        "37 shared with other packages"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "193 changed files in recent history",
+        "192 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -171,7 +171,7 @@
       "path": "packages/core",
       "score": 0.05,
       "reasons": [
-        "90 changed files in recent history",
+        "91 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
