@@ -2,19 +2,13 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 119 of 133 domain stories done** · scenarios 439 of 492
+**Progress: 120 of 133 domain stories done** · scenarios 443 of 492
 
-**269 stories** · In Progress: 1 · Ready: 26 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 242 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 26 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 243 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 Done and superseded stories: [DONE.md](DONE.md)
-
-## In Progress
-
-| ID | Title | Type | Context | Priority | Size | Risk | Depends on |
-|---|---|---|---|---|---|---|---|
-| [ST-249](ST-249-install-meridian.md) | meridian install puts the pinned Meridian into the workspace | domain | Workspace | should | – | high | – |
 
 ## Ready
 

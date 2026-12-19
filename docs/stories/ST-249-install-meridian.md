@@ -15,7 +15,7 @@ touches: ["packages/core/src/meridian.ts", "packages/core/src/index.ts", "packag
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: in-progress
+status: done
 ---
 
 ## Story
