@@ -89,4 +89,13 @@ describe('world shot playback', () => {
     await stagePublicDir(props, target.root, publicDir);
     expect(existsSync(join(publicDir, 'projects/demo/assets/worlds/shot-003.16x9.mp4'))).toBe(true);
   });
+
+  it('ST-264: A portrait format plays the portrait clip', async () => {
+    const target = await worldProject();
+
+    const { props } = await render(target, '9x16');
+
+    expect([props.width, props.height]).toEqual([1080, 1920]);
+    expect(videos.map((video) => video.src)).toEqual([clip('9x16')]);
+  });
 });
