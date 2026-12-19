@@ -45,7 +45,8 @@ A **plate** is an empty frame of a set from one fixed camera angle; a **prop ref
 2. Per set, list the camera angles the treatment needs more than once, as `plates`: `id`, `angle` (position, height, lens, framing), and an optional `prompt`. Typical: a wide establishing angle, a medium angle on the main action spot, a close angle where objects are handled. Three to five per set is usual.
 3. List the recurring objects as `props`: `id`, `name`, a `description` concrete enough to draw it the same way twice (shape, colour, material, size, what is attached and where), and an optional `prompt`.
 4. When the image model is Ideogram 4.6 (`npm run cli -- models`), write plate and prop prompts by `.claude/skills/ai-clips/ideogram.md`. Generate each plate empty, with no character, in the set's light and the style's look, at the master format's size; generate each prop alone on a neutral ground. File plates under `sets/<set>/plates/<id>.png` and props under `props/<id>/` through each item's `out` path (in an episode `../<series>/sets/…`), and record the paths in `ref` and `refs`.
-5. Every plate and prop is reviewed before any shot uses it: queue it as a hand-written item with `out` and `review` (`.claude/skills/ai-clips/SKILL.md`, steps 3–6), with `"review": {"ref": "plate:<set>/<plate>"}` (or `"prop:<id>"`). The queue regenerates what fails with its `fix_prompt` and files only approved images. Compare the plates of one set side by side with `npm run cli -- sheet <project> --images <a.png>,<b.png>`.
+5. A set the treatment's part `## Set worlds` lists, with a ready Meridian, gets its set world and its plates from `.claude/skills/set-world/SKILL.md`; the plates of its plate views are rendered, not generated, and are reviewed the same way.
+6. Every plate and prop is reviewed before any shot uses it: queue it as a hand-written item with `out` and `review` (`.claude/skills/ai-clips/SKILL.md`, steps 3–6), with `"review": {"ref": "plate:<set>/<plate>"}` (or `"prop:<id>"`). The queue regenerates what fails with its `fix_prompt` and files only approved images. Compare the plates of one set side by side with `npm run cli -- sheet <project> --images <a.png>,<b.png>`.
 
 ## Craft style
 
@@ -88,7 +89,7 @@ A music video whose `script.yaml` exists has a post-credits scene after the song
 - The look keywords and negatives describe the same direction.
 - Fonts and references have a recorded license.
 - The style works at 16:9, 9:16, and 1:1.
-- Every plate and prop in `sets.yaml` has a reference image the art director passed.
+- Every plate and prop in `sets.yaml` has a reference image the art director passed; a listed set world is built and rendered by `set-world`, or reported as generated.
 - A meme, or a music video with a post-credits scene: every `set` id of `script.yaml` is a set in `sets.yaml`.
 
 ## Common failures

@@ -49,7 +49,7 @@ export const MUSIC_VIDEO_STAGES: StageDefinition[] = [
   {
     id: 'style-character',
     label: 'Style & character bible',
-    skills: ['style-bible', 'character-bible'],
+    skills: ['style-bible', 'character-bible', 'set-world'],
     outputs: ['style.yaml', 'characters.yaml'],
     mechanical: false,
     interactive: false,

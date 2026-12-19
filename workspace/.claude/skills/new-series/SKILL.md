@@ -60,6 +60,7 @@ Generate through the series budget: `npm run cli -- generate --series <slug> --b
 
 - **Characters** shown on screen (`full`, `screen-only`, `silhouette`): a character sheet with `image.character_sheet`, then 2–4 references with `image.edit` from the sheet. Follow `.claude/skills/character-bible/SKILL.md` for descriptions and review. A `silhouette` character gets a silhouette sheet with no readable face.
 - **Sets**: one or more start frames per set with `image.keyframe` from the set's `prompt` plus the style's look keywords, at the master format's size.
+- **Set worlds**: for each set the bible's part `## Set worlds` lists, with a ready Meridian, follow `.claude/skills/set-world/SKILL.md` (`world plates --series <slug>`); its plates replace the generated ones, and the art director reviews them below.
 - **Plates**: one empty frame per plate, as an `image.edit` of the set's start frame that moves the camera to the plate's `angle` (same room, same light, nobody in it), saved as `sets/<id>/plates/<plate>.png` and recorded in `ref`.
 - **Props**: one reference per prop alone on a neutral ground, saved under `props/<id>/` and recorded in `refs`.
 - **Character states** of the canon: an `image.edit` of the sheet per state, saved as `characters/<id>/states/<state>.png` and recorded in `ref` (see `.claude/skills/character-bible/SKILL.md`).
