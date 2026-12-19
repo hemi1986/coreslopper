@@ -226,7 +226,7 @@ function stable(value: unknown): string {
 }
 
 /** The record of a set's rendered plates, or undefined when there is none or it does not check. */
-function readRecord(folder: string, setId: string): WorldPlatesRecord | undefined {
+export function readWorldPlatesRecord(folder: string, setId: string): WorldPlatesRecord | undefined {
   try {
     const parsed = WorldPlatesRecordSchema.safeParse(JSON.parse(readFileSync(join(folder, ...worldPlatesRecordPath(setId).split('/')), 'utf8')));
     return parsed.success && parsed.data.set === setId ? parsed.data : undefined;
@@ -265,7 +265,7 @@ function currentPlates(
   } catch {
     hash = undefined;
   }
-  const record = readRecord(folder, set.id);
+  const record = readWorldPlatesRecord(folder, set.id);
   if (
     hash === undefined ||
     !record ||

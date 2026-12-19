@@ -116,4 +116,16 @@ describe('set world credits in the release', () => {
     expect(description).toContain('Earth texture: NASA Blue Marble');
     expect(youtube).toContain('Earth texture: NASA Blue Marble');
   });
+
+  it("ST-273: A rendered plate's credit reaches the platform texts", async () => {
+    const credit = 'Crate model: A. Example, CC BY 4.0';
+    const dir = await setWorldProject({ 'shot-001': onPlate, 'shot-002': onPlate });
+    await platesRecord(dir, [{ id: 'crate', role: 'mesh', credit }]);
+
+    const { youtube, description } = await release(dir);
+
+    expect(await mediaCredits(dir)).toEqual([credit]);
+    expect(occurrences(description, credit)).toBe(1);
+    expect(youtube).toContain(credit);
+  });
 });
