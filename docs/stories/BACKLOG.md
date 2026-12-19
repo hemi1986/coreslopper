@@ -2,9 +2,9 @@
 
 > Generated from `docs/stories/ST-*.md` – **do not edit manually**. Change the story files instead.
 
-**Progress: 132 of 133 domain stories done** · scenarios 489 of 492
+**Progress: 133 of 133 domain stories done** · scenarios 492 of 492
 
-**269 stories** · In Progress: 0 · Ready: 6 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 263 · Superseded: 0
+**269 stories** · In Progress: 0 · Ready: 5 · Ready for Human Review: 0 · In Review: 0 · Draft: 0 · Done: 264 · Superseded: 0
 
 Within each section: by priority, then by story ID, with dependencies pulled in front. Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -17,6 +17,5 @@ Done and superseded stories: [DONE.md](DONE.md)
 | [ST-266](ST-266-the-art-director-judges-a-world-shot.md) | The art director judges a world shot | task | – | should | – | low | ST-261 |
 | [ST-267](ST-267-assets-plan-has-a-world-package.md) | The asset packages hold one package for the world shots | task | – | should | – | low | ST-266 |
 | [ST-268](ST-268-world-shots-skill-and-storyboard.md) | The storyboard agent plans world shots and the world-shots skill renders them | task | – | should | – | low | ST-254, ST-263, ST-267 |
-| [ST-273](ST-273-release-texts-credit-world-media.md) | The release texts credit the media of a set world | domain | Release | should | – | medium | ST-257, ST-261 |
 | [ST-274](ST-274-meridian-guide-and-workspace-files.md) | The Meridian guide, the workspace files and the licence note | chore | – | should | – | low | ST-255, ST-268, ST-270 |
 | [ST-275](ST-275-a-set-world-reaches-the-film.md) | A set world goes from the set bible to the rendered film | feature-check | – | should | – | medium | all of `meridian` |

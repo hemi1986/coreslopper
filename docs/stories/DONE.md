@@ -252,6 +252,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-270](ST-270-the-board-opens-the-plan-viewer.md) | The board opens Meridian's plan viewer in a sandbox | task | – | should | – | high | ST-257, ST-261, ST-269 |
 | [ST-271](ST-271-a-set-import-brings-the-set-world.md) | A set import brings the set world into the library | domain | Library | should | – | low | ST-253 |
 | [ST-272](ST-272-using-a-library-set-copies-its-set-world.md) | Using a library set copies its set world | domain | Bibles | should | – | low | ST-271 |
+| [ST-273](ST-273-release-texts-credit-world-media.md) | The release texts credit the media of a set world | domain | Release | should | – | medium | ST-257, ST-261 |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

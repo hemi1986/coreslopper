@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "176 changed files in recent history",
+        "184 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,7 +160,7 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.13,
+      "score": 0.12,
       "reasons": [
         "21 changed files in recent history",
         "shared library",
@@ -811,7 +811,8 @@
         "text",
         "timer",
         "version",
-        "vertical"
+        "vertical",
+        "world"
       ],
       "tables": [],
       "files": [
@@ -857,6 +858,7 @@
         "tests/release-short-episode.test.ts",
         "tests/release-story-caption.test.ts",
         "tests/release-vertical-version.test.ts",
+        "tests/release-world-credits.test.ts",
         "tests/release-x-main.test.ts",
         "tests/release.test.ts"
       ],
@@ -874,7 +876,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "44 files"
+        "45 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -1090,6 +1092,7 @@
       "terms": [
         "contact",
         "continue",
+        "credit",
         "direction",
         "plan",
         "plate",
@@ -1105,6 +1108,7 @@
       ],
       "tables": [],
       "files": [
+        "packages/cli/src/set-world-credits.ts",
         "packages/cli/src/world-direction.ts",
         "packages/cli/src/world-plates.ts",
         "packages/cli/src/world-render.ts",
@@ -1141,7 +1145,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "21 files"
+        "22 files"
       ]
     },
     {
