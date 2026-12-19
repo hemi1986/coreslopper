@@ -1106,6 +1106,19 @@ world
     }),
   );
 
+world
+  .command('shots <project>')
+  .description(
+    "List every world shot of the storyboard in its order: its set, its first frame in the film, its frames at the master's frame rate, whether its world direction assets/worlds/<shot>.yaml exists, and the state of the production's world render – not rendered, changed, draft or current. Meridian is not called and nothing is written.",
+  )
+  .action((project: string) =>
+    run(async () => {
+      const worldRender = await import('./world-render.js');
+      const shots = await worldRender.listWorldShots(repoRoot(), projectDirFromArg(project));
+      console.log(worldRender.worldShotLines(shots).join('\n'));
+    }),
+  );
+
 const meridian = program
   .command('meridian')
   .description('Meridian, the optional local 3D studio that builds set worlds: install, status, run.');
