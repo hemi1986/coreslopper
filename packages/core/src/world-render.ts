@@ -48,13 +48,16 @@ export function worldClipOrientations(formats: readonly { width: number; height:
   return orientations;
 }
 
-/** The clip of a world shot a format plays (ADR 0075 decision 6): the one of the format's orientation. */
+/**
+ * The clip of a world shot a format plays (ADR 0075 decision 6): the one of the format's orientation, else the other
+ * one when it is the only one there; undefined without a clip.
+ */
 export function playedWorldClip(
   shot: string,
   format: { width: number; height: number },
   hasClip: (file: string) => boolean,
 ): string | undefined {
-  return worldClipOrientations([format])
+  return [...worldClipOrientations([format]), ...WORLD_CLIP_ORIENTATIONS]
     .map((orientation) => worldClipPath(shot, orientation))
     .find(hasClip);
 }

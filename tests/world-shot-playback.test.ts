@@ -130,4 +130,37 @@ describe('world shot playback', () => {
     expect(markup).toContain('The hangar door rises in shot-003.');
     expect(videos).toEqual([]);
   });
+
+  it.each([
+    ['16x9', '9x16'],
+    ['9x16', '16x9'],
+  ] as const)('plays the only clip in a %s format, cropped around the focus: the %s one', async (format, only) => {
+    const target = await worldProject([only]);
+    await editShots(target, { 'shot-003': { focus: { x: 0.25, y: 0.75 } } });
+
+    await render(target, format);
+
+    expect(videos.map((video) => video.src)).toEqual([clip(only)]);
+    expect(videos[0]!.style).toMatchObject({ objectFit: 'cover', objectPosition: '25.00% 75.00%' });
+  });
+
+  it('plays the portrait clip in 4:5, around the centre without a focus', async () => {
+    const target = await worldProject();
+    await addFormat(target, '4:5', 1080, 1350);
+
+    await render(target, '4x5');
+
+    expect(videos.map((video) => video.src)).toEqual([clip('9x16')]);
+    expect(videos[0]!.style).toMatchObject({ objectFit: 'cover', objectPosition: '50.00% 50.00%' });
+  });
+
+  it("keeps the shot's text over the clip", async () => {
+    const target = await worldProject();
+    await editShots(target, { 'shot-003': { text: 'HANGAR SEVEN' } });
+
+    const { markup } = await render(target, '16x9');
+
+    expect(videos).toHaveLength(1);
+    expect(markup).toContain('HANGAR');
+  });
 });
