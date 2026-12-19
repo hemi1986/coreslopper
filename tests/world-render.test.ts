@@ -87,7 +87,7 @@ function stand(): Stand {
             portrait: true,
             coreslopper: false,
             sets: Object.fromEntries(Object.keys(input.sets).map((set) => [set, { project: `sets/${set}` }])),
-            edit: input.shots.map((shot) => ({ world: shot.world, shot: shot.shot, label: shot.label })),
+            edit: input.shots.map((shot) => ({ world: shot.world, shot: shot.shot })),
           }),
         );
         return answer(0, { ok: true, rendered: false, folder: out });
@@ -200,10 +200,12 @@ describe('world render', () => {
       'stage.json',
     ]);
 
-    // Meridian names the shot as it knows it (`s001`); the refusal names it as the storyboard does.
-    meridian.produce = [3, { ok: false, stage: 'review', message: 's001: flat frames 12 to 40' }];
+    // F11's answer to a failed gate: Meridian names the shot by its edit id (`shot-001`, the first world shot of the
+    // edit, which is the storyboard's shot-003); the refusal names it as the storyboard does.
+    meridian.produce = [3, { ok: false, stage: 'review', format: '16x9', report: { shots: [{ id: 'shot-001', errors: ['flat frames 12 to 40'] }] } }];
     const message = await refused(render(target, meridian));
     expect(message).toContain('shot-003');
+    expect(message).not.toContain('shot-001');
     expect(message).toContain('flat frames 12 to 40');
     expect(worlds(target)).toEqual(earlier);
   });
@@ -243,11 +245,10 @@ describe('world render beyond the scenarios', () => {
         effects: [{ id: 'steam', kind: 'steam', start: 0, stop: 100 }],
         shot: 's001',
         world: 'hangar',
-        label: 'shot-003',
         frames: 120,
         note: 'The hangar door rises in shot-003.',
       },
-      { target: 'deck', shot: 's002', world: 'hangar', label: 'shot-007', frames: 90, note: 'The hangar door rises in shot-007.' },
+      { target: 'deck', shot: 's002', world: 'hangar', frames: 90, note: 'The hangar door rises in shot-007.' },
     ]);
 
     const stage = meridian.calls.find((call) => call.args[0] === 'stage')!;
@@ -381,7 +382,13 @@ describe('world render beyond the scenarios', () => {
     meridian.stage = [3, { ok: false, world: 'hangar', message: 'hangar: s002 cannot be solved' }];
     const staged = await refused(render(refusedStage, meridian));
     expect(staged).toContain('shot-007');
+    expect(staged).not.toContain('s002');
     expect(staged).toContain('cannot be solved');
+
+    // An edit id in a stage answer is translated by position as well.
+    const byPosition = stand();
+    byPosition.stage = [3, { ok: false, check: { report: 'shot-002: no camera' } }];
+    expect(await refused(render(refusedStage, byPosition))).toContain('shot-007: no camera');
     expect(meridian.calls.some((call) => call.args[0] === 'produce')).toBe(false);
     expect(existsSync(refusedStage.file('assets/worlds/render.json'))).toBe(false);
   });
@@ -402,5 +409,21 @@ describe('world render beyond the scenarios', () => {
     const message = await refused(render(target, missing));
     expect(message).toContain('shot-007: Meridian wrote no 9x16 clip');
     expect(existsSync(target.file('assets/worlds/render.json'))).toBe(false);
+
+    // No stage record: refused before any clip is filed, the earlier world render stays.
+    const earlier = stand();
+    await render(target, earlier);
+    const kept = worlds(target);
+    const lost = stand();
+    const run = lost.run;
+    lost.run = async (command, args, options) => {
+      const result = await run(command, args, options);
+      if (args[1] === 'produce') await rm(join(args[args.indexOf('--out') + 1]!, '..', 'stage', 'stage.json'));
+      return result;
+    };
+    const none = await refused(render(target, lost));
+    expect(none).toContain('Meridian wrote no stage.json');
+    expect(none).toContain('the earlier world render is kept');
+    expect(worlds(target)).toEqual(kept);
   });
 });

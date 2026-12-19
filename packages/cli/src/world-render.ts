@@ -67,7 +67,7 @@ export interface WorldRenderResult {
   viewer?: string;
 }
 
-const REFUSED = 'world render is refused, nothing was rendered';
+const REFUSED = 'world render is refused, nothing was filed and the earlier world render is kept';
 
 /** Folder names Meridian's own caches use inside a set folder; the copy leaves it out. */
 const CACHE_FOLDER = '.meridian';
@@ -114,16 +114,22 @@ function stringsOf(value: unknown, into: string[] = [], depth = 0): string[] {
 
 /**
  * What Meridian said went wrong, as the refusal gives it: its message – else the text of its report – with the names
- * it knows the shots by (`s001`) replaced by the storyboard's ids. The set follows when the answer names one.
+ * it knows the shots by (`s001`, `shot-001`) replaced by the storyboard's ids. The set follows when the answer names one.
  */
 function refusedBy(data: Record<string, unknown>, message: string | undefined, plans: WorldShotPlan[]): string {
   const ids = plans.map((plan) => plan.id);
-  const names = (text: string): string => text.replace(/\bs\d{3,}\b/g, (name) => storyboardShotOf(name, ids) ?? name);
+  // Meridian knows a shot as its take name (`s001`) and, in `produce`, as its edit id (`shot-001`, by edit position, F7 and
+  // F11); neither is a storyboard id, so both are translated in one pass and the two id spaces never mix.
+  const known = (name: string): string | undefined => {
+    const edit = /^shot-(\d{3,})$/.exec(name);
+    return edit ? ids[Number(edit[1]) - 1] : storyboardShotOf(name, ids);
+  };
+  const names = (text: string): string => text.replace(/\b(?:s|shot-)\d{3,}\b/g, (name) => known(name) ?? name);
   const said = message ?? "Meridian's answer was not ok";
   const detail = typeof data.message === 'string' && data.message.trim() ? [] : stringsOf(data.report ?? data.check ?? data.blocked);
   const text = names([said, ...detail].join(': '));
   if (ids.some((id) => text.includes(id))) return text;
-  const shot = typeof data.shot === 'string' ? storyboardShotOf(data.shot, ids) : undefined;
+  const shot = typeof data.shot === 'string' ? known(data.shot) : undefined;
   const set = typeof data.world === 'string' ? data.world : plans.find((plan) => plan.id === shot)?.set;
   const where = shot ? `${shot}${set ? ` (set ${set})` : ''}: ` : set ? `set ${set}: ` : '';
   return `${where}${text}`;
@@ -220,7 +226,6 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
       effects: checked.effects,
       take: worldTake({
         name,
-        label: shot.id,
         set,
         frames: shot.durationInFrames,
         description: shot.description,
@@ -362,6 +367,9 @@ export async function renderWorldShots(root: string, projectDir: string, deps: W
       }
     }
   }
+
+  // The stage record is filed with the clips, so it is checked with them.
+  if (!existsSync(join(out, 'stage.json'))) throw refusal(['Meridian wrote no stage.json']);
 
   // The credits Meridian reports for the sets' references (F16).
   let credits: WorldPlateCredit[] = [];

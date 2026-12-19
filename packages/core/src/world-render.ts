@@ -57,8 +57,6 @@ const isMapping = (value: unknown): value is Record<string, unknown> =>
 export interface WorldTakeInput {
   /** The name Meridian knows the shot by (`meridianShotName`). */
   name: string;
-  /** The storyboard's shot id; Meridian shows it as the shot's label. */
-  label: string;
   /** The set, which is the take's `world`. */
   set: string;
   /** The shot's frames at the master's frame rate. */
@@ -74,7 +72,7 @@ export interface WorldTakeInput {
 
 /**
  * One world shot as Meridian's stage input takes it (F5): the direction's keys with its times as frames of the shot,
- * and what the storyboard owns – the shot's name, its world, its length and its label.
+ * and what the storyboard owns – the shot's name, its world and its length. No label: Meridian's ids are its own names, never a storyboard id.
  */
 export function worldTake(input: WorldTakeInput): Record<string, unknown> {
   const { direction, actions, effects } = input;
@@ -84,7 +82,6 @@ export function worldTake(input: WorldTakeInput): Record<string, unknown> {
     ...keys,
     shot: input.name,
     world: input.set,
-    label: input.label,
     frames: input.frames,
     note: worldNote(direction, input.description),
   };
