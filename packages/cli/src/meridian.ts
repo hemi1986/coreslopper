@@ -228,8 +228,13 @@ export async function installMeridian(root: string, deps: MeridianInstallDeps = 
     const has = (id: string): boolean => checks.some((check) => check.id === id && check.ok);
     return { git: has('git'), uv: has('uv') };
   }))();
-  const missing = [tools.git ? undefined : 'git', tools.uv ? undefined : 'uv'].filter(Boolean);
-  if (missing.length) return refused(`meridian install needs ${missing.join(' and ')} – run init --install-tools`);
+  if (!tools.git || !tools.uv) {
+    // `init --install-tools` installs uv, not git.
+    const hint = !tools.git && !tools.uv
+      ? 'install git yourself and run init --install-tools for uv'
+      : tools.git ? 'run init --install-tools' : 'install git yourself';
+    return refused(`meridian install needs ${[tools.git ? '' : 'git', tools.uv ? '' : 'uv'].filter(Boolean).join(' and ')} – ${hint}`);
+  }
   if (platform === 'darwin') return refused('Meridian needs OpenGL 4.3, which macOS does not have');
 
   const toolsDir = join(workspace, '.tools');

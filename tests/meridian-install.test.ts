@@ -169,7 +169,8 @@ describe('Meridian install refusals', () => {
     const world = fakeWorld();
     for (const [tools, text] of [
       [{ git: true, uv: false }, 'meridian install needs uv – run init --install-tools'],
-      [{ git: false, uv: true }, 'meridian install needs git – run init --install-tools'],
+      [{ git: false, uv: true }, 'meridian install needs git – install git yourself'],
+      [{ git: false, uv: false }, 'meridian install needs git and uv – install git yourself and run init --install-tools for uv'],
     ] as const) {
       expect(await installMeridian(root, { ...withTools, tools: () => tools, run: world.run })).toEqual({ kind: 'refused', reason: text });
     }
@@ -285,6 +286,8 @@ describe('Meridian rules', () => {
 
   it('treats an ok doctor with OpenGL below 4.3 as not ready', () => {
     expect(meridianDoctorFacts({ ok: true, version: '0.3.0', gpu: 'x', opengl: '4.2 Mesa' })).toMatchObject({ ok: false });
+    expect(meridianDoctorFacts({ ok: true, version: '0.3.0', gpu: 'x' })).toMatchObject({ ok: false });
+    expect(meridianDoctorFacts({ ok: true, version: '0.3.0', gpu: 'x', opengl: 'unknown' })).toMatchObject({ ok: false });
     expect(meridianDoctorFacts({ ok: false, message: 'boom' })).toMatchObject({ ok: false, reason: 'boom' });
     expect(meridianDoctorFacts({})).toMatchObject({ ok: false });
   });
