@@ -28,7 +28,7 @@ Write the user's guide to Meridian and bring the workspace's files in line.
 - [x] `.env.example` names `MERIDIAN_DIR` and `MERIDIAN_GPU_ADAPTER` with one line each
 - [x] `workspace/.gitignore` keeps the text files of `sets/<set>/world/` and `assets/worlds/*.yaml` tracked, and leaves out the world's `assets/` and `.meridian/` folders, the clips, `render.json`, `stage.json`, `world-plates.json`, the plates and `review/worlds/`; a test with `git check-ignore` pins both sides
 - [x] `docs/THIRD_PARTY.md` names Meridian (MIT) as an optional tool the user installs
-- [ ] `npm test`, `npm run pack:check` and the gate are green
+- [x] `npm test`, `npm run pack:check` and the gate are green
 
 ## Out of Scope
 - A German guide
