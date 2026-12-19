@@ -84,4 +84,17 @@ describe('qa of the world render', () => {
       fail('world render missing for shot-003 (9x16), shot-007 (9x16) – run world render', OUT_OF_DATE),
     );
   });
+
+  it('passes a final world render that is current and holds every clip', async () => {
+    const target = await workspace();
+    await render(target);
+
+    expect(await rows(target)).toEqual(['| World render | PASS | world shots: 2 rendered, current |']);
+  });
+
+  it('gives a project without a world shot no row', async () => {
+    const target = await workspace({ worldShots: [], directions: {} });
+
+    expect(await rows(target)).toEqual([]);
+  });
 });

@@ -106,7 +106,9 @@ async function checkWorldRender(projectDir: string): Promise<Check> {
   if (state === 'changed' || (state === 'not-rendered' && !missing.length)) {
     reasons.push('the world render is out of date – run world render');
   }
-  return { name: 'World render', result: 'FAIL', evidence: reasons.join('; ') };
+  return reasons.length
+    ? { name: 'World render', result: 'FAIL', evidence: reasons.join('; ') }
+    : { name: 'World render', result: 'PASS', evidence: `world shots: ${worldShots.length} rendered, current` };
 }
 
 /**
