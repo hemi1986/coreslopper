@@ -26,7 +26,7 @@ Add the world render to `qa`'s asset checks, with the state from ST-261's functi
 - [x] A clip a format of the project needs and the record does not name is a FAIL with the shot and the orientation
 - [x] PASS "world shots: 2 rendered, current" when all hold; a project without a world shot gets no row
 - [x] Tests pin each row
-- [ ] `npm test`, `npm run typecheck` and the gate are green
+- [x] `npm test`, `npm run typecheck` and the gate are green
 
 ## Out of Scope
 - Judging the picture (ST-266)
