@@ -1116,7 +1116,7 @@ world
     run(async () => {
       const worldRender = await import('./world-render.js');
       const shots = await worldRender.listWorldShots(repoRoot(), projectDirFromArg(project));
-      console.log(options.json ? JSON.stringify(shots) : worldRender.worldShotLines(shots).join('\n'));
+      console.log(options.json && shots.length > 0 ? JSON.stringify(shots) : worldRender.worldShotLines(shots).join('\n'));
     }),
   );
 

@@ -1,6 +1,8 @@
 // ST-263: `world shots <project>` lists the world shots with their frames, their world direction and the state of the
 // world render. The fixture plays at 30 fps: "shot-003" runs from 6 to 10 s, "shot-007" from 15 to 18 s.
+import { spawnSync } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { listWorldShots, renderWorldShots, worldShotLines } from '../packages/cli/src/world-render.ts';
 import { meridianStand } from './helpers/meridian-stand.ts';
@@ -29,6 +31,13 @@ const render = (target: { root: string; projectDir: string }, options: Parameter
     { run: meridianStand().run, log: () => undefined, progress: () => undefined, platform: 'linux', env: {} },
     options,
   );
+
+/** The workspace's command line, run in the workspace. */
+const cli = (target: WorldRenderWorkspace, ...args: string[]) =>
+  spawnSync(join(process.cwd(), 'node_modules', '.bin', 'tsx'), [join(target.root, 'packages', 'cli', 'src', 'index.ts'), ...args], {
+    cwd: target.root,
+    encoding: 'utf8',
+  });
 
 /** A timing with beats, downbeats, lines and a section start in and around the two world shots. */
 async function knownTiming(target: WorldRenderWorkspace): Promise<void> {
@@ -104,6 +113,37 @@ describe('world shots', () => {
       { time: 15, frame: 0, anchor: { type: 'downbeat', index: 2 } },
       { time: 16, frame: 30, anchor: { type: 'section', id: 'drop', edge: 'start' } },
     ]);
+  });
+
+  it('prints "no world shots" for a project without a world shot and exits 0', async () => {
+    const target = await workspace({ worldShots: [], directions: {} });
+
+    for (const args of [[], ['--json']]) {
+      const result = cli(target, 'world', 'shots', target.projectDir, ...args);
+      expect([result.status, result.stdout]).toEqual([0, 'no world shots\n']);
+    }
+  });
+
+  it('refuses a storyboard that does not validate as validate refuses it', async () => {
+    const target = await workspace();
+    await writeFile(target.file('storyboard.yaml'), 'version: 1\nshots: []\n');
+
+    const result = cli(target, 'world', 'shots', target.projectDir);
+    const validate = cli(target, 'validate', target.projectDir, '--no-write');
+
+    expect([result.status, result.stdout]).toEqual([1, '']);
+    expect(result.stderr).toContain('✖');
+    expect(result.stderr).toBe(validate.stderr);
+  });
+
+  it('prints the world shots as JSON with --json', async () => {
+    const target = await workspace();
+    await knownTiming(target);
+
+    const result = cli(target, 'world', 'shots', target.projectDir, '--json');
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual(await list(target));
   });
 
   it('lists a world render that continued an earlier episode as current, until that episode is rendered anew', async () => {

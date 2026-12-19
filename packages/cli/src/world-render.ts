@@ -652,8 +652,9 @@ export async function listWorldShots(root: string, projectDir: string): Promise<
   }));
 }
 
-/** The lines `world shots` prints without `--json`. */
+/** The lines `world shots` prints without `--json`, and for a project without a world shot with it too. */
 export function worldShotLines(shots: ListedWorldShot[]): string[] {
+  if (shots.length === 0) return ['no world shots'];
   return shots.map((shot) =>
     [
       shot.shot,
