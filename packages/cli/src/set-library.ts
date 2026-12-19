@@ -53,7 +53,7 @@ interface IncomingSet {
 async function readSetWorld(sourceDir: string, set: SetDefinition): Promise<IncomingWorld | undefined> {
   const folder = join(sourceDir, 'sets', set.id, 'world');
   const refuse = (path: string, what: string) =>
-    new ValidationError(`set ${set.id}: its set world holds ${what} (sets/${set.id}/${path}); the library takes plain files only`);
+    new ValidationError(`set ${set.id}: its set world holds ${what}, ${JSON.stringify(`sets/${set.id}/${path}`)}; the library takes plain files and folders only`);
   const top = lstatSync(folder, { throwIfNoEntry: false });
   if (top?.isSymbolicLink()) throw refuse('world', 'a link');
   if (!top?.isDirectory()) return undefined;
@@ -63,7 +63,7 @@ async function readSetWorld(sourceDir: string, set: SetDefinition): Promise<Inco
       if (prefix === 'world' && item.name === CACHE_FOLDER) continue;
       const path = `${prefix}/${item.name}`;
       const source = join(dir, item.name);
-      if (/[\\\u0000-\u001f]/.test(item.name)) throw refuse(JSON.stringify(path), 'a name with a backslash or a control character');
+      if (/[\\\u0000-\u001f]/.test(item.name)) throw refuse(path, 'a name with a backslash or a control character');
       if (item.isDirectory()) await walk(source, path);
       else if (item.isFile()) files.push({ path, source });
       else throw refuse(path, item.isSymbolicLink() ? 'a link' : 'a non-file');
