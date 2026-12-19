@@ -48,6 +48,7 @@ import { writePostCreditsScene } from './post-credits.js';
 import { loadUploadData } from './upload-text.js';
 import { assertKindMatches, validateProject } from './validate.js';
 import { checkBlockout, isBlockoutFile } from './blockout.js';
+import { checkWorldDirection, isWorldDirectionFile } from './world-direction.js';
 
 /**
  * A `model_choice` names only catalog models that do the key's operations (ADR 0062), and a group's pick runs on the
@@ -186,6 +187,10 @@ export async function validateChangedFile(file: string): Promise<string | undefi
   if (isBlockoutFile(resolve(file))) {
     await checkBlockout({ projectDir, shot: basename(file, '.json') });
     return 'blockout';
+  }
+  if (isWorldDirectionFile(resolve(file))) {
+    await checkWorldDirection({ projectDir, shot: basename(file, '.yaml') });
+    return 'world direction';
   }
   if (name === 'references.yaml') {
     await validateReferences(projectDir);

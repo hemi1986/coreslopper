@@ -50,8 +50,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/core)",
-        "55 concept stems in this package",
-        "36 shared with other packages"
+        "57 concept stems in this package",
+        "39 shared with other packages"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "193 changed files in recent history",
+        "147 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,7 +160,7 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.12,
+      "score": 0.13,
       "reasons": [
         "20 changed files in recent history",
         "shared library",
@@ -169,9 +169,9 @@
     },
     {
       "path": "packages/core",
-      "score": 0.05,
+      "score": 0.06,
       "reasons": [
-        "90 changed files in recent history",
+        "86 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -180,7 +180,7 @@
       "path": "packages/providers",
       "score": 0.03,
       "reasons": [
-        "56 changed files in recent history",
+        "46 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -1084,41 +1084,46 @@
       "adoptedAt": "2026-11-22"
     },
     {
-      "name": "generate",
+      "name": "world",
       "terms": [
-        "audio",
-        "demo",
-        "generate",
-        "ref",
-        "request",
-        "timing",
-        "voice",
-        "workflow"
+        "direction",
+        "plate",
+        "project",
+        "render",
+        "skill",
+        "world"
       ],
       "tables": [],
       "files": [
-        "packages/cli/src/generate.ts",
-        "scripts/fixtures/generate-audio.mjs",
-        "scripts/fixtures/generate-demo-timing.mjs",
-        "scripts/fixtures/generate-voice-refs.mjs",
-        "scripts/generate-schema.ts",
-        "tests/generate-request.test.ts",
-        "tests/generate-workflow.test.ts"
+        "packages/cli/src/world-direction.ts",
+        "packages/cli/src/world-plates.ts",
+        "packages/cli/src/world-render.ts",
+        "packages/core/src/set-world.ts",
+        "packages/core/src/world-direction.ts",
+        "packages/core/src/world-render.ts",
+        "tests/helpers/world-direction-project.ts",
+        "tests/helpers/world-render-project.ts",
+        "tests/set-world-skill.test.ts",
+        "tests/set-world.test.ts",
+        "tests/world-direction.test.ts",
+        "tests/world-plates.test.ts",
+        "tests/world-render.test.ts"
       ],
       "packages": [
         "?",
-        "packages/cli"
+        "packages/cli",
+        "packages/core"
       ],
       "layers": [
         "cli",
-        "scripts",
+        "core",
         "tests"
       ],
-      "score": 17,
+      "score": 18,
       "reasons": [
-        "3 layers: cli, scripts, tests",
-        "2 packages",
-        "7 files"
+        "3 layers: cli, core, tests",
+        "3 packages",
+        "13 files"
       ]
     },
     {

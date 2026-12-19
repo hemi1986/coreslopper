@@ -379,7 +379,8 @@
               "motion",
               "ai-clip",
               "footage",
-              "mixed"
+              "mixed",
+              "world"
             ]
           },
           "description": {

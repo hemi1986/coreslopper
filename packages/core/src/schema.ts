@@ -384,7 +384,11 @@ export const TransitionSchema = z.object({
   duration: z.number().nonnegative().default(0),
 });
 
-export const ShotSourceSchema = z.enum(['motion', 'ai-clip', 'footage', 'mixed']);
+/**
+ * Where a shot's picture comes from. `world` (ADR 0075 decision 4, ST-258) is a world shot: Meridian renders it from
+ * the set world of the one set the shot names; `resolveStoryboard` checks it against the set bible.
+ */
+export const ShotSourceSchema = z.enum(['motion', 'ai-clip', 'footage', 'mixed', 'world']);
 
 export const LayerSchema = z.object({
   type: z.enum(['motion', 'ai-clip', 'footage']),

@@ -15,7 +15,7 @@ touches: ["packages/core/src/schema.ts", "packages/core/src/timing.ts", "package
 labels: [feature:meridian]
 feature: meridian
 sources: [docs/research/meridian-studio.md]
-status: ready
+status: done
 ---
 
 ## Story

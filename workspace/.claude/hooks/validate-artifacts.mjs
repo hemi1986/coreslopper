@@ -3,7 +3,7 @@
  * Claude Code PostToolUse hook.
  *
  * Reads the hook payload from stdin, finds the edited file, and validates
- * project and series canon artifacts (below `projects/`), library characters (`library/characters/<id>/character.yaml`), library sets (`library/sets/<id>/set.yaml`), library sounds (`library/sounds/<id>/sound.yaml`), Openverse sidecars (`assets/openverse/<name>.source.yaml`), Lottie sidecars (`assets/lottie/<name>.source.yaml`), and `config/channel.yaml` with the same CLI the user runs. Exit code 2 blocks the
+ * project and series canon artifacts (below `projects/`), library characters (`library/characters/<id>/character.yaml`), library sets (`library/sets/<id>/set.yaml`), library sounds (`library/sounds/<id>/sound.yaml`), world directions (`assets/worlds/<shot>.yaml`), Openverse sidecars (`assets/openverse/<name>.source.yaml`), Lottie sidecars (`assets/lottie/<name>.source.yaml`), and `config/channel.yaml` with the same CLI the user runs. Exit code 2 blocks the
  * tool call and shows stderr to the agent.
  */
 import { execFileSync } from 'node:child_process';
@@ -89,7 +89,9 @@ const isReplies = /^\d{3,}\.replies\.json$/.test(basename(file)) && basename(dir
 const isProvenanceSidecar = /\.source\.yaml$/.test(basename(file)) && ['openverse', 'lottie'].includes(basename(dirname(resolve(file)))) && basename(dirname(dirname(resolve(file)))) === 'assets';
 // A shot's blockout: assets/blockouts/<shot>.json (ST-224); its render record and videos are outputs.
 const isBlockout = /^shot-[0-9]{3}\.json$/.test(basename(file)) && basename(dirname(resolve(file))) === 'blockouts' && basename(dirname(dirname(resolve(file)))) === 'assets';
-if (!TRACKED.has(basename(file)) && !isReplies && !isProvenanceSidecar && !isBlockout) process.exit(0);
+// A shot's world direction: assets/worlds/<shot>.yaml (ST-259); the record, Meridian's stage file and the clips are outputs.
+const isWorldDirection = /\.yaml$/.test(basename(file)) && basename(dirname(resolve(file))) === 'worlds' && basename(dirname(dirname(resolve(file)))) === 'assets';
+if (!TRACKED.has(basename(file)) && !isReplies && !isProvenanceSidecar && !isBlockout && !isWorldDirection) process.exit(0);
 
 // config/channel.yaml and config/release-schedule.yaml belong to the workspace, not to a project or series;
 // so do library/characters/<id>/character.yaml, library/sets/<id>/set.yaml, and library/sounds/<id>/sound.yaml of the libraries.

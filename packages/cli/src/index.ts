@@ -1055,6 +1055,49 @@ set
     }),
   );
 
+const world = program
+  .command('world')
+  .description("Set worlds of a project: render the plates of its sets and its world shots from their set worlds with Meridian (no provider, no cost).");
+
+world
+  .command('plates [project]')
+  .description(
+    "Render every plate that has a plate view from its set's set world into sets/<set>/plates/<plate>.png, write the plates' refs into sets.yaml and the record sets/<set>/world-plates.json, and the plan viewer review/worlds/plates.html. A plate that is current (same set world, view, size and quality, image there) is not rendered again. With --plan Meridian only solves the sets and every plate view and renders nothing. Refused, with nothing rendered, when Meridian is not ready, a venue file is missing, or Meridian refuses a set world or a plate view.",
+  )
+  .option('--series <series>', "Render the plates of this series canon's set bible into the canon, at the size of the series' master format")
+  .option('--set <id>', 'Only this set; it must name a set world')
+  .option('--plan', 'Let Meridian solve the set worlds and every plate view and write the plan viewer; render nothing')
+  .action((project: string | undefined, options: { series?: string; set?: string; plan?: boolean }) =>
+    run(async () => {
+      if (options.series !== undefined && project !== undefined) {
+        throw new ValidationError('world plates takes a project or --series <series>, not both');
+      }
+      if (options.series === undefined && project === undefined) {
+        throw new ValidationError('world plates needs a project or --series <series>');
+      }
+      const worldPlates = await import('./world-plates.js');
+      const settings = { ...(options.set !== undefined ? { set: options.set } : {}), ...(options.plan ? { plan: true } : {}) };
+      const result =
+        options.series !== undefined
+          ? await worldPlates.renderCanonWorldPlates(repoRoot(), seriesDirFromArg(options.series), {}, settings)
+          : await worldPlates.renderWorldPlates(repoRoot(), projectDirFromArg(project), {}, settings);
+      console.log(worldPlates.worldPlatesLines(result).join('\n'));
+    }),
+  );
+
+world
+  .command('render <project>')
+  .description(
+    "Render every world shot of the storyboard from its set world and world direction into assets/worlds/<shot>.16x9.mp4 and <shot>.9x16.mp4 (a project with portrait formats only files the 9:16 clip), with the record assets/worlds/render.json and Meridian's stage record assets/worlds/stage.json. Meridian's progress is printed as it comes (about 2 s a frame and orientation at 1920x1080 on a fast GPU). Refused, with nothing rendered and the earlier clips kept, when Meridian is not ready, the storyboard has no world shot, a world shot has no valid world direction, a venue file is missing, or Meridian refuses an input or a rendered frame.",
+  )
+  .action((project: string) =>
+    run(async () => {
+      const worldRender = await import('./world-render.js');
+      const result = await worldRender.renderWorldShots(repoRoot(), projectDirFromArg(project));
+      console.log(worldRender.worldRenderLines(result).join('\n'));
+    }),
+  );
+
 const meridian = program
   .command('meridian')
   .description('Meridian, the optional local 3D studio that builds set worlds: install, status, run.');

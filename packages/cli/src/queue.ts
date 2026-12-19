@@ -477,6 +477,11 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
     const skip = (reason: string) => {
       if (wanted) skipped.push({ shot: shot.id, reason });
     };
+    // A world shot is no AI shot (ST-258): Meridian renders it, so it gets no keyframe and no clip item.
+    if (shot.source === 'world') {
+      skip('world shot: Meridian renders it from the set world (world render)');
+      continue;
+    }
     const chained = shot.chaining?.enabled && shot.chaining.from ? shot.chaining.from : undefined;
     let item: QueueItemInput;
     if (options.kind === 'keyframe') {

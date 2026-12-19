@@ -92,7 +92,7 @@ projects/          Every production: music videos and episodes (project.yaml), s
 | 2 | `brief` ✋ | `grilling`, `video-brief` | `brief.md` | Budget/formats present; grilling frontier empty |
 | 3 | `treatment` ✋ | `grilling`, `video-treatment` | `treatment.md` | Critic vs. brief; user accepts |
 | 4 | `audio-analysis` | `audio-analysis` | `timing.json`, `timing.report.md` | Schema; confidence flags |
-| 5 | `style-character` | `style-bible`, `character-bible` | `style.yaml`, `characters.yaml`, `sets.yaml` (plates, props), refs, character states; characters and sets into the library | Schema; image QA per reference |
+| 5 | `style-character` | `style-bible`, `character-bible`, `set-world` | `style.yaml`, `characters.yaml`, `sets.yaml` (plates, props), refs, character states; characters and sets into the library | Schema; image QA per reference |
 | 6 | `storyboard` | `storyboard` | `storyboard.yaml`, `storyboard.md`, contact sheet | Schema, anchors, coverage, refs, source rules |
 | 7 | `assets` | `remotion-motion`, `ai-clips`, `footage` | Components, keyframes, clips, footage | Per-batch cost + QA; cache |
 | 8 | `assembly` | `assembly-render` | `renders/preview-16x9.mp4` | Preview; sync/legibility |
@@ -129,7 +129,7 @@ Partly built ([ADR 0051](docs/adr/0051-memes-and-the-sound-library.md), proposed
 |---|---|---|---|
 | 1 | `setup` ✋ | board wizard, `new-meme` | `project.yaml` (kind `meme`, the one 9:16 format), `pitch.md`, chosen library characters, user references |
 | 2 | `script` ✋ | `grilling`, `new-meme` | `script.yaml` |
-| 3 | `style-character` | `style-bible`, `character-bible` | style, set, and character bible from pitch and script, without asking; every speaker in the character bible; invented characters and sets into the library |
+| 3 | `style-character` | `style-bible`, `character-bible`, `set-world` | style, set, and character bible from pitch and script, without asking; every speaker in the character bible; invented characters and sets into the library |
 | 4–5 | `voice-track`, `episode-track` | as for episodes | takes (generated or copied from the sound library), `timing.json`, `audio/episode.wav`; a track over 30 seconds is a hard stop |
 | 6–9 | `storyboard`, `assets`, `assembly`, `qa-export` | as above | one 9:16 video, a 1080x1920 cover, TikTok, Shorts, and Reels texts |
 
@@ -269,7 +269,7 @@ With **Frame Chaining** (`chaining: { enabled: true, from: <shot> }`), a Max mod
 
 ## Skills
 
-Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `style-bible`, `character-bible`, `storyboard`, `remotion-motion`, `ai-clips`, `footage`, `assembly-render`, `video-qa`, and for series and episodes `new-series`, `new-episode`, `voice-track`, `episode-track`, for memes `new-meme`, and for a music video's post-credits scene `post-credits-track`. `board-questions` puts a question whose answer needs the user's eyes or ears on the board. Outside the pipeline: `model-bench` compares models and servers before a model switch; `release-backfill` brings an existing or already published project into the release board and calendar.
+Own skills: `new-video`, `video-brief`, `video-treatment`, `audio-analysis`, `style-bible`, `character-bible`, `set-world`, `storyboard`, `remotion-motion`, `ai-clips`, `footage`, `assembly-render`, `video-qa`, and for series and episodes `new-series`, `new-episode`, `voice-track`, `episode-track`, for memes `new-meme`, and for a music video's post-credits scene `post-credits-track`. `board-questions` puts a question whose answer needs the user's eyes or ears on the board. Outside the pipeline: `model-bench` compares models and servers before a model switch; `release-backfill` brings an existing or already published project into the release board and calendar.
 
 Vendored from Matt Pocock (MIT, see `docs/THIRD_PARTY.md`): `grill-me`, `grilling`.
 
