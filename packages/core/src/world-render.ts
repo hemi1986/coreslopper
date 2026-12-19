@@ -4,8 +4,11 @@
  * render is in (ST-261). This module only shapes and checks data – it never looks at the file system and never starts Meridian.
  */
 import { z } from 'zod';
+import { AnchorSchema } from './anchor-schema.js';
 import { canonicalJson, sha256 } from './hash.js';
+import type { Timing } from './schema.js';
 import { WorldPlateCreditSchema } from './set-world.js';
+import { resolveAnchor } from './timing.js';
 import type { WorldDirectionEffect } from './world-direction.js';
 
 /** Where a production's world render lies, relative to the project. */
@@ -106,6 +109,41 @@ export function worldTake(input: WorldTakeInput): Record<string, unknown> {
     });
   }
   return take;
+}
+
+/** A moment of the timing inside a world shot, which its world direction can move on (RM-WorldShots). */
+export interface WorldShotAnchor {
+  /** Seconds in the film. */
+  time: number;
+  /** The frame of the shot, from 0. */
+  frame: number;
+  /** What a world direction writes as the time of an action or an effect. */
+  anchor: { type: 'section' | 'line'; id: string; edge: 'start' } | { type: 'beat' | 'downbeat'; index: number };
+}
+
+/**
+ * Every section start, lyric line start, downbeat and beat inside a shot, by time; at one time in that order. Each
+ * resolves to its frame as a world direction's check resolves it (`checkWorldDirection`), so the last frame of a shot
+ * is inside it and the next shot's first frame is not.
+ */
+export function worldShotAnchors(
+  timing: Timing,
+  shot: { startFrame: number; durationInFrames: number },
+  fps: number,
+): WorldShotAnchor[] {
+  const anchors: WorldShotAnchor['anchor'][] = [
+    ...timing.sections.map(({ id }) => ({ type: 'section' as const, id, edge: 'start' as const })),
+    ...timing.lines.map(({ id }) => ({ type: 'line' as const, id, edge: 'start' as const })),
+    ...timing.downbeats.map((_, index) => ({ type: 'downbeat' as const, index })),
+    ...timing.beats.map((_, index) => ({ type: 'beat' as const, index })),
+  ];
+  return anchors
+    .map((anchor) => {
+      const time = resolveAnchor(AnchorSchema.parse(anchor), timing);
+      return { time, frame: Math.round(time * fps) - shot.startFrame, anchor };
+    })
+    .filter(({ frame }) => frame >= 0 && frame < shot.durationInFrames)
+    .sort((a, b) => a.time - b.time);
 }
 
 /** What Meridian's draft profile renders with (`docs/research/meridian-studio.md` F12, its crf F10): 640x360. */

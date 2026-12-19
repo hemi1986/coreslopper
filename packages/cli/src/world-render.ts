@@ -22,6 +22,7 @@ import {
   worldRenderInputHash,
   worldRenderRecordPath,
   worldRenderState,
+  worldShotAnchors,
   worldStageRecordPath,
   worldTake,
   writeJsonAtomic,
@@ -31,6 +32,8 @@ import {
   type WorldPlateCredit,
   type WorldRenderInputs,
   type WorldRenderRecord,
+  type WorldRenderState,
+  type WorldShotAnchor,
 } from '@coreslopper/core';
 import { callMeridian, findMeridian, meridianStatus, type MeridianStatus, type RunProcess } from './meridian.js';
 import { projectSoundCues } from './script-canon.js';
@@ -219,21 +222,11 @@ async function earlierWorld(seriesDir: string, series: string, number: number, s
 }
 
 /**
- * Renders every world shot of a project from its set worlds and world directions, in both orientations Meridian
- * solves, and files the clips as `assets/worlds/<shot>.16x9.mp4` and `<shot>.9x16.mp4`. Throws a `ValidationError`
- * for a refusal.
+ * What a project's world shots would be rendered from now, read without Meridian: the one assembly of
+ * `WorldRenderInputs`, so that `world render` and every reader of the world render's state agree. `inputs` is undefined
+ * when something does not check, and `problems` says what. A storyboard that does not validate is refused by throwing.
  */
-export async function renderWorldShots(
-  root: string,
-  projectDir: string,
-  deps: WorldRenderDeps = {},
-  options: WorldRenderOptions = {},
-): Promise<WorldRenderResult> {
-  const log = deps.log ?? ((line: string) => console.log(line));
-  const progress = deps.progress ?? ((text: string) => void process.stderr.write(text));
-  const workspace = resolve(root);
-  if (options.plan && options.draft) throw new ValidationError('world render takes --plan or --draft, not both');
-
+export async function gatherWorldRender(root: string, projectDir: string) {
   // The validated storyboard: a storyboard that does not check is refused by the storyboard's own checks.
   const { project, resolved } = await validateProject(resolve(projectDir), { write: false });
   const { config, paths } = project;
@@ -242,9 +235,7 @@ export async function renderWorldShots(
   const master = config.formats.master;
   const size = plateSizeOf(master);
   const orientations = worldClipOrientations([master, ...config.formats.derivatives]);
-  const portrait = orientations.includes('9x16');
-  const { samples, rays, crf } = (await loadDefaults(workspace)).meridian;
-  const quality = options.draft ? 'draft' : 'final';
+  const { samples, rays, crf } = (await loadDefaults(resolve(root))).meridian;
 
   const problems: string[] = [];
   const worldShots = resolved.shots.filter((shot) => shot.source === 'world');
@@ -364,6 +355,36 @@ export async function renderWorldShots(
       final: { shortSide: size.shortSide, samples, rays, crf },
     };
   }
+
+  return { project, resolved, setsRoot, orientations, worldShots, plans, setIds, bible, problems, inputs, earlier };
+}
+
+/**
+ * Renders every world shot of a project from its set worlds and world directions, in both orientations Meridian
+ * solves, and files the clips as `assets/worlds/<shot>.16x9.mp4` and `<shot>.9x16.mp4`. Throws a `ValidationError`
+ * for a refusal.
+ */
+export async function renderWorldShots(
+  root: string,
+  projectDir: string,
+  deps: WorldRenderDeps = {},
+  options: WorldRenderOptions = {},
+): Promise<WorldRenderResult> {
+  const log = deps.log ?? ((line: string) => console.log(line));
+  const progress = deps.progress ?? ((text: string) => void process.stderr.write(text));
+  const workspace = resolve(root);
+  if (options.plan && options.draft) throw new ValidationError('world render takes --plan or --draft, not both');
+
+  const { project, orientations, plans, setIds, setsRoot, bible, problems, inputs, earlier } = await gatherWorldRender(
+    workspace,
+    projectDir,
+  );
+  const { config, paths } = project;
+  const projectRoot = paths.root;
+  const master = config.formats.master;
+  const portrait = orientations.includes('9x16');
+  const quality = options.draft ? 'draft' : 'final';
+  const directions = join(projectRoot, 'assets', 'worlds');
 
   // Meridian's doctor is asked at most once, and only when something depends on its answer.
   let asked: Promise<MeridianStatus> | undefined;
@@ -591,6 +612,59 @@ export async function renderWorldShots(
     shots: record.shots.map((shot) => ({ ...shot })),
     ...(viewer ? { viewer } : {}),
   };
+}
+
+/** A world shot as `world shots` lists it (RM-WorldShots, ST-263). */
+export interface ListedWorldShot {
+  shot: string;
+  set: string;
+  /** The shot's first frame in the film. */
+  startFrame: number;
+  frames: number;
+  /** The master's frame rate. */
+  fps: number;
+  /** Whether `assets/worlds/<shot>.yaml` is there, checked or not. */
+  worldDirection: boolean;
+  /** The state of the production's world render, which covers all world shots. */
+  worldRender: WorldRenderState;
+  /** What inside the shot its world direction can move on. */
+  anchors: WorldShotAnchor[];
+}
+
+/**
+ * Every world shot of the validated storyboard in its order. Meridian is not asked and nothing is written. A project
+ * without a world shot lists none; a storyboard that does not validate is refused by throwing.
+ */
+export async function listWorldShots(root: string, projectDir: string): Promise<ListedWorldShot[]> {
+  const { project, worldShots, inputs } = await gatherWorldRender(root, projectDir);
+  const projectRoot = project.paths.root;
+  const worldRender = worldRenderState(readWorldRenderRecord(projectRoot), inputs, (file) => existsSync(join(projectRoot, file)));
+  return worldShots.map((shot) => ({
+    shot: shot.id,
+    set: shot.refs.sets[0] ?? '',
+    startFrame: shot.startFrame,
+    frames: shot.durationInFrames,
+    fps: project.config.formats.master.fps,
+    worldDirection: existsSync(join(projectRoot, worldDirectionPath(shot.id))),
+    worldRender,
+    // A validated project has its timing.
+    anchors: worldShotAnchors(project.effectiveTiming!, shot, project.config.formats.master.fps),
+  }));
+}
+
+/** The lines `world shots` prints without `--json`, and for a project without a world shot with it too. */
+export function worldShotLines(shots: ListedWorldShot[]): string[] {
+  if (shots.length === 0) return ['no world shots'];
+  return shots.map((shot) =>
+    [
+      shot.shot,
+      `set ${shot.set}`,
+      `starts at frame ${shot.startFrame}`,
+      `${shot.frames} frames at ${shot.fps} fps`,
+      `world direction: ${shot.worldDirection ? 'yes' : 'no'}`,
+      `world render: ${shot.worldRender.replace('-', ' ')}`,
+    ].join('  '),
+  );
 }
 
 /** The lines `world render` prints for a result. */
