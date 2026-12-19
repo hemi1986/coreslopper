@@ -26,7 +26,8 @@ HS-306).
    rejected: it is developed in its own repository with another agent, and a copy would fall behind weekly. Meridian
    stays optional: without it no set gets a set world and every other path works as before.
 2. **Through the general commands, never through Meridian's CoreSlopper adapter.** coreslopper calls `doctor`,
-   `catalog`, `describe`, `schema`, `stage`, `produce` and `frame` only. The adapter (`slots`, `board`, `publish`,
+   `catalog`, `describe`, `schema`, `stage`, `produce`, `frame` and `references` only (`references` for the credits
+   of a set world's textures, meshes and plates – user, 2026-12-19). The adapter (`slots`, `board`, `publish`,
    `handoff`) validates a storyboard against the schemas of coreslopper 0.24.0 and refuses what it does not know
    (F17), so every schema change here would break it, and two tools would write into one project. One module holds
    every call and reads Meridian's answers (exit code, `ok`, `complete`; F1).

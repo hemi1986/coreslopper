@@ -158,6 +158,35 @@ describe('storyboard world shot', () => {
     ]);
   });
 
+  it('a world shot: A world shot has no motion', () => {
+    expect(problems(() => resolve(worldShot({ motion: { component: 'Grid' } })))).toEqual([
+      'shot-003: a world shot has no motion – it plays its world render',
+    ]);
+  });
+
+  it('a world shot: No shot chains from a world shot', () => {
+    const board = StoryboardSchema.parse({
+      version: 1,
+      shots: [
+        worldShot({ end: { type: 'time', seconds: 4 } }),
+        {
+          id: 'shot-004',
+          section: 'verse',
+          start: { type: 'time', seconds: 4 },
+          end: { type: 'time', seconds: 8 },
+          source: 'ai-clip',
+          description: 'The door is open.',
+          prompts: { keyframe: 'k', video: 'v' },
+          chaining: { enabled: true, from: 'shot-003' },
+        },
+      ],
+    });
+
+    expect(problems(() => resolveStoryboard(board, timing, style, characters, 30, 1, { sets }))).toEqual([
+      `Shot "shot-004" chains from world shot "shot-003" – a world shot's clip comes from world render, not the queue.`,
+    ]);
+  });
+
   it('a world shot: A world shot lasts at least 2 frames', () => {
     const short = worldShot({ end: { type: 'time', seconds: 0.04 } });
 

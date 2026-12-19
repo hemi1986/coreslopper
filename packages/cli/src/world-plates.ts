@@ -82,6 +82,8 @@ interface PlatePlan {
   view: Record<string, unknown>;
   shot: string;
   image: string;
+  /** Rendered in this run; a current plate is only staged, so the plan viewer shows every plate view. */
+  render: boolean;
 }
 
 const REFUSED = 'world plates is refused, nothing was rendered';
@@ -355,7 +357,8 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
     .map(({ set, plates }) => ({ set, plates, ...(plan ? { current: new Set<string>() } : currentPlates(project, set, plates, size, quality)) }));
   if (!all.length) return { kind: 'nothing' };
 
-  // The sets with a plate to render, and with them the plates that stay. A plan solves every plate view.
+  // The sets with a plate to render, and with them the plates that stay. A plan solves every plate view. Once anything
+  // renders, Meridian stages every plate view of every set in scope, so the plan viewer shows them all (user, 2026-12-19).
   const targets = all.filter((run) => run.plates.some((plate) => !run.current.has(plate.id)));
   const currentCount = all.reduce((sum, run) => sum + run.current.size, 0);
   if (!targets.length) return { kind: 'current', plates: currentCount };
@@ -365,9 +368,9 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
   const status = await meridianStatus(workspace, { run: deps.run, env: deps.env, platform: deps.platform });
   if (!status.ready) {
     const reason = status.reason ?? 'Meridian is not ready';
-    for (const { set } of targets) problems.push(`set ${set.id}: ${reason}`);
+    for (const { set } of all) problems.push(`set ${set.id}: ${reason}`);
   }
-  for (const { set } of targets) {
+  for (const { set } of all) {
     if (!isMeridianName(set.id)) problems.push(`set ${set.id}: Meridian takes no set named ${set.id}`);
     const world = set.world!;
     const venue = join(project, ...world.split('/'));
@@ -389,7 +392,7 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
   const taken = new Set<string>();
   const plans: PlatePlan[] = [];
   const sets: Record<string, string> = {};
-  for (const { set, plates, current } of targets) {
+  for (const { set, plates, current } of all) {
     const folder = join(project, 'sets', set.id, 'world');
     hashes.set(set.id, hashSetWorld(folder));
     await cp(folder, join(build, 'sets', set.id), {
@@ -398,13 +401,14 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
       filter: (source) => relative(folder, source) !== CACHE_FOLDER,
     });
     sets[set.id] = `sets/${set.id}/${set.world!.split('/').pop()}`;
-    for (const plate of plates.filter((candidate) => !current.has(candidate.id))) {
+    for (const plate of plates) {
       plans.push({
         set,
         plate,
         view: plate.view!,
         shot: shotName(plate.id, taken),
         image: join(build, 'plates', set.id, `${plate.id}.png`),
+        render: !current.has(plate.id),
       });
     }
   }
@@ -429,7 +433,8 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
     'utf8',
   );
 
-  const setIds = targets.map(({ set }) => set.id);
+  const setIds = all.map(({ set }) => set.id);
+  const renders = plans.filter((entry) => entry.render);
   const out = join(build, 'out');
   log(`→ Meridian ${plan ? 'plans' : 'builds'} ${setIds.length === 1 ? 'the set world' : 'the set worlds'} of ${setIds.join(', ')}`);
   const staged = await callMeridian(meridianTarget, ['stage', stageFile, '--out', out], meridian);
@@ -447,7 +452,7 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
     await rm(build, { recursive: true, force: true });
     return {
       kind: 'planned',
-      sets: targets.map(({ set, plates }) => ({ set: set.id, plates: plates.map((plate) => plate.id) })),
+      sets: all.map(({ set, plates }) => ({ set: set.id, plates: plates.map((plate) => plate.id) })),
       ...(viewer ? { viewer } : {}),
     };
   }
@@ -466,7 +471,7 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
   };
 
   const sizes = new Map<PlatePlan, { width: number; height: number }>();
-  for (const entry of plans) {
+  for (const entry of renders) {
     const frame = firstFrame(entry);
     if (frame === undefined) throw refusal([`set ${entry.set.id}, plate ${entry.plate.id}: Meridian's stage.json has no frame for its shot`]);
     log(`→ Meridian renders ${entry.set.id}, ${entry.plate.id}`);
@@ -515,7 +520,7 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
   const document = parseDocument(readFileSync(target.sets, 'utf8'));
   if (document.errors.length) throw changed(`it no longer parses (${document.errors[0]!.message})`);
   const present = (document.toJS() as { sets?: { id?: unknown; plates?: { id?: unknown }[] }[] } | null)?.sets ?? [];
-  for (const entry of plans) {
+  for (const entry of renders) {
     const setIndex = present.findIndex((candidate) => candidate?.id === entry.set.id);
     const plateIndex = setIndex < 0 ? -1 : (present[setIndex]!.plates ?? []).findIndex((candidate) => candidate?.id === entry.plate.id);
     if (plateIndex < 0) throw changed(`set ${entry.set.id}, plate ${entry.plate.id} is gone`);
@@ -527,7 +532,7 @@ async function runWorldPlates(root: string, target: Target, deps: WorldPlatesDep
   // The plates replace the earlier ones; a plate that is current keeps its image and its entry in the record.
   const result: RenderedSetPlates[] = [];
   for (const { set, plates, current, record: earlier } of targets) {
-    const own = plans.filter((entry) => entry.set.id === set.id);
+    const own = renders.filter((entry) => entry.set.id === set.id);
     for (const entry of own) await installFile(entry.image, join(project, ...worldPlateImagePath(set.id, entry.plate.id).split('/')));
     const dimensions = sizes.get(own[0]!)!;
     const record: WorldPlatesRecord = WorldPlatesRecordSchema.parse({
