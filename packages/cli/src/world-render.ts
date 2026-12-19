@@ -219,21 +219,11 @@ async function earlierWorld(seriesDir: string, series: string, number: number, s
 }
 
 /**
- * Renders every world shot of a project from its set worlds and world directions, in both orientations Meridian
- * solves, and files the clips as `assets/worlds/<shot>.16x9.mp4` and `<shot>.9x16.mp4`. Throws a `ValidationError`
- * for a refusal.
+ * What a project's world shots would be rendered from now, read without Meridian: the one assembly of
+ * `WorldRenderInputs`, so that `world render` and every reader of the world render's state agree. `inputs` is undefined
+ * when something does not check, and `problems` says what. A storyboard that does not validate is refused by throwing.
  */
-export async function renderWorldShots(
-  root: string,
-  projectDir: string,
-  deps: WorldRenderDeps = {},
-  options: WorldRenderOptions = {},
-): Promise<WorldRenderResult> {
-  const log = deps.log ?? ((line: string) => console.log(line));
-  const progress = deps.progress ?? ((text: string) => void process.stderr.write(text));
-  const workspace = resolve(root);
-  if (options.plan && options.draft) throw new ValidationError('world render takes --plan or --draft, not both');
-
+export async function gatherWorldRender(root: string, projectDir: string) {
   // The validated storyboard: a storyboard that does not check is refused by the storyboard's own checks.
   const { project, resolved } = await validateProject(resolve(projectDir), { write: false });
   const { config, paths } = project;
@@ -242,9 +232,7 @@ export async function renderWorldShots(
   const master = config.formats.master;
   const size = plateSizeOf(master);
   const orientations = worldClipOrientations([master, ...config.formats.derivatives]);
-  const portrait = orientations.includes('9x16');
-  const { samples, rays, crf } = (await loadDefaults(workspace)).meridian;
-  const quality = options.draft ? 'draft' : 'final';
+  const { samples, rays, crf } = (await loadDefaults(resolve(root))).meridian;
 
   const problems: string[] = [];
   const worldShots = resolved.shots.filter((shot) => shot.source === 'world');
@@ -364,6 +352,36 @@ export async function renderWorldShots(
       final: { shortSide: size.shortSide, samples, rays, crf },
     };
   }
+
+  return { project, resolved, setsRoot, orientations, worldShots, plans, setIds, bible, problems, inputs, earlier };
+}
+
+/**
+ * Renders every world shot of a project from its set worlds and world directions, in both orientations Meridian
+ * solves, and files the clips as `assets/worlds/<shot>.16x9.mp4` and `<shot>.9x16.mp4`. Throws a `ValidationError`
+ * for a refusal.
+ */
+export async function renderWorldShots(
+  root: string,
+  projectDir: string,
+  deps: WorldRenderDeps = {},
+  options: WorldRenderOptions = {},
+): Promise<WorldRenderResult> {
+  const log = deps.log ?? ((line: string) => console.log(line));
+  const progress = deps.progress ?? ((text: string) => void process.stderr.write(text));
+  const workspace = resolve(root);
+  if (options.plan && options.draft) throw new ValidationError('world render takes --plan or --draft, not both');
+
+  const { project, orientations, plans, setIds, setsRoot, bible, problems, inputs, earlier } = await gatherWorldRender(
+    workspace,
+    projectDir,
+  );
+  const { config, paths } = project;
+  const projectRoot = paths.root;
+  const master = config.formats.master;
+  const portrait = orientations.includes('9x16');
+  const quality = options.draft ? 'draft' : 'final';
+  const directions = join(projectRoot, 'assets', 'worlds');
 
   // Meridian's doctor is asked at most once, and only when something depends on its answer.
   let asked: Promise<MeridianStatus> | undefined;
