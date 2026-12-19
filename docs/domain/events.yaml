@@ -119,6 +119,9 @@ external_systems:
   - id: EXT-ClaudeCode
     name: Claude Code
     description: "The Claude Code the user installed and logged in to; the board starts it unmodified as a hosted agent session and never reads, stores or forwards its credentials – a login or an API key is Claude Code's own business (user, 2026-12-13, feature a2ui-board, Q11; F6–F8 in docs/research/claude-agent-hosting.md; ADR 0069, accepted)"
+  - id: EXT-Meridian
+    name: Meridian
+    description: "The optional local 3D studio (github.com/hemi1986/meridian, MIT): a Python command line that builds sets from data files and renders stills and per-shot clips on the workspace's GPU through OpenGL 4.3; it calls no service, and its generators live only in its own installation (docs/research/meridian-studio.md F1, F13, F14)"
 
 bounded_contexts:
   - id: BC-Pipeline
@@ -290,6 +293,7 @@ aggregates:
       - A clip in-point is a second inside the shot's clip, zero or more; only an AI clip or footage shot has one (user, 2026-12-16, feature h3-camera-shots)
       - A shot may plan a blockout; only an AI clip that is no lip-sync shot and names no camera shot plans one (user, 2026-12-16, feature blockout-control)
       - A shot may name one to three guide frames, each an anchor and a keyframe prompt; only an AI clip that is no lip-sync shot, names no camera shot, plans no blockout and is not chained names any, and each lies at least 0.5 seconds after the shot's start and after the guide frame before it, and not after the shot's end (user, 2026-12-18, feature h3-max; the anchor form, the limits and the 0.5 seconds are a recommendation, not reviewed by the user – delegated)
+      - "A world shot names exactly one set and that set has a set world; it shows no character, is no lip-sync shot, and has no prompts, asset, layers, camera shot, blockout, guide frames, chaining or clip in-point; it lasts at least 2 frames (feature meridian; a recommendation, not reviewed by the user – delegated)"
   - id: AGG-CachedGeneration
     name: Cached generation
     context: BC-Generation
@@ -451,6 +455,8 @@ aggregates:
       - A shot may name a plate or a prop only when the production has a set bible that lists it (the code does this, packages/core/src/timing.ts:326-366)
       - A plate is empty – no character, no loose prop – and the plates of one set share its light (style-bible skill; the art director judges it, no code)
       - In a series canon an episode adds plates and prop references and never changes or removes an entry (decided 2026-11-22, HS-130; a prompt rule, no code – gap register)
+      - "A set may name its set world in world, a YAML file in sets/<set>/world/ of the same canon or project; a plate carries a plate view only when its set names a set world (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A set that names a set world has an id Meridian takes as a name: a lowercase letter, then at most 47 lowercase letters, digits, hyphens or underscores (docs/research/meridian-studio.md F5) (feature meridian; a recommendation, not reviewed by the user – delegated)"
   - id: AGG-UserReferences
     name: User references
     context: BC-Bibles
@@ -488,6 +494,7 @@ aggregates:
       - Every plate has a camera angle, and plate ids are unique within the entry
       - Every file in the entry's folder is named by set.yaml
       - The library belongs to the user – update and init never overwrite it; its media are gitignored and set.yaml stays tracked
+      - "A library set may hold a set world: the folder world/ of the entry, whose venue file and every other file set.yaml names; an import takes a set's world in when the entry has none and keeps the entry's own otherwise (feature meridian; a recommendation, not reviewed by the user – delegated)"
   - id: AGG-Render
     name: Render
     context: BC-Render
@@ -782,6 +789,45 @@ aggregates:
       - "Its surface is valid against the surface catalog and its media are the project's own served files, like a board question's; it offers no action that goes to the agent (user, 2026-12-13, feature a2ui-board, Q1, Q18)"
       - "Showing a report again under its key replaces it; a project keeps at most 20 agent reports (the number by recommendation, not reviewed by the user – delegated, 2026-12-13)"
       - "A report is a file of its project – review/reports/<key>.json (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: AGG-MeridianInstall
+    name: Meridian installation
+    context: BC-Workspace
+    status: target
+    invariants:
+      - "The workspace's Meridian is the source of the pinned version (v0.3.0) in .tools/meridian/ with its own Python 3.12 environment in .tools/meridian/.venv; init and update never touch it, and only meridian install changes it (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "MERIDIAN_DIR in .env names the user's own Meridian checkout; it is then used as it is, whatever its version, and meridian install never changes it (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "Meridian is ready when its own doctor answers ok with OpenGL 4.3 or newer; a device named llvmpipe or softpipe is the CPU and counts as ready but slow (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "Under WSL Meridian runs with GALLIUM_DRIVER=d3d12 unless the environment sets that variable, and with MESA_D3D12_DEFAULT_ADAPTER_NAME set to MERIDIAN_GPU_ADAPTER of .env when that is set – without the first it renders on the CPU, without the second on the first adapter, which may be an integrated GPU (docs/research/meridian-spike/README.md) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "Agents never edit the installation: a set world is data, and an object Meridian's catalog cannot build is reported, not coded into .tools/meridian/ (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The pinned version is a tag and the commit it stands for; a download whose commit is another one is not installed (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: AGG-SetWorld
+    name: Set world
+    context: BC-Bibles
+    status: target
+    invariants:
+      - "A set world is the folder sets/<set>/world/ of a music video, a meme or a series canon: the one venue file its set names in world, with the prefab libraries, references and models beside it as Meridian lays them out; data only, never code (docs/research/meridian-studio.md F6, F14) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The pipeline builds a set world itself, in style-character or with the canon; a set world the user put into the folder is used as it is (user, 2026-12-19, feature meridian)"
+      - "It never calls a provider and costs nothing (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A plate with a plate view is rendered from its set's world at rest – no part moved, no effect – in the master format's orientation, 16:9 or 9:16, with the master's short side, and lies at sets/<set>/plates/<plate>.png (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The rendered plates of a set record, in sets/<set>/world-plates.json, the hash of the set world, each plate's view and the credits Meridian reports for the set's references; a rendered plate is current only while its set world and its view are unchanged (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "In a series canon an episode adds plates with plate views and never changes a set world (the canon's rule, HS-130) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The text files of a set world are tracked by the workspace's git; the media among its references, Meridian's caches and the rendered plates are not (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: AGG-WorldRender
+    name: World render
+    context: BC-Render
+    status: target
+    invariants:
+      - "A production has one world render for all its world shots, in assets/worlds/: per world shot the world direction <shot>.yaml and the clips <shot>.16x9.mp4 and <shot>.9x16.mp4, the record render.json and Meridian's stage.json of the last run (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "Every world shot has exactly one world direction and every world direction belongs to a world shot (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A world direction holds what Meridian takes for one take – at least target – and never what the storyboard owns: shot, world, frames, label and layer are refused; without a note the shot's description is the note (docs/research/meridian-studio.md F5) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The start and end of an action and the start and stop of an effect are frames of the shot or anchors; an anchor becomes the frame of its moment inside the shot, and one that falls outside the shot is refused (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A clip has exactly its shot's frames at the master's frame rate; the 16:9 clip exists when the project has a format that is not taller than wide, the 9:16 clip when it has one that is taller than wide, each with the master's short side (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A world render is a draft (Meridian's draft profile, 640x360) or final (the master's short side with samples, rays and crf from config/defaults.yaml meridian – 48, 512 and 14 by default) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The record names the Meridian version, the quality, the hash of what was rendered from – the world shots with their sets and frames, the world directions, the set worlds, the frame rate, the sizes and the quality settings – and per shot its set, frames and clips, and the credits Meridian reports for the sets' references; the world render is current only while that hash is unchanged (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A refused run leaves the clips, the record and the stage.json of the earlier run in place (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "It never calls a provider and costs nothing (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "An episode's world render starts from the world state of the nearest earlier episode of its series whose stage.json names one of its sets, unless it is run fresh (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The stage record assets/worlds/stage.json holds the world state – where every part an action moved stood at the end – and is what a later episode continues from; coreslopper stores no world state of its own (docs/research/meridian-studio.md F9) (feature meridian; a recommendation, not reviewed by the user – delegated)"
 
 events:
   - id: EVT-ProjectCreated
@@ -1166,7 +1212,7 @@ events:
   - id: EVT-SetBibleWritten
     name: Set bible written
     aggregate: AGG-SetBible
-    data: [Sets, Plates, Prop references]
+    data: [Sets, Plates, Prop references, Set worlds, Plate views]
     description: "The style-bible skill (music video, style-character) or new-series (canon) writes sets.yaml"
   - id: EVT-PlateAdded
     name: Plate added
@@ -1239,12 +1285,12 @@ events:
     name: Library set created
     aggregate: AGG-LibrarySet
     pivotal: true
-    data: [Library set, Name, Description, Prompt, References, Plates, Tags, Origin]
+    data: [Library set, Name, Description, Prompt, References, Plates, Tags, Origin, Set world]
     description: "An import of a set no entry holds, or set new and the board's form"
   - id: EVT-LibrarySetExtended
     name: Library set extended
     aggregate: AGG-LibrarySet
-    data: [Library set, Source production, Files added, Plates added]
+    data: [Library set, Source production, Files added, Plates added, Set world added]
     description: "An import into an existing entry: missing fields, new references and plates; one history row"
   - id: EVT-LibrarySetUpdated
     name: Library set updated
@@ -1270,7 +1316,7 @@ events:
     name: Library set used
     aggregate: AGG-SetBible
     pivotal: true
-    data: [Library set, Target production, Files copied]
+    data: [Library set, Target production, Files copied, Set world copied]
     description: "set use or the board copies the references and every plate into the target's sets/<id>/ and sets.yaml with library: <id>; a second use adds what the target lacks"
   - id: EVT-LibrarySetUseRefused
     name: Library set use refused
@@ -1867,6 +1913,57 @@ events:
     aggregate: AGG-AgentReport
     data: [Project, Key, Removed at]
     description: "The user removed an agent report on the board, or the agent removed it with agent-report --remove (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: EVT-MeridianInstalled
+    name: Meridian installed
+    aggregate: AGG-MeridianInstall
+    data: [Version, Folder, Device, OpenGL version, GPU adapter]
+    description: "meridian install put the pinned Meridian and its Python environment into .tools/meridian/ and Meridian's doctor answered ok (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: EVT-MeridianInstallRefused
+    name: Meridian install refused
+    context: BC-Workspace
+    data: [Reason]
+    description: "uv or git is missing, MERIDIAN_DIR names an own checkout, the download or the package install failed, or Meridian's doctor found no OpenGL 4.3; an earlier installation stays as it was (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: EVT-SetWorldWritten
+    name: Set world written
+    aggregate: AGG-SetWorld
+    data: [Set, Venue file, Libraries, References]
+    description: "The stage runner or the setup skill wrote sets/<set>/world/ for a set the treatment or the series bible gives a set world, and named it in the set bible (user, 2026-12-19, feature meridian)"
+  - id: EVT-WorldPlatesRendered
+    name: World plates rendered
+    aggregate: AGG-SetWorld
+    data: [Set, Plates, Plate views, Set world hash, Size, Meridian version, Credits]
+    description: "world plates rendered every plate that has a plate view from its set's world and recorded the plate images in the set bible (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: EVT-WorldPlatesPlanned
+    name: World plates planned
+    aggregate: AGG-SetWorld
+    data: [Sets, Plates, Plan viewer]
+    description: "world plates --plan let Meridian build the set worlds and solve every plate view without rendering, and wrote the plan viewer to review/worlds/plates.html (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: EVT-WorldPlatesRefused
+    name: World plates refused
+    context: BC-Bibles
+    data: [Set, Plate, Reason]
+    description: "Meridian is not ready, a set world's venue file is missing, or Meridian refused a set world or a plate view; nothing is rendered and earlier plates stay (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: EVT-WorldDirectionWritten
+    name: World direction written
+    aggregate: AGG-WorldRender
+    data: [Shot, Note, Target, Camera move, Actions, Effects]
+    description: "The stage runner wrote assets/worlds/<shot>.yaml for a world shot, by the world-shots skill (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: EVT-WorldShotsRendered
+    name: World shots rendered
+    aggregate: AGG-WorldRender
+    pivotal: true
+    data: [Shots, Sets, Quality, Input hash, Clips, Meridian version, Credits, Continued from, Stage record, World state]
+    description: "world render rendered every world shot of the production into its clips and wrote the record (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: EVT-WorldRenderPlanned
+    name: World render planned
+    aggregate: AGG-WorldRender
+    data: [Shots, Sets, Plan viewer]
+    description: "world render --plan let Meridian build the sets and solve every camera in both orientations without rendering, and wrote the plan viewer to review/worlds/shots.html (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: EVT-WorldRenderRefused
+    name: World render refused
+    context: BC-Render
+    data: [Shot, Set, Reason]
+    description: "Meridian is not ready, a world shot has no world direction, a time lies outside its shot, Meridian refused the input or could not solve a set or a camera, a rendered frame failed Meridian's picture check, or the earlier episode's set differs; the earlier clips and record stay (feature meridian; a recommendation, not reviewed by the user – delegated)"
 
 commands:
   - id: CMD-CreateProject
@@ -2004,6 +2101,7 @@ commands:
       - "A Ripple attempt is judged like a new clip and against its edited frame: the art director gets the edited frame and the change; a change that does not hold from the first frame to the last, or a Ripple that changes more than the change asks, is a blocking defect; its first frame is not measured against the keyframe (feature ripple; a recommendation, not reviewed by the user – delegated)"
       - A blockout is judged by its preview's first, middle and last frame against the shot's description before its clip is queued; its verdict subject is blockout:<shot>. A character missing or out of frame, a move the shot does not ask for and a camera that does not show the action are blocking defects (user, 2026-12-16, feature blockout-control)
       - A clip with a control video is judged against its blockout preview at the same three frames; a mannequin's place, a move or a camera move the clip does not follow is a blocking defect, and the fix names a new prompt, a changed blockout or a higher strength (up to 1.5) (user, 2026-12-16, feature blockout-control)
+      - "A world shot is judged by one sheet of the first, middle and last frame of each of its clips, against the shot's description, its set's description and the style bible; its verdict subject is world:<shot>. An empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, and a break with the style bible are blocking defects; a draft is judged for all of these except picture quality (feature meridian; a recommendation, not reviewed by the user – delegated)"
   - id: CMD-ApplyVerdict
     name: Apply a verdict
     actor: ACT-QueueRun
@@ -2145,6 +2243,7 @@ commands:
       - A Terminal shot's recording is read from terminal/ of the project and checked by the terminal recording schema – every entry has a recorded ISO time, a kind (command or output) and a text, optionally a tone (ok, error, muted); a missing or malformed recording, a range outside it, an unknown layout or an inset without a media layer refuses the storyboard naming the shot; a range that plays longer than its shot is a warning naming the overrun in seconds, and the shot cuts it off; no limit on the number of entries or the length of a text (user, 2026-12-05, feature terminal-motion)
       - The shot library is the catalog of camera shots the workspace ships (`h3-camera-shots`); an unknown camera shot is refused with the known ones listed (user, 2026-12-16, feature h3-camera-shots)
       - A shot that plans a blockout and names a camera shot, or is a lip-sync shot, or is no AI clip, is refused naming the shot (user, 2026-12-16, feature blockout-control)
+      - "A shot of source world is checked against the set bible: one set, with a set world; the storyboard may plan world shots only where the treatment or the series bible plans them – a prompt rule of the storyboard skill (user, 2026-12-19, feature meridian)"
   - id: CMD-ImportTerminalRecording
     name: Import terminal recording
     actor: ACT-User
@@ -2544,6 +2643,7 @@ commands:
     description: "set import <production> [--series] [--id] [--into], the board's Sets view, and POL-ImportFinishedSets"
     rules:
       - A set with no file is skipped, or refused when it was named with --id; missing files are reported, not fatal
+      - "A set's world comes in with it – every file of sets/<set>/world/ – when the library set has none (feature meridian; a recommendation, not reviewed by the user – delegated)"
   - id: CMD-UseLibrarySet
     name: Use a library set
     actor: ACT-User
@@ -2554,6 +2654,7 @@ commands:
       - The references and every plate always come along; there is no choice of plates (decided 2026-11-22, feature set-library)
       - An episode takes its sets from its series canon, so use goes to the series
       - The target keeps the library id as the set's id, and a target set of that id that is not linked to the entry refuses the use
+      - "A library set's world is copied to sets/<id>/world/ and named in the set's world; a target set that already names a set world keeps its own (feature meridian; a recommendation, not reviewed by the user – delegated)"
   - id: CMD-AddLibrarySet
     name: Add a library set by hand
     actor: ACT-User
@@ -2620,6 +2721,7 @@ commands:
       - The render runs in segments of 60 s that resume after an interruption; a 3D shot renders with concurrency 1 and software GL (the code does this, render.ts:344-380)
       - Derivatives come after the master passes, one at a time; a shot whose subject leaves a vertical or square frame gets a focus point (skill rule, assembly-render step 6)
       - A shot with a clip in-point plays its clip from that second; a clip that ends before the shot does is refused, naming the shot and the missing seconds (user, 2026-12-16, feature h3-camera-shots)
+      - "A world shot plays its world render's clip as rendered, from its first frame, without the slow zoom and the colour overlay of other media: a format taller than wide plays the 9:16 clip and every other format the 16:9 clip, cropped around the shot's focus where the shapes differ; when the world render has only one orientation every format plays that one; a world shot without a clip shows the pending card (feature meridian; a recommendation, not reviewed by the user – delegated)"
   - id: CMD-RenderStill
     name: Render a still
     actor: ACT-StageRunner
@@ -2735,6 +2837,7 @@ commands:
       - A vertical episode over 180 s gets one main-video thumbnail; its Shorts are cut from its master (user, 2026-11-27, HS-266)
       - The main video goes to Instagram as a Reel only when it lasts at most 180 s; there is no image post in its place (user, 2026-11-27, feature platform-formats)
       - Once the release status holds a done mark or a live URL, a run whose release shape differs from the manifest's fails and changes nothing (user, 2026-11-27, HS-268)
+      - "Every credit Meridian reports for a set world the storyboard uses – through a world shot or through a rendered plate a shot names – gets into the platform texts with the other media credits (feature meridian; a recommendation, not reviewed by the user – delegated)"
   - id: CMD-RenderUploadText
     name: Render the upload text
     actor: ACT-StageRunner
@@ -3086,6 +3189,7 @@ commands:
       - The release folder follows the same dot-file rule (decided 2026-11-22, HS-248; /media checks only that the path stays in the folder – gap register)
       - A served file never runs a script, even an SVG or HTML file (the code does this, release-board.ts:129-132; tests/board-production.test.ts)
       - Videos seek through single byte ranges; an unsatisfiable range is 416 (the code does this, release-board.ts:138-148; tests/release-folder.test.ts; tests/board-shell-characterization.test.ts)
+      - "The plan viewers of a project or canon, review/worlds/*.html, are served on their own route with scripts allowed in a sandbox without origin and without network (HS-309); no other file is served there (feature meridian; a recommendation, not reviewed by the user – delegated)"
 
   - id: CMD-CreateMeme
     name: Create a meme
@@ -3263,6 +3367,62 @@ commands:
     aggregate: AGG-AgentReport
     produces: [EVT-AgentReportRemoved]
     description: "Remove on a report of the project's Agent tab, or npm run cli -- agent-report <project> --key <key> --remove (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: CMD-InstallMeridian
+    name: Install Meridian
+    actor: ACT-User
+    aggregate: AGG-MeridianInstall
+    produces: [EVT-MeridianInstalled, EVT-MeridianInstallRefused]
+    description: "meridian install – clones the pinned tag of github.com/hemi1986/meridian into .tools/meridian/, builds its Python 3.12 environment with uv from its requirements.txt and runs its doctor (docs/research/meridian-studio.md F13) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+    rules:
+      - "Needs git and uv; with MERIDIAN_DIR set it installs nothing and says that the own checkout is used (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "An installation of another version is replaced by the pinned one; the pinned version already installed and ready changes nothing (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "Under WSL, when MERIDIAN_GPU_ADAPTER is not set and nvidia-smi answers, it writes MERIDIAN_GPU_ADAPTER=NVIDIA to .env (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "It ends with the device Meridian renders on, and says so when that is the CPU (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: CMD-WriteSetWorld
+    name: Write a set world
+    actor: ACT-StageRunner
+    aggregate: AGG-SetWorld
+    produces: [EVT-SetWorldWritten]
+    description: "The set-world skill, in style-character for a music video or meme and in new-series for a canon: the agent writes the venue file and its libraries from the set's description, the treatment and the user references, with what Meridian's catalog offers (user, 2026-12-19, feature meridian)"
+    rules:
+      - "Only a set the treatment or the series bible gives a set world gets one, and only when Meridian is ready; the treatment says whether the production shows world shots, takes only plates from its set worlds, or both (user, 2026-12-19, feature meridian)"
+      - "The agent reads Meridian's own instructions from the installation and its catalog and schemas through meridian run; it never invents an asset id (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: CMD-RenderWorldPlates
+    name: Render world plates
+    actor: ACT-StageRunner
+    aggregate: AGG-SetWorld
+    produces: [EVT-WorldPlatesRendered, EVT-WorldPlatesPlanned, EVT-WorldPlatesRefused]
+    description: "world plates <project> | --series <series> [--set <id>] [--plan] – lets Meridian build the set worlds, solve every plate view as a held camera and render one still per plate (docs/research/meridian-studio.md F4, F12) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+    rules:
+      - "Reads the set bible of the project or canon; an episode renders the plates of its series' canon with --series (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A plate without a plate view and a set without a set world are left alone; --set limits the run to one set (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A plate view holds the camera's keys only – at least target – and never mode, actions, effects or a key the set bible owns (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The still has the final quality of config/defaults.yaml meridian; the plate's ref is written into the set bible (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A refusal names the set, the plate and Meridian's own message (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "Every run Meridian staged, a plan included, writes the plan viewer review/worlds/plates.html; a plate that is current is not rendered again (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: CMD-WriteWorldDirection
+    name: Write a world direction
+    actor: ACT-StageRunner
+    aggregate: AGG-WorldRender
+    produces: [EVT-WorldDirectionWritten]
+    description: "The world-shots skill in the assets stage: the agent writes assets/worlds/<shot>.yaml from the shot's description and what the set world holds, and puts what must land on the music on anchors (feature meridian; a recommendation, not reviewed by the user – delegated)"
+    rules:
+      - "The hook checks every edit: the file is a mapping, belongs to a world shot of the storyboard, names a target and none of the storyboard's keys, and every anchor resolves inside the shot (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: CMD-RenderWorldShots
+    name: Render the world shots
+    actor: ACT-StageRunner
+    aggregate: AGG-WorldRender
+    produces: [EVT-WorldShotsRendered, EVT-WorldRenderPlanned, EVT-WorldRenderRefused]
+    description: "world render <project> [--plan | --draft] [--fresh] – writes Meridian's stage input from the validated storyboard, the set worlds and the world directions, lets Meridian build the sets and render one clip per world shot and orientation, and files the clips with the record (docs/research/meridian-studio.md F4, F5, F10, F11) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+    rules:
+      - "Reads the validated storyboard and the set bible; a project without a world shot is refused (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The world shots run in storyboard order; shots of one set share that set's clock, so what an action moved stays moved in the set's later shots (docs/research/meridian-studio.md F8) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "Meridian's warnings do not block a run; a negative check of Meridian does, and the refusal names the shot or set and Meridian's own message (docs/research/meridian-studio.md F11) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The same inputs render nothing again: the run is served from Meridian's caches in .cache/meridian/ (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "--plan renders nothing and writes only the plan viewer; --draft files draft clips over the earlier ones (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "For an episode the run passes the earlier episode's stage.json to Meridian so the sets must be the same and the moved parts start where they ended; a set that differs is refused naming the set, the earlier episode and --fresh; --fresh starts every part at rest (docs/research/meridian-studio.md F9) (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "--draft is refused while a final world render is current (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "Every run Meridian staged, a plan included, writes the plan viewer review/worlds/shots.html (feature meridian; a recommendation, not reviewed by the user – delegated)"
 
 policies:
   - id: POL-RunNextStage
@@ -3422,7 +3582,7 @@ read_models:
     description: "Precedence: a running stage (wait), an open interactive stage (setup skill), open review rounds, an open autonomous stage (/video-next, resume when failed); all stages done without a release folder means reset qa-export, then /video-next – /video-next resets it itself, and the board says the release folder is missing (fixed 2026-11-22, G-5); then the release view; a demo production has no next action: where none, reason demo, no command (user, 2026-11-28, feature demo-projects)"
   - id: RM-AssetPackages
     name: Asset packages
-    fed_by: [EVT-StoryboardWritten, EVT-MotionRegistryLoaded, EVT-VerdictGiven, EVT-AttemptFiled, EVT-StageStarted]
+    fed_by: [EVT-StoryboardWritten, EVT-MotionRegistryLoaded, EVT-VerdictGiven, EVT-AttemptFiled, EVT-StageStarted, EVT-WorldShotsRendered]
     used_by: [ACT-Orchestrator, ACT-StageRunner]
     fields: [Package id, Kind, Component, Shots, Status, Reason, Next package, All done]
     description: "assets-plan derives the assets stage's work from the files, with no state of its own: one package per planned component, one per generation batch of the AI shots (asset_batch_size, default 5, in shot order). A component package is done when the component is in the motion registry and its latest verdict passes, or after three failed verdicts; a batch is done when every queue item of its shots has passed or was accepted. Each package is one stage runner in a fresh context (user, 2026-12-12, feature stage-context-budget)"
@@ -3503,9 +3663,9 @@ read_models:
     description: "storyboard.md, derived from storyboard.yaml (skill step 6); the board lists it as a production document"
   - id: RM-ContactSheet
     name: Contact sheet
-    fed_by: [EVT-ContactSheetWritten, EVT-StoryboardValidated, EVT-AttemptFiled, EVT-BlockoutRendered]
+    fed_by: [EVT-ContactSheetWritten, EVT-StoryboardValidated, EVT-AttemptFiled, EVT-BlockoutRendered, EVT-WorldShotsRendered]
     used_by: [ACT-User]
-    fields: [Shot, Source, Section, Start, End, Description, Text, Keyframe, Model choice, Blockout, Guide frames]
+    fields: [Shot, Source, Section, Start, End, Description, Text, Keyframe, Model choice, Blockout, Guide frames, World render]
     description: "Target (feature model-choice): each card names the provider and model of its purposes and marks a shot override. Target: a tab of the board's project page that builds the grid from the resolved storyboard and the keyframes in assets/keyframes/, so a keyframe shows as soon as it is filed; a shot without one shows its source instead (user, 2026-11-27, G-70). As-is (ST-058): built on every read by contactSheet() (packages/cli/src/board-contact-sheet.ts) from validateProject's resolved storyboard and shown in the project's Contact sheet tab; review/contact-sheet.svg stays the storyboard stage's output and is embedded nowhere (HS-71)"
   - id: RM-Manifest
     name: Manifest
@@ -3641,7 +3801,7 @@ read_models:
     description: "doctor's publish and autopilot rows and the board's readiness, from .env only, no network call (packages/cli/src/doctor.ts:108-178; autopilot-state.ts:68-91); two rules today (HS-196)"
   - id: RM-DoctorReport
     name: Doctor report
-    fed_by: [EVT-WorkspaceCreated, EVT-WorkspaceUpdated, EVT-ProviderKeyStored, EVT-ToolInstalled, EVT-LayoutMigrated]
+    fed_by: [EVT-WorkspaceCreated, EVT-WorkspaceUpdated, EVT-ProviderKeyStored, EVT-ToolInstalled, EVT-LayoutMigrated, EVT-MeridianInstalled]
     used_by: [ACT-User]
     fields: [Group, Check, Status, Required, Detail]
     description: "doctor's checks grouped by workspace, files, keys, publishing, tools and ComfyUI, as text or --json. Only a required check fails – the workspace, the required files, Node.js 22 and npm; everything else warns, and a required failure sets exit code 1 (doctor.ts:21-36,198-271; tools.ts:89-165)"
@@ -3723,6 +3883,18 @@ read_models:
     used_by: [ACT-User]
     fields: [Project, Agent report, Title, Shown at, Past question, Answer, Past session, Ended at]
     description: "A project's Agent tab: its agent reports in full width, newest first, then the answered and dismissed questions and the last 10 hosted sessions (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+  - id: RM-MeridianStatus
+    name: Meridian status
+    fed_by: [EVT-MeridianInstalled, EVT-MeridianInstallRefused, EVT-WorkspaceUpdated]
+    used_by: [ACT-User, ACT-StageRunner, ACT-SetupSkill]
+    fields: [Installed, Version, Pinned version, Source, Device, OpenGL version, Renders on the CPU, Ready, Reason]
+    description: "meridian status [--json] and doctor's Meridian rows: not installed (with the command to install it), another version than the pinned one, the own checkout of MERIDIAN_DIR, the device and whether it is the CPU; never a required check. A workspace update that brings a new pinned version leaves the installation at the earlier one until meridian install runs. The setup skills read it before they propose set worlds (feature meridian; a recommendation, not reviewed by the user – delegated)"
+  - id: RM-WorldShots
+    name: World shots
+    fed_by: [EVT-StoryboardValidated, EVT-WorldDirectionWritten, EVT-WorldShotsRendered]
+    used_by: [ACT-StageRunner]
+    fields: [Shot, Set, Frames, Frame rate, Anchors inside the shot, World direction, World render]
+    description: "world shots <project> [--json]: every world shot with its set, its length in frames, the beats, downbeats and line starts that fall inside it with their frame, whether its world direction exists, and the state of the world render – not rendered, changed, draft or current (feature meridian; a recommendation, not reviewed by the user – delegated)"
 
 hotspots:
   - id: HS-1
@@ -5252,6 +5424,26 @@ hotspots:
     refs: [CMD-RunGenerationBatch]
     status: resolved
     resolution: "Yes. At 0.52 MP with Steppe 2x Ripple saves 1920x1088 for every H3 length up to 243 frames on the local 16 GB GPU (3 s in about 6 min, 5.17 s in 12 min, 10.1 s in 42 min, no run out of memory); the change holds from the first frame to the last, the rest follows the source at about 32-33 dB PSNR with motion, timing and the source's sound kept. It renders every frame again, so faces drift a little and a Ripple clip is reviewed like a new attempt. It suits a final clip; 0.25 MP is a preview below master size, and full size without upscale takes about 40 min per 3 s for 1 dB (spike 2026-12-18, docs/research/ripple-spike/README.md; recommendation, not reviewed by the user – delegated)"
+  - id: HS-306
+    question: "Does Meridian run beside coreslopper under WSL, on the GPU, from a storyboard-shaped input to clips per shot in both orientations?"
+    refs: [AGG-MeridianInstall, CMD-RenderWorldShots]
+    status: resolved
+    resolution: "Yes (docs/research/meridian-spike/README.md, 2026-12-19). Meridian 0.3.0 installs with uv on Linux unchanged; stage and produce render one clip per shot in 16:9 and 9:16, frame renders a still of a staged set. Under WSL it renders on the CPU by default, on the integrated GPU with GALLIUM_DRIVER=d3d12 and on the NVIDIA GPU only with MESA_D3D12_DEFAULT_ADAPTER_NAME as well; final quality takes about 2 s a frame at 1920x1080 on an RTX 5070 Ti."
+  - id: HS-307
+    question: "Should coreslopper drive Meridian through Meridian's own CoreSlopper adapter (slots, board, publish, handoff) or through its general stage, produce and frame commands?"
+    refs: [CMD-RenderWorldShots, AGG-WorldRender]
+    status: resolved
+    resolution: "Through the general commands (ADR 0075, proposed). The adapter validates a storyboard against the schemas of coreslopper 0.24.0 and refuses a shot source it does not know (docs/research/meridian-studio.md F17), so every schema change here would break it; stage takes the shots, their sets and frames as plain data and returns clips, which leaves timing, anchors and filing with coreslopper (feature meridian; a recommendation, not reviewed by the user – delegated)."
+  - id: HS-308
+    question: "Meridian 0.3.0 exports no depth video, no motion reference and no alpha, takes figures only as prepared plates or rigged models, and renders only 16:9 and 9:16 – what does this feature do about them?"
+    refs: [AGG-WorldRender, AGG-SetWorld]
+    status: resolved
+    resolution: "Nothing yet (docs/research/meridian-studio.md F18). A world shot shows no character; a character in a set world is an AI clip whose keyframe is an edit of a rendered plate. A world shot as the control video of an AI clip, a cut-out performance inside a set world and 3D figures wait for Meridian's exports and are a later feature; square and 4:5 formats crop the 16:9 clip around the shot's focus. A project with portrait formats only still renders both orientations, because Meridian has no portrait-only production, and files the 9:16 clip (feature meridian; a recommendation, not reviewed by the user – delegated)."
+  - id: HS-309
+    question: "The board never lets a served file run a script (CMD-OpenBoardFile, ADR 0030), but Meridian's plan viewer is one HTML file that draws with an inline script – how does the user open it from the board?"
+    refs: [CMD-OpenBoardFile]
+    status: resolved
+    resolution: "The board serves exactly the plan viewers review/worlds/*.html of a project or canon on their own route with scripts allowed inside a sandbox that has no origin and no network: content-security-policy default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; sandbox allow-scripts. The route knows two file names, plates.html and shots.html, so no path of the request reaches the disk. The file is self-contained and fetches nothing (docs/research/meridian-studio.md F7); every other served file still never runs a script. The user sees set worlds and does not approve them (user, 2026-12-19, feature meridian); the header is (feature meridian; a recommendation, not reviewed by the user – delegated)."
 
 flows:
   - id: FLOW-AutonomousStage
@@ -5392,3 +5584,7 @@ flows:
     name: From guide frames and chained shots to clips made on MiniMax H3 Max
     description: "The storyboard agent gives a shot guide frames where the clip has to pass through a picture at a moment of the song or script, and chains a shot where one take runs on. Validation checks both, the queue makes a keyframe item per guide frame and a clip item that carries them, generate runs it in the Max workflow's Multiframe mode and a chained clip in its Extend mode, the art director judges the clip against its guide frames, and the contact sheet shows them beside the keyframe (user, 2026-12-18, feature h3-max)"
     sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-AddQueueItem, EVT-QueueItemAdded, CMD-RunGenerationBatch, EVT-GenerationCompleted, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-ApplyVerdict, EVT-AttemptFiled, RM-ContactSheet, CMD-RenderFormat, EVT-FormatRendered]
+  - id: FLOW-Meridian
+    name: From a set with a set world to world shots in the film
+    description: "The treatment or the series bible gives a set a set world; the agent builds it with Meridian's catalog, world plates renders the set's plates from it and the art director judges them. The storyboard agent makes a shot a world shot where the picture is the place itself, or an AI clip on a rendered plate where a character is in it. In the assets stage the agent writes a world direction per world shot, world render plans, drafts and renders the clips, the art director judges each, and the render plays them as rendered (user, 2026-12-19, feature meridian)"
+    sequence: [ACT-StageRunner, CMD-WriteSetBible, EVT-SetBibleWritten, CMD-WriteSetWorld, EVT-SetWorldWritten, CMD-RenderWorldPlates, EVT-WorldPlatesRendered, ACT-ArtDirector, CMD-GiveVerdict, EVT-VerdictGiven, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, CMD-WriteWorldDirection, EVT-WorldDirectionWritten, CMD-RenderWorldShots, EVT-WorldShotsRendered, CMD-RenderFormat, EVT-FormatRendered]

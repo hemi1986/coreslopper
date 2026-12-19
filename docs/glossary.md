@@ -129,7 +129,7 @@ The ordered, validated list of shots that covers the whole song or episode track
 _Avoid_: shot list
 
 **Shot Source**:
-The provenance of a shot's imagery: motion, AI clip, footage, or mixed (two or more layers).
+The provenance of a shot's imagery: motion, AI clip, footage, world, or mixed (two or more layers).
 _Avoid_: type, medium, source (alone: a lip-sync shot's audio source is a stem, not a shot source)
 
 **Layer**:
@@ -929,6 +929,34 @@ _Avoid_: location, background, stage (a **Stage** is a pipeline step)
 **Plate**:
 An empty frame of a set from one fixed camera angle, in the set's light. A keyframe in that framing is an edit of the plate with characters and props inserted.
 _Avoid_: background plate, backdrop, location shot
+
+**Meridian**:
+The optional local 3D studio (`github.com/hemi1986/meridian`, MIT) that builds set worlds from data files and renders their plates and world shots on the workspace's own GPU, without a provider call. `meridian install` puts the version this workflow pins into the workspace.
+_Avoid_: 3D provider (a **Provider** runs generations), renderer (the film's render is Remotion's), studio (alone)
+
+**Set World**:
+A set built in 3D for Meridian: the files in `sets/<set>/world/` beside the set's plates – its floor, light, fixtures and moving parts, named by the set in `world`. Plates and world shots of the set are rendered from it, so its geometry and light are the same in every one of them.
+_Avoid_: 3D set, venue, level, scene (a **Scene** is a part of a script), world (alone)
+
+**Plate View**:
+The camera of a plate on its set's world (`view`): what it looks at and from where. A plate with a plate view is rendered from the set world instead of generated.
+_Avoid_: camera angle (the plate's `angle` is its description in words), lens
+
+**World Shot**:
+A shot whose picture Meridian renders from the world of its one set (shot source `world`): a clip of exactly the shot's length in the master format's orientation and, when the project also has a format of the other orientation, a second clip with its own camera. It shows no character.
+_Avoid_: 3D shot (a motion component may draw in 3D), CG shot, studio shot
+
+**World Direction**:
+What the agent asks of Meridian for one world shot, in `assets/worlds/<shot>.yaml`: the camera's target and move, the moves of the set world's parts, and effects such as steam, dust or sparks, each timed in frames of the shot or by an anchor.
+_Avoid_: blockout (a **Blockout** steers an AI clip), camera plan, shot recipe
+
+**World Render**:
+One run that renders every world shot of a production from its set worlds and world directions (`world render`), as a draft or in final quality, and files the clips with a record of what they were rendered from. It is current only while those inputs are unchanged.
+_Avoid_: 3D render, build (alone), render (alone: the film's **Render**)
+
+**World State**:
+Where the moved parts of a set world stand at the end of an episode's world render – an opened door, a turned valve. The next episode that plays in the set starts from it.
+_Avoid_: continuity (a **Continuity Reference** pins a shot's look), save state
 
 **Prop Reference**:
 The one look of a recurring object (shape, colour, what is attached), with reference images every shot showing it uses.
