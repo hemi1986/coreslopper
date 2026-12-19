@@ -12,8 +12,8 @@ import { listWorldShots, readWorldRenderRecord } from './world-render.js';
 // log, the generation queue and, for the world shots, the world directions and the world render – with no state of
 // their own, so a stopped run resumes by itself.
 
-/** Failed verdicts after which a component is accepted as it is. */
-export const COMPONENT_VERDICT_LIMIT = 3;
+/** Failed verdicts after which a component or a world shot is accepted as it is. */
+export const VERDICT_LIMIT = 3;
 
 export interface AssetPackage {
   /** `component:<Name>`, `batch:<n>` or `world`. */
@@ -94,18 +94,28 @@ function worldStatus(
   if (world.render !== 'current') return { status: 'open', reason: RENDER_REASON[world.render] };
   const unjudged: string[] = [];
   const failing: string[] = [];
+  const accepted: string[] = [];
   for (const shot of shots) {
     const verdicts = log.filter((verdict) => verdict.subject === `world:${shot}`);
-    // Only a verdict on the current final world render counts: it names the input hash and quality it judged.
+    // Only a verdict on the current final world render closes the shot: it names the input hash and quality it judged.
     const latest = verdicts.filter((verdict) => verdict.worldRender?.quality === 'final' && verdict.worldRender.inputHash === world.inputHash).at(-1);
-    if (!latest) unjudged.push(shot);
-    else if (latest.verdict === 'fail') failing.push(shot);
+    if (!latest) {
+      unjudged.push(shot);
+      continue;
+    }
+    if (latest.verdict === 'pass') continue;
+    // Failed verdicts count over every world render, drafts too, as a component's count over every build of it: each
+    // fix renders anew, so a count on the current render alone would never reach the limit.
+    const failed = verdicts.filter((verdict) => verdict.verdict === 'fail').length;
+    if (failed >= VERDICT_LIMIT) accepted.push(shot);
+    else failing.push(`${shot} (${failed} of ${VERDICT_LIMIT})`);
   }
-  const reasons = [
+  const open = [
     ...(unjudged.length > 0 ? [`no verdict on the current world render: ${unjudged.join(', ')}`] : []),
     ...(failing.length > 0 ? [`last verdict failed: ${failing.join(', ')}`] : []),
   ];
-  return reasons.length > 0 ? { status: 'open', reason: reasons.join('; ') } : { status: 'done', reason: '' };
+  if (open.length > 0) return { status: 'open', reason: open.join('; ') };
+  return { status: 'done', reason: accepted.length > 0 ? `accepted after ${VERDICT_LIMIT} failed verdicts: ${accepted.join(', ')}` : '' };
 }
 
 /** The world directions and the world render as `world shots` lists them, for a storyboard with world shots. */
@@ -129,8 +139,8 @@ function componentStatus(
   if (!latest) return { status: 'open', reason: 'no verdict' };
   if (latest.verdict === 'pass') return { status: 'done', reason: '' };
   const failed = verdicts.filter((verdict) => verdict.verdict === 'fail').length;
-  if (failed >= COMPONENT_VERDICT_LIMIT) return { status: 'done', reason: `accepted after ${COMPONENT_VERDICT_LIMIT} failed verdicts` };
-  return { status: 'open', reason: `last verdict failed (${failed} of ${COMPONENT_VERDICT_LIMIT})` };
+  if (failed >= VERDICT_LIMIT) return { status: 'done', reason: `accepted after ${VERDICT_LIMIT} failed verdicts` };
+  return { status: 'open', reason: `last verdict failed (${failed} of ${VERDICT_LIMIT})` };
 }
 
 /** The queue items of a shot: those judged as the shot, or generated for it. */

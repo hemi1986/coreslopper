@@ -107,4 +107,35 @@ describe('assets-plan world package', () => {
     await render(target);
     expect(await worldPackage(target)).toMatchObject({ status: 'open', reason: 'no verdict on the current world render: shot-003, shot-007' });
   });
+
+  it('is done when the world render is final and current and every world shot has a passing verdict on it', async () => {
+    const target = await workspace();
+    await render(target);
+    await judge(target, 'shot-003');
+    await judge(target, 'shot-007');
+
+    expect(await worldPackage(target)).toMatchObject({ status: 'done', reason: '' });
+  });
+
+  it('counts failed verdicts of every world render, as the other packages do: done after three, naming the shot', async () => {
+    const target = await workspace();
+    await render(target, { draft: true });
+    await judge(target, 'shot-003', 'fail');
+    await render(target);
+    await judge(target, 'shot-003', 'fail');
+    await judge(target, 'shot-007');
+    expect(await worldPackage(target)).toMatchObject({ status: 'open', reason: 'last verdict failed: shot-003 (2 of 3)' });
+
+    await target.direction('shot-003', { target: 'door', note: 'The door rises slowly.' });
+    await render(target);
+    await judge(target, 'shot-007');
+    // Three failed verdicts accept the shot as it is only once the current world render has been judged.
+    await judge(target, 'shot-003', 'fail');
+    expect(await worldPackage(target)).toMatchObject({ status: 'done', reason: 'accepted after 3 failed verdicts: shot-003' });
+
+    await target.direction('shot-003', { target: 'door', note: 'The door rises fast.' });
+    await render(target);
+    await judge(target, 'shot-007');
+    expect(await worldPackage(target)).toMatchObject({ status: 'open', reason: 'no verdict on the current world render: shot-003' });
+  });
 });
