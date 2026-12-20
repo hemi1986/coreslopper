@@ -169,3 +169,19 @@ describe('storyboard guide frames', () => {
     );
   });
 });
+
+describe('storyboard end keyframes', () => {
+  it('accepts an end keyframe on an AI clip with a keyframe prompt', () => {
+    const resolved = resolve({ prompts: { keyframe: 'k', video: 'v', endKeyframe: 'Mara now sits.' } });
+    expect(resolved.shots[1]!.prompts?.endKeyframe).toBe('Mara now sits.');
+  });
+
+  it('refuses an end keyframe beside guide frames, a camera shot or chaining', () => {
+    const prompts = { keyframe: 'k', video: 'v', endKeyframe: 'Mara now sits.' };
+    for (const other of [{ guideFrames: [guideFrame(14)] }, { cameraShot: 'dolly-zoom' }, { chaining: { enabled: true, from: 'shot-001' } }]) {
+      expect(message(() => resolve({ ...other, prompts })), JSON.stringify(other)).toBe(
+        'shot-004: only an AI clip without lip-sync, camera shot, blockout, guide frames and chaining names prompts.endKeyframe',
+      );
+    }
+  });
+});

@@ -218,6 +218,9 @@ _Avoid_: generation, render
 Using the last frame of one AI clip as the first frame of the next to preserve continuity. On a MiniMax H3 Max model the next clip continues the previous one instead: its last 22 frames and their sound start the new clip, and the filed clip begins on the frame after them.
 _Avoid_: stitching
 
+**End Keyframe**:
+The frame an AI clip lands on, named in the storyboard as `prompts.endKeyframe`: an edit of the shot's keyframe that says what differs from it. Its clip is first-and-last-frame from the keyframe to the end keyframe.
+
 **Guide Frame**:
 A keyframe an AI clip passes through at a set moment inside its shot, named in the storyboard with an anchor and its own prompt. A shot has at most three; its clip is generated on a MiniMax H3 Max model, which starts on the shot's keyframe and reaches each guide frame at its moment.
 _Avoid_: mid keyframe, waypoint, guide image
@@ -767,7 +770,7 @@ The art director's judgement of one attempt or image: pass or fail, a score from
 _Avoid_: review, rating
 
 **Blocking Defect**:
-An issue that fails a verdict, from a fixed list: a wrong or drifted character identity, wrong anatomy, a wrong continuity state or attachment or something physically impossible, a missing or wrong named prop, character, or plate, misspelled screen text, a break with an approved neighbouring frame, a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe's "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin's place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot's keyframe; a clip that does not reach a guide frame at its second; a continued clip whose first frame visibly jumps from the last frame of its predecessor; a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks.
+An issue that fails a verdict, from a fixed list: a wrong or drifted character identity, wrong anatomy, a wrong continuity state or attachment or something physically impossible, a missing or wrong named prop, character, or plate, misspelled screen text, a break with an approved neighbouring frame, a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe's "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin's place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot's keyframe; a clip that does not reach a guide frame at its second; an end keyframe that changes the character, the set or the light of the shot's keyframe; a first-and-last-frame clip that does not land on its end keyframe; a continued clip whose first frame visibly jumps from the last frame of its predecessor; a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks.
 _Avoid_: error, fail reason
 
 **Verdict Note**:

@@ -699,6 +699,10 @@
               },
               "video": {
                 "type": "string"
+              },
+              "endKeyframe": {
+                "type": "string",
+                "minLength": 1
               }
             }
           },

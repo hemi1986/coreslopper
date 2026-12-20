@@ -215,3 +215,34 @@ describe('guide frames in the queue', () => {
     );
   });
 });
+
+describe('end keyframes in the queue', () => {
+  const prompts = { keyframe: 'Mara in the yard.', video: 'She sits down.', endKeyframe: 'Mara now sits on the bench.' };
+
+  it("builds the end keyframe as an edit of the shot's keyframe", async () => {
+    const project = await guideProject({ prompts });
+
+    const queue = await addShot(project, 'keyframe', 'shot-004');
+
+    expect(queue.ids).toEqual(['keyframe:shot-004', 'keyframe:shot-004:end']);
+    const end = queue.get('keyframe:shot-004:end');
+    expect(end.item).toMatchObject({ operation: 'editImage', prompt: 'Mara now sits on the bench.', shot: 'shot-004' });
+    expect((end.item.references as string[])[0]).toBe('assets/keyframes/shot-004.png');
+    expect(end.out).toBe('assets/keyframes/shot-004.end.png');
+    expect(end.after).toEqual(['keyframe:shot-004']);
+    expect(end.review).toEqual({ shot: 'shot-004' });
+  });
+
+  it('builds the clip as first-and-last-frame from the keyframe to the end keyframe', async () => {
+    const project = await guideProject({ prompts });
+
+    const clip = (await addShot(project, 'clip', 'shot-004')).get('clip:shot-004');
+
+    expect(clip.item).toMatchObject({
+      operation: 'firstLastFrameToVideo',
+      role: 'video.first_last_frame',
+      references: ['assets/keyframes/shot-004.png', 'assets/keyframes/shot-004.end.png'],
+    });
+    expect(clip.after).toEqual(['keyframe:shot-004', 'keyframe:shot-004:end']);
+  });
+});

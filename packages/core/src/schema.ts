@@ -476,6 +476,12 @@ export const ShotSchema = z.object({
     .object({
       keyframe: z.string().optional(),
       video: z.string().optional(),
+      /**
+       * The shot's end keyframe: the frame its clip lands on, as an edit of the shot's keyframe (what differs from
+       * it). The clip becomes first-and-last-frame (`firstLastFrameToVideo`) from the keyframe to it. Only an AI clip
+       * without lip-sync, camera shot, blockout, guide frames and chaining names one.
+       */
+      endKeyframe: z.string().min(1).optional(),
     })
     .optional(),
   asset: z.string().optional(),

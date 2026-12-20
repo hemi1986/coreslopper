@@ -790,6 +790,26 @@ function validateGuideFrames(shot: Shot): void {
 }
 
 /**
+ * A shot's end keyframe: only an AI clip that is no lip-sync shot, names no camera shot, plans
+ * no blockout, names no guide frames and is not chained names one; its clip runs from the keyframe to it.
+ */
+function validateEndKeyframe(shot: Shot): void {
+  if (shot.prompts?.endKeyframe === undefined) return;
+  if (
+    shot.source !== 'ai-clip' ||
+    shot.lipSync ||
+    shot.cameraShot !== undefined ||
+    shot.blockout ||
+    shot.guideFrames !== undefined ||
+    shot.chaining?.enabled
+  ) {
+    throw new ValidationError(
+      `${shot.id}: only an AI clip without lip-sync, camera shot, blockout, guide frames and chaining names prompts.endKeyframe`,
+    );
+  }
+}
+
+/**
  * A shot's clip in-point (ADR 0072, ST-213): zero or more seconds inside the shot's clip, only on an AI clip or
  * footage shot.
  */
@@ -1125,6 +1145,7 @@ export function resolveStoryboard(
     validateCameraShot(shot);
     validateBlockout(shot);
     validateGuideFrames(shot);
+    validateEndKeyframe(shot);
     validateClipIn(shot);
     validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);

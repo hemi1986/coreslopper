@@ -41,6 +41,21 @@ describe('parseVerdict', () => {
 });
 
 describe('buildReviewPrompt', () => {
+  it('judges an end keyframe against prompts.endKeyframe and the keyframe, and a clip by its last frame against it', () => {
+    const still = buildReviewPrompt({ projectDir: 'p', images: ['e.png'], shot: 'shot-002', neighbours: [], endKeyframe: { keyframe: 'k.png' } });
+    expect(still).toContain('prompts.endKeyframe');
+    expect(still).toContain('k.png');
+    const clip = buildReviewPrompt({
+      projectDir: 'p',
+      images: ['f.png', 'm.png', 'l.png'],
+      shot: 'shot-002',
+      neighbours: [],
+      clip: { path: 'c.mp4' },
+      endCheck: { frame: 'l.png', image: 'e.png' },
+    });
+    expect(clip).toContain('compare its last frame l.png with it');
+  });
+
   it('names the shot, neighbours, and focus', () => {
     const prompt = buildReviewPrompt({
       projectDir: 'projects/x',

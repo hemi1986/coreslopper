@@ -32,7 +32,7 @@ import {
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
-import { guideFrameImage, guideFrameSecond } from './guide-frames.js';
+import { endKeyframeImage, guideFrameImage, guideFrameSecond } from './guide-frames.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -409,11 +409,16 @@ export function rejectWorkflowFlag(command: 'queue add' | 'patch', workflow: str
   );
 }
 
-/** Whether a shot's clip runs on the MiniMax H3 + Pika Flex FL2VA graph: by the image-to-video model it resolves to. */
-function clipIsFl2va(project: LoadedProject, shot: Shot, models: ModelsConfig | undefined): boolean {
+/** Whether a shot's clip runs on the MiniMax H3 + Pika Flex FL2VA graph: by the model its clip operation resolves to. */
+function clipIsFl2va(
+  project: LoadedProject,
+  shot: Shot,
+  models: ModelsConfig | undefined,
+  operation: 'image_to_video' | 'first_last_frame' = 'image_to_video',
+): boolean {
   if (!models) return false;
   const resolved = resolveModel(modelCatalog(models), {
-    operation: 'image_to_video',
+    operation,
     config: project.config,
     shot: { id: shot.id, choice: shot.model_choice },
   });
@@ -425,7 +430,7 @@ function clipIsFl2va(project: LoadedProject, shot: Shot, models: ModelsConfig | 
  * keyframe, with the sentences after "Sound:" as the soundscape. A shot that
  * needs time marks or several beats gets a hand-written `fl2va` override.
  */
-export function fl2vaFromPlain(prompt: string): { shots: string[]; soundscape: string } {
+export function fl2vaFromPlain(prompt: string, options: { endFrame?: boolean } = {}): { shots: string[]; soundscape: string } {
   const text = prompt.trim();
   const sound = /\bSound:\s*([\s\S]+)$/i.exec(text);
   const action = (sound ? text.slice(0, sound.index) : text).trim();
@@ -433,7 +438,7 @@ export function fl2vaFromPlain(prompt: string): { shots: string[]; soundscape: s
     throw new ValidationError('The clip prompt already carries a Pika schema; pass it as an "fl2va" or "flex" override instead.');
   }
   return {
-    shots: [`The shot begins exactly on Picture 1. ${action}`],
+    shots: [`The shot begins exactly on Picture 1. ${action}${options.endFrame ? ' The shot ends exactly on Picture 2.' : ''}`],
     soundscape: sound ? sound[1]!.trim() : 'Natural ambient sound of the scene. Nobody speaks.',
   };
 }
@@ -455,6 +460,11 @@ async function validatedGuideFrames(
 /** The queue item of a shot's guide frame `n` (from 1). */
 function guideItemId(shot: string, n: number): string {
   return `keyframe:${shot}:guide-${n}`;
+}
+
+/** The queue item of a shot's end keyframe. */
+function endKeyframeItemId(shot: string): string {
+  return `keyframe:${shot}:end`;
 }
 
 /** An item with the override keyed by its id, else by `shot`, merged over it. */
@@ -572,8 +582,10 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         };
       } else {
         const start = chained ? `assets/keyframes/chain/${shot.id}-start.png` : `assets/keyframes/${shot.id}.png`;
-        const role = options.role ?? 'video.image_to_video.quality';
-        const fl2va = clipIsFl2va(project, shot, models);
+        // A shot with an end keyframe runs first-and-last-frame from its keyframe to it.
+        const end = shot.prompts.endKeyframe !== undefined && !chained ? endKeyframeImage(shot.id) : undefined;
+        const role = options.role ?? (end ? 'video.first_last_frame' : 'video.image_to_video.quality');
+        const fl2va = clipIsFl2va(project, shot, models, end ? 'first_last_frame' : 'image_to_video');
         const guides = guideFrames.get(shot.id) ?? [];
         const clipGuides = guides.map((frame, index) => ({
           image: guideFrameImage(shot.id, index + 1),
@@ -583,13 +595,19 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
           id: `clip:${shot.id}`,
           out: `assets/clips/${shot.id}.mp4`,
           review: { shot: shot.id },
-          after: chained ? [] : [`keyframe:${shot.id}`, ...guides.map((_, index) => guideItemId(shot.id, index + 1))],
+          after: chained
+            ? []
+            : [
+                `keyframe:${shot.id}`,
+                ...guides.map((_, index) => guideItemId(shot.id, index + 1)),
+                ...(end ? [endKeyframeItemId(shot.id)] : []),
+              ],
           ...(clipGuides.length > 0 ? { guideFrames: clipGuides } : {}),
           ...(chained ? { chainFrom: `clip:${chained}` } : {}),
-          operation: 'imageToVideo',
+          operation: end ? 'firstLastFrameToVideo' : 'imageToVideo',
           role,
-          ...(fl2va ? { fl2va: fl2vaFromPlain(shot.prompts.video) } : { prompt: shot.prompts.video }),
-          references: [start],
+          ...(fl2va ? { fl2va: fl2vaFromPlain(shot.prompts.video, { endFrame: end !== undefined }) } : { prompt: shot.prompts.video }),
+          references: end ? [start, end] : [start],
           durationSeconds: clipSeconds(project, shot, cues),
           seed: 2000 + number,
         };
@@ -611,6 +629,21 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
       };
       // By its item id only: an override keyed by the shot would replace the guide frame's own prompt.
       items.push(overridden(guide, options.overrides));
+    }
+    if (shot.prompts?.endKeyframe !== undefined) {
+      const end: QueueItemInput = {
+        id: endKeyframeItemId(shot.id),
+        out: endKeyframeImage(shot.id),
+        review: { shot: shot.id },
+        after: [`keyframe:${shot.id}`],
+        operation: 'editImage',
+        role: options.role ?? 'image.edit',
+        prompt: shot.prompts.endKeyframe,
+        references: [`assets/keyframes/${shot.id}.png`, ...shotReferences(project, shot, { includePlate: false })],
+        seed: 1000 + number,
+      };
+      // By its item id only, as a guide frame's.
+      items.push(overridden(end, options.overrides));
     }
   }
   return { items, skipped };
