@@ -825,6 +825,11 @@ export interface QueueRunOptions {
   tries?: number;
   /** Seconds after which a generation counts as hung; default 1500. */
   timeoutSeconds?: number;
+  /**
+   * Only the items of these shots (`entryShot`): the run stops when they are through and leaves every other item as
+   * it is, so a runner works one asset package at a time.
+   */
+  shots?: string[];
   deps?: Partial<QueueDeps>;
 }
 
@@ -910,6 +915,12 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
   const maxReviews = Math.max(1, options.reviews ?? 2);
   const tries = Math.max(1, options.tries ?? 2);
   const timeoutSeconds = options.timeoutSeconds ?? 1500;
+  const scope = options.shots ? new Set(options.shots) : undefined;
+  const inScope = (entry: QueueEntry): boolean => {
+    if (!scope) return true;
+    const shot = entryShot(entry);
+    return shot !== undefined && scope.has(shot);
+  };
 
   const other = runningPid(assets);
   if (other && other !== process.pid) throw new ValidationError(`A queue run is already working on this project (pid ${other}). Follow it with \`queue wait\`.`);
@@ -1073,13 +1084,13 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     for (;;) {
       const queue = loadQueue(assets);
       for (const entry of queue.items) {
-        if (entry.status !== 'reviewing' || reviews.has(entry.id)) continue;
+        if (entry.status !== 'reviewing' || reviews.has(entry.id) || !inScope(entry)) continue;
         const last = entry.attempts.at(-1);
         if (!last) patch(entry.id, (current) => void (current.status = 'pending'));
         else if (reviews.size < maxReviews) startReview(entry, last);
       }
       const next = queue.items
-        .filter((entry) => entry.status === 'pending' && ready(queue, entry))
+        .filter((entry) => entry.status === 'pending' && inScope(entry) && ready(queue, entry))
         .sort((a, b) => a.order - b.order)[0];
       if (next) {
         // Generation never waits for a review, unless too many are open already.
@@ -1091,7 +1102,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         await Promise.race(reviews.values());
         continue;
       }
-      if (queue.items.some((entry) => entry.status === 'reviewing')) continue;
+      if (queue.items.some((entry) => entry.status === 'reviewing' && inScope(entry))) continue;
       break;
     }
   } finally {
@@ -1099,13 +1110,13 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     rmSync(lockPath(assets), { force: true });
   }
 
-  const final = loadQueue(assets);
-  const ids = (status: QueueStatus) => final.items.filter((entry) => entry.status === status).map((entry) => entry.id);
+  const final = loadQueue(assets).items.filter(inScope);
+  const ids = (status: QueueStatus) => final.filter((entry) => entry.status === status).map((entry) => entry.id);
   return {
     passed: ids('passed'),
     needsFix: ids('needs-fix'),
     errors: ids('error'),
-    blocked: final.items.filter((entry) => entry.status === 'pending').map((entry) => entry.id),
+    blocked: ids('pending'),
   };
 }
 

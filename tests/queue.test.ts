@@ -246,6 +246,20 @@ describe('buildShotItems', () => {
 });
 
 describe('runQueue', () => {
+  it('works only the items of the given shots and stops when they are through', async () => {
+    const project = await demo();
+    addToQueue(project, [image('shot-001'), image('shot-002'), clip('shot-001'), clip('shot-002')]);
+    const { deps, order } = fakeDeps(project, () => pass);
+    const result = await runQueue(project.paths.root, { deps, shots: ['shot-002'] });
+
+    expect(order).toEqual(['keyframe:shot-002 a1', 'clip:shot-002 a1']);
+    expect(result).toEqual({ passed: ['keyframe:shot-002', 'clip:shot-002'], needsFix: [], errors: [], blocked: [] });
+    expect(loadQueue(project.paths.assets).items.filter((entry) => entry.status === 'pending').map((entry) => entry.id)).toEqual([
+      'keyframe:shot-001',
+      'clip:shot-001',
+    ]);
+  });
+
   it('files a passed image, requeues a failed one with the fix prompt, and lets the clip wait for its keyframe', async () => {
     const project = await demo();
     addToQueue(project, [clip('shot-001'), image('shot-001'), image('shot-002')]);

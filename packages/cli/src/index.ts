@@ -55,6 +55,7 @@ import {
   buildShotItems,
   rejectWorkflowFlag,
   dropItem,
+  expandShotIds,
   formatQueue,
   loadQueue,
   readJsonOrYaml,
@@ -2102,13 +2103,32 @@ queue
   .option('--reviews <n>', 'Reviews that run at once', '2')
   .option('--tries <n>', 'Tries per generation when the backend fails', '2')
   .option('--timeout <s>', 'Seconds after which a generation counts as hung', '1500')
-  .action((project: string | undefined, options: { maxAttempts: string; reviews: string; tries: string; timeout: string }) =>
+  .option('--shots <ids>', 'Only the items of these shots, comma-separated ids or ranges (001,004-007); the run stops when they are through')
+  .option('--package <id>', 'Only the items of this asset package (`assets-plan`), e.g. batch:2')
+  .action(
+    (
+      project: string | undefined,
+      options: { maxAttempts: string; reviews: string; tries: string; timeout: string; shots?: string; package?: string },
+    ) =>
     run(async () => {
-      const result = await runQueue(projectDirFromArg(project), {
+      if (options.shots && options.package) throw new ValidationError('Pass either --shots or --package.');
+      const projectDir = projectDirFromArg(project);
+      let shots = options.shots ? expandShotIds(parseCsv(options.shots)!) : undefined;
+      if (options.package) {
+        const { assetsPlan } = await import('./assets-plan.js');
+        const packages = await assetsPlan(projectDir);
+        const chosen = packages.find((entry) => entry.id === options.package);
+        if (!chosen) {
+          throw new ValidationError(`No asset package ${options.package}; assets-plan lists ${packages.map((entry) => entry.id).join(', ') || 'none'}.`);
+        }
+        shots = chosen.shots;
+      }
+      const result = await runQueue(projectDir, {
         maxAttempts: Number(options.maxAttempts),
         reviews: Number(options.reviews),
         tries: Number(options.tries),
         timeoutSeconds: Number(options.timeout),
+        ...(shots ? { shots } : {}),
       });
       console.log(
         `Queue done: ${result.passed.length} passed, ${result.needsFix.length} need a fix, ${result.errors.length} error(s), ${result.blocked.length} waiting.`,
