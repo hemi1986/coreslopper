@@ -268,6 +268,16 @@ export function buildH3MaxPrompt(
     if (typeof params[param] !== 'string') throw new ConfigError(`ComfyUI param ${param} must be a choice of the graph.`);
     setCombo(workflow, tag, params[param], label, param);
   }
+  const upscaleId = tagged(workflow, H3_MAX_TAGS.upscale)[0];
+  const upscale = upscaleId === undefined ? undefined : workflow[upscaleId]!.inputs.choice;
+  if (typeof upscale === 'string' && /^steppe 2x on top\b/i.test(upscale)) {
+    // v1.3.1 scales the 2x frames back to the Megapixels size (node "2x frames -> your Megapixels size"): a bench gave
+    // 1920x1088 at 2.0 MP, the size Off gives, at the cost of the upscale.
+    throw new ConfigError(
+      `ComfyUI workflow ${label}: upscale "Steppe 2x on top" gives no more resolution than "Off" in this graph ` +
+        '(its 2x frames are scaled back to the Megapixels size) and only costs time. Pick "Off" at the size you want.',
+    );
+  }
   if (params.better_sound !== undefined) {
     if (typeof params.better_sound !== 'boolean') throw new ConfigError('ComfyUI param better_sound must be true or false.');
     setInput(workflow, H3_MAX_TAGS.betterSound, 'value', params.better_sound, label);

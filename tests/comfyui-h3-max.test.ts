@@ -304,6 +304,10 @@ describe('the MiniMax H3 Max workflow', () => {
       /speed "warp" is not a choice\. Choices: pi-H3 4 steps .* \| MiniMax turbo LoRA \(8 steps\)/,
     );
     await expect(comfy.buildPrompt(input({}, { ...QUALITY, speed: 'pi-H3' }), 'textToVideo')).rejects.toThrow('is ambiguous');
+    // v1.3.1 scales the 2x frames back to the Megapixels size: no more resolution than Off.
+    await expect(comfy.buildPrompt(input({}, { ...QUALITY, upscale: 'Steppe 2x on top' }), 'textToVideo')).rejects.toThrow(
+      'gives no more resolution than "Off"',
+    );
     await expect(comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { '94:38.lora_name': 'x' } }), 'textToVideo')).rejects.toThrow(
       'must address a cs: tag',
     );
