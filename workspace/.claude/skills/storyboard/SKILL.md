@@ -119,11 +119,12 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 
 ## Camera shots
 
-An AI clip whose moment a camera move carries names a **Camera Shot** (ADR 0072) in `cameraShot: <slug>`: read `.claude/skills/h3-camera-shots/shots/INDEX.md` and pick by what a viewer sees, then read the shot's recipe.
+An AI clip whose moment a camera move carries names a **Camera Shot** (ADR 0072, 0076) in `cameraShot: <slug>`: read `.claude/skills/h3-camera-shots/shots/INDEX.md` and pick by what a viewer sees, then read the shot's recipe.
 
 - **A highlight, not the default:** choose a camera shot where the move carries the moment – the theme, a peak of the song or script, the genre. Most AI clips keep their ordinary `camera` direction.
 - **AI clips only:** only an AI clip that is no lip-sync shot takes `cameraShot`, and a camera shot of two or three subjects needs that many characters in `refs.characters` (`validate` refuses the rest).
 - **Mind the library's needs:** check the recipe's opening framing, its subjects, and whether it needs a place with foreground or a horizon; stock framing or a missing foreground turns the move into another shot.
+- **From the keyframe:** the clip starts on the shot's keyframe and runs on the shot's video model like every other clip (ADR 0076), so write the keyframe at the recipe's opening framing. Only when the move must not be held back by a keyframe, set `cameraRoute: reference`: the clip is then reference-to-video without a keyframe on plain MiniMax H3, at that model's size and look (ADR 0072).
 - **Shorter than the clip:** the library's clip is 124 frames (5.17 s) or 192 frames (8 s); a storyboard shot is often shorter. After `ai-clips` watches the clip, set the shot's `clipIn` to the second where its best window starts.
 - **In `storyboard.md`,** list each camera shot with its reason in a "Camera shots" table:
 

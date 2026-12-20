@@ -425,6 +425,12 @@ export const ShotSchema = z.object({
    */
   cameraShot: z.string().optional(),
   /**
+   * How a camera shot's clip is made (ADR 0076): `keyframe` (the default) like any AI clip, from the shot's keyframe
+   * on the shot's video model with the move in the prompt; `reference`, the opt-in, as reference-to-video without a
+   * keyframe at the shot library's settings (ADR 0072). Only a shot that names a camera shot sets it.
+   */
+  cameraRoute: z.enum(['keyframe', 'reference']).optional(),
+  /**
    * The second inside the shot's clip (`clipIn`) where the shot starts showing it (ADR 0072): an AI clip or footage
    * shot, zero or more. Without it the clip plays from 0.
    */

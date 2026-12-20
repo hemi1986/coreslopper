@@ -658,6 +658,9 @@ function validateMotionFx(
  * with enough characters on screen for the camera shot's subjects.
  */
 function validateCameraShot(shot: Shot): void {
+  if (shot.cameraRoute !== undefined && shot.cameraShot === undefined) {
+    throw new ValidationError(`${shot.id}: cameraRoute needs a cameraShot`);
+  }
   if (shot.cameraShot === undefined) return;
   if (shot.source !== 'ai-clip' || shot.lipSync) {
     throw new ValidationError(`${shot.id}: only an AI clip without lip-sync takes a camera shot`);

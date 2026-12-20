@@ -155,33 +155,32 @@ describe('camera-shot generation', () => {
   });
 
   it('ST-215: Another video model refuses a camera-shot item', async () => {
+    // On the reference route (cameraRoute: reference, ADR 0076): a text-to-video camera shot on a cloud model.
     const comfy = fakeComfy();
-    const target = project(
-      { video: { provider: 'fal', model: 'kling-4' } },
-      { image: 'comfyui', video: 'fal' },
-    );
+    const target = project({ video: { provider: 'higgsfield', model: 'happy-wan' } }, { image: 'comfyui', video: 'higgsfield' });
     let created = 0;
     const providerFactory = (kind: ProviderKind): Provider => {
       created += 1;
       return factory(comfy.fetchImpl)(kind);
     };
+    const item = { ...referenceItem('whip-pan'), id: 'clip:shot-009', operation: 'textToVideo', role: 'video.text_to_video', references: [] };
+    await expect(
+      runBatch(target, BatchSchema.parse([item]), { log: false, providerFactory, cacheKey: { test: randomUUID() } }),
+    ).rejects.toThrow('camera shot whip-pan runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not higgsfield/happy-wan');
+    expect(created).toBe(0);
+    expect(comfy.calls).toHaveLength(0);
+  });
+
+  it('ADR 0076: A camera shot from its keyframe runs on another video model too', async () => {
+    const target = project({ video: { provider: 'fal', model: 'kling-4' } }, { image: 'comfyui', video: 'fal' });
     const item = {
       ...referenceItem('whip-pan'),
       id: 'clip:shot-009',
       operation: 'imageToVideo',
       role: 'video.image_to_video.fast',
     };
-    await expect(
-      runBatch(target, BatchSchema.parse([item]), {
-        log: false,
-        providerFactory,
-        cacheKey: { test: randomUUID() },
-      }),
-    ).rejects.toThrow(
-      'camera shot whip-pan runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not fal/kling-4',
-    );
-    expect(created).toBe(0);
-    expect(comfy.calls).toHaveLength(0);
+    const [done] = await runBatch(target, BatchSchema.parse([item]), { dryRun: true, log: false });
+    expect(done!.resolved).toMatchObject({ provider: 'fal', model: 'kling/v4/image-to-video' });
   });
 
   it('ST-215: Keyframe completion is refused for a camera shot', async () => {
@@ -217,45 +216,16 @@ describe('camera-shot generation', () => {
     expect(comfy.calls).toHaveLength(0);
   });
 
-  it('refuses a camera shot on an image-to-video, first-and-last-frame or lip-sync item', async () => {
-    const refused = async (target: BatchTarget, item: Record<string, unknown>) => {
-      const comfy = fakeComfy();
-      let created = 0;
-      const providerFactory = (kind: ProviderKind): Provider => {
-        created += 1;
-        return factory(comfy.fetchImpl)(kind);
-      };
-      await expect(
-        runBatch(target, BatchSchema.parse([item]), {
-          log: false,
-          providerFactory,
-          cacheKey: { test: randomUUID() },
-        }),
-      ).rejects.toThrow(
-        `camera shot ${String(item.cameraShot)} needs a reference-to-video item (or reference-less text-to-video); ${String(item.operation)} takes no camera shot`,
-      );
-      expect(created).toBe(0);
-      expect(comfy.calls).toHaveLength(0);
+  it('refuses a camera shot on a lip-sync item', async () => {
+    const comfy = fakeComfy();
+    let created = 0;
+    const providerFactory = (kind: ProviderKind): Provider => {
+      created += 1;
+      return factory(comfy.fetchImpl)(kind);
     };
-
-    const local = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
-    await refused(local, {
-      ...referenceItem('dolly-zoom'),
-      id: 'clip:shot-020',
-      operation: 'imageToVideo',
-      role: 'video.image_to_video.quality',
-    });
-    await refused(local, {
-      ...referenceItem('dolly-zoom'),
-      id: 'clip:shot-021',
-      operation: 'firstLastFrameToVideo',
-      role: 'video.first_last_frame',
-      references: ['assets/refs/hero.png', 'assets/refs/hero.png'],
-    });
-
     const vast = project({}, { image: 'comfyui', video: 'vast', lipsync: 'vast' });
     writeFileSync(join(vast.paths.root, 'assets/refs/vocal.wav'), silentWav(1));
-    await refused(vast, {
+    const item = {
       operation: 'lipSync',
       role: 'video.lipsync',
       id: 'clip:shot-022',
@@ -264,7 +234,30 @@ describe('camera-shot generation', () => {
       references: ['assets/refs/hero.png'],
       audio: 'assets/refs/vocal.wav',
       seed: 5,
-    });
+    };
+    await expect(
+      runBatch(vast, BatchSchema.parse([item]), { log: false, providerFactory, cacheKey: { test: randomUUID() } }),
+    ).rejects.toThrow('camera shot dolly-zoom needs an image-to-video or first-and-last-frame item from its keyframe');
+    expect(created).toBe(0);
+    expect(comfy.calls).toHaveLength(0);
+  });
+
+  it('ADR 0076: A camera shot from its keyframe stays on the shot model with its settings', async () => {
+    const target = project({}, { image: 'comfyui', video: 'comfyui' });
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+    const item = {
+      ...referenceItem('orbit-360'),
+      operation: 'imageToVideo',
+      role: 'video.image_to_video.quality',
+      references: ['assets/refs/hero.png'],
+    };
+    const [done] = await runBatch(target, BatchSchema.parse([item]), { dryRun: true });
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(done!.resolved.params).toMatchObject({ speed: 'MiniMax turbo', upscale: 'Steppe 2x', megapixels: 2 });
+    expect(done!.resolved.params).not.toHaveProperty('steps');
+    expect(done!.resolved.durationSeconds).toBe(5.17);
+    expect(lines.some((line) => line.includes('camera shot orbit-360 · from the keyframe · comfyui/minimax-h3-max'))).toBe(true);
   });
 
   it('a camera shot on the local default switches the Max graph to plain H3 (ST-232)', async () => {

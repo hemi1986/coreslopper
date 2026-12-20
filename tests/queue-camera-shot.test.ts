@@ -1,6 +1,7 @@
 /**
- * ST-214: the queue builds a camera-shot clip as a reference-to-video item from the shot's character and prop
- * references, without a keyframe, at the shot library's clip length.
+ * ADR 0076: the queue builds a camera-shot clip from its keyframe like any AI clip, at the shot library's clip length;
+ * `cameraRoute: reference` opts into ST-214's reference-to-video item from the shot's character and prop references,
+ * without a keyframe.
  */
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,10 +86,29 @@ async function cameraProject(shots: Record<string, unknown>[]): Promise<LoadedPr
 }
 
 describe('camera-shot clips in the queue', () => {
+  it('builds a camera-shot clip from its keyframe on the shot model, at the library length', async () => {
+    const project = await cameraProject([
+      { id: 'shot-004', cameraShot: 'dolly-zoom', refs: { style: [], characters: ['mara'], sets: [], props: [], states: {} } },
+    ]);
+
+    const { items } = await buildShotItems(project, { kind: 'clip', shots: ['004'] });
+    addToQueue(project, items);
+
+    const item = loadQueue(project.paths.assets).items.find((entry) => entry.id === 'clip:shot-004')!;
+    expect(item.item).toMatchObject({
+      operation: 'imageToVideo',
+      cameraShot: 'dolly-zoom',
+      references: ['assets/keyframes/shot-004.png'],
+      durationSeconds: 5.17,
+    });
+    expect(item.after).toEqual(['keyframe:shot-004']);
+  });
+
   it('ST-214: A camera-shot clip is reference-to-video from the character references', async () => {
     const project = await cameraProject([
       {
         id: 'shot-004',
+        cameraRoute: 'reference',
         cameraShot: 'dolly-zoom',
         refs: {
           style: [],
@@ -118,6 +138,7 @@ describe('camera-shot clips in the queue', () => {
     const project = await cameraProject([
       {
         id: 'shot-006',
+        cameraRoute: 'reference',
         cameraShot: 'yoyo-zoom',
         refs: { style: [], characters: ['mara'], sets: [], props: [], states: {} },
       },
@@ -169,6 +190,7 @@ describe('camera-shot clips in the queue', () => {
     const project = await cameraProject([
       {
         id: 'shot-011',
+        cameraRoute: 'reference',
         cameraShot: 'aerial-pullback',
         refs: { style: [], characters: [], sets: [], props: [], states: {} },
       },

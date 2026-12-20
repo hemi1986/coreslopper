@@ -678,8 +678,11 @@ The structured prompt of a plain MiniMax H3 model (`h3` in a batch item; every `
 _Avoid_: H3 template, six-section prompt
 
 **Camera Shot**:
-A named cinematic camera move from the shot library – a dolly zoom, a whip pan, a crash zoom – that a storyboard shot names in `cameraShot`. Its clip is rendered on plain MiniMax H3 reference-to-video without a keyframe and without the turbo LoRA, with the camera clause of its recipe in the H3 prompt.
+A named cinematic camera move from the shot library – a dolly zoom, a whip pan, a crash zoom – that a storyboard shot names in `cameraShot`. Its clip starts on the shot's keyframe and runs on the shot's video model, with the camera clause of its recipe in the prompt; on the **Camera Route** `reference` it is rendered on plain MiniMax H3 reference-to-video without a keyframe and without the turbo LoRA.
 _Avoid_: camera move (alone: the free-text `camera` direction of a shot), shot type
+
+**Camera Route**:
+How a camera shot's clip is made, `cameraRoute` on the shot: `keyframe`, the default, from the keyframe on the shot's video model; `reference`, the opt-in, reference-to-video without a keyframe on plain MiniMax H3 at the shot library's settings.
 
 **Shot Library**:
 The camera shots the workspace ships in the `h3-camera-shots` skill: one recipe each with what a viewer sees, the camera clause, the opening framing, the clip length and its pitfalls. Vendored from loopforge's MIT-licensed `minimaxh3-shots-skills`.

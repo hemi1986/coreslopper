@@ -548,7 +548,9 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
       if (shot.cameraShot !== undefined && !chosenCamera) {
         throw new ValidationError(`${shot.id}: unknown camera shot ${shot.cameraShot}`);
       }
-      if (chosenCamera) {
+      // A camera shot is built from its keyframe like any AI clip (ADR 0076); `cameraRoute: reference` opts into the
+      // keyframe-less reference-to-video of ADR 0072.
+      if (chosenCamera && shot.cameraRoute === 'reference') {
         const references = shotReferences(project, shot, { includePlate: false });
         const operation = references.length > 0 ? 'referenceToVideo' : 'textToVideo';
         item = {
@@ -609,7 +611,10 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
           role,
           ...(fl2va ? { fl2va: fl2vaFromPlain(shot.prompts.video, { endFrame: end !== undefined }) } : { prompt: shot.prompts.video }),
           references: end ? [start, end] : [start],
-          durationSeconds: clipSeconds(project, shot, cues),
+          ...(chosenCamera ? { cameraShot: chosenCamera.slug } : {}),
+          durationSeconds: chosenCamera
+            ? cameraClipSeconds(shot, chosenCamera.slug, chosenCamera.frames)
+            : clipSeconds(project, shot, cues),
           seed: 2000 + number,
         };
       }

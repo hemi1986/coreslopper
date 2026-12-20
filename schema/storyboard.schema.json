@@ -394,6 +394,13 @@
           "cameraShot": {
             "type": "string"
           },
+          "cameraRoute": {
+            "type": "string",
+            "enum": [
+              "keyframe",
+              "reference"
+            ]
+          },
           "clipIn": {
             "type": "number"
           },

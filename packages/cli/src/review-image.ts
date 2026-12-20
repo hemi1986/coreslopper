@@ -87,8 +87,10 @@ export function buildReviewPrompt(input: {
   projectDir: string;
   images: string[];
   shot?: string;
-  /** The shot's camera shot slug (ADR 0072): a reference-to-video clip without a keyframe or plate. */
+  /** The shot's camera shot slug (ADR 0072, 0076). */
   cameraShot?: string;
+  /** The camera shot's clip is reference-to-video without a keyframe or plate (`cameraRoute: reference`, ADR 0072). */
+  cameraReference?: boolean;
   /** A blockout preview under review (ST-229): the shot's description is the reference. */
   blockout?: { preview: string };
   /** A clip with a control video: its blockout preview and the preview's frames at the same positions. */
@@ -123,7 +125,7 @@ export function buildReviewPrompt(input: {
     lines.push(
       `The clip continues the clip of shot ${input.continues}: ${input.clip.startFrame} is that clip's last frame. Compare the first frame with it. A visible jump is a blocking defect: a pose, a position, the framing, the set or the light that does not follow on.`,
     );
-  } else if (input.clip?.startFrame && input.cameraShot === undefined && input.controlPreview === undefined && input.blockout === undefined) {
+  } else if (input.clip?.startFrame && !input.cameraReference && input.controlPreview === undefined && input.blockout === undefined) {
     lines.push(
       input.clip.psnr !== undefined && input.clip.psnr < START_DRIFT_DB
         ? `The clip starts from the keyframe ${input.clip.startFrame}, but its first frame differs from it (PSNR ${input.clip.psnr.toFixed(1)} dB): compare the two, and fail the clip when the framing, the set, or a character's design changed.`
@@ -141,6 +143,10 @@ export function buildReviewPrompt(input: {
         `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (description, camera, refs.props, refs.states) and its blockout plan in ${input.projectDir}/assets/blockouts/${input.shot}.json (mannequins, moves, props, camera keys, control type and strength); judge this clip with a control video against its blockout preview ${input.controlPreview.preview} at the same frames (first, middle, last): ${input.controlPreview.frames.join(', ')}.`,
         "A mannequin's place, a move or a camera move the clip does not follow is a blocking defect.",
         'The fix prompt names a new prompt, a changed blockout, or a higher control strength (up to 1.5); the ai-clips agent applies it with `queue add --replace`.',
+      );
+    } else if (input.cameraShot !== undefined && !input.cameraReference) {
+      lines.push(
+        `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (cameraShot, keyframe prompt, refs.props, refs.states) and judge the clip against its camera shot recipe at .claude/skills/h3-camera-shots/shots/${input.cameraShot}.md – its Effect, what a viewer sees – and against the keyframe it starts from.`,
       );
     } else if (input.cameraShot !== undefined) {
       lines.push(
@@ -405,10 +411,11 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   const neighbours = options.shot && !options.blockout && !(clip && blockoutShot) ? neighbourKeyframes(shotIds, options.shot, keyframesDir) : [];
   const rel = (path: string) => relative(root, path) || path;
   // Only the clip is reference-to-video: the shot's keyframe is still reviewed against its prompt and plate.
-  const cameraShot = clip && options.shot ? project?.storyboard?.shots.find((shot) => shot.id === options.shot)?.cameraShot : undefined;
+  const cameraShot = clip && options.shot ? storyboardShot?.cameraShot : undefined;
+  const cameraReference = cameraShot !== undefined && storyboardShot?.cameraRoute === 'reference';
   // A clip is also measured against the keyframe it starts from: a model that lets go of the start frame shows here.
-  // A camera-shot clip and a clip with a control video are reference-to-video without a keyframe or plate (ADR 0072,
-  // 0073), so they have no start frame to measure.
+  // A camera-shot clip on the reference route and a clip with a control video are reference-to-video without a
+  // keyframe or plate (ADR 0072, 0073), so they have no start frame to measure.
   // A Ripple attempt is judged against its edited frame instead: the change may touch the first frame too.
   // The record names its files relative to the project.
   const ripple = clip && project ? rippleRecordOf(join(project.paths.assets, 'review', 'ripples.jsonl'), relative(project.paths.root, clip), clip) : undefined;
@@ -416,7 +423,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
   if (edited && !existsSync(edited)) throw new ValidationError(`Missing edited frame of the Ripple: ${edited}`);
   let startFrame: string | undefined;
   let startFramePsnr: number | undefined;
-  if (clip && options.shot && cameraShot === undefined && !blockoutShot) {
+  if (clip && options.shot && !cameraReference && !blockoutShot) {
     // A Ripple attempt keeps only a chained shot's start frame, its predecessor's last frame: what must follow on.
     const chainStart = join(keyframesDir, 'chain', `${options.shot}-start.png`);
     const candidates = options.startFrame
@@ -441,7 +448,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     shot: shotId,
     ...(options.blockout !== undefined ? { blockout: { preview: rel(preview!) } } : {}),
     ...(previewFrames !== undefined ? { controlPreview: { preview: rel(preview!), frames: previewFrames.map(rel) } } : {}),
-    ...(cameraShot !== undefined ? { cameraShot } : {}),
+    ...(cameraShot !== undefined ? { cameraShot, ...(cameraReference ? { cameraReference } : {}) } : {}),
     ...(guideFrame ? { guideFrame: { number: guideFrame.number, keyframe: rel(guideFrame.keyframe) } } : {}),
     ...(endKeyframe ? { endKeyframe: { keyframe: rel(endKeyframe.keyframe) } } : {}),
     ...(endCheck ? { endCheck: { frame: rel(endCheck.frame), image: rel(endCheck.image) } } : {}),

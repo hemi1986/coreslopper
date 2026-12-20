@@ -68,6 +68,10 @@ describe('storyboard camera shots', () => {
     expect(resolved.shots[0]!.cameraShot).toBe('dolly-zoom');
   });
 
+  it('refuses a cameraRoute without a camera shot', () => {
+    expect(message(() => resolveShot({ cameraRoute: 'reference' }))).toBe('shot-004: cameraRoute needs a cameraShot');
+  });
+
   it('ST-212: An unknown camera shot is refused with the known ones', () => {
     const text = message(() => resolveShot({ cameraShot: 'bullet-time' }));
 
