@@ -260,14 +260,31 @@ export async function clipFrame(clip: string, position: FramePosition, output: s
   if (!existsSync(clip)) throw new ValidationError(`Missing clip: ${clip}`);
   await ensureDir(dirname(output));
   if (position === 'last') {
-    // Seek close to the end, then keep overwriting: the file ends up as the final frame.
-    ffmpeg(['-sseof', '-0.5', '-i', clip, '-update', '1', output]);
+    // Seek a second before the picture ends, then keep overwriting: the file ends up as the final frame. The picture's
+    // own end counts, not the file's: a sound track longer than the picture puts the file's end past the last frame.
+    const start = Math.max(0, videoSeconds(clip) - 1);
+    ffmpeg(['-ss', start.toFixed(3), '-i', clip, '-map', '0:v:0', '-update', '1', output]);
   } else {
     const seconds = position === 'first' ? 0 : (mediaInfo(clip).seconds ?? 0) / 2;
     ffmpeg(['-ss', seconds.toFixed(3), '-i', clip, '-frames:v', '1', '-update', '1', output]);
   }
   if (!existsSync(output)) throw new ValidationError(`Could not read the ${position} frame of ${clip}.`);
   return output;
+}
+
+/** How long a clip's picture runs, in seconds: its video stream's duration, else the file's. */
+export function videoSeconds(clip: string): number {
+  const raw = execFileSync(
+    resolveBinary('ffprobe'),
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration:format=duration', '-of', 'json', clip],
+    { encoding: 'utf8' },
+  );
+  const data = JSON.parse(raw) as { streams?: { duration?: string }[]; format?: { duration?: string } };
+  const stream = Number(data.streams?.[0]?.duration);
+  if (Number.isFinite(stream) && stream > 0) return stream;
+  const format = Number(data.format?.duration);
+  if (Number.isFinite(format) && format > 0) return format;
+  throw new ValidationError(`Could not read the duration of ${clip}.`);
 }
 
 /** The frame of a clip at `seconds`. */
