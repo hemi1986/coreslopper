@@ -46,7 +46,8 @@ describe('resolving an operation', () => {
       providers: providers({ video: 'comfyui' }),
       model_choice: { video: { provider: 'comfyui', model: 'minimax-h3-pika' }, first_last_frame: { provider: 'comfyui', model: 'ltx-2.5-quality' } },
     } as never;
-    expect(resolve('image_to_video', config).entry.model).toBe('pika-h3-flf2va');
+    // The group's pick names an earlier id of the Max model: it runs that model on the id's preset.
+    expect(resolve('image_to_video', config)).toMatchObject({ entry: { model: 'h3-max' }, preset: 'pika' });
     expect(resolve('first_last_frame', config).entry.model).toBe('ltx-flf2v-quality');
     const shot = { id: 'shot-004', choice: { video: { provider: 'fal', model: 'kling-4-flash' } } } as never;
     const clip = resolve('image_to_video', config, { shot });
@@ -69,11 +70,14 @@ describe('resolving an operation', () => {
   });
 
   it('reads the keys and slugs of ADR 0060: keyframe as image, clip as video, a slug as its model', () => {
-    const parsed = ModelChoiceSchema.parse({ keyframe: { provider: 'comfyui', model: 'qwen-edit-quality' }, clip: { provider: 'comfyui', model: 'pika-h3-flf2va' } });
-    expect(parsed).toEqual({ image: { provider: 'comfyui', model: 'qwen-edit-quality' }, video: { provider: 'comfyui', model: 'pika-h3-flf2va' } });
+    const parsed = ModelChoiceSchema.parse({ keyframe: { provider: 'comfyui', model: 'qwen-edit-quality' }, clip: { provider: 'comfyui', model: 'ltx-i2v-quality' } });
+    expect(parsed).toEqual({ image: { provider: 'comfyui', model: 'qwen-edit-quality' }, video: { provider: 'comfyui', model: 'ltx-i2v-quality' } });
     const config = { providers: providers({ image: 'comfyui', video: 'comfyui' }), model_choice: parsed } as never;
     expect(resolve('text_to_image', config).model.id).toBe('qwen-image-quality');
-    expect(resolve('reference_to_video', config).entry.model).toBe('pika-h3-ref2va');
+    expect(resolve('image_to_video', config).model.id).toBe('ltx-2.5-quality');
+    // The slug of a graph that is gone names no model: the pick is refused with the models the provider has.
+    const gone = { providers: providers({ video: 'comfyui' }), model_choice: { video: { provider: 'comfyui', model: 'pika-h3-flf2va' } } } as never;
+    expect(() => resolve('image_to_video', gone)).toThrow(/comfyui has no video model "pika-h3-flf2va".*allowed: minimax-h3-max, minimax-h3, ltx-2\.5/);
     expect(ModelChoiceSchema.parse({ keyframe: { provider: 'fal', model: 'a' }, image: { provider: 'fal', model: 'b' } })).toEqual({ image: { provider: 'fal', model: 'b' } });
   });
 
@@ -103,7 +107,7 @@ describe('the catalog file', () => {
 
   it('names a pick of the wrong group or an unknown model', () => {
     expect(modelChoiceProblems({ lipsync: { provider: 'comfyui', model: 'qwen-image' } }, catalog)).toEqual([
-      expect.stringMatching(/model_choice.lipsync: comfyui has no lipsync "qwen-image".*allowed: minimax-h3-pika-lipsync, minimax-h3-pika-lipsync-full, ltx-2.5-lipsync/),
+      expect.stringMatching(/model_choice.lipsync: comfyui has no lipsync "qwen-image".*allowed: minimax-h3-max, ltx-2.5-lipsync, ltx-2.5-lipsync-quality/),
     ]);
     expect(modelChoiceProblems({ image: { provider: 'fal', model: 'flux-2-dev' }, first_last_frame: { provider: 'topview', model: 'wan-3.0' } }, catalog)).toEqual([]);
   });

@@ -1202,18 +1202,16 @@ export const CatalogOperationSchema = z
     maxDuration: z.number().positive().optional(),
     /** The model a project gets for this operation at this provider when nothing picks another. */
     default: z.boolean().optional(),
-    /** A MiniMax H3 graph with the Pika Flex LoRA: its prompt form, start frame, canvas, and sound come with it. */
-    pika: z.enum(['fl2va', 'ref2va']).optional(),
     /** The Wan 2.2 graph: no sound, 16 fps with RIFE, image-to-video only. */
     wan: z.boolean().optional(),
     /**
      * A plain MiniMax H3 model (`vast`) and the **H3 Prompt** form it takes: `base` (shots, soundscape, music) or
-     * `ref` (subjects, retention, shots). A Pika model takes its Flex or FL2VA prompt instead.
+     * `ref` (subjects, retention, shots). The Max graph takes the Pika forms `fl2va` and `flex` too.
      */
     h3: z.enum(['base', 'ref']).optional(),
     /**
-     * The MiniMax H3 Ultimate Max graph (ST-232): one graph for every H3 mode. It reads a pose control video itself
-     * (ControlNet mode); a depth control video and a camera shot run on the plain H3 graphs.
+     * The MiniMax H3 Ultimate Max graph (ST-232): one graph for every H3 mode, lip-sync and both control video types
+     * included; no shot type moves a clip off it (ADR 0077).
      */
     h3Max: z.boolean().optional(),
     notes: z.string().optional(),
@@ -1374,7 +1372,7 @@ export const ModelsConfigSchema = z
     last_verified: z.string().optional(),
     /** Every model coreslopper runs, per provider, with the operations it does (ADR 0062). */
     catalog: ModelCatalogSchema,
-    /** Allowed model files per fixed workflow family: `pika-h3-ref2va`, `pika-h3-fl2va`, `h3-ref2va`, `h3-fl2va`. */
+    /** Allowed model files per fixed workflow family: `h3-ref2va`, `h3-fl2va`. */
     comfyui_locks: z.record(z.string(), ComfyUILockSchema).default({}),
   })
   .strict();

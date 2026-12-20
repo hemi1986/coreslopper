@@ -411,12 +411,16 @@ export function rejectWorkflowFlag(command: 'queue add' | 'patch', workflow: str
   );
 }
 
-/** Whether a shot's clip runs on the MiniMax H3 + Pika Flex FL2VA graph: by the model its clip operation resolves to. */
+/**
+ * Whether a clip from a keyframe gets the Pika FL2VA prompt: on the Max graph while its speed is a Pika LoRA and the
+ * clip starts on its keyframe (Multiframe takes the reference form, Extend has no keyframe).
+ */
 function clipIsFl2va(
   project: LoadedProject,
   shot: Shot,
   models: ModelsConfig | undefined,
   operation: 'image_to_video' | 'first_last_frame' = 'image_to_video',
+  fromKeyframe = true,
 ): boolean {
   if (!models) return false;
   const resolved = resolveModel(modelCatalog(models), {
@@ -424,7 +428,8 @@ function clipIsFl2va(
     config: project.config,
     shot: { id: shot.id, choice: effectiveShotChoice(shot, project.config.model_choice) },
   });
-  return resolved.provider === 'comfyui' && resolved.pika === 'fl2va';
+  if (resolved.provider !== 'comfyui' || resolved.h3Max !== true) return false;
+  return fromKeyframe && /^pika\b/i.test(String(resolved.params.speed ?? ''));
 }
 
 /**
@@ -589,8 +594,8 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         // A shot with an end keyframe runs first-and-last-frame from its keyframe to it.
         const end = shot.prompts.endKeyframe !== undefined && !chained ? endKeyframeImage(shot.id) : undefined;
         const role = options.role ?? (end ? 'video.first_last_frame' : 'video.image_to_video.quality');
-        const fl2va = clipIsFl2va(project, shot, models, end ? 'first_last_frame' : 'image_to_video');
         const guides = guideFrames.get(shot.id) ?? [];
+        const fl2va = clipIsFl2va(project, shot, models, end ? 'first_last_frame' : 'image_to_video', guides.length === 0 && !chained);
         const clipGuides = guides.map((frame, index) => ({
           image: guideFrameImage(shot.id, index + 1),
           atSeconds: guideFrameSecond(shot, frame),
@@ -840,7 +845,7 @@ export interface Generated {
   file: string;
   seed?: number;
   provider: string;
-  /** Resolution notes worth the queue log, e.g. a camera shot switching from Pika to plain H3. */
+  /** Resolution notes worth the queue log, e.g. the settings a camera shot's clip runs on. */
   notes?: string[];
 }
 

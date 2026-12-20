@@ -10,7 +10,6 @@ import {
   inspectWorkflow,
   nodesWithTitle,
   parseWorkflow,
-  pikaVariant,
   silentWav,
   type ComfyWorkflow,
   type FetchLike,
@@ -136,8 +135,6 @@ describe('the vast MiniMax H3 workflows', () => {
     for (const [name, operation] of EXPORTS) {
       const workflow = read(name);
       expect(h3Family(workflow), name).toBe('plain');
-      // Not a Pika graph: no Flex or FL2VA prompt, no Pika locks.
-      expect(pikaVariant(workflow), name).toBeUndefined();
       const inspection = inspectWorkflow(workflow);
       expect(inspection.operations[0], name).toBe(operation);
       expect(inspection.warnings, name).toEqual([]);

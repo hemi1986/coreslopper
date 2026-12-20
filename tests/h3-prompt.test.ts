@@ -50,7 +50,7 @@ function recording(): { calls: ProviderInput[]; options: BatchRunOptions } {
   return { calls, options: { log: false, providerFactory: factory, cacheKey: { test: Math.random() } } };
 }
 
-/** A Pika Flex prompt, which a plain H3 model refuses. */
+/** A Flex prompt, which a plain H3 model refuses. */
 const FLEX = {
   subjects: [{ is: 'the hero', picture: 1, role: 'identity anchor', features: 'red cape', avoid: 'the white backdrop of <Picture 1>' }],
   summary: 'A four-second single shot: he lifts his head.',
@@ -231,7 +231,7 @@ describe('an H3 prompt in a batch', () => {
     );
   });
 
-  it('(ST-209) the local plain H3 model takes the h3 prompt like vast and refuses a Pika prompt', async () => {
+  it('(ST-209) the local plain H3 model takes the h3 prompt like vast and refuses a Flex prompt', async () => {
     const { calls, options } = recording();
     const target = project({ video: 'comfyui/minimax-h3' });
     const h3 = { shots: [{ text: 'Live-action, a lighthouse keeper climbs the stairs.' }], soundscape: 'Wind.' };
@@ -260,13 +260,13 @@ describe('an H3 prompt in a batch', () => {
     expect(calls).toEqual([]);
   });
 
-  it('ST-186: An h3 prompt on a Pika model is refused with the right object', async () => {
+  it('an h3 prompt on a model without the H3 form is refused, and the message says what the model takes', async () => {
     const { calls, options } = recording();
-    const target = project({ video: 'comfyui/minimax-h3-pika' });
+    const target = project({ video: 'higgsfield/happy-wan' });
     const batch = BatchSchema.parse([
       { operation: 'referenceToVideo', role: 'video.reference_to_video', references: ['assets/refs/hero.png'], durationSeconds: 4, h3: REF },
     ]);
-    await expect(runBatch(target, batch, options)).rejects.toThrow('comfyui/minimax-h3-pika is a Pika model: give "flex" for it, not "h3".');
+    await expect(runBatch(target, batch, options)).rejects.toThrow('higgsfield/happy-wan takes no h3 prompt: give "prompt" for it.');
     expect(calls).toEqual([]);
   });
 });

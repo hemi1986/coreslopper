@@ -9,7 +9,7 @@ stage never does; without a ready rental the batch stops with that hint.
 ## The prompt
 
 A vast clip runs plain MiniMax H3: write its prompt as an `h3` object by [`h3.md`](h3.md), or one to three plain
-sentences where `h3.md` allows them. Flex (`flex`) and FL2VA (`fl2va`) objects are for the Pika workflows only;
+sentences where `h3.md` allows them. Flex (`flex`) and FL2VA (`fl2va`) objects are for the local MiniMax H3 Max only;
 `generate` refuses them here. For an `h3` prompt of image-to-video, `generate` adds the line that aligns the keyframe
 to the clip's first second. First-and-last frame takes the reference form, its frames as `<Picture 1>` and
 `<Picture 2>`.

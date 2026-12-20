@@ -160,20 +160,22 @@ describe('control video generation', () => {
     expect(stronger!.result!.cached).toBe(false);
   });
 
-  it('the Max graph reads a pose control video itself; depth runs the depth graph (ST-232)', async () => {
+  it('the Max graph runs a pose and a depth control video itself, on the pick\'s settings (ADR 0077)', async () => {
     const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const pose = { video: 'assets/blockouts/shot-004.preview.mp4', type: 'pose', strength: 1 };
     const [onMax] = await runBatch(target, BatchSchema.parse([controlItem({ control: pose })]), { dryRun: true, log: false });
     expect(onMax!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
     // The pick's settings stay: no shot type changes the speed (ADR 0077).
-    expect(onMax!.resolved.params).toMatchObject({ speed: 'MiniMax turbo', upscale: 'Steppe 2x', megapixels: 2 });
+    expect(onMax!.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92 });
     expect(onMax!.resolved.params).not.toHaveProperty('turbo');
     expect(onMax!.resolved.params).not.toHaveProperty('steps');
-    expect(onMax!.resolved.notes?.join('\n')).toContain('ControlNet (pose) · speed MiniMax turbo');
+    expect(onMax!.resolved.notes?.join('\n')).toContain('ControlNet (pose) · speed Pika Flex');
 
     const [depth] = await runBatch(target, BatchSchema.parse([controlItem()]), { dryRun: true, log: false });
-    expect(depth!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control' });
-    expect(depth!.resolved.params).toMatchObject({ turbo: false, steps: 20 });
+    expect(depth!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(depth!.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92 });
+    expect(depth!.resolved.params).not.toHaveProperty('steps');
+    expect(depth!.resolved.notes?.join('\n')).toContain('ControlNet (depth) · speed Pika Flex');
   });
 
   it('ST-227: A model without control refuses the item', async () => {
@@ -214,24 +216,14 @@ describe('control video generation', () => {
     expect(comfy.calls).toHaveLength(0);
   });
 
-  it('ST-227: A Pika model switches to plain H3', async () => {
-    const comfy = fakeComfy();
+  it('a pick of the earlier id minimax-h3-pika runs the control video on the Max graph, without a switch', async () => {
     const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-pika' } });
-    const lines: string[] = [];
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
-    const [done] = await runBatch(target, BatchSchema.parse([controlItem()]), {
-      providerFactory: factory(comfy.fetchImpl),
-      cacheKey: { test: randomUUID() },
-    });
+    const [done] = await runBatch(target, BatchSchema.parse([controlItem()]), { dryRun: true, log: false });
 
-    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control' });
-    const workflow = comfy.submitted()!;
-    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3FunControlNetApply')).toBe(true);
-    expect(Object.values(workflow).some((node) => node.class_type === 'ManualSigmas')).toBe(false);
-    expect(
-      lines.some((line) => line.includes('minimax-h3-pika → minimax-h3') && line.includes('Pika')),
-    ).toBe(true);
-    expect(lines.join('\n')).toContain('h3-ref2va-control');
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(done!.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92 });
+    expect(done!.resolved.notes?.join('\n')).not.toContain('→');
+    expect(done!.resolved.notes?.join('\n')).toContain('ControlNet (depth) · speed Pika Flex');
   });
 
   it('a pose control video selects the pose graph', async () => {
@@ -376,7 +368,7 @@ describe('control video generation', () => {
       providerFactory: factory(comfy.fetchImpl),
       cacheKey: { test: randomUUID() },
     });
-    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-t2v-control' });
+    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-max' });
     expect(done!.result!.cached).toBe(false);
     expect(done!.result!.files).toHaveLength(1);
     expect(comfy.calls).toHaveLength(0);
@@ -417,7 +409,8 @@ describe('control video generation', () => {
       providerFactory: factory(comfy.fetchImpl),
       cacheKey: { test: randomUUID() },
     });
-    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-ref2va-control' });
+    // The mock runs the local default, the Max graph, which takes the control video itself.
+    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-max' });
     expect(done!.result!.cached).toBe(false);
     expect(done!.result!.files).toHaveLength(1);
     expect(comfy.calls).toHaveLength(0);

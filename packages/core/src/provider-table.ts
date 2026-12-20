@@ -12,8 +12,7 @@ import type { ModelGroup } from './schema.js';
  * - `groups`: the model groups it may be picked for.
  * - `lengthFromAudio`: a lip-sync clip's length is the length of its audio, told to it as `durationSeconds`.
  * - `plainH3`: it runs plain MiniMax H3 models, whose catalog operations may name an **H3 Prompt** form (`h3`): vast's
- *   template graphs on the rental, and the same graphs on the local `comfyui` server (ST-209); the Pika models of
- *   `comfyui` take a Flex or FL2VA prompt instead.
+ *   template graphs on the rental, and the same graphs on the local `comfyui` server (ST-209).
  * - `needsKey`: it cannot run without a secret; `env` is the `.env` name that says it is set up (the board's
  *   "no access in .env" hint). `comfyui` needs no key – `COMFYUI_URL` only says where it runs.
  *

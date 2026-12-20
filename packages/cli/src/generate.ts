@@ -26,7 +26,6 @@ import {
   cameraShot as cameraShotBySlug,
   isFreePerGeneration,
   lengthFromAudio,
-  checkFl2vaPrompt,
   checkFlexPrompt,
   checkSpokenText,
   effectiveBatchCap,
@@ -36,8 +35,6 @@ import {
   loadModelsConfig,
   loadProject,
   loadSeries,
-  pikaEndMark,
-  pikaFrames,
   recordSpend,
   remainingBudget,
   renderFl2vaPrompt,
@@ -46,12 +43,13 @@ import {
   saveState,
   isModelOperation,
   MODEL_OPERATIONS,
-  findCatalogModel,
+  defaultPreset,
+  findCatalogPick,
+  resolvedModel,
   modelCatalog,
   operationOfItem,
   operationOfRole,
   resolveModel,
-  withFl2vaAlignment,
   writeJsonAtomic,
   type BudgetCommitment,
   type CameraShot,
@@ -138,15 +136,15 @@ export const BatchItemSchema = z
      */
     out: z.string().min(1).optional(),
     /**
-     * The prompt text. A referenceToVideo item (or a lipSync item on the Pika
-     * lip-sync workflow) can give `flex` instead, a Pika FL2VA item `fl2va`.
+     * The prompt text. On the Max graph a referenceToVideo or lipSync item can give `flex` instead, an imageToVideo
+     * or firstLastFrameToVideo item `fl2va`; a MiniMax H3 model takes `h3`.
      */
     prompt: z.string().min(1).optional(),
-    /** referenceToVideo and Pika lipSync: a structured Flex prompt, rendered into `prompt` (see core/flex.ts). */
+    /** referenceToVideo and lipSync on the Max graph: a structured Flex prompt, rendered into `prompt` (see core/flex.ts). */
     flex: FlexPromptSchema.optional(),
     /**
-     * imageToVideo / firstLastFrameToVideo on the pika-h3-flf2va workflow: a
-     * structured FL2VA prompt, rendered with its alignment line (see core/fl2va.ts).
+     * imageToVideo / firstLastFrameToVideo on the Max graph: a structured FL2VA prompt, rendered with its alignment
+     * line (see core/fl2va.ts).
      */
     fl2va: Fl2vaPromptSchema.optional(),
     /**
@@ -193,7 +191,7 @@ export const BatchItemSchema = z
     message: 'firstLastFrameToVideo needs exactly two references: the start frame, then the end frame.',
   })
   .refine((item) => item.operation !== 'lipSync' || item.references.length <= REF2VA_LIMITS.images, {
-    message: `lipSync takes a start frame and an optional end frame (Pika lip-sync: up to ${REF2VA_LIMITS.images} references).`,
+    message: `lipSync takes a start frame and an optional end frame (on the Max graph: up to ${REF2VA_LIMITS.images} references).`,
   })
   .refine(
     (item) =>
@@ -219,13 +217,13 @@ export const BatchItemSchema = z
   )
   .refine(
     (item) => item.fl2va === undefined || item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo',
-    { message: '"fl2va" prompts are only for imageToVideo and firstLastFrameToVideo on pika-h3-flf2va.' },
+    { message: '"fl2va" prompts are only for imageToVideo and firstLastFrameToVideo on the Max graph.' },
   )
   .refine((item) => item.fl2va === undefined || item.durationSeconds !== undefined, {
     message: '"fl2va" needs durationSeconds: the alignment line names the second mark of the last frame.',
   })
   .refine((item) => item.flex === undefined || item.operation === 'referenceToVideo' || item.operation === 'lipSync', {
-    message: '"flex" prompts are only for referenceToVideo and Pika lipSync.',
+    message: '"flex" prompts are only for referenceToVideo and lipSync.',
   })
   .refine((item) => item.control === undefined || item.operation === 'textToVideo' || item.operation === 'referenceToVideo', {
     message: '"control" is only for textToVideo and referenceToVideo items.',
@@ -281,21 +279,18 @@ function checkVocalSource(audio: string, projectRoot: string): void {
   }
 }
 
-/** Why a plain MiniMax H3 item (vast, or the local H3 graphs since ST-209) cannot take a Pika prompt (ADR 0059, ST-186). */
+/** Why a plain MiniMax H3 item (vast, or the local H3 graphs since ST-209) cannot take a Flex or FL2VA prompt (ADR 0059, ST-186). */
 export const PLAIN_H3_PROMPT = 'runs plain MiniMax H3';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
 
-/** First and last frame of a Pika FL2VA clip may differ in aspect by at most this share (rounding to even sizes). */
-const FL2VA_ASPECT_TOLERANCE = 0.01;
-
-/** Aspects the Pika H3 graphs render; the project's master format picks one. */
+/** Aspects MiniMax H3 reference-to-video renders; the project's master format picks one. */
 const REF2VA_ASPECTS = [
   { label: '16:9', ratio: 16 / 9 },
   { label: '9:16', ratio: 9 / 16 },
 ] as const;
 
-/** The Pika aspect that matches a size, if any (2 % tolerance for rounding). */
+/** The reference-to-video aspect that matches a size, if any (2 % tolerance for rounding). */
 function ref2vaAspect(width: number, height: number): (typeof REF2VA_ASPECTS)[number] | undefined {
   return REF2VA_ASPECTS.find((aspect) => Math.abs(width / height - aspect.ratio) / aspect.ratio <= 0.02);
 }
@@ -464,21 +459,28 @@ export function quoteOperation(operation: ModelOperation, options: QuoteOptions)
   const provider = resolved.provider as ProviderKind;
   const pin = options.config?.pin;
   if (pin?.model && pin.model !== resolved.model && pin.model !== resolved.catalogId) {
-    // A bench target's model: a catalog model by its id, with its slug, settings and limit; else a slug, with the
-    // catalog's settings when it lists the slug at this provider, else none.
-    const listed = findCatalogModel(modelCatalog(options.models), provider, pin.model, operation);
-    const byId = listed?.id === pin.model ? listed.operations[operation] : undefined;
-    const entry = byId ?? (listed?.operations[operation]?.model === pin.model ? listed.operations[operation] : undefined);
+    // A bench target's model: a catalog model by its id or an earlier id of it (which names a preset), with its slug,
+    // the preset's settings and its limit; else a slug, with the catalog's settings when it lists the slug at this
+    // provider, else none.
+    const pick = findCatalogPick(modelCatalog(options.models), provider, pin.model, operation);
+    const listed = pick?.model;
+    const named = listed && (listed.id === pin.model || pick?.preset !== undefined) ? listed.operations[operation] : undefined;
+    const entry = named ?? (listed?.operations[operation]?.model === pin.model ? listed.operations[operation] : undefined);
+    const preset = named ? (pick?.preset ?? defaultPreset(listed!)) : undefined;
+    const byId = named
+      ? resolvedModel({ operation, provider, model: listed!, entry: named, source: resolved.source, ...(preset ? { preset } : {}) })
+      : undefined;
     Object.assign(resolved, {
-      ...(byId ? { catalogId: listed!.id, label: listed!.label } : {}),
+      ...(byId ? { catalogId: byId.catalogId, label: byId.label } : {}),
       model: byId?.model ?? pin.model,
-      params: { ...(entry?.params ?? {}) },
+      params: byId?.params ?? { ...(entry?.params ?? {}) },
       pricing: entry?.pricing,
       maxDuration: entry?.maxDuration ?? resolved.maxDuration,
-      pika: entry?.pika,
       wan: entry?.wan,
       h3: entry?.h3,
       h3Max: entry?.h3Max,
+      preset: byId?.preset,
+      settings: undefined,
     });
   }
   if (pin?.pricing) resolved.pricing = pin.pricing;
@@ -549,54 +551,6 @@ export function itemModelParams(
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
     ...(forced ? { provider: forced } : {}),
   }).params ?? {};
-}
-
-/**
- * The plain MiniMax H3 catalog model of a provider for an operation, used when a Pika model switches. The Max graph
- * never switches: it runs every shot type itself, on the pick's settings (ADR 0077).
- */
-function switchToPlainH3Quote(
-  quote: OperationQuote,
-  models: Awaited<ReturnType<typeof loadModelsConfig>>,
-  operation: ModelOperation,
-): { quote: OperationQuote; from: string; to: string } | undefined {
-  if (quote.resolved.pika === undefined) return undefined;
-  const plain = modelCatalog(models).models.find(
-    (candidate) =>
-      candidate.provider === quote.provider &&
-      candidate.hidden !== true &&
-      candidate.operations[operation]?.h3 !== undefined &&
-      candidate.operations[operation]?.h3Max !== true,
-  );
-  if (!plain) return undefined;
-  const entry = plain.operations[operation]!;
-  const local = isFreePerGeneration(quote.provider);
-  const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : entry.pricing;
-  if (!pricing) {
-    throw new ConfigError(`${quote.provider}/${plain.id} has no price for ${operation}. Add pricing to config/models.yaml.`);
-  }
-  return {
-    quote: {
-      provider: quote.provider,
-      operation,
-      resolved: {
-        provider: quote.provider,
-        model: entry.model,
-        params: { ...entry.params },
-        ...(entry.pricing ? { pricing: entry.pricing } : {}),
-        ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
-        ...(entry.h3 ? { h3: entry.h3 } : {}),
-        catalogId: plain.id,
-        label: plain.label,
-        operation,
-        source: quote.resolved.source,
-      },
-      pricing,
-      cost: (units: number) => (local ? 0 : estimateCost(units, pricing)),
-    },
-    from: quote.resolved.catalogId,
-    to: plain.id,
-  };
 }
 
 /** The quote of a plain MiniMax H3 item with a control video: its type picks the Fun ControlNet graph of ST-225. */
@@ -674,22 +628,6 @@ function checkGuideFrameItem(item: z.infer<typeof BatchItemSchema>, quote: Opera
 }
 
 /**
- * Why a camera-shot item on the reference route leaves a Pika model for the plain MiniMax H3 model of its provider,
- * or undefined when it stays: a shot the bench passed on Pika stays there with a Flex prompt; an H3 or plain prompt
- * is written for plain H3 (ADR 0072). The Max graph stays, on the pick's settings (ADR 0077).
- */
-function cameraSwitchReason(
-  camera: CameraShot,
-  item: z.infer<typeof BatchItemSchema>,
-  resolved: OperationQuote['resolved'],
-): string | undefined {
-  if (resolved.pika === undefined) return undefined;
-  if (camera.benchedOnPika !== true) return `Pika is not benched for ${camera.slug}`;
-  if (item.flex === undefined) return `${item.h3 ? 'an h3' : 'a plain'} prompt runs on plain MiniMax H3`;
-  return undefined;
-}
-
-/**
  * Check a Ripple item before any call: the Max workflow runs it, the clip exists, its frames fit the catalog's
  * `maxDuration` (243 frames, ST-240), and the edited frame lies inside it (ST-244). Returns the clip's absolute path
  * and length, counted in frames of its picture.
@@ -761,8 +699,6 @@ function resolveItem(
   }
   let controlPath: string | undefined;
   const camera = item.cameraShot === undefined ? undefined : cameraShotBySlug(item.cameraShot);
-  // A camera shot the bench passed on Pika runs the Pika graph as it ships (ST-242).
-  let cameraOnPika = false;
   if (item.cameraShot !== undefined && !camera) {
     throw new ValidationError(`${item.id ?? item.role}: unknown camera shot ${item.cameraShot}`);
   }
@@ -790,24 +726,11 @@ function resolveItem(
     }
     const plainH3Provider =
       quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    const pikaModel = quote.resolved.pika !== undefined && plainH3Provider;
-    if (pikaModel && camera.benchedOnPika !== true && item.flex) {
+    // The reference route runs on a MiniMax H3 model: the Max graph on the pick's settings (ADR 0077), plain H3 at
+    // the shot library's 20 steps (ADR 0072). No other model is put in its place.
+    if (quote.resolved.h3 === undefined || !plainH3Provider) {
       throw new ValidationError(
-        `camera shot ${camera.slug} is not benched on Pika: give an "h3" prompt, it runs on plain MiniMax H3`,
-      );
-    }
-    const reason = plainH3Provider ? cameraSwitchReason(camera, item, quote.resolved) : undefined;
-    cameraOnPika = pikaModel && reason === undefined;
-    if (reason) {
-      const switched = switchToPlainH3Quote(quote, models, operation);
-      if (switched) {
-        quote = switched.quote;
-        notes.push(`camera shot ${camera.slug}: ${switched.from} → ${switched.to} (${reason})`);
-      }
-    }
-    if (!cameraOnPika && (quote.resolved.h3 === undefined || !plainH3Provider)) {
-      throw new ValidationError(
-        `camera shot ${camera.slug} runs on plain MiniMax H3 (comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
+        `camera shot ${camera.slug} runs on MiniMax H3 (comfyui/minimax-h3-max, comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
       );
     }
     if (item.operation !== 'referenceToVideo' && item.operation !== 'textToVideo') {
@@ -823,21 +746,14 @@ function resolveItem(
       );
     }
     const plainH3Provider = quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    // A Pika model switches to the plain MiniMax H3 model of its provider (ADR 0073 decision 5).
-    if (quote.resolved.pika !== undefined && plainH3Provider) {
-      const switched = switchToPlainH3Quote(quote, models, operation);
-      if (switched) {
-        quote = switched.quote;
-        notes.push(`control video: ${switched.from} → ${switched.to} (Pika takes no control video; runs plain MiniMax H3)`);
-      }
-    }
     if (!plainH3Provider || (quote.resolved.h3 === undefined && quote.provider !== 'mock')) {
       throw new ValidationError(
         `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.model} takes no control video`,
       );
     }
-    // The Max graph reads a pose from the control video itself (ControlNet mode); depth runs the ST-225 graph.
-    if (quote.resolved.h3Max !== true || item.control.type !== 'pose') {
+    // The Max graph runs both control types in its ControlNet mode: it draws the pose from a pose control video and
+    // reads a depth video as it is (ADR 0077).
+    if (quote.resolved.h3Max !== true) {
       quote = controlQuote(quote, models, operation, item.operation, item.control.type);
     }
     const controlWord = controlPromptViolation(item.prompt ?? '');
@@ -866,19 +782,16 @@ function resolveItem(
   // catalog operation names the H3 Prompt form.
   const plainH3 = quote.resolved.h3 !== undefined;
   const modelName = `${provider}/${quote.resolved.catalogId}`;
-  if (plainH3 && (item.flex || item.fl2va)) {
+  // The Max graph runs the Pika LoRAs too, so it takes their prompt forms: all three are H3's own prompt structure.
+  const maxGraph = quote.resolved.h3Max === true;
+  if (plainH3 && !maxGraph && (item.flex || item.fl2va)) {
     throw new ValidationError(
-      `${modelName} ${PLAIN_H3_PROMPT}: ${item.id ?? item.role} gives "${item.flex ? 'flex' : 'fl2va'}", which is for the Pika workflows. ` +
-        'Give an "h3" prompt or a plain one (ai-clips skill, h3.md).',
+      `${modelName} ${PLAIN_H3_PROMPT}: ${item.id ?? item.role} gives "${item.flex ? 'flex' : 'fl2va'}", which only the Max graph ` +
+        'takes (comfyui / minimax-h3-max). Give an "h3" prompt or a plain one (ai-clips skill, h3.md).',
     );
   }
   if (item.h3 && !quote.resolved.h3 && provider !== 'mock') {
-    const pikaForm = quote.resolved.pika === 'fl2va' ? 'fl2va' : quote.resolved.pika ? 'flex' : undefined;
-    throw new ValidationError(
-      pikaForm
-        ? `${modelName} is a Pika model: give "${pikaForm}" for it, not "h3".`
-        : `${modelName} takes no h3 prompt: give "prompt" for it.`,
-    );
+    throw new ValidationError(`${modelName} takes no h3 prompt: give "prompt" for it.`);
   }
   if (item.operation === 'generateAudio' && item.role.startsWith('audio.voice')) checkSpokenText(item.prompt);
   if (provider === 'comfyui' && VIDEO_OPERATIONS.has(item.operation) && item.negativePrompt) {
@@ -902,13 +815,7 @@ function resolveItem(
   }
   const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
-  if (camera && cameraOnPika && !cameraFromKeyframe) {
-    // A benched shot runs the Pika graph as it ships: its LoRA, sampler and steps (ST-242).
-    notes.push(
-      `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
-        `Pika as it ships · ${pikaFrames(item.durationSeconds ?? camera.frames / 24)} frames`,
-    );
-  } else if (camera && !cameraFromKeyframe && resolved.h3Max === true) {
+  if (camera && !cameraFromKeyframe && resolved.h3Max === true) {
     // The Max graph runs the reference route in its R2V or T2V mode, on the pick's settings (ADR 0077).
     notes.push(
       `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
@@ -947,36 +854,33 @@ function resolveItem(
     notes.push(
       `control video ${basename(controlPath)} (${item.control.type}, strength ${item.control.strength}) · ` +
         `${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
-        (max ? `ControlNet (pose) · speed ${String(params.speed ?? 'as the graph ships')}` : `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'}`) +
+        (max ? `ControlNet (${item.control.type}) · speed ${String(params.speed ?? 'as the graph ships')}` : `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'}`) +
         (frames !== undefined ? ` · ${frames} frames` : ''),
     );
   }
   const local = provider === 'comfyui';
   const wan = local && resolved.wan === true;
-  // A Pika graph says so in the catalog; the mock and the cloud run none.
-  const pika = local && VIDEO_OPERATIONS.has(item.operation) ? resolved.pika : undefined;
-  const pikaLipSync = pika === 'ref2va' && item.operation === 'lipSync';
-  if (item.operation === 'lipSync' && !pikaLipSync) {
+  // Lip-sync on the Max graph runs its R2V mode: a Flex prompt and up to nine references, the keyframe first.
+  if (item.operation === 'lipSync' && !maxGraph) {
     if (item.flex && provider !== 'mock') {
       throw new ValidationError(
-        `"flex" lip-sync prompts need the Pika lip-sync workflow; this item runs ${provider}/${resolved.model}. ` +
-          'Pick comfyui / minimax-h3-pika-lipsync as the lip-sync model, or give a plain prompt.',
+        `"flex" lip-sync prompts need the Max graph; this item runs ${provider}/${resolved.model}. ` +
+          'Pick comfyui / minimax-h3-max as the lip-sync model, or give a plain prompt.',
       );
     }
     if (item.references.length > 2 && provider !== 'mock') {
-      throw new ValidationError('lipSync takes a start frame and an optional end frame; only Pika lip-sync takes more references.');
+      throw new ValidationError(
+        'lipSync takes a start frame and an optional end frame; only lip-sync on the Max graph (comfyui / minimax-h3-max) takes more references.',
+      );
     }
   }
-  if (item.fl2va && pika !== 'fl2va' && provider !== 'mock') {
+  if (item.fl2va && !maxGraph && provider !== 'mock') {
     throw new ValidationError(
-      `"fl2va" prompts need the MiniMax H3 + Pika Flex workflow; this item runs ${provider}/${resolved.model}. ` +
-        'Give a plain prompt, or pick comfyui / minimax-h3-pika as the video model.',
+      `"fl2va" prompts need the Max graph; this item runs ${provider}/${resolved.model}. ` +
+        'Give a plain prompt, or pick comfyui / minimax-h3-max as the video model.',
     );
   }
-  // Pika lip-sync takes its length from the vocal segment when the item gives none; so does lip-sync on vast.
-  if (pika && item.durationSeconds === undefined && !(pikaLipSync && item.audio)) {
-    throw new ValidationError(`${resolved.model} needs durationSeconds; it would fall back to the template's length.`);
-  }
+  // Lip-sync on the Max graph and on vast takes its length from the vocal segment when the item gives none.
   if (plainH3 && item.durationSeconds === undefined && !(item.operation === 'lipSync' && item.audio)) {
     throw new ValidationError(`${resolved.model} needs durationSeconds; it would fall back to the template's length.`);
   }
@@ -1045,11 +949,11 @@ function resolveItem(
     }
   }
 
-  // MiniMax H3 reference-to-video renders 16:9 or 9:16, on the local Pika graph and on vast alike.
-  if (item.operation === 'referenceToVideo' || pikaLipSync || (plainH3 && item.operation === 'lipSync')) {
-    if (!plainH3 && !item.h3) checkFlexPrompt(item.prompt, references.length);
+  // MiniMax H3 reference-to-video renders 16:9 or 9:16, on the Max graph, plain H3 and vast alike.
+  if (item.operation === 'referenceToVideo' || (plainH3 && item.operation === 'lipSync')) {
+    if ((!plainH3 && !item.h3) || (maxGraph && item.flex)) checkFlexPrompt(item.prompt, references.length);
     if (config.kind) {
-      const what = plainH3 ? `${item.operation} on ${modelName}` : pikaLipSync ? 'Pika lip-sync' : 'referenceToVideo';
+      const what = plainH3 ? `${item.operation} on ${modelName}` : 'referenceToVideo';
       const master = config.formats.master;
       const want = ref2vaAspect(master.width, master.height);
       if (!want) {
@@ -1134,6 +1038,15 @@ function resolveItem(
     }
   }
 
+  if (maxGraph && item.operation === 'lipSync') {
+    const seconds = item.durationSeconds ?? exactAudioSeconds;
+    notes.push(
+      `lip-sync: ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · R2V with the vocal anchored from frame 0 · ` +
+        `speed ${String(params.speed ?? 'as the graph ships')}` +
+        (seconds !== undefined ? ` · ${h3Frames(seconds)} frames` : ''),
+    );
+  }
+
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
   let prompt = item.prompt;
   let restore: ResolvedItem['restore'];
@@ -1166,51 +1079,6 @@ function resolveItem(
       notes.push(
         `wan 2.2 · quality ${clip.quality} · turbo ${clip.turbo ? 'on' : 'off'} · ${render.width}x${render.height}` +
           ' · 16 fps, RIFE x3 to 48 fps, no sound',
-      );
-    } else if (item.operation === 'referenceToVideo' || pikaLipSync) {
-      // The graph sizes itself with a ResolutionSelector: the aspect of the request and ~1 MP.
-      // The lip-sync role keeps LTX sizes for its LTX fallback; the Pika graph always renders ~0.98 MP.
-      const megapixels = pikaLipSync ? 0.98 : Number(params.megapixels ?? 0.98);
-      const width = item.width ?? master.width;
-      const height = item.height ?? master.height;
-      const factor = Math.sqrt((megapixels * 1_000_000) / (width * height));
-      render = { width: Math.round(width * factor), height: Math.round(height * factor) };
-      const max = Number(params.max_references ?? REF2VA_LIMITS.defaultImages);
-      const seconds = item.durationSeconds ?? exactAudioSeconds!;
-      notes.push(
-        `pika-h3 ${pikaLipSync ? 'ref2va lip-sync (vocal anchored from frame 0)' : 'ref2va'} · ` +
-          `${references.length}/${max} reference(s) · quality ${clip.quality} · about ` +
-          `${render.width}x${render.height} · 24 fps, ${pikaFrames(seconds)} frames ` +
-          `(${pikaEndMark(seconds)} s) · ${pikaLipSync ? 'the vocal as clip sound' : 'clip sound (SFX, dialogue)'}, no score`,
-      );
-    } else if (pika === 'fl2va') {
-      // The graph sizes itself from the start frame (~0.98 MP, multiples of 32); LTX sizes do not apply.
-      const lastFrame = item.operation === 'firstLastFrameToVideo';
-      const timing = { seconds: item.durationSeconds!, lastFrame };
-      prompt = withFl2vaAlignment(item.prompt, timing);
-      checkFl2vaPrompt(prompt, timing);
-      const start = imageSize(references[0]!);
-      if (lastFrame) {
-        // The graph stretches the first frame to the canvas and cover-crops the last one; a
-        // different aspect would silently cut the end frame, so stop instead.
-        const end = imageSize(references[1]!);
-        const drift = Math.abs((end.width / end.height) / (start.width / start.height) - 1);
-        if (drift > FL2VA_ASPECT_TOLERANCE) {
-          throw new ValidationError(
-            `pika-h3-flf2va: the end frame ${item.references[1]} is ${end.width}x${end.height}, the start frame ` +
-              `${item.references[0]} ${start.width}x${start.height}. Both frames need the same aspect ratio ` +
-              `(off by ${(drift * 100).toFixed(1)} %); the end frame would be cropped. Regenerate or crop it to the start frame's aspect.`,
-          );
-        }
-      }
-      const factor = Math.sqrt(980_000 / (start.width * start.height));
-      render = {
-        width: Math.round((start.width * factor) / 32) * 32,
-        height: Math.round((start.height * factor) / 32) * 32,
-      };
-      notes.push(
-        `pika-h3 fl2va · ${lastFrame ? 'first and last frame' : 'first frame only'} · about ${render.width}x${render.height} ` +
-          `· 24 fps, ${pikaFrames(timing.seconds)} frames (end mark ${pikaEndMark(timing.seconds)} s) · clip sound, no score`,
       );
     } else {
       if (clip.quality === 'final' && !ownSize) {

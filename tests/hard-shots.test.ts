@@ -46,15 +46,17 @@ describe('hard shots', () => {
       ],
     });
     const shots = shotModelChoices(storyboard, project);
-    const run = (shot: string, operation: 'image_to_video' | 'lipsync') =>
-      resolveModel(catalog, { operation, config, shot: { id: shot, choice: shots[shot] } }).catalogId;
-    // The hard pick names an earlier id of the Max model: it runs the model on that preset.
+    const run = (shot: string, operation: 'image_to_video' | 'lipsync') => {
+      const resolved = resolveModel(catalog, { operation, config, shot: { id: shot, choice: shots[shot] } });
+      return [resolved.catalogId, resolved.preset];
+    };
+    // Every pick names an earlier id of the Max model: it runs the model on that id's preset.
     const hardClip = resolveModel(catalog, { operation: 'image_to_video', config, shot: { id: 'shot-001', choice: shots['shot-001'] } });
     expect(hardClip).toMatchObject({ catalogId: 'minimax-h3-max', preset: 'quality', label: 'MiniMax H3 Max · quality' });
     expect(hardClip.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 2 });
-    expect(run('shot-001', 'lipsync')).toBe('minimax-h3-pika-lipsync-full');
-    expect(run('shot-002', 'image_to_video')).toBe('minimax-h3-pika');
-    expect(run('shot-002', 'lipsync')).toBe('minimax-h3-pika-lipsync');
+    expect(run('shot-001', 'lipsync')).toEqual(['minimax-h3-max', 'quality']);
+    expect(run('shot-002', 'image_to_video')).toEqual(['minimax-h3-max', 'pika']);
+    expect(run('shot-002', 'lipsync')).toEqual(['minimax-h3-max', 'pika']);
   });
 
   it('checks the hard picks against the catalog like any pick', async () => {

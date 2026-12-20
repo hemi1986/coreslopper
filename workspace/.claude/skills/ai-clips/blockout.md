@@ -95,9 +95,8 @@ check refuses a `seconds` that does not round to the frame count and names the v
    with the control video of the blockout's type, its strength and its length. `queue add` refuses a blockout that is
    not rendered or not current (its file or the shot's characters changed since the render): run `blockout` again
    first. Run `npm run cli -- models projects/<slug> --shot <shot>` and check that the clip runs on MiniMax H3: the
-   MiniMax H3 Max reads a pose blockout itself, on the settings of the shot's pick (ADR 0077), and hands a depth blockout to the depth graph, plain MiniMax H3 (local
-   `minimax-h3` or `vast`) runs both, a Pika model (the local default) switches to plain H3, another video model
-   refuses the item.
+   MiniMax H3 Max (the local default) runs a pose and a depth blockout itself, on the settings of the shot's pick (ADR 0077), plain MiniMax H3 (local
+   `minimax-h3` or `vast`) runs both on its control graphs, another video model refuses the item.
 5. **Write the H3 prompt** as `h3.md` tells: the reference form when the clip has character or prop references, the
    base form when it is text-to-video. Put it in `--overrides` on `clip:<shot>` as `"h3": { … }` like a camera-shot
    prompt; the prompt describes the real scene – who is where, what they do, the props and the camera move, matching

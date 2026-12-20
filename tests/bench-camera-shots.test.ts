@@ -1,5 +1,6 @@
 // The shipped `camera-shots` bench set (ST-219): five camera shots from one character sheet, each as an H3 reference
-// prompt and as the same Flex prompt, so plain MiniMax H3 and Pika H3 Flex can be compared (ADR 0072 decision 4).
+// prompt and as the same Flex prompt, so plain MiniMax H3 and the Max graph's Pika Flex preset can be compared
+// (ADR 0072 decision 4).
 import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -75,8 +76,9 @@ function fakeComfy(): ComfyWorkflow[] {
     }
     if (url.includes('/history/')) {
       const clip = { filename: 'clip.mp4', subfolder: '', type: 'output' };
+      const output = nodesWithTitle(prompts.at(-1)!, 'cs_output')[0]!;
       return json({
-        p0000000001: { status: { status_str: 'success', completed: true }, outputs: { '92': { images: [clip] } } },
+        p0000000001: { status: { status_str: 'success', completed: true }, outputs: { [output]: { images: [clip] } } },
       });
     }
     if (url.includes('/view?')) return new Response(Buffer.from('mp4'), { status: 200 });
@@ -118,7 +120,7 @@ describe('camera-shots bench set', () => {
   });
 
   // One case stands for the five: the settings belong to the targets, and each render waits for the VRAM sampler.
-  it('renders one seed on both targets: plain H3 with the camera-shot settings, Pika Flex unswitched', async () => {
+  it('renders one seed on both targets: plain H3 with the camera-shot settings, the Max graph on its Pika Flex preset', async () => {
     const paths = await cameraBench();
     const workflows = fakeComfy();
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -129,8 +131,9 @@ describe('camera-shots bench set', () => {
       ['camera-pika', 'ok', 2190],
     ]);
     const [plain, pika] = workflows as [ComfyWorkflow, ComfyWorkflow];
-    const isPika = (workflow: ComfyWorkflow) => Object.values(workflow).some((node) => node.class_type === 'ManualSigmas');
-    expect([isPika(plain), isPika(pika)]).toEqual([false, true]);
+    // The second target runs the Max graph, which sets the LoRA and its steps through its speed choice.
+    expect(nodesWithTitle(plain, 'cs_speed')).toEqual([]);
+    expect(String(tagged(pika, 'cs_speed', 'choice'))).toMatch(/^Pika Flex \(/);
     expect(tagged(plain, 'cs_turbo')).toBe(false);
     expect(tagged(plain, 'cs_steps')).toBe(20);
     expect(tagged(plain, 'cs_ref_image_size', 'ref_image_size')).toBe('max');

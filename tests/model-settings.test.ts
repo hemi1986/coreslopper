@@ -15,14 +15,17 @@ import { operationTable } from '@coreslopper/core';
 // lists what may be set. The shot type never changes them.
 
 const providers = { image: 'comfyui', video: 'comfyui', lipsync: 'comfyui' } as never;
-const run = async (choice: ModelChoice, operation: 'image_to_video' | 'reference_to_video' | 'video_ripple' = 'image_to_video') =>
+const run = async (
+  choice: ModelChoice,
+  operation: 'image_to_video' | 'reference_to_video' | 'video_ripple' | 'lipsync' = 'image_to_video',
+) =>
   resolveModel(modelCatalog(await loadModelsConfig()), { operation, config: { providers, model_choice: choice } });
 
 describe('a pick of a model with settings', () => {
   it('runs the default preset when the pick names none', async () => {
     const resolved = await run({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
-    expect(resolved).toMatchObject({ catalogId: 'minimax-h3-max', model: 'h3-max', preset: 'turbo', label: 'MiniMax H3 Max · turbo' });
-    expect(resolved.params).toEqual({ speed: 'MiniMax turbo', upscale: 'Steppe 2x', megapixels: 2, better_sound: true });
+    expect(resolved).toMatchObject({ catalogId: 'minimax-h3-max', model: 'h3-max', preset: 'pika', label: 'MiniMax H3 Max · Pika Flex, ~1 MP' });
+    expect(resolved.params).toEqual({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92, better_sound: false });
   });
 
   it('runs the preset of the pick, and its settings over the preset', async () => {
@@ -39,6 +42,33 @@ describe('a pick of a model with settings', () => {
     expect((await run({ video: pick }, 'reference_to_video')).params).toMatchObject({ speed: 'Pika Flex', megapixels: 2 });
     // A Ripple edits at its own size.
     expect((await run({ video: pick }, 'video_ripple')).params).toMatchObject({ megapixels: 0.52, upscale: 'Steppe 2x' });
+  });
+
+  it('lip-sync runs on the video pick and its settings when no lip-sync pick is set; the sound pass stays off', async () => {
+    const video = { provider: 'comfyui', model: 'minimax-h3-max', preset: 'quality', settings: { megapixels: 1.5 } } as const;
+    const resolved = await run({ video }, 'lipsync');
+    expect(resolved).toMatchObject({ catalogId: 'minimax-h3-max', model: 'h3-max', preset: 'quality', h3: 'ref', h3Max: true });
+    expect(resolved.params).toEqual({ speed: 'Pika Flex', upscale: 'Off', megapixels: 1.5, better_sound: false });
+    // A lip-sync pick wins, on the project or on the shot.
+    const own = await run({ video, lipsync: { provider: 'comfyui', model: 'ltx-2.5-lipsync' } }, 'lipsync');
+    expect(own.catalogId).toBe('ltx-2.5-lipsync');
+    // A video model that does not lip-sync leaves it to the lip-sync default.
+    const ltx = await run({ video: { provider: 'comfyui', model: 'ltx-2.5' } }, 'lipsync');
+    expect(ltx.catalogId).not.toBe('ltx-2.5');
+    // The shot's video pick stands in on its shot.
+    const catalog = modelCatalog(await loadModelsConfig());
+    const shot = resolveModel(catalog, {
+      operation: 'lipsync',
+      config: { providers, model_choice: {} },
+      shot: { id: 'shot-004', choice: { video: { provider: 'comfyui', model: 'minimax-h3-max', preset: 'pika' } } },
+    });
+    expect(shot).toMatchObject({ catalogId: 'minimax-h3-max', preset: 'pika' });
+    // Lip-sync at another provider than the video pick's keeps that provider.
+    const cloud = resolveModel(catalog, {
+      operation: 'lipsync',
+      config: { providers: { image: 'comfyui', video: 'comfyui', lipsync: 'fal' } as never, model_choice: { video } },
+    });
+    expect(cloud.provider).toBe('fal');
   });
 
   it('reads an earlier id of the model as the model on that preset; a preset of the pick wins', async () => {
@@ -81,7 +111,7 @@ describe('a pick of a model with settings', () => {
     const catalog = modelCatalog(await loadModelsConfig());
     const config = { providers, model_choice: { video: { provider: 'comfyui', model: 'minimax-h3-max', preset: 'pika', settings: { megapixels: 1.5 } } } } as never;
     const line = formatOperationTable(operationTable(catalog, config)).find((row) => row.includes('image_to_video'))!;
-    expect(line).toContain('comfyui · MiniMax H3 Max · Pika Flex, 1 MP (h3-max) · speed Pika Flex, megapixels 1.5, upscale Off, better_sound true');
+    expect(line).toContain('comfyui · MiniMax H3 Max · Pika Flex, ~1 MP (h3-max) · speed Pika Flex, megapixels 1.5, upscale Off, better_sound false');
   });
 });
 

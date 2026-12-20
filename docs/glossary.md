@@ -681,7 +681,7 @@ One generated or patched version of a queue item, kept as `attempts/<name>-a<n>`
 _Avoid_: retry, version
 
 **H3 Prompt**:
-The structured prompt of a plain MiniMax H3 model (`h3` in a batch item; every `vast` model and the local `minimax-h3`): the shots with their start times, the soundscape, the music, and for reference-to-video the subjects and what each reference keeps. `generate` checks it and writes the text form the model was trained on. A Pika model takes a Flex or FL2VA prompt and an Ideogram model a plain prompt.
+The structured prompt of a plain MiniMax H3 model (`h3` in a batch item; every `vast` model and the local `minimax-h3`): the shots with their start times, the soundscape, the music, and for reference-to-video the subjects and what each reference keeps. `generate` checks it and writes the text form the model was trained on. MiniMax H3 Max takes it too, and on a Pika speed the Flex or FL2VA prompt, which have the same structure; an Ideogram model takes a plain prompt.
 _Avoid_: H3 template, six-section prompt
 
 **Camera Shot**:

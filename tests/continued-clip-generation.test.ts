@@ -235,10 +235,9 @@ describe('continued clip generation', () => {
 
   it('ST-237: Another model chains from the last frame as before', async () => {
     const comfy = fakeComfy();
-    const loaded = await project('minimax-h3-pika');
+    const loaded = await project('minimax-h3');
     // The text is new on every run, so the shared generation cache never answers for the server.
-    const fl2va = { shots: [`The shot begins exactly on Picture 1. She walks on, ${randomUUID()}.`], soundscape: 'Rain.' };
-    addToQueue(loaded, [chained({ fl2va })]);
+    addToQueue(loaded, [chained({ prompt: `She walks on, ${randomUUID()}. Rain.` })]);
     await run(loaded);
 
     expect(comfy.prompts).toHaveLength(1);

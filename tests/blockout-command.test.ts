@@ -87,6 +87,8 @@ describe('blockout command', () => {
 
     expect(renderer.media).toHaveLength(2);
     expect(renderer.media.map((call) => (call.inputProps as { pass: string }).pass)).toEqual(['preview', 'depth']);
+    // The renderer draws the composition's own props, so each pass carries its pass there too.
+    expect(renderer.media.map((call) => (call.composition as { props: { pass: string } }).props.pass)).toEqual(['preview', 'depth']);
     for (const call of renderer.media) {
       const props = call.inputProps as { durationInFrames: number; width: number; height: number };
       expect(props.durationInFrames).toBe(73);

@@ -21,11 +21,40 @@ import {
 } from '../packages/providers/src/index.ts';
 import { BatchSchema, runBatch, type BatchTarget } from '../packages/cli/src/generate.js';
 
-const WORKFLOW_FILE = join(__dirname, 'fixtures', 'pika-h3-ref2va.json');
-const workflowText = readFileSync(WORKFLOW_FILE, 'utf8');
-const original = (): ComfyWorkflow => parseWorkflow(workflowText, 'pika-h3-ref2va.json');
-const examplePrompt = String(Object.values(original()).find((node) => node._meta?.title === 'cs:prompt')!.inputs.value);
-/** The template's example prompt with the score replaced by the house rule. */
+/** The shipped plain MiniMax H3 reference-to-video graph: the adapter wires its references by title. */
+const WORKFLOW = 'h3-ref2va.json';
+const workflowText = readFileSync(join(__dirname, '..', 'comfyui', 'workflows', WORKFLOW), 'utf8');
+const original = (): ComfyWorkflow => parseWorkflow(workflowText, WORKFLOW);
+
+/** A Flex prompt as a model card's example reads: two pictures, three subjects, and a score. */
+const examplePrompt = [
+  'subject_definitions:\n' +
+    '<Subject 1> is the station exterior in <Picture 2>. Reference role: form and material anchor. Features to follow ' +
+    'exactly: a wide white saucer-shaped upper hull with a lit yellow-orange window band around the rim.\n' +
+    '<Subject 2> is the pilot in <Picture 1>. Reference role: identity and gear anchor. Features to follow exactly: a ' +
+    'dark matte flight helmet with a wide glossy black visor and one thin orange glowing ring. Do not carry over the ' +
+    'light grey studio background of <Picture 1>.\n' +
+    '<Subject 3> is the station interior, invented to match <Subject 1>: a dark hangar bay with ribbed white-metal walls.',
+  'summary:\n[reference generation] A five-second single continuous shot: the station of <Picture 2> hangs in orbit, ' +
+    'the camera travels inside and reveals the pilot of <Picture 1> on the catwalk. One move, no cut.',
+  'retention_analysis:\n' +
+    '<Subject 1> (appears in [Shot 1]): fully_preserved - saucer hull, panel seams, yellow-orange rim band.\n' +
+    '<Subject 2> (appears at the end of [Shot 1]): fully_preserved - helmet silhouette, glossy visor, the orange ring.\n' +
+    '<Subject 3> (appears at the end of [Shot 1]): attribute_transfer - the ribbed white-metal language of <Subject 1> ' +
+    'is carried inside; the bay layout itself is new.\n' +
+    '<Picture 1> background: weak_reference only - its light grey studio backdrop is discarded entirely.',
+  'detailed_description:\n' +
+    'Refined retro-futurist cinematography in a single unbroken move, deep blacks, fine grain and no lens flares.\n\n' +
+    '[Shot 1] Wide establishing frame: the station of <Subject 1> hangs in the black. The camera pushes in with small ' +
+    'amplitude at slow speed, straight toward the saucer rim.\n\n' +
+    'At about one and a half seconds a rectangular bay mouth opens in the rim, and the interior lights of <Subject 3> ' +
+    'come up in rows.\n\n' +
+    'At about three seconds the camera is inside, gliding down the hangar, and comes to rest at about four and a half ' +
+    'seconds, framing <Subject 2> on the catwalk in three-quarter profile.',
+  'overall_soundscape:\nDeep vacuum silence outside, then pressurised air rushing past the lens and distant bulkhead clanks.',
+  'non_diegetic_music:\nA slow retro synthwave pad that holds one low chord through the exterior.',
+].join('\n\n');
+/** The example with the score replaced by the house rule. */
 const fixedExample = examplePrompt.replace(/non_diegetic_music:\n[\s\S]*$/, `non_diegetic_music:\n${FLEX_NO_MUSIC}`);
 
 const flex: FlexPromptInput = {
@@ -56,11 +85,11 @@ const flex: FlexPromptInput = {
 };
 
 describe('Flex prompt schema', () => {
-  it('accepts the template example once non_diegetic_music is "none"', () => {
+  it('accepts the example once non_diegetic_music is "none"', () => {
     expect(() => checkFlexPrompt(fixedExample, 2)).not.toThrow();
   });
 
-  it('rejects the template example as is: it asks for a synthwave score', () => {
+  it('rejects the example as is: it asks for a synthwave score', () => {
     expect(() => checkFlexPrompt(examplePrompt, 2)).toThrow(/non_diegetic_music must be exactly/);
   });
 
@@ -112,7 +141,7 @@ async function setup(workflow: ComfyWorkflow = original()) {
   temporary.push(root);
   const dir = join(root, 'workflows');
   await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, 'pika-h3-ref2va.json'), JSON.stringify(workflow));
+  await writeFile(join(dir, WORKFLOW), JSON.stringify(workflow));
   const refs = await Promise.all(
     Array.from({ length: 9 }, async (_, index) => {
       const path = join(root, `ref${index}.png`);
@@ -158,14 +187,14 @@ function fakeServer() {
 
 function input(refs: string[], extra: Record<string, unknown> = {}) {
   return {
-    model: 'pika-h3-ref2va',
+    model: 'h3-ref2va',
     prompt: fixedExample,
     references: refs,
     seed: 42,
     width: 1920,
     height: 1080,
     durationSeconds: 3.2,
-    params: { megapixels: 0.98 },
+    params: { megapixels: 0.9 },
     outputDir: '/tmp/unused',
     idempotencyKey: 'abcdef0123456789ffff',
     ...extra,
@@ -184,13 +213,12 @@ function referenceWiring(workflow: ComfyWorkflow): [string, string, string][] {
     });
 }
 
-describe('Pika H3 Flex workflow in the ComfyUI adapter', () => {
+describe('reference-to-video in the ComfyUI adapter', () => {
   it('is found by its cs: tags and fits referenceToVideo only', () => {
     const inspection = inspectWorkflow(original());
     expect(inspection.operations).toEqual(['referenceToVideo']);
     expect(inspection.referenceSlots).toBe(2);
-    expect(Object.keys(inspection.titles).sort()).toEqual(['duration', 'output', 'prompt', 'resolution', 'seed']);
-    expect(inspection.warnings).toEqual([]);
+    expect(Object.keys(inspection.titles)).toEqual(expect.arrayContaining(['duration', 'output', 'prompt', 'resolution', 'seed']));
   });
 
   it('treats cs: and cs_ as the same tag', () => {
@@ -215,21 +243,18 @@ describe('Pika H3 Flex workflow in the ComfyUI adapter', () => {
     expect(Object.values(workflow).filter((node) => node.class_type === 'LoadImage')).toHaveLength(count);
   });
 
-  it('sets aspect, seed, duration, and the output prefix; keeps the fixed part', async () => {
+  it('sets aspect, size, seed, duration, and the output prefix', async () => {
     const { dir, refs } = await setup();
     const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
     const workflow = await comfy.buildPrompt(input(refs.slice(0, 2), { width: 1080, height: 1920 }), 'referenceToVideo', {
       indexedReferences: ['a.png', 'b.png'],
     });
     const byTitle = (title: string) => workflow[nodesWithTitle(workflow, title)[0]!]!.inputs;
-    expect(byTitle('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 0.98, multiple: 32 });
+    expect(byTitle('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 0.9, multiple: 32 });
     expect(byTitle('cs:seed').noise_seed).toBe(42);
     expect(byTitle('cs:duration').value).toBe(3.2);
     expect(byTitle('cs:prompt').value).toBe(fixedExample);
-    expect(byTitle('cs:output').filename_prefix).toBe('coreslopper/pika-h3-ref2va/abcdef0123456789');
-    const fixed = Object.values(workflow);
-    expect(fixed.find((node) => node.class_type === 'KSamplerSelect')!.inputs.sampler_name).toBe('lcm');
-    expect(fixed.find((node) => node.class_type === 'LoraLoaderModelOnly')!.inputs.strength_model).toBe(1);
+    expect(byTitle('cs:output').filename_prefix).toBe('coreslopper/h3-ref2va/abcdef0123456789');
   });
 
   it('names added reference nodes ref_N, so a cs_ref_N key never addresses them by ID', async () => {
@@ -242,22 +267,18 @@ describe('Pika H3 Flex workflow in the ComfyUI adapter', () => {
     expect(Object.keys(workflow).filter((id) => id.startsWith('cs_ref_'))).toEqual([]);
   });
 
-  it.each([
-    ['cs:aspect', '115'],
-    ['cs:seed', '129'],
-    ['cs:duration', '132'],
-    ['cs:prompt', '138'],
-    ['cs:output', '92'],
-    ['cs:ref_0', '149'],
-  ])('stops with a ConfigError when %s is missing', async (tag, id) => {
-    const changed = original();
-    changed[id]!._meta = { title: 'untitled' };
-    const { dir, refs } = await setup(changed);
-    const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
-    await expect(
-      comfy.buildPrompt(input(refs.slice(0, 1)), 'referenceToVideo', { indexedReferences: ['a.png'] }),
-    ).rejects.toThrow(new RegExp(`Ref2VA\\) has no node titled ${tag}\\b`));
-  });
+  it.each(['cs:aspect', 'cs:seed', 'cs:duration', 'cs:prompt', 'cs:output', 'cs:ref_0'])(
+    'stops with a ConfigError when %s is missing',
+    async (tag) => {
+      const changed = original();
+      changed[nodesWithTitle(changed, tag)[0]!]!._meta = { title: 'untitled' };
+      const { dir, refs } = await setup(changed);
+      const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
+      await expect(
+        comfy.buildPrompt(input(refs.slice(0, 1)), 'referenceToVideo', { indexedReferences: ['a.png'] }),
+      ).rejects.toThrow(new RegExp(`has no node titled ${tag}\\b`));
+    },
+  );
 
   it('takes 4 references by default and at most 9', async () => {
     const { dir, refs } = await setup();
@@ -277,7 +298,7 @@ describe('Pika H3 Flex workflow in the ComfyUI adapter', () => {
     ).rejects.toThrow(/from 1 to 9/);
   });
 
-  it('rejects audio references, node-ID patches, and a changed fixed setup', async () => {
+  it('rejects audio references and node-ID patches', async () => {
     const { dir, refs } = await setup();
     const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
     const uploads = { indexedReferences: ['a.png'] };
@@ -287,21 +308,17 @@ describe('Pika H3 Flex workflow in the ComfyUI adapter', () => {
     await expect(
       comfy.buildPrompt(input(refs.slice(0, 1), { params: { node_inputs: { '123.sampler_name': 'euler' } } }), 'referenceToVideo', uploads),
     ).rejects.toThrow(/must address a cs: tag/);
-    await expect(
-      comfy.buildPrompt(input(refs.slice(0, 1), { params: { turbo: true } }), 'referenceToVideo', uploads),
-    ).rejects.toThrow(/cs_turbo/);
+  });
 
-    const stacked = original();
-    stacked['900'] = {
-      class_type: 'LoraLoaderModelOnly',
-      inputs: { lora_name: 'lightning.safetensors', strength_model: 1, model: ['145', 0] },
-      _meta: { title: 'Turbo' },
-    };
-    const other = await setup(stacked);
-    const locked = new ComfyUIProvider({ workflowsDir: other.dir, fetchImpl: fakeServer().fetchImpl });
-    await expect(locked.buildPrompt(input(refs.slice(0, 1)), 'referenceToVideo', uploads)).rejects.toThrow(
-      /exactly one LoRA/,
-    );
+  it('refuses a standalone Pika H3 Flex graph and names the Max model that runs the LoRA', async () => {
+    // Such a graph samples on seven manual sigmas; coreslopper ships none any more.
+    const pika = original();
+    pika['900'] = { class_type: 'ManualSigmas', inputs: { sigmas: '1.0, 0.8, 0.0' }, _meta: { title: 'ManualSigmas' } };
+    const { dir, refs } = await setup(pika);
+    const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
+    await expect(
+      comfy.buildPrompt(input(refs.slice(0, 1)), 'referenceToVideo', { indexedReferences: ['a.png'] }),
+    ).rejects.toThrow(/standalone Pika H3 Flex graph.*comfyui \/ minimax-h3-max \(preset pika\)/);
   });
 
   it('uploads every reference through /upload/image and queues the wired graph', async () => {
@@ -319,7 +336,11 @@ describe('Pika H3 Flex workflow in the ComfyUI adapter', () => {
   });
 });
 
-function target(kind: 'music-video' | 'episode', master = { id: '16x9', width: 1920, height: 1080 }): BatchTarget {
+function target(
+  kind: 'music-video' | 'episode',
+  master = { id: '16x9', width: 1920, height: 1080 },
+  choice?: Record<string, unknown>,
+): BatchTarget {
   const root = mkdtempSync(join(tmpdir(), 'cs-ref2va-'));
   for (let index = 0; index < 3; index += 1) writeFileSync(join(root, `ref${index}.png`), '');
   return {
@@ -327,8 +348,8 @@ function target(kind: 'music-video' | 'episode', master = { id: '16x9', width: 1
     config: {
       kind,
       providers: { image: 'topview', video: 'topview' },
-      // Topview has no reference-to-video model, so it runs locally; Pika is picked, the local default is Max (ST-232).
-      model_choice: { reference_to_video: { provider: 'comfyui', model: 'minimax-h3-pika' } },
+      // Topview has no reference-to-video model, so the item runs locally, on the local default.
+      ...(choice ? { model_choice: choice } : {}),
       models: {},
       formats: { master },
       batch_cap_usd: undefined,
@@ -346,9 +367,40 @@ describe('referenceToVideo batch items', () => {
     const batch = BatchSchema.parse([item]);
     expect(batch[0]!.prompt).toContain(`non_diegetic_music:\n${FLEX_NO_MUSIC}`);
     const [entry] = await runBatch(target('music-video'), batch, { dryRun: true, log: false });
-    expect(entry?.resolved.provider).toBe('comfyui');
-    expect(entry?.resolved.model).toBe('pika-h3-ref2va');
-    expect(entry?.resolved.params).toMatchObject({ megapixels: 0.98, max_references: 4 });
+    // The local default is the Max graph on its pika preset: the Pika Flex LoRA at about 1 MP, no sound pass.
+    expect(entry?.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(entry?.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92, better_sound: false });
+  });
+
+  it('runs a pick of the earlier id minimax-h3-pika on the Max graph, on the same preset', async () => {
+    const earlier = target('music-video', undefined, { reference_to_video: { provider: 'comfyui', model: 'minimax-h3-pika' } });
+    const [entry] = await runBatch(earlier, BatchSchema.parse([item]), { dryRun: true, log: false });
+    expect(entry?.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(entry?.resolved.params).toMatchObject({ speed: 'Pika Flex', megapixels: 0.92, better_sound: false });
+  });
+
+  it('a bench target that pins the Max model by its id or an earlier id runs it on that preset', async () => {
+    const pinned = (choice: Record<string, unknown>, model: string) => {
+      const chosen = target('music-video', undefined, choice);
+      chosen.config = { ...chosen.config, pin: { model } } as BatchTarget['config'];
+      return runBatch(chosen, BatchSchema.parse([item]), { dryRun: true, log: false });
+    };
+    // The earlier id names the pika preset, whatever preset the project runs the model on.
+    const turbo = { reference_to_video: { provider: 'comfyui', model: 'minimax-h3-max', preset: 'turbo' } };
+    const [earlier] = await pinned(turbo, 'minimax-h3-pika');
+    expect(earlier?.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(earlier?.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92, better_sound: false });
+    // The id alone names the default preset.
+    const [byId] = await pinned({ reference_to_video: { provider: 'comfyui', model: 'minimax-h3' } }, 'minimax-h3-max');
+    expect(byId?.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(byId?.resolved.params).toMatchObject({ speed: 'Pika Flex', megapixels: 0.92 });
+  });
+
+  it('refuses "flex" on a plain MiniMax H3 model and names the model that takes it', async () => {
+    const plain = target('music-video', undefined, { reference_to_video: { provider: 'comfyui', model: 'minimax-h3' } });
+    await expect(runBatch(plain, BatchSchema.parse([item]), { dryRun: true, log: false })).rejects.toThrow(
+      /gives "flex", which only the Max graph takes \(comfyui \/ minimax-h3-max\)/,
+    );
   });
 
   it('takes the aspect from the master format, not the project kind', async () => {

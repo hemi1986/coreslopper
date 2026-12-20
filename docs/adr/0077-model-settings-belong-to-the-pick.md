@@ -31,24 +31,42 @@ agent's call. Model, speed and size are the user's.
    model's operations under the same name. The params of a run are the preset's, then the pick's settings, then
    what an operation fixes itself (a Ripple's size). `validate-file` refuses an unknown preset, an unknown setting
    and a value outside a setting.
-3. **One catalog model per graph.** The Max graph is `minimax-h3-max` with the presets `turbo`, `fast`, `draft`,
-   `pika`, `quality` and `plain`. An earlier id of a model (`aliases`) reads as the model on one preset, so written
-   picks keep working. A graph that another graph replaces by a setting leaves the catalog once a run on the user's
-   GPU shows the same clip in about the same time.
+3. **One catalog model per graph.** The Max graph is `minimax-h3-max` with the presets `pika` (the default),
+   `quality`, `turbo`, `fast`, `draft` and `plain`. An earlier id of a model (`aliases`) reads as the model on one
+   preset, so written picks keep working. A graph that another graph replaces by a setting leaves the catalog once a
+   run on the user's GPU shows the same clip in about the same time.
 4. **No shot type changes model or settings.** The operation and the shot type pick the mode of the graph. A camera
-   shot on the reference route and a pose blockout run on the Max graph in its own modes, on the pick's settings. A
-   shot that needs another speed is marked `hard` and runs on the hard pick. What a model cannot do is refused before
-   the first call, with the pick to change; it is never run on another model instead.
+   shot on the reference route, a pose and a depth blockout and a lip-sync shot run on the Max graph in its own
+   modes, on the pick's settings. A shot that needs another speed is marked `hard` and runs on the hard pick. What a
+   model cannot do is refused before the first call, with the pick to change; it is never run on another model
+   instead.
 5. **`models` says what runs.** `models <project> [--shot <id>]` names the preset and the settings of every
    operation; the board wizard offers each preset with its hint.
+6. **The standalone Pika graphs are gone.** `pika-h3-flf2va`, `pika-h3-ref2va` and `pika-h3-ref2va-lipsync` ran the
+   Pika Flex LoRAs on the same model files the Max graph loads. On the user's 16 GB card (2026-12-20, one keyframe,
+   one prompt, two seeds, 124 frames at 1312x736) the standalone graph took 188 s warm and the Max graph on speed
+   Pika Flex, upscale Off, 0.92 MP and without the sound pass 206 s, while a preview render ran beside it; the clips
+   are of one kind. The preset `pika` is that setting, and the ids `minimax-h3-pika`, `minimax-h3-pika-lipsync` and
+   `minimax-h3-pika-lipsync-full` read as the Max graph on `pika`, `pika` and `quality`. The sound pass (Better
+   sound) costs about 70 s more per 5 s clip and is a setting.
+7. **Lip-sync is a mode of the pick.** The Max graph lip-syncs in its R2V mode: the keyframe is `<Picture 1>` and the
+   adapter anchors the cut vocal as the soundtrack from frame 0 (`MiniMaxH3AddGuide` on the picture pass's guider,
+   [ADR 0027](0027-pika-lipsync-audio-guide.md)); its sound pass stays off, since it would replace the vocal. Without a
+   lip-sync pick, lip-sync runs on the video pick when that model lip-syncs at the lip-sync provider, so a lip-sync
+   shot has the model, speed and size of the other clips.
+8. **The prompt form follows the speed.** The Flex, FL2VA and H3 prompt forms are one structure; the Max graph takes
+   all three. `queue add` writes the FL2VA form for a clip from its keyframe while the speed is a Pika LoRA.
 
 ## Consequences
 
 - A camera shot on the reference route may move the camera less with a speed LoRA than the 20 steps ADR 0072
   measured. The art director judges the move; the remedy is the hard pick (`plain`, or `settings: { speed: None }`),
   set by the user.
-- Still on their own graphs, and to be folded into the Max graph: a depth blockout (the Max graph reads a pose
-  only), lip-sync (the Max export has no anchored sound input yet), the Pika Flex graphs, and the `vast` template
-  graphs. Until then a Pika model keeps its switch to plain H3 for a control video and an unbenched camera shot.
+- A depth blockout runs in the Max graph's ControlNet mode: the Fun ControlNet reads the depth video's frames, and
+  the nodes that draw a pose from a video leave the graph with their models.
+- Still on their own graphs, and to be folded into the Max graph: the plain MiniMax H3 graphs, local and on `vast`.
+  A rental runs the Max graph once `gpu up` installs its three node packs and model files.
+- The default clip from a text prompt alone (text to video) now runs on the Pika Flex LoRA like every other clip of
+  the default preset, where it ran on the MiniMax turbo LoRA at 2.0 MP before.
 - The cache key holds the workflow and the params, not the catalog id: a clip made under an earlier id is still a
   cache hit under its preset.

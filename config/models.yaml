@@ -28,15 +28,15 @@
 # ComfyUI models name workflows in comfyui/workflows/<model>.json, shipped with
 # coreslopper. A new workflow is a new file there plus a catalog entry here;
 # `doctor` lists workflows no entry names, and a test checks that every entry's
-# workflow exists and fits its operation. `pika: fl2va | ref2va` marks a
-# MiniMax H3 graph with the Pika Flex LoRA (its prompt form, start frame,
-# canvas, and clip sound come with it); `wan: true` marks the Wan 2.2 graph
+# workflow exists and fits its operation. `wan: true` marks the Wan 2.2 graph
 # (no sound, 16 fps with RIFE).
 #
-# Optional field of an operation (besides pika and wan):
-#   h3: base | ref   a plain MiniMax H3 model (vast) and the H3 prompt form it
-#                    takes: base (shots, soundscape, music) or ref (subjects,
-#                    retention, shots); a Pika model takes its Flex or FL2VA prompt
+# Optional field of an operation (besides wan):
+#   h3: base | ref   a MiniMax H3 model (the Max graph, plain H3, vast) and the
+#                    H3 prompt form it takes: base (shots, soundscape, music) or
+#                    ref (subjects, retention, shots). The Max graph (`h3Max:
+#                    true`) also takes the Pika forms "fl2va" and "flex", which
+#                    have the same structure.
 #
 # Prices are planning estimates. Before a paid run, verify the slug and price at
 # the provider and update this file; the estimator refuses a paid batch whose
@@ -1014,7 +1014,7 @@ catalog:
   # MiniMax H3 mode, and one catalog model for it (ADR 0077). The operation and the shot pick the mode (T2V, I2V,
   # First + last frame, R2V; a pose control video runs ControlNet (pose), guide frames run Multiframe, a clip to
   # continue runs Extend); a pick sets speed or LoRA, megapixels, upscale and the sound pass, by a preset or by
-  # `settings`, and no shot type changes them. The local default for text to video and Ripple. Needs the node packs
+  # `settings`, and no shot type changes them. The local default for every clip operation, lip-sync and Ripple. Needs the node packs
   # ComfyUI-piFlow 1.4.3+, ComfyUI-Steppe 1.4.1+ and ComfyUI-WepeNerd; files in comfyui/README.md.
   - provider: comfyui
     id: minimax-h3-max
@@ -1040,7 +1040,6 @@ catalog:
       turbo:
         label: turbo
         hint: 2.0 MP via a 2x upscale of half size
-        default: true
         params: { speed: MiniMax turbo, upscale: Steppe 2x, megapixels: 2.0, better_sound: true }
       fast:
         label: fast
@@ -1051,9 +1050,12 @@ catalog:
         hint: 0.9 MP via a 2x upscale of half size, 4 steps
         params: { speed: pi-H3 4 steps, upscale: RelayVSR 2x, megapixels: 0.9, better_sound: false }
       pika:
-        label: Pika Flex, 1 MP
-        hint: 1.0 MP at full size
-        params: { speed: Pika Flex, upscale: 'Off', megapixels: 1.0, better_sound: true }
+        label: Pika Flex, ~1 MP
+        hint: 1312x736 at 16:9 · ~3.5 min per 5 s clip on 16 GB
+        default: true
+        params: { speed: Pika Flex, upscale: 'Off', megapixels: 0.92, better_sound: false }
+        notes: "What the earlier MiniMax H3 + Pika Flex graphs rendered: the Pika Flex LoRA in 6 steps, H3 at the full
+          size, no sound pass (it costs about 70 s more per 5 s clip; settings: { better_sound: true } turns it on)."
       quality:
         label: quality
         hint: 2.0 MP at full size · ~1 h per 9 s clip on 16 GB
@@ -1068,6 +1070,9 @@ catalog:
       minimax-h3-max-fast: fast
       minimax-h3-max-quality: quality
       minimax-h3-max-draft: draft
+      minimax-h3-pika: pika
+      minimax-h3-pika-lipsync: pika
+      minimax-h3-pika-lipsync-full: quality
     operations:
       text_to_video:
         model: h3-max
@@ -1082,19 +1087,35 @@ catalog:
         maxDuration: 10
         h3: base
         h3Max: true
+        default: true
         notes: "MiniMax H3 Ultimate Max, I2V mode; guide frames run Multiframe, a clip to continue runs Extend."
       first_last_frame:
         model: h3-max
         maxDuration: 10
         h3: base
         h3Max: true
+        default: true
         notes: "MiniMax H3 Ultimate Max, First + last frame mode."
       reference_to_video:
         model: h3-max
         maxDuration: 10
         h3: ref
         h3Max: true
-        notes: "MiniMax H3 Ultimate Max, R2V mode on the Ref2VA model; a pose control video runs ControlNet (pose)."
+        default: true
+        notes: "MiniMax H3 Ultimate Max, R2V mode on the Ref2VA model, 1-4 reference images by default (up to 9 with
+          params.max_references); a pose control video runs ControlNet (pose), a depth video is read as it is."
+      lipsync:
+        model: h3-max
+        params:
+          better_sound: false
+        maxDuration: 10
+        h3: ref
+        h3Max: true
+        default: true
+        notes: "MiniMax H3 Ultimate Max lip-sync: the R2V mode with the keyframe as <Picture 1> and the vocal anchored
+          as the soundtrack from frame 0 (MiniMaxH3AddGuide, ADR 0027), on the pick's speed, size and upscale. The
+          sound pass is off: it would replace the anchored vocal. A cut lead-only segment from `audio-segment`, or the
+          stem with audioStartSeconds + durationSeconds; the clip rounds up to 17n+5 frames at 24 fps."
       video_ripple:
         model: h3-max
         params:
@@ -1205,50 +1226,6 @@ catalog:
           comfyui/vast/h3-ref2va-control-pose.json. Run by an item with control type pose (ST-227); 20 steps
           without turbo; model files in comfyui_locks.h3-ref2va-control-pose."
   - provider: comfyui
-    id: minimax-h3-pika
-    label: MiniMax H3 + Pika Flex
-    hint: ~1 MP · ~4 min per clip
-    operations:
-      image_to_video:
-        default: true
-        model: pika-h3-flf2va
-        params:
-          fps: 24
-          frame_step: 8
-          size_multiple: 64
-          megapixels: 0.8
-        maxDuration: 10
-        pika: fl2va
-      first_last_frame:
-        default: true
-        model: pika-h3-flf2va
-        params:
-          fps: 24
-          frame_step: 8
-          size_multiple: 64
-          megapixels: 0.8
-        maxDuration: 10
-        pika: fl2va
-      reference_to_video:
-        default: true
-        model: pika-h3-ref2va
-        params:
-          megapixels: 0.98
-          max_references: 4
-        maxDuration: 10
-        notes: "Pika H3 Flex (MiniMax H3 reference-to-video + Pika LoRA), operation referenceToVideo. Always local:
-          the item runs on comfyui whatever providers.video says. 1-4 reference images by default (identity
-          anchors, not a start frame), up to 9 with params.max_references; no audio references. references[0]
-          is <Picture 1>. The prompt follows the Flex schema (give \"flex\" in the batch item, see
-          comfyui/README.md); non_diegetic_music is always \"none\", music that plays in the scene goes in
-          overall_soundscape. Aspect from the project's master format: 16:9 or 9:16. 24 fps, frames rounded up
-          to 17n+5, the clip keeps its sound. Sampler, sigmas, LoRA, and models are fixed; no Turbo/Lightning
-          LoRAs. Default for every clip without lip-sync, in music videos and episodes: pass the keyframe as
-          references[0] and the clip keeps its framing (model bench 2026-11: 18/18 pass over 9 scenes and 2
-          seeds, LTX 9/18). About 1 MP and 1.5-4 min per clip; final pass with quality final + seedvr2
-          upscale. The image_to_video roles stay for drafts, previews, and cloud hero shots."
-        pika: ref2va
-  - provider: comfyui
     id: ltx-2.5
     label: LTX 2.5 (draft)
     operations:
@@ -1279,13 +1256,8 @@ catalog:
           size_multiple: 64
           megapixels: 0.8
         maxDuration: 10
-        notes: "Animate between a start and an end keyframe (firstLastFrameToVideo). Local LTX workflow by default. A
-          cloud alternative needs end_reference_field set to the model's end-frame field. Local alternative
-          per item: params.workflow: pika-h3-flf2va (Pika H3 Flex FL2VA, MiniMax H3 + Pika LoRA): starts
-          exactly on references[0], ends on references[1]; also runs imageToVideo items with one keyframe (no
-          end frame). Canvas follows the start frame's aspect at about 0.98 MP, 24 fps, 17n+5 frames, clip
-          sound kept; frame_step, size_multiple, and megapixels do not apply. Prompt in the FL2VA schema: give
-          \"fl2va\" in the batch item (see comfyui/README.md)."
+        notes: "Animate between a start and an end keyframe (firstLastFrameToVideo) on the local LTX workflow. A
+          cloud alternative needs end_reference_field set to the model's end-frame field."
   - provider: comfyui
     id: ltx-2.5-quality
     label: LTX 2.5 (quality)
@@ -1317,13 +1289,8 @@ catalog:
           size_multiple: 64
           megapixels: 0.8
         maxDuration: 10
-        notes: "Animate between a start and an end keyframe (firstLastFrameToVideo). Local LTX workflow by default. A
-          cloud alternative needs end_reference_field set to the model's end-frame field. Local alternative
-          per item: params.workflow: pika-h3-flf2va (Pika H3 Flex FL2VA, MiniMax H3 + Pika LoRA): starts
-          exactly on references[0], ends on references[1]; also runs imageToVideo items with one keyframe (no
-          end frame). Canvas follows the start frame's aspect at about 0.98 MP, 24 fps, 17n+5 frames, clip
-          sound kept; frame_step, size_multiple, and megapixels do not apply. Prompt in the FL2VA schema: give
-          \"fl2va\" in the batch item (see comfyui/README.md)."
+        notes: "Animate between a start and an end keyframe (firstLastFrameToVideo) on the local LTX workflow. A
+          cloud alternative needs end_reference_field set to the model's end-frame field."
   - provider: comfyui
     id: wan-2.2
     label: Wan 2.2 (no sound)
@@ -1352,45 +1319,6 @@ catalog:
           render at half size (LTX, multiples of 64) or 720p (Wan) and scale to the master. color_correction
           lab (default) or wavelet. Writes <clip>_upscaled.mp4 with the original audio copied back.'
         default: true
-  - provider: comfyui
-    id: minimax-h3-pika-lipsync
-    label: MiniMax H3 + Pika Flex lip-sync
-    hint: ~1 MP · ~4.5 min per clip
-    operations:
-      lipsync:
-        model: pika-h3-ref2va-lipsync
-        params:
-          fps: 24
-        maxDuration: 10
-        notes: 'Pika H3 Flex lip-sync (providers.lipsync: comfyui): the Ref2VA graph with the vocal anchored as the
-          soundtrack from frame 0 (MiniMaxH3AddGuide), so the face is generated to the given voice. The first
-          local lip-sync choice: in the 2026-11-20 test (shot-022 of trainiert-auf-euch, 5.5 s lead-only
-          segment, one keyframe) identity, set, and framing held and the mouth followed the vocal with head
-          motion; about 4.5 min per clip. 1-4 reference images (the keyframe as <Picture 1>, up to 9 with
-          params.max_references), a Flex prompt ("flex" in the batch item) with the sung words in the shot
-          block, and a cut lead-only segment from `audio-segment` (or the stem with audioStartSeconds +
-          durationSeconds). The clip length comes from the audio and rounds up to 17n+5 frames at 24 fps; the
-          tail after the vocal is silent. Sizes come from the graph (~0.98 MP, aspect from the master format);
-          the LTX params above only apply to the LTX fallback: params.workflow: ltx25-lipsync-flf2v (start
-          frame, end frame, 8n+1 frames rounded down, 0.8 MP draft, megapixels 1.9 final, plain prompt).'
-        pika: ref2va
-        default: true
-  - provider: comfyui
-    id: minimax-h3-pika-lipsync-full
-    label: MiniMax H3 + Pika Flex lip-sync, 2.0 MP
-    hint: 2.0 MP · slower than the 1 MP model
-    operations:
-      lipsync:
-        model: pika-h3-ref2va-lipsync
-        params:
-          fps: 24
-          node_inputs:
-            cs:aspect.megapixels: 2
-        maxDuration: 10
-        notes: "minimax-h3-pika-lipsync at the full 2.0 MP (1920x1088 at 16:9) instead of the graph's ~0.98 MP:
-          the same graph, prompt and audio, with the ResolutionSelector at 2 MP. For a lip-sync shot whose face
-          comes out small (medium-wide framing, several people); slower than the ~4.5 min of the 1 MP model."
-        pika: ref2va
   - provider: comfyui
     id: ltx-2.5-lipsync
     label: LTX 2.5 lip-sync (draft)
@@ -1464,24 +1392,12 @@ catalog:
         model: music-ace
         maxDuration: 360
 
-# Model files the fixed MiniMax H3 workflows (Pika H3 Flex, and vast's plain
-# template under comfyui/vast/) may load, per loader input.
+# Model files the fixed MiniMax H3 workflows (vast's plain template under
+# comfyui/vast/ and its local copies) may load, per loader input.
 # The adapter rejects a workflow that loads a file not listed here (or a
-# loader input without a list), and it still checks that sampler (lcm), the
-# seven manual sigmas, and exactly one LoRA at 1.0 stay as in the template. To
-# switch a model, e.g. to an NVFP4 UNet, add its file name to the list and
-# point the workflow's loader at it.
+# loader input without a list). To switch a model, e.g. to an NVFP4 UNet, add
+# its file name to the list and point the workflow's loader at it.
 comfyui_locks:
-  pika-h3-ref2va:
-    unet_name: [minimax_h3_ref2va_pruned_int8_convrot.safetensors]
-    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
-    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
-    lora_name: [pika_h3_flex_ref2va_v1_bf16.safetensors]
-  pika-h3-fl2va:
-    unet_name: [minimax_h3_fl2va_pruned_int8_convrot.safetensors]
-    clip_name: [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors]
-    vae_name: [minimax_h3_video_vae_int8_convrot.safetensors, minimax_h3_audio_vae_fp32.safetensors]
-    lora_name: [pika_h3_flex_fl2va_v1_bf16.safetensors]
   # vast's MiniMax H3 template (comfyui/vast/, ADR 0059): the files it downloads at boot (F13). The
   # Lightning LoRA sits behind the template's switch (cs:lightning), which only the Full HD clips turn on.
   h3-ref2va:

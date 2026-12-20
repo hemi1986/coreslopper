@@ -219,10 +219,10 @@ describe('the wizard page', () => {
         ['flux-2-dev', 'FLUX.2 [dev] – $0.03/image'],
         ['nano-banana-2.1', 'Nano Banana 2.1 (2K) – $0.15/image'],
       ]);
-      // The video group starts on the local default: MiniMax H3 + Pika does first/last frame itself, the Max graph text to video.
-      expect(group('video').model.value).toBe('minimax-h3-pika');
-      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex');
-      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max · turbo (provider default)');
+      // The video group starts on the local default, the Max graph on its pika preset: it does every clip operation itself.
+      expect(group('video').model.value).toBe('minimax-h3-max\tpika');
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max · Pika Flex, ~1 MP');
+      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max · Pika Flex, ~1 MP');
       const video = group('video');
       video.provider.value = 'higgsfield';
       video.provider.onchange!();
@@ -232,11 +232,21 @@ describe('the wizard page', () => {
       // fal has no first/last-frame model: it runs locally, and the row says so.
       video.provider.value = 'fal';
       video.provider.onchange!();
-      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex (local, the provider cannot do it)');
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max · Pika Flex, ~1 MP (local, the provider cannot do it)');
       const lipsync = group('lipsync');
       lipsync.provider.value = 'comfyui';
       lipsync.provider.onchange!();
-      expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual(['minimax-h3-pika-lipsync', 'minimax-h3-pika-lipsync-full', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
+      // One option per preset of the Max graph, its default first, then the LTX lip-sync models.
+      expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual([
+        'minimax-h3-max\tpika',
+        'minimax-h3-max\tturbo',
+        'minimax-h3-max\tfast',
+        'minimax-h3-max\tdraft',
+        'minimax-h3-max\tquality',
+        'minimax-h3-max\tplain',
+        'ltx-2.5-lipsync',
+        'ltx-2.5-lipsync-quality',
+      ]);
     });
   }
 

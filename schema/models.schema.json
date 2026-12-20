@@ -202,13 +202,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -291,13 +284,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -382,13 +368,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -471,13 +450,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -562,13 +534,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -651,13 +616,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -742,13 +700,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -831,13 +782,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -922,13 +866,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -1011,13 +948,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -1102,13 +1032,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -1191,13 +1114,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -1282,13 +1198,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -1372,13 +1281,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -1461,13 +1363,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"

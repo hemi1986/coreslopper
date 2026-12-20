@@ -163,14 +163,14 @@ describe('guide frame generation', () => {
 
   it('ST-236: A model without the Multiframe mode refuses the item', async () => {
     const comfy = fakeComfy();
-    const target = project('minimax-h3-pika');
+    const target = project('minimax-h3');
     await expect(
       runBatch(target, BatchSchema.parse([clipItem([2], { h3: undefined, prompt: 'The singer crosses the roof.' })]), {
         log: false,
         providerFactory: comfy.providerFactory,
         cacheKey: { test: randomUUID() },
       }),
-    ).rejects.toThrow('clip:shot-004: comfyui/minimax-h3-pika takes no guide frames; pick a MiniMax H3 Max model');
+    ).rejects.toThrow('clip:shot-004: comfyui/minimax-h3 takes no guide frames; pick a MiniMax H3 Max model');
     expect(comfy.providersBuilt()).toBe(0);
     expect(comfy.calls).toEqual([]);
   });

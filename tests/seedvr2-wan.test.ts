@@ -241,7 +241,7 @@ describe('local clip batches', () => {
       label: 'project',
       config: {
         providers: { image: 'comfyui', video: 'comfyui', lipsync: 'comfyui' },
-        // LTX is not the local clip default (MiniMax H3 + Pika is); these batches pick it (ADR 0062).
+        // LTX is not the local clip default (the MiniMax H3 Max graph is); these batches pick it (ADR 0062).
         model_choice: { video: { provider: 'comfyui', model: 'ltx-2.5' } },
         models: {},
         formats: { master: { id: '16x9', width: 1920, height: 1080 } },
@@ -297,9 +297,9 @@ describe('local clip batches', () => {
     const wan = await target();
     wan.config = { ...wan.config, model_choice: { video: { provider: 'comfyui', model: 'wan-2.2' } } };
     const catalog = modelCatalog(await loadModelsConfig());
-    expect(resolveModel(catalog, { operation: 'first_last_frame', config: wan.config }).model).toBe('pika-h3-flf2va');
+    expect(resolveModel(catalog, { operation: 'first_last_frame', config: wan.config })).toMatchObject({ catalogId: 'minimax-h3-max', model: 'h3-max' });
     expect(resolveModel(catalog, { operation: 'image_to_video', config: wan.config }).model).toBe('wan22-i2v');
-    expect(resolveModel(catalog, { operation: 'lipsync', config: wan.config }).model).toBe('pika-h3-ref2va-lipsync');
+    expect(resolveModel(catalog, { operation: 'lipsync', config: wan.config })).toMatchObject({ catalogId: 'minimax-h3-max', model: 'h3-max' });
     expect(modelChoiceProblems({ lipsync: { provider: 'comfyui', model: 'wan-2.2' } }, catalog)[0]).toMatch(/comfyui has no lipsync "wan-2.2"/);
   });
 });

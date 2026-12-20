@@ -1,4 +1,4 @@
-# A camera shot on plain MiniMax H3 and on Pika H3 Flex (ST-219): run the `camera-shots` set on `camera-h3` and
+# A camera shot on plain MiniMax H3 and on the Max graph's Pika Flex preset: run the `camera-shots` set on `camera-h3` and
 # `camera-pika`. The `h3` and `flex` prompts carry the same words; the camera clause is the recipe's shot line.
 # Both targets show the zoom as rendered: the ramp `generate` runs afterwards on a crash zoom is not part of this bench.
 id: camera-crash-zoom-in

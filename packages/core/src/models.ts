@@ -408,6 +408,8 @@ export interface ResolveOperationInput {
  * the project's pick for the operation, then for its group; the provider's default for the operation; the local
  * default when that provider has none. A group pick whose model lacks the operation hands it to its provider's
  * default. A batch's provider override keeps a pick at that provider and else takes the provider's default.
+ * Lip-sync without a lip-sync pick runs on the video pick when that model lip-syncs at the lip-sync provider, so a
+ * lip-sync shot keeps the model and settings the user picked for clips (ADR 0077).
  * Throws a ConfigError naming the providers that offer the operation when nothing can run it.
  */
 export function resolveOperation(catalog: ModelCatalog, input: ResolveOperationInput): OperationResolution {
@@ -425,6 +427,18 @@ export function resolveOperation(catalog: ModelCatalog, input: ResolveOperationI
   };
   add(shot?.choice, 'shot');
   add(config.model_choice, 'project');
+  // The video pick stands in for a missing lip-sync pick, after every lip-sync pick.
+  const standIns: typeof candidates = [];
+  if (operation === 'lipsync') {
+    const lipSyncProvider = forced ?? groupProvider(config, 'lipsync');
+    for (const [choice, source] of [[shot?.choice, 'shot'], [config.model_choice, 'project']] as const) {
+      const video = (choice as Record<string, ModelPick | undefined> | undefined)?.video;
+      if (!video || video.provider !== lipSyncProvider) continue;
+      if (!findCatalogPick(catalog, video.provider, video.model, operation)?.model.operations[operation]) continue;
+      standIns.push({ pick: video, source, exact: false });
+    }
+    if (candidates.length === 0) candidates.push(...standIns);
+  }
 
   const unknown = (pick: ModelPick, source: string) =>
     new ConfigError(`${source === 'shot' && shot ? `${shot.id}: ` : ''}${modelPickProblem(group, pick, catalog) ?? `unknown model ${pick.provider}/${pick.model}`}`);
@@ -499,7 +513,6 @@ export interface ResolvedModel {
   params: Record<string, unknown>;
   pricing?: ModelPricing;
   maxDuration?: number;
-  pika?: 'fl2va' | 'ref2va';
   wan?: boolean;
   /** A plain MiniMax H3 model and the H3 Prompt form it takes (ST-186). */
   h3?: 'base' | 'ref';
@@ -525,7 +538,6 @@ export function resolvedModel(resolution: OperationResolution): ResolvedModel {
     params: { ...(preset?.params ?? {}), ...(resolution.settings ?? {}), ...entry.params },
     ...(entry.pricing ? { pricing: entry.pricing } : {}),
     ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
-    ...(entry.pika ? { pika: entry.pika } : {}),
     ...(entry.wan ? { wan: true } : {}),
     ...(entry.h3 ? { h3: entry.h3 } : {}),
     ...(entry.h3Max ? { h3Max: true } : {}),
