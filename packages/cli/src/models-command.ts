@@ -3,7 +3,9 @@ import {
   loadModelsConfig,
   loadProject,
   modelCatalog,
+  effectiveShotChoice,
   operationTable,
+  shotPickReason,
   type OperationRow,
   type ResolutionSource,
 } from '@coreslopper/core';
@@ -19,13 +21,18 @@ const WHY: Record<ResolutionSource, string> = {
   local: 'local: the provider has no model for it',
 };
 
-export function formatOperationTable(rows: OperationRow[]): string[] {
+/**
+ * One line per operation. `hard` names the groups a hard shot takes from the project's hard picks: a row of such a
+ * group that the shot's choice decided says so instead of "the shot's model_choice".
+ */
+export function formatOperationTable(rows: OperationRow[], hard: ReadonlySet<string> = new Set()): string[] {
   const width = Math.max(...rows.map((row) => row.operation.length));
   return rows.map((row) => {
     const name = row.operation.padEnd(width);
     if (!row.resolution) return `  ✖ ${name}  ${row.problem}`;
     const { provider, model, entry, source } = row.resolution;
-    return `  ${name}  ${provider} · ${model.label} (${entry.model}) · ${WHY[source]}`;
+    const why = source === 'shot' && hard.has(row.group) ? `the project's hard pick (model_choice.${row.group}_hard)` : WHY[source];
+    return `  ${name}  ${provider} · ${model.label} (${entry.model}) · ${why}`;
   });
 }
 
@@ -34,7 +41,14 @@ export async function printProjectModels(projectDir: string, shotId?: string): P
   const shot = shotId ? project.storyboard?.shots.find((candidate) => candidate.id === shotId) : undefined;
   if (shotId && !shot) throw new ValidationError(`${shotId} is not in the storyboard.`);
   const catalog = modelCatalog(await loadModelsConfig());
-  const rows = operationTable(catalog, project.config, shot ? { id: shot.id, choice: shot.model_choice } : undefined);
+  const choice = shot ? effectiveShotChoice(shot, project.config.model_choice) : undefined;
+  const rows = operationTable(catalog, project.config, shot ? { id: shot.id, choice } : undefined);
   console.log(`${project.config.title}${shot ? ` · ${shot.id}` : ''}: the model of every operation`);
-  for (const line of formatOperationTable(rows)) console.log(line);
+  // Which pick a shot's clips and lip-sync run on: basic or hard, and why.
+  if (shot) for (const group of ['video', 'lipsync'] as const) console.log(`  ${shotPickReason(shot, project.config.model_choice, group)}`);
+  const projectChoice = project.config.model_choice;
+  const hard = new Set(
+    shot?.hard ? (['video', 'lipsync'] as const).filter((group) => !shot.model_choice?.[group] && projectChoice?.[`${group}_hard`]) : [],
+  );
+  for (const line of formatOperationTable(rows, hard)) console.log(line);
 }

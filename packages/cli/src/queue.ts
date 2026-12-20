@@ -11,6 +11,7 @@ import {
   ValidationError,
   blockoutFramesForShot,
   cameraShot,
+  effectiveShotChoice,
   ensureDir,
   generationTimeoutSeconds,
   hashFile,
@@ -421,7 +422,7 @@ function clipIsFl2va(
   const resolved = resolveModel(modelCatalog(models), {
     operation,
     config: project.config,
-    shot: { id: shot.id, choice: shot.model_choice },
+    shot: { id: shot.id, choice: effectiveShotChoice(shot, project.config.model_choice) },
   });
   return resolved.provider === 'comfyui' && resolved.pika === 'fl2va';
 }
@@ -994,7 +995,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
   const project = await loadProject(projectDir);
   const assets = project.paths.assets;
   const deps: QueueDeps = { ...defaultDeps(), ...options.deps };
-  const shots = shotModelChoices(project.storyboard);
+  const shots = shotModelChoices(project.storyboard, project.config.model_choice);
   const models = await loadModelsConfig();
   const maxAttempts = options.maxAttempts ?? 3;
   const maxReviews = Math.max(1, options.reviews ?? 2);

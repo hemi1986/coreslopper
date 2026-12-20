@@ -239,6 +239,16 @@ describe('the contact sheet read model', () => {
     expect(cards[0]).not.toHaveProperty('cameraShot');
   });
 
+  it('a card marks a hard shot with its reason, and others leave it out', async () => {
+    const { dir } = await workspace();
+    await editShots(dir, (shots) => {
+      Object.assign(shots[1]!, { ...aiClip, hard: true, hard_reason: 'three people in a wide shot' });
+    });
+    const cards = ok(await contactSheet(dir)).cards;
+    expect(cards[1]!.hard).toEqual({ reason: 'three people in a wide shot' });
+    expect(cards[0]).not.toHaveProperty('hard');
+  });
+
   it('a motion card and a footage card show no model', async () => {
     const { dir } = await workspace();
     await editShots(dir, (shots) => { shots[1]!.source = 'footage'; shots[1]!.asset = 'assets/footage/street.mp4'; });

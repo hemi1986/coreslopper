@@ -14,7 +14,7 @@ addStrings({
     sheetShots: function (n) { return n + ' Shots'; }, sheetNoKeyframe: 'noch kein Keyframe',
     sources: { motion: 'Motion', 'ai-clip': 'AI-Clip', footage: 'Footage', mixed: 'Gemischt', world: 'World' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-Sync' }, sheetNoModel: 'kein Modell konfiguriert', sheetOverride: 'Shot-Override', sheetPlanned: 'geplant',
-    sheetStill: 'Still', sheetShortOpener: 'Short-Opener', sheetCameraShot: 'Kamera-Shot', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
+    sheetStill: 'Still', sheetShortOpener: 'Short-Opener', sheetCameraShot: 'Kamera-Shot', sheetHard: 'schwer', sheetStillFailed: 'Still fehlgeschlagen:', sheetRenderStills: 'Stills rendern',
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout noch nicht gerendert', sheetBlockoutChanged: 'Blockout seit dem Rendern geändert',
     sheetBlockoutControl: function (type) { return 'Steuerungsvideo (' + type + ')'; }, sheetBlockoutPreview: 'Vorschau',
     sheetGuides: 'Guide-Frames', sheetGuideMissing: function (n) { return 'Guide-Frame ' + n + ' noch nicht erzeugt'; },
@@ -46,7 +46,7 @@ addStrings({
     sheetShots: function (n) { return n + ' shots'; }, sheetNoKeyframe: 'no keyframe yet',
     sources: { motion: 'Motion', 'ai-clip': 'AI clip', footage: 'Footage', mixed: 'Mixed', world: 'World' },
     purposes: { image: 'Keyframe', video: 'Clip', lipsync: 'Lip-sync' }, sheetNoModel: 'no model configured', sheetOverride: 'Shot override', sheetPlanned: 'planned',
-    sheetStill: 'Still', sheetShortOpener: 'Short opener', sheetCameraShot: 'Camera shot', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
+    sheetStill: 'Still', sheetShortOpener: 'Short opener', sheetCameraShot: 'Camera shot', sheetHard: 'hard', sheetStillFailed: 'Still failed:', sheetRenderStills: 'Render stills',
     sheetBlockout: 'Blockout', sheetBlockoutNotRendered: 'Blockout not rendered yet', sheetBlockoutChanged: 'Blockout changed since its render',
     sheetBlockoutControl: function (type) { return 'Control video (' + type + ')'; }, sheetBlockoutPreview: 'Preview',
     sheetGuides: 'Guide frames', sheetGuideMissing: function (n) { return 'Guide frame ' + n + ' not generated yet'; },
@@ -237,6 +237,7 @@ export function shotCard(slug, card) {
       el('div', { class: 'sheet-head' }, [
         el('a', { href: href }, [el('b', { text: card.id })]), sourceChip(card.source),
         card.cameraShot ? el('span', { class: 'chip camera-shot', text: t('sheetCameraShot') + ': ' + card.cameraShot }) : null,
+        card.hard ? el('span', { class: 'chip hard-shot', title: card.hard.reason || '', text: t('sheetHard') + (card.hard.reason ? ': ' + card.hard.reason : '') }) : null,
         card.shortOpener ? el('span', { class: 'chip short-opener', text: t('sheetShortOpener') }) : null,
         card.drafts ? el('span', { class: 'chip notes', text: t('sheetDrafts')(card.drafts) }) : null
       ]),
@@ -719,6 +720,7 @@ export function shotModal(slug, detail) {
       el('div', { class: 'shot-modal-head' }, [
         el('h3', { text: card.id }), sourceChip(card.source),
         card.cameraShot ? el('span', { class: 'chip camera-shot', text: t('sheetCameraShot') + ': ' + card.cameraShot }) : null,
+        card.hard ? el('span', { class: 'chip hard-shot', title: card.hard.reason || '', text: t('sheetHard') + (card.hard.reason ? ': ' + card.hard.reason : '') }) : null,
         el('button', { class: 'small shot-close', text: t('shotClose'), onclick: close })
       ]),
       notes.canvas ? el('div', { class: 'shot-picture' }, [notes.canvas])

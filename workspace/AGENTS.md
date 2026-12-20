@@ -241,7 +241,7 @@ npm run schema
 | `npm run cli -- audio-segment <project> --start <s> --end <s> --name <shot-id> [--mute <a-b,...>] [--format wav]` | Cut a lead-only vocal segment for a lip-sync shot: backing words (parenthesized lyrics) and `--mute` spans are silenced; cuts from `audio/stems/lead.wav` when it exists. |
 | `npm run cli -- stage-start/-done/-fail/-skip/-reset` | Update `state.json` from the orchestrator. |
 | `npm run cli -- estimate --role <role> --units <n>` | Check a generation cost against the budget. |
-| `npm run cli -- models <project> [--shot <id>]` | Show the provider and model every operation runs on, and why. |
+| `npm run cli -- models <project> [--shot <id>]` | Show the provider and model every operation runs on, and why; with `--shot`, whether the shot runs on the basic or the hard pick. |
 | `npm run cli -- validate-file <file>` | Validate one changed artifact (used by the hook). |
 | `npm run cli -- bench list\|import\|run\|report` | Model bench: compare models and servers on fixed scenes from past projects (`bench/README.md`). |
 | `npm run cli -- doctor` | Check workspace, tools, fonts, Remotion, and keys. |

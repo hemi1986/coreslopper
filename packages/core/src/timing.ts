@@ -793,6 +793,21 @@ function validateGuideFrames(shot: Shot): void {
 }
 
 /**
+ * A hard shot: only an AI clip, a lip-sync shot included, is marked `hard`; a `hard_reason` needs the mark, and a
+ * shot's own `model_choice` names no hard pick (those are the project's).
+ */
+function validateHard(shot: Shot): void {
+  if (shot.hard_reason !== undefined && !shot.hard) throw new ValidationError(`${shot.id}: hard_reason needs hard: true`);
+  if (shot.hard && shot.source !== 'ai-clip') throw new ValidationError(`${shot.id}: only an AI clip is marked hard`);
+  const own = shot.model_choice as Record<string, unknown> | undefined;
+  for (const key of ['video_hard', 'lipsync_hard']) {
+    if (own?.[key] !== undefined) {
+      throw new ValidationError(`${shot.id}: model_choice.${key} belongs in project.yaml; a shot picks its own video or lipsync`);
+    }
+  }
+}
+
+/**
  * A shot's end keyframe: only an AI clip that is no lip-sync shot, names no camera shot, plans
  * no blockout, names no guide frames and is not chained names one; its clip runs from the keyframe to it.
  */
@@ -1149,6 +1164,7 @@ export function resolveStoryboard(
     validateBlockout(shot);
     validateGuideFrames(shot);
     validateEndKeyframe(shot);
+    validateHard(shot);
     validateClipIn(shot);
     validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);

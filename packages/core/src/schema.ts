@@ -113,6 +113,8 @@ const LEGACY_CHOICE_KEYS: Record<string, ModelGroup> = { keyframe: 'image', clip
 /**
  * `model_choice` in project.yaml, series.yaml, and on a storyboard shot (ADR 0062): one model per group (`image`,
  * `video`, `lipsync`, `audio`) and, for a single operation, another model (`image_edit`, `first_last_frame`, …).
+ * `video_hard` and `lipsync_hard` are the models of the shots marked `hard` (the hard picks; only in a project or
+ * series choice).
  * The board wizard writes it; `validate-file` checks each pick against the catalog. The keys `keyframe` and `clip`
  * of ADR 0060 are read as `image` and `video`.
  */
@@ -133,7 +135,11 @@ export const ModelChoiceSchema = z.preprocess(
     .object({
       image: modelPick(ImageProviderKindSchema).optional(),
       video: modelPick(VideoProviderKindSchema).optional(),
+      /** The hard video model: the clips of the shots marked `hard` run on it; without it they take `video`. */
+      video_hard: modelPick(VideoProviderKindSchema).optional(),
       lipsync: modelPick(LipSyncProviderKindSchema).optional(),
+      /** The hard lip-sync model, for the lip-sync shots marked `hard`; without it they take `lipsync`. */
+      lipsync_hard: modelPick(LipSyncProviderKindSchema).optional(),
       audio: modelPick(AudioProviderKindSchema).optional(),
       ...(Object.fromEntries(
         MODEL_OPERATIONS.filter((operation) => operation !== 'lipsync').map((operation) => [operation, modelPick(ProviderKindSchema).optional()]),
@@ -424,6 +430,14 @@ export const ShotSchema = z.object({
    * shot names one, and a camera shot of two or three subjects needs that many characters in `refs.characters`.
    */
   cameraShot: z.string().optional(),
+  /**
+   * A hard shot: its clip, or lip-sync clip, runs on the project's hard pick (`model_choice.video_hard`,
+   * `lipsync_hard`) instead of the basic one. Set for fast motion, three or more people, small faces, a crowd, guide
+   * frames or chaining; a lip-sync shot for a small face, a wide framing, several people or a moving camera.
+   */
+  hard: z.boolean().optional(),
+  /** Why the shot is hard, in a few words ("whole family in a wide shot"). */
+  hard_reason: z.string().min(1).optional(),
   /**
    * How a camera shot's clip is made (ADR 0076): `keyframe` (the default) like any AI clip, from the shot's keyframe
    * on the shot's video model with the move in the prompt; `reference`, the opt-in, as reference-to-video without a
@@ -1195,6 +1209,8 @@ export const CatalogModelSchema = z
     provider: ProviderKindSchema.exclude(['mock']),
     id: z.string().min(1),
     label: z.string().min(1),
+    /** Time and size at a glance, as the board wizard shows it beside the label, e.g. "~1 MP · ~4 min per clip". */
+    hint: z.string().min(1).optional(),
     /** A workflow variant chosen by an item field, not a model the user picks (not listed in the board or model_choice). */
     hidden: z.boolean().optional(),
     operations: z

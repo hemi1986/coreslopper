@@ -32,6 +32,10 @@
             "type": "string",
             "minLength": 1
           },
+          "hint": {
+            "type": "string",
+            "minLength": 1
+          },
           "hidden": {
             "type": "boolean"
           },

@@ -210,7 +210,7 @@ describe('the wizard page', () => {
       main = new FakeElement('main');
       await wizard.showWizard(kind);
       const text = main.all().map((e) => e.textContent).join('\n');
-      for (const label of ['Models', 'Images – Provider', 'Video – Provider', 'Lip-sync – Provider', 'Audio – Provider', 'Per operation', 'First/last frame to video']) {
+      for (const label of ['Models', 'Images – Provider', 'Basic video – Provider', 'Hard video – Provider', 'Basic lip-sync – Provider', 'Hard lip-sync – Provider', 'Audio – Provider', 'Per operation', 'First/last frame to video']) {
         expect(text).toContain(label);
       }
       const image = group('image');
@@ -239,6 +239,18 @@ describe('the wizard page', () => {
       expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual(['minimax-h3-pika-lipsync', 'minimax-h3-pika-lipsync-full', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
     });
   }
+
+  it('offers an optional hard video and lip-sync model, each with the catalog hint, "same as basic" first', async () => {
+    main = new FakeElement('main');
+    await wizard.showWizard('video');
+    const hard = group('video_hard');
+    expect(hard.provider.value).toBe('comfyui');
+    const options = optionsOf(hard.model);
+    expect(options[0]).toEqual(['', '– same as basic –']);
+    expect(options.find(([value]) => value === 'minimax-h3-max-quality')![1]).toContain('2.0 MP at full size');
+    expect(hard.model.value).toBe('');
+    expect(optionsOf(group('lipsync_hard').model)[0]).toEqual(['', '– same as basic –']);
+  });
 
   it('offers both vast models for video and lip-sync, each with its rent per clip (ST-096)', async () => {
     main = new FakeElement('main');

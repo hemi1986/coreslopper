@@ -218,6 +218,13 @@ _Avoid_: generation, render
 Using the last frame of one AI clip as the first frame of the next to preserve continuity. On a MiniMax H3 Max model the next clip continues the previous one instead: its last 22 frames and their sound start the new clip, and the filed clip begins on the frame after them.
 _Avoid_: stitching
 
+**Hard Shot**:
+A storyboard AI clip marked `hard: true`, with a short `hard_reason`: fast motion, three or more people, small faces, a crowd, guide frames or chaining, or a lip-sync shot with a small face, a wide framing, several people or a moving camera. Its clips run on the project's hard pick.
+
+**Hard Pick**:
+The optional model of a project's `model_choice` for hard shots: `video_hard` for their clips, `lipsync_hard` for their lip-sync clips. Without one, a hard shot runs on the basic pick (`video`, `lipsync`); a shot's own `model_choice` still wins.
+_Avoid_: quality model (a catalog model's name), premium pick
+
 **End Keyframe**:
 The frame an AI clip lands on, named in the storyboard as `prompts.endKeyframe`: an edit of the shot's keyframe that says what differs from it. Its clip is first-and-last-frame from the keyframe to the end keyframe.
 

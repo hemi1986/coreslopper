@@ -1016,6 +1016,7 @@ catalog:
   - provider: comfyui
     id: minimax-h3-max
     label: MiniMax H3 Max (local)
+    hint: 2.0 MP via a 2x upscale of half size
     operations:
       text_to_video:
         model: h3-max
@@ -1164,6 +1165,7 @@ catalog:
   - provider: comfyui
     id: minimax-h3-max-quality
     label: MiniMax H3 Max quality (local)
+    hint: 2.0 MP at full size · ~1 h per 9 s clip on 16 GB
     operations:
       text_to_video:
         model: h3-max
@@ -1380,6 +1382,7 @@ catalog:
   - provider: comfyui
     id: minimax-h3-pika
     label: MiniMax H3 + Pika Flex
+    hint: ~1 MP · ~4 min per clip
     operations:
       image_to_video:
         model: pika-h3-flf2va
@@ -1524,6 +1527,7 @@ catalog:
   - provider: comfyui
     id: minimax-h3-pika-lipsync
     label: MiniMax H3 + Pika Flex lip-sync
+    hint: ~1 MP · ~4.5 min per clip
     operations:
       lipsync:
         model: pika-h3-ref2va-lipsync
@@ -1546,6 +1550,7 @@ catalog:
   - provider: comfyui
     id: minimax-h3-pika-lipsync-full
     label: MiniMax H3 + Pika Flex lip-sync, 2.0 MP
+    hint: 2.0 MP · slower than the 1 MP model
     operations:
       lipsync:
         model: pika-h3-ref2va-lipsync

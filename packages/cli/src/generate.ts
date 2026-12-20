@@ -8,6 +8,7 @@ import {
   ClipGuideFrameSchema,
   ConfigError,
   ControlVideoSchema,
+  effectiveShotChoice,
   Fl2vaPromptSchema,
   FlexPromptSchema,
   H3PromptSchema,
@@ -373,10 +374,13 @@ export interface BatchTarget {
   saveState(): Promise<void>;
 }
 
-/** Every shot's `model_choice` by shot id, `{}` for a shot without one. */
-export function shotModelChoices(storyboard: Storyboard | undefined): Record<string, ModelChoice> {
+/**
+ * Every shot's model choice by shot id, `{}` for a shot without one: its own `model_choice`, and for a hard shot the
+ * project's hard picks for the groups it does not pick itself (`effectiveShotChoice`).
+ */
+export function shotModelChoices(storyboard: Storyboard | undefined, project?: ModelChoice): Record<string, ModelChoice> {
   const choices: Record<string, ModelChoice> = {};
-  for (const shot of storyboard?.shots ?? []) choices[shot.id] = shot.model_choice ?? {};
+  for (const shot of storyboard?.shots ?? []) choices[shot.id] = effectiveShotChoice(shot, project);
   return choices;
 }
 
@@ -387,7 +391,7 @@ export function projectTarget(project: LoadedProject): BatchTarget {
     state: project.state,
     paths: project.paths,
     characters: project.characters?.characters ?? [],
-    ...(project.storyboard ? { shots: shotModelChoices(project.storyboard) } : {}),
+    ...(project.storyboard ? { shots: shotModelChoices(project.storyboard, project.config.model_choice) } : {}),
     saveState: () => saveState(project.paths.state, project.state),
   };
 }
