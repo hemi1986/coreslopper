@@ -1,3 +1,4 @@
+import { generationTimeoutSeconds } from '../packages/core/src/index.ts';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -242,6 +243,15 @@ describe('buildShotItems', () => {
     rmSync(join(project.paths.series!, 'props/scarf/scarf.png'));
     project.characters!.characters[0]!.states[0]!.ref = undefined;
     expect(() => shotReferences(project, project.storyboard!.shots[0]!)).toThrow(/create these references first/);
+  });
+});
+
+describe('generation timeout', () => {
+  it('grows with the clip length and size, never below an hour', () => {
+    expect(generationTimeoutSeconds(undefined, undefined)).toBe(3600);
+    expect(generationTimeoutSeconds(5, 0.9)).toBe(3600);
+    // 9 s at 2.0 MP took 57-70 min on a 16 GB card.
+    expect(generationTimeoutSeconds(9, 2)).toBe(8640);
   });
 });
 

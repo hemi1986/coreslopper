@@ -443,3 +443,16 @@ export function boardCatalog(catalog: ModelCatalog): BoardCatalog {
     providers: boardProviders(),
   };
 }
+
+/** The least a local generation may take before it counts as hung: one hour, as `COMFYUI_TIMEOUT_MS` always was. */
+export const MIN_GENERATION_SECONDS = 3600;
+
+/**
+ * Seconds a local generation may run before it counts as hung, from its clip length and size: eight minutes per
+ * second of clip and megapixel, at least an hour. A 9 s clip at 2.0 MP (57–70 min on a 16 GB card) gets 2.4 h.
+ */
+export function generationTimeoutSeconds(clipSeconds: number | undefined, megapixels: number | undefined): number {
+  const seconds = clipSeconds !== undefined && clipSeconds > 0 ? clipSeconds : 0;
+  const size = megapixels !== undefined && megapixels > 0 ? megapixels : 1;
+  return Math.max(MIN_GENERATION_SECONDS, Math.ceil(seconds * size * 480));
+}

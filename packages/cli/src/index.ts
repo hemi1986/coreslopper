@@ -2102,13 +2102,13 @@ queue
   .option('--max-attempts <n>', 'Attempts per item before it waits as needs-fix', '3')
   .option('--reviews <n>', 'Reviews that run at once', '2')
   .option('--tries <n>', 'Tries per generation when the backend fails', '2')
-  .option('--timeout <s>', 'Seconds after which a generation counts as hung', '1500')
+  .option('--timeout <s>', 'Seconds after which a generation counts as hung (default: 1500 for an image; for a clip, by its length and size)')
   .option('--shots <ids>', 'Only the items of these shots, comma-separated ids or ranges (001,004-007); the run stops when they are through')
   .option('--package <id>', 'Only the items of this asset package (`assets-plan`), e.g. batch:2')
   .action(
     (
       project: string | undefined,
-      options: { maxAttempts: string; reviews: string; tries: string; timeout: string; shots?: string; package?: string },
+      options: { maxAttempts: string; reviews: string; tries: string; timeout?: string; shots?: string; package?: string },
     ) =>
     run(async () => {
       if (options.shots && options.package) throw new ValidationError('Pass either --shots or --package.');
@@ -2127,7 +2127,7 @@ queue
         maxAttempts: Number(options.maxAttempts),
         reviews: Number(options.reviews),
         tries: Number(options.tries),
-        timeoutSeconds: Number(options.timeout),
+        ...(options.timeout !== undefined ? { timeoutSeconds: Number(options.timeout) } : {}),
         ...(shots ? { shots } : {}),
       });
       console.log(

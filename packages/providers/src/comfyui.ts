@@ -13,6 +13,7 @@ import {
   pikaFrames,
   repoRoot,
   type ModelsConfig,
+  generationTimeoutSeconds,
 } from '@coreslopper/core';
 import {
   AUDIO_EXTENSIONS,
@@ -978,7 +979,7 @@ export class ComfyUIProvider implements Provider {
   private readonly baseUrl: string;
   private readonly workflowsDir: string;
   private readonly requestTimeoutMs: number;
-  private readonly generationTimeoutMs: number;
+  private readonly generationTimeoutMs: number | undefined;
   private readonly pollIntervalMs: number;
   private readonly fetchImpl: FetchLike;
   private readonly clientId: string;
@@ -988,8 +989,9 @@ export class ComfyUIProvider implements Provider {
     this.baseUrl = comfyUIBaseUrl(options.baseUrl);
     this.workflowsDir = options.workflowsDir ?? defaultWorkflowsDir();
     this.requestTimeoutMs = options.requestTimeoutMs ?? 120_000;
-    this.generationTimeoutMs =
-      options.generationTimeoutMs ?? positiveInt(process.env.COMFYUI_TIMEOUT_MS, 'COMFYUI_TIMEOUT_MS', 3_600_000);
+    // Without a set timeout each generation gets one from its clip's length and size (`generationTimeoutSeconds`).
+    const set = options.generationTimeoutMs ?? (process.env.COMFYUI_TIMEOUT_MS ? positiveInt(process.env.COMFYUI_TIMEOUT_MS, 'COMFYUI_TIMEOUT_MS', 0) : undefined);
+    this.generationTimeoutMs = set;
     this.pollIntervalMs = options.pollIntervalMs ?? 2_000;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.clientId = `coreslopper-${process.pid}`;
@@ -1456,7 +1458,10 @@ export class ComfyUIProvider implements Provider {
       throw new Error(`ComfyUI did not queue the prompt: ${JSON.stringify(queued).slice(0, 500)}`);
     }
 
-    const entry = await this.waitForHistory(promptId);
+    const timeoutMs =
+      this.generationTimeoutMs ??
+      generationTimeoutSeconds(input.durationSeconds, input.params?.megapixels === undefined ? undefined : Number(input.params.megapixels)) * 1000;
+    const entry = await this.waitForHistory(promptId, timeoutMs);
     const outputs = (entry.outputs ?? {}) as Record<string, unknown>;
     const outputNodes = nodesWithTitle(workflow, COMFYUI_TITLES.output);
     const files = collectOutputFiles(outputs, outputNodes.length > 0 ? outputNodes : undefined);
@@ -1584,9 +1589,9 @@ export class ComfyUIProvider implements Provider {
     return subfolder ? `${subfolder}/${uploaded}` : uploaded;
   }
 
-  private async waitForHistory(promptId: string): Promise<Record<string, unknown>> {
+  private async waitForHistory(promptId: string, timeoutMs: number): Promise<Record<string, unknown>> {
     const started = Date.now();
-    while (Date.now() - started < this.generationTimeoutMs) {
+    while (Date.now() - started < timeoutMs) {
       const history = await fetchJsonWithRetry(
         'ComfyUI',
         `${this.baseUrl}/history/${encodeURIComponent(promptId)}`,
@@ -1611,7 +1616,7 @@ export class ComfyUIProvider implements Provider {
       await delay(this.pollIntervalMs);
     }
     throw new Error(
-      `ComfyUI prompt ${promptId} did not finish within ${Math.round(this.generationTimeoutMs / 1000)}s. ` +
+      `ComfyUI prompt ${promptId} did not finish within ${Math.round(timeoutMs / 1000)}s. ` +
         'Raise COMFYUI_TIMEOUT_MS for long clips.',
     );
   }

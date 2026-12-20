@@ -12,6 +12,7 @@ import {
   blockoutFramesForShot,
   cameraShot,
   ensureDir,
+  generationTimeoutSeconds,
   hashFile,
   loadModelsConfig,
   loadProject,
@@ -31,7 +32,7 @@ import {
   type Storyboard,
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
-import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
+import { BatchItemSchema, SHOT_ID, itemModelParams, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
 import { endKeyframeImage, guideFrameImage, guideFrameSecond } from './guide-frames.js';
 import { clipFrame } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
@@ -947,7 +948,23 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
   const maxAttempts = options.maxAttempts ?? 3;
   const maxReviews = Math.max(1, options.reviews ?? 2);
   const tries = Math.max(1, options.tries ?? 2);
-  const timeoutSeconds = options.timeoutSeconds ?? 1500;
+  /**
+   * When a generation counts as hung: `--timeout`, else 1500 s for an image and, for a clip, the time its length and
+   * size allow (`generationTimeoutSeconds`) plus five minutes, so the provider's own timeout speaks first.
+   */
+  const timeoutOf = (entry: QueueEntry): number => {
+    if (options.timeoutSeconds !== undefined) return options.timeoutSeconds;
+    if (entry.kind !== 'clip') return 1500;
+    let megapixels: number | undefined;
+    try {
+      const value = Number(itemModelParams(models, project.config, queueBatchItem(entry), entry.provider as ProviderKind | undefined, shots).megapixels);
+      megapixels = Number.isFinite(value) && value > 0 ? value : undefined;
+    } catch {
+      megapixels = undefined;
+    }
+    const seconds = Number(entry.item.durationSeconds);
+    return generationTimeoutSeconds(Number.isFinite(seconds) ? seconds : undefined, megapixels ?? 2) + 300;
+  };
   const scope = options.shots ? new Set(options.shots) : undefined;
   const inScope = (entry: QueueEntry): boolean => {
     if (!scope) return true;
@@ -1047,7 +1064,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       for (let attempt = 1; attempt <= tries && !generated; attempt += 1) {
         try {
           deps.log(`gen   ${entry.id} a${entry.attempt}${attempt > 1 ? ` (try ${attempt})` : ''}`);
-          generated = await withTimeout(deps.generate(project, entry), timeoutSeconds);
+          generated = await withTimeout(deps.generate(project, entry), timeoutOf(entry));
         } catch (error) {
           if (error instanceof BudgetError || error instanceof ConfigError) throw error;
           // A malformed item fails the same way every time.

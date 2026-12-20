@@ -530,6 +530,23 @@ export function itemProvider(
   }).provider as ProviderKind;
 }
 
+/** The catalog params of the model an item resolves to (its megapixels, speed, …), as `itemProvider` resolves it. */
+export function itemModelParams(
+  models: Awaited<ReturnType<typeof loadModelsConfig>>,
+  config: Pick<BatchConfig, 'providers' | 'model_choice'>,
+  item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role' | 'shot'>,
+  providerOverride?: ProviderKind,
+  shots: Record<string, ModelChoice> = {},
+): Record<string, unknown> {
+  const forced = itemOverride(item, providerOverride, undefined);
+  return resolveModel(modelCatalog(models), {
+    operation: operationOfItem(item.operation, item.role),
+    config,
+    ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
+    ...(forced ? { provider: forced } : {}),
+  }).params ?? {};
+}
+
 /**
  * The plain MiniMax H3 catalog model of a provider for an operation, used when a Pika model or the Max graph
  * switches (the Max graph is no plain H3 graph for this purpose).
