@@ -297,7 +297,7 @@ describe('local clip batches', () => {
     const wan = await target();
     wan.config = { ...wan.config, model_choice: { video: { provider: 'comfyui', model: 'wan-2.2' } } };
     const catalog = modelCatalog(await loadModelsConfig());
-    expect(resolveModel(catalog, { operation: 'first_last_frame', config: wan.config }).model).toBe('h3-max');
+    expect(resolveModel(catalog, { operation: 'first_last_frame', config: wan.config }).model).toBe('pika-h3-flf2va');
     expect(resolveModel(catalog, { operation: 'image_to_video', config: wan.config }).model).toBe('wan22-i2v');
     expect(resolveModel(catalog, { operation: 'lipsync', config: wan.config }).model).toBe('pika-h3-ref2va-lipsync');
     expect(modelChoiceProblems({ lipsync: { provider: 'comfyui', model: 'wan-2.2' } }, catalog)[0]).toMatch(/comfyui has no lipsync "wan-2.2"/);

@@ -243,7 +243,7 @@ describe('camera-shot generation', () => {
   });
 
   it('ADR 0076: A camera shot from its keyframe stays on the shot model with its settings', async () => {
-    const target = project({}, { image: 'comfyui', video: 'comfyui' });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } }, { image: 'comfyui', video: 'comfyui' });
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
     const item = {
@@ -260,8 +260,8 @@ describe('camera-shot generation', () => {
     expect(lines.some((line) => line.includes('camera shot orbit-360 · from the keyframe · comfyui/minimax-h3-max'))).toBe(true);
   });
 
-  it('a camera shot on the local default switches the Max graph to plain H3 (ST-232)', async () => {
-    const target = project({}, { image: 'comfyui', video: 'comfyui' });
+  it('a camera shot on a Max model switches the Max graph to plain H3 (ST-232)', async () => {
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } }, { image: 'comfyui', video: 'comfyui' });
     const [done] = await runBatch(target, BatchSchema.parse([referenceItem('orbit-360')]), { dryRun: true, log: false });
     expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va' });
     expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });

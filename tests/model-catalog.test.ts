@@ -77,27 +77,36 @@ describe('the catalog offers several models per provider', () => {
   it('lists the local video and image models, each group with its default first', async () => {
     const catalog = modelCatalog(await loadModelsConfig());
     expect(groupModels(catalog, 'video', 'comfyui').map((model) => model.id)).toEqual([
+      'minimax-h3-pika',
       'minimax-h3-max',
       'minimax-h3-max-fast',
       'minimax-h3-max-quality',
       'minimax-h3-max-draft',
       'minimax-h3',
-      'minimax-h3-pika',
       'ltx-2.5',
       'ltx-2.5-quality',
       'wan-2.2',
       'seedvr2',
     ]);
-    // The Max graph is the local default for every clip operation since ST-232.
-    expect(groupModels(catalog, 'video', 'comfyui')[0]).toMatchObject({
+    // Pika is the local default for the clips from a picture; the Max graph keeps text to video and Ripple, which Pika cannot do.
+    const [pika, max] = groupModels(catalog, 'video', 'comfyui');
+    expect(pika).toMatchObject({
+      label: 'MiniMax H3 + Pika Flex',
+      operations: {
+        image_to_video: { model: 'pika-h3-flf2va', default: true },
+        first_last_frame: { model: 'pika-h3-flf2va', default: true },
+        reference_to_video: { default: true },
+      },
+    });
+    expect(max).toMatchObject({
       label: 'MiniMax H3 Max (local)',
       operations: {
         text_to_video: { model: 'h3-max', h3: 'base', h3Max: true, maxDuration: 10, default: true },
-        image_to_video: { model: 'h3-max', h3: 'base', h3Max: true, default: true },
-        first_last_frame: { model: 'h3-max', h3: 'base', h3Max: true, default: true },
-        reference_to_video: { model: 'h3-max', h3: 'ref', h3Max: true, default: true },
+        image_to_video: { model: 'h3-max', h3: 'base', h3Max: true },
+        video_ripple: { default: true },
       },
     });
+    expect(max!.operations.image_to_video).not.toHaveProperty('default');
     expect(groupModels(catalog, 'image', 'comfyui').map((model) => [model.id, model.operations.text_to_image?.model, model.operations.image_edit?.model])).toEqual([
       ['ideogram-4.6', 'ideogram-t2i', 'ideogram-edit'],
       ['qwen-image', 'qwen-t2i', 'qwen-edit'],
@@ -110,18 +119,21 @@ describe('the catalog offers several models per provider', () => {
 });
 
 describe('the clip job hangs on the catalog model', () => {
-  it('a comfyui clip item without a choice is the same job as one whose project picks minimax-h3-max (ST-232)', async () => {
+  it('a comfyui clip item without a choice is the same job as one whose project picks minimax-h3-pika', async () => {
     const { project } = await demo(comfyui);
     const [plain] = (await buildShotItems(project, { kind: 'clip', shots: ['004'] })).items;
-    // The Max graph takes the plain prompt; no Pika schema is built for it.
-    expect(plain).toMatchObject({ prompt: 'Slow push in on the rain. Sound: rain on glass, no music.' });
-    expect(plain).not.toHaveProperty('fl2va');
+    expect(plain).toMatchObject({
+      fl2va: { shots: ['The shot begins exactly on Picture 1. Slow push in on the rain.'], soundscape: 'rain on glass, no music.' },
+    });
+    expect(plain).not.toHaveProperty('prompt');
+    expect(plain).not.toHaveProperty('params');
     const chosen = await demo((config) => {
       comfyui(config);
-      config.model_choice = { video: { provider: 'comfyui', model: 'minimax-h3-max' } } satisfies ModelChoice;
+      config.model_choice = { video: { provider: 'comfyui', model: 'minimax-h3-pika' } } satisfies ModelChoice;
     });
     const [picked] = (await buildShotItems(chosen.project, { kind: 'clip', shots: ['004'] })).items;
     expect(picked).toEqual(plain);
+
     const [a] = await runBatch(projectTarget(project), BatchSchema.parse([{ ...plain, shot: 'shot-004' }]), { dryRun: true, log: false });
     const [b] = await runBatch(projectTarget(chosen.project), BatchSchema.parse([{ ...picked, shot: 'shot-004' }]), { dryRun: true, log: false });
     const job = (entry: typeof a) => {
@@ -129,7 +141,23 @@ describe('the clip job hangs on the catalog model', () => {
       return { model, params, prompt, notes, durationSeconds };
     };
     expect(job(a)).toEqual(job(b));
-    expect(job(a)).toMatchObject({
+    expect(job(a)).toMatchObject({ model: 'pika-h3-flf2va', durationSeconds: 4 });
+    // The canvas follows the start frame, 24 fps, 17n+5 frames, clip sound kept.
+    expect(String((job(a).notes as string[]).join())).toMatch(/pika-h3 fl2va · first frame only · about \d+x\d+ · 24 fps, \d+ frames .* clip sound, no score/);
+    expect(String(job(a).prompt)).toContain('aligns with the 0.00-second mark');
+  });
+
+  it('a project that picks minimax-h3-max gets the Max job with the plain prompt (ST-232)', async () => {
+    const chosen = await demo((config) => {
+      comfyui(config);
+      config.model_choice = { video: { provider: 'comfyui', model: 'minimax-h3-max' } } satisfies ModelChoice;
+    });
+    const [picked] = (await buildShotItems(chosen.project, { kind: 'clip', shots: ['004'] })).items;
+    // The Max graph takes the plain prompt; no Pika schema is built for it.
+    expect(picked).toMatchObject({ prompt: 'Slow push in on the rain. Sound: rain on glass, no music.' });
+    expect(picked).not.toHaveProperty('fl2va');
+    const [b] = await runBatch(projectTarget(chosen.project), BatchSchema.parse([{ ...picked, shot: 'shot-004' }]), { dryRun: true, log: false });
+    expect(b!.resolved).toMatchObject({
       model: 'h3-max',
       durationSeconds: 4,
       params: { speed: 'MiniMax turbo', upscale: 'Steppe 2x', megapixels: 2, better_sound: true },

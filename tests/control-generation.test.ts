@@ -161,7 +161,7 @@ describe('control video generation', () => {
   });
 
   it('the Max graph reads a pose control video itself; depth runs the depth graph (ST-232)', async () => {
-    const target = project({});
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const pose = { video: 'assets/blockouts/shot-004.preview.mp4', type: 'pose', strength: 1 };
     const [onMax] = await runBatch(target, BatchSchema.parse([controlItem({ control: pose })]), { dryRun: true, log: false });
     expect(onMax!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
