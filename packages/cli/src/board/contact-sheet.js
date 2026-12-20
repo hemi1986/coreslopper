@@ -6,7 +6,7 @@
 // shot's facts and models, the filed clip with every attempt of its queue item, and the prompts. "Send to agent"
 // sends every draft shot note as one review round (ST-085); the tab lists those rounds with their replies.
 import { addStrings, api, copyButton, el, go, local, pending, planViewerLink, post, postLines, projectFile, setLang, showError, t, viewTabs } from './lib.js';
-import { groupModels, groupProviders } from './models.js';
+import { groupModels, groupProviders, modelOptions, pickOf, presetLabel, valueOf } from './models.js';
 
 addStrings({
   de: {
@@ -481,7 +481,7 @@ function circle(mark, n, preview) {
 }
 
 /** How a model pick reads in a diff: "fal · kling/v4". */
-const pickLabel = function (pick) { return pick ? pick.provider + ' · ' + (pick.label || pick.model || t('sheetNoModel')) : '–'; };
+const pickLabel = function (pick) { return pick ? pick.provider + ' · ' + (pick.label || (pick.model ? pick.model + (pick.preset ? ' · ' + pick.preset : '') : t('sheetNoModel'))) : '–'; };
 
 /** A note's change as a draft diff against the storyboard and the shot's models: what it was, what the note asks for. */
 function diffLines(change, prompts, models) {
@@ -584,15 +584,22 @@ function shotNotes(slug, detail) {
     const fill = function (selected) {
       model.innerHTML = '';
       const entries = catalog.models ? groupModels(catalog, purpose, provider.value) : [];
-      entries.forEach(function (entry) { model.appendChild(el('option', { value: entry.id, text: entry.label + ' (' + entry.id + ')' })); });
+      const offers = [];
+      entries.forEach(function (entry) {
+        modelOptions([entry], undefined, catalog).forEach(function (offer) {
+          offers.push(offer);
+          model.appendChild(el('option', { value: offer.value, text: presetLabel(entry, pickOf('', offer.value).preset) + ' (' + entry.id + ')' }));
+        });
+      });
       // A new provider starts on its default for the group (ADR 0062).
-      model.value = selected !== undefined ? selected : entries[0] ? entries[0].id : '';
+      model.value = selected !== undefined ? selected : offers[0] ? offers[0].value : '';
     };
     provider.addEventListener('change', function () { fill(); edited(); });
-    const reset = function (pick) { provider.value = (pick || models[purpose]).provider; fill((pick || models[purpose]).model || ''); };
+    const valueFor = function (pick) { return pick.model && catalog.models ? valueOf(catalog, pick) : pick.model || ''; };
+    const reset = function (pick) { provider.value = (pick || models[purpose]).provider; fill(valueFor(pick || models[purpose])); };
     reset();
     return {
-      purpose: purpose, provider: provider, model: model, reset: reset,
+      purpose: purpose, provider: provider, model: model, reset: reset, valueFor: valueFor,
       node: el('div', { class: 'form-row shot-model-choice', 'data-purpose': purpose }, [
         el('b', { text: t('purposes')[purpose] }),
         el('label', {}, [el('span', { class: 'sub', text: t('shotModelProvider') }), provider]),
@@ -616,8 +623,8 @@ function shotNotes(slug, detail) {
     });
     modelRows.forEach(function (row) {
       const now = models[row.purpose];
-      if (row.provider.value === now.provider && row.model.value === (now.model || '')) return;
-      (result.model_choice = result.model_choice || {})[row.purpose] = { provider: row.provider.value, model: row.model.value };
+      if (row.provider.value === now.provider && row.model.value === row.valueFor(now)) return;
+      (result.model_choice = result.model_choice || {})[row.purpose] = pickOf(row.provider.value, row.model.value);
     });
     return result;
   }

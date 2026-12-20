@@ -4,12 +4,15 @@ import {
   MODEL_GROUP_OPERATIONS,
   MODEL_GROUPS,
   MODEL_OPERATIONS,
+  settingValueProblem,
   type CatalogOperation,
+  type CatalogSetting,
   type LipSyncProviderKind,
   type ModelChoice,
   type ModelGroup,
   type ModelOperation,
   type ModelPricing,
+  type ModelSettingValue,
   type ModelsConfig,
   type ProjectConfig,
   type ProviderKind,
@@ -141,7 +144,27 @@ export interface CatalogModel {
   hint?: string;
   /** Internal variant chosen by an item field, never offered as a user pick. */
   hidden?: boolean;
+  /** What a pick of this model may set: speed or LoRA, megapixels, upscale, … (ADR 0077). */
+  settings?: Record<string, CatalogSetting>;
+  /** Named sets of the settings; one is the default. */
+  presets?: Record<string, CatalogPreset>;
+  /** Earlier catalog ids, each read as this model with one of its presets. */
+  aliases?: Record<string, string>;
   operations: Partial<Record<ModelOperation, CatalogOperation>>;
+}
+
+/** A named set of a catalog model's settings. */
+export interface CatalogPreset {
+  label: string;
+  hint?: string;
+  default?: boolean;
+  params: Record<string, ModelSettingValue>;
+  notes?: string;
+}
+
+/** The preset a pick of a model without one runs on. */
+export function defaultPreset(model: CatalogModel): string | undefined {
+  return Object.entries(model.presets ?? {}).find(([, preset]) => preset.default)?.[0];
 }
 
 export interface ModelCatalog {
@@ -155,6 +178,9 @@ function copyModel(model: CatalogModel, provider = model.provider): CatalogModel
     label: model.label,
     ...(model.hint ? { hint: model.hint } : {}),
     ...(model.hidden ? { hidden: true } : {}),
+    ...(model.settings ? { settings: structuredClone(model.settings) } : {}),
+    ...(model.presets ? { presets: structuredClone(model.presets) } : {}),
+    ...(model.aliases ? { aliases: { ...model.aliases } } : {}),
     operations: Object.fromEntries(
       Object.entries(model.operations).filter(([, entry]) => entry !== undefined).map(([operation, entry]) => [operation, { ...entry!, params: { ...entry!.params } }]),
     ) as CatalogModel['operations'],
@@ -217,26 +243,62 @@ export function groupDefault(catalog: ModelCatalog, group: ModelGroup, provider:
 }
 
 /**
- * The catalog model a pick names: by its id, or – for picks written before ADR 0062 – by a slug or workflow one of
- * its operations sends (preferring a model that sends it for `operation`). Undefined when the provider has none.
+ * The catalog model a pick names, and the preset its name stands for: by its id; by an earlier id of it (`aliases`),
+ * which names one of its presets; or – for picks written before ADR 0062 – by a slug or workflow one of its
+ * operations sends (preferring a model that sends it for `operation`). Undefined when the provider has none.
  */
+export function findCatalogPick(
+  catalog: ModelCatalog,
+  provider: string,
+  model: string,
+  operation?: ModelOperation,
+): { model: CatalogModel; preset?: string } | undefined {
+  const own = catalog.models.filter((candidate) => candidate.provider === provider);
+  const byId = own.find((candidate) => candidate.id === model);
+  if (byId) return { model: byId };
+  const byAlias = own.find((candidate) => candidate.aliases?.[model] !== undefined);
+  if (byAlias) return { model: byAlias, preset: byAlias.aliases![model]! };
+  const bySlug = own.filter((candidate) => Object.values(candidate.operations).some((entry) => entry?.model === model));
+  const found = (operation ? bySlug.find((candidate) => candidate.operations[operation]?.model === model) : undefined) ?? bySlug[0];
+  return found ? { model: found } : undefined;
+}
+
+/** The catalog model a pick names (`findCatalogPick` without the preset). */
 export function findCatalogModel(
   catalog: ModelCatalog,
   provider: string,
   model: string,
   operation?: ModelOperation,
 ): CatalogModel | undefined {
-  const own = catalog.models.filter((candidate) => candidate.provider === provider);
-  const byId = own.find((candidate) => candidate.id === model);
-  if (byId) return byId;
-  const bySlug = own.filter((candidate) => Object.values(candidate.operations).some((entry) => entry?.model === model));
-  return (operation ? bySlug.find((candidate) => candidate.operations[operation]?.model === model) : undefined) ?? bySlug[0];
+  return findCatalogPick(catalog, provider, model, operation)?.model;
 }
 
-/** A pick of a model choice: a provider and a catalog model id. */
+/** A pick of a model choice: a provider and a catalog model id, and for a model with settings a preset and settings. */
 export interface ModelPick {
   provider: string;
   model: string;
+  preset?: string;
+  settings?: Record<string, ModelSettingValue>;
+}
+
+/** Why a pick's preset or settings do not fit its catalog model, or undefined when they do. */
+export function pickSettingsProblem(model: CatalogModel, pick: Pick<ModelPick, 'preset' | 'settings'>): string | undefined {
+  const name = `${model.provider}/${model.id}`;
+  const presets = Object.keys(model.presets ?? {});
+  if (pick.preset !== undefined && !presets.includes(pick.preset)) {
+    return presets.length ? `${name} has no preset "${pick.preset}"; allowed: ${presets.join(', ')}` : `${name} has no presets`;
+  }
+  const settings = model.settings ?? {};
+  for (const [key, value] of Object.entries(pick.settings ?? {})) {
+    const setting = settings[key];
+    if (!setting) {
+      const allowed = Object.keys(settings);
+      return allowed.length ? `${name} has no setting "${key}"; allowed: ${allowed.join(', ')}` : `${name} has no settings`;
+    }
+    const problem = settingValueProblem(setting, value);
+    if (problem) return `${name} setting ${key}: ${String(value)} is not allowed; ${problem}`;
+  }
+  return undefined;
 }
 
 /** The problem of one pick, or none: an unknown model, or a model that does none of the key's operations. */
@@ -289,7 +351,10 @@ export function modelPickProblem(key: ModelGroup | ModelOperation | HardPickKey,
   const offered = catalog.models
     .filter((candidate) => candidate.provider === pick.provider && !candidate.hidden && operations.some((operation) => candidate.operations[operation]))
     .map((candidate) => candidate.id);
-  if (model && !model.hidden && operations.some((operation) => model.operations[operation])) return undefined;
+  if (model && !model.hidden && operations.some((operation) => model.operations[operation])) {
+    const problem = pickSettingsProblem(model, pick);
+    return problem ? `model_choice.${key}: ${problem}` : undefined;
+  }
   const what = operations.length === 1 ? operations[0]! : `${key.replace(/_hard$/, '')} model`;
   return (
     `model_choice.${key}: ${pick.provider} has no ${what} "${pick.model}" in config/models.yaml; ` +
@@ -323,6 +388,10 @@ export interface OperationResolution {
   source: ResolutionSource;
   /** The shot whose `model_choice` decided it. */
   shot?: string;
+  /** The model's preset the operation runs with: the pick's, else the model's default. */
+  preset?: string;
+  /** The pick's own settings, over the preset's. */
+  settings?: Record<string, ModelSettingValue>;
 }
 
 export interface ResolveOperationInput {
@@ -359,24 +428,45 @@ export function resolveOperation(catalog: ModelCatalog, input: ResolveOperationI
 
   const unknown = (pick: ModelPick, source: string) =>
     new ConfigError(`${source === 'shot' && shot ? `${shot.id}: ` : ''}${modelPickProblem(group, pick, catalog) ?? `unknown model ${pick.provider}/${pick.model}`}`);
-  const at = (model: CatalogModel, provider: string, source: ResolutionSource, shotId?: string): OperationResolution => ({
-    operation,
-    provider,
-    model,
-    entry: model.operations[operation]!,
-    source,
-    ...(shotId ? { shot: shotId } : {}),
-  });
+  const at = (
+    model: CatalogModel,
+    provider: string,
+    source: ResolutionSource,
+    shotId?: string,
+    picked?: Pick<ModelPick, 'preset' | 'settings'>,
+  ): OperationResolution => {
+    const preset = picked?.preset ?? defaultPreset(model);
+    return {
+      operation,
+      provider,
+      model,
+      entry: model.operations[operation]!,
+      source,
+      ...(shotId ? { shot: shotId } : {}),
+      ...(preset ? { preset } : {}),
+      ...(picked?.settings && Object.keys(picked.settings).length > 0 ? { settings: { ...picked.settings } } : {}),
+    };
+  };
 
   // A pick whose model does the operation wins, in order; an unknown model is an error, never skipped.
   let groupFallback: { pick: ModelPick; shotId?: string } | undefined;
   for (const candidate of candidates) {
     const { pick, source } = candidate;
     if (forced && pick.provider !== forced) continue;
-    const model = findCatalogModel(catalog, pick.provider, pick.model, operation);
-    if (!model) throw unknown(pick, source);
+    const found = findCatalogPick(catalog, pick.provider, pick.model, operation);
+    if (!found) throw unknown(pick, source);
+    const { model } = found;
     const shotId = source === 'shot' ? shot?.id : undefined;
-    if (model.operations[operation]) return at(model, pick.provider, source, shotId);
+    if (model.operations[operation]) {
+      const problem = pickSettingsProblem(model, pick);
+      if (problem) throw new ConfigError(`${shotId ? `${shotId}: ` : ''}${problem}`);
+      // A pick's own preset wins over the one its name stands for (an earlier id of the model).
+      const preset = pick.preset ?? found.preset;
+      return at(model, pick.provider, source, shotId, {
+        ...(preset ? { preset } : {}),
+        ...(pick.settings ? { settings: pick.settings } : {}),
+      });
+    }
     if (candidate.exact) throw unknown(pick, source);
     groupFallback ??= { pick, ...(shotId ? { shotId } : {}) };
   }
@@ -418,16 +508,21 @@ export interface ResolvedModel {
   /** The catalog model's id and label, for logs and the board. */
   catalogId: string;
   label: string;
+  /** The model's preset the params come from, and the pick's own settings over it. */
+  preset?: string;
+  settings?: Record<string, ModelSettingValue>;
   operation: ModelOperation;
   source: ResolutionSource;
 }
 
 export function resolvedModel(resolution: OperationResolution): ResolvedModel {
   const { entry } = resolution;
+  const preset = resolution.preset ? resolution.model.presets?.[resolution.preset] : undefined;
   return {
     provider: resolution.provider,
     model: entry.model,
-    params: { ...entry.params },
+    // The preset, then the pick's settings; what an operation fixes itself (a Ripple's size) stays.
+    params: { ...(preset?.params ?? {}), ...(resolution.settings ?? {}), ...entry.params },
     ...(entry.pricing ? { pricing: entry.pricing } : {}),
     ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
     ...(entry.pika ? { pika: entry.pika } : {}),
@@ -435,7 +530,9 @@ export function resolvedModel(resolution: OperationResolution): ResolvedModel {
     ...(entry.h3 ? { h3: entry.h3 } : {}),
     ...(entry.h3Max ? { h3Max: true } : {}),
     catalogId: resolution.model.id,
-    label: resolution.model.label,
+    label: preset ? `${resolution.model.label} · ${preset.label}` : resolution.model.label,
+    ...(resolution.preset ? { preset: resolution.preset } : {}),
+    ...(resolution.settings ? { settings: { ...resolution.settings } } : {}),
     operation: resolution.operation,
     source: resolution.source,
   };

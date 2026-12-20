@@ -135,8 +135,8 @@ function changeFields(note: ShotNote): Array<{ path: string[]; value: unknown }>
   const prompts = note.change?.prompts;
   if (prompts?.keyframe !== undefined) fields.push({ path: ['prompts', 'keyframe'], value: prompts.keyframe });
   if (prompts?.video !== undefined) fields.push({ path: ['prompts', 'video'], value: prompts.video });
-  for (const [key, pick] of Object.entries(note.change?.model_choice ?? {}) as [string, { provider: string; model: string } | undefined][]) {
-    if (pick) fields.push({ path: ['model_choice', key], value: { provider: pick.provider, model: pick.model } });
+  for (const [key, pick] of Object.entries(note.change?.model_choice ?? {}) as [string, { provider: string; model: string; preset?: string } | undefined][]) {
+    if (pick) fields.push({ path: ['model_choice', key], value: { provider: pick.provider, model: pick.model, ...(pick.preset ? { preset: pick.preset } : {}) } });
   }
   return fields;
 }

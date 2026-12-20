@@ -20,6 +20,7 @@ import {
   projectPaths,
   repoRoot,
   resolveOperation,
+  resolvedModel,
   sha256,
   worldRenderState,
   type Blockout,
@@ -148,6 +149,8 @@ export type CardGroup = 'image' | 'video' | 'lipsync';
 export interface CardModel {
   provider: string;
   model?: string;
+  /** The model's preset the shot runs with, for a model that has presets. */
+  preset?: string;
   label?: string;
   operation: ModelOperation;
   override: boolean;
@@ -273,7 +276,8 @@ function cardModel(group: CardGroup, shot: ResolvedShot, config: ProjectConfig, 
     return {
       provider: resolution.provider,
       model: resolution.model.id,
-      label: resolution.model.label,
+      ...(resolution.preset ? { preset: resolution.preset } : {}),
+      label: resolvedModel(resolution).label,
       operation,
       override: resolution.shot !== undefined,
     };

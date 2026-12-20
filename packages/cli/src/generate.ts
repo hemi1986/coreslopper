@@ -552,15 +552,15 @@ export function itemModelParams(
 }
 
 /**
- * The plain MiniMax H3 catalog model of a provider for an operation, used when a Pika model or the Max graph
- * switches (the Max graph is no plain H3 graph for this purpose).
+ * The plain MiniMax H3 catalog model of a provider for an operation, used when a Pika model switches. The Max graph
+ * never switches: it runs every shot type itself, on the pick's settings (ADR 0077).
  */
 function switchToPlainH3Quote(
   quote: OperationQuote,
   models: Awaited<ReturnType<typeof loadModelsConfig>>,
   operation: ModelOperation,
 ): { quote: OperationQuote; from: string; to: string } | undefined {
-  if (quote.resolved.pika === undefined && quote.resolved.h3Max !== true) return undefined;
+  if (quote.resolved.pika === undefined) return undefined;
   const plain = modelCatalog(models).models.find(
     (candidate) =>
       candidate.provider === quote.provider &&
@@ -674,16 +674,15 @@ function checkGuideFrameItem(item: z.infer<typeof BatchItemSchema>, quote: Opera
 }
 
 /**
- * Why a camera-shot item leaves its model for the plain MiniMax H3 model of its provider, or undefined when it stays:
- * the Max graph and Pika are on probation until a bench shows a shot works there (ADR 0072, ST-232). A shot the ST-219
- * bench passed on Pika stays there with a Flex prompt; an H3 or plain prompt is written for plain H3 (ST-242).
+ * Why a camera-shot item on the reference route leaves a Pika model for the plain MiniMax H3 model of its provider,
+ * or undefined when it stays: a shot the bench passed on Pika stays there with a Flex prompt; an H3 or plain prompt
+ * is written for plain H3 (ADR 0072). The Max graph stays, on the pick's settings (ADR 0077).
  */
 function cameraSwitchReason(
   camera: CameraShot,
   item: z.infer<typeof BatchItemSchema>,
   resolved: OperationQuote['resolved'],
 ): string | undefined {
-  if (resolved.h3Max === true) return 'the Max graph is not benched for camera shots';
   if (resolved.pika === undefined) return undefined;
   if (camera.benchedOnPika !== true) return `Pika is not benched for ${camera.slug}`;
   if (item.flex === undefined) return `${item.h3 ? 'an h3' : 'a plain'} prompt runs on plain MiniMax H3`;
@@ -909,6 +908,12 @@ function resolveItem(
       `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
         `Pika as it ships · ${pikaFrames(item.durationSeconds ?? camera.frames / 24)} frames`,
     );
+  } else if (camera && !cameraFromKeyframe && resolved.h3Max === true) {
+    // The Max graph runs the reference route in its R2V or T2V mode, on the pick's settings (ADR 0077).
+    notes.push(
+      `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
+        `speed ${String(params.speed ?? 'as the graph ships')} · ${h3Frames(item.durationSeconds ?? camera.frames / 24)} frames`,
+    );
   } else if (camera && !cameraFromKeyframe) {
     // Camera shots run 20 steps without the turbo LoRA, with the reference images at full size (ADR 0072).
     params = { ...params, turbo: false, steps: 20 };
@@ -927,14 +932,14 @@ function resolveItem(
     );
   }
   if (item.control && controlPath) {
-    // A control clip runs 20 steps without the turbo LoRA (ADR 0073 decision 5); on the Max graph that is its
-    // speed "None (20 steps)".
+    // A control clip on a plain H3 graph runs 20 steps without the turbo LoRA (ADR 0073 decision 5); the Max graph
+    // reads the pose in its ControlNet mode and keeps the pick's settings (ADR 0077).
     const max = quote.resolved.h3Max === true;
-    params = max ? { ...params, speed: 'None' } : { ...params, turbo: false, steps: 20 };
+    if (!max) params = { ...params, turbo: false, steps: 20 };
     if (params.node_inputs && typeof params.node_inputs === 'object' && !Array.isArray(params.node_inputs)) {
       const nodeInputs = { ...(params.node_inputs as Record<string, unknown>) };
       for (const key of Object.keys(nodeInputs)) {
-        if (/^cs[:_](lightning|turbo|steps|speed|control_strength|control_video)(\.|$)/i.test(key)) delete nodeInputs[key];
+        if (/^cs[:_](lightning|turbo|steps|control_strength|control_video)(\.|$)/i.test(key)) delete nodeInputs[key];
       }
       params = { ...params, node_inputs: nodeInputs };
     }
@@ -942,7 +947,7 @@ function resolveItem(
     notes.push(
       `control video ${basename(controlPath)} (${item.control.type}, strength ${item.control.strength}) · ` +
         `${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
-        (max ? 'ControlNet (pose) · speed None (20 steps)' : `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'}`) +
+        (max ? `ControlNet (pose) · speed ${String(params.speed ?? 'as the graph ships')}` : `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'}`) +
         (frames !== undefined ? ` · ${frames} frames` : ''),
     );
   }

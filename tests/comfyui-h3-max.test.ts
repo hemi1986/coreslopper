@@ -190,21 +190,13 @@ describe('the MiniMax H3 Max workflow', () => {
     ]);
   });
 
-  it('the catalog notes of the four Max models name both modes', async () => {
+  it('the Max graph is one catalog model, and its image-to-video note names Multiframe and Extend', async () => {
     const config = await loadModelsConfig();
-    // Ripple is an operation of its own, with its own note (ST-244).
-    const notes = modelCatalog(config)
-      .models.filter((model) => model.provider === 'comfyui' && model.id.startsWith('minimax-h3-max'))
-      .flatMap((model) =>
-        Object.entries(model.operations)
-          .filter(([operation]) => operation !== 'video_ripple')
-          .map(([, entry]) => entry!.notes),
-      );
-    expect(notes).toHaveLength(16);
-    for (const note of notes) {
-      expect(note).toContain('Multiframe');
-      expect(note).toContain('Extend');
-    }
+    const max = modelCatalog(config).models.filter((model) => model.provider === 'comfyui' && Object.values(model.operations).some((entry) => entry?.h3Max));
+    expect(max.map((model) => model.id)).toEqual(['minimax-h3-max']);
+    const note = max[0]!.operations.image_to_video!.notes;
+    expect(note).toContain('Multiframe');
+    expect(note).toContain('Extend');
   });
 
   it('text-to-video runs mode T2V without any input loader, at the catalog settings', async () => {

@@ -89,7 +89,7 @@ function checkChange(value: unknown, { catalog, prompts: current }: NoteShot): S
   }
   if (value.model_choice !== undefined && value.model_choice !== null) {
     if (!isObject(value.model_choice)) throw new ValidationError('change.model_choice must be an object');
-    const choice: Record<string, { provider: string; model: string }> = {};
+    const choice: Record<string, { provider: string; model: string; preset?: string }> = {};
     const keys = [...MODEL_GROUPS, ...MODEL_OPERATIONS] as string[];
     for (const [given, pick] of Object.entries(value.model_choice)) {
       // The card's names before ADR 0062.
@@ -98,9 +98,11 @@ function checkChange(value: unknown, { catalog, prompts: current }: NoteShot): S
       if (!isObject(pick) || typeof pick.provider !== 'string' || typeof pick.model !== 'string') {
         throw new ValidationError(`model_choice.${key} needs a provider and a model`);
       }
-      const problem = modelPickProblem(key as ModelGroup | ModelOperation, { provider: pick.provider, model: pick.model }, catalog);
+      if (pick.preset !== undefined && typeof pick.preset !== 'string') throw new ValidationError(`model_choice.${key}: preset must be a name`);
+      const asked = { provider: pick.provider, model: pick.model, ...(pick.preset ? { preset: pick.preset } : {}) };
+      const problem = modelPickProblem(key as ModelGroup | ModelOperation, asked, catalog);
       if (problem) throw new ValidationError(problem);
-      choice[key] = { provider: pick.provider, model: pick.model };
+      choice[key] = asked;
     }
     if (Object.keys(choice).length) change.model_choice = choice as ShotNoteChange['model_choice'];
   }

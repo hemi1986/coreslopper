@@ -91,8 +91,25 @@ export const ProvidersSchema = z
   .default({ image: 'mock', video: 'mock' });
 
 /** One pick of a model choice: a provider and a model of the catalog in `config/models.yaml` (ADR 0062). */
+/** The value of a model setting: a choice of a list, a number, or a switch. */
+export const ModelSettingValueSchema = z.union([z.string().min(1), z.number(), z.boolean()]);
+export type ModelSettingValue = z.infer<typeof ModelSettingValueSchema>;
+
+/**
+ * A pick of a model choice: a provider and a catalog model, and for a model with settings (speed or LoRA, megapixels,
+ * upscale) one of its presets and single settings on top of it.
+ */
 function modelPick<T extends z.ZodTypeAny>(provider: T) {
-  return z.object({ provider, model: z.string().min(1) }).strict();
+  return z
+    .object({
+      provider,
+      model: z.string().min(1),
+      /** One of the catalog model's presets; without it the model's default preset. */
+      preset: z.string().min(1).optional(),
+      /** Settings of the catalog model, over the preset's. */
+      settings: z.record(z.string(), ModelSettingValueSchema).optional(),
+    })
+    .strict();
 }
 
 /** The operations of the model catalog (ADR 0062), by group; the order of `MODEL_OPERATIONS` in core/models.ts. */
@@ -1203,6 +1220,48 @@ export const CatalogOperationSchema = z
   })
   .strict();
 
+/**
+ * A setting of a catalog model the user may set in a pick: a choice of `options`, or a number from `min` to `max`.
+ * It is a param of the model's operations under the same name.
+ */
+export const CatalogSettingSchema = z
+  .object({
+    options: z.array(ModelSettingValueSchema).min(1).optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    notes: z.string().optional(),
+  })
+  .strict()
+  .refine(
+    (setting) => (setting.options !== undefined) !== (setting.min !== undefined || setting.max !== undefined),
+    'a setting has either options or a min/max range',
+  );
+export type CatalogSetting = z.infer<typeof CatalogSettingSchema>;
+
+/** Why a value is no value of a setting, or undefined when it is one. */
+export function settingValueProblem(setting: CatalogSetting, value: unknown): string | undefined {
+  if (setting.options) {
+    return setting.options.includes(value as ModelSettingValue) ? undefined : `allowed: ${setting.options.join(', ')}`;
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'a number is needed';
+  if (setting.min !== undefined && value < setting.min) return `at least ${setting.min}`;
+  if (setting.max !== undefined && value > setting.max) return `at most ${setting.max}`;
+  return undefined;
+}
+
+/** A named set of a catalog model's settings, as the board offers it: "quality", "draft", … */
+export const CatalogPresetSchema = z
+  .object({
+    label: z.string().min(1),
+    /** Time and size at a glance, e.g. "2.0 MP at full size · ~1 h per 9 s clip on 16 GB". */
+    hint: z.string().min(1).optional(),
+    /** The preset a pick without one runs on. */
+    default: z.boolean().optional(),
+    params: z.record(z.string(), ModelSettingValueSchema),
+    notes: z.string().optional(),
+  })
+  .strict();
+
 /** A model the user picks (ADR 0062): a provider, an id, the name the board shows, and the operations it does. */
 export const CatalogModelSchema = z
   .object({
@@ -1213,6 +1272,12 @@ export const CatalogModelSchema = z
     hint: z.string().min(1).optional(),
     /** A workflow variant chosen by an item field, not a model the user picks (not listed in the board or model_choice). */
     hidden: z.boolean().optional(),
+    /** What the user may set on a pick of this model (ADR 0077): speed or LoRA, megapixels, upscale, … */
+    settings: z.record(z.string(), CatalogSettingSchema).optional(),
+    /** Named sets of the settings; exactly one is the default. */
+    presets: z.record(z.string(), CatalogPresetSchema).optional(),
+    /** Earlier catalog ids of this model, each read as the model with one of its presets. */
+    aliases: z.record(z.string(), z.string().min(1)).optional(),
     operations: z
       .object(
         Object.fromEntries(MODEL_OPERATIONS.map((operation) => [operation, CatalogOperationSchema.optional()])) as Record<
@@ -1229,6 +1294,42 @@ export const ModelCatalogSchema = z.array(CatalogModelSchema).superRefine((catal
   catalog.forEach((model, index) => {
     if (catalog.findIndex((other) => other.provider === model.provider && other.id === model.id) !== index) {
       ctx.addIssue({ code: 'custom', path: [index, 'id'], message: `catalog: ${model.provider} lists "${model.id}" twice` });
+    }
+    const settings = model.settings ?? {};
+    const presets = Object.entries(model.presets ?? {});
+    for (const [name, preset] of presets) {
+      for (const [key, value] of Object.entries(preset.params)) {
+        const setting = settings[key];
+        const problem = setting ? settingValueProblem(setting, value) : 'the model has no such setting';
+        if (problem) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [index, 'presets', name, 'params', key],
+            message: `catalog: ${model.provider}/${model.id} preset "${name}" sets ${key} to ${String(value)}; ${problem}`,
+          });
+        }
+      }
+    }
+    if (presets.length > 0 && presets.filter(([, preset]) => preset.default).length !== 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'presets'],
+        message: `catalog: ${model.provider}/${model.id} needs exactly one preset with default: true`,
+      });
+    }
+    for (const [alias, preset] of Object.entries(model.aliases ?? {})) {
+      const path = [index, 'aliases', alias];
+      if (!model.presets?.[preset]) {
+        ctx.addIssue({ code: 'custom', path, message: `catalog: ${model.provider}/${model.id} alias "${alias}" names the unknown preset "${preset}"` });
+      }
+      const taken = catalog.some(
+        (other, otherIndex) =>
+          other.provider === model.provider &&
+          (other.id === alias || (otherIndex !== index && other.aliases?.[alias] !== undefined)),
+      );
+      if (taken) {
+        ctx.addIssue({ code: 'custom', path, message: `catalog: ${model.provider} lists "${alias}" twice` });
+      }
     }
     // A provider runs the groups of its row in the provider table and nothing else (the vast GPU: clips and lip-sync).
     const facts = providerFacts(model.provider);

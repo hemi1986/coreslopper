@@ -8,7 +8,7 @@
 import { addStrings, api, copyButton, el, go, pending, post, projectFile, setLang, showError, t, upload } from './lib.js';
 import { libraryPicker } from './characters.js';
 import { setsPicker } from './sets.js';
-import { GROUPS, groupModels, modelLabel, operationRows } from './models.js';
+import { GROUPS, groupModels, modelOptions, operationRows, pickOf } from './models.js';
 
 addStrings({
   de: {
@@ -131,15 +131,16 @@ function modelsGroup(imageDefault, videoDefault) {
     const provider = providerSelect(offered, offered.indexOf(defaults[group]) >= 0 ? defaults[group] : offered[0]);
     const model = el('select', { class: 'text', 'data-group': group });
     const entry = { group: group, provider: provider, model: model };
-    entry.pick = function () { return model.value ? { provider: provider.value, model: model.value } : undefined; };
+    entry.pick = function () { return model.value ? pickOf(provider.value, model.value) : undefined; };
     entry.operations = operationRows(catalog, group, entry.pick, function () { return []; }, providersNow);
     const fill = function () {
       const models = groupModels(catalog, group, provider.value);
       model.innerHTML = '';
       if (!models.length) model.appendChild(el('option', { value: '', text: t('noModel') }));
-      models.forEach(function (m) { model.appendChild(el('option', { value: m.id, text: modelLabel(m, catalog.primary[group], catalog) })); });
-      // The provider's default for the group is preselected.
-      if (models[0]) model.value = models[0].id;
+      const offers = modelOptions(models, catalog.primary[group], catalog);
+      offers.forEach(function (o) { model.appendChild(el('option', { value: o.value, text: o.text })); });
+      // The provider's default for the group is preselected, on its default preset.
+      if (offers[0]) model.value = offers[0].value;
       model.disabled = !models.length;
     };
     provider.onchange = function () { fill(); entry.operations.refresh(); };
@@ -159,14 +160,14 @@ function modelsGroup(imageDefault, videoDefault) {
     const fill = function () {
       model.innerHTML = '';
       model.appendChild(el('option', { value: '', text: t('hardSame') }));
-      groupModels(catalog, group, provider.value).forEach(function (m) { model.appendChild(el('option', { value: m.id, text: modelLabel(m, catalog.primary[group], catalog) })); });
+      modelOptions(groupModels(catalog, group, provider.value), catalog.primary[group], catalog).forEach(function (o) { model.appendChild(el('option', { value: o.value, text: o.text })); });
       model.value = '';
     };
     provider.onchange = fill;
     fill();
     return {
       node: el('div', { class: 'form-row hard-pick' }, [field(t('hardGroup')[group] + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]),
-      pick: function () { return model.value ? { provider: provider.value, model: model.value } : undefined; }
+      pick: function () { return model.value ? pickOf(provider.value, model.value) : undefined; }
     };
   }
   function providersNow() {

@@ -165,10 +165,11 @@ describe('control video generation', () => {
     const pose = { video: 'assets/blockouts/shot-004.preview.mp4', type: 'pose', strength: 1 };
     const [onMax] = await runBatch(target, BatchSchema.parse([controlItem({ control: pose })]), { dryRun: true, log: false });
     expect(onMax!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
-    expect(onMax!.resolved.params).toMatchObject({ speed: 'None', upscale: 'Steppe 2x', megapixels: 2 });
+    // The pick's settings stay: no shot type changes the speed (ADR 0077).
+    expect(onMax!.resolved.params).toMatchObject({ speed: 'MiniMax turbo', upscale: 'Steppe 2x', megapixels: 2 });
     expect(onMax!.resolved.params).not.toHaveProperty('turbo');
     expect(onMax!.resolved.params).not.toHaveProperty('steps');
-    expect(onMax!.resolved.notes?.join('\n')).toContain('ControlNet (pose) · speed None (20 steps)');
+    expect(onMax!.resolved.notes?.join('\n')).toContain('ControlNet (pose) · speed MiniMax turbo');
 
     const [depth] = await runBatch(target, BatchSchema.parse([controlItem()]), { dryRun: true, log: false });
     expect(depth!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control' });

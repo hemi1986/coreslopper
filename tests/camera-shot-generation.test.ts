@@ -260,17 +260,15 @@ describe('camera-shot generation', () => {
     expect(lines.some((line) => line.includes('camera shot orbit-360 · from the keyframe · comfyui/minimax-h3-max'))).toBe(true);
   });
 
-  it('a camera shot on a Max model switches the Max graph to plain H3 (ST-232)', async () => {
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } }, { image: 'comfyui', video: 'comfyui' });
+  it('a camera shot on the reference route stays on a Max model, on the settings of the pick', async () => {
+    const pick = { provider: 'comfyui', model: 'minimax-h3-max', preset: 'quality', settings: { megapixels: 1.5 } };
+    const target = project({ video: pick }, { image: 'comfyui', video: 'comfyui' });
     const [done] = await runBatch(target, BatchSchema.parse([referenceItem('orbit-360')]), { dryRun: true, log: false });
-    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va' });
-    expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });
-    expect(done!.resolved.params).not.toHaveProperty('speed');
-    expect(
-      done!.resolved.notes?.some((note) =>
-        note.includes('camera shot orbit-360: minimax-h3-max → minimax-h3 (the Max graph is not benched for camera shots)'),
-      ),
-    ).toBe(true);
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(done!.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 1.5 });
+    for (const forced of ['turbo', 'steps', 'ref_image_size']) expect(done!.resolved.params).not.toHaveProperty(forced);
+    expect(done!.resolved.notes?.join('\n')).not.toContain('→');
+    expect(done!.resolved.notes?.some((note) => note.includes('camera shot orbit-360 · comfyui/minimax-h3-max (h3-max) · speed Pika Flex'))).toBe(true);
   });
 
   it('a mock project dry-runs a camera-shot batch, switching mock Pika to plain H3', async () => {

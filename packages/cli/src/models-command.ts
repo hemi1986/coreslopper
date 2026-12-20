@@ -5,6 +5,7 @@ import {
   modelCatalog,
   effectiveShotChoice,
   operationTable,
+  resolvedModel,
   shotPickReason,
   type OperationRow,
   type ResolutionSource,
@@ -32,7 +33,15 @@ export function formatOperationTable(rows: OperationRow[], hard: ReadonlySet<str
     if (!row.resolution) return `  ✖ ${name}  ${row.problem}`;
     const { provider, model, entry, source } = row.resolution;
     const why = source === 'shot' && hard.has(row.group) ? `the project's hard pick (model_choice.${row.group}_hard)` : WHY[source];
-    return `  ${name}  ${provider} · ${model.label} (${entry.model}) · ${why}`;
+    // A model with settings names its preset and what the run sets: speed or LoRA, megapixels, upscale.
+    const resolved = resolvedModel(row.resolution);
+    const set = model.settings
+      ? ` · ${Object.keys(model.settings)
+          .filter((key) => resolved.params[key] !== undefined)
+          .map((key) => `${key} ${String(resolved.params[key])}`)
+          .join(', ')}`
+      : '';
+    return `  ${name}  ${provider} · ${resolved.label} (${entry.model})${set} · ${why}`;
   });
 }
 

@@ -222,7 +222,7 @@ describe('the wizard page', () => {
       // The video group starts on the local default: MiniMax H3 + Pika does first/last frame itself, the Max graph text to video.
       expect(group('video').model.value).toBe('minimax-h3-pika');
       expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex');
-      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max (local) (provider default)');
+      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max · turbo (provider default)');
       const video = group('video');
       video.provider.value = 'higgsfield';
       video.provider.onchange!();
@@ -247,7 +247,8 @@ describe('the wizard page', () => {
     expect(hard.provider.value).toBe('comfyui');
     const options = optionsOf(hard.model);
     expect(options[0]).toEqual(['', '– same as basic –']);
-    expect(options.find(([value]) => value === 'minimax-h3-max-quality')![1]).toContain('2.0 MP at full size');
+    expect(options.find(([value]) => value === 'minimax-h3-max\tquality')![1]).toContain('MiniMax H3 Max · quality');
+    expect(options.find(([value]) => value === 'minimax-h3-max\tquality')![1]).toContain('2.0 MP at full size');
     expect(hard.model.value).toBe('');
     expect(optionsOf(group('lipsync_hard').model)[0]).toEqual(['', '– same as basic –']);
   });
