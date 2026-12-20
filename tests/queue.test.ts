@@ -1,3 +1,4 @@
+import { generationTimeoutSeconds } from '../packages/core/src/index.ts';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +7,9 @@ import { BudgetError, loadProject, type LoadedProject } from '../packages/core/s
 import {
   acceptItem,
   addToQueue,
+  entryShot,
+  clipSizeProblem,
+  promisedMegapixels,
   attemptPath,
   buildShotItems,
   expandShotIds,
@@ -119,6 +123,15 @@ describe('queue items', () => {
     ]);
     expect(() => addToQueue(project, [image('shot-002', { prompt: undefined })])).toThrow();
     expect(() => addToQueue(project, [image('shot-002', { out: '../outside.png' })])).toThrow(/inside/);
+  });
+
+  it('stores the shot of an item added without a review target, from its id', async () => {
+    const project = await demo();
+    addToQueue(project, [clip('shot-001', { review: undefined }), image('shot-002', { id: 'hero-still', review: undefined })]);
+    const [clipEntry, still] = loadQueue(project.paths.assets).items;
+    expect(clipEntry!.item.shot).toBe('shot-001');
+    expect(entryShot(clipEntry!)).toBe('shot-001');
+    expect(still!.item.shot).toBeUndefined();
   });
 });
 
@@ -235,7 +248,51 @@ describe('buildShotItems', () => {
   });
 });
 
+describe('clip size check', () => {
+  it('reads the promised size from megapixels or a node input', () => {
+    expect(promisedMegapixels({ megapixels: 2 })).toBe(2);
+    expect(promisedMegapixels({ fps: 24, node_inputs: { 'cs:aspect.megapixels': 2 } })).toBe(2);
+    expect(promisedMegapixels({ fps: 24 })).toBeUndefined();
+  });
+
+  it('refuses a clip far smaller than its model promises, unless the item names its route', () => {
+    const i2v = { operation: 'imageToVideo' };
+    expect(clipSizeProblem(i2v, 2, { width: 1280, height: 736 })).toMatch(/1280x736 \(0\.94 MP\), but its model promises about 2 MP/);
+    expect(clipSizeProblem(i2v, 2, { width: 1920, height: 1088 })).toBeUndefined();
+    expect(clipSizeProblem(i2v, 0.8, { width: 1344, height: 768 })).toBeUndefined();
+    expect(clipSizeProblem(i2v, undefined, { width: 640, height: 360 })).toBeUndefined();
+    expect(clipSizeProblem(i2v, 2, undefined)).toBeUndefined();
+    const reference = { operation: 'referenceToVideo', cameraShot: 'dolly-zoom' };
+    expect(clipSizeProblem(reference, 2, { width: 1280, height: 736 })).toBeUndefined();
+    expect(clipSizeProblem({ ...i2v, cameraShot: 'dolly-zoom' }, 2, { width: 1280, height: 736 })).toBeDefined();
+    expect(clipSizeProblem({ operation: 'referenceToVideo', control: {} }, 2, { width: 1280, height: 736 })).toBeUndefined();
+  });
+});
+
+describe('generation timeout', () => {
+  it('grows with the clip length and size, never below an hour', () => {
+    expect(generationTimeoutSeconds(undefined, undefined)).toBe(3600);
+    expect(generationTimeoutSeconds(5, 0.9)).toBe(3600);
+    // 9 s at 2.0 MP took 57-70 min on a 16 GB card.
+    expect(generationTimeoutSeconds(9, 2)).toBe(8640);
+  });
+});
+
 describe('runQueue', () => {
+  it('works only the items of the given shots and stops when they are through', async () => {
+    const project = await demo();
+    addToQueue(project, [image('shot-001'), image('shot-002'), clip('shot-001'), clip('shot-002')]);
+    const { deps, order } = fakeDeps(project, () => pass);
+    const result = await runQueue(project.paths.root, { deps, shots: ['shot-002'] });
+
+    expect(order).toEqual(['keyframe:shot-002 a1', 'clip:shot-002 a1']);
+    expect(result).toEqual({ passed: ['keyframe:shot-002', 'clip:shot-002'], needsFix: [], errors: [], blocked: [] });
+    expect(loadQueue(project.paths.assets).items.filter((entry) => entry.status === 'pending').map((entry) => entry.id)).toEqual([
+      'keyframe:shot-001',
+      'clip:shot-001',
+    ]);
+  });
+
   it('files a passed image, requeues a failed one with the fix prompt, and lets the clip wait for its keyframe', async () => {
     const project = await demo();
     addToQueue(project, [clip('shot-001'), image('shot-001'), image('shot-002')]);

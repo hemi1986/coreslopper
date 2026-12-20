@@ -287,6 +287,7 @@ describe('shot notes in the shot modal', () => {
     expect(options(clipModel)).toEqual([
       ['minimax-h3-max', 'MiniMax H3 Max (local) (minimax-h3-max)'],
       ['minimax-h3-max-fast', 'MiniMax H3 Max fast (local) (minimax-h3-max-fast)'],
+      ['minimax-h3-max-quality', 'MiniMax H3 Max quality (local) (minimax-h3-max-quality)'],
       ['minimax-h3-max-draft', 'MiniMax H3 Max draft (local) (minimax-h3-max-draft)'],
       ['minimax-h3', 'MiniMax H3 (local) (minimax-h3)'],
       ['minimax-h3-pika', 'MiniMax H3 + Pika Flex (minimax-h3-pika)'],

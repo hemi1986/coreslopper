@@ -11,7 +11,9 @@ import {
   ValidationError,
   blockoutFramesForShot,
   cameraShot,
+  effectiveShotChoice,
   ensureDir,
+  generationTimeoutSeconds,
   hashFile,
   loadModelsConfig,
   loadProject,
@@ -31,9 +33,9 @@ import {
   type Storyboard,
 } from '@coreslopper/core';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
-import { BatchItemSchema, SHOT_ID, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
-import { guideFrameImage, guideFrameSecond } from './guide-frames.js';
-import { clipFrame } from './image-ops.js';
+import { BatchItemSchema, SHOT_ID, itemModelParams, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
+import { endKeyframeImage, guideFrameImage, guideFrameSecond } from './guide-frames.js';
+import { clipFrame, mediaInfo } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
 import { validateProject } from './validate.js';
@@ -109,6 +111,19 @@ const QueueItemInputSchema = z
   .passthrough();
 
 export type QueueItemInput = z.input<typeof QueueItemInputSchema>;
+
+/** A queue id a shot's item carries by convention: `<kind>:shot-NNN`, optionally with a suffix (`:guide-1`, `:end`). */
+const SHOT_ITEM_ID = /^(?:keyframe|clip|lipsync|guide):(shot-[0-9]{3})(?::|$)/;
+
+/**
+ * The shot a queue item belongs to: the item's own `shot`, else its review target's, else the shot its id names
+ * (`clip:shot-007`). An item added without a review target still counts for its shot (assets-plan, ST-154).
+ */
+export function entryShot(entry: Pick<QueueEntry, 'id' | 'item' | 'review'>): string | undefined {
+  if (typeof entry.item.shot === 'string') return entry.item.shot;
+  if (entry.review?.shot) return entry.review.shot;
+  return SHOT_ITEM_ID.exec(entry.id)?.[1];
+}
 
 const IMAGE_OPERATIONS = new Set(['generateImage', 'editImage']);
 
@@ -188,7 +203,10 @@ export function addToQueue(project: LoadedProject, inputs: QueueItemInput[], opt
   const result: AddResult = { added: [], replaced: [], skipped: [] };
   updateQueue(project.paths.assets, (queue) => {
     for (const input of parsed) {
-      const { id, out, review, after, chainFrom, ...item } = input;
+      const { id, out, review, after, chainFrom, ...rest } = input;
+      // The item keeps its shot, so the shot's model_choice applies and assets-plan counts it without a review target.
+      const shot = entryShot({ id, item: rest, review });
+      const item = shot !== undefined && SHOT_ID.test(shot) && rest.shot === undefined ? { ...rest, shot } : rest;
       const existing = queue.items.find((entry) => entry.id === id);
       if (existing && !options.replace) {
         result.skipped.push(id);
@@ -393,13 +411,18 @@ export function rejectWorkflowFlag(command: 'queue add' | 'patch', workflow: str
   );
 }
 
-/** Whether a shot's clip runs on the MiniMax H3 + Pika Flex FL2VA graph: by the image-to-video model it resolves to. */
-function clipIsFl2va(project: LoadedProject, shot: Shot, models: ModelsConfig | undefined): boolean {
+/** Whether a shot's clip runs on the MiniMax H3 + Pika Flex FL2VA graph: by the model its clip operation resolves to. */
+function clipIsFl2va(
+  project: LoadedProject,
+  shot: Shot,
+  models: ModelsConfig | undefined,
+  operation: 'image_to_video' | 'first_last_frame' = 'image_to_video',
+): boolean {
   if (!models) return false;
   const resolved = resolveModel(modelCatalog(models), {
-    operation: 'image_to_video',
+    operation,
     config: project.config,
-    shot: { id: shot.id, choice: shot.model_choice },
+    shot: { id: shot.id, choice: effectiveShotChoice(shot, project.config.model_choice) },
   });
   return resolved.provider === 'comfyui' && resolved.pika === 'fl2va';
 }
@@ -409,7 +432,7 @@ function clipIsFl2va(project: LoadedProject, shot: Shot, models: ModelsConfig | 
  * keyframe, with the sentences after "Sound:" as the soundscape. A shot that
  * needs time marks or several beats gets a hand-written `fl2va` override.
  */
-export function fl2vaFromPlain(prompt: string): { shots: string[]; soundscape: string } {
+export function fl2vaFromPlain(prompt: string, options: { endFrame?: boolean } = {}): { shots: string[]; soundscape: string } {
   const text = prompt.trim();
   const sound = /\bSound:\s*([\s\S]+)$/i.exec(text);
   const action = (sound ? text.slice(0, sound.index) : text).trim();
@@ -417,7 +440,7 @@ export function fl2vaFromPlain(prompt: string): { shots: string[]; soundscape: s
     throw new ValidationError('The clip prompt already carries a Pika schema; pass it as an "fl2va" or "flex" override instead.');
   }
   return {
-    shots: [`The shot begins exactly on Picture 1. ${action}`],
+    shots: [`The shot begins exactly on Picture 1. ${action}${options.endFrame ? ' The shot ends exactly on Picture 2.' : ''}`],
     soundscape: sound ? sound[1]!.trim() : 'Natural ambient sound of the scene. Nobody speaks.',
   };
 }
@@ -439,6 +462,11 @@ async function validatedGuideFrames(
 /** The queue item of a shot's guide frame `n` (from 1). */
 function guideItemId(shot: string, n: number): string {
   return `keyframe:${shot}:guide-${n}`;
+}
+
+/** The queue item of a shot's end keyframe. */
+function endKeyframeItemId(shot: string): string {
+  return `keyframe:${shot}:end`;
 }
 
 /** An item with the override keyed by its id, else by `shot`, merged over it. */
@@ -521,7 +549,9 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
       if (shot.cameraShot !== undefined && !chosenCamera) {
         throw new ValidationError(`${shot.id}: unknown camera shot ${shot.cameraShot}`);
       }
-      if (chosenCamera) {
+      // A camera shot is built from its keyframe like any AI clip (ADR 0076); `cameraRoute: reference` opts into the
+      // keyframe-less reference-to-video of ADR 0072.
+      if (chosenCamera && shot.cameraRoute === 'reference') {
         const references = shotReferences(project, shot, { includePlate: false });
         const operation = references.length > 0 ? 'referenceToVideo' : 'textToVideo';
         item = {
@@ -556,8 +586,10 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         };
       } else {
         const start = chained ? `assets/keyframes/chain/${shot.id}-start.png` : `assets/keyframes/${shot.id}.png`;
-        const role = options.role ?? 'video.image_to_video.quality';
-        const fl2va = clipIsFl2va(project, shot, models);
+        // A shot with an end keyframe runs first-and-last-frame from its keyframe to it.
+        const end = shot.prompts.endKeyframe !== undefined && !chained ? endKeyframeImage(shot.id) : undefined;
+        const role = options.role ?? (end ? 'video.first_last_frame' : 'video.image_to_video.quality');
+        const fl2va = clipIsFl2va(project, shot, models, end ? 'first_last_frame' : 'image_to_video');
         const guides = guideFrames.get(shot.id) ?? [];
         const clipGuides = guides.map((frame, index) => ({
           image: guideFrameImage(shot.id, index + 1),
@@ -567,14 +599,23 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
           id: `clip:${shot.id}`,
           out: `assets/clips/${shot.id}.mp4`,
           review: { shot: shot.id },
-          after: chained ? [] : [`keyframe:${shot.id}`, ...guides.map((_, index) => guideItemId(shot.id, index + 1))],
+          after: chained
+            ? []
+            : [
+                `keyframe:${shot.id}`,
+                ...guides.map((_, index) => guideItemId(shot.id, index + 1)),
+                ...(end ? [endKeyframeItemId(shot.id)] : []),
+              ],
           ...(clipGuides.length > 0 ? { guideFrames: clipGuides } : {}),
           ...(chained ? { chainFrom: `clip:${chained}` } : {}),
-          operation: 'imageToVideo',
+          operation: end ? 'firstLastFrameToVideo' : 'imageToVideo',
           role,
-          ...(fl2va ? { fl2va: fl2vaFromPlain(shot.prompts.video) } : { prompt: shot.prompts.video }),
-          references: [start],
-          durationSeconds: clipSeconds(project, shot, cues),
+          ...(fl2va ? { fl2va: fl2vaFromPlain(shot.prompts.video, { endFrame: end !== undefined }) } : { prompt: shot.prompts.video }),
+          references: end ? [start, end] : [start],
+          ...(chosenCamera ? { cameraShot: chosenCamera.slug } : {}),
+          durationSeconds: chosenCamera
+            ? cameraClipSeconds(shot, chosenCamera.slug, chosenCamera.frames)
+            : clipSeconds(project, shot, cues),
           seed: 2000 + number,
         };
       }
@@ -595,6 +636,21 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
       };
       // By its item id only: an override keyed by the shot would replace the guide frame's own prompt.
       items.push(overridden(guide, options.overrides));
+    }
+    if (shot.prompts?.endKeyframe !== undefined) {
+      const end: QueueItemInput = {
+        id: endKeyframeItemId(shot.id),
+        out: endKeyframeImage(shot.id),
+        review: { shot: shot.id },
+        after: [`keyframe:${shot.id}`],
+        operation: 'editImage',
+        role: options.role ?? 'image.edit',
+        prompt: shot.prompts.endKeyframe,
+        references: [`assets/keyframes/${shot.id}.png`, ...shotReferences(project, shot, { includePlate: false })],
+        seed: 1000 + number,
+      };
+      // By its item id only, as a guide frame's.
+      items.push(overridden(end, options.overrides));
     }
   }
   return { items, skipped };
@@ -797,7 +853,45 @@ export interface QueueDeps {
   lastFrame(clip: string, output: string): Promise<unknown>;
   /** Restart the generation backend after a failed or hung generation; undefined when none is configured. */
   restart?: () => Promise<void>;
+  /** The picture size of a generated clip; undefined when it cannot be read. Default ffprobe. */
+  clipSize(file: string): { width: number; height: number } | undefined;
   log(line: string): void;
+}
+
+/** A clip under this share of the pixels its model promises took another route and is not filed. */
+const SIZE_FLOOR = 0.6;
+
+/** The output megapixels a model's params promise: `megapixels`, or a `node_inputs` key ending in `.megapixels`. */
+export function promisedMegapixels(params: Record<string, unknown>): number | undefined {
+  const nodeInputs = params.node_inputs;
+  if (nodeInputs && typeof nodeInputs === 'object' && !Array.isArray(nodeInputs)) {
+    for (const [key, value] of Object.entries(nodeInputs as Record<string, unknown>)) {
+      if (/\.megapixels$/.test(key) && Number(value) > 0) return Number(value);
+    }
+  }
+  const megapixels = Number(params.megapixels);
+  return Number.isFinite(megapixels) && megapixels > 0 ? megapixels : undefined;
+}
+
+/**
+ * Why a generated clip is too small for the model its item resolves to, or undefined when it fits. An item that
+ * names its route – a camera shot on the reference route (ADR 0072) or a control video (ADR 0073) – runs another
+ * graph on purpose and is not measured.
+ */
+export function clipSizeProblem(
+  item: Record<string, unknown>,
+  promised: number | undefined,
+  size: { width: number; height: number } | undefined,
+): string | undefined {
+  if (promised === undefined || size === undefined) return undefined;
+  if (item.control !== undefined) return undefined;
+  if (item.cameraShot !== undefined && (item.operation === 'referenceToVideo' || item.operation === 'textToVideo')) return undefined;
+  const actual = (size.width * size.height) / 1_000_000;
+  if (actual >= promised * SIZE_FLOOR) return undefined;
+  return (
+    `the clip is ${size.width}x${size.height} (${actual.toFixed(2)} MP), but its model promises about ${promised} MP: ` +
+    'it took another route; not filed. Check the model and the notes of the generation (`generate --dry-run`).'
+  );
 }
 
 export interface QueueRunOptions {
@@ -809,6 +903,11 @@ export interface QueueRunOptions {
   tries?: number;
   /** Seconds after which a generation counts as hung; default 1500. */
   timeoutSeconds?: number;
+  /**
+   * Only the items of these shots (`entryShot`): the run stops when they are through and leaves every other item as
+   * it is, so a runner works one asset package at a time.
+   */
+  shots?: string[];
   deps?: Partial<QueueDeps>;
 }
 
@@ -864,6 +963,14 @@ function defaultDeps(): QueueDeps {
     },
     lastFrame: (clip, output) => clipFrame(clip, 'last', output),
     ...(comfyRestartCommand() ? { restart: () => comfyRestart() } : {}),
+    clipSize(file) {
+      try {
+        const info = mediaInfo(file);
+        return info.width && info.height ? { width: info.width, height: info.height } : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     log: (line) => console.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
   };
 }
@@ -888,12 +995,34 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
   const project = await loadProject(projectDir);
   const assets = project.paths.assets;
   const deps: QueueDeps = { ...defaultDeps(), ...options.deps };
-  const shots = shotModelChoices(project.storyboard);
+  const shots = shotModelChoices(project.storyboard, project.config.model_choice);
   const models = await loadModelsConfig();
   const maxAttempts = options.maxAttempts ?? 3;
   const maxReviews = Math.max(1, options.reviews ?? 2);
   const tries = Math.max(1, options.tries ?? 2);
-  const timeoutSeconds = options.timeoutSeconds ?? 1500;
+  /**
+   * When a generation counts as hung: `--timeout`, else 1500 s for an image and, for a clip, the time its length and
+   * size allow (`generationTimeoutSeconds`) plus five minutes, so the provider's own timeout speaks first.
+   */
+  const timeoutOf = (entry: QueueEntry): number => {
+    if (options.timeoutSeconds !== undefined) return options.timeoutSeconds;
+    if (entry.kind !== 'clip') return 1500;
+    let megapixels: number | undefined;
+    try {
+      const value = Number(itemModelParams(models, project.config, queueBatchItem(entry), entry.provider as ProviderKind | undefined, shots).megapixels);
+      megapixels = Number.isFinite(value) && value > 0 ? value : undefined;
+    } catch {
+      megapixels = undefined;
+    }
+    const seconds = Number(entry.item.durationSeconds);
+    return generationTimeoutSeconds(Number.isFinite(seconds) ? seconds : undefined, megapixels ?? 2) + 300;
+  };
+  const scope = options.shots ? new Set(options.shots) : undefined;
+  const inScope = (entry: QueueEntry): boolean => {
+    if (!scope) return true;
+    const shot = entryShot(entry);
+    return shot !== undefined && scope.has(shot);
+  };
 
   const other = runningPid(assets);
   if (other && other !== process.pid) throw new ValidationError(`A queue run is already working on this project (pid ${other}). Follow it with \`queue wait\`.`);
@@ -987,7 +1116,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       for (let attempt = 1; attempt <= tries && !generated; attempt += 1) {
         try {
           deps.log(`gen   ${entry.id} a${entry.attempt}${attempt > 1 ? ` (try ${attempt})` : ''}`);
-          generated = await withTimeout(deps.generate(project, entry), timeoutSeconds);
+          generated = await withTimeout(deps.generate(project, entry), timeoutOf(entry));
         } catch (error) {
           if (error instanceof BudgetError || error instanceof ConfigError) throw error;
           // A malformed item fails the same way every time.
@@ -999,6 +1128,18 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         }
       }
       if (!generated) throw failure ?? new Error('generation failed');
+      if (entry.kind === 'clip') {
+        let promised: number | undefined;
+        try {
+          promised = promisedMegapixels(
+            itemModelParams(models, project.config, queueBatchItem(entry), entry.provider as ProviderKind | undefined, shots),
+          );
+        } catch {
+          promised = undefined;
+        }
+        const problem = clipSizeProblem(entry.item, promised, deps.clipSize(generated.file));
+        if (problem) throw new ValidationError(problem);
+      }
       for (const note of generated.notes ?? []) {
         // A note that names its item says why the item did not run as planned.
         if (note.startsWith('camera shot ') || note.startsWith('crash-zoom-') || note.startsWith(`${entry.id}: `)) deps.log(note);
@@ -1057,13 +1198,13 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     for (;;) {
       const queue = loadQueue(assets);
       for (const entry of queue.items) {
-        if (entry.status !== 'reviewing' || reviews.has(entry.id)) continue;
+        if (entry.status !== 'reviewing' || reviews.has(entry.id) || !inScope(entry)) continue;
         const last = entry.attempts.at(-1);
         if (!last) patch(entry.id, (current) => void (current.status = 'pending'));
         else if (reviews.size < maxReviews) startReview(entry, last);
       }
       const next = queue.items
-        .filter((entry) => entry.status === 'pending' && ready(queue, entry))
+        .filter((entry) => entry.status === 'pending' && inScope(entry) && ready(queue, entry))
         .sort((a, b) => a.order - b.order)[0];
       if (next) {
         // Generation never waits for a review, unless too many are open already.
@@ -1075,7 +1216,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         await Promise.race(reviews.values());
         continue;
       }
-      if (queue.items.some((entry) => entry.status === 'reviewing')) continue;
+      if (queue.items.some((entry) => entry.status === 'reviewing' && inScope(entry))) continue;
       break;
     }
   } finally {
@@ -1083,13 +1224,13 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     rmSync(lockPath(assets), { force: true });
   }
 
-  const final = loadQueue(assets);
-  const ids = (status: QueueStatus) => final.items.filter((entry) => entry.status === status).map((entry) => entry.id);
+  const final = loadQueue(assets).items.filter(inScope);
+  const ids = (status: QueueStatus) => final.filter((entry) => entry.status === status).map((entry) => entry.id);
   return {
     passed: ids('passed'),
     needsFix: ids('needs-fix'),
     errors: ids('error'),
-    blocked: final.items.filter((entry) => entry.status === 'pending').map((entry) => entry.id),
+    blocked: ids('pending'),
   };
 }
 

@@ -18,3 +18,14 @@ export function guideFrameOf(shot: string, image: string): number | undefined {
   const match = /^(.+)\.guide-([1-3])(?:-a\d+)?\.[a-z0-9]+$/i.exec(basename(image));
   return match?.[1] === shot ? Number(match[2]) : undefined;
 }
+
+/** The image of a shot's end keyframe, as its keyframe item files it. */
+export function endKeyframeImage(shot: string): string {
+  return `assets/keyframes/${shot}.end.png`;
+}
+
+/** Whether an image file holds the end keyframe of `shot`, filed or as an attempt. */
+export function isEndKeyframeOf(shot: string, image: string): boolean {
+  const match = /^(.+)\.end(?:-a\d+)?\.[a-z0-9]+$/i.exec(basename(image));
+  return match?.[1] === shot;
+}

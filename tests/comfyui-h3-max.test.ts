@@ -146,7 +146,7 @@ function guideChain(workflow: ComfyWorkflow, chosen: string, reference: string):
 }
 
 describe('the MiniMax H3 Max workflow', () => {
-  it('fits every clip operation, without warnings', () => {
+  it('fits every clip operation; warns only that MiniMax turbo applies partly on the int8_convrot base', () => {
     const inspection = inspectWorkflow(parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max'));
     expect(inspection.kind).toBe('video');
     expect(inspection.operations).toEqual([
@@ -156,7 +156,7 @@ describe('the MiniMax H3 Max workflow', () => {
       'referenceToVideo',
       'rippleVideo',
     ]);
-    expect(inspection.warnings).toEqual([]);
+    expect(inspection.warnings).toEqual([expect.stringMatching(/^speed "MiniMax turbo" applies only partly: .*adaln_proj/)]);
   });
 
   it('carries the guide frame loaders of the export, tagged and feeding their guide of both passes', () => {
@@ -181,16 +181,16 @@ describe('the MiniMax H3 Max workflow', () => {
     const text = readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8');
     const complete = inspectWorkflow(parseWorkflow(text, 'h3-max'));
     expect(complete.titles).toMatchObject({ extendVideo: ['27'], extendSound: ['94:85'] });
-    expect(complete.warnings).toEqual([]);
+    expect(complete.warnings.filter((warning) => !warning.startsWith('speed "MiniMax turbo"'))).toEqual([]);
 
     const older = text.replace(/ cs:(guide_1|guide_at_2|extend_video|extend_sound)\b/g, '');
-    expect(inspectWorkflow(parseWorkflow(older, 'h3-max')).warnings).toEqual([
+    expect(inspectWorkflow(parseWorkflow(older, 'h3-max')).warnings.slice(0, 2)).toEqual([
       'no node titled cs:guide_1, cs:guide_at_2; the Multiframe mode cannot run',
       'no node titled cs:extend_video, cs:extend_sound; the Extend mode cannot run',
     ]);
   });
 
-  it('the catalog notes of the three Max models name both modes', async () => {
+  it('the catalog notes of the four Max models name both modes', async () => {
     const config = await loadModelsConfig();
     // Ripple is an operation of its own, with its own note (ST-244).
     const notes = modelCatalog(config)
@@ -200,7 +200,7 @@ describe('the MiniMax H3 Max workflow', () => {
           .filter(([operation]) => operation !== 'video_ripple')
           .map(([, entry]) => entry!.notes),
       );
-    expect(notes).toHaveLength(12);
+    expect(notes).toHaveLength(16);
     for (const note of notes) {
       expect(note).toContain('Multiframe');
       expect(note).toContain('Extend');
@@ -266,7 +266,7 @@ describe('the MiniMax H3 Max workflow', () => {
 
     await expect(
       comfy.buildPrompt(input({ references: ['a.png'], audio: 'voice.wav' }), 'referenceToVideo', { indexedReferences: ['up/a.png'] }),
-    ).rejects.toThrow('takes no audio reference');
+    ).rejects.toThrow('has no audio guide anchored at frame 0');
     await expect(
       comfy.buildPrompt(input({ references: references.concat('d.png', 'e.png') }), 'referenceToVideo', {
         indexedReferences: ['1', '2', '3', '4', '5'],
@@ -304,6 +304,10 @@ describe('the MiniMax H3 Max workflow', () => {
       /speed "warp" is not a choice\. Choices: pi-H3 4 steps .* \| MiniMax turbo LoRA \(8 steps\)/,
     );
     await expect(comfy.buildPrompt(input({}, { ...QUALITY, speed: 'pi-H3' }), 'textToVideo')).rejects.toThrow('is ambiguous');
+    // v1.3.1 scales the 2x frames back to the Megapixels size: no more resolution than Off.
+    await expect(comfy.buildPrompt(input({}, { ...QUALITY, upscale: 'Steppe 2x on top' }), 'textToVideo')).rejects.toThrow(
+      'gives no more resolution than "Off"',
+    );
     await expect(comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { '94:38.lora_name': 'x' } }), 'textToVideo')).rejects.toThrow(
       'must address a cs: tag',
     );
@@ -312,6 +316,9 @@ describe('the MiniMax H3 Max workflow', () => {
     );
     await expect(comfy.buildPrompt(input({ durationSeconds: undefined }), 'textToVideo')).rejects.toThrow('needs durationSeconds');
     await expect(comfy.buildPrompt(input(), 'lipSync')).rejects.toThrow('but the batch item asks for lipSync');
+    await expect(
+      comfy.buildPrompt(input({ references: ['hero.png'], audio: 'vocal.wav' }), 'referenceToVideo', { indexedReferences: ['up/hero.png'] }),
+    ).rejects.toThrow('minimax-h3-pika-lipsync-full at 2.0 MP');
     for (const key of ['cs:speed.choice', 'cs_upscale.index']) {
       await expect(comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { [key]: 'None (20 steps, slow)' } }), 'textToVideo')).rejects.toThrow(
         /cannot set the (speed|upscale); set params\.(speed|upscale)/,

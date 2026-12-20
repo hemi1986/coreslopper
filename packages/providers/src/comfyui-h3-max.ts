@@ -93,10 +93,31 @@ export function h3MaxWarnings(workflow: ComfyWorkflow): string[] {
     ['Extend', [H3_MAX_TAGS.extendVideo, H3_MAX_TAGS.extendSound]],
     ['Ripple', [H3_MAX_TAGS.rippleIn, H3_MAX_TAGS.rippleFrames, H3_MAX_TAGS.rippleSound, H3_MAX_TAGS.rippleApply]],
   ] as const;
-  return modes.flatMap(([mode, tags]) => {
+  const warnings = modes.flatMap(([mode, tags]) => {
     const missing = tags.filter((tag) => tagged(workflow, tag).length === 0).map((tag) => tag.replace(/^cs_/, 'cs:'));
     return missing.length > 0 ? [`no node titled ${missing.join(', ')}; the ${mode} mode cannot run`] : [];
   });
+  const turbo = turboOnConvrot(workflow);
+  if (turbo) warnings.push(turbo);
+  return warnings;
+}
+
+/**
+ * The MiniMax turbo LoRAs come as bf16 files for the bf16 base; on the graph's int8_convrot base ComfyUI skips their
+ * adaln_proj patches ("shape '[96768, 8]' is invalid"), so speed "MiniMax turbo" applies only partly. pi-H3 ships
+ * int8_convrot adapters that match the base, and Pika Flex loads without that error.
+ */
+function turboOnConvrot(workflow: ComfyWorkflow): string | undefined {
+  const files = Object.values(workflow).flatMap((node) =>
+    Object.values(node.inputs).filter((value): value is string => typeof value === 'string' && value.endsWith('.safetensors')),
+  );
+  const turbo = files.filter((file) => /^minimax_h3_.*turbo.*_bf16\.safetensors$/.test(file));
+  const convrot = files.some((file) => /^minimax_h3_(fl2va|ref2va)_.*int8_convrot\.safetensors$/.test(file));
+  if (turbo.length === 0 || !convrot) return undefined;
+  return (
+    `speed "MiniMax turbo" applies only partly: its bf16 LoRAs (${turbo.join(', ')}) do not match the int8_convrot ` +
+    'base, and ComfyUI skips their adaln_proj patches; pick speed "Pika Flex" or "pi-H3" (int8_convrot adapters)'
+  );
 }
 
 function isLink(value: unknown): value is [string, number] {
@@ -267,6 +288,16 @@ export function buildH3MaxPrompt(
     if (params[param] === undefined) continue;
     if (typeof params[param] !== 'string') throw new ConfigError(`ComfyUI param ${param} must be a choice of the graph.`);
     setCombo(workflow, tag, params[param], label, param);
+  }
+  const upscaleId = tagged(workflow, H3_MAX_TAGS.upscale)[0];
+  const upscale = upscaleId === undefined ? undefined : workflow[upscaleId]!.inputs.choice;
+  if (typeof upscale === 'string' && /^steppe 2x on top\b/i.test(upscale)) {
+    // v1.3.1 scales the 2x frames back to the Megapixels size (node "2x frames -> your Megapixels size"): a bench gave
+    // 1920x1088 at 2.0 MP, the size Off gives, at the cost of the upscale.
+    throw new ConfigError(
+      `ComfyUI workflow ${label}: upscale "Steppe 2x on top" gives no more resolution than "Off" in this graph ` +
+        '(its 2x frames are scaled back to the Megapixels size) and only costs time. Pick "Off" at the size you want.',
+    );
   }
   if (params.better_sound !== undefined) {
     if (typeof params.better_sound !== 'boolean') throw new ConfigError('ComfyUI param better_sound must be true or false.');
@@ -503,8 +534,10 @@ function setReferences(
   if (images.length > 0) {
     if (input.audio) {
       throw new ConfigError(
-        `ComfyUI workflow ${label} takes no audio reference: MiniMax H3 loses the subject's identity with one. ` +
-          'Describe the sound in overall_soundscape instead.',
+        `ComfyUI workflow ${label} takes no audio: as a reference a voice steers only the sound and the subject's ` +
+          'identity drifts (ADR 0027), and the Max graph has no audio guide anchored at frame 0, which lip-sync needs. ' +
+          'Describe the sound in the soundscape; for lip-sync pick a lip-sync model (minimax-h3-pika-lipsync, or ' +
+          'minimax-h3-pika-lipsync-full at 2.0 MP).',
       );
     }
     const max = params.max_references === undefined ? REF2VA_LIMITS.defaultImages : Number(params.max_references);

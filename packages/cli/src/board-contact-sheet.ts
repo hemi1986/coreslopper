@@ -10,6 +10,7 @@ import {
   ValidationError,
   WORLD_PLAN_VIEWER,
   asErrorMessage,
+  effectiveShotChoice,
   boardServesFile,
   cameraShot as cameraShotBySlug,
   findCatalogModel,
@@ -65,6 +66,8 @@ export interface ContactSheetCard {
   text?: string;
   /** The shot's camera shot of the shot library by name (ADR 0072), when it names one. */
   cameraShot?: string;
+  /** A hard shot (on the project's hard pick), with its reason when the storyboard gives one. */
+  hard?: { reason?: string };
   /** The keyframe, relative to the project, served through the project file route. */
   keyframe?: { path: string; modified: string };
   /** The shot's guide frames (ST-238) in storyboard order, only when the shot has any. */
@@ -266,7 +269,7 @@ function shotGroups(shot: ResolvedShot): CardGroup[] {
 function cardModel(group: CardGroup, shot: ResolvedShot, config: ProjectConfig, models: ModelsConfig): CardModel {
   const operation = groupOperation(group, shot);
   try {
-    const resolution = resolveOperation(modelCatalog(models), { operation, config, shot: { id: shot.id, choice: shot.model_choice } });
+    const resolution = resolveOperation(modelCatalog(models), { operation, config, shot: { id: shot.id, choice: effectiveShotChoice(shot, config.model_choice) } });
     return {
       provider: resolution.provider,
       model: resolution.model.id,
@@ -403,6 +406,7 @@ export async function shotCard(
     description: shot.description,
     ...(shot.text ? { text: shot.text } : {}),
     ...(camera ? { cameraShot: camera.name } : {}),
+    ...(shot.hard ? { hard: shot.hard_reason ? { reason: shot.hard_reason } : {} } : {}),
     ...(image ? { keyframe: image } : {}),
     ...(guideFrames ? { guideFrames } : {}),
     ...stills,

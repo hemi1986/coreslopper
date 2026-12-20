@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import {
@@ -15,6 +15,7 @@ import {
   writeJsonAtomic,
   type ProjectKind,
 } from '@coreslopper/core';
+import { clipFrame, clipFrameAt, videoSeconds } from './image-ops.js';
 import { lineTakePath, loadTakes, requireEpisode, saveTakes, textHash } from './takes.js';
 import { backingSpans, muteFilter, segmentMutes, type Span } from './lipsync-audio.js';
 
@@ -465,38 +466,21 @@ export async function extractFrame(
   position: 'first' | 'middle' | 'last' | number,
   output?: string,
 ): Promise<string> {
-  const ffmpeg = resolveBinary('ffmpeg');
-  const ffprobe = resolveBinary('ffprobe');
   const project = await loadProject(projectDir);
   const source = resolve(input);
   if (!existsSync(source)) throw new ValidationError(`Missing clip: ${source}`);
-  const duration = Number(
-    execFileSync(
-      ffprobe,
-      ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', source],
-      { encoding: 'utf8' },
-    ).trim(),
-  );
-  if (!Number.isFinite(duration) || duration <= 0) {
-    throw new ValidationError(`Could not read the duration of ${source}.`);
-  }
+  const duration = videoSeconds(source);
   if (typeof position === 'number' && (position < 0 || position > duration)) {
     throw new ValidationError(`--at ${position} is outside the clip (0-${duration.toFixed(2)} s).`);
   }
-  const timestamp =
-    typeof position === 'number'
-      ? Math.min(position, Math.max(0, duration - 0.05))
-      : position === 'first' ? 0.05 : position === 'middle' ? duration / 2 : Math.max(0, duration - 0.05);
   const label = typeof position === 'number' ? `at-${position.toFixed(2).replace('.', '_')}` : position;
   const destination = output
     ? resolve(output)
     : resolve(project.paths.assets, 'frames', `${basename(source, extname(source))}-${label}.png`);
-  await ensureDir(dirname(destination));
-  execFileSync(
-    ffmpeg,
-    ['-y', '-v', 'error', '-threads', '6', '-ss', timestamp.toFixed(3), '-i', source, '-frames:v', '1', '-update', '1', destination],
-    { stdio: 'inherit' },
-  );
+  // A frame of an earlier call must not pass for this one.
+  rmSync(destination, { force: true });
+  if (typeof position === 'number') await clipFrameAt(source, Math.min(position, Math.max(0, duration - 0.05)), destination);
+  else await clipFrame(source, position, destination);
   console.log(`Frame written to ${destination}`);
   return destination;
 }

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ValidationError, drawnComponents, loadDefaults, loadProject, type MotionManifest, type Shot, type Storyboard, type WorldRenderState } from '@coreslopper/core';
 import { loadMotionRegistry } from './local-motion.js';
-import { loadQueue, type Queue, type QueueEntry } from './queue.js';
+import { entryShot, loadQueue, type Queue, type QueueEntry } from './queue.js';
 import type { ImageVerdict } from './review-image.js';
 import { readVerdicts } from './verdicts.js';
 import { listWorldShots, readWorldRenderRecord } from './world-render.js';
@@ -143,9 +143,9 @@ function componentStatus(
   return { status: 'open', reason: `last verdict failed (${failed} of ${VERDICT_LIMIT})` };
 }
 
-/** The queue items of a shot: those judged as the shot, or generated for it. */
+/** The queue items of a shot: those judged as the shot, generated for it, or named after it (`clip:shot-007`). */
 function itemsOf(items: readonly QueueEntry[], shot: string): QueueEntry[] {
-  return items.filter((item) => item.review?.shot === shot || item.item.shot === shot);
+  return items.filter((item) => item.review?.shot === shot || entryShot(item) === shot);
 }
 
 function batchStatus(shots: readonly string[], items: readonly QueueEntry[]): Pick<AssetPackage, 'status' | 'reason'> {

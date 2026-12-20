@@ -137,6 +137,8 @@ export interface CatalogModel {
   provider: string;
   id: string;
   label: string;
+  /** Time and size at a glance, shown beside the label in the board wizard. */
+  hint?: string;
   /** Internal variant chosen by an item field, never offered as a user pick. */
   hidden?: boolean;
   operations: Partial<Record<ModelOperation, CatalogOperation>>;
@@ -151,6 +153,7 @@ function copyModel(model: CatalogModel, provider = model.provider): CatalogModel
     provider,
     id: model.id,
     label: model.label,
+    ...(model.hint ? { hint: model.hint } : {}),
     ...(model.hidden ? { hidden: true } : {}),
     operations: Object.fromEntries(
       Object.entries(model.operations).filter(([, entry]) => entry !== undefined).map(([operation, entry]) => [operation, { ...entry!, params: { ...entry!.params } }]),
@@ -237,14 +240,57 @@ export interface ModelPick {
 }
 
 /** The problem of one pick, or none: an unknown model, or a model that does none of the key's operations. */
-export function modelPickProblem(key: ModelGroup | ModelOperation, pick: ModelPick, catalog: ModelCatalog): string | undefined {
-  const operations = isModelOperation(key) && key !== 'lipsync' ? [key] : ([...MODEL_GROUP_OPERATIONS[key as ModelGroup]] as ModelOperation[]);
+/** The keys of a model choice that hold a hard pick, by the group they replace for a hard shot. */
+export const HARD_PICKS = { video: 'video_hard', lipsync: 'lipsync_hard' } as const;
+export type HardPickKey = (typeof HARD_PICKS)[keyof typeof HARD_PICKS];
+
+/** The group a key of a model choice picks for: a group, a hard pick's group, or an operation's. */
+function keyOperations(key: ModelGroup | ModelOperation | HardPickKey): ModelOperation[] {
+  if (key === 'video_hard') return [...MODEL_GROUP_OPERATIONS.video];
+  if (key === 'lipsync_hard') return [...MODEL_GROUP_OPERATIONS.lipsync];
+  return isModelOperation(key) && key !== 'lipsync' ? [key] : ([...MODEL_GROUP_OPERATIONS[key as ModelGroup]] as ModelOperation[]);
+}
+
+/**
+ * The model choice a shot's operations resolve under before the project's: the shot's own `model_choice`, and for a
+ * shot marked `hard` the project's hard picks in place of the groups the shot does not pick itself.
+ */
+export function effectiveShotChoice(
+  shot: { model_choice?: ModelChoice; hard?: boolean },
+  project: ModelChoice | undefined,
+): ModelChoice {
+  const own: ModelChoice = { ...(shot.model_choice ?? {}) };
+  delete own.video_hard;
+  delete own.lipsync_hard;
+  if (!shot.hard || !project) return own;
+  const hard: ModelChoice = {};
+  if (project.video_hard && !own.video) hard.video = project.video_hard;
+  if (project.lipsync_hard && !own.lipsync) hard.lipsync = project.lipsync_hard;
+  return { ...hard, ...own };
+}
+
+/** Which pick a shot's group runs on and why, for `models --shot`: its own, the hard pick, or the project's. */
+export function shotPickReason(
+  shot: { id: string; model_choice?: ModelChoice; hard?: boolean; hard_reason?: string },
+  project: ModelChoice | undefined,
+  group: 'video' | 'lipsync',
+): string {
+  const label = group === 'video' ? 'video' : 'lip-sync';
+  if (shot.model_choice?.[group]) return `${shot.id} runs ${label} on its own model_choice.${group}`;
+  const reason = shot.hard_reason ? ` (${shot.hard_reason})` : '';
+  if (shot.hard && project?.[HARD_PICKS[group]]) return `${shot.id} is hard${reason}: ${label} runs on model_choice.${HARD_PICKS[group]}`;
+  if (shot.hard) return `${shot.id} is hard${reason}, but the project has no model_choice.${HARD_PICKS[group]}: ${label} runs on the basic pick`;
+  return `${shot.id} is not hard: ${label} runs on the basic pick`;
+}
+
+export function modelPickProblem(key: ModelGroup | ModelOperation | HardPickKey, pick: ModelPick, catalog: ModelCatalog): string | undefined {
+  const operations = keyOperations(key);
   const model = findCatalogModel(catalog, pick.provider, pick.model, operations[0]);
   const offered = catalog.models
     .filter((candidate) => candidate.provider === pick.provider && !candidate.hidden && operations.some((operation) => candidate.operations[operation]))
     .map((candidate) => candidate.id);
   if (model && !model.hidden && operations.some((operation) => model.operations[operation])) return undefined;
-  const what = operations.length === 1 ? operations[0]! : `${key} model`;
+  const what = operations.length === 1 ? operations[0]! : `${key.replace(/_hard$/, '')} model`;
   return (
     `model_choice.${key}: ${pick.provider} has no ${what} "${pick.model}" in config/models.yaml; ` +
     (offered.length ? `allowed: ${offered.join(', ')}` : `${pick.provider} offers no ${what}`)
@@ -255,7 +301,7 @@ export function modelPickProblem(key: ModelGroup | ModelOperation, pick: ModelPi
 export function modelChoiceProblems(choice: ModelChoice | undefined, catalog: ModelCatalog): string[] {
   if (!choice) return [];
   const problems: string[] = [];
-  for (const [key, pick] of Object.entries(choice) as [ModelGroup | ModelOperation, ModelPick | undefined][]) {
+  for (const [key, pick] of Object.entries(choice) as [ModelGroup | ModelOperation | HardPickKey, ModelPick | undefined][]) {
     if (!pick) continue;
     const problem = modelPickProblem(key, pick, catalog);
     if (problem) problems.push(problem);
@@ -442,4 +488,17 @@ export function boardCatalog(catalog: ModelCatalog): BoardCatalog {
     local: LOCAL_PROVIDER,
     providers: boardProviders(),
   };
+}
+
+/** The least a local generation may take before it counts as hung: one hour, as `COMFYUI_TIMEOUT_MS` always was. */
+export const MIN_GENERATION_SECONDS = 3600;
+
+/**
+ * Seconds a local generation may run before it counts as hung, from its clip length and size: eight minutes per
+ * second of clip and megapixel, at least an hour. A 9 s clip at 2.0 MP (57–70 min on a 16 GB card) gets 2.4 h.
+ */
+export function generationTimeoutSeconds(clipSeconds: number | undefined, megapixels: number | undefined): number {
+  const seconds = clipSeconds !== undefined && clipSeconds > 0 ? clipSeconds : 0;
+  const size = megapixels !== undefined && megapixels > 0 ? megapixels : 1;
+  return Math.max(MIN_GENERATION_SECONDS, Math.ceil(seconds * size * 480));
 }

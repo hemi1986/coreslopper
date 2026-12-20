@@ -17,6 +17,8 @@ addStrings({
     title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', providerVast: 'vast – MiniMax H3 auf vast.ai', audioProvider: 'Stimmen und Sounds',
     language: 'Gesungene Sprache (ISO, z. B. de)', rights: 'Rechte (wem gehört der Song?)', license: 'Lizenz', format: 'Hauptformat',
     models: 'Modelle', modelProvider: 'Anbieter', modelModel: 'Modell', noModel: '(kein Modell in config/models.yaml)',
+    basicGroup: { video: 'Basic-Video', lipsync: 'Basic-Lip-Sync' }, hardGroup: { video: 'Hard-Video', lipsync: 'Hard-Lip-Sync' },
+    hardSame: '– wie Basic –', hardHelp: 'Shots, die das Storyboard als schwer markiert (schnelle Bewegung, viele Personen, kleine Gesichter), laufen auf dem Hard-Modell; ohne Hard-Modell auf dem Basic-Modell.',
     modelsHelp: 'Pro Gruppe ein Anbieter und ein Modell. Was das Modell nicht kann, übernimmt der Standard des Anbieters (sonst lokal); unter „Pro Operation“ siehst und änderst du jede einzelne.',
     create: 'Anlegen', noKey: '(kein Zugang in .env)', minimum: function (v) { return 'mindestens $' + v; }, taken: 'Diesen Slug gibt es schon.',
     stepData: 'Projekt', stepLyrics: 'Lyrics', stepSong: 'Song und Vocal-Stem', stepRefs: 'Referenzen', stepChars: 'Figuren aus der Bibliothek', stepSets: 'Sets aus der Bibliothek', stepDone: 'Fertig',
@@ -47,6 +49,8 @@ addStrings({
     title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', providerVast: 'vast – MiniMax H3 on vast.ai', audioProvider: 'Voices and sounds',
     language: 'Sung language (ISO, e.g. en)', rights: 'Rights (who owns the song?)', license: 'License', format: 'Master format',
     models: 'Models', modelProvider: 'Provider', modelModel: 'Model', noModel: '(no model in config/models.yaml)',
+    basicGroup: { video: 'Basic video', lipsync: 'Basic lip-sync' }, hardGroup: { video: 'Hard video', lipsync: 'Hard lip-sync' },
+    hardSame: '– same as basic –', hardHelp: 'Shots the storyboard marks hard (fast motion, many people, small faces) run on the hard model; without one they run on the basic model.',
     modelsHelp: 'One provider and one model per group. What the model cannot do runs on the provider’s default (else locally); “Per operation” shows and changes each one.',
     create: 'Create', noKey: '(no access in .env)', minimum: function (v) { return 'at least $' + v; }, taken: 'This slug exists already.',
     stepData: 'Project', stepLyrics: 'Lyrics', stepSong: 'Song and vocal stem', stepRefs: 'References', stepChars: 'Characters from the library', stepSets: 'Sets from the library', stepDone: 'Done',
@@ -142,11 +146,29 @@ function modelsGroup(imageDefault, videoDefault) {
     model.onchange = function () { entry.operations.refresh(); };
     fill();
     entry.node = el('div', { class: 'model-group' }, [
-      el('div', { class: 'form-row' }, [field(t('groupNames')[group] + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]),
+      el('div', { class: 'form-row' }, [field(((t('basicGroup') || {})[group] || t('groupNames')[group]) + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]),
       entry.operations.node
     ]);
+    if (group === 'video' || group === 'lipsync') entry.hard = hardPicker(group, offered, entry);
     return entry;
   });
+  /** The optional hard pick of a group: a provider and a model, or "same as basic" (no pick). */
+  function hardPicker(group, offered, basic) {
+    const provider = providerSelect(offered, basic.provider.value);
+    const model = el('select', { class: 'text', 'data-group': group + '_hard' });
+    const fill = function () {
+      model.innerHTML = '';
+      model.appendChild(el('option', { value: '', text: t('hardSame') }));
+      groupModels(catalog, group, provider.value).forEach(function (m) { model.appendChild(el('option', { value: m.id, text: modelLabel(m, catalog.primary[group], catalog) })); });
+      model.value = '';
+    };
+    provider.onchange = fill;
+    fill();
+    return {
+      node: el('div', { class: 'form-row hard-pick' }, [field(t('hardGroup')[group] + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]),
+      pick: function () { return model.value ? { provider: provider.value, model: model.value } : undefined; }
+    };
+  }
   function providersNow() {
     const out = {};
     groups.forEach(function (g) { out[g.group] = g.provider.value; });
@@ -154,12 +176,16 @@ function modelsGroup(imageDefault, videoDefault) {
   }
   groups.forEach(function (g) { g.operations.refresh(); });
   return {
-    node: el('div', {}, [el('h4', { class: 'section-title', text: t('models') }), el('p', { class: 'meta', text: t('modelsHelp') })].concat(groups.map(function (g) { return g.node; }))),
+    node: el('div', {}, [el('h4', { class: 'section-title', text: t('models') }), el('p', { class: 'meta', text: t('modelsHelp') })].concat(groups.map(function (g) {
+      return g.hard ? el('div', {}, [g.node, g.hard.node, el('p', { class: 'meta', text: t('hardHelp') })]) : g.node;
+    }))),
     value: function () {
       const choice = {};
       groups.forEach(function (g) {
         const pick = g.pick();
         if (pick) choice[g.group] = pick;
+        const hard = g.hard && g.hard.pick();
+        if (hard) choice[g.group + '_hard'] = hard;
         Object.assign(choice, g.operations.value());
       });
       return choice;

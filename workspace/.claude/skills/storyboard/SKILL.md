@@ -29,6 +29,7 @@ license: MIT
    - Shots ordered by start time, IDs `shot-001`, `shot-002`, …
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
    - Source-specific fields: `motion.component`, `prompts.keyframe`/`prompts.video`, `asset`, or `layers` for mixed shots.
+   - `prompts.video` of a clip that starts on its keyframe is written as an image-to-video prompt, about 80–120 words: a style sentence, the first-frame anchor (each subject's appearance, clothing and position, the composition, the scene's anchors, then "…, preserving her appearance, clothing, the composition and the background from <Picture 1>."), the action's onset, its development and its result (`.claude/skills/ai-clips/h3.md`, **Image-to-video (I2VA)**). An action-only prompt lets faces drift.
    - A section's energy peak may take `motion.component: VfxParticles` (sparks, embers, confetti, …), alone or as a mixed layer over a clip (a layer's props go into the shot's `motion.props`); at most 30 s per shot. Its props and the `postfx` override are in the `remotion-motion` skill (3D effects).
    - A recorded terminal session takes `motion.component: Terminal` (**Terminal shots**, below).
    - A hook line or chorus may take `motion.component: KineticLyrics` (its words land on the vocal; the shot's `text` is the line). A sticker, icon, emoji reaction or lower third is a `LottieLayer`, alone or as a mixed layer; its file needs a provenance sidecar first. Props, presets and getting a file: `remotion-motion` (Lottie animations and kinetic lyrics).
@@ -36,9 +37,11 @@ license: MIT
    - A local overlay is an entry `{component, props}` of the `motion.props.overlay` list and reads that entry's `props`, not `motion.local`.
    - A local entry's flags change what the shot draws: `wrapsMedia` makes a motion layer of a mixed shot take the media layers below it (`zIndex`) as its children, and `drawsText` shows the shot's `text` itself, so the text overlay is left out. Every option: `docs/motion-kits.md`.
    - Lip-sync shots: `source: ai-clip` plus `lipSync: { character: <id> }`. Anchor start/end tightly to the sung line (word timestamps), keep each ≤ 30 s, and write `prompts.keyframe` for a frontal face shot.
+   - Hard shots: mark an AI clip `hard: true` with a short `hard_reason` when it has fast motion, three or more people in frame, faces that come out small (a medium-wide or wide shot with people, a whole family in one frame), a crowd or an ensemble, or guide frames or chaining; mark a lip-sync shot hard when the face is small, the framing wide or medium-wide, several people are in it or the camera moves. Its clips then run on the project's hard model (`model_choice.video_hard`, `lipsync_hard`). When in doubt, mark it hard: the user ranks quality above speed.
    - Camera shots: an AI clip whose moment a camera move carries names `cameraShot: <slug>` of the Shot Library; a shorter shot gets `clipIn` once its clip is watched (**Camera shots**, below).
    - Blockouts: an AI clip whose action, exact blocking or camera path a prompt cannot place reliably gets `blockout: true` and no `cameraShot`; `ai-clips` writes `assets/blockouts/<shot>.json` (`blockout.md`).
    - Guide frames: an AI clip on a MiniMax H3 Max model that has to pass through a picture at a moment the timing names gets `guideFrames`, at most three, each `{ at: <anchor>, prompt: <keyframe prompt> }` (**Guide frames and chained shots**, below).
+   - End keyframes: an AI clip whose movement has a fixed target (sit down, turn to the lens, draw a weapon, push into a close-up) gets `prompts.endKeyframe`, the frame it lands on, written as an edit of the keyframe: what differs from it, with framing, set and light kept ("Keep the set and the light of image 1; Mara now sits on the bench, facing the lens."). Its clip runs first-and-last-frame. Not beside lip-sync, a camera shot, a blockout, guide frames or chaining.
    - Chained shots: a take longer than one clip is split into shots whose later ones name `chaining: { enabled: true, from: <the shot before> }` (**Guide frames and chained shots**, below).
    - World shots: `source: world` with its one set in `refs.sets`, only in a set listed for world shots (**World shots**, below).
    - Text, highlights, transition, style refs, and character refs when relevant.
@@ -117,11 +120,12 @@ Image and video models reliably break hands, limbs, and touching bodies. Prompti
 
 ## Camera shots
 
-An AI clip whose moment a camera move carries names a **Camera Shot** (ADR 0072) in `cameraShot: <slug>`: read `.claude/skills/h3-camera-shots/shots/INDEX.md` and pick by what a viewer sees, then read the shot's recipe.
+An AI clip whose moment a camera move carries names a **Camera Shot** (ADR 0072, 0076) in `cameraShot: <slug>`: read `.claude/skills/h3-camera-shots/shots/INDEX.md` and pick by what a viewer sees, then read the shot's recipe.
 
 - **A highlight, not the default:** choose a camera shot where the move carries the moment – the theme, a peak of the song or script, the genre. Most AI clips keep their ordinary `camera` direction.
 - **AI clips only:** only an AI clip that is no lip-sync shot takes `cameraShot`, and a camera shot of two or three subjects needs that many characters in `refs.characters` (`validate` refuses the rest).
 - **Mind the library's needs:** check the recipe's opening framing, its subjects, and whether it needs a place with foreground or a horizon; stock framing or a missing foreground turns the move into another shot.
+- **From the keyframe:** the clip starts on the shot's keyframe and runs on the shot's video model like every other clip (ADR 0076), so write the keyframe at the recipe's opening framing. Only when the move must not be held back by a keyframe, set `cameraRoute: reference`: the clip is then reference-to-video without a keyframe on plain MiniMax H3, at that model's size and look (ADR 0072).
 - **Shorter than the clip:** the library's clip is 124 frames (5.17 s) or 192 frames (8 s); a storyboard shot is often shorter. After `ai-clips` watches the clip, set the shot's `clipIn` to the second where its best window starts.
 - **In `storyboard.md`,** list each camera shot with its reason in a "Camera shots" table:
 

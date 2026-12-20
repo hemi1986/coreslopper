@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { imageSize } from '../packages/cli/src/clip-options.ts';
 import {
+  clipFrame,
   clipFrameAt,
   clipFrames,
   editSize,
@@ -162,6 +163,22 @@ describe.skipIf(!ffmpeg)('with ffmpeg', () => {
     expect(frame).toMatch(/assets\/frames\/fade-at-1_90\.png$/);
     expect(pixel(frame, 100, 100)[2]).toBeGreaterThan(200);
     await expect(extractFrame(project, clip, 5)).rejects.toThrow(/outside the clip/);
+  });
+
+  it('writes the last frame to --out when the sound track runs longer than the picture', async () => {
+    const project = demoProject();
+    const clip = join(project, 'assets/long-sound.mp4');
+    execFileSync(ffmpeg!, [
+      '-y', '-v', 'error',
+      '-f', 'lavfi', '-i', 'color=blue:s=320x180:d=2:r=24',
+      '-f', 'lavfi', '-i', 'sine=d=3',
+      '-pix_fmt', 'yuv420p', '-c:a', 'aac', clip,
+    ]);
+    const out = join(project, 'frames/end.png');
+    expect(await extractFrame(project, clip, 'last', out)).toBe(out);
+    expect(pixel(out, 100, 100)[2]).toBeGreaterThan(200);
+    const chained = await clipFrame(clip, 'last', join(project, 'frames/chain.png'));
+    expect(pixel(chained, 100, 100)[2]).toBeGreaterThan(200);
   });
 
   it("takes a clip's frame at a second for a guide frame review", async () => {

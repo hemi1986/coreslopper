@@ -8,6 +8,7 @@ import {
   ClipGuideFrameSchema,
   ConfigError,
   ControlVideoSchema,
+  effectiveShotChoice,
   Fl2vaPromptSchema,
   FlexPromptSchema,
   H3PromptSchema,
@@ -373,10 +374,13 @@ export interface BatchTarget {
   saveState(): Promise<void>;
 }
 
-/** Every shot's `model_choice` by shot id, `{}` for a shot without one. */
-export function shotModelChoices(storyboard: Storyboard | undefined): Record<string, ModelChoice> {
+/**
+ * Every shot's model choice by shot id, `{}` for a shot without one: its own `model_choice`, and for a hard shot the
+ * project's hard picks for the groups it does not pick itself (`effectiveShotChoice`).
+ */
+export function shotModelChoices(storyboard: Storyboard | undefined, project?: ModelChoice): Record<string, ModelChoice> {
   const choices: Record<string, ModelChoice> = {};
-  for (const shot of storyboard?.shots ?? []) choices[shot.id] = shot.model_choice ?? {};
+  for (const shot of storyboard?.shots ?? []) choices[shot.id] = effectiveShotChoice(shot, project);
   return choices;
 }
 
@@ -387,7 +391,7 @@ export function projectTarget(project: LoadedProject): BatchTarget {
     state: project.state,
     paths: project.paths,
     characters: project.characters?.characters ?? [],
-    ...(project.storyboard ? { shots: shotModelChoices(project.storyboard) } : {}),
+    ...(project.storyboard ? { shots: shotModelChoices(project.storyboard, project.config.model_choice) } : {}),
     saveState: () => saveState(project.paths.state, project.state),
   };
 }
@@ -528,6 +532,23 @@ export function itemProvider(
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
     ...(forced ? { provider: forced } : {}),
   }).provider as ProviderKind;
+}
+
+/** The catalog params of the model an item resolves to (its megapixels, speed, …), as `itemProvider` resolves it. */
+export function itemModelParams(
+  models: Awaited<ReturnType<typeof loadModelsConfig>>,
+  config: Pick<BatchConfig, 'providers' | 'model_choice'>,
+  item: Pick<z.infer<typeof BatchItemSchema>, 'operation' | 'role' | 'shot'>,
+  providerOverride?: ProviderKind,
+  shots: Record<string, ModelChoice> = {},
+): Record<string, unknown> {
+  const forced = itemOverride(item, providerOverride, undefined);
+  return resolveModel(modelCatalog(models), {
+    operation: operationOfItem(item.operation, item.role),
+    config,
+    ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
+    ...(forced ? { provider: forced } : {}),
+  }).params ?? {};
 }
 
 /**
@@ -746,12 +767,23 @@ function resolveItem(
   if (item.cameraShot !== undefined && !camera) {
     throw new ValidationError(`${item.id ?? item.role}: unknown camera shot ${item.cameraShot}`);
   }
+  // A camera shot from its keyframe (ADR 0076) runs on the shot's model like any clip; only an item without one, the
+  // reference route, takes the shot library's settings (ADR 0072).
+  const cameraFromKeyframe =
+    camera !== undefined && (item.operation === 'imageToVideo' || item.operation === 'firstLastFrameToVideo');
   if (camera) {
     // A camera shot renders at least the library's length: 124 frames (about 5.2 s) or 192 (8 s) at 24 fps (ADR 0072).
     const librarySeconds = Math.round((camera.frames / 24) * 100) / 100;
     if (item.durationSeconds === undefined || item.durationSeconds < librarySeconds) {
       item = { ...item, durationSeconds: librarySeconds };
     }
+  }
+  if (camera && cameraFromKeyframe) {
+    notes.push(
+      `camera shot ${camera.slug} · from the keyframe · ${quote.provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
+        `the camera move is in the prompt`,
+    );
+  } else if (camera) {
     if (item.h3 && h3SummaryTasks(item.h3).includes('keyframe completion')) {
       throw new ValidationError(
         `camera shot ${camera.slug}: keyframe completion suppresses the camera move; use reference generation`,
@@ -781,7 +813,7 @@ function resolveItem(
     }
     if (item.operation !== 'referenceToVideo' && item.operation !== 'textToVideo') {
       throw new ValidationError(
-        `camera shot ${camera.slug} needs a reference-to-video item (or reference-less text-to-video); ${item.operation} takes no camera shot`,
+        `camera shot ${camera.slug} needs an image-to-video or first-and-last-frame item from its keyframe, or a reference-to-video item (or reference-less text-to-video); ${item.operation} takes no camera shot`,
       );
     }
   }
@@ -871,13 +903,13 @@ function resolveItem(
   }
   const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
-  if (camera && cameraOnPika) {
+  if (camera && cameraOnPika && !cameraFromKeyframe) {
     // A benched shot runs the Pika graph as it ships: its LoRA, sampler and steps (ST-242).
     notes.push(
       `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
         `Pika as it ships · ${pikaFrames(item.durationSeconds ?? camera.frames / 24)} frames`,
     );
-  } else if (camera) {
+  } else if (camera && !cameraFromKeyframe) {
     // Camera shots run 20 steps without the turbo LoRA, with the reference images at full size (ADR 0072).
     params = { ...params, turbo: false, steps: 20 };
     if (item.operation === 'referenceToVideo') params = { ...params, ref_image_size: 'max' };

@@ -658,6 +658,9 @@ function validateMotionFx(
  * with enough characters on screen for the camera shot's subjects.
  */
 function validateCameraShot(shot: Shot): void {
+  if (shot.cameraRoute !== undefined && shot.cameraShot === undefined) {
+    throw new ValidationError(`${shot.id}: cameraRoute needs a cameraShot`);
+  }
   if (shot.cameraShot === undefined) return;
   if (shot.source !== 'ai-clip' || shot.lipSync) {
     throw new ValidationError(`${shot.id}: only an AI clip without lip-sync takes a camera shot`);
@@ -785,6 +788,41 @@ function validateGuideFrames(shot: Shot): void {
   if (shot.source !== 'ai-clip' || shot.lipSync || shot.cameraShot !== undefined || shot.blockout || shot.chaining?.enabled) {
     throw new ValidationError(
       `${shot.id}: only an AI clip without lip-sync, camera shot, blockout and chaining names guide frames`,
+    );
+  }
+}
+
+/**
+ * A hard shot: only an AI clip, a lip-sync shot included, is marked `hard`; a `hard_reason` needs the mark, and a
+ * shot's own `model_choice` names no hard pick (those are the project's).
+ */
+function validateHard(shot: Shot): void {
+  if (shot.hard_reason !== undefined && !shot.hard) throw new ValidationError(`${shot.id}: hard_reason needs hard: true`);
+  if (shot.hard && shot.source !== 'ai-clip') throw new ValidationError(`${shot.id}: only an AI clip is marked hard`);
+  const own = shot.model_choice as Record<string, unknown> | undefined;
+  for (const key of ['video_hard', 'lipsync_hard']) {
+    if (own?.[key] !== undefined) {
+      throw new ValidationError(`${shot.id}: model_choice.${key} belongs in project.yaml; a shot picks its own video or lipsync`);
+    }
+  }
+}
+
+/**
+ * A shot's end keyframe: only an AI clip that is no lip-sync shot, names no camera shot, plans
+ * no blockout, names no guide frames and is not chained names one; its clip runs from the keyframe to it.
+ */
+function validateEndKeyframe(shot: Shot): void {
+  if (shot.prompts?.endKeyframe === undefined) return;
+  if (
+    shot.source !== 'ai-clip' ||
+    shot.lipSync ||
+    shot.cameraShot !== undefined ||
+    shot.blockout ||
+    shot.guideFrames !== undefined ||
+    shot.chaining?.enabled
+  ) {
+    throw new ValidationError(
+      `${shot.id}: only an AI clip without lip-sync, camera shot, blockout, guide frames and chaining names prompts.endKeyframe`,
     );
   }
 }
@@ -1125,6 +1163,8 @@ export function resolveStoryboard(
     validateCameraShot(shot);
     validateBlockout(shot);
     validateGuideFrames(shot);
+    validateEndKeyframe(shot);
+    validateHard(shot);
     validateClipIn(shot);
     validateLocalProps(shot, shotRegistry);
     validateChatWindow(shot, episode);

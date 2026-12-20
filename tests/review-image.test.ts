@@ -41,6 +41,21 @@ describe('parseVerdict', () => {
 });
 
 describe('buildReviewPrompt', () => {
+  it('judges an end keyframe against prompts.endKeyframe and the keyframe, and a clip by its last frame against it', () => {
+    const still = buildReviewPrompt({ projectDir: 'p', images: ['e.png'], shot: 'shot-002', neighbours: [], endKeyframe: { keyframe: 'k.png' } });
+    expect(still).toContain('prompts.endKeyframe');
+    expect(still).toContain('k.png');
+    const clip = buildReviewPrompt({
+      projectDir: 'p',
+      images: ['f.png', 'm.png', 'l.png'],
+      shot: 'shot-002',
+      neighbours: [],
+      clip: { path: 'c.mp4' },
+      endCheck: { frame: 'l.png', image: 'e.png' },
+    });
+    expect(clip).toContain('compare its last frame l.png with it');
+  });
+
   it('names the shot, neighbours, and focus', () => {
     const prompt = buildReviewPrompt({
       projectDir: 'projects/x',
@@ -109,7 +124,21 @@ describe('reviewImage', () => {
     expect(calls).toBe(2);
   });
 
-  it("reviews a camera-shot clip against its recipe without a keyframe or plate", async () => {
+  it('judges a camera-shot clip from its keyframe against the recipe and the keyframe it starts from', () => {
+    const prompt = buildReviewPrompt({
+      projectDir: 'p',
+      images: ['f.png', 'm.png', 'l.png'],
+      shot: 'shot-001',
+      cameraShot: 'dolly-zoom',
+      neighbours: [],
+      clip: { path: 'c.mp4', startFrame: 'k.png', psnr: 30 },
+    });
+    expect(prompt).toContain('.claude/skills/h3-camera-shots/shots/dolly-zoom.md');
+    expect(prompt).toContain('The clip starts from the approved keyframe k.png');
+    expect(prompt).not.toMatch(/without a keyframe or plate/i);
+  });
+
+  it("reviews a camera-shot clip on the reference route against its recipe without a keyframe or plate", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'review-camera-shot-'));
     const project = join(dir, 'demo');
     cpSync(join(process.cwd(), 'projects/demo'), project, {
@@ -119,6 +148,7 @@ describe('reviewImage', () => {
     const storyboardPath = join(project, 'storyboard.yaml');
     const storyboard = parse(readFileSync(storyboardPath, 'utf8')) as { shots: Array<Record<string, unknown>> };
     storyboard.shots[0]!.cameraShot = 'dolly-zoom';
+    storyboard.shots[0]!.cameraRoute = 'reference';
     writeFileSync(storyboardPath, stringify(storyboard));
     mkdirSync(join(project, 'assets', 'keyframes'), { recursive: true });
     writeFileSync(join(project, 'assets', 'keyframes', 'shot-001.png'), 'keyframe');
