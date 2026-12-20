@@ -167,6 +167,18 @@ describe('FL2VA batch items', () => {
     expect(entry?.resolved.params).toMatchObject({ speed: 'Pika Flex', megapixels: 0.92, better_sound: false });
   });
 
+  it('stops when the end frame has another aspect than the start frame, instead of fitting it without a word', async () => {
+    const other = target();
+    writeFileSync(join(other.paths.root, 'wide.png'), png(1632, 928));
+    const wide = BatchSchema.parse([{ ...item, references: ['start.png', 'wide.png'] }]);
+    await expect(runBatch(other, wide, { dryRun: true, log: false })).rejects.toThrow(
+      /end frame wide\.png is 1632x928, the start frame start\.png 928x1632\. Both frames need the same aspect ratio/,
+    );
+    const close = target();
+    writeFileSync(join(close.paths.root, 'end.png'), png(930, 1632));
+    await expect(runBatch(close, BatchSchema.parse([item]), { dryRun: true, log: false })).resolves.toHaveLength(1);
+  });
+
   it('rejects "fl2va" off the Max graph, without a duration, or next to another prompt', async () => {
     // LTX and plain MiniMax H3 have no FL2VA prompt: the message names the model that takes it.
     const ltx = target({ video: { provider: 'comfyui', model: 'ltx-2.5' } });

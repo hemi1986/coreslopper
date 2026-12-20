@@ -284,6 +284,9 @@ export const PLAIN_H3_PROMPT = 'runs plain MiniMax H3';
 
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
 
+/** First and last frame of a clip may differ in aspect by at most this share (rounding to even sizes). */
+const FRAME_ASPECT_TOLERANCE = 0.01;
+
 /** Aspects MiniMax H3 reference-to-video renders; the project's master format picks one. */
 const REF2VA_ASPECTS = [
   { label: '16:9', ratio: 16 / 9 },
@@ -1045,6 +1048,21 @@ function resolveItem(
         `speed ${String(params.speed ?? 'as the graph ships')}` +
         (seconds !== undefined ? ` · ${h3Frames(seconds)} frames` : ''),
     );
+  }
+
+  if (maxGraph && provider === 'comfyui' && item.operation === 'firstLastFrameToVideo' && references.length >= 2) {
+    // The graph sizes the clip from the first frame and fits the last frame into it: another aspect would cut or
+    // stretch the end frame without a word, so stop instead.
+    const start = imageSize(references[0]!);
+    const end = imageSize(references[1]!);
+    const drift = Math.abs(end.width / end.height / (start.width / start.height) - 1);
+    if (drift > FRAME_ASPECT_TOLERANCE) {
+      throw new ValidationError(
+        `${modelName}: the end frame ${item.references[1]} is ${end.width}x${end.height}, the start frame ` +
+          `${item.references[0]} ${start.width}x${start.height}. Both frames need the same aspect ratio ` +
+          `(off by ${(drift * 100).toFixed(1)} %). Regenerate or crop the end frame to the start frame's aspect.`,
+      );
+    }
   }
 
   // Local clips: pick LTX or Wan, the render size for draft/final, and the SeedVR2 pass.
