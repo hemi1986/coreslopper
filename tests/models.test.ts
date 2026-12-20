@@ -103,7 +103,7 @@ describe('the catalog file', () => {
 
   it('names a pick of the wrong group or an unknown model', () => {
     expect(modelChoiceProblems({ lipsync: { provider: 'comfyui', model: 'qwen-image' } }, catalog)).toEqual([
-      expect.stringMatching(/model_choice.lipsync: comfyui has no lipsync "qwen-image".*allowed: minimax-h3-pika-lipsync, ltx-2.5-lipsync/),
+      expect.stringMatching(/model_choice.lipsync: comfyui has no lipsync "qwen-image".*allowed: minimax-h3-pika-lipsync, minimax-h3-pika-lipsync-full, ltx-2.5-lipsync/),
     ]);
     expect(modelChoiceProblems({ image: { provider: 'fal', model: 'flux-2-dev' }, first_last_frame: { provider: 'topview', model: 'wan-3.0' } }, catalog)).toEqual([]);
   });

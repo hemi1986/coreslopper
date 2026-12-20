@@ -236,7 +236,7 @@ describe('the wizard page', () => {
       const lipsync = group('lipsync');
       lipsync.provider.value = 'comfyui';
       lipsync.provider.onchange!();
-      expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual(['minimax-h3-pika-lipsync', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
+      expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual(['minimax-h3-pika-lipsync', 'minimax-h3-pika-lipsync-full', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
     });
   }
 

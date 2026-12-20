@@ -1033,7 +1033,7 @@ catalog:
           The MiniMax turbo LoRA (8 steps) at half size, then
           Steppe 2x to 2.0 MP (1920x1088 at 16:9), and Better sound: plain H3 redoes the sound while it looks at
           the finished clip. The turbo LoRAs are bf16 files and apply only partly on the graph's int8_convrot base
-          (ComfyUI skips their adaln_proj patches; doctor warns). 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
+          (ComfyUI skips their adaln_proj patches; doctor warns); H3 at half size can break eyes and mouths in medium shots: minimax-h3-max-quality generates at the full size. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
       image_to_video:
@@ -1052,7 +1052,7 @@ catalog:
           The MiniMax turbo LoRA (8 steps) at half size, then
           Steppe 2x to 2.0 MP (1920x1088 at 16:9), and Better sound: plain H3 redoes the sound while it looks at
           the finished clip. The turbo LoRAs are bf16 files and apply only partly on the graph's int8_convrot base
-          (ComfyUI skips their adaln_proj patches; doctor warns). 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
+          (ComfyUI skips their adaln_proj patches; doctor warns); H3 at half size can break eyes and mouths in medium shots: minimax-h3-max-quality generates at the full size. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
       first_last_frame:
@@ -1071,7 +1071,7 @@ catalog:
           The MiniMax turbo LoRA (8 steps) at half size, then
           Steppe 2x to 2.0 MP (1920x1088 at 16:9), and Better sound: plain H3 redoes the sound while it looks at
           the finished clip. The turbo LoRAs are bf16 files and apply only partly on the graph's int8_convrot base
-          (ComfyUI skips their adaln_proj patches; doctor warns). 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
+          (ComfyUI skips their adaln_proj patches; doctor warns); H3 at half size can break eyes and mouths in medium shots: minimax-h3-max-quality generates at the full size. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
       reference_to_video:
@@ -1090,7 +1090,7 @@ catalog:
           The MiniMax turbo LoRA (8 steps) at half size, then
           Steppe 2x to 2.0 MP (1920x1088 at 16:9), and Better sound: plain H3 redoes the sound while it looks at
           the finished clip. The turbo LoRAs are bf16 files and apply only partly on the graph's int8_convrot base
-          (ComfyUI skips their adaln_proj patches; doctor warns). 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
+          (ComfyUI skips their adaln_proj patches; doctor warns); H3 at half size can break eyes and mouths in medium shots: minimax-h3-max-quality generates at the full size. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
       video_ripple:
@@ -1161,6 +1161,70 @@ catalog:
         notes: "MiniMax H3 Ultimate Max with Lakonik's pi-H3 1.5 adapter in 4 steps (the graph's own default; on
           the Ref2VA model, for R2V, Multiframe and ControlNet, it is beta), Steppe 2x to 2.0 MP, Better sound on.
           Faster than minimax-h3-max. Guide frames run the Multiframe mode, a clip to continue the Extend mode."
+  - provider: comfyui
+    id: minimax-h3-max-quality
+    label: MiniMax H3 Max quality (local)
+    operations:
+      text_to_video:
+        model: h3-max
+        params:
+          speed: Pika Flex
+          upscale: 'Off'
+          megapixels: 2.0
+          better_sound: true
+        maxDuration: 10
+        h3: base
+        h3Max: true
+        notes: "MiniMax H3 Ultimate Max for quality: the Pika Flex LoRA (6 steps) with H3 at the full 2.0 MP (1920x1088 at
+          16:9), no upscale, Better sound on. Eyes and mouths in medium and wide shots hold where H3 at half size
+          (minimax-h3-max, Steppe 2x) breaks them; slow: a 9 s clip took 57-70 min on a 16 GB card. The user's best
+          balance of quality and time (2026-12). Guide frames run the Multiframe mode, a clip to continue the Extend
+          mode."
+      image_to_video:
+        model: h3-max
+        params:
+          speed: Pika Flex
+          upscale: 'Off'
+          megapixels: 2.0
+          better_sound: true
+        maxDuration: 10
+        h3: base
+        h3Max: true
+        notes: "MiniMax H3 Ultimate Max for quality: the Pika Flex LoRA (6 steps) with H3 at the full 2.0 MP (1920x1088 at
+          16:9), no upscale, Better sound on. Eyes and mouths in medium and wide shots hold where H3 at half size
+          (minimax-h3-max, Steppe 2x) breaks them; slow: a 9 s clip took 57-70 min on a 16 GB card. The user's best
+          balance of quality and time (2026-12). Guide frames run the Multiframe mode, a clip to continue the Extend
+          mode."
+      first_last_frame:
+        model: h3-max
+        params:
+          speed: Pika Flex
+          upscale: 'Off'
+          megapixels: 2.0
+          better_sound: true
+        maxDuration: 10
+        h3: base
+        h3Max: true
+        notes: "MiniMax H3 Ultimate Max for quality: the Pika Flex LoRA (6 steps) with H3 at the full 2.0 MP (1920x1088 at
+          16:9), no upscale, Better sound on. Eyes and mouths in medium and wide shots hold where H3 at half size
+          (minimax-h3-max, Steppe 2x) breaks them; slow: a 9 s clip took 57-70 min on a 16 GB card. The user's best
+          balance of quality and time (2026-12). Guide frames run the Multiframe mode, a clip to continue the Extend
+          mode."
+      reference_to_video:
+        model: h3-max
+        params:
+          speed: Pika Flex
+          upscale: 'Off'
+          megapixels: 2.0
+          better_sound: true
+        maxDuration: 10
+        h3: ref
+        h3Max: true
+        notes: "MiniMax H3 Ultimate Max for quality: the Pika Flex LoRA (6 steps) with H3 at the full 2.0 MP (1920x1088 at
+          16:9), no upscale, Better sound on. Eyes and mouths in medium and wide shots hold where H3 at half size
+          (minimax-h3-max, Steppe 2x) breaks them; slow: a 9 s clip took 57-70 min on a 16 GB card. The user's best
+          balance of quality and time (2026-12). Guide frames run the Multiframe mode, a clip to continue the Extend
+          mode."
   - provider: comfyui
     id: minimax-h3-max-draft
     label: MiniMax H3 Max draft (local)
@@ -1479,6 +1543,21 @@ catalog:
           frame, end frame, 8n+1 frames rounded down, 0.8 MP draft, megapixels 1.9 final, plain prompt).'
         pika: ref2va
         default: true
+  - provider: comfyui
+    id: minimax-h3-pika-lipsync-full
+    label: MiniMax H3 + Pika Flex lip-sync, 2.0 MP
+    operations:
+      lipsync:
+        model: pika-h3-ref2va-lipsync
+        params:
+          fps: 24
+          node_inputs:
+            cs:aspect.megapixels: 2
+        maxDuration: 10
+        notes: "minimax-h3-pika-lipsync at the full 2.0 MP (1920x1088 at 16:9) instead of the graph's ~0.98 MP:
+          the same graph, prompt and audio, with the ResolutionSelector at 2 MP. For a lip-sync shot whose face
+          comes out small (medium-wide framing, several people); slower than the ~4.5 min of the 1 MP model."
+        pika: ref2va
   - provider: comfyui
     id: ltx-2.5-lipsync
     label: LTX 2.5 lip-sync (draft)

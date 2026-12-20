@@ -190,7 +190,7 @@ describe('the MiniMax H3 Max workflow', () => {
     ]);
   });
 
-  it('the catalog notes of the three Max models name both modes', async () => {
+  it('the catalog notes of the four Max models name both modes', async () => {
     const config = await loadModelsConfig();
     // Ripple is an operation of its own, with its own note (ST-244).
     const notes = modelCatalog(config)
@@ -200,7 +200,7 @@ describe('the MiniMax H3 Max workflow', () => {
           .filter(([operation]) => operation !== 'video_ripple')
           .map(([, entry]) => entry!.notes),
       );
-    expect(notes).toHaveLength(12);
+    expect(notes).toHaveLength(16);
     for (const note of notes) {
       expect(note).toContain('Multiframe');
       expect(note).toContain('Extend');
