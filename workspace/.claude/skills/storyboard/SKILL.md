@@ -29,6 +29,7 @@ license: MIT
    - Shots ordered by start time, IDs `shot-001`, `shot-002`, …
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
    - Source-specific fields: `motion.component`, `prompts.keyframe`/`prompts.video`, `asset`, or `layers` for mixed shots.
+   - `prompts.video` of a clip that starts on its keyframe is written as an image-to-video prompt, about 80–120 words: a style sentence, the first-frame anchor (each subject's appearance, clothing and position, the composition, the scene's anchors, then "…, preserving her appearance, clothing, the composition and the background from <Picture 1>."), the action's onset, its development and its result (`.claude/skills/ai-clips/h3.md`, **Image-to-video (I2VA)**). An action-only prompt lets faces drift.
    - A section's energy peak may take `motion.component: VfxParticles` (sparks, embers, confetti, …), alone or as a mixed layer over a clip (a layer's props go into the shot's `motion.props`); at most 30 s per shot. Its props and the `postfx` override are in the `remotion-motion` skill (3D effects).
    - A recorded terminal session takes `motion.component: Terminal` (**Terminal shots**, below).
    - A hook line or chorus may take `motion.component: KineticLyrics` (its words land on the vocal; the shot's `text` is the line). A sticker, icon, emoji reaction or lower third is a `LottieLayer`, alone or as a mixed layer; its file needs a provenance sidecar first. Props, presets and getting a file: `remotion-motion` (Lottie animations and kinetic lyrics).
