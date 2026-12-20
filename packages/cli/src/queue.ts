@@ -34,7 +34,7 @@ import {
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemModelParams, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
 import { endKeyframeImage, guideFrameImage, guideFrameSecond } from './guide-frames.js';
-import { clipFrame } from './image-ops.js';
+import { clipFrame, mediaInfo } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
 import { validateProject } from './validate.js';
@@ -852,7 +852,45 @@ export interface QueueDeps {
   lastFrame(clip: string, output: string): Promise<unknown>;
   /** Restart the generation backend after a failed or hung generation; undefined when none is configured. */
   restart?: () => Promise<void>;
+  /** The picture size of a generated clip; undefined when it cannot be read. Default ffprobe. */
+  clipSize(file: string): { width: number; height: number } | undefined;
   log(line: string): void;
+}
+
+/** A clip under this share of the pixels its model promises took another route and is not filed. */
+const SIZE_FLOOR = 0.6;
+
+/** The output megapixels a model's params promise: `megapixels`, or a `node_inputs` key ending in `.megapixels`. */
+export function promisedMegapixels(params: Record<string, unknown>): number | undefined {
+  const nodeInputs = params.node_inputs;
+  if (nodeInputs && typeof nodeInputs === 'object' && !Array.isArray(nodeInputs)) {
+    for (const [key, value] of Object.entries(nodeInputs as Record<string, unknown>)) {
+      if (/\.megapixels$/.test(key) && Number(value) > 0) return Number(value);
+    }
+  }
+  const megapixels = Number(params.megapixels);
+  return Number.isFinite(megapixels) && megapixels > 0 ? megapixels : undefined;
+}
+
+/**
+ * Why a generated clip is too small for the model its item resolves to, or undefined when it fits. An item that
+ * names its route – a camera shot on the reference route (ADR 0072) or a control video (ADR 0073) – runs another
+ * graph on purpose and is not measured.
+ */
+export function clipSizeProblem(
+  item: Record<string, unknown>,
+  promised: number | undefined,
+  size: { width: number; height: number } | undefined,
+): string | undefined {
+  if (promised === undefined || size === undefined) return undefined;
+  if (item.control !== undefined) return undefined;
+  if (item.cameraShot !== undefined && (item.operation === 'referenceToVideo' || item.operation === 'textToVideo')) return undefined;
+  const actual = (size.width * size.height) / 1_000_000;
+  if (actual >= promised * SIZE_FLOOR) return undefined;
+  return (
+    `the clip is ${size.width}x${size.height} (${actual.toFixed(2)} MP), but its model promises about ${promised} MP: ` +
+    'it took another route; not filed. Check the model and the notes of the generation (`generate --dry-run`).'
+  );
 }
 
 export interface QueueRunOptions {
@@ -924,6 +962,14 @@ function defaultDeps(): QueueDeps {
     },
     lastFrame: (clip, output) => clipFrame(clip, 'last', output),
     ...(comfyRestartCommand() ? { restart: () => comfyRestart() } : {}),
+    clipSize(file) {
+      try {
+        const info = mediaInfo(file);
+        return info.width && info.height ? { width: info.width, height: info.height } : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     log: (line) => console.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
   };
 }
@@ -1081,6 +1127,18 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         }
       }
       if (!generated) throw failure ?? new Error('generation failed');
+      if (entry.kind === 'clip') {
+        let promised: number | undefined;
+        try {
+          promised = promisedMegapixels(
+            itemModelParams(models, project.config, queueBatchItem(entry), entry.provider as ProviderKind | undefined, shots),
+          );
+        } catch {
+          promised = undefined;
+        }
+        const problem = clipSizeProblem(entry.item, promised, deps.clipSize(generated.file));
+        if (problem) throw new ValidationError(problem);
+      }
       for (const note of generated.notes ?? []) {
         // A note that names its item says why the item did not run as planned.
         if (note.startsWith('camera shot ') || note.startsWith('crash-zoom-') || note.startsWith(`${entry.id}: `)) deps.log(note);

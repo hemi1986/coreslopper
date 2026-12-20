@@ -152,6 +152,8 @@ async function run(loaded: LoadedProject): Promise<string[]> {
     deps: {
       lastFrame: async (_clip, output) => file(dirname(output), output.slice(dirname(output).length + 1), keyframe),
       log: (line) => log.push(line),
+      // The fake server's clips are 64x64: their size says nothing about the model (queue run's size check).
+      clipSize: () => undefined,
     },
   });
   expect(result.errors, log.join('\n')).toEqual([]);

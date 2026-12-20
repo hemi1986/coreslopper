@@ -8,6 +8,8 @@ import {
   acceptItem,
   addToQueue,
   entryShot,
+  clipSizeProblem,
+  promisedMegapixels,
   attemptPath,
   buildShotItems,
   expandShotIds,
@@ -243,6 +245,27 @@ describe('buildShotItems', () => {
     rmSync(join(project.paths.series!, 'props/scarf/scarf.png'));
     project.characters!.characters[0]!.states[0]!.ref = undefined;
     expect(() => shotReferences(project, project.storyboard!.shots[0]!)).toThrow(/create these references first/);
+  });
+});
+
+describe('clip size check', () => {
+  it('reads the promised size from megapixels or a node input', () => {
+    expect(promisedMegapixels({ megapixels: 2 })).toBe(2);
+    expect(promisedMegapixels({ fps: 24, node_inputs: { 'cs:aspect.megapixels': 2 } })).toBe(2);
+    expect(promisedMegapixels({ fps: 24 })).toBeUndefined();
+  });
+
+  it('refuses a clip far smaller than its model promises, unless the item names its route', () => {
+    const i2v = { operation: 'imageToVideo' };
+    expect(clipSizeProblem(i2v, 2, { width: 1280, height: 736 })).toMatch(/1280x736 \(0\.94 MP\), but its model promises about 2 MP/);
+    expect(clipSizeProblem(i2v, 2, { width: 1920, height: 1088 })).toBeUndefined();
+    expect(clipSizeProblem(i2v, 0.8, { width: 1344, height: 768 })).toBeUndefined();
+    expect(clipSizeProblem(i2v, undefined, { width: 640, height: 360 })).toBeUndefined();
+    expect(clipSizeProblem(i2v, 2, undefined)).toBeUndefined();
+    const reference = { operation: 'referenceToVideo', cameraShot: 'dolly-zoom' };
+    expect(clipSizeProblem(reference, 2, { width: 1280, height: 736 })).toBeUndefined();
+    expect(clipSizeProblem({ ...i2v, cameraShot: 'dolly-zoom' }, 2, { width: 1280, height: 736 })).toBeDefined();
+    expect(clipSizeProblem({ operation: 'referenceToVideo', control: {} }, 2, { width: 1280, height: 736 })).toBeUndefined();
   });
 });
 

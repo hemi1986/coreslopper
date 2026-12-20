@@ -276,7 +276,7 @@ async function queueAndRun(target: KitWorkspace, options: { replace?: boolean } 
     const { items } = await buildShotItems(loaded, { kind, shots: ['004', '005'] });
     addToQueue(loaded, items, options);
   }
-  const result = await runQueue(target.projectDir, { tries: 1, deps: { review: passingReview, log: (line) => log.push(line) } });
+  const result = await runQueue(target.projectDir, { tries: 1, deps: { review: passingReview, log: (line) => log.push(line), clipSize: () => undefined } });
   expect(result.errors, log.join('\n')).toEqual([]);
   return log;
 }
