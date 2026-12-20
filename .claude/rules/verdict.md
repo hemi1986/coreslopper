@@ -33,6 +33,10 @@ attempt (pass verdict or accept) is *filed* at `out`.
   `assets/review/verdicts.jsonl` (series canon: `<series>/review/verdicts.jsonl`), with a copy in the attempt.
 - The art director runs headless: `review-image.ts` `claudeRunner`, JSON schema `VERDICT_JSON_SCHEMA`.
 - Every attempt is generated through `runBatch` (`generate.ts`): budget, cache, manifest and spend are not here.
+- Filing a shot's clip (`assets/clips/<shot>.mp4`: a pass verdict, an accept, an item without a review target, a
+  Ripple `--replace`) also writes its path into `storyboard.yaml` (`writeClipAssets` in `storyboard-edit.ts`):
+  `asset` on an `ai-clip` shot, the AI-clip layer's `asset` on a mixed shot. A storyboard that cannot take the path
+  never undoes the filing; `queue assets` and the end of every `queue run` write what is missing.
 
 ## Boundaries
 

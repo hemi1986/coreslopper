@@ -1,6 +1,6 @@
 // assets-plan (ST-154, RM-AssetPackages): the assets stage cut into asset packages – one per planned component, then the
-// AI shots in batches – with each package's status derived from the storyboard, the motion registry, the verdict log
-// and the generation queue.
+// AI shots in batches – with each package's status derived from the storyboard, the motion registry, the verdict log,
+// the generation queue and the files the AI shots name.
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -17,7 +17,9 @@ function shot(n: number, fields: Record<string, unknown>) {
 }
 
 const motionShot = (n: number, component: string) => shot(n, { source: 'motion', motion: { component } });
-const aiShot = (n: number) => shot(n, { source: 'ai-clip', prompts: { keyframe: 'k', video: 'v' } });
+const prompts = { keyframe: 'k', video: 'v' };
+/** An AI shot that names its filed clip, as the queue writes it. */
+const aiShot = (n: number) => shot(n, { source: 'ai-clip', prompts, asset: `assets/clips/${id(n)}.mp4` });
 
 /** Two planned components A and B, drawn by shot-001 and shot-002, and seven AI shots shot-003 … shot-009. */
 function storyboard() {
@@ -35,7 +37,8 @@ const registered = (...names: string[]): MotionManifest => ({ ...BUILTIN_MOTION,
 
 type Item = AssetPlanInput['queue']['items'][number];
 function item(shotId: string, kind: 'keyframe' | 'clip', status: Item['status']): Item {
-  return { id: `${kind}:${shotId}`, kind: kind === 'keyframe' ? 'image' : 'clip', item: {}, out: `assets/${kind}s/${shotId}`, review: { shot: shotId }, after: [], status, attempt: 1, order: 0, attempts: [] };
+  const out = kind === 'keyframe' ? `assets/keyframes/${shotId}.png` : `assets/clips/${shotId}.mp4`;
+  return { id: `${kind}:${shotId}`, kind: kind === 'keyframe' ? 'image' : 'clip', item: {}, out, review: { shot: shotId }, after: [], status, attempt: 1, order: 0, attempts: [] };
 }
 
 function input(fields: Partial<AssetPlanInput> = {}): AssetPlanInput {
@@ -125,6 +128,64 @@ describe('assets-plan batch status', () => {
   });
 });
 
+describe('assets-plan batch status: what the shots play', () => {
+  const passed = (...shots: number[]) => shots.flatMap((n) => [item(id(n), 'keyframe', 'passed'), item(id(n), 'clip', 'passed')]);
+  const plan = (shots: unknown[], fields: Partial<AssetPlanInput> = {}) =>
+    assetPackages(input({ storyboard: StoryboardSchema.parse({ version: 1, shots }), ...fields }))[0]!;
+  const bare = (n: number) => shot(n, { source: 'ai-clip', prompts });
+
+  it('is open while a shot does not name its filed clip, and names the step that writes the path', () => {
+    const batch = plan([aiShot(1), bare(2), bare(3)], { queue: { items: passed(1, 2, 3) } });
+    expect(batch).toMatchObject({ status: 'open', reason: 'asset path not written: shot-002, shot-003 (run queue assets <project>)' });
+  });
+
+  it('is open for a shot without an asset and without a filed clip', () => {
+    // shot-002 has only its keyframe; the clip of shot-003 passed, but its file is gone.
+    const items = [...passed(1), item(id(2), 'keyframe', 'passed'), ...passed(3)];
+    const batch = plan([aiShot(1), bare(2), bare(3)], { queue: { items }, exists: (path) => path !== 'assets/clips/shot-003.mp4' });
+    expect(batch).toMatchObject({ status: 'open', reason: 'no asset: shot-002, shot-003' });
+  });
+
+  it('is open while an asset names a file the project does not hold', () => {
+    const batch = plan([aiShot(1), aiShot(2)], { queue: { items: passed(1, 2) }, exists: (path) => path !== 'assets/clips/shot-002.mp4' });
+    expect(batch).toMatchObject({ status: 'open', reason: 'asset file missing: shot-002 assets/clips/shot-002.mp4' });
+  });
+
+  it('is done with a shot that plays a still, another shot\'s clip or its restored clip', () => {
+    const shots = [
+      aiShot(1),
+      shot(2, { source: 'ai-clip', prompts, asset: 'assets/stills/horizon.png' }),
+      shot(3, { source: 'ai-clip', prompts, asset: 'assets/clips/shot-001.mp4' }),
+      shot(4, { source: 'ai-clip', prompts, asset: 'assets/clips/shot-004_upscaled.mp4' }),
+    ];
+    // The queue builds no clip for shot-002 and shot-003; shot-004's filed clip is not the one it plays.
+    const items = [...passed(1, 4), item(id(2), 'keyframe', 'passed'), item(id(3), 'keyframe', 'passed')];
+    expect(plan(shots, { queue: { items } })).toMatchObject({ status: 'done', reason: '' });
+  });
+
+  it('reads a mixed shot\'s clip from its AI-clip layer, where the renderer reads it', () => {
+    const layers = (asset?: string) => [{ type: 'ai-clip', zIndex: 0, ...(asset ? { asset } : {}) }, { type: 'motion', component: 'TitleCard', zIndex: 1 }];
+    const named = shot(1, { source: 'mixed', prompts, layers: layers('assets/clips/shot-001.mp4') });
+    // An asset on the mixed shot itself is not what its layer plays.
+    const unnamed = shot(2, { source: 'mixed', prompts, asset: 'assets/clips/shot-002.mp4', layers: layers() });
+    expect(plan([named, unnamed], { queue: { items: passed(1, 2) } })).toMatchObject({
+      status: 'open',
+      reason: 'asset path not written: shot-002 (layers.0) (run queue assets <project>)',
+    });
+    expect(plan([named], { queue: { items: passed(1) } })).toMatchObject({ status: 'done', reason: '' });
+  });
+
+  it('counts a shot whose items are still open by its items only', () => {
+    const items = [...passed(1), item(id(2), 'keyframe', 'passed'), item(id(2), 'clip', 'pending')];
+    expect(plan([aiShot(1), bare(2)], { queue: { items } })).toMatchObject({ status: 'open', reason: '1 waiting' });
+    const mixedReasons = [...passed(1), item(id(2), 'keyframe', 'passed'), item(id(2), 'clip', 'needs-fix')];
+    expect(plan([bare(1), bare(2)], { queue: { items: mixedReasons } })).toMatchObject({
+      status: 'open',
+      reason: '1 failed; asset path not written: shot-001 (run queue assets <project>)',
+    });
+  });
+});
+
 describe('assets-plan output', () => {
   it('prints one line per package and the next open one; --next is the first open id, nothing when all are done', () => {
     const packages = assetPackages(input({ registry: registered('A') }));
@@ -167,6 +228,9 @@ describe('assets-plan on a project', () => {
     await writeFile(join(projectDir, 'assets', 'review', 'verdicts.jsonl'), `${JSON.stringify({ subject: 'component:A', verdict: 'pass' })}\n{torn\n`, 'utf8');
     const items = [3, 4, 5, 6, 7].flatMap((n) => [item(id(n), 'keyframe', 'passed'), item(id(n), 'clip', 'passed')]);
     await writeFile(join(projectDir, 'assets', 'queue.json'), JSON.stringify({ version: 1, items }), 'utf8');
+    // The filed clips the storyboard names; shot-007's is gone.
+    await mkdir(join(projectDir, 'assets', 'clips'), { recursive: true });
+    for (const n of [3, 4, 5, 6]) await writeFile(join(projectDir, 'assets', 'clips', `${id(n)}.mp4`), 'clip', 'utf8');
     const before = await snapshot(workspace);
 
     const packages = await assetsPlan(projectDir, { registry: registered('A'), batchSize: 5 });
@@ -174,10 +238,12 @@ describe('assets-plan on a project', () => {
     expect(packages.map((entry) => [entry.id, entry.status, entry.reason])).toEqual([
       ['component:A', 'done', ''],
       ['component:B', 'open', 'not in the registry'],
-      ['batch:1', 'done', ''],
+      ['batch:1', 'open', 'asset file missing: shot-007 assets/clips/shot-007.mp4'],
       ['batch:2', 'open', '2 missing'],
     ]);
     expect(await snapshot(workspace)).toEqual(before);
+    await writeFile(join(projectDir, 'assets', 'clips', `${id(7)}.mp4`), 'clip', 'utf8');
+    expect((await assetsPlan(projectDir, { registry: registered('A'), batchSize: 5 }))[2]).toMatchObject({ id: 'batch:1', status: 'done', reason: '' });
   });
 
   it('takes asset_batch_size from the workspace defaults', async () => {

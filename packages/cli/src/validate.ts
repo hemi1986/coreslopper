@@ -20,7 +20,9 @@ import {
   kindProfile,
   isScriptedKind,
 } from '@coreslopper/core';
-import { basename } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
+import { clipAssetMessages, clipAssetProblems, clipAssetReport, projectArgument } from './clip-assets.js';
 import { scriptCanon, projectSoundCues } from './script-canon.js';
 import { checkLottieFiles } from './lottie.js';
 import { readInkLyrics } from './ink-lyrics.js';
@@ -183,6 +185,13 @@ export async function validateProject(
   } catch (error) {
     if (error instanceof ValidationError) throw new StoryboardValidationError(error.message, error.details);
     throw error;
+  }
+
+  // Once the assets stage is done, an AI shot without a file to play is a defect: the render draws a placeholder for
+  // it. A warning here, so the hook still takes a fix pass's new shot before its clip is filed; `validate` refuses it.
+  if (project.state.stages.assets?.status === 'done') {
+    const problems = clipAssetProblems(resolved.shots, (asset) => existsSync(resolve(paths.root, asset)));
+    resolved.warnings.push(...clipAssetMessages(clipAssetReport(problems), projectArgument(paths.root)));
   }
 
   // The prod kit's running lyrics: hidden lines and the shots of `raise` and `shift` must exist.

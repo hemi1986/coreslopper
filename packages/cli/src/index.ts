@@ -53,6 +53,7 @@ import {
   acceptItem,
   addToQueue,
   buildShotItems,
+  checkClipAssets,
   rejectWorkflowFlag,
   dropItem,
   expandShotIds,
@@ -63,8 +64,10 @@ import {
   runQueue,
   runningPid,
   waitForQueue,
+  writeFiledClipAssets,
   type QueueItemInput,
 } from './queue.js';
+import { clipAssetLines } from './storyboard-edit.js';
 import { importFootage, importSong, importTakes, normalizeAudio, extractFrame, extractAudioSegment } from './media.js';
 import { parseMuteSpans } from './lipsync-audio.js';
 import { importRun } from './import-run.js';
@@ -120,12 +123,14 @@ program
     run(async () => {
       const projectDir = projectDirFromArg(project);
       const { project: loaded, resolved } = await validateProject(projectDir, { write: options.write });
+      // What the AI shots play: refused once the assets stage is done, a warning for a filed clip before.
+      const warnings = [...resolved.warnings, ...checkClipAssets(loaded)];
       console.log(
         `✔ ${loaded.config.title}: ${resolved.shots.length} shots, ${formatSeconds(resolved.durationSeconds)}, ${resolved.durationInFrames} frames`,
       );
-      if (resolved.warnings.length) {
+      if (warnings.length) {
         console.log('Warnings:');
-        for (const warning of resolved.warnings) console.log(`  ! ${warning}`);
+        for (const warning of warnings) console.log(`  ! ${warning}`);
       }
       console.log(`Effective timing: ${loaded.paths.effectiveTiming}`);
     }),
@@ -1785,7 +1790,7 @@ program
 
 program
   .command('assets-plan [project]')
-  .description("The assets stage's asset packages, derived from the project's files (storyboard, motion registry, verdicts.jsonl, assets/queue.json): one per planned component, then the AI shots in batches of asset_batch_size, then one for all world shots. Writes nothing.")
+  .description("The assets stage's asset packages, derived from the project's files (storyboard, motion registry, verdicts.jsonl, assets/queue.json): one per planned component, then the AI shots in batches of asset_batch_size, then one for all world shots. A batch is done when its queue items have passed and its shots name the files they play. Writes nothing.")
   .option('--next', 'Print only the id of the next open package (nothing when all are done)')
   .option('--json', 'Print the packages as JSON')
   .action((project: string | undefined, options: { next?: boolean; json?: boolean }) =>
@@ -2103,7 +2108,7 @@ queue
 
 queue
   .command('run [project]')
-  .description('Work the queue until nothing can move. Exit code 2 when items need a fix. Start it in the background and follow it with `queue wait`.')
+  .description("Work the queue until nothing can move; a shot's filed clip is written into storyboard.yaml as its asset. Exit code 2 when items need a fix, or when a filed clip's asset path could not be written. Start it in the background and follow it with `queue wait`.")
   .option('--max-attempts <n>', 'Attempts per item before it waits as needs-fix', '3')
   .option('--reviews <n>', 'Reviews that run at once', '2')
   .option('--tries <n>', 'Tries per generation when the backend fails', '2')
@@ -2139,8 +2144,12 @@ queue
         `Queue done: ${result.passed.length} passed, ${result.needsFix.length} need a fix, ${result.errors.length} error(s), ${result.blocked.length} waiting.`,
       );
       for (const id of [...result.needsFix, ...result.errors]) console.log(`  ${id}`);
+      if (result.unwritten.length > 0) {
+        console.log('Filed, but not named in storyboard.yaml (the render draws a placeholder there); fix the cause, then run `queue assets`:');
+        for (const line of result.unwritten) console.log(`  ${line}`);
+      }
       // A generation that hung past its timeout may still hold a timer; do not wait for it.
-      process.exit(result.needsFix.length + result.errors.length > 0 ? 2 : 0);
+      process.exit(result.needsFix.length + result.errors.length + result.unwritten.length > 0 ? 2 : 0);
     }),
   );
 
@@ -2202,14 +2211,33 @@ queue
 
 queue
   .command('accept <project> <id>')
-  .description('Approve an item by hand: file the given attempt (default: the best one) at its out path and unlock what derives from it.')
+  .description("Approve an item by hand: file the given attempt (default: the best one) at its out path, write a shot's clip into storyboard.yaml as its asset, and unlock what derives from it.")
   .option('--attempt <n>', 'Attempt to keep')
   .option('--note <text>', 'Why, e.g. "user approved by eye"')
   .action((project: string, id: string, options: { attempt?: string; note?: string }) =>
     run(async () => {
       const loaded = await loadProject(projectDirFromArg(project));
-      const entry = await acceptItem(loaded, id, options.attempt ? Number(options.attempt) : undefined, options.note);
+      const lines: string[] = [];
+      const entry = await acceptItem(loaded, id, options.attempt ? Number(options.attempt) : undefined, options.note, (line) => lines.push(line));
       console.log(`${entry.id}: ${entry.note} -> ${entry.out}`);
+      for (const line of lines) console.log(`  ${line}`);
+    }),
+  );
+
+queue
+  .command('assets [project]')
+  .description(
+    "Write the asset path of every clip the queue has filed into storyboard.yaml, where the shot names no file yet: on an ai-clip shot as its asset, on a mixed shot as the asset of its AI-clip layer. `queue run` and `queue accept` do it for the clips they file; this repairs a project whose clips were filed without their paths. Generates nothing; a second run changes nothing.",
+  )
+  .action((project: string | undefined) =>
+    run(async () => {
+      const results = await writeFiledClipAssets(projectDirFromArg(project));
+      for (const line of clipAssetLines(results)) console.log(line);
+      const count = (status: (typeof results)[number]['status']) => results.filter((result) => result.status === status).length;
+      console.log(
+        `Wrote ${count('written')} asset path(s); ${count('unchanged')} already named, ${count('kept')} shot(s) keep the file they name, ${count('failed')} not written.`,
+      );
+      if (count('failed') > 0) process.exitCode = 1;
     }),
   );
 

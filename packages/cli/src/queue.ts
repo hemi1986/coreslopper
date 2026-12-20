@@ -32,12 +32,14 @@ import {
   type SoundCues,
   type Storyboard,
 } from '@coreslopper/core';
+import { clipAssetCount, clipAssetMessages, clipAssetProblems, clipAssetReport, isOwnClip, projectArgument, type ClipAssetReport } from './clip-assets.js';
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemModelParams, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
 import { endKeyframeImage, guideFrameImage, guideFrameSecond } from './guide-frames.js';
 import { clipFrame, mediaInfo } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
+import { clipAssetLines, writeClipAssets, type ClipAssetWrite, type FiledClip } from './storyboard-edit.js';
 import { validateProject } from './validate.js';
 
 /**
@@ -123,6 +125,25 @@ export function entryShot(entry: Pick<QueueEntry, 'id' | 'item' | 'review'>): st
   if (typeof entry.item.shot === 'string') return entry.item.shot;
   if (entry.review?.shot) return entry.review.shot;
   return SHOT_ITEM_ID.exec(entry.id)?.[1];
+}
+
+/**
+ * The clip an item files for its shot: a clip item of a shot (`clip:<shot>`, a lip-sync item) whose `out` is the
+ * shot's own clip, `assets/clips/<shot>.mp4`. A clip filed elsewhere (a layer's extra clip, a variant to compare) is
+ * not the one the shot plays by convention, so the storyboard names it by hand.
+ */
+export function shotClip(entry: Pick<QueueEntry, 'id' | 'kind' | 'item' | 'review' | 'out'>): FiledClip | undefined {
+  if (entry.kind !== 'clip') return undefined;
+  const shot = entryShot(entry);
+  return shot !== undefined && isOwnClip(shot, entry.out) ? { shot, asset: entry.out } : undefined;
+}
+
+/** The clips the queue has filed: of every passed (or accepted) item that files its shot's clip, while the file exists. */
+export function filedClips(queue: Pick<Queue, 'items'>, exists: (path: string) => boolean): FiledClip[] {
+  return queue.items.flatMap((entry) => {
+    const clip = entry.status === 'passed' ? shotClip(entry) : undefined;
+    return clip && exists(clip.asset) ? [clip] : [];
+  });
 }
 
 const IMAGE_OPERATIONS = new Set(['generateImage', 'editImage']);
@@ -546,7 +567,7 @@ export async function buildShotItems(project: LoadedProject, options: ShotItemOp
         skip('no prompts.video');
         continue;
       }
-      if (shot.asset && !new RegExp(`^assets/clips/${shot.id}(_upscaled)?\\.[a-z0-9]+$`).test(shot.asset)) {
+      if (shot.asset && !isOwnClip(shot.id, shot.asset)) {
         skip(`its asset is ${shot.asset}: a still or another shot's clip, nothing to generate`);
         continue;
       }
@@ -740,7 +761,14 @@ export function bestAttempt(entry: QueueEntry): QueueAttempt | undefined {
  * Approve an item by hand (the user's eye overrides the reviewer): file the
  * given attempt, or the best one, at `out` and unlock what derives from it.
  */
-export async function acceptItem(project: LoadedProject, id: string, attempt?: number, note?: string): Promise<QueueEntry> {
+export async function acceptItem(
+  project: LoadedProject,
+  id: string,
+  attempt?: number,
+  note?: string,
+  /** Told what the accept wrote to storyboard.yaml, or why it could not (`writeFiledClipAsset`). */
+  log: (line: string) => void = () => undefined,
+): Promise<QueueEntry> {
   const queue = loadQueue(project.paths.assets);
   const current = entryOf(queue, id);
   const chosen = attempt === undefined ? bestAttempt(current) : current.attempts.find((entry) => entry.n === attempt);
@@ -750,13 +778,75 @@ export async function acceptItem(project: LoadedProject, id: string, attempt?: n
   const out = resolveOut(project.paths.root, current.out, project.paths.series);
   await ensureDir(dirname(out));
   await copyFile(source, out);
-  return updateQueue(project.paths.assets, (fresh) => {
+  const accepted = updateQueue(project.paths.assets, (fresh) => {
     const entry = entryOf(fresh, current.id);
     entry.status = 'passed';
     entry.error = undefined;
     entry.note = `accepted attempt ${chosen.n}${note ? `: ${note}` : ''}`;
     return entry;
   });
+  for (const line of clipAssetLines(await writeFiledClipAsset(project.paths.root, accepted), { kept: true })) log(line);
+  return accepted;
+}
+
+// ---------------------------------------------------------------------------
+// The asset path of a filed clip
+// ---------------------------------------------------------------------------
+
+/**
+ * A clip was filed just now (a pass verdict, an accept, an item without a review target): storyboard.yaml names it as
+ * what its shot plays. Nothing is written for an item that files no shot's clip. A storyboard that cannot take the
+ * path never undoes the filing: the result says why, and `writeFiledClipAssets` writes it later.
+ */
+export async function writeFiledClipAsset(projectDir: string, entry: Pick<QueueEntry, 'id' | 'kind' | 'item' | 'review' | 'out'>): Promise<ClipAssetWrite[]> {
+  const clip = shotClip(entry);
+  return clip ? writeClipAssets(projectDir, [clip], { replace: true }) : [];
+}
+
+/**
+ * Write the asset path of every clip the queue has filed and the storyboard does not name yet (`queue assets`, and
+ * the end of every `queue run`): the repair of a project whose clips were filed without their paths. Only an empty
+ * field is written, so a path set on purpose stays. `shots` limits it to the items of those shots.
+ */
+export async function writeFiledClipAssets(projectDir: string, options: { shots?: readonly string[] } = {}): Promise<ClipAssetWrite[]> {
+  const project = await loadProject(projectDir);
+  const scope = options.shots ? new Set(options.shots) : undefined;
+  const clips = filedClips(loadQueue(project.paths.assets), (path) => existsSync(join(project.paths.root, path)));
+  return writeClipAssets(
+    project.paths.root,
+    clips.filter((clip) => !scope || scope.has(clip.shot)),
+  );
+}
+
+/**
+ * A project's AI shots that would render the placeholder, sorted by what repairs them: the clip is filed but the
+ * storyboard does not name it, no asset and no filed clip, or an asset that names a missing file.
+ */
+export function projectClipAssets(project: Pick<LoadedProject, 'storyboard' | 'paths'>): ClipAssetReport {
+  const exists = (path: string) => existsSync(resolve(project.paths.root, path));
+  let filed: FiledClip[] = [];
+  try {
+    filed = filedClips(loadQueue(project.paths.assets), exists);
+  } catch {
+    // A queue that cannot be read files nothing; the shots count as without a filed clip.
+  }
+  return clipAssetReport(clipAssetProblems(project.storyboard?.shots ?? [], exists), new Set(filed.map((clip) => clip.shot)));
+}
+
+/**
+ * `validate`'s check of what the AI shots play. Once the assets stage is done, a shot that would render the
+ * placeholder is refused, each message naming its shots and the step that repairs them. Before that only a filed
+ * clip the storyboard does not name is worth a warning – the other AI shots have no clip yet – and it is returned.
+ */
+export function checkClipAssets(project: Pick<LoadedProject, 'storyboard' | 'paths' | 'state'>, cwd = process.cwd()): string[] {
+  const report = projectClipAssets(project);
+  const name = projectArgument(project.paths.root, cwd);
+  if (project.state.stages.assets?.status !== 'done') return clipAssetMessages({ ...report, noAsset: [], missingFile: [] }, name);
+  const count = clipAssetCount(report);
+  if (count > 0) {
+    throw new ValidationError(`The assets stage is done, but ${count} AI clip${count === 1 ? ' has' : 's have'} no file to play.`, clipAssetMessages(report, name));
+  }
+  return [];
 }
 
 export function dropItem(assetsDir: string, id: string): QueueEntry {
@@ -922,6 +1012,8 @@ export interface QueueRunResult {
   errors: string[];
   /** Pending items that wait for an item that needs a fix. */
   blocked: string[];
+  /** Filed clips whose asset path could not be written to storyboard.yaml, one line each. */
+  unwritten: string[];
 }
 
 /**
@@ -1041,6 +1133,27 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
       if (entry) change(entry, queue);
     });
 
+  /**
+   * The items whose clip this run filed without getting its path into storyboard.yaml; the end of the run tries
+   * them again.
+   */
+  const unfiled = new Map<string, QueueEntry>();
+  /**
+   * The clip of `entry` is filed and recorded as passed: storyboard.yaml names it as what its shot plays. A storyboard
+   * that cannot take the path never undoes the filing; the log says why.
+   */
+  const fileAsset = async (entry: QueueEntry): Promise<void> => {
+    try {
+      const written = await writeFiledClipAsset(project.paths.root, entry);
+      if (written.some((result) => result.status === 'failed')) unfiled.set(entry.id, entry);
+      else unfiled.delete(entry.id);
+      for (const line of clipAssetLines(written, { kept: true })) deps.log(`asset ${line}`);
+    } catch (error) {
+      unfiled.set(entry.id, entry);
+      deps.log(`asset ${entry.id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
   const startReview = (entry: QueueEntry, attempt: QueueAttempt) => {
     const file = join(project.paths.root, attempt.file);
     const task = (async () => {
@@ -1081,6 +1194,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
               : 'rewrite the prompt from the issues, then queue retry';
           deps.log(`fail  ${current.id} a${attempt.n} (${verdict.score}): needs a fix`);
         });
+        if (verdict.verdict === 'pass') await fileAsset(entry);
       } catch (error) {
         patch(entry.id, (current) => {
           current.status = 'error';
@@ -1176,7 +1290,10 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         current.status = current.review ? 'reviewing' : 'passed';
       });
       if (entry.review) startReview(entry, record);
-      else deps.log(`done  ${entry.id} -> ${entry.out}`);
+      else {
+        deps.log(`done  ${entry.id} -> ${entry.out}`);
+        await fileAsset(entry);
+      }
     } catch (error) {
       if (error instanceof BudgetError || error instanceof ConfigError) {
         patch(entry.id, (current) => {
@@ -1229,6 +1346,17 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     rmSync(lockPath(assets), { force: true });
   }
 
+  // Every clip the queue has filed for these shots is named in storyboard.yaml when the run ends: a path that failed
+  // above is tried again, and one a run before this one left out is written now, so running a package again repairs it.
+  const retried: ClipAssetWrite[] = [];
+  for (const entry of unfiled.values()) {
+    const current = loadQueue(assets).items.find((item) => item.id === entry.id);
+    if (current?.status === 'passed') retried.push(...(await writeFiledClipAsset(project.paths.root, current)));
+  }
+  const repaired = await writeFiledClipAssets(project.paths.root, scope ? { shots: [...scope] } : {});
+  const assetWrites = [...retried, ...repaired.filter((result) => !retried.some((known) => known.shot === result.shot))];
+  for (const line of clipAssetLines(assetWrites)) deps.log(`asset ${line}`);
+
   const final = loadQueue(assets).items.filter(inScope);
   const ids = (status: QueueStatus) => final.filter((entry) => entry.status === status).map((entry) => entry.id);
   return {
@@ -1236,6 +1364,7 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     needsFix: ids('needs-fix'),
     errors: ids('error'),
     blocked: ids('pending'),
+    unwritten: clipAssetLines(assetWrites.filter((result) => result.status === 'failed')),
   };
 }
 

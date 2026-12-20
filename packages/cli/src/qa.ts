@@ -22,6 +22,8 @@ import {
   type ReleaseShape,
   type ShortsSource,
 } from '@coreslopper/core';
+import { WRITE_CLIP_ASSETS, clipAssetWhere } from './clip-assets.js';
+import { projectClipAssets } from './queue.js';
 import { validateProject } from './validate.js';
 import { gatherWorldRender, readWorldRenderRecord } from './world-render.js';
 import { buildVideoProps, bundleFor, masterFormatId, renderLimits } from './render.js';
@@ -53,7 +55,7 @@ interface Check {
   evidence: string;
 }
 
-function checkAssets(project: Awaited<ReturnType<typeof loadProject>>, assetsDone: boolean): Check {
+export function checkAssets(project: Awaited<ReturnType<typeof loadProject>>, assetsDone: boolean): Check {
   const shots = project.storyboard?.shots ?? [];
   const hasAssets = shots.some(
     (shot) => Boolean(shot.asset) || Boolean(shot.layers?.some((layer) => layer.asset)),
@@ -74,8 +76,15 @@ function checkAssets(project: Awaited<ReturnType<typeof loadProject>>, assetsDon
       }
     }
   }
-  return missing.length
-    ? { name: 'Assets', result: 'FAIL', evidence: `missing: ${missing.join(', ')}` }
+  // An AI shot that names no file renders the placeholder; while the assets stage runs it has no clip yet.
+  const pending = assetsDone ? projectClipAssets(project) : undefined;
+  const unnamed = pending ? [...pending.unwritten, ...pending.noAsset].map(clipAssetWhere) : [];
+  const evidence = [
+    ...(missing.length ? [`missing: ${missing.join(', ')}`] : []),
+    ...(unnamed.length ? [`AI clip without an asset (renders a placeholder): ${unnamed.join(', ')}${pending!.unwritten.length ? `; run ${WRITE_CLIP_ASSETS}` : ''}`] : []),
+  ];
+  return evidence.length
+    ? { name: 'Assets', result: 'FAIL', evidence: evidence.join('; ') }
     : { name: 'Assets', result: 'PASS', evidence: 'all referenced assets exist' };
 }
 

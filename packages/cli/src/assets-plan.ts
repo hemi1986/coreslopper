@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { ValidationError, drawnComponents, loadDefaults, loadProject, type MotionManifest, type Shot, type Storyboard, type WorldRenderState } from '@coreslopper/core';
+import { WRITE_CLIP_ASSETS, clipAssetProblems, clipAssetReport, clipAssetWhere } from './clip-assets.js';
 import { loadMotionRegistry } from './local-motion.js';
-import { entryShot, loadQueue, type Queue, type QueueEntry } from './queue.js';
+import { entryShot, filedClips, loadQueue, type Queue, type QueueEntry } from './queue.js';
 import type { ImageVerdict } from './review-image.js';
 import { readVerdicts } from './verdicts.js';
 import { listWorldShots, readWorldRenderRecord } from './world-render.js';
@@ -48,6 +49,8 @@ export interface AssetPlanInput {
   batchSize: number;
   /** Read for a storyboard with world shots; without it their world render counts as not rendered. */
   world?: WorldPackageState;
+  /** Whether the project holds a file, by its path relative to the project; without it every named file counts as there. */
+  exists?: (path: string) => boolean;
 }
 
 /** An AI shot: an `ai-clip` shot, or a `mixed` shot with an AI layer. */
@@ -71,7 +74,8 @@ export function assetPackages(input: AssetPlanInput): AssetPackage[] {
   const batches: AssetPackage[] = [];
   for (let start = 0; start < ai.length; start += input.batchSize) {
     const shots = ai.slice(start, start + input.batchSize);
-    batches.push({ id: `batch:${batches.length + 1}`, kind: 'batch', shots, ...batchStatus(shots, queue.items) });
+    const batch = storyboard.shots.filter((shot) => shots.includes(shot.id));
+    batches.push({ id: `batch:${batches.length + 1}`, kind: 'batch', shots, ...batchStatus(batch, queue.items, input.exists ?? (() => true)) });
   }
   const worldShots = storyboard.shots.filter((shot) => shot.source === 'world').map((shot) => shot.id);
   const world: AssetPackage[] =
@@ -148,26 +152,42 @@ function itemsOf(items: readonly QueueEntry[], shot: string): QueueEntry[] {
   return items.filter((item) => item.review?.shot === shot || entryShot(item) === shot);
 }
 
-function batchStatus(shots: readonly string[], items: readonly QueueEntry[]): Pick<AssetPackage, 'status' | 'reason'> {
+/**
+ * A batch is done when every queue item of its shots has passed and every one of its shots names a file to play: the
+ * render draws a placeholder for an AI shot without an `asset`, however good its filed clip is. A shot whose items are
+ * still open is counted by them only; its clip does not exist yet.
+ */
+function batchStatus(shots: readonly Shot[], items: readonly QueueEntry[], exists: (path: string) => boolean): Pick<AssetPackage, 'status' | 'reason'> {
   let missing = 0;
   let failed = 0;
   let waiting = 0;
+  const through: Shot[] = [];
   for (const shot of shots) {
-    const own = itemsOf(items, shot);
+    const own = itemsOf(items, shot.id);
     if (own.length === 0) missing += 1;
-    for (const item of own) {
-      // An accepted item is `passed` as well (queue accept).
+    // An accepted item is `passed` as well (queue accept).
+    const open = own.filter((item) => item.status !== 'passed');
+    for (const item of open) {
       if (item.status === 'needs-fix' || item.status === 'error') failed += 1;
-      else if (item.status !== 'passed') waiting += 1;
+      else waiting += 1;
     }
+    if (own.length > 0 && open.length === 0) through.push(shot);
   }
-  if (missing + failed + waiting === 0) return { status: 'done', reason: '' };
   const counts = [
     [missing, 'missing'],
     [failed, 'failed'],
     [waiting, 'waiting'],
   ] as const;
-  return { status: 'open', reason: counts.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(', ') };
+  const filed = new Set(filedClips({ items: [...items] }, exists).map((clip) => clip.shot));
+  const assets = clipAssetReport(clipAssetProblems(through, exists), filed);
+  const names = (problems: readonly Parameters<typeof clipAssetWhere>[0][]) => problems.map(clipAssetWhere).join(', ');
+  const reasons = [
+    counts.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(', '),
+    ...(assets.unwritten.length > 0 ? [`asset path not written: ${names(assets.unwritten)} (run ${WRITE_CLIP_ASSETS} <project>)`] : []),
+    ...(assets.noAsset.length > 0 ? [`no asset: ${names(assets.noAsset)}`] : []),
+    ...(assets.missingFile.length > 0 ? [`asset file missing: ${assets.missingFile.map((problem) => `${clipAssetWhere(problem)} ${problem.asset}`).join(', ')}`] : []),
+  ].filter((reason) => reason !== '');
+  return reasons.length === 0 ? { status: 'done', reason: '' } : { status: 'open', reason: reasons.join('; ') };
 }
 
 export interface AssetsPlanOptions {
@@ -189,6 +209,7 @@ export async function assetsPlan(projectDir: string, options: AssetsPlanOptions 
     verdicts: readVerdicts(join(project.paths.assets, 'review', 'verdicts.jsonl')),
     queue: loadQueue(project.paths.assets),
     batchSize: options.batchSize ?? (await loadDefaults()).asset_batch_size,
+    exists: (path) => existsSync(resolve(project.paths.root, path)),
     ...(hasWorldShots ? { world: await worldPackageState(project.paths.root) } : {}),
   });
 }

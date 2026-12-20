@@ -44,7 +44,12 @@ not use "cut" for a shot.
 
 ## Boundaries
 
-- The agent writes `storyboard.yaml`, and changes it only at the user's request. No tool regenerates it.
+- The agent writes `storyboard.yaml`, and changes it only at the user's request. No tool regenerates it. Two
+  commands write single fields through `storyboard-edit.ts`, checked as the hook checks the file: `review-apply` (a
+  round's changes) and the queue (the `asset` of a shot whose clip it filed).
+- The renderer plays what the storyboard names and has no fallback to a file by convention: an AI shot without an
+  `asset` (a mixed shot: its AI-clip layer's `asset`) draws the placeholder. `clip-assets.ts` finds those shots for
+  `assets-plan`, `validate`, `qa` and `render`.
 - Check shots only in `resolveStoryboard`, and build from shots only through `validateProject`. Do not add a third
   continuity-reference resolution (G-76).
 - Add a motion component as one entry in the built-in manifest (`BUILTIN_MOTION`,

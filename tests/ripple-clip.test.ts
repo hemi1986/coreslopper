@@ -111,6 +111,27 @@ describe('ripple', () => {
     expect(readFileSync(join(dir, 'assets/clips/attempts/shot-004-a2.mp4'))).toEqual(source);
   });
 
+  it("a replaced clip is what the storyboard names as its shot's asset", async () => {
+    const dir = project();
+    // shot-004 as an AI clip that plays its restored clip; the Ripple replaces the clip beside it.
+    const storyboard = join(dir, 'storyboard.yaml');
+    const shots = readFileSync(storyboard, 'utf8').split(/(?=^  - id: )/m);
+    const index = shots.findIndex((block) => block.startsWith('  - id: shot-004'));
+    shots[index] = shots[index]!
+      .replace('source: motion', 'source: ai-clip')
+      .replace('    motion:\n      component: LyricCard\n      props: {}\n', "    prompts: { keyframe: 'rain', video: 'rain falls' }\n    asset: assets/clips/shot-004_upscaled.mp4\n");
+    writeFileSync(storyboard, shots.join(''));
+    const { factory } = recorder();
+
+    const result = await rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 2, prompt: CHANGE, subject: 'shot-004', replace: true, ...isolated(factory) });
+
+    expect(result.asset).toEqual({ status: 'written', field: 'asset', previous: 'assets/clips/shot-004_upscaled.mp4' });
+    expect(readFileSync(storyboard, 'utf8')).toBe(shots.join('').replace('shot-004_upscaled.mp4', 'shot-004.mp4'));
+    // Without --replace the attempt is only filed beside the clip, and the storyboard stays.
+    const second = await rippleClip(dir, { clip: join(dir, 'assets/clips/shot-004.mp4'), at: 2, prompt: CHANGE, subject: 'shot-004', attempt: 4, ...isolated(factory) });
+    expect(second.asset).toBeUndefined();
+  });
+
   it('ST-245: A ripple without a change is refused', async () => {
     const dir = project();
     const { calls, factory } = recorder();
