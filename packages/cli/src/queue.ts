@@ -110,6 +110,19 @@ const QueueItemInputSchema = z
 
 export type QueueItemInput = z.input<typeof QueueItemInputSchema>;
 
+/** A queue id a shot's item carries by convention: `<kind>:shot-NNN`, optionally with a suffix (`:guide-1`, `:end`). */
+const SHOT_ITEM_ID = /^(?:keyframe|clip|lipsync|guide):(shot-[0-9]{3})(?::|$)/;
+
+/**
+ * The shot a queue item belongs to: the item's own `shot`, else its review target's, else the shot its id names
+ * (`clip:shot-007`). An item added without a review target still counts for its shot (assets-plan, ST-154).
+ */
+export function entryShot(entry: Pick<QueueEntry, 'id' | 'item' | 'review'>): string | undefined {
+  if (typeof entry.item.shot === 'string') return entry.item.shot;
+  if (entry.review?.shot) return entry.review.shot;
+  return SHOT_ITEM_ID.exec(entry.id)?.[1];
+}
+
 const IMAGE_OPERATIONS = new Set(['generateImage', 'editImage']);
 
 export function queuePath(assetsDir: string): string {
@@ -188,7 +201,10 @@ export function addToQueue(project: LoadedProject, inputs: QueueItemInput[], opt
   const result: AddResult = { added: [], replaced: [], skipped: [] };
   updateQueue(project.paths.assets, (queue) => {
     for (const input of parsed) {
-      const { id, out, review, after, chainFrom, ...item } = input;
+      const { id, out, review, after, chainFrom, ...rest } = input;
+      // The item keeps its shot, so the shot's model_choice applies and assets-plan counts it without a review target.
+      const shot = entryShot({ id, item: rest, review });
+      const item = shot !== undefined && SHOT_ID.test(shot) && rest.shot === undefined ? { ...rest, shot } : rest;
       const existing = queue.items.find((entry) => entry.id === id);
       if (existing && !options.replace) {
         result.skipped.push(id);

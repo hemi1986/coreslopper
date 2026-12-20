@@ -6,6 +6,7 @@ import { BudgetError, loadProject, type LoadedProject } from '../packages/core/s
 import {
   acceptItem,
   addToQueue,
+  entryShot,
   attemptPath,
   buildShotItems,
   expandShotIds,
@@ -119,6 +120,15 @@ describe('queue items', () => {
     ]);
     expect(() => addToQueue(project, [image('shot-002', { prompt: undefined })])).toThrow();
     expect(() => addToQueue(project, [image('shot-002', { out: '../outside.png' })])).toThrow(/inside/);
+  });
+
+  it('stores the shot of an item added without a review target, from its id', async () => {
+    const project = await demo();
+    addToQueue(project, [clip('shot-001', { review: undefined }), image('shot-002', { id: 'hero-still', review: undefined })]);
+    const [clipEntry, still] = loadQueue(project.paths.assets).items;
+    expect(clipEntry!.item.shot).toBe('shot-001');
+    expect(entryShot(clipEntry!)).toBe('shot-001');
+    expect(still!.item.shot).toBeUndefined();
   });
 });
 

@@ -115,6 +115,14 @@ describe('assets-plan batch status', () => {
     const packages = assetPackages(input({ queue: { items } }));
     expect(byId(packages, 'batch:1')).toMatchObject({ status: 'open', reason: '1 missing, 2 failed, 2 waiting' });
   });
+
+  it('counts an item without a review target by the shot its id names (queue add without review)', () => {
+    const items = shots.flatMap((shotId) => [item(shotId, 'keyframe', 'passed'), item(shotId, 'clip', 'passed')]);
+    for (const entry of items) delete entry.review;
+    items.push({ ...item(id(3), 'keyframe', 'passed'), id: `guide:${id(3)}:2`, review: undefined });
+    const packages = assetPackages(input({ registry: registered('A', 'B'), queue: { items } }));
+    expect(byId(packages, 'batch:1')).toMatchObject({ status: 'done', reason: '' });
+  });
 });
 
 describe('assets-plan output', () => {
