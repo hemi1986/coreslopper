@@ -235,7 +235,7 @@ describe('continued clip generation', () => {
 
   it('ST-237: Another model chains from the last frame as before', async () => {
     const comfy = fakeComfy();
-    const loaded = await project('minimax-h3');
+    const loaded = await project('ltx-2.5');
     // The text is new on every run, so the shared generation cache never answers for the server.
     addToQueue(loaded, [chained({ prompt: `She walks on, ${randomUUID()}. Rain.` })]);
     await run(loaded);

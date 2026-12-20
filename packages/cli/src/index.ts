@@ -2006,12 +2006,17 @@ const gpu = program.command('gpu').description('The rented vast GPU (MiniMax H3 
 
 gpu
   .command('up')
-  .description('Rent one GPU on vast.ai with the MiniMax H3 ComfyUI template and wait until it is ready (settings: VAST_* in .env).')
+  .description('Rent one GPU on vast.ai for the MiniMax H3 Max graph and wait until it is ready (settings: VAST_* in .env).')
+  .option('--weights <list>', 'H3 Max weights to download besides int8, comma-separated: pruned-bf16, bf16 (default VAST_H3_WEIGHTS)')
   .option('--json', 'Print the ready rental as machine-readable JSON')
-  .action((options: { json?: boolean }) =>
+  .action((options: { json?: boolean; weights?: string }) =>
     run(async () => {
       try {
-        const rental = await gpuUp({ root: workspaceRoot ?? repoRoot(), log: options.json ? () => undefined : console.log });
+        const rental = await gpuUp({
+          root: workspaceRoot ?? repoRoot(),
+          log: options.json ? () => undefined : console.log,
+          ...(options.weights ? { weights: options.weights.split(',') } : {}),
+        });
         if (options.json) console.log(JSON.stringify(rental));
       } catch (error) {
         // Shut down by gpu down while it booted: the message is printed, and that is no failure.

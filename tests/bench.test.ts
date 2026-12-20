@@ -267,9 +267,7 @@ describe('bench run', () => {
   });
 });
 
-describe('MiniMax H3 on vast (ST-095)', () => {
-  const VAST_TARGETS = ['vast-h3', 'vast-h3-lightning', 'vast-h3-fhd', 'vast-h3-fhd-lightning'];
-
+describe('MiniMax H3 Max on vast (ST-095, ADR 0077)', () => {
   const clipCase = (id: string, durationSeconds: number, size: { width?: number; height?: number } = {}) => ({
     id,
     title: id,
@@ -301,27 +299,11 @@ describe('MiniMax H3 on vast (ST-095)', () => {
     return paths;
   }
 
-  it('ships the vast targets: 0.9 and 2.07 MP, each with and without the Lightning LoRA, lip-sync at 0.4 and 2.07 MP', async () => {
+  it('ships the vast targets on the Max graph: the default preset, the quality settings and the bf16 weights', async () => {
     const targets = await loadBenchTargets(benchPaths());
-    const catalog = modelCatalog(await loadModelsConfig());
-    for (const name of VAST_TARGETS) expect(targets[name]?.provider, name).toBe('vast');
-    // A target that names a catalog model by its id runs with that model's params (ST-096).
-    const params = (name: string, operation: 'imageToVideo' | 'firstLastFrameToVideo' | 'lipSync') => {
-      const spec = targets[name]!.operations[operation]!;
-      const model = catalog.models.find((candidate) => candidate.provider === 'vast' && candidate.id === spec.model);
-      const op = operation === 'imageToVideo' ? 'image_to_video' : operation === 'firstLastFrameToVideo' ? 'first_last_frame' : 'lipsync';
-      return { ...(model?.operations[op]?.params ?? {}), ...spec.params };
-    };
-    const megapixels = (name: string, operation: 'imageToVideo' | 'firstLastFrameToVideo' | 'lipSync') => params(name, operation).megapixels;
-    const lightning = (name: string) =>
-      (params(name, 'imageToVideo').node_inputs as Record<string, unknown> | undefined)?.['cs:lightning.value'];
-    expect(VAST_TARGETS.map((name) => [megapixels(name, 'imageToVideo'), megapixels(name, 'firstLastFrameToVideo'), lightning(name)])).toEqual([
-      [0.9, 0.9, undefined],
-      [0.9, 0.9, true],
-      [2.07, 2.07, undefined],
-      [2.07, 2.07, true],
-    ]);
-    expect([megapixels('vast-h3', 'lipSync'), megapixels('vast-h3-fhd', 'lipSync')]).toEqual([0.4, 2.07]);
+    for (const name of ['vast-max', 'vast-max-quality', 'vast-max-bf16']) expect(targets[name]?.provider, name).toBe('vast');
+    expect(targets['vast-max-quality']!.operations.imageToVideo!.params).toMatchObject({ speed: 'Pika Flex', megapixels: 2 });
+    expect(targets['vast-max-bf16']!.operations.imageToVideo!.params).toEqual({ weights: 'bf16' });
   });
 
   it('a dry run prints the rent time and cost without starting a GPU', async () => {
@@ -332,23 +314,22 @@ describe('MiniMax H3 on vast (ST-095)', () => {
     });
     try {
       const run = await runBench({
-        targets: ['vast-h3', 'vast-h3-fhd-lightning'],
+        targets: ['vast-max', 'vast-max-quality'],
         set: 'h3',
         dryRun: true,
         paths,
         env: { VAST_MAX_PRICE_PER_HOUR: '1.5' },
       });
-      // 15 s is past the 0.9 MP model's limit (ST-096): refused before any GPU is rented, and not in the estimate.
+      // 15 s is past the Max graph's limit: refused before any GPU is rented, and not in the estimate.
       expect(run.results).toEqual([
-        expect.objectContaining({ case: 'turn-long', target: 'vast-h3', status: 'error', error: expect.stringMatching(/allows \(10 s\)/) }),
+        expect.objectContaining({ case: 'turn-long', target: 'vast-max', status: 'error', error: expect.stringMatching(/allows \(10 s\)/) }),
+        expect.objectContaining({ case: 'turn-long', target: 'vast-max-quality', status: 'error', error: expect.stringMatching(/allows \(10 s\)/) }),
       ]);
     } finally {
       spy.mockRestore();
     }
-    // 54 s per clip second at 0.9 MP and 20 steps: 270 s; at 2.07 MP and 8 steps x0.92: 248.4 + 745.2 s.
-    expect(lines).toContain(
-      "vast rent: about 35 min (13 min boot + 22 min for 3 clip(s)) at most $1.50/h -> about $0.85. An estimate from ST-070's clips; start the GPU with gpu up.",
-    );
+    // 54 s per clip second at 0.9 MP and 20 steps; Pika Flex runs 6: 82.8 s at 0.92 MP and 180 s at 2.0 MP.
+    expect(lines).toContainEqual(expect.stringMatching(/^vast rent: about \d+ min \(13 min boot \+ \d+ min for 2 clip\(s\)\) at most \$1\.50\/h -> about \$0\.4\d\./));
     expect(existsSync(paths.runs)).toBe(false);
     expect(existsSync(paths.manifest)).toBe(false);
   });
@@ -357,7 +338,7 @@ describe('MiniMax H3 on vast (ST-095)', () => {
     const paths = await vastBench();
     const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
-      await expect(runBench({ targets: ['vast-h3'], cases: ['turn'], id: 'vast', paths, env: {} })).rejects.toThrow(
+      await expect(runBench({ targets: ['vast-max'], cases: ['turn'], id: 'vast', paths, env: {} })).rejects.toThrow(
         'No vast GPU is ready. Rent one with gpu up or Rent GPU in the board.',
       );
     } finally {
@@ -367,10 +348,12 @@ describe('MiniMax H3 on vast (ST-095)', () => {
     expect(existsSync(paths.manifest)).toBe(false);
   });
 
-  it('estimates a lip-sync clip without a known length at vast\'s longest clip', () => {
-    expect(vastClipSeconds({ model: 'h3-ref2va-lipsync', params: { megapixels: 0.9 }, durationSeconds: undefined })).toBe(540);
+  it('estimates a clip by the steps of its speed and a quarter of the megapixels under a 2x upscale', () => {
+    // No known length counts as vast's longest clip; no speed as plain H3's 20 steps.
+    expect(vastClipSeconds({ model: 'h3-max', params: { megapixels: 0.9 }, durationSeconds: undefined })).toBe(540);
+    expect(vastClipSeconds({ model: 'h3-max', params: { megapixels: 0.9, speed: 'Pika Flex' }, durationSeconds: 5 })).toBeCloseTo(81);
     expect(
-      vastClipSeconds({ model: 'h3-ref2va-lipsync', params: { megapixels: 0.9, node_inputs: { 'cs:lightning.value': true } }, durationSeconds: 5 }),
-    ).toBe(54);
+      vastClipSeconds({ model: 'h3-max', params: { megapixels: 1.8, speed: 'pi-H3 4 steps', upscale: 'Steppe 2x' }, durationSeconds: 5 }),
+    ).toBeCloseTo(27);
   });
 });

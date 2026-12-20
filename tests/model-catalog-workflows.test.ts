@@ -16,13 +16,12 @@ import {
 } from '@coreslopper/core';
 import { inspectWorkflow, parseWorkflow, type Operation } from '../packages/providers/src/index.ts';
 
-// ADR 0062: every ComfyUI model of the catalog names a workflow that ships in comfyui/workflows/ (vast: comfyui/vast/)
+// ADR 0062: every ComfyUI model of the catalog names a workflow that ships in comfyui/workflows/ (vast runs the same, ADR 0077)
 // and fits the operation it is listed for; every shipped workflow is in the catalog; and every provider and
 // operation resolves to something that runs.
 
 const ROOT = join(__dirname, '..');
 const WORKFLOWS = join(ROOT, 'comfyui', 'workflows');
-const VAST = join(ROOT, 'comfyui', 'vast');
 
 /** The generation operation a catalog operation sends to the adapter. */
 const GENERATION: Record<ModelOperation, Operation> = {
@@ -56,7 +55,7 @@ const entries = local.flatMap((model) =>
 
 describe('the model catalog and the shipped workflows (ADR 0062)', () => {
   it.each(entries)('$provider/$id: $operation runs workflow $workflow, which exists and fits', ({ provider, operation, workflow }) => {
-    const path = join(provider === 'vast' ? VAST : WORKFLOWS, `${workflow}.json`);
+    const path = join(WORKFLOWS, `${workflow}.json`);
     expect(existsSync(path), `${path} is missing`).toBe(true);
     const inspection = inspectWorkflow(parseWorkflow(readFileSync(path, 'utf8'), workflow));
     expect(inspection.operations).toContain(GENERATION[operation]);

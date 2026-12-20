@@ -48,7 +48,7 @@ function fakeComfy() {
       return json({
         p0000000001: {
           status: { status_str: 'success', completed: true },
-          outputs: { '92': { images: [{ filename: 'clip.mp4', subfolder: '', type: 'output' }] } },
+          outputs: { '82': { images: [{ filename: 'clip.mp4', subfolder: '', type: 'output' }] } },
         },
       });
     }
@@ -108,30 +108,25 @@ function h3Frames(seconds: number): number {
 }
 
 describe('camera-shot generation', () => {
-  it('ST-215: A camera-shot clip runs 20 steps without turbo at full reference size', async () => {
+  it('ST-215: A camera-shot clip runs on the Max graph at the library length', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const [done] = await runBatch(
       target,
       BatchSchema.parse([referenceItem('dolly-zoom', { out: 'assets/clips/shot-004.mp4' })]),
       { log: false, providerFactory: factory(comfy.fetchImpl), cacheKey: { test: randomUUID() } },
     );
 
-    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va', durationSeconds: 5.17 });
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max', durationSeconds: 5.17 });
     const out = join(target.paths.root, 'assets/clips/shot-004.mp4');
     expect(existsSync(out)).toBe(true);
     expect(readFileSync(out, 'utf8')).toBe('mp4');
 
     const workflow = comfy.submitted()!;
-    const turbo = workflow[nodesWithTitle(workflow, 'cs_turbo')[0]!]!;
-    expect(turbo.inputs.value).toBe(false);
-    const steps = workflow[nodesWithTitle(workflow, 'cs_steps')[0]!]!;
-    expect(steps.inputs.value).toBe(20);
+    expect(workflow[nodesWithTitle(workflow, 'cs_mode')[0]!]!.inputs.choice).toBe('R2V (references)');
     const duration = workflow[nodesWithTitle(workflow, 'cs_duration')[0]!]!;
     expect(Number(duration.inputs.value)).toBe(5.17);
     expect(h3Frames(Number(duration.inputs.value))).toBe(124);
-    const sizeNode = workflow[nodesWithTitle(workflow, 'cs_ref_image_size')[0]!]!;
-    expect(sizeNode.inputs.ref_image_size).toBe('max');
   });
 
   it('a camera shot on a pick of the earlier id minimax-h3-pika stays on the Max graph, on its pika preset', async () => {
@@ -183,7 +178,7 @@ describe('camera-shot generation', () => {
     const item = { ...referenceItem('whip-pan'), id: 'clip:shot-009', operation: 'textToVideo', role: 'video.text_to_video', references: [] };
     await expect(
       runBatch(target, BatchSchema.parse([item]), { log: false, providerFactory, cacheKey: { test: randomUUID() } }),
-    ).rejects.toThrow('camera shot whip-pan runs on MiniMax H3 (comfyui/minimax-h3-max, comfyui/minimax-h3, vast/minimax-h3), not higgsfield/happy-wan');
+    ).rejects.toThrow('camera shot whip-pan runs on MiniMax H3 Max (comfyui/minimax-h3-max, vast/minimax-h3-max), not higgsfield/happy-wan');
     expect(created).toBe(0);
     expect(comfy.calls).toHaveLength(0);
   });
@@ -202,7 +197,7 @@ describe('camera-shot generation', () => {
 
   it('ST-215: Keyframe completion is refused for a camera shot', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     let created = 0;
     const providerFactory = (kind: ProviderKind): Provider => {
       created += 1;
@@ -288,32 +283,22 @@ describe('camera-shot generation', () => {
     expect(done!.resolved.notes?.some((note) => note.includes('camera shot orbit-360 · comfyui/minimax-h3-max (h3-max) · speed Pika Flex'))).toBe(true);
   });
 
-  it('a mock project dry-runs a camera-shot batch on plain MiniMax H3', async () => {
+  it('a mock project dry-runs a camera-shot batch on the Max graph', async () => {
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
 
-    const target = project({ video: { provider: 'mock', model: 'minimax-h3' } }, { image: 'mock', video: 'mock' });
+    const target = project({ video: { provider: 'mock', model: 'minimax-h3-max' } }, { image: 'mock', video: 'mock' });
     const [done] = await runBatch(target, BatchSchema.parse([referenceItem('orbit-360')]), { dryRun: true });
-    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-ref2va', durationSeconds: 5.17 });
-    expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });
+    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-max', durationSeconds: 5.17 });
+    for (const forced of ['turbo', 'steps', 'ref_image_size']) expect(done!.resolved.params).not.toHaveProperty(forced);
     const output = lines.join('\n');
-    expect(output).toContain('mock/minimax-h3');
-    expect(output).toContain('20 steps');
-    expect(output).toContain('turbo off');
+    expect(output).toContain('mock/minimax-h3-max');
     expect(output).toContain('124 frames');
-
-    const explicit = project({ video: { provider: 'mock', model: 'minimax-h3' } }, { image: 'mock', video: 'mock' });
-    const [plain] = await runBatch(explicit, BatchSchema.parse([referenceItem('dolly-zoom')]), {
-      dryRun: true,
-      log: false,
-    });
-    expect(plain!.resolved).toMatchObject({ provider: 'mock', model: 'h3-ref2va' });
-    expect(plain!.resolved.params).toMatchObject({ turbo: false, steps: 20, ref_image_size: 'max' });
   });
 
   it('a camera-shot clip does not reuse a fast clip of the same prompt', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const common = {
       operation: 'referenceToVideo',
       role: 'video.reference_to_video',
@@ -344,9 +329,9 @@ describe('camera-shot generation', () => {
     expect(manifest[2]).toMatchObject({ cameraShot: 'whip-pan' });
   });
 
-  it('generate --dry-run prints the camera-shot model, steps, turbo and frames per item', async () => {
+  it('generate --dry-run prints the camera-shot model, speed and frames per item', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
     const batch = BatchSchema.parse([
@@ -358,9 +343,8 @@ describe('camera-shot generation', () => {
     expect(one!.resolved.durationSeconds).toBe(5.17);
     expect(two!.resolved.durationSeconds).toBe(8);
     const output = lines.join('\n');
-    expect(output).toContain('comfyui/minimax-h3');
-    expect(output).toContain('20 steps');
-    expect(output).toContain('turbo off');
+    expect(output).toContain('comfyui/minimax-h3-max');
+    expect(output).toContain('speed Pika Flex');
     expect(output).toContain('124 frames');
     expect(output).toContain('192 frames');
     expect(lines.filter((line) => line.includes('camera shot dolly-zoom') && line.includes('124 frames'))).toHaveLength(1);

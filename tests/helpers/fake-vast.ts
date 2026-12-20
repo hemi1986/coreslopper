@@ -64,10 +64,6 @@ export interface FakeOptions {
   rotateTunnel?: boolean;
   /** Called on every sleep, with the fake clock's elapsed time since the rent. */
   onSleep?: (sinceRentMs: number) => void;
-  /** The on-start script vast.ai's template reports. */
-  templateOnstart?: string;
-  /** vast.ai lists no template with the on-start script. */
-  templateMissing?: boolean;
 }
 
 export interface Request {
@@ -110,22 +106,6 @@ export function fakeVast(options: FakeOptions = {}) {
         return json({ success: false, error: 'deprecated_endpoint', msg: `${url.pathname} is deprecated.` }, 410);
       }
       options.onApi?.(method, path);
-      if (method === 'GET' && path === '/template/') {
-        if (options.templateMissing) return json({ templates: [] });
-        const filter = JSON.parse(url.searchParams.get('select_filters') ?? '{}') as { hash_id?: { eq?: string } };
-        const hash = filter.hash_id?.eq ?? '6c54167e40e8ceed220393d585126a1c';
-        return json({
-          templates: [
-            {
-              id: 801666,
-              hash_id: hash,
-              onstart:
-                options.templateOnstart ??
-                "export PROVISIONING_COMFYUI_WORKFLOWS='video_minimax_h3_i2v.json video_minimax_h3_r2v.json video_minimax_h3_t2v.json'; /opt/instance-tools/bin/entrypoint.sh\n",
-            },
-          ],
-        });
-      }
       if (method === 'POST' && path === '/bundles/') {
         if (tooFrequent > 0) {
           tooFrequent -= 1;

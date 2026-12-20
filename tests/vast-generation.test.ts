@@ -110,7 +110,7 @@ function factory(vast: FetchLike, local: FetchLike, env: Record<string, string |
 describe('the vast provider', () => {
   it('ST-074: A reference-to-video clip runs on the rented GPU at no project cost', async () => {
     const project = target({ image: 'comfyui', video: 'vast' });
-    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const vast = fakeComfy({ node: '82', file: 'clip.mp4', kind: 'images' });
     const local = fakeComfy({ node: '9', file: 'still.png', kind: 'images' });
     const [entry] = await runBatch(project, BatchSchema.parse([referenceItem]), {
       log: false,
@@ -118,7 +118,7 @@ describe('the vast provider', () => {
       cacheKey: { test: randomUUID() },
     });
 
-    expect(entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-ref2va', cost: 0 });
+    expect(entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-max', cost: 0 });
     expect(entry?.result).toMatchObject({ provider: 'vast', costUsd: 0, cached: false });
     // Every request went to the rental's tunnel with its token; the local ComfyUI was never asked.
     expect(vast.calls.length).toBeGreaterThan(0);
@@ -136,27 +136,23 @@ describe('the vast provider', () => {
     expect(line).toMatchObject({ provider: 'vast', costUsd: 0 });
   });
 
-  it('ST-074: A Flex prompt is rejected on vast', async () => {
+  it('A Flex prompt runs on vast, as on the local Max graph (ADR 0077)', async () => {
     const project = target({ image: 'comfyui', video: 'vast' });
-    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const vast = fakeComfy({ node: '82', file: 'clip.mp4', kind: 'images' });
     const local = fakeComfy({ node: '9', file: 'still.png', kind: 'images' });
     const { prompt: _plain, ...withoutPrompt } = referenceItem;
-    const flexItem = { ...withoutPrompt, flex: flexPrompt };
-    await expect(
-      runBatch(project, BatchSchema.parse([flexItem]), {
-        log: false,
-        providerFactory: factory(vast.fetchImpl, local.fetchImpl),
-        cacheKey: { test: randomUUID() },
-      }),
-    ).rejects.toThrow('vast/minimax-h3 runs plain MiniMax H3');
-    expect(vast.calls).toEqual([]);
+    const [entry] = await runBatch(project, BatchSchema.parse([{ ...withoutPrompt, flex: flexPrompt }]), {
+      log: false,
+      providerFactory: factory(vast.fetchImpl, local.fetchImpl),
+      cacheKey: { test: randomUUID() },
+    });
+    expect(entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-max' });
     expect(local.calls).toEqual([]);
-    expect(existsSync(project.paths.manifest)).toBe(false);
   });
 
   it('ST-074: Without a ready rental nothing is queued', async () => {
     const project = target({ image: 'comfyui', video: 'vast' });
-    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const vast = fakeComfy({ node: '82', file: 'clip.mp4', kind: 'images' });
     const local = fakeComfy({ node: '5', file: 'still.png', kind: 'images' });
     const workflows = localWorkflows();
     await expect(
@@ -173,7 +169,7 @@ describe('the vast provider', () => {
 
   it('ST-074: Stills of a vast project stay on the local ComfyUI', async () => {
     const project = target({ image: 'comfyui', video: 'vast' });
-    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const vast = fakeComfy({ node: '82', file: 'clip.mp4', kind: 'images' });
     const local = fakeComfy({ node: '5', file: 'still.png', kind: 'images' });
     const [entry] = await runBatch(project, BatchSchema.parse([keyframeItem]), {
       log: false,
@@ -277,7 +273,7 @@ describe("the rental's ComfyUI in .env", () => {
     expect(() => createProvider('vast', { env: { VAST_COMFYUI_URL: 'http://203.0.113.7:8188', VAST_COMFYUI_TOKEN: TOKEN } })).toThrow(
       /not the HTTPS tunnel of a vast rental/,
     );
-    const server = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const server = fakeComfy({ node: '82', file: 'clip.mp4', kind: 'images' });
     const forwarded: string[] = [];
     const provider = createProvider('vast', {
       env: READY,
@@ -324,7 +320,7 @@ describe('a vast generation outside a queue', () => {
 
   it('runBatch marks a vast batch as running until it ends', async () => {
     const project = target({ image: 'comfyui', video: 'vast' });
-    const server = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const server = fakeComfy({ node: '82', file: 'clip.mp4', kind: 'images' });
     const marked: boolean[] = [];
     await runBatch(project, BatchSchema.parse([referenceItem]), {
       log: false,
@@ -353,61 +349,7 @@ describe('vast in the project providers', () => {
   });
 });
 
-describe('vast clips in Full HD (ST-095)', () => {
-  const imageItem = (params: Record<string, unknown>, durationSeconds: number) => ({
-    operation: 'imageToVideo',
-    role: 'video.image_to_video.quality',
-    id: 'clip:shot-001',
-    prompt: plainPrompt,
-    references: ['assets/keyframes/shot-001.png'],
-    durationSeconds,
-    params,
-  });
-
-  async function submitted(params: Record<string, unknown>, durationSeconds: number, choice?: Record<string, unknown>) {
-    const project = target({ image: 'comfyui', video: 'vast' });
-    if (choice) Object.assign(project.config, { model_choice: choice });
-    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
-    const local = fakeComfy({ node: '9', file: 'still.png', kind: 'images' });
-    const [entry] = await runBatch(project, BatchSchema.parse([imageItem(params, durationSeconds)]), {
-      log: false,
-      providerFactory: factory(vast.fetchImpl, local.fetchImpl),
-      cacheKey: { test: randomUUID() },
-    });
-    expect(entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-i2v' });
-    const prompt = vast.submitted()!;
-    const byTag = (tag: string) => prompt[nodesWithTitle(prompt, tag)[0]!]!.inputs;
-    return { byTag, local };
-  }
-
-  it('a vast item with 1920x1080 params and 15 s passes resolution and length to the workflow', async () => {
-    // 15 s needs a model whose limit allows it (ST-096): the Full HD model, picked for the project.
-    const { byTag, local } = await submitted({ width: 1920, height: 1080, megapixels: 2.07 }, 15, {
-      video: { provider: 'vast', model: 'minimax-h3-fhd' },
-    });
-    expect(byTag('cs:aspect')).toMatchObject({ aspect_ratio: '16:9 (Widescreen)', megapixels: 2.07 });
-    expect(byTag('cs:duration').value).toBe(15);
-    expect(local.calls).toEqual([]);
-  });
-
-  it('leaves the Lightning switch off unless the model or a target turns it on', async () => {
-    const { byTag } = await submitted({ width: 1920, height: 1080, megapixels: 2.07 }, 10);
-    expect(byTag('cs:lightning').value).toBe(false);
-  });
-
-  it('takes 9:16 from 1080x1920 params and turns the Lightning LoRA on through its tag', async () => {
-    const { byTag } = await submitted(
-      { width: 1080, height: 1920, megapixels: 2.07, node_inputs: { 'cs:lightning.value': true } },
-      10,
-    );
-    expect(byTag('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 2.07 });
-    expect(byTag('cs:duration').value).toBe(10);
-    expect(byTag('cs:lightning').value).toBe(true);
-  });
-});
-
-describe('H3 Full HD as its own vast model (ST-096)', () => {
-  const fullHd = { video: { provider: 'vast', model: 'minimax-h3-fhd' } };
+describe("vast clips on the Max graph's presets", () => {
   const clip = (operation: 'imageToVideo' | 'firstLastFrameToVideo', durationSeconds: number) => ({
     operation,
     role: operation === 'imageToVideo' ? 'video.image_to_video.quality' : 'video.first_last_frame',
@@ -416,11 +358,12 @@ describe('H3 Full HD as its own vast model (ST-096)', () => {
     references: operation === 'imageToVideo' ? ['assets/keyframes/shot-001.png'] : ['assets/keyframes/shot-001.png', 'assets/keyframes/shot-001.png'],
     durationSeconds,
   });
+  const quality = { video: { provider: 'vast', model: 'minimax-h3-max', preset: 'quality' } };
 
   async function run(item: ReturnType<typeof clip>, choice?: Record<string, unknown>, master = { id: '16x9', width: 1920, height: 1080 }) {
     const project = target({ image: 'comfyui', video: 'vast' });
     Object.assign(project.config, { formats: { master }, ...(choice ? { model_choice: choice } : {}) });
-    const vast = fakeComfy({ node: '92', file: 'clip.mp4', kind: 'images' });
+    const vast = fakeComfy({ node: '82', file: 'clip.mp4', kind: 'images' });
     const [entry] = await runBatch(project, BatchSchema.parse([item]), {
       log: false,
       providerFactory: factory(vast.fetchImpl, fakeComfy({ node: '9', file: 'still.png', kind: 'images' }).fetchImpl),
@@ -431,34 +374,28 @@ describe('H3 Full HD as its own vast model (ST-096)', () => {
     return { entry, byTag };
   }
 
-  it('a vast clip item with the Full HD model passes 1920x1080 (1080x1920 for 9:16) and its length to the workflow', async () => {
-    const wide = await run(clip('imageToVideo', 8), fullHd);
-    expect(wide.entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-i2v', cost: 0 });
-    expect(wide.byTag('cs:aspect')).toMatchObject({ aspect_ratio: '16:9 (Widescreen)', megapixels: 2.07 });
+  it('a vast clip on the quality preset passes 2.0 MP in the master aspect and its length to the graph', async () => {
+    const wide = await run(clip('imageToVideo', 8), quality);
+    expect(wide.entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-max', cost: 0 });
+    expect(wide.byTag('cs:aspect')).toMatchObject({ aspect_ratio: '16:9 (Widescreen)', megapixels: 2 });
     expect(wide.byTag('cs:duration').value).toBe(8);
-    expect(wide.byTag('cs:lightning').value).toBe(true);
 
-    const tall = await run(clip('firstLastFrameToVideo', 6), fullHd, { id: '9x16', width: 1080, height: 1920 });
-    expect(tall.entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-flf2v' });
-    expect(tall.byTag('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 2.07 });
+    const tall = await run(clip('firstLastFrameToVideo', 6), quality, { id: '9x16', width: 1080, height: 1920 });
+    expect(tall.entry?.resolved).toMatchObject({ provider: 'vast', model: 'h3-max' });
+    expect(tall.byTag('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 2 });
     expect(tall.byTag('cs:duration').value).toBe(6);
   });
 
-  it('a 12 s clip on the Full HD model is accepted, on the fast model refused', async () => {
-    const accepted = await run(clip('imageToVideo', 12), fullHd);
-    expect(accepted.byTag('cs:duration').value).toBe(12);
-    await expect(run(clip('imageToVideo', 12))).rejects.toThrow(/12 s is longer than MiniMax H3 \(rented GPU\) allows \(10 s\)/);
-    await expect(run(clip('imageToVideo', 16), fullHd)).rejects.toThrow(/allows \(15 s\)/);
+  it('refuses a clip longer than the Max graph allows', async () => {
+    await expect(run(clip('imageToVideo', 12), quality)).rejects.toThrow(/12 s is longer than MiniMax H3 Max \(rented GPU\).*allows \(10 s\)/);
   });
 
-  it('keeps the 0.9 MP model as the vast default, and the Full HD lip-sync next to it', async () => {
+  it("runs the vast default on the Max graph's default preset, lip-sync included", async () => {
     const catalog = modelCatalog(await loadModelsConfig());
     const config = { providers: ProvidersSchema.parse({ image: 'comfyui', video: 'vast', lipsync: 'vast' }) };
-    expect(resolveModel(catalog, { operation: 'image_to_video', config })).toMatchObject({ catalogId: 'minimax-h3', params: { megapixels: 0.9 }, maxDuration: 10 });
-    expect(resolveModel(catalog, { operation: 'lipsync', config })).toMatchObject({ catalogId: 'minimax-h3-lipsync' });
-    const picked = { ...config, model_choice: ModelChoiceSchema.parse({ video: { provider: 'vast', model: 'minimax-h3-fhd' }, lipsync: { provider: 'vast', model: 'minimax-h3-fhd-lipsync' } }) };
-    expect(resolveModel(catalog, { operation: 'lipsync', config: picked })).toMatchObject({ model: 'h3-ref2va-lipsync', params: { megapixels: 2.07 } });
-    // Text- and reference-to-video were not benched in Full HD: the pick hands them to the 0.9 MP default.
-    expect(resolveModel(catalog, { operation: 'reference_to_video', config: picked })).toMatchObject({ catalogId: 'minimax-h3', source: 'default' });
+    expect(resolveModel(catalog, { operation: 'image_to_video', config })).toMatchObject({ catalogId: 'minimax-h3-max', preset: 'pika', maxDuration: 10 });
+    expect(resolveModel(catalog, { operation: 'lipsync', config })).toMatchObject({ provider: 'vast', catalogId: 'minimax-h3-max', model: 'h3-max' });
+    const picked = { ...config, model_choice: ModelChoiceSchema.parse({ video: { provider: 'vast', model: 'minimax-h3-fhd' } }) };
+    expect(resolveModel(catalog, { operation: 'reference_to_video', config: picked })).toMatchObject({ catalogId: 'minimax-h3-max', preset: 'quality' });
   });
 });

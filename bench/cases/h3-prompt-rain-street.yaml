@@ -1,5 +1,5 @@
 # The same scene as the old SHOT form and as an H3 prompt (ST-205): the `h3-prompt` set on the vast H3 targets
-# `vast-h3-shot-prompt` (this case's `prompt`) and `vast-h3-h3-prompt` (its `h3`).
+# `vast-max-shot-prompt` (this case's `prompt`) and `vast-max-h3-prompt` (its `h3`).
 id: h3-prompt-rain-street
 title: Courier crosses a rainy street
 sets:

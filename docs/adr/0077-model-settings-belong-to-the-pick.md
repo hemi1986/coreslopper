@@ -56,6 +56,17 @@ agent's call. Model, speed and size are the user's.
    shot has the model, speed and size of the other clips.
 8. **The prompt form follows the speed.** The Flex, FL2VA and H3 prompt forms are one structure; the Max graph takes
    all three. `queue add` writes the FL2VA form for a clip from its keyframe while the speed is a Pika LoRA.
+9. **MiniMax runs only on the Max graph, locally and on `vast`.** The rental runs the same graph: `vast /
+   minimax-h3-max` has the local model's presets and settings, and the plain H3 graphs (`minimax-h3`,
+   `minimax-h3-control-depth`, `minimax-h3-control-pose`, and on `vast` `minimax-h3`, `minimax-h3-lipsync`,
+   `minimax-h3-fhd`, `minimax-h3-fhd-lipsync`) leave the catalog; their ids read as the presets `plain` (0.9 MP, 20
+   steps) and `quality` (the Full HD ones). A camera shot on the reference route and a blockout no longer have a
+   graph of their own.
+10. **The weights are a setting.** `weights` picks the H3 files the graph loads: `int8` (the default, the files the
+   graph ships with), `pruned-bf16` or `bf16`; the H3 models, the text encoder, the video VAE and the ControlNet
+   patch follow. A 16 GB card runs int8 only. `gpu up` downloads int8 always and the larger sets it is asked for
+   (`--weights`, `VAST_H3_WEIGHTS`), and refuses a disk too small for them. Which weights and which preset are the
+   default on `vast` is for the vast benchmark to show; until then both are the local ones.
 
 ## Consequences
 
@@ -64,8 +75,7 @@ agent's call. Model, speed and size are the user's.
   set by the user.
 - A depth blockout runs in the Max graph's ControlNet mode: the Fun ControlNet reads the depth video's frames, and
   the nodes that draw a pose from a video leave the graph with their models.
-- Still on their own graphs, and to be folded into the Max graph: the plain MiniMax H3 graphs, local and on `vast`.
-  A rental runs the Max graph once `gpu up` installs its three node packs and model files.
+- The plain MiniMax H3 graphs are gone, local and on `vast` (decision 9).
 - The default clip from a text prompt alone (text to video) now runs on the Pika Flex LoRA like every other clip of
   the default preset, where it ran on the MiniMax turbo LoRA at 2.0 MP before.
 - The cache key holds the workflow and the params, not the catalog id: a clip made under an earlier id is still a

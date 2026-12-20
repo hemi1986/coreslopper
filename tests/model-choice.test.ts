@@ -58,7 +58,7 @@ describe('the wizards write the model choice', () => {
     await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, video: { provider: 'fal', model: 'unknown/model' } } })).rejects.toThrow(/allowed: kling/);
     await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { image: CHOICE.image, video: CHOICE.video } })).rejects.toThrow(/needs image, video, lipsync/);
     await expect(createVideoProject(ws, { ...VIDEO, imageProvider: 'topview', modelChoice: CHOICE })).rejects.toThrow(/differs/);
-    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, image: { provider: 'vast', model: 'minimax-h3' } } })).rejects.toThrow();
+    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, image: { provider: 'vast', model: 'minimax-h3-max' } } })).rejects.toThrow();
   });
 
   it('a series writes it with its audio model, and a new episode of that series gets the same model_choice', async () => {
@@ -263,23 +263,19 @@ describe('the wizard page', () => {
     expect(optionsOf(group('lipsync_hard').model)[0]).toEqual(['', '– same as basic –']);
   });
 
-  it('offers both vast models for video and lip-sync, each with its rent per clip (ST-096)', async () => {
+  it('offers the Max graph on vast for video and lip-sync, one option per preset (ADR 0077)', async () => {
     main = new FakeElement('main');
     await wizard.showWizard('video');
     const video = group('video');
     video.provider.value = 'vast';
     video.provider.onchange!();
-    expect(optionsOf(group('video').model)).toEqual([
-      ['minimax-h3', 'MiniMax H3 (rented GPU) – rent ≈ $0.10 per 5 s clip'],
-      ['minimax-h3-fhd', 'H3 Full HD (rented GPU) – rent ≈ $0.14 per 5 s clip'],
-    ]);
+    const presets = ['pika', 'turbo', 'fast', 'draft', 'quality', 'plain'];
+    expect(optionsOf(group('video').model).map(([value]) => value)).toEqual(presets.map((preset) => `minimax-h3-max\t${preset}`));
+    expect(optionsOf(group('video').model)[0]![1]).toMatch(/^MiniMax H3 Max \(rented GPU\) · Pika Flex, ~1 MP – rented GPU/);
     const lipsync = group('lipsync');
     lipsync.provider.value = 'vast';
     lipsync.provider.onchange!();
-    expect(optionsOf(group('lipsync').model)).toEqual([
-      ['minimax-h3-lipsync', 'MiniMax H3 lip-sync (rented GPU) – rent ≈ $0.13 per 5 s clip'],
-      ['minimax-h3-fhd-lipsync', 'H3 Full HD lip-sync (rented GPU) – rent ≈ $0.58 per 6.7 s clip'],
-    ]);
+    expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual(presets.map((preset) => `minimax-h3-max\t${preset}`));
   });
 
   it('the quality image model runs its quality edit; a picked operation goes into the choice', async () => {

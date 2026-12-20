@@ -8,6 +8,7 @@
 import { ConfigError, REF2VA_LIMITS, ValidationError, h3FrameAt } from '@coreslopper/core';
 import type { ComfyUploads, ComfyWorkflow } from './comfyui.js';
 import type { Operation, ProviderGuideFrame, ProviderInput } from './types.js';
+import { applyH3Weights, parseH3Weights } from './h3-max-files.js';
 
 /** The tags of the Max graph, as titled in `comfyui/workflows/h3-max.json`. */
 const H3_MAX_TAGS = {
@@ -63,7 +64,7 @@ const H3_MAX_EXTEND_MODE = 'Extend (continue a clip)';
 export const H3_MAX_OPERATIONS = Object.keys(H3_MAX_MODES) as Operation[];
 
 /** Catalog params the Max graph takes. */
-const H3_MAX_PARAMS = new Set(['megapixels', 'speed', 'upscale', 'better_sound', 'max_references', 'node_inputs']);
+const H3_MAX_PARAMS = new Set(['megapixels', 'speed', 'upscale', 'better_sound', 'weights', 'max_references', 'node_inputs']);
 
 /** Params the generation path sets for other H3 graphs; the Max graph takes their meaning from `speed`. */
 const FOREIGN_H3_PARAMS = new Set(['turbo', 'steps', 'ref_image_size', 'fps']);
@@ -312,6 +313,8 @@ export function buildH3MaxPrompt(
     if (typeof params.better_sound !== 'boolean') throw new ConfigError('ComfyUI param better_sound must be true or false.');
     setInput(workflow, H3_MAX_TAGS.betterSound, 'value', params.better_sound, label);
   }
+  const weights = parseH3Weights(params.weights, 'ComfyUI param weights');
+  if (weights) applyH3Weights(workflow, weights, label);
 
   // The loaders the mode reads; every other loader goes, so no example file is checked or read.
   const startId = onlyTagged(workflow, H3_MAX_TAGS.startImage, label);

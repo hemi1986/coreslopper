@@ -63,7 +63,6 @@ describe('the catalog offers several models per provider', () => {
     const catalog = modelCatalog(await loadModelsConfig());
     expect(groupModels(catalog, 'video', 'comfyui').map((model) => model.id)).toEqual([
       'minimax-h3-max',
-      'minimax-h3',
       'ltx-2.5',
       'ltx-2.5-quality',
       'wan-2.2',
@@ -212,7 +211,7 @@ describe('validate refuses a model outside the catalog', () => {
     shot.model_choice = { video: { provider: 'comfyui', model: 'ltx-3' } };
     await writeFile(storyboardPath, stringify(storyboard));
     await expect(validateProject(dir, { write: false })).rejects.toThrow(
-      'shot-004: model_choice.video: comfyui has no video model "ltx-3" in config/models.yaml; allowed: minimax-h3-max, minimax-h3, ltx-2.5, ltx-2.5-quality, wan-2.2, seedvr2',
+      'shot-004: model_choice.video: comfyui has no video model "ltx-3" in config/models.yaml; allowed: minimax-h3-max, ltx-2.5, ltx-2.5-quality, wan-2.2, seedvr2',
     );
     shot.model_choice = { video: { provider: 'comfyui', model: 'ltx-2.5' }, first_last_frame: { provider: 'comfyui', model: 'minimax-h3-pika' }, image: { provider: 'comfyui', model: 'qwen-edit-quality' } };
     await writeFile(storyboardPath, stringify(storyboard));

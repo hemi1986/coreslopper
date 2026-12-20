@@ -279,9 +279,6 @@ function checkVocalSource(audio: string, projectRoot: string): void {
   }
 }
 
-/** Why a plain MiniMax H3 item (vast, or the local H3 graphs since ST-209) cannot take a Flex or FL2VA prompt (ADR 0059, ST-186). */
-export const PLAIN_H3_PROMPT = 'runs plain MiniMax H3';
-
 const VIDEO_OPERATIONS = new Set(['textToVideo', 'imageToVideo', 'firstLastFrameToVideo', 'referenceToVideo', 'lipSync']);
 
 /** First and last frame of a clip may differ in aspect by at most this share (rounding to even sizes). */
@@ -556,55 +553,6 @@ export function itemModelParams(
   }).params ?? {};
 }
 
-/** The quote of a plain MiniMax H3 item with a control video: its type picks the Fun ControlNet graph of ST-225. */
-function controlQuote(
-  quote: OperationQuote,
-  models: Awaited<ReturnType<typeof loadModelsConfig>>,
-  operation: ModelOperation,
-  itemOperation: string,
-  type: 'depth' | 'pose',
-): OperationQuote {
-  if (quote.provider === 'vast') {
-    const workflow =
-      itemOperation === 'referenceToVideo'
-        ? `h3-ref2va-control${type === 'pose' ? '-pose' : ''}`
-        : `h3-t2v-control${type === 'pose' ? '-pose' : ''}`;
-    return { ...quote, resolved: { ...quote.resolved, model: workflow } };
-  }
-  const control = modelCatalog(models).models.find(
-    (candidate) => candidate.provider === quote.provider && candidate.id === `minimax-h3-control-${type}`,
-  );
-  const entry = control?.operations[operation];
-  if (!control || !entry) {
-    throw new ConfigError(
-      `${quote.provider} has no minimax-h3-control-${type} model for ${operation} in config/models.yaml.`,
-    );
-  }
-  const local = isFreePerGeneration(quote.provider);
-  const pricing = local ? ({ unit: 'request', usd: 0 } satisfies ModelPricing) : entry.pricing;
-  if (!pricing) {
-    throw new ConfigError(`${quote.provider}/${control.id} has no price for ${operation}. Add pricing to config/models.yaml.`);
-  }
-  return {
-    provider: quote.provider,
-    operation,
-    resolved: {
-      provider: quote.provider,
-      model: entry.model,
-      params: { ...entry.params },
-      ...(entry.pricing ? { pricing: entry.pricing } : {}),
-      ...(entry.maxDuration !== undefined ? { maxDuration: entry.maxDuration } : {}),
-      ...(entry.h3 ? { h3: entry.h3 } : {}),
-      catalogId: control.id,
-      label: control.label,
-      operation,
-      source: quote.resolved.source,
-    },
-    pricing,
-    cost: (units: number) => (local ? 0 : estimateCost(units, pricing)),
-  };
-}
-
 /**
  * What an item with guide frames must be, checked before any call (ST-236). Only the Max graph has a Multiframe mode,
  * and nothing switches models for guide frames. The mode runs from the keyframe: any other input would be dropped.
@@ -683,7 +631,7 @@ function resolveItem(
 ): ResolvedItem {
   const forced = itemOverride(item, providerOverride, lipsyncOverride);
   const operation = operationOfItem(item.operation, item.role);
-  let quote = quoteOperation(operation, {
+  const quote = quoteOperation(operation, {
     models,
     config,
     ...(item.shot ? { shot: { id: item.shot, choice: shots[item.shot] } } : {}),
@@ -727,13 +675,11 @@ function resolveItem(
         `camera shot ${camera.slug}: keyframe completion suppresses the camera move; use reference generation`,
       );
     }
-    const plainH3Provider =
-      quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    // The reference route runs on a MiniMax H3 model: the Max graph on the pick's settings (ADR 0077), plain H3 at
-    // the shot library's 20 steps (ADR 0072). No other model is put in its place.
-    if (quote.resolved.h3 === undefined || !plainH3Provider) {
+    // The reference route runs on the MiniMax H3 Max graph, on the pick's settings (ADR 0072, ADR 0077). No other
+    // model is put in its place.
+    if (quote.resolved.h3Max !== true) {
       throw new ValidationError(
-        `camera shot ${camera.slug} runs on MiniMax H3 (comfyui/minimax-h3-max, comfyui/minimax-h3, vast/minimax-h3), not ${quote.provider}/${quote.resolved.catalogId}`,
+        `camera shot ${camera.slug} runs on MiniMax H3 Max (comfyui/minimax-h3-max, vast/minimax-h3-max), not ${quote.provider}/${quote.resolved.catalogId}`,
       );
     }
     if (item.operation !== 'referenceToVideo' && item.operation !== 'textToVideo') {
@@ -748,16 +694,13 @@ function resolveItem(
         `${item.id ?? item.role}: a control video needs a reference-to-video or text-to-video item; ${item.operation} takes no control video`,
       );
     }
-    const plainH3Provider = quote.provider === 'comfyui' || quote.provider === 'vast' || quote.provider === 'mock';
-    if (!plainH3Provider || (quote.resolved.h3 === undefined && quote.provider !== 'mock')) {
-      throw new ValidationError(
-        `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.model} takes no control video`,
-      );
-    }
     // The Max graph runs both control types in its ControlNet mode: it draws the pose from a pose control video and
-    // reads a depth video as it is (ADR 0077).
-    if (quote.resolved.h3Max !== true) {
-      quote = controlQuote(quote, models, operation, item.operation, item.control.type);
+    // reads a depth video as it is (ADR 0077). The mock takes one on any model.
+    if (quote.resolved.h3Max !== true && quote.provider !== 'mock') {
+      throw new ValidationError(
+        `${item.id ?? item.role}: ${quote.provider}/${quote.resolved.model} takes no control video; ` +
+          'pick MiniMax H3 Max (comfyui/minimax-h3-max, vast/minimax-h3-max)',
+      );
     }
     const controlWord = controlPromptViolation(item.prompt ?? '');
     if (controlWord) {
@@ -781,18 +724,12 @@ function resolveItem(
   }
   const provider = quote.provider;
   const vast = provider === 'vast';
-  // A plain MiniMax H3 model (vast's template graphs, on the rental or the local server, and the mock's copy): its
-  // catalog operation names the H3 Prompt form.
+  // A MiniMax H3 model (the Max graph, local or on the rental, and the mock's copy): its catalog operation names the
+  // H3 Prompt form.
   const plainH3 = quote.resolved.h3 !== undefined;
   const modelName = `${provider}/${quote.resolved.catalogId}`;
   // The Max graph runs the Pika LoRAs too, so it takes their prompt forms: all three are H3's own prompt structure.
   const maxGraph = quote.resolved.h3Max === true;
-  if (plainH3 && !maxGraph && (item.flex || item.fl2va)) {
-    throw new ValidationError(
-      `${modelName} ${PLAIN_H3_PROMPT}: ${item.id ?? item.role} gives "${item.flex ? 'flex' : 'fl2va'}", which only the Max graph ` +
-        'takes (comfyui / minimax-h3-max). Give an "h3" prompt or a plain one (ai-clips skill, h3.md).',
-    );
-  }
   if (item.h3 && !quote.resolved.h3 && provider !== 'mock') {
     throw new ValidationError(`${modelName} takes no h3 prompt: give "prompt" for it.`);
   }
@@ -818,38 +755,19 @@ function resolveItem(
   }
   const { options: clip, rest } = takeClipOptions({ ...resolved.params, ...item.params });
   let params = rest;
-  if (camera && !cameraFromKeyframe && resolved.h3Max === true) {
+  if (camera && !cameraFromKeyframe) {
     // The Max graph runs the reference route in its R2V or T2V mode, on the pick's settings (ADR 0077).
     notes.push(
       `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
         `speed ${String(params.speed ?? 'as the graph ships')} · ${h3Frames(item.durationSeconds ?? camera.frames / 24)} frames`,
     );
-  } else if (camera && !cameraFromKeyframe) {
-    // Camera shots run 20 steps without the turbo LoRA, with the reference images at full size (ADR 0072).
-    params = { ...params, turbo: false, steps: 20 };
-    if (item.operation === 'referenceToVideo') params = { ...params, ref_image_size: 'max' };
-    if (params.node_inputs && typeof params.node_inputs === 'object' && !Array.isArray(params.node_inputs)) {
-      const nodeInputs = { ...(params.node_inputs as Record<string, unknown>) };
-      for (const key of Object.keys(nodeInputs)) {
-        if (/^cs[:_](lightning|turbo|steps|ref_image_size)(\.|$)/.test(key)) delete nodeInputs[key];
-      }
-      params = { ...params, node_inputs: nodeInputs };
-    }
-    const frames = h3Frames(item.durationSeconds ?? camera.frames / 24);
-    notes.push(
-      `camera shot ${camera.slug} · ${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
-        `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'} · ${frames} frames`,
-    );
   }
   if (item.control && controlPath) {
-    // A control clip on a plain H3 graph runs 20 steps without the turbo LoRA (ADR 0073 decision 5); the Max graph
-    // reads the pose in its ControlNet mode and keeps the pick's settings (ADR 0077).
-    const max = quote.resolved.h3Max === true;
-    if (!max) params = { ...params, turbo: false, steps: 20 };
+    // The Max graph reads the control video in its ControlNet mode and keeps the pick's settings (ADR 0077).
     if (params.node_inputs && typeof params.node_inputs === 'object' && !Array.isArray(params.node_inputs)) {
       const nodeInputs = { ...(params.node_inputs as Record<string, unknown>) };
       for (const key of Object.keys(nodeInputs)) {
-        if (/^cs[:_](lightning|turbo|steps|control_strength|control_video)(\.|$)/i.test(key)) delete nodeInputs[key];
+        if (/^cs[:_](control_strength|control_video)(\.|$)/i.test(key)) delete nodeInputs[key];
       }
       params = { ...params, node_inputs: nodeInputs };
     }
@@ -857,7 +775,7 @@ function resolveItem(
     notes.push(
       `control video ${basename(controlPath)} (${item.control.type}, strength ${item.control.strength}) · ` +
         `${provider}/${quote.resolved.catalogId} (${quote.resolved.model}) · ` +
-        (max ? `ControlNet (${item.control.type}) · speed ${String(params.speed ?? 'as the graph ships')}` : `${String(params.steps)} steps · turbo ${params.turbo === true ? 'on' : 'off'}`) +
+        `ControlNet (${item.control.type}) · speed ${String(params.speed ?? 'as the graph ships')}` +
         (frames !== undefined ? ` · ${frames} frames` : ''),
     );
   }

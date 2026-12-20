@@ -77,7 +77,7 @@ describe('resolving an operation', () => {
     expect(resolve('image_to_video', config).model.id).toBe('ltx-2.5-quality');
     // The slug of a graph that is gone names no model: the pick is refused with the models the provider has.
     const gone = { providers: providers({ video: 'comfyui' }), model_choice: { video: { provider: 'comfyui', model: 'pika-h3-flf2va' } } } as never;
-    expect(() => resolve('image_to_video', gone)).toThrow(/comfyui has no video model "pika-h3-flf2va".*allowed: minimax-h3-max, minimax-h3, ltx-2\.5/);
+    expect(() => resolve('image_to_video', gone)).toThrow(/comfyui has no video model "pika-h3-flf2va".*allowed: minimax-h3-max, ltx-2\.5/);
     expect(ModelChoiceSchema.parse({ keyframe: { provider: 'fal', model: 'a' }, image: { provider: 'fal', model: 'b' } })).toEqual({ image: { provider: 'fal', model: 'b' } });
   });
 
@@ -95,14 +95,15 @@ describe('the catalog file', () => {
     const twice = { version: 2, catalog: [0, 1].map(() => ({ provider: 'fal', id: 'a', label: 'A', operations: { text_to_image: { model: 'x', default: true } } })) };
     expect(() => ModelsConfigSchema.parse(twice)).toThrow(/lists \\?"a\\?" twice/);
     expect(() => ModelsConfigSchema.parse({ version: 2, catalog: [{ provider: 'vast', id: 'v', label: 'V', operations: { music: { model: 'm', default: true } } }] })).toThrow(/vast runs video, lipsync only; music belongs to the audio group/);
-    // ST-232: the Max graph is a comfyui workflow that takes the H3 Prompt.
+    // ST-232, ADR 0077: the Max graph is a ComfyUI workflow, local or on vast, that takes the H3 Prompt.
     const max = (provider: string, entry: Record<string, unknown>) => ({
       version: 2,
       catalog: [{ provider, id: 'm', label: 'M', operations: { text_to_video: { model: 'h3-max', default: true, h3Max: true, ...entry } } }],
     });
-    expect(() => ModelsConfigSchema.parse(max('comfyui', {}))).toThrow(/h3Max marks a comfyui model and needs h3/);
-    expect(() => ModelsConfigSchema.parse(max('vast', { h3: 'base' }))).toThrow(/h3Max marks a comfyui model and needs h3/);
+    expect(() => ModelsConfigSchema.parse(max('comfyui', {}))).toThrow(/h3Max marks a MiniMax H3 Max model, which runs where plain H3 runs, and needs h3.*comfyui\/m is not one or lacks h3/);
+    expect(() => ModelsConfigSchema.parse(max('fal', { h3: 'base' }))).toThrow(/h3 marks a plain MiniMax H3 model/);
     expect(() => ModelsConfigSchema.parse(max('comfyui', { h3: 'base' }))).not.toThrow();
+    expect(() => ModelsConfigSchema.parse(max('vast', { h3: 'base' }))).not.toThrow();
   });
 
   it('names a pick of the wrong group or an unknown model', () => {

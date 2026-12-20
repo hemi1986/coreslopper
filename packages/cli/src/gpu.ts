@@ -17,7 +17,18 @@ import {
   type GpuRentalRecord,
   type GpuShutdownReason,
 } from '@coreslopper/core';
-import { H3_CONTROL_FILES, VastApiError, VastClient, VastUncertainError, type FetchLike, type VastInstance } from '@coreslopper/providers';
+import {
+  H3_MAX_NODE_PACKS,
+  VastApiError,
+  VastClient,
+  VastUncertainError,
+  h3MaxDownloadGb,
+  h3MaxDownloads,
+  parseH3Weights,
+  type FetchLike,
+  type H3Weights,
+  type VastInstance,
+} from '@coreslopper/providers';
 import { readGpuRental, readGpuRentals, recordGpuReady, recordGpuRented, recordGpuShutDown } from './gpu-rentals.js';
 import { processAlive, removeVastServer, writeVastServer } from './gpu-server.js';
 
@@ -45,6 +56,8 @@ export interface GpuUpOptions {
   signals?: SignalSource;
   /** Each step of the rent as it happens, with its line (the board streams it as the answer to Rent GPU, ST-077). */
   progress?: (step: GpuUpStep, line: string) => void;
+  /** The Max graph's weights to download besides int8 (`--weights`); default `VAST_H3_WEIGHTS`. */
+  weights?: string[];
 }
 
 /** The steps of a rent the board shows while it waits (G9 amended). */
@@ -187,24 +200,47 @@ class BootEnded extends Error {}
 /** The largest on-start script vast.ai takes (F4 in docs/research/vast-gpu-rental.md). */
 export const VAST_ONSTART_LIMIT = 4048;
 
-/** The shell commands that download the Fun ControlNet patch, SDPose and RT-DETR into the rental's ComfyUI. */
-export function controlProvisioningLines(modelsDir = '${WORKSPACE:-/workspace}/ComfyUI/models'): string[] {
-  const lines = [
-    `MODELS="${modelsDir}"`,
-    'mkdir -p "$MODELS/model_patches" "$MODELS/checkpoints" "$MODELS/diffusion_models"',
-  ];
-  for (const hint of H3_CONTROL_FILES) {
-    const target = `$MODELS/${hint.folder}/${hint.file}`;
-    lines.push(`[ -f "${target}" ] || curl -L --fail --create-dirs -o "${target}" "${hint.url}"`);
-  }
-  return lines;
+/** The ComfyUI image the rental runs: the template's own image at the version the MiniMax H3 Max graph needs (0.47+). */
+export const VAST_COMFY_IMAGE = 'vastai/comfy:v0.49.0-cuda-13.2-py312';
+
+/** Disk the rental needs besides the Max graph's files: the image's ComfyUI, its venv, the outputs. */
+const VAST_BASE_DISK_GB = 40;
+
+/**
+ * The weights a rental downloads: `--weights`, else `VAST_H3_WEIGHTS` (comma-separated), else int8. int8 always
+ * comes along, so a pick without `weights` runs.
+ */
+export function rentalWeights(requested: readonly string[] | undefined, env: Record<string, string | undefined>): H3Weights[] {
+  const raw = requested?.length ? requested : (env.VAST_H3_WEIGHTS ?? '').split(',');
+  const weights = raw.map((entry) => entry.trim()).filter(Boolean);
+  const parsed = weights.map((entry) => parseH3Weights(entry, requested?.length ? '--weights' : 'VAST_H3_WEIGHTS')!);
+  return [...new Set<H3Weights>(['int8', ...parsed])];
 }
 
-/** The template's on-start script with the Fun ControlNet downloads before its original commands. */
-export function provisionedOnstart(original: string): string {
-  const lines = original.split('\n');
-  const shebang = lines[0]?.startsWith('#!') ? `${lines.shift()!}\n` : '';
-  return `${shebang}set -e\n${controlProvisioningLines().join('\n')}\n${lines.join('\n')}`;
+/** The disk a rental with these weights needs, in GB. */
+export function rentalDiskGb(weights: readonly H3Weights[]): number {
+  return h3MaxDownloadGb(weights) + VAST_BASE_DISK_GB;
+}
+
+/**
+ * The rental's on-start script: the Max graph's node packs and files, handed to the image's provisioner through
+ * `PROVISIONING_GIT_REPOS` and `PROVISIONING_DOWNLOADS`, then the image's entrypoint. The provisioner clones and
+ * downloads in parallel after it has put ComfyUI into the workspace; a folder created under `ComfyUI/` before that
+ * keeps ComfyUI out of the workspace, and the rental never starts it (test rental of 2026-12-20). The template's own
+ * on-start script is not used: it downloads the plain H3 graphs' files.
+ */
+export function provisionedOnstart(weights: readonly H3Weights[]): string {
+  const minimax = 'Comfy-Org/MiniMax-H3/resolve/main';
+  return [
+    '#!/bin/bash',
+    'C="${WORKSPACE}/ComfyUI" M=' + minimax,
+    `for r in ${H3_MAX_NODE_PACKS.join(' ')}; do G="$G\${G:+,}https://github.com/$r|$C/custom_nodes/\${r##*/}"; done`,
+    'while read -r d f; do [ -n "$f" ] && D="$D${D:+;}https://huggingface.co/$f|$C/models/$d/${f##*/}"; done <<E',
+    ...h3MaxDownloads(weights).map((entry) => `${entry.folder} ${entry.path.replace(minimax, '$M')}`),
+    'E',
+    'export PROVISIONING_GIT_REPOS="$G" PROVISIONING_DOWNLOADS="$D"',
+    'entrypoint.sh',
+  ].join('\n');
 }
 
 export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
@@ -231,6 +267,15 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
     ...(options.portalFetchImpl ? { portalFetchImpl: options.portalFetchImpl } : {}),
     sleep,
   });
+
+  const weights = rentalWeights(options.weights, options.env ?? process.env);
+  const diskGb = rentalDiskGb(weights);
+  if (config.diskGb < diskGb) {
+    throw new ValidationError(
+      `The weights ${weights.join(', ')} need about ${diskGb} GB of disk; VAST_DISK_GB is ${config.diskGb}. ` +
+        `Set VAST_DISK_GB=${diskGb} or more in .env.`,
+    );
+  }
 
   const release = await takeRentLock(options.root);
   try {
@@ -268,7 +313,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
 
     try {
       const token = randomBytes(32).toString('base64url');
-      const onstart = provisionedOnstart(await client.templateOnstart(config.template));
+      const onstart = provisionedOnstart(weights);
       if (onstart.length > VAST_ONSTART_LIMIT) {
         throw new ConfigError(
           `The provisioned on-start script is ${onstart.length} characters; vast.ai allows at most ${VAST_ONSTART_LIMIT}.`,
@@ -276,7 +321,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
       }
       let instanceId: string;
       try {
-        instanceId = await client.createInstance(offer.id, { template: config.template, label, diskGb: config.diskGb, token, onstart });
+        instanceId = await client.createInstance(offer.id, { template: config.template, image: VAST_COMFY_IMAGE, label, diskGb: config.diskGb, token, onstart });
       } catch (error) {
         if (isCreditRefusal(error)) throw new ValidationError(gpuCreditMessage(error.vastMessage ?? ''));
         if (error instanceof VastUncertainError) {
@@ -288,7 +333,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
       const rentedAt = now();
       const deadline = rentedAt.getTime() + GPU_BOOT_LIMIT_MS;
       step('rented', `GPU rented: ${offer.gpu} at ${usd(offer.hourlyPrice)}/h (rental ${instanceId}, ${label}).`);
-      step('booting', 'Booting – vast.ai downloads the MiniMax H3 models, about 12 minutes.', ' Ctrl-C shuts the rental down.');
+      step('booting', `Booting – vast.ai downloads the MiniMax H3 Max files (${weights.join(', ')}, ${h3MaxDownloadGb(weights)} GB), about 12 minutes.`, ' Ctrl-C shuts the rental down.');
 
       /** The rental's own hourly price once vast.ai names it (it may differ from the offer's, F10). */
       let hourlyPrice = offer.hourlyPrice;

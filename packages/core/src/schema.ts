@@ -16,8 +16,8 @@ export const FormatSchema = z.object({
 
 /**
  * Every generation provider, from the provider table (`provider-table.ts`). `comfyui` is a local backend that runs
- * tagged workflow exports; `vast` runs the MiniMax H3 exports of `comfyui/vast/` on the rented vast GPU's ComfyUI
- * (ADR 0059).
+ * tagged workflow exports; `vast` runs the MiniMax H3 Max graph of `comfyui/workflows/` on the rented vast GPU's
+ * ComfyUI (ADR 0059, ADR 0077).
  */
 export const ProviderKindSchema = providerEnum(PROVIDER_TABLE.map((row) => row.name) as unknown as readonly [ProviderName, ...ProviderName[]]);
 /** Providers that can generate and edit stills. */
@@ -1344,9 +1344,13 @@ export const ModelCatalogSchema = z.array(CatalogModelSchema).superRefine((catal
       if (entry?.h3 && !facts.plainH3) {
         ctx.addIssue({ code: 'custom', path: [...path, 'h3'], message: `h3 marks a plain MiniMax H3 model, which ${model.provider} does not run` });
       }
-      // The Max graph is a local ComfyUI workflow that takes the H3 Prompt (ST-232).
-      if (entry?.h3Max && (model.provider !== 'comfyui' || entry.h3 === undefined)) {
-        ctx.addIssue({ code: 'custom', path: [...path, 'h3Max'], message: 'h3Max marks a comfyui model and needs h3 (its prompt form)' });
+      // The Max graph is a ComfyUI workflow (local or on the rented GPU) that takes the H3 Prompt (ST-232, ADR 0077).
+      if (entry?.h3Max && (!facts.plainH3 || entry.h3 === undefined)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [...path, 'h3Max'],
+          message: `h3Max marks a MiniMax H3 Max model, which runs where plain H3 runs, and needs h3 (its prompt form); ${model.provider}/${model.id} is not one or lacks h3`,
+        });
       }
     }
   });
@@ -1372,7 +1376,10 @@ export const ModelsConfigSchema = z
     last_verified: z.string().optional(),
     /** Every model coreslopper runs, per provider, with the operations it does (ADR 0062). */
     catalog: ModelCatalogSchema,
-    /** Allowed model files per fixed workflow family: `h3-ref2va`, `h3-fl2va`. */
+    /**
+     * Allowed model files per fixed workflow family. The plain MiniMax H3 graphs it locked are gone (ADR 0077);
+     * nothing reads it any more, and an older workspace's entries still parse.
+     */
     comfyui_locks: z.record(z.string(), ComfyUILockSchema).default({}),
   })
   .strict();

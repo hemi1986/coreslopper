@@ -94,7 +94,7 @@ describe('a pick of a model with settings', () => {
       'model_choice.video: comfyui/minimax-h3-max has no preset "ultra"; allowed: turbo, fast, draft, pika, quality, plain',
     ]);
     expect(problems({ settings: { steps: 20 } })).toEqual([
-      'model_choice.video: comfyui/minimax-h3-max has no setting "steps"; allowed: speed, megapixels, upscale, better_sound',
+      'model_choice.video: comfyui/minimax-h3-max has no setting "steps"; allowed: speed, megapixels, upscale, better_sound, weights',
     ]);
     expect(problems({ settings: { speed: 'Warp' } })[0]).toContain('setting speed: Warp is not allowed; allowed: pi-H3 4 steps');
     expect(problems({ settings: { megapixels: 8 } })).toEqual([

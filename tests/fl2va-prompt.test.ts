@@ -180,14 +180,10 @@ describe('FL2VA batch items', () => {
   });
 
   it('rejects "fl2va" off the Max graph, without a duration, or next to another prompt', async () => {
-    // LTX and plain MiniMax H3 have no FL2VA prompt: the message names the model that takes it.
+    // LTX has no FL2VA prompt: the message names the model that takes it.
     const ltx = target({ video: { provider: 'comfyui', model: 'ltx-2.5' } });
     await expect(runBatch(ltx, BatchSchema.parse([item]), { dryRun: true, log: false })).rejects.toThrow(
       /"fl2va" prompts need the Max graph; this item runs comfyui\/.*pick comfyui \/ minimax-h3-max as the video model/,
-    );
-    const plain = target({ video: { provider: 'comfyui', model: 'minimax-h3' } });
-    await expect(runBatch(plain, BatchSchema.parse([item]), { dryRun: true, log: false })).rejects.toThrow(
-      /gives "fl2va", which only the Max graph takes \(comfyui \/ minimax-h3-max\)/,
     );
     expect(() => BatchSchema.parse([{ ...item, durationSeconds: undefined }])).toThrow(/needs durationSeconds/);
     expect(() => BatchSchema.parse([{ ...item, prompt: 'x' }])).toThrow(/exactly one of/);

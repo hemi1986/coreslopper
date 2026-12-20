@@ -3,7 +3,18 @@ import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { GPU_RENT_IN_PROGRESS, gpuUp, gpuUpLockPath, type GpuUpOptions } from '../packages/cli/src/gpu.ts';
+import {
+  GPU_RENT_IN_PROGRESS,
+  VAST_COMFY_IMAGE,
+  VAST_ONSTART_LIMIT,
+  gpuUp,
+  gpuUpLockPath,
+  provisionedOnstart,
+  rentalDiskGb,
+  rentalWeights,
+  type GpuUpOptions,
+} from '../packages/cli/src/gpu.ts';
+import { H3_MAX_NODE_PACKS, H3_WEIGHT_FILES, h3MaxDownloads } from '../packages/providers/src/h3-max-files.ts';
 import { isQuickTunnelUrl, portalHttpsFetch } from '../packages/providers/src/vast.ts';
 import { SECOND_TUNNEL, TUNNEL, env, fakeVast, offer, tokenOf, workspace, type Fake } from './helpers/fake-vast.ts';
 
@@ -318,25 +329,76 @@ describe('gpu up – round 2', () => {
 });
 
 
+describe('gpu up – the MiniMax H3 Max graph on the rental (ADR 0077)', () => {
+  const MINIMAX = 'https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main';
+
+  /** The download lines of an on-start script, with the MiniMax repository written out. */
+  const downloads = (onstart: string) => {
+    const body = onstart.slice(onstart.indexOf('<<E\n') + 4, onstart.indexOf('\nE\n'));
+    return body.split('\n').map((line) => line.replace('$M', MINIMAX.replace('https://huggingface.co/', '')));
+  };
+
+  it('runs the ComfyUI image the Max graph needs and downloads its node packs and int8 files before the entrypoint', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await up(vast);
+    const body = vast.created[0]!.body;
+    expect(body.image).toBe(VAST_COMFY_IMAGE);
+    const onstart = String(body.onstart);
+    expect(onstart.startsWith('#!/bin/bash\n')).toBe(true);
+    expect(onstart.endsWith('\nentrypoint.sh')).toBe(true);
+    expect(onstart).toContain('export PROVISIONING_GIT_REPOS="$G" PROVISIONING_DOWNLOADS="$D"');
+    for (const pack of H3_MAX_NODE_PACKS) expect(onstart).toContain(pack);
+    expect(downloads(onstart)).toEqual(h3MaxDownloads(['int8']).map((entry) => `${entry.folder} ${entry.path}`));
+    // A folder made under ComfyUI/ before the provisioner ran kept ComfyUI out of the workspace.
+    expect(onstart).not.toMatch(/mkdir/);
+  });
+
+  it.each([[['int8']], [['int8', 'pruned-bf16']], [['int8', 'bf16']], [['int8', 'pruned-bf16', 'bf16']]] as const)(
+    'keeps the on-start script of %j under vast.ai\'s limit, each file once',
+    (weights) => {
+      const onstart = provisionedOnstart(weights);
+      expect(onstart.length).toBeLessThan(VAST_ONSTART_LIMIT);
+      const lines = downloads(onstart);
+      expect(new Set(lines).size).toBe(lines.length);
+      expect(lines).toHaveLength(h3MaxDownloads(weights).length);
+    },
+  );
+
+  it('downloads the weights of --weights, else of VAST_H3_WEIGHTS, and int8 always', () => {
+    expect(rentalWeights(undefined, {})).toEqual(['int8']);
+    expect(rentalWeights(undefined, { VAST_H3_WEIGHTS: 'bf16, pruned-bf16' })).toEqual(['int8', 'bf16', 'pruned-bf16']);
+    expect(rentalWeights(['pruned-bf16'], { VAST_H3_WEIGHTS: 'bf16' })).toEqual(['int8', 'pruned-bf16']);
+    expect(() => rentalWeights(['fp8'], {})).toThrow('--weights must be one of int8, pruned-bf16, bf16, got "fp8".');
+    expect(() => rentalWeights(undefined, { VAST_H3_WEIGHTS: 'fp8' })).toThrow(/VAST_H3_WEIGHTS must be one of/);
+  });
+
+  it('refuses to rent when VAST_DISK_GB cannot hold the files of the weights', async () => {
+    const need = rentalDiskGb(['int8', 'bf16']);
+    expect(need).toBeGreaterThan(rentalDiskGb(['int8']));
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await expect(up(vast, { weights: ['bf16'], env: { ...env, VAST_DISK_GB: String(need - 1) } })).rejects.toThrow(
+      `The weights int8, bf16 need about ${need} GB of disk; VAST_DISK_GB is ${need - 1}. Set VAST_DISK_GB=${need} or more in .env.`,
+    );
+    expect(vast.created).toEqual([]);
+
+    const roomy = fakeVast({ offers: [offer(1.2)] });
+    await up(roomy, { weights: ['bf16'], env: { ...env, VAST_DISK_GB: String(need) } });
+    expect(String(roomy.created[0]!.body.onstart)).toContain(H3_WEIGHT_FILES.bf16.fl2va.path.split('/').at(-1));
+  });
+});
+
 describe('gpu up – Fun ControlNet provisioning (ST-225)', () => {
-  it('adds the patch, SDPose and RT-DETR downloads to the template on-start script before its entrypoint', async () => {
+  it('adds the patch, SDPose and RT-DETR downloads to the on-start script before its entrypoint', async () => {
     const vast = fakeVast({ offers: [offer(1.2)] });
     await up(vast);
     const onstart = String(vast.created[0]!.body.onstart);
-    for (const url of [
-      'https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors',
-      'https://huggingface.co/Comfy-Org/SDPose/resolve/main/checkpoints/sdpose_wholebody_fp16.safetensors',
-      'https://huggingface.co/Comfy-Org/SDPose/resolve/main/diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors',
+    for (const file of [
+      'model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors',
+      'Comfy-Org/SDPose/resolve/main/checkpoints/sdpose_wholebody_fp16.safetensors',
+      'Comfy-Org/SDPose/resolve/main/diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors',
     ]) {
-      expect(onstart).toContain(url);
+      expect(onstart).toContain(file);
     }
-    expect(onstart).toContain('PROVISIONING_COMFYUI_WORKFLOWS');
-    expect(onstart.indexOf('curl -L --fail')).toBeLessThan(onstart.indexOf('entrypoint.sh'));
-  });
-
-  it('refuses to rent when the template has no on-start script', async () => {
-    const vast = fakeVast({ offers: [offer(1.2)], templateMissing: true });
-    await expect(up(vast)).rejects.toThrow(/has no on-start script/);
-    expect(vast.created).toEqual([]);
+    expect(onstart.indexOf('sdpose_wholebody')).toBeLessThan(onstart.indexOf('entrypoint.sh'));
   });
 });

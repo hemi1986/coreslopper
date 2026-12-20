@@ -292,7 +292,6 @@ describe('shot notes in the shot modal', () => {
       ['minimax-h3-max\tdraft', 'MiniMax H3 Max · draft (minimax-h3-max)'],
       ['minimax-h3-max\tquality', 'MiniMax H3 Max · quality (minimax-h3-max)'],
       ['minimax-h3-max\tplain', 'MiniMax H3 Max · plain H3, 20 steps (minimax-h3-max)'],
-      ['minimax-h3', 'MiniMax H3 (local) (minimax-h3)'],
       ['ltx-2.5', 'LTX 2.5 (draft) (ltx-2.5)'],
       ['ltx-2.5-quality', 'LTX 2.5 (quality) (ltx-2.5-quality)'],
       ['wan-2.2', 'Wan 2.2 (no sound) (wan-2.2)'],

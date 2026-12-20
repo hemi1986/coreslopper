@@ -259,31 +259,18 @@ export class VastClient {
     return instances.map((raw: Record<string, unknown>) => instanceOf(raw)).filter((instance) => instance.label === label);
   }
 
-  /** The on-start script of a template, so a rent can add its provisioning before the entrypoint runs. */
-  async templateOnstart(template: string): Promise<string> {
-    const filters = encodeURIComponent(JSON.stringify({ hash_id: { eq: template } }));
-    const body = await this.call('GET', `/template/?select_filters=${filters}`);
-    const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-    const nested = record.templates ?? record.template;
-    const list = Array.isArray(nested) ? (nested as Record<string, unknown>[]) : [nested && typeof nested === 'object' ? (nested as Record<string, unknown>) : record];
-    const entry = list.find((candidate) => candidate.hash_id === template) ?? list[0];
-    const onstart = entry?.onstart ?? entry?.on_start;
-    if (typeof onstart !== 'string' || onstart.trim() === '') {
-      throw new ConfigError(`vast.ai template ${template} has no on-start script; cannot provision the Fun ControlNet files.`);
-    }
-    return onstart;
-  }
-
   /** Rent an offer with a template; the access token becomes the portal's `WEB_PASSWORD` (F4, F8, F10). */
   async createInstance(
     offerId: string,
-    request: { template: string; label: string; diskGb: number; token: string; onstart?: string },
+    request: { template: string; label: string; diskGb: number; token: string; onstart?: string; image?: string },
   ): Promise<string> {
     const body = await this.call(
       'PUT',
       `/asks/${encodeURIComponent(offerId)}/`,
       {
         template_hash_id: request.template,
+        // The template's image at another version: the template stays the source of ports, env and filters.
+        ...(request.image ? { image: request.image } : {}),
         label: request.label,
         disk: request.diskGb,
         ...(request.onstart ? { onstart: request.onstart } : {}),
@@ -386,11 +373,6 @@ export class VastClient {
   }
 }
 
-/** The shipped MiniMax H3 workflows of the vast provider (ST-076). */
-export function vastWorkflowsDir(): string {
-  return join(repoRoot(), 'comfyui/vast');
-}
-
 /**
  * The ready rental's ComfyUI as a vast generation sees it now (`VAST_COMFYUI_URL`, `VAST_COMFYUI_TOKEN`). `gpu up`
  * writes them to the workspace's `.env` and `gpu down` removes them, maybe in another process (the board, a terminal)
@@ -416,8 +398,8 @@ export interface VastProviderOptions extends Omit<ComfyUIProviderOptions, 'baseU
 }
 
 /**
- * The `vast` provider (ADR 0059, ST-074): the ComfyUI adapter on the ready rental's ComfyUI, with the MiniMax H3
- * workflows of `comfyui/vast/`. Every request goes to the rental's HTTPS quick tunnel and carries its access token;
+ * The `vast` provider (ADR 0059, ST-074): the ComfyUI adapter on the ready rental's ComfyUI, with the MiniMax H3 Max
+ * graph of `comfyui/workflows/` (ADR 0077). Every request goes to the rental's HTTPS quick tunnel and carries its access token;
  * `COMFYUI_URL` is never used. Without a ready rental it is not built (`GpuNotReadyError`), so nothing is queued.
  */
 export class VastProvider extends ComfyUIProvider {
@@ -438,7 +420,6 @@ export class VastProvider extends ComfyUIProvider {
     super({
       ...options,
       baseUrl: serverUrl,
-      workflowsDir: options.workflowsDir ?? vastWorkflowsDir(),
       fetchImpl,
       name: 'vast',
     });
@@ -450,8 +431,8 @@ export class VastProvider extends ComfyUIProvider {
    */
   protected override modelFilesInstallHint(): string {
     return (
-      'Download them into the rental\'s ComfyUI models folder, or run gpu down && gpu up: ' +
-      'a fresh rental downloads the Fun ControlNet patch, SDPose and RT-DETR at boot.'
+      'Download them into the rental\'s ComfyUI models folder, or run gpu down && gpu up --weights <weights>: ' +
+      'a fresh rental downloads the Max graph\'s files of the weights it is asked for at boot.'
     );
   }
 

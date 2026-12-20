@@ -128,66 +128,49 @@ targets:
         params: { request_format: content, duration: 5, min_duration: 5, resolution: 768P, ratio: adaptive }
         pricing: { unit: second, usd: 0.0299 }
 
-  # MiniMax H3 on the rented vast GPU (comfyui/vast/, ADR 0059). Clips cost $0; the rental carries the cost, and
-  # the run prints its estimated rent time and cost. Rent with `gpu up` after the dry run, `gpu down` after the run.
-  # The aspect comes from the case (width/height) or bench.yaml's master size; 2.07 MP is 1920x1080 or 1080x1920.
-  vast-h3:
-    description: vast MiniMax H3 as the catalog runs it (0.9 MP clips, 0.4 MP lip-sync, 20 steps)
+  # MiniMax H3 Max on the rented vast GPU (ADR 0059, ADR 0077): the same graph and presets as locally. Clips cost
+  # $0; the rental carries the cost, and the run prints its estimated rent time and cost. Rent with `gpu up` after the
+  # dry run (`gpu up --weights bf16` for the bf16 target), `gpu down` after the run. The aspect comes from the case
+  # (width/height) or bench.yaml's master size.
+  vast-max:
+    description: vast MiniMax H3 Max on its default preset (Pika Flex, ~1 MP, int8 weights)
     provider: vast
     operations:
-      imageToVideo: { params: { megapixels: 0.9 } }
-      firstLastFrameToVideo: { params: { megapixels: 0.9 } }
-      lipSync: { params: { megapixels: 0.4 } }
+      textToVideo: {}
+      imageToVideo: {}
+      firstLastFrameToVideo: {}
+      lipSync: {}
 
-  vast-h3-lightning:
-    description: vast MiniMax H3 at 0.9 MP with the Lightning LoRA (8 steps)
+  vast-max-quality:
+    description: vast MiniMax H3 Max at the quality preset's settings (Pika Flex, 2.0 MP at full size, sound pass)
     provider: vast
     operations:
-      imageToVideo: { params: { megapixels: 0.9, node_inputs: { "cs:lightning.value": true } } }
-      firstLastFrameToVideo: { params: { megapixels: 0.9, node_inputs: { "cs:lightning.value": true } } }
+      imageToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: true } }
+      firstLastFrameToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: true } }
+      lipSync: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0 } }
 
-  # The Full HD catalog models by their id (ST-096): their params and length limit (15 s for clips) come along.
-  vast-h3-fhd:
-    description: vast MiniMax H3 in Full HD (2.07 MP clips and lip-sync, 20 steps; clips up to 10 s)
+  vast-max-bf16:
+    description: vast MiniMax H3 Max on its default preset with the bf16 weights (needs gpu up --weights bf16)
     provider: vast
     operations:
-      imageToVideo: { params: { megapixels: 2.07 } }
-      firstLastFrameToVideo: { params: { megapixels: 2.07 } }
-      lipSync: { model: minimax-h3-fhd-lipsync }
+      imageToVideo: { params: { weights: bf16 } }
+      firstLastFrameToVideo: { params: { weights: bf16 } }
+      lipSync: { params: { weights: bf16 } }
 
-  vast-h3-fhd-lightning:
-    description: vast H3 Full HD as the catalog runs it (2.07 MP, Lightning LoRA, 8 steps, up to 15 s)
+  # The H3 Prompt against the case's own (SHOT 1:) prompt (ST-205), on the Max graph.
+  vast-max-shot-prompt:
+    description: vast MiniMax H3 Max text-to-video with the case's own (SHOT 1:) prompt
     provider: vast
     operations:
-      imageToVideo: { model: minimax-h3-fhd }
-      firstLastFrameToVideo: { model: minimax-h3-fhd }
+      textToVideo: {}
 
-  # MiniMax H3 on the rented GPU with the old SHOT prompt and with the H3 prompt (ST-205): run the `h3-prompt` set on
-  # both once when a GPU is rented anyway, and record the result in docs/research/vast-minimax-h3/README.md.
-  vast-h3-shot-prompt:
-    description: vast MiniMax H3 text-to-video with the case's own (SHOT 1:) prompt
+  vast-max-h3-prompt:
+    description: vast MiniMax H3 Max text-to-video with the case's H3 prompt
     provider: vast
     operations:
-      textToVideo: { params: { megapixels: 0.9 } }
+      textToVideo: { prompt: h3 }
 
-  vast-h3-h3-prompt:
-    description: vast MiniMax H3 text-to-video with the case's H3 prompt
-    provider: vast
-    operations:
-      textToVideo: { prompt: h3, params: { megapixels: 0.9 } }
-
-  # Camera shots (ST-219, ADR 0072 decision 4): run the `camera-shots` set on both to see whether a camera clause moves
-  # the camera on the Max graph's Pika Flex preset as it does on plain H3. `turbo` goes through `node_inputs`, because the batch keeps
-  # `params.turbo` for local clips and never hands it to a plain H3 graph.
-  camera-h3:
-    description: Local plain MiniMax H3 with the camera-shot settings (20 steps, no turbo LoRA, references at full size)
-    provider: comfyui
-    operations:
-      referenceToVideo:
-        model: minimax-h3
-        prompt: h3
-        params: { steps: 20, ref_image_size: max, node_inputs: { "cs:turbo.value": false } }
-
+  # Camera shots (ST-219, ADR 0072 decision 4): the `camera-shots` set on the Max graph's Pika Flex preset.
   camera-pika:
     description: Local MiniMax H3 Max on its Pika Flex preset (the Pika Flex LoRA in 6 steps) reference-to-video, with the Flex prompt
     provider: comfyui

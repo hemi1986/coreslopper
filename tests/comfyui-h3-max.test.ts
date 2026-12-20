@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ComfyUIProvider,
+  H3_CONTROL_MODEL_FILES,
   inspectWorkflow,
   nodesWithTitle,
   parseWorkflow,
@@ -526,9 +527,9 @@ describe('the MiniMax H3 Max workflow', () => {
     }
     // A graph of another family has no Mode combo, so it runs neither mode.
     for (const extra of [guided, { references: ['s.png'], extendVideo: 'c.mp4' }]) {
-      const build = comfy.buildPrompt(input({ ...extra, model: 'h3-i2v' }, {}), 'imageToVideo', guidedUploads);
+      const build = comfy.buildPrompt(input({ ...extra, model: 'ltx-i2v' }, {}), 'imageToVideo', guidedUploads);
       await expect(build).rejects.toThrow(ConfigError);
-      await expect(comfy.buildPrompt(input({ ...extra, model: 'h3-i2v' }, {}), 'imageToVideo', guidedUploads)).rejects.toThrow(
+      await expect(comfy.buildPrompt(input({ ...extra, model: 'ltx-i2v' }, {}), 'imageToVideo', guidedUploads)).rejects.toThrow(
         'has no node titled cs:mode',
       );
     }
@@ -585,14 +586,33 @@ describe('the MiniMax H3 Max workflow', () => {
     expect(one(workflow, 'cs_better_sound').inputs.value).toBe(false);
   });
 
-  it('loads the same Fun ControlNet Union 2.0 patch as the pose control graph (ADR 0073)', () => {
-    const read = (name: string) => readFileSync(join(WORKFLOWS, `${name}.json`), 'utf8');
-    const pose = parseWorkflow(read('h3-t2v-control-pose'), 'h3-t2v-control-pose');
-    const patch = Object.values(pose).find((node) => node.class_type === 'ModelPatchLoader')!.inputs.name as string;
-    expect(patch).toBe('minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors');
-    const max = parseWorkflow(read('h3-max'), 'h3-max');
+  it('loads the Fun ControlNet Union 2.0 patch that doctor checks for (ADR 0073)', () => {
+    const patch = H3_CONTROL_MODEL_FILES.patch.file;
+    const max = parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max');
     const files = Object.values(max).flatMap((node) => Object.values(node.inputs).filter((value) => typeof value === 'string'));
     expect(files).toContain(patch);
     expect(files.filter((value) => /fun_controlnet/.test(String(value)))).toEqual([patch]);
+  });
+
+  it('runs on the weights of params.weights: int8 as shipped, or the pruned-bf16 or bf16 files', async () => {
+    const files = (workflow: ComfyWorkflow) =>
+      Object.values(workflow).flatMap((node) => Object.values(node.inputs).filter((value): value is string => typeof value === 'string'));
+    const shipped = files(await comfy.buildPrompt(input({}, { speed: 'Pika Flex' }), 'textToVideo'));
+    expect(shipped).toContain('minimax_h3_fl2va_pruned_int8_convrot.safetensors');
+    expect(files(await comfy.buildPrompt(input({}, { speed: 'Pika Flex', weights: 'int8' }), 'textToVideo'))).toEqual(shipped);
+    const pruned = files(await comfy.buildPrompt(input({}, { speed: 'Pika Flex', weights: 'pruned-bf16' }), 'textToVideo'));
+    expect(pruned).toEqual(
+      expect.arrayContaining([
+        'minimax_h3_fl2va_pruned_bf16.safetensors',
+        'minimax_h3_ref2va_pruned_bf16.safetensors',
+        'qwen3vl_32b_minimax_h3_int8_convrot.safetensors',
+        'minimax_h3_video_vae_fp16.safetensors',
+        'minimax_h3_fun_controlnet_union_2.0_pruned_bf16.safetensors',
+      ]),
+    );
+    expect(pruned.filter((file) => /^minimax_h3_(fl2va|ref2va)_pruned_int8/.test(file))).toEqual([]);
+    await expect(comfy.buildPrompt(input({}, { weights: 'fp4' }), 'textToVideo')).rejects.toThrow(
+      'ComfyUI param weights must be one of int8, pruned-bf16, bf16, got "fp4".',
+    );
   });
 });

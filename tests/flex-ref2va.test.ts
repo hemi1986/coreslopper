@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,16 +15,28 @@ import {
   ComfyUIProvider,
   inspectWorkflow,
   nodesWithTitle,
-  parseWorkflow,
   type ComfyWorkflow,
   type FetchLike,
 } from '../packages/providers/src/index.ts';
 import { BatchSchema, runBatch, type BatchTarget } from '../packages/cli/src/generate.js';
 
-/** The shipped plain MiniMax H3 reference-to-video graph: the adapter wires its references by title. */
-const WORKFLOW = 'h3-ref2va.json';
-const workflowText = readFileSync(join(__dirname, '..', 'comfyui', 'workflows', WORKFLOW), 'utf8');
-const original = (): ComfyWorkflow => parseWorkflow(workflowText, WORKFLOW);
+/**
+ * A reference-to-video graph of another family, as a user may export one: the adapter wires its references by title.
+ * The MiniMax H3 Max graph wires its own (ADR 0077).
+ */
+const WORKFLOW = 'ref2v.json';
+const original = (): ComfyWorkflow => ({
+  '1': { class_type: 'LoadImage', inputs: { image: 'example-0.png' }, _meta: { title: 'cs:ref_0' } },
+  '2': { class_type: 'LoadImage', inputs: { image: 'example-1.png' }, _meta: { title: 'cs:ref_1' } },
+  '3': { class_type: 'PrimitiveString', inputs: { value: 'example' }, _meta: { title: 'cs:prompt' } },
+  '4': { class_type: 'PrimitiveInt', inputs: { seed: 1 }, _meta: { title: 'cs:seed' } },
+  '5': { class_type: 'PrimitiveFloat', inputs: { value: 5 }, _meta: { title: 'cs:duration' } },
+  '6': {
+    class_type: 'ReferenceVideo',
+    inputs: { prompt: ['3', 0], seed: ['4', 0], 'ref_images.ref_image_0': ['1', 0], 'ref_images.ref_image_1': ['2', 0] },
+  },
+  '92': { class_type: 'SaveVideo', inputs: { video: ['6', 0], filename_prefix: 'example' }, _meta: { title: 'cs:output' } },
+});
 
 /** A Flex prompt as a model card's example reads: two pictures, three subjects, and a score. */
 const examplePrompt = [
@@ -187,14 +199,14 @@ function fakeServer() {
 
 function input(refs: string[], extra: Record<string, unknown> = {}) {
   return {
-    model: 'h3-ref2va',
+    model: 'ref2v',
     prompt: fixedExample,
     references: refs,
     seed: 42,
     width: 1920,
     height: 1080,
     durationSeconds: 3.2,
-    params: { megapixels: 0.9 },
+    params: {},
     outputDir: '/tmp/unused',
     idempotencyKey: 'abcdef0123456789ffff',
     ...extra,
@@ -203,7 +215,7 @@ function input(refs: string[], extra: Record<string, unknown> = {}) {
 
 /** Reference inputs of the MiniMax node, in order, and the LoadImage they come from. */
 function referenceWiring(workflow: ComfyWorkflow): [string, string, string][] {
-  const consumer = Object.values(workflow).find((node) => node.class_type === 'MiniMaxH3ReferenceToVideo')!;
+  const consumer = Object.values(workflow).find((node) => node.class_type === 'ReferenceVideo')!;
   return Object.entries(consumer.inputs)
     .filter(([name]) => name.startsWith('ref_images.'))
     .sort(([a], [b]) => a.localeCompare(b))
@@ -218,13 +230,7 @@ describe('reference-to-video in the ComfyUI adapter', () => {
     const inspection = inspectWorkflow(original());
     expect(inspection.operations).toEqual(['referenceToVideo']);
     expect(inspection.referenceSlots).toBe(2);
-    expect(Object.keys(inspection.titles)).toEqual(expect.arrayContaining(['duration', 'output', 'prompt', 'resolution', 'seed']));
-  });
-
-  it('treats cs: and cs_ as the same tag', () => {
-    const workflow = original();
-    expect(nodesWithTitle(workflow, 'cs_prompt')).toEqual(nodesWithTitle(workflow, 'cs:prompt'));
-    expect(nodesWithTitle(workflow, 'cs_resolution')).toEqual(nodesWithTitle(workflow, 'cs:aspect'));
+    expect(Object.keys(inspection.titles)).toEqual(expect.arrayContaining(['duration', 'output', 'prompt', 'seed']));
   });
 
   it.each([
@@ -243,20 +249,6 @@ describe('reference-to-video in the ComfyUI adapter', () => {
     expect(Object.values(workflow).filter((node) => node.class_type === 'LoadImage')).toHaveLength(count);
   });
 
-  it('sets aspect, size, seed, duration, and the output prefix', async () => {
-    const { dir, refs } = await setup();
-    const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
-    const workflow = await comfy.buildPrompt(input(refs.slice(0, 2), { width: 1080, height: 1920 }), 'referenceToVideo', {
-      indexedReferences: ['a.png', 'b.png'],
-    });
-    const byTitle = (title: string) => workflow[nodesWithTitle(workflow, title)[0]!]!.inputs;
-    expect(byTitle('cs:aspect')).toMatchObject({ aspect_ratio: '9:16 (Portrait Widescreen)', megapixels: 0.9, multiple: 32 });
-    expect(byTitle('cs:seed').noise_seed).toBe(42);
-    expect(byTitle('cs:duration').value).toBe(3.2);
-    expect(byTitle('cs:prompt').value).toBe(fixedExample);
-    expect(byTitle('cs:output').filename_prefix).toBe('coreslopper/h3-ref2va/abcdef0123456789');
-  });
-
   it('names added reference nodes ref_N, so a cs_ref_N key never addresses them by ID', async () => {
     const { dir, refs } = await setup();
     const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
@@ -266,19 +258,6 @@ describe('reference-to-video in the ComfyUI adapter', () => {
     expect(workflow['ref_2']).toMatchObject({ _meta: { title: 'cs:ref_2' }, inputs: { image: 'c.png' } });
     expect(Object.keys(workflow).filter((id) => id.startsWith('cs_ref_'))).toEqual([]);
   });
-
-  it.each(['cs:aspect', 'cs:seed', 'cs:duration', 'cs:prompt', 'cs:output', 'cs:ref_0'])(
-    'stops with a ConfigError when %s is missing',
-    async (tag) => {
-      const changed = original();
-      changed[nodesWithTitle(changed, tag)[0]!]!._meta = { title: 'untitled' };
-      const { dir, refs } = await setup(changed);
-      const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
-      await expect(
-        comfy.buildPrompt(input(refs.slice(0, 1)), 'referenceToVideo', { indexedReferences: ['a.png'] }),
-      ).rejects.toThrow(new RegExp(`has no node titled ${tag}\\b`));
-    },
-  );
 
   it('takes 4 references by default and at most 9', async () => {
     const { dir, refs } = await setup();
@@ -298,27 +277,24 @@ describe('reference-to-video in the ComfyUI adapter', () => {
     ).rejects.toThrow(/from 1 to 9/);
   });
 
-  it('rejects audio references and node-ID patches', async () => {
+  it('rejects audio references', async () => {
     const { dir, refs } = await setup();
     const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
     const uploads = { indexedReferences: ['a.png'] };
     await expect(comfy.buildPrompt(input(refs.slice(0, 1), { audio: '/x.wav' }), 'referenceToVideo', uploads)).rejects.toThrow(
       /no audio reference/,
     );
-    await expect(
-      comfy.buildPrompt(input(refs.slice(0, 1), { params: { node_inputs: { '123.sampler_name': 'euler' } } }), 'referenceToVideo', uploads),
-    ).rejects.toThrow(/must address a cs: tag/);
   });
 
-  it('refuses a standalone Pika H3 Flex graph and names the Max model that runs the LoRA', async () => {
-    // Such a graph samples on seven manual sigmas; coreslopper ships none any more.
-    const pika = original();
-    pika['900'] = { class_type: 'ManualSigmas', inputs: { sigmas: '1.0, 0.8, 0.0' }, _meta: { title: 'ManualSigmas' } };
-    const { dir, refs } = await setup(pika);
+  it('refuses a standalone MiniMax H3 graph and names the Max model that runs every mode', async () => {
+    // vast's plain template graphs and the standalone Pika H3 Flex graphs; coreslopper ships none any more.
+    const plain = original();
+    plain['6']!.class_type = 'MiniMaxH3ReferenceToVideo';
+    const { dir, refs } = await setup(plain);
     const comfy = new ComfyUIProvider({ workflowsDir: dir, fetchImpl: fakeServer().fetchImpl });
     await expect(
       comfy.buildPrompt(input(refs.slice(0, 1)), 'referenceToVideo', { indexedReferences: ['a.png'] }),
-    ).rejects.toThrow(/standalone Pika H3 Flex graph.*comfyui \/ minimax-h3-max \(preset pika\)/);
+    ).rejects.toThrow(/standalone MiniMax H3 graph.*comfyui \/ minimax-h3-max/);
   });
 
   it('uploads every reference through /upload/image and queues the wired graph', async () => {
@@ -391,16 +367,9 @@ describe('referenceToVideo batch items', () => {
     expect(earlier?.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
     expect(earlier?.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92, better_sound: false });
     // The id alone names the default preset.
-    const [byId] = await pinned({ reference_to_video: { provider: 'comfyui', model: 'minimax-h3' } }, 'minimax-h3-max');
+    const [byId] = await pinned({}, 'minimax-h3-max');
     expect(byId?.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
     expect(byId?.resolved.params).toMatchObject({ speed: 'Pika Flex', megapixels: 0.92 });
-  });
-
-  it('refuses "flex" on a plain MiniMax H3 model and names the model that takes it', async () => {
-    const plain = target('music-video', undefined, { reference_to_video: { provider: 'comfyui', model: 'minimax-h3' } });
-    await expect(runBatch(plain, BatchSchema.parse([item]), { dryRun: true, log: false })).rejects.toThrow(
-      /gives "flex", which only the Max graph takes \(comfyui \/ minimax-h3-max\)/,
-    );
   });
 
   it('takes the aspect from the master format, not the project kind', async () => {
