@@ -1011,7 +1011,8 @@ catalog:
           shows "MiniMax-H3-Image" in its interface; coreslopper ships no weights, you are responsible for your own
           license.'
   # MiniMax H3 Ultimate Max (the_frizzy1, MIT, v1.3.1; ST-232): one graph, comfyui/workflows/h3-max.json, for
-  # every MiniMax H3 mode. The local default for the video operations since 2026-12-18 (user). Needs the node packs
+  # every MiniMax H3 mode. The local default for text to video and Ripple; image-to-video, first/last frame and
+  # reference-to-video went back to MiniMax H3 + Pika Flex on 2026-12-20 (user). Needs the node packs
   # ComfyUI-piFlow 1.4.3+, ComfyUI-Steppe 1.4.1+ and ComfyUI-WepeNerd; files in comfyui/README.md.
   - provider: comfyui
     id: minimax-h3-max
@@ -1047,7 +1048,6 @@ catalog:
         maxDuration: 10
         h3: base
         h3Max: true
-        default: true
         notes: "MiniMax H3 Ultimate Max; the operation picks the mode (T2V, I2V, First + last frame, R2V; a pose control video
           runs ControlNet (pose) at speed None, 20 steps; guide frames run Multiframe, a clip to continue runs Extend).
           The MiniMax turbo LoRA (8 steps) at half size, then
@@ -1066,7 +1066,6 @@ catalog:
         maxDuration: 10
         h3: base
         h3Max: true
-        default: true
         notes: "MiniMax H3 Ultimate Max; the operation picks the mode (T2V, I2V, First + last frame, R2V; a pose control video
           runs ControlNet (pose) at speed None, 20 steps; guide frames run Multiframe, a clip to continue runs Extend).
           The MiniMax turbo LoRA (8 steps) at half size, then
@@ -1085,7 +1084,6 @@ catalog:
         maxDuration: 10
         h3: ref
         h3Max: true
-        default: true
         notes: "MiniMax H3 Ultimate Max; the operation picks the mode (T2V, I2V, First + last frame, R2V; a pose control video
           runs ControlNet (pose) at speed None, 20 steps; guide frames run Multiframe, a clip to continue runs Extend).
           The MiniMax turbo LoRA (8 steps) at half size, then
@@ -1385,6 +1383,7 @@ catalog:
     hint: ~1 MP · ~4 min per clip
     operations:
       image_to_video:
+        default: true
         model: pika-h3-flf2va
         params:
           fps: 24
@@ -1394,6 +1393,7 @@ catalog:
         maxDuration: 10
         pika: fl2va
       first_last_frame:
+        default: true
         model: pika-h3-flf2va
         params:
           fps: 24
@@ -1403,6 +1403,7 @@ catalog:
         maxDuration: 10
         pika: fl2va
       reference_to_video:
+        default: true
         model: pika-h3-ref2va
         params:
           megapixels: 0.98

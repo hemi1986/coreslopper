@@ -100,7 +100,7 @@ describe('the model catalog and the shipped workflows (ADR 0062)', () => {
     expect(resolveOperation(catalog, { operation: 'image_edit', config }).model.id).toBe('flux-2-pro');
     // fal has no first/last-frame model: the local default.
     const flf = resolveOperation(catalog, { operation: 'first_last_frame', config });
-    expect([flf.provider, flf.model.id, flf.source]).toEqual(['comfyui', 'minimax-h3-max', 'local']);
+    expect([flf.provider, flf.model.id, flf.source]).toEqual(['comfyui', 'minimax-h3-pika', 'local']);
   });
 
   it('each group lists its operations once, and only providers that offer one', () => {
