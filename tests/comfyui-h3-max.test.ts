@@ -146,7 +146,7 @@ function guideChain(workflow: ComfyWorkflow, chosen: string, reference: string):
 }
 
 describe('the MiniMax H3 Max workflow', () => {
-  it('fits every clip operation, without warnings', () => {
+  it('fits every clip operation; warns only that MiniMax turbo applies partly on the int8_convrot base', () => {
     const inspection = inspectWorkflow(parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max'));
     expect(inspection.kind).toBe('video');
     expect(inspection.operations).toEqual([
@@ -156,7 +156,7 @@ describe('the MiniMax H3 Max workflow', () => {
       'referenceToVideo',
       'rippleVideo',
     ]);
-    expect(inspection.warnings).toEqual([]);
+    expect(inspection.warnings).toEqual([expect.stringMatching(/^speed "MiniMax turbo" applies only partly: .*adaln_proj/)]);
   });
 
   it('carries the guide frame loaders of the export, tagged and feeding their guide of both passes', () => {
@@ -181,10 +181,10 @@ describe('the MiniMax H3 Max workflow', () => {
     const text = readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8');
     const complete = inspectWorkflow(parseWorkflow(text, 'h3-max'));
     expect(complete.titles).toMatchObject({ extendVideo: ['27'], extendSound: ['94:85'] });
-    expect(complete.warnings).toEqual([]);
+    expect(complete.warnings.filter((warning) => !warning.startsWith('speed "MiniMax turbo"'))).toEqual([]);
 
     const older = text.replace(/ cs:(guide_1|guide_at_2|extend_video|extend_sound)\b/g, '');
-    expect(inspectWorkflow(parseWorkflow(older, 'h3-max')).warnings).toEqual([
+    expect(inspectWorkflow(parseWorkflow(older, 'h3-max')).warnings.slice(0, 2)).toEqual([
       'no node titled cs:guide_1, cs:guide_at_2; the Multiframe mode cannot run',
       'no node titled cs:extend_video, cs:extend_sound; the Extend mode cannot run',
     ]);

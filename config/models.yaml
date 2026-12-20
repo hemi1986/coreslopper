@@ -1032,7 +1032,8 @@ catalog:
           runs ControlNet (pose) at speed None, 20 steps; guide frames run Multiframe, a clip to continue runs Extend).
           The MiniMax turbo LoRA (8 steps) at half size, then
           Steppe 2x to 2.0 MP (1920x1088 at 16:9), and Better sound: plain H3 redoes the sound while it looks at
-          the finished clip. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
+          the finished clip. The turbo LoRAs are bf16 files and apply only partly on the graph's int8_convrot base
+          (ComfyUI skips their adaln_proj patches; doctor warns). 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
       image_to_video:
@@ -1050,7 +1051,8 @@ catalog:
           runs ControlNet (pose) at speed None, 20 steps; guide frames run Multiframe, a clip to continue runs Extend).
           The MiniMax turbo LoRA (8 steps) at half size, then
           Steppe 2x to 2.0 MP (1920x1088 at 16:9), and Better sound: plain H3 redoes the sound while it looks at
-          the finished clip. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
+          the finished clip. The turbo LoRAs are bf16 files and apply only partly on the graph's int8_convrot base
+          (ComfyUI skips their adaln_proj patches; doctor warns). 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
       first_last_frame:
@@ -1068,7 +1070,8 @@ catalog:
           runs ControlNet (pose) at speed None, 20 steps; guide frames run Multiframe, a clip to continue runs Extend).
           The MiniMax turbo LoRA (8 steps) at half size, then
           Steppe 2x to 2.0 MP (1920x1088 at 16:9), and Better sound: plain H3 redoes the sound while it looks at
-          the finished clip. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
+          the finished clip. The turbo LoRAs are bf16 files and apply only partly on the graph's int8_convrot base
+          (ComfyUI skips their adaln_proj patches; doctor warns). 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
       reference_to_video:
@@ -1086,7 +1089,8 @@ catalog:
           runs ControlNet (pose) at speed None, 20 steps; guide frames run Multiframe, a clip to continue runs Extend).
           The MiniMax turbo LoRA (8 steps) at half size, then
           Steppe 2x to 2.0 MP (1920x1088 at 16:9), and Better sound: plain H3 redoes the sound while it looks at
-          the finished clip. 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
+          the finished clip. The turbo LoRAs are bf16 files and apply only partly on the graph's int8_convrot base
+          (ComfyUI skips their adaln_proj patches; doctor warns). 24 fps, 17n+5 frames, clip sound kept. License: the MiniMax H3 Community License
           excludes the EU, the UK, South Korea and the US (a licence there on request from MiniMax); coreslopper
           ships no weights."
       video_ripple:

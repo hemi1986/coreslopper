@@ -93,10 +93,31 @@ export function h3MaxWarnings(workflow: ComfyWorkflow): string[] {
     ['Extend', [H3_MAX_TAGS.extendVideo, H3_MAX_TAGS.extendSound]],
     ['Ripple', [H3_MAX_TAGS.rippleIn, H3_MAX_TAGS.rippleFrames, H3_MAX_TAGS.rippleSound, H3_MAX_TAGS.rippleApply]],
   ] as const;
-  return modes.flatMap(([mode, tags]) => {
+  const warnings = modes.flatMap(([mode, tags]) => {
     const missing = tags.filter((tag) => tagged(workflow, tag).length === 0).map((tag) => tag.replace(/^cs_/, 'cs:'));
     return missing.length > 0 ? [`no node titled ${missing.join(', ')}; the ${mode} mode cannot run`] : [];
   });
+  const turbo = turboOnConvrot(workflow);
+  if (turbo) warnings.push(turbo);
+  return warnings;
+}
+
+/**
+ * The MiniMax turbo LoRAs come as bf16 files for the bf16 base; on the graph's int8_convrot base ComfyUI skips their
+ * adaln_proj patches ("shape '[96768, 8]' is invalid"), so speed "MiniMax turbo" applies only partly. pi-H3 ships
+ * int8_convrot adapters that match the base, and Pika Flex loads without that error.
+ */
+function turboOnConvrot(workflow: ComfyWorkflow): string | undefined {
+  const files = Object.values(workflow).flatMap((node) =>
+    Object.values(node.inputs).filter((value): value is string => typeof value === 'string' && value.endsWith('.safetensors')),
+  );
+  const turbo = files.filter((file) => /^minimax_h3_.*turbo.*_bf16\.safetensors$/.test(file));
+  const convrot = files.some((file) => /^minimax_h3_(fl2va|ref2va)_.*int8_convrot\.safetensors$/.test(file));
+  if (turbo.length === 0 || !convrot) return undefined;
+  return (
+    `speed "MiniMax turbo" applies only partly: its bf16 LoRAs (${turbo.join(', ')}) do not match the int8_convrot ` +
+    'base, and ComfyUI skips their adaln_proj patches; pick speed "Pika Flex" or "pi-H3" (int8_convrot adapters)'
+  );
 }
 
 function isLink(value: unknown): value is [string, number] {
