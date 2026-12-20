@@ -534,8 +534,10 @@ function setReferences(
   if (images.length > 0) {
     if (input.audio) {
       throw new ConfigError(
-        `ComfyUI workflow ${label} takes no audio reference: MiniMax H3 loses the subject's identity with one. ` +
-          'Describe the sound in overall_soundscape instead.',
+        `ComfyUI workflow ${label} takes no audio: as a reference a voice steers only the sound and the subject's ` +
+          'identity drifts (ADR 0027), and the Max graph has no audio guide anchored at frame 0, which lip-sync needs. ' +
+          'Describe the sound in the soundscape; for lip-sync pick a lip-sync model (minimax-h3-pika-lipsync, or ' +
+          'minimax-h3-pika-lipsync-full at 2.0 MP).',
       );
     }
     const max = params.max_references === undefined ? REF2VA_LIMITS.defaultImages : Number(params.max_references);

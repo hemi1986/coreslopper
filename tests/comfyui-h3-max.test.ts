@@ -266,7 +266,7 @@ describe('the MiniMax H3 Max workflow', () => {
 
     await expect(
       comfy.buildPrompt(input({ references: ['a.png'], audio: 'voice.wav' }), 'referenceToVideo', { indexedReferences: ['up/a.png'] }),
-    ).rejects.toThrow('takes no audio reference');
+    ).rejects.toThrow('has no audio guide anchored at frame 0');
     await expect(
       comfy.buildPrompt(input({ references: references.concat('d.png', 'e.png') }), 'referenceToVideo', {
         indexedReferences: ['1', '2', '3', '4', '5'],
@@ -316,6 +316,9 @@ describe('the MiniMax H3 Max workflow', () => {
     );
     await expect(comfy.buildPrompt(input({ durationSeconds: undefined }), 'textToVideo')).rejects.toThrow('needs durationSeconds');
     await expect(comfy.buildPrompt(input(), 'lipSync')).rejects.toThrow('but the batch item asks for lipSync');
+    await expect(
+      comfy.buildPrompt(input({ references: ['hero.png'], audio: 'vocal.wav' }), 'referenceToVideo', { indexedReferences: ['up/hero.png'] }),
+    ).rejects.toThrow('minimax-h3-pika-lipsync-full at 2.0 MP');
     for (const key of ['cs:speed.choice', 'cs_upscale.index']) {
       await expect(comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { [key]: 'None (20 steps, slow)' } }), 'textToVideo')).rejects.toThrow(
         /cannot set the (speed|upscale); set params\.(speed|upscale)/,

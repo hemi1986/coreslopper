@@ -1212,8 +1212,9 @@ export class ComfyUIProvider implements Provider {
     if (indexed) {
       if (operation === 'referenceToVideo' && input.audio) {
         throw new ConfigError(
-          `ComfyUI workflow ${label} takes no audio reference: MiniMax H3 loses the subject's identity with one. ` +
-            'Describe the sound in overall_soundscape instead.',
+          `ComfyUI workflow ${label} takes no audio reference: as a reference a voice steers only the sound and the ` +
+            "subject's identity drifts (ADR 0027). Describe the sound in overall_soundscape instead; for lip-sync pick " +
+            'a lip-sync model, which anchors the voice at frame 0.',
         );
       }
       const images = uploads.indexedReferences ?? [];
