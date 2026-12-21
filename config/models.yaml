@@ -971,8 +971,38 @@ catalog:
     label: MiniMax H3 Max (rented GPU)
     # The same graph, settings and presets as comfyui / minimax-h3-max, on the rented GPU (ADR 0059, ADR 0077):
     # comfyui/workflows/h3-max.json. $0 per clip, the rental carries the cost.
+    # The default preset is quality, not pika: on the stress-set benchmark (docs/providers.md, vast section) Pika
+    # Flex at 2.0 MP scored best, at about 5.5 min and $0.13 of rent per 5 s clip; the presets otherwise match the
+    # local ones.
     settings: *h3-max-settings
-    presets: *h3-max-presets
+    presets:
+      turbo:
+        label: turbo
+        hint: 2.0 MP via a 2x upscale of half size · best camera moves, breaks people
+        params: { speed: MiniMax turbo, upscale: Steppe 2x, megapixels: 2.0, better_sound: true }
+      fast:
+        label: fast
+        hint: 2.0 MP via a 2x upscale of half size, 4 steps · drafts only, breaks faces
+        params: { speed: pi-H3 4 steps, upscale: Steppe 2x, megapixels: 2.0, better_sound: true }
+      draft:
+        label: draft
+        hint: 0.9 MP via a 2x upscale of half size, 4 steps
+        params: { speed: pi-H3 4 steps, upscale: RelayVSR 2x, megapixels: 0.9, better_sound: false }
+      pika:
+        label: Pika Flex, ~1 MP
+        hint: 1312x736 at 16:9
+        params: { speed: Pika Flex, upscale: 'Off', megapixels: 0.92, better_sound: false }
+      quality:
+        label: quality
+        hint: 2.0 MP at full size · ~5.5 min and ~$0.13 rent per 5 s clip
+        default: true
+        params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: true }
+        notes: "The best people, hands and lip-sync of the vast benchmark (83 %); the sound pass adds a little to
+          the time it measured without it."
+      plain:
+        label: plain H3, 20 steps
+        hint: 0.9 MP at full size, no speed LoRA
+        params: { speed: None, upscale: 'Off', megapixels: 0.9, better_sound: false }
     aliases:
       minimax-h3: plain
       minimax-h3-lipsync: plain

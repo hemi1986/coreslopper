@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadModelsConfig, modelCatalog, resolveModel, type ProjectConfig } from '@coreslopper/core';
+import { defaultPreset, loadModelsConfig, modelCatalog, resolveModel, type ProjectConfig } from '@coreslopper/core';
 import { VastProvider, type ComfyWorkflow } from '../packages/providers/src/index.ts';
 
 const temporary: string[] = [];
@@ -16,14 +16,18 @@ function stringInputs(workflow: ComfyWorkflow): string[] {
 }
 
 describe('the vast models in config/models.yaml', () => {
-  it('offers minimax-h3-max with the same graph, settings and presets as the local server, at no cost per clip', async () => {
+  it('offers minimax-h3-max with the same graph, settings and preset params as the local server, quality as its default', async () => {
     const catalog = modelCatalog(await loadModelsConfig());
     const vast = catalog.models.filter((model) => model.provider === 'vast' && !model.hidden);
     expect(vast.map((model) => model.id)).toEqual(['minimax-h3-max']);
     const local = catalog.models.find((model) => model.provider === 'comfyui' && model.id === 'minimax-h3-max')!;
     const [max] = vast;
     expect(max!.settings).toEqual(local.settings);
-    expect(max!.presets).toEqual(local.presets);
+    const params = (presets: typeof local.presets) => Object.fromEntries(Object.entries(presets ?? {}).map(([name, preset]) => [name, preset.params]));
+    expect(params(max!.presets)).toEqual(params(local.presets));
+    expect(defaultPreset(local)).toBe('pika');
+    // The vast benchmark (docs/providers.md): Pika Flex at 2.0 MP scored best on the rented GPU.
+    expect(defaultPreset(max!)).toBe('quality');
     expect(Object.keys(max!.operations).sort()).toEqual(Object.keys(local.operations).sort());
     for (const entry of Object.values(max!.operations)) {
       expect(entry!.model).toBe('h3-max');

@@ -393,7 +393,7 @@ describe("vast clips on the Max graph's presets", () => {
   it("runs the vast default on the Max graph's default preset, lip-sync included", async () => {
     const catalog = modelCatalog(await loadModelsConfig());
     const config = { providers: ProvidersSchema.parse({ image: 'comfyui', video: 'vast', lipsync: 'vast' }) };
-    expect(resolveModel(catalog, { operation: 'image_to_video', config })).toMatchObject({ catalogId: 'minimax-h3-max', preset: 'pika', maxDuration: 10 });
+    expect(resolveModel(catalog, { operation: 'image_to_video', config })).toMatchObject({ catalogId: 'minimax-h3-max', preset: 'quality', maxDuration: 10 });
     expect(resolveModel(catalog, { operation: 'lipsync', config })).toMatchObject({ provider: 'vast', catalogId: 'minimax-h3-max', model: 'h3-max' });
     const picked = { ...config, model_choice: ModelChoiceSchema.parse({ video: { provider: 'vast', model: 'minimax-h3-fhd' } }) };
     expect(resolveModel(catalog, { operation: 'reference_to_video', config: picked })).toMatchObject({ catalogId: 'minimax-h3-max', preset: 'quality' });

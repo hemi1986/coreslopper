@@ -269,9 +269,10 @@ describe('the wizard page', () => {
     const video = group('video');
     video.provider.value = 'vast';
     video.provider.onchange!();
-    const presets = ['pika', 'turbo', 'fast', 'draft', 'quality', 'plain'];
+    // The vast default preset is quality (the vast benchmark), listed first.
+    const presets = ['quality', 'turbo', 'fast', 'draft', 'pika', 'plain'];
     expect(optionsOf(group('video').model).map(([value]) => value)).toEqual(presets.map((preset) => `minimax-h3-max\t${preset}`));
-    expect(optionsOf(group('video').model)[0]![1]).toMatch(/^MiniMax H3 Max \(rented GPU\) · Pika Flex, ~1 MP – rented GPU/);
+    expect(optionsOf(group('video').model)[0]![1]).toMatch(/^MiniMax H3 Max \(rented GPU\) · quality – rented GPU/);
     const lipsync = group('lipsync');
     lipsync.provider.value = 'vast';
     lipsync.provider.onchange!();
