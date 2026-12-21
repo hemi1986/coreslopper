@@ -130,7 +130,7 @@ targets:
 
   # MiniMax H3 Max on the rented vast GPU (ADR 0059, ADR 0077): the same graph and presets as locally. Clips cost
   # $0; the rental carries the cost, and the run prints its estimated rent time and cost. Rent with `gpu up` after the
-  # dry run (`gpu up --weights bf16` for the bf16 target), `gpu down` after the run. The aspect comes from the case
+  # dry run (`gpu up --weights pruned-bf16,bf16` for the targets on those weights), `gpu down` after the run. The aspect comes from the case
   # (width/height) or bench.yaml's master size.
   vast-max:
     description: vast MiniMax H3 Max on its default preset (Pika Flex, ~1 MP, int8 weights)
@@ -149,20 +149,12 @@ targets:
       firstLastFrameToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: true } }
       lipSync: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0 } }
 
-  vast-max-bf16:
-    description: vast MiniMax H3 Max on its default preset with the bf16 weights (needs gpu up --weights bf16)
-    provider: vast
-    operations:
-      imageToVideo: { params: { weights: bf16 } }
-      firstLastFrameToVideo: { params: { weights: bf16 } }
-      lipSync: { params: { weights: bf16 } }
-
   # The H3 Prompt against the case's own (SHOT 1:) prompt (ST-205), on the Max graph.
   vast-max-shot-prompt:
     description: vast MiniMax H3 Max text-to-video with the case's own (SHOT 1:) prompt
     provider: vast
     operations:
-      textToVideo: {}
+      textToVideo: { prompt: case }
 
   vast-max-h3-prompt:
     description: vast MiniMax H3 Max text-to-video with the case's H3 prompt
@@ -176,6 +168,147 @@ targets:
     provider: comfyui
     operations:
       referenceToVideo: { model: minimax-h3-max }
+
+  # The `stress` set (bench/cases/stress-*.yaml): hard camera moves, fast motion, many people, lip-sync, hands,
+  # first/last frame. Without `prompt` on an operation a Max target sends the prompt form of its speed (Flex/FL2VA on
+  # a Pika speed, the H3 Prompt on any other). One target per preset locally; on vast the matrix weights x speed x
+  # size: the `max-` targets name what they change from the preset in their id.
+  local-max-pika:
+    description: Local MiniMax H3 Max, preset pika (Pika Flex, 0.92 MP, int8)
+    provider: comfyui
+    operations:
+      textToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 0.92, better_sound: false } }
+      imageToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 0.92, better_sound: false } }
+      firstLastFrameToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 0.92, better_sound: false } }
+      referenceToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 0.92, better_sound: false } }
+      lipSync: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 0.92, better_sound: false } }
+
+  local-max-fast:
+    description: Local MiniMax H3 Max, preset fast (pi-H3 4 steps, Steppe 2x to 2.0 MP, int8)
+    provider: comfyui
+    operations: &stress-ops-fast
+      textToVideo: { params: { speed: pi-H3 4 steps, upscale: Steppe 2x, megapixels: 2.0, better_sound: true } }
+      imageToVideo: { params: { speed: pi-H3 4 steps, upscale: Steppe 2x, megapixels: 2.0, better_sound: true } }
+      firstLastFrameToVideo: { params: { speed: pi-H3 4 steps, upscale: Steppe 2x, megapixels: 2.0, better_sound: true } }
+      referenceToVideo: { params: { speed: pi-H3 4 steps, upscale: Steppe 2x, megapixels: 2.0, better_sound: true } }
+      lipSync: { params: { speed: pi-H3 4 steps, upscale: Steppe 2x, megapixels: 2.0, better_sound: true } }
+
+  local-max-plain:
+    description: Local MiniMax H3 Max, preset plain (no speed LoRA, 20 steps, 0.9 MP, int8)
+    provider: comfyui
+    operations:
+      textToVideo: { params: { speed: None, upscale: 'Off', megapixels: 0.9, better_sound: false } }
+      imageToVideo: { params: { speed: None, upscale: 'Off', megapixels: 0.9, better_sound: false } }
+      firstLastFrameToVideo: { params: { speed: None, upscale: 'Off', megapixels: 0.9, better_sound: false } }
+      referenceToVideo: { params: { speed: None, upscale: 'Off', megapixels: 0.9, better_sound: false } }
+      lipSync: { params: { speed: None, upscale: 'Off', megapixels: 0.9, better_sound: false } }
+
+  # vast: Full HD (2.0 MP at full size) on each speed and weights. Rent with
+  # `gpu up --weights pruned-bf16,bf16` (VAST_DISK_GB=440) to run every weights target on one rental.
+  vast-max-pika-fhd:
+    description: vast H3 Max, Pika Flex at 2.0 MP full size (preset quality without the sound pass), int8
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      imageToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      firstLastFrameToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      referenceToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      lipSync: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+
+  vast-max-pika-turbo-fhd:
+    description: vast H3 Max, Pika Flex Turbo (4 steps) at 2.0 MP full size, int8
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: Pika Flex Turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      imageToVideo: { params: { speed: Pika Flex Turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      firstLastFrameToVideo: { params: { speed: Pika Flex Turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      referenceToVideo: { params: { speed: Pika Flex Turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      lipSync: { params: { speed: Pika Flex Turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+
+  vast-max-pih3-fhd:
+    description: vast H3 Max, pi-H3 4 steps at 2.0 MP full size, int8
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: pi-H3 4 steps, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      imageToVideo: { params: { speed: pi-H3 4 steps, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      firstLastFrameToVideo: { params: { speed: pi-H3 4 steps, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      referenceToVideo: { params: { speed: pi-H3 4 steps, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      lipSync: { params: { speed: pi-H3 4 steps, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+
+  vast-max-pih3-upscale:
+    description: vast H3 Max, preset fast (pi-H3 4 steps at half size, Steppe 2x to 2.0 MP), int8
+    provider: vast
+    operations: *stress-ops-fast
+
+  vast-max-plain-fhd:
+    description: vast H3 Max, no speed LoRA (20 steps) at 2.0 MP full size, int8; the slow reference
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      imageToVideo: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      firstLastFrameToVideo: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      referenceToVideo: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      lipSync: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+
+  vast-max-pika-fhd-pruned-bf16:
+    description: vast H3 Max, Pika Flex at 2.0 MP full size on the pruned bf16 weights (gpu up --weights pruned-bf16)
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      imageToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      firstLastFrameToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      referenceToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      lipSync: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+
+  vast-max-pika-fhd-bf16:
+    description: vast H3 Max, Pika Flex at 2.0 MP full size on the bf16 weights (gpu up --weights bf16)
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      imageToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      firstLastFrameToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      referenceToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      lipSync: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+
+  vast-max-turbo-fhd:
+    description: vast H3 Max, MiniMax turbo (8 steps) at 2.0 MP full size on int8, where its bf16 LoRAs apply only partly
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      imageToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      firstLastFrameToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      referenceToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      lipSync: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+
+  vast-max-turbo-fhd-pruned-bf16:
+    description: vast H3 Max, MiniMax turbo (8 steps) at 2.0 MP full size on the pruned bf16 weights, where its LoRAs apply fully
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      imageToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      firstLastFrameToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      referenceToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      lipSync: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+
+  vast-max-turbo-fhd-bf16:
+    description: vast H3 Max, MiniMax turbo (8 steps) at 2.0 MP full size on the bf16 weights, where its LoRAs apply fully
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      imageToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      firstLastFrameToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      referenceToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      lipSync: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+
+  vast-max-plain-fhd-bf16:
+    description: vast H3 Max, no speed LoRA (20 steps) at 2.0 MP full size on the bf16 weights; the best the model can do
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      imageToVideo: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      firstLastFrameToVideo: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      referenceToVideo: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
+      lipSync: { params: { speed: None, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
 
   mock:
     description: Mock provider for tests and dry runs; costs nothing, renders placeholders

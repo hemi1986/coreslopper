@@ -12,11 +12,13 @@ import {
   ensureDir,
   fixturePath,
   formatUsd,
+  generatedFixtureOrder,
   hashFile,
   loadBenchCases,
   loadBenchConfig,
   loadBenchTargets,
   remainingBudget,
+  renderFl2vaPrompt,
   renderFlexPrompt,
   renderH3Prompt,
   readVastServer,
@@ -26,6 +28,7 @@ import {
   writeJsonAtomic,
   type BenchCase,
   type BenchConfig,
+  type BenchFixtureGenerate,
   type BenchPaths,
   type BenchScore,
   type BenchTarget,
@@ -40,6 +43,8 @@ import {
   type ProviderKind,
 } from '@coreslopper/providers';
 import { runBatch, type BatchConfig, type BatchItem, type BatchTarget, type ResolvedItem } from './generate.js';
+import type { H3Weights } from '@coreslopper/providers';
+import { bootMinutes } from './gpu.js';
 import { resolveBinary } from './media.js';
 import { renderBenchReport, type BenchRatings } from './bench-report.js';
 
@@ -163,22 +168,44 @@ export interface BenchImportOptions {
   /** Workspace whose `projects/` holds the source media; default this repository. */
   from?: string;
   cases?: string[];
+  /** Only the cases of this bench set. */
+  set?: string;
   force?: boolean;
+  /** Where generated fixtures run; default the local ComfyUI defaults of `config/models.yaml`. */
+  provider?: ProviderKind;
+  /** Print what would be generated and write nothing. */
+  dryRun?: boolean;
   paths?: BenchPaths;
 }
 
 export interface BenchImportSummary {
   copied: number;
+  generated: number;
   skipped: number;
   missing: string[];
+}
+
+/** The batch item that makes a generated fixture; its references are the case's other fixtures. */
+export function fixtureItem(benchCase: BenchCase, spec: BenchFixtureGenerate): BatchItem {
+  return {
+    operation: spec.operation,
+    role: spec.role,
+    prompt: spec.prompt,
+    references: spec.references.map((name) => fixturePath(benchCase, name)),
+    seed: spec.seed,
+    ...(spec.width ? { width: spec.width } : {}),
+    ...(spec.height ? { height: spec.height } : {}),
+    params: {},
+  } as BatchItem;
 }
 
 export async function importBenchFixtures(options: BenchImportOptions = {}): Promise<BenchImportSummary> {
   const paths = options.paths ?? benchPaths();
   const workspace = resolve(options.from ?? repoRoot());
   const projects = existsSync(join(workspace, 'projects')) ? join(workspace, 'projects') : workspace;
-  const cases = selectBenchCases(await loadBenchCases(paths), { ids: options.cases });
-  const summary: BenchImportSummary = { copied: 0, skipped: 0, missing: [] };
+  const cases = selectBenchCases(await loadBenchCases(paths), { ids: options.cases, set: options.set });
+  const summary: BenchImportSummary = { copied: 0, generated: 0, skipped: 0, missing: [] };
+  const toGenerate: { benchCase: BenchCase; name: string; spec: BenchFixtureGenerate }[] = [];
   for (const benchCase of cases) {
     for (const [name, fixture] of Object.entries(benchCase.fixtures)) {
       const destination = join(paths.root, fixturePath(benchCase, name));
@@ -186,9 +213,14 @@ export async function importBenchFixtures(options: BenchImportOptions = {}): Pro
         summary.skipped += 1;
         continue;
       }
+      if ('generate' in fixture) continue;
       const source = join(projects, fixture.from);
       if (!existsSync(source)) {
         summary.missing.push(`${benchCase.id}.${name}: ${source}`);
+        continue;
+      }
+      if (options.dryRun) {
+        log(`  ${benchCase.id}.${name}: would copy ${source}`);
         continue;
       }
       await ensureDir(dirname(destination));
@@ -210,10 +242,88 @@ export async function importBenchFixtures(options: BenchImportOptions = {}): Pro
       }
       summary.copied += 1;
     }
+    for (const name of generatedFixtureOrder(benchCase.fixtures)) {
+      const fixture = benchCase.fixtures[name]!;
+      if (!('generate' in fixture)) continue;
+      if (existsSync(join(paths.root, fixturePath(benchCase, name))) && !options.force) continue;
+      toGenerate.push({ benchCase, name, spec: fixture.generate });
+    }
   }
-  log(`Fixtures: ${summary.copied} copied, ${summary.skipped} already present, ${summary.missing.length} missing.`);
+  if (toGenerate.length > 0) await generateFixtures(toGenerate, options, paths, summary);
+  log(
+    `Fixtures: ${summary.copied} copied, ${summary.generated} generated, ${summary.skipped} already present, ${summary.missing.length} missing.`,
+  );
   for (const line of summary.missing) log(`  missing ${line}`);
   return summary;
+}
+
+/**
+ * Generate the missing generated fixtures in order (a sheet before its edit) on the import's provider, against the
+ * bench budget; each result is copied to its fixture path. The generation cache keeps a second import free.
+ */
+async function generateFixtures(
+  fixtures: { benchCase: BenchCase; name: string; spec: BenchFixtureGenerate }[],
+  options: BenchImportOptions,
+  paths: BenchPaths,
+  summary: BenchImportSummary,
+): Promise<void> {
+  const provider = options.provider ?? 'comfyui';
+  const config = await loadBenchConfig(paths);
+  const state = await loadBenchState(paths, config);
+  const batch: BatchConfig = {
+    providers: providersFor(provider),
+    models: {},
+    formats: { master: { aspect: 'bench', ...config.master, fps: 30 }, derivatives: [] },
+    batch_cap_usd: config.batch_cap_usd,
+  };
+  const outputDir = join(paths.root, 'fixtures', '.generated');
+  const items = fixtures.map((entry) => fixtureItem(entry.benchCase, entry.spec));
+  log(`Generated fixtures: ${fixtures.length} on ${provider}; each generation passes the bench budget.`);
+  if (options.dryRun) {
+    for (const [index, entry] of fixtures.entries()) {
+      const item = items[index]!;
+      // An edit of a fixture this import generates first can only be quoted once that fixture exists.
+      const waiting = entry.spec.references.filter((name) => !existsSync(join(paths.root, fixturePath(entry.benchCase, name))));
+      if (waiting.length > 0) {
+        log(`  ${entry.benchCase.id}.${entry.name}: ${entry.spec.operation} after ${waiting.join(', ')}`);
+        continue;
+      }
+      const [quote] = await runBatch(batchTarget(paths, state, batch, outputDir, 'bench fixtures'), [item], { dryRun: true, log: false });
+      log(
+        `  ${entry.benchCase.id}.${entry.name}: ${entry.spec.operation} on ${quote?.resolved.provider ?? provider} / ${quote?.resolved.model ?? '?'}, ${formatUsd(quote?.resolved.cost ?? 0)}`,
+      );
+    }
+    return;
+  }
+  for (const [index, entry] of fixtures.entries()) {
+    const label = `[${index + 1}/${fixtures.length}] ${entry.benchCase.id}.${entry.name}`;
+    const waiting = entry.spec.references.filter((name) => !existsSync(join(paths.root, fixturePath(entry.benchCase, name))));
+    if (waiting.length > 0) {
+      summary.missing.push(`${entry.benchCase.id}.${entry.name}: needs ${waiting.join(', ')}`);
+      log(`${label}: skipped, needs ${waiting.join(', ')}`);
+      continue;
+    }
+    let file: string | undefined;
+    let cached = false;
+    try {
+      const [generated] = await runBatch(batchTarget(paths, state, batch, outputDir, 'bench fixtures'), [items[index]!], { log: false });
+      file = generated?.result?.files[0];
+      cached = generated?.result?.cached ?? false;
+      if (!file) throw new ValidationError('the generation returned no file');
+    } catch (error) {
+      // One failed fixture (a missing node pack, a refusal) must not stop the others; a budget stop does.
+      if (error instanceof BudgetError) throw error;
+      const message = (error instanceof Error ? error.message : String(error)).split('\n')[0]!.slice(0, 200);
+      summary.missing.push(`${entry.benchCase.id}.${entry.name}: ${message}`);
+      log(`${label}: failed (${message})`);
+      continue;
+    }
+    const destination = join(paths.root, fixturePath(entry.benchCase, entry.name));
+    await ensureDir(dirname(destination));
+    await copyFile(file, destination);
+    summary.generated += 1;
+    log(`${label}: ${cached ? 'cache hit' : 'generated'} -> ${relative(paths.root, destination)}`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -269,9 +379,10 @@ export interface BenchRunOptions {
 }
 
 /**
- * The rent estimate of a vast bench run, from ST-070's clips on an RTX PRO 6000 (F13–F15 in
- * docs/research/vast-gpu-rental.md): about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by the
- * megapixels and the steps; plus the boot until ComfyUI answers (11.5 and 12.7 min observed). A rough estimate:
+ * The rent estimate of a vast bench run, from the plain H3 clips measured on an RTX PRO 6000
+ * (docs/research/vast-gpu-rental.md): about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by the
+ * megapixels and the steps (a 5 s clip at 0.92 MP on Pika Flex took 85 s on the Max graph, as estimated); plus the boot
+ * until ComfyUI answers (16 min with the Max graph's int8 files, longer with every other weight set a clip names). A rough estimate:
  * larger sizes may take longer than linear.
  */
 export const VAST_ESTIMATE = {
@@ -280,7 +391,7 @@ export const VAST_ESTIMATE = {
   steps: 20,
   /** The steps of each speed of the MiniMax H3 Max graph (ADR 0077); an unknown speed counts as None. */
   speedSteps: { 'pi-H3 4 steps': 4, 'pi-H3 2 steps': 2, 'MiniMax turbo': 8, 'Pika Flex': 6, 'Pika Flex Turbo': 4, None: 20 } as Record<string, number>,
-  bootSeconds: 13 * 60,
+  bootSeconds: 16 * 60,
   /** A clip whose length is not known before the run counts as vast's longest (`maxDuration`). */
   unknownClipSeconds: 10,
 } as const;
@@ -315,7 +426,9 @@ export function vastRentEstimate(
   hourlyPrice: number,
 ): VastRentEstimate {
   const computeSeconds = Math.round(clips.reduce((sum, clip) => sum + vastClipSeconds(clip), 0));
-  const bootSeconds = clips.length > 0 ? VAST_ESTIMATE.bootSeconds : 0;
+  // The rental downloads every weight set a clip names (int8 always), so the boot grows with them.
+  const weights = [...new Set(['int8', ...clips.map((clip) => String(clip.params.weights ?? 'int8'))])] as H3Weights[];
+  const bootSeconds = clips.length > 0 ? Math.max(VAST_ESTIMATE.bootSeconds, bootMinutes(weights) * 60) : 0;
   const seconds = bootSeconds + computeSeconds;
   return {
     clips: clips.length,
@@ -384,15 +497,59 @@ function batchConfig(benchCase: BenchCase, target: BenchTarget, config: BenchCon
   };
 }
 
-export function benchItem(benchCase: BenchCase, target: BenchTarget, seedIndex: number): BatchItem {
+/** The prompt form a case sends on a target: its own prompt, its H3 prompt, or its Flex or FL2VA prompt. */
+export type BenchPromptForm = 'case' | 'h3' | 'flex' | 'fl2va';
+
+/** True for the speeds of the Max graph that run a Pika LoRA, whose prompts are Flex and FL2VA. */
+export function isPikaSpeed(speed: unknown): boolean {
+  return typeof speed === 'string' && /^Pika Flex/.test(speed);
+}
+
+/**
+ * The form a case's prompt takes on a target. `maxSpeed` is the speed a MiniMax H3 Max target resolved to (undefined on
+ * any other model): without a `prompt` on the target's operation, a Pika speed sends the case's Flex or FL2VA prompt
+ * and any other speed its H3 prompt, as `ai-clips` writes them; text-to-video sends its H3 prompt on every speed. A case
+ * without that form sends its own prompt.
+ */
+export function benchPromptForm(benchCase: BenchCase, target: BenchTarget, maxSpeed?: unknown): BenchPromptForm {
+  const spec = target.operations[benchCase.operation];
+  const { operation } = effective(benchCase, target);
+  if (spec?.prompt === 'h3' && benchCase.h3) return 'h3';
+  // Reference-to-video always speaks Flex (Happy Wan and the Max graph alike).
+  if (operation === 'referenceToVideo') return 'flex';
+  if (spec?.prompt === 'case' || maxSpeed === undefined) return 'case';
+  // Text-to-video takes the H3 Prompt's base form on every speed (the catalog's `h3: base`).
+  if (operation === 'textToVideo') return benchCase.h3 ? 'h3' : 'case';
+  if (isPikaSpeed(maxSpeed)) {
+    if (operation === 'lipSync' && benchCase.flex) return 'flex';
+    if ((operation === 'imageToVideo' || operation === 'firstLastFrameToVideo') && benchCase.fl2va) return 'fl2va';
+    return 'case';
+  }
+  return benchCase.h3 ? 'h3' : 'case';
+}
+
+export function benchItem(benchCase: BenchCase, target: BenchTarget, seedIndex: number, maxSpeed?: unknown): BatchItem {
   const spec = target.operations[benchCase.operation];
   const { operation, role } = effective(benchCase, target);
+  const form = benchPromptForm(benchCase, target, maxSpeed);
+  const prompt =
+    form === 'h3'
+      ? { prompt: renderH3Prompt(benchCase.h3!), h3: benchCase.h3 }
+      : form === 'flex'
+        ? { prompt: renderFlexPrompt(benchCase.flex!), ...(operation === 'lipSync' ? { flex: benchCase.flex } : {}) }
+        : form === 'fl2va'
+          ? {
+              prompt: renderFl2vaPrompt(benchCase.fl2va!, {
+                seconds: benchCase.durationSeconds!,
+                lastFrame: operation === 'firstLastFrameToVideo',
+              }),
+              fl2va: benchCase.fl2va,
+            }
+          : { prompt: benchCase.prompt };
   return {
     operation,
     role,
-    ...(spec?.prompt === 'h3' && benchCase.h3
-      ? { prompt: renderH3Prompt(benchCase.h3), h3: benchCase.h3 }
-      : { prompt: operation === 'referenceToVideo' ? renderFlexPrompt(benchCase.flex!) : benchCase.prompt }),
+    ...prompt,
     references: benchCase.inputs.references.map((name) => fixturePath(benchCase, name)),
     ...(benchCase.inputs.audio ? { audio: fixturePath(benchCase, benchCase.inputs.audio) } : {}),
     seed: benchSeed(benchCase, seedIndex),
@@ -400,8 +557,11 @@ export function benchItem(benchCase: BenchCase, target: BenchTarget, seedIndex: 
     ...(benchCase.height ? { height: benchCase.height } : {}),
     ...(benchCase.durationSeconds ? { durationSeconds: benchCase.durationSeconds } : {}),
     params: { ...benchCase.params, ...(spec?.params ?? {}) },
-  };
+  } as BatchItem;
 }
+
+/** The catalog model of the MiniMax H3 Max graph, on comfyui and vast alike. */
+const H3_MAX_MODEL = 'h3-max';
 
 function providerFactory(target: BenchTarget): (kind: ProviderKind) => ReturnType<typeof createProvider> {
   return (kind) => {
@@ -649,11 +809,23 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
           item: benchItem(benchCase, target, seedIndex),
         };
         try {
-          const [dry] = await runBatch(
+          let [dry] = await runBatch(
             batchTarget(paths, state, plan.config, runDir, `bench ${targetName}`),
             [plan.item],
             { dryRun: true, log: false },
           );
+          // On the Max graph the prompt form follows the speed the target resolved to.
+          if (dry?.resolved.model === H3_MAX_MODEL) {
+            const item = benchItem(benchCase, target, seedIndex, dry.resolved.params.speed ?? 'None');
+            if (item.prompt !== plan.item.prompt) {
+              plan.item = item;
+              [dry] = await runBatch(
+                batchTarget(paths, state, plan.config, runDir, `bench ${targetName}`),
+                [plan.item],
+                { dryRun: true, log: false },
+              );
+            }
+          }
           const repeats = options.repeat && seedIndex === 0 ? 2 : 1;
           estimate += (dry?.resolved.cost ?? 0) * repeats;
           if (dry) plan.resolved = dry.resolved;
@@ -681,13 +853,21 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
   );
   if (vastClips.length > 0) {
     const rent = vastRentEstimate(vastClips, vastMaxPricePerHour(env));
+    const extraWeights = [...new Set(vastClips.map((clip) => String(clip.params.weights ?? 'int8')))].filter((value) => value !== 'int8');
+    const weightsHint = extraWeights.length > 0 ? ` --weights ${extraWeights.join(',')}` : '';
     log(
       `vast rent: about ${formatDuration(rent.seconds)} (${formatDuration(rent.bootSeconds)} boot + ${formatDuration(rent.computeSeconds)} for ${rent.clips} clip(s)) ` +
-        `at most ${formatUsd(rent.hourlyPrice)}/h -> about ${formatUsd(rent.usd)}. An estimate from ST-070's clips; start the GPU with gpu up.`,
+        `at most ${formatUsd(rent.hourlyPrice)}/h -> about ${formatUsd(rent.usd)}. A rough estimate from measured clips; start the GPU with gpu up${weightsHint}.`,
     );
   }
   if (options.dryRun) {
-    for (const plan of planned) log(`  ${plan.benchCase.id} on ${plan.targetName} (seed ${plan.item.seed})`);
+    for (const plan of planned) {
+      const form = benchPromptForm(plan.benchCase, plan.target, plan.resolved?.model === H3_MAX_MODEL ? (plan.resolved.params.speed ?? 'None') : undefined);
+      log(`  ${plan.benchCase.id} on ${plan.targetName} (seed ${plan.item.seed}, ${form} prompt)`);
+    }
+    for (const result of run.results.filter((entry) => entry.status === 'error' || entry.status === 'skipped')) {
+      log(`  ${result.case} on ${result.target}: ${result.status}, ${result.error ?? ''}`);
+    }
     return run;
   }
 

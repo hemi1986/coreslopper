@@ -1,0 +1,36 @@
+# Stress set: five musicians playing at once, image-to-video from a generated keyframe.
+id: stress-band-five
+title: Five-piece band on stage
+sets:
+  - stress
+focus: "Five people with five instruments in one frame: who plays what, hands on instruments, nobody added or lost."
+operation: imageToVideo
+role: video.image_to_video
+seed: 7109
+durationSeconds: 5
+prompt: 'The shot begins on the keyframe: a five-piece band plays on stage - singer, two guitarists, bassist, drummer. The camera trucks slowly left along the stage. Sound: the band playing. No vocals.'
+fl2va:
+  style: 'Live-action concert footage, warm stage light, slow truck left.'
+  shots:
+    - 'The shot begins exactly on Picture 1: the five-piece band plays on a festival stage - the singer at the centre microphone, a guitarist on each side, the bassist behind left and the drummer on a riser. Everybody plays in time: strumming hands, the bassist plucking, the drummer hitting the snare; the singer sways but does not sing. The camera trucks slowly left along the stage edge for the whole clip.'
+  soundscape: 'A band playing a mid-tempo rock instrumental, the crowd faintly audible.'
+h3:
+  shots:
+    - text: 'Everybody plays in time: strumming hands, the bassist plucking, the drummer hitting the snare; the singer sways but does not sing. The camera trucks slowly left along the stage edge for the whole clip.'
+  soundscape: 'A band playing a mid-tempo rock instrumental, the crowd faintly audible.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7109
+      width: 1920
+      height: 1080
+      prompt: 'Wide shot of a five-piece rock band on a festival stage: a female singer at the centre microphone, a guitarist on each side, a bassist behind left, a drummer on a riser at the back, all fully visible, warm stage light, live-action concert photo.'
+inputs:
+  references: [start]
+rubric:
+  - { id: people, check: 'Still five people with the same instruments in the same places at the end; nobody is added, lost or merged.', weight: 3 }
+  - { id: hands, check: 'Hands sit on the instruments and move plausibly; no extra fingers or floating instruments.', weight: 2 }
+  - { id: camera-move, check: 'A steady truck left.' }

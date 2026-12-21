@@ -1,0 +1,52 @@
+# Stress set: a 360 orbit around a spinning dancer, reference-to-video from a generated character sheet.
+id: stress-orbit-dancer
+title: Orbit around a spinning dancer
+sets:
+  - stress
+focus: "A full orbit while the subject spins too: the camera must circle, the face must hold from every side."
+operation: referenceToVideo
+role: video.reference_to_video
+seed: 7101
+durationSeconds: 6
+prompt: 'The camera orbits a full circle around the dancer while she spins on a rooftop at dusk.'
+flex:
+  subjects:
+    - is: 'the dancer with a black bob haircut, a red silk jumpsuit and white sneakers'
+      picture: 1
+      features: 'her exact face, bob haircut and red jumpsuit stay identical to <Picture 1> from every side'
+      avoid: 'the plain grey background and the panel layout of <Picture 1>'
+  summary: 'The target video shows <Subject 1> dancing on a city rooftop at dusk while the camera orbits her once.'
+  retention:
+    - { subject: 1, appears: '[Shot 1]', label: fully_preserved, note: 'face, hair, jumpsuit and sneakers are held identical to <Picture 1> from every angle.' }
+  style: 'Live-action, cinematic, 35mm lens, warm dusk light with city lights coming on behind her.'
+  shots:
+    - 'A medium-wide shot of <Subject 1> on a flat city rooftop. She spins on one foot, arms swinging out; at about 3 seconds she steps and spins again. The camera orbits a full 360 degrees around her at chest height in one continuous move, the skyline sweeping past behind her, and arrives back at its starting angle on the last frame. Her face stays readable whenever it turns toward the camera.'
+  soundscape: 'Wind over the rooftop, distant traffic, her sneakers squeaking on the concrete.'
+h3:
+  subjects:
+    - 'the dancer with a black bob haircut, a red silk jumpsuit and white sneakers in <Picture 1>. Features to follow exactly: her face, bob haircut and red jumpsuit stay identical to <Picture 1> from every side. Do not carry over the plain grey background and the panel layout of <Picture 1>.'
+  summary:
+    tasks: ['reference generation']
+    text: 'The target video shows <Subject 1> dancing on a city rooftop at dusk while the camera orbits her once.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'face, hair, jumpsuit and sneakers are held identical to <Picture 1> from every angle.' }
+  style: 'Live-action, cinematic, 35mm lens, warm dusk light with city lights coming on behind her.'
+  shots:
+    - text: 'A medium-wide shot of <Subject 1> on a flat city rooftop. She spins on one foot, arms swinging out; at about 3 seconds she steps and spins again. The camera orbits a full 360 degrees around her at chest height in one continuous move, the skyline sweeping past behind her, and arrives back at its starting angle on the last frame.'
+  soundscape: 'Wind over the rooftop, distant traffic, her sneakers squeaking on the concrete.'
+fixtures:
+  sheet:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7101
+      width: 1920
+      height: 1080
+      prompt: 'Character sheet of one young woman, a dancer, with a black bob haircut, a red silk jumpsuit and white sneakers: front view, three-quarter view, side view and back view side by side, full body, neutral standing pose, plain light grey studio background, even soft light, photorealistic.'
+inputs:
+  references: [sheet]
+frames: [0.05, 0.25, 0.5, 0.75, 0.95]
+rubric:
+  - { id: camera-move, check: 'The camera circles her a full turn and ends near its starting angle; a partial arc, a static camera or a cut fails.', weight: 3 }
+  - { id: identity, check: 'Her face, bob and red jumpsuit match the sheet from every side; no second dancer appears.', weight: 2 }
+  - { id: body, check: 'Spins and limbs stay anatomically plausible, no melting or extra limbs.' }

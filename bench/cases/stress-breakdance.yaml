@@ -1,0 +1,36 @@
+# Stress set: very fast full-body motion from a generated keyframe, image-to-video.
+id: stress-breakdance
+title: Breakdancer power moves
+sets:
+  - stress
+focus: "Fast full-body rotation on the floor: limbs, hands and the face through windmills and a freeze."
+operation: imageToVideo
+role: video.image_to_video
+seed: 7106
+durationSeconds: 5
+prompt: 'The shot begins on the keyframe: a breakdancer drops to the floor, spins through fast windmills and ends in a one-hand freeze. Static camera. Sound: sneakers, a crowd cheering.'
+fl2va:
+  style: 'Live-action, static camera at floor level, hard white light, a ring of spectators.'
+  shots:
+    - 'The shot begins exactly on Picture 1: the breakdancer in a white T-shirt and black track pants stands in the centre of the circle. He drops to the floor and at about 1 second spins through three fast windmills, legs whipping in wide circles over his body; at about 3.5 seconds he snaps into a one-hand freeze, legs bent in the air, and holds it until the last frame.'
+  soundscape: 'Sneakers squeaking and thumping on the floor, the crowd cheering louder at the freeze.'
+h3:
+  shots:
+    - text: 'The breakdancer drops to the floor and at about 1 second spins through three fast windmills, legs whipping in wide circles; at about 3.5 seconds he snaps into a one-hand freeze and holds it.'
+  soundscape: 'Sneakers squeaking and thumping on the floor, the crowd cheering louder at the freeze.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7106
+      width: 1920
+      height: 1080
+      prompt: 'A young breakdancer in a white T-shirt and black track pants standing in the centre of a circle of spectators in a gym, full body visible, camera low at floor level, hard white light, live-action photo.'
+inputs:
+  references: [start]
+rubric:
+  - { id: motion, check: 'Windmills read as continuous rotation and the freeze holds; limbs never merge, bend wrongly or multiply.', weight: 3 }
+  - { id: identity, check: 'His face and clothes match the keyframe after the moves.', weight: 2 }
+  - { id: crowd, check: 'The spectators stay people (no melting faces) and react.' }

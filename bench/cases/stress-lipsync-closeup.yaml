@@ -1,0 +1,61 @@
+# Stress set: lip-sync in a close-up with a slow push-in, from a generated keyframe and a generated voice.
+id: stress-lipsync-closeup
+title: Lip-sync close-up
+sets:
+  - stress
+focus: "Mouth shapes on every syllable in a large face: the basic lip-sync test, with a slow camera move."
+operation: lipSync
+role: video.lipsync
+seed: 7111
+prompt: 'Close-up, slow push-in. She speaks the audio with accurate lip sync: "I kept the lights on every night, waiting for you to call." Calm, sad expression, eyes on camera.'
+flex:
+  subjects:
+    - is: 'the woman'
+      picture: 1
+      role: 'identity and first-frame anchor'
+      features: 'long dark curly hair, freckles, a mustard knitted sweater'
+  summary: 'A close-up: the woman speaks the line to the camera while the camera pushes in slowly.'
+  retention:
+    - { subject: 1, appears: '[Shot 1]', label: fully_preserved, note: 'face, hair and sweater exactly as in <Picture 1>' }
+  style: 'Live-action, soft window light, shallow depth of field. One continuous take, slow push-in.'
+  shots:
+    - 'From the first frame she speaks, her lips forming each syllable in time with the voice: "I kept the lights on every night, waiting for you to call." Her eyes stay on the camera; at about 4 seconds a small sad smile follows the last word. Her mouth stays clearly visible.'
+  soundscape: 'Only her voice, as anchored.'
+h3:
+  subjects:
+    - 'the woman in <Picture 1>, long dark curly hair, freckles, a mustard knitted sweater; her voice is <Audio 1>.'
+  audios:
+    - 'the line the woman speaks: "I kept the lights on every night, waiting for you to call."'
+  summary:
+    tasks: ['keyframe completion', 'audio reference']
+    text: 'A close-up: <Subject 1> speaks <Audio 1> to the camera while the camera pushes in slowly.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'face, hair and sweater exactly as in <Picture 1>' }
+    - { audio: 1, marker: fully_copy, text: 'every word and its timing; her lips follow it' }
+  style: 'Live-action, soft window light, shallow depth of field.'
+  shots:
+    - text: '<Subject 1> speaks the line of <Audio 1> to the camera, her lips forming each syllable in time; a small sad smile at the end. The camera pushes in slowly.'
+  soundscape: 'Only her voice.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7111
+      width: 1920
+      height: 1080
+      prompt: 'Close-up portrait of a woman in her thirties with long dark curly hair and freckles, wearing a mustard knitted sweater, looking into the lens, mouth closed, soft window light, shallow depth of field, live-action film still.'
+  voice:
+    generate:
+      operation: generateAudio
+      role: audio.voice_design
+      seed: 7111
+      prompt: '(soft, warm female voice, slow and sad, close to the microphone)I kept the lights on every night, waiting for you to call.'
+inputs:
+  references: [start]
+  audio: voice
+rubric:
+  - { id: lipsync, check: 'Lips open and close on every syllable of the voice and stay closed in the pauses; plosives (p, b, m) close the mouth.', weight: 3 }
+  - { id: identity, check: 'Her face, freckles and hair match the keyframe through the push-in.', weight: 2 }
+  - { id: expression, check: 'Calm and sad as asked; no frozen face, no grin.' }

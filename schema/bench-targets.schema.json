@@ -60,7 +60,10 @@
                 },
                 "prompt": {
                   "type": "string",
-                  "const": "h3"
+                  "enum": [
+                    "h3",
+                    "case"
+                  ]
                 },
                 "model": {
                   "type": "string",

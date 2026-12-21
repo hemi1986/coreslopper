@@ -1,0 +1,20 @@
+# Stress set: a dense concert crowd, text-to-video.
+id: stress-crowd-mosh
+title: Jumping concert crowd
+sets:
+  - stress
+focus: "Dozens of people moving at once: faces, arms and bodies that must stay separate."
+operation: textToVideo
+role: video.text_to_video
+seed: 7108
+durationSeconds: 5
+prompt: 'A packed concert crowd jumps on the beat under strobe lights, arms raised; the camera cranes slowly over their heads toward the stage. Sound: crowd roar, muffled bass. No other music.'
+h3:
+  shots:
+    - text: 'A packed crowd of about a hundred people at a club concert jumps on the beat, arms and phones raised, under white strobes and green lasers cutting through haze. The camera cranes slowly forward over their heads toward the bright stage, the faces in the front rows visible.'
+  soundscape: 'The roar of the crowd, people shouting, a muffled heavy bass from the stage.'
+  music: N/A
+rubric:
+  - { id: crowd, check: 'The people stay separate individuals with plausible faces and arms while they jump; no merged bodies or smeared faces in the front rows.', weight: 3 }
+  - { id: motion, check: 'The jumping is rhythmic and shared; the crane move is smooth.', weight: 2 }
+  - { id: light, check: 'Strobes and lasers read through the haze without flicker artefacts.' }

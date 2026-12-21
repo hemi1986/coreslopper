@@ -19,3 +19,5 @@ sets:
     description: Three scenes as the old SHOT prompt and as an H3 prompt, for the vast H3 targets (ST-205)
   camera-shots:
     description: Five camera shots for plain MiniMax H3 and the Max graph's Pika Flex preset; needs one character sheet
+  stress:
+    description: Fifteen hard scenes (camera moves, fast motion, many people, lip-sync, hands, first/last frame) with generated fixtures; local presets and the vast matrix

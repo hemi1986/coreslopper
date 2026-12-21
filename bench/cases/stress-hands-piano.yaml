@@ -1,0 +1,36 @@
+# Stress set: fingers on piano keys in a close shot, image-to-video from a generated keyframe.
+id: stress-hands-piano
+title: Hands on a piano
+sets:
+  - stress
+focus: "Ten fingers playing fast in a close shot: the classic failure of hands and keys."
+operation: imageToVideo
+role: video.image_to_video
+seed: 7115
+durationSeconds: 5
+prompt: 'The shot begins on the keyframe: two hands play a fast run on a grand piano, close shot, the camera glides slowly along the keyboard. Sound: piano.'
+fl2va:
+  style: 'Live-action, close shot from the side, warm low light, slow glide along the keyboard.'
+  shots:
+    - 'The shot begins exactly on Picture 1: two hands rest on the keys of a black grand piano. They play a fast rising run with the right hand while the left hand strikes chords, fingers pressing individual keys that visibly go down. The camera glides slowly to the right along the keyboard, following the right hand.'
+  soundscape: 'A fast piano run over left-hand chords, the felt of the hammers, the sustain pedal.'
+h3:
+  shots:
+    - text: 'The pianist''s hands play a fast rising run with the right hand while the left hand strikes chords, fingers pressing individual keys that visibly go down. The camera glides slowly to the right along the keyboard, following the right hand.'
+  soundscape: 'A fast piano run over left-hand chords, the felt of the hammers, the sustain pedal.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7115
+      width: 1920
+      height: 1080
+      prompt: 'Close side shot of two hands resting on the keys of a black grand piano, a silver ring on the right hand, five fingers on each hand clearly visible, warm low light, shallow depth of field, live-action photo.'
+inputs:
+  references: [start]
+rubric:
+  - { id: hands, check: 'Two hands with five fingers each throughout; fingers do not merge, bend wrongly or pass through keys.', weight: 3 }
+  - { id: keys, check: 'Keys go down under the fingers and the keyboard keeps its pattern of black and white keys.', weight: 2 }
+  - { id: camera-move, check: 'A slow, steady glide along the keyboard.' }

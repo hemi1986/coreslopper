@@ -1,0 +1,61 @@
+# Stress set: fast rap delivery with a handheld camera, from a generated keyframe and a generated voice.
+id: stress-lipsync-fast
+title: Lip-sync at rap speed
+sets:
+  - stress
+focus: "Many syllables per second in a medium shot while the camera and the performer move."
+operation: lipSync
+role: video.lipsync
+seed: 7112
+prompt: 'Medium shot, handheld. He raps the audio with accurate lip sync, fast: "Back on the block with the clock in my pocket, rocket in the socket and I never gonna stop it." Energetic, gestures with one hand.'
+flex:
+  subjects:
+    - is: 'the rapper'
+      picture: 1
+      role: 'identity and first-frame anchor'
+      features: 'short bleached hair, a silver chain, an oversized black hoodie'
+  summary: 'A medium shot: the rapper raps the fast line to the camera, gesturing, while the handheld camera sways.'
+  retention:
+    - { subject: 1, appears: '[Shot 1]', label: fully_preserved, note: 'face, hair, chain and hoodie exactly as in <Picture 1>' }
+  style: 'Live-action music video, night street, neon light, handheld camera that sways with the beat.'
+  shots:
+    - 'From the first frame he raps fast, his lips forming every syllable in time with the voice: "Back on the block with the clock in my pocket, rocket in the socket and I never gonna stop it." He bobs his head and chops the air with his right hand on the stresses; at about 2 seconds he leans toward the lens. His mouth stays clearly visible.'
+  soundscape: 'Only his voice, as anchored.'
+h3:
+  subjects:
+    - 'the rapper in <Picture 1>, short bleached hair, a silver chain, an oversized black hoodie; his voice is <Audio 1>.'
+  audios:
+    - 'the fast line the rapper raps: "Back on the block with the clock in my pocket, rocket in the socket and I never gonna stop it."'
+  summary:
+    tasks: ['keyframe completion', 'audio reference']
+    text: 'A medium shot: <Subject 1> raps <Audio 1> to the camera, gesturing, while the handheld camera sways.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'face, hair, chain and hoodie exactly as in <Picture 1>' }
+    - { audio: 1, marker: fully_copy, text: 'every word and its timing; his lips follow it' }
+  style: 'Live-action music video, night street, neon light, handheld camera.'
+  shots:
+    - text: '<Subject 1> raps the line of <Audio 1> fast, lips forming every syllable in time, bobbing his head and chopping the air with his right hand on the stresses. The handheld camera sways with the beat.'
+  soundscape: 'Only his voice.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7112
+      width: 1920
+      height: 1080
+      prompt: 'Medium shot of a young rapper with short bleached hair, a silver chain and an oversized black hoodie on a night street with pink and blue neon signs, facing the camera, mouth closed, live-action music video still.'
+  voice:
+    generate:
+      operation: generateAudio
+      role: audio.voice_design
+      seed: 7112
+      prompt: '(young male rapper, fast rhythmic rap delivery, punchy, confident)Back on the block with the clock in my pocket, rocket in the socket and I never gonna stop it.'
+inputs:
+  references: [start]
+  audio: voice
+rubric:
+  - { id: lipsync, check: 'The mouth keeps up with the fast syllables and lands the stresses; no mumbling mouth that only opens and closes.', weight: 3 }
+  - { id: identity, check: 'His face, hair and chain match the keyframe while he moves.', weight: 2 }
+  - { id: body, check: 'The gestures and head bobs are on the beat; hands stay hands.' }
