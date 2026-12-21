@@ -421,6 +421,44 @@
         }
       ]
     },
+    "fl2va": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shots": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            ]
+          }
+        },
+        "soundscape": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "shots",
+        "soundscape"
+      ],
+      "additionalProperties": false
+    },
     "seed": {
       "type": "integer",
       "minimum": 0,
@@ -456,32 +494,96 @@
         "pattern": "^[a-z0-9][a-z0-9-]*$"
       },
       "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "from": {
-            "type": "string",
-            "minLength": 1
-          },
-          "cut": {
+        "anyOf": [
+          {
             "type": "object",
             "properties": {
-              "start": {
-                "type": "number",
-                "minimum": 0
+              "from": {
+                "type": "string",
+                "minLength": 1
               },
-              "duration": {
-                "type": "number",
-                "exclusiveMinimum": 0
+              "cut": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "duration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "start",
+                  "duration"
+                ]
               }
             },
             "required": [
-              "start",
-              "duration"
-            ]
+              "from"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "generate": {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "generateImage",
+                      "editImage",
+                      "generateAudio"
+                    ]
+                  },
+                  "role": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "width": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "height": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "references": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "operation",
+                  "role",
+                  "prompt",
+                  "seed"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "generate"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "from"
         ]
       }
     },

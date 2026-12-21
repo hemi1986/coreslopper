@@ -1,0 +1,46 @@
+# Stress set: eight people at a table passing things, image-to-video from a generated keyframe.
+id: stress-dinner-eight
+title: Family dinner of eight
+sets:
+  - stress
+focus: "Many people interacting with their hands across a table: passing dishes, toasting, eye lines."
+operation: imageToVideo
+role: video.image_to_video
+seed: 7110
+durationSeconds: 6
+prompt: 'The shot begins on the keyframe: eight people sit at a long dinner table; a bowl is passed from hand to hand, then everybody raises their glass. Static camera. Sound: chatter, cutlery, glasses clinking.'
+fl2va:
+  style: 'Live-action, warm candle light, static camera at the head of the table.'
+  shots:
+    - 'The shot begins exactly on Picture 1: eight people of different ages sit at a long wooden dinner table. A woman on the left lifts a big bowl of potatoes and passes it to the man beside her, who passes it on across the table. At about 3.5 seconds everybody raises their glass to the centre and they clink, laughing, and drink.'
+  soundscape: 'Lively chatter and laughter, cutlery on plates, glasses clinking at the toast.'
+h3:
+  subjects:
+    - 'the eight people at the table in <Picture 1>. Features to follow exactly: each person, their place and their clothes stay identical to <Picture 1>.'
+  pictures:
+    - { picture: 1, text: 'the first frame of [Shot 1], showing eight people at a long dinner table' }
+  summary:
+    tasks: ['keyframe completion']
+    text: 'The target video starts on <Picture 1>; <Subject 1> pass a bowl and toast.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'eight people in the same places and clothes as in <Picture 1>; nobody is added or lost.' }
+  style: 'Live-action, warm candle light, static camera at the head of the table.'
+  shots:
+    - text: 'A woman on the left lifts a big bowl of potatoes and passes it to the man beside her, who passes it on across the table. At about 3.5 seconds everybody raises their glass to the centre and they clink, laughing, and drink.'
+  soundscape: 'Lively chatter and laughter, cutlery on plates, glasses clinking at the toast.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7110
+      width: 1920
+      height: 1080
+      prompt: 'Eight people of different ages sitting around a long wooden dinner table seen from its head, four on each side, plates, glasses of wine, a big bowl of potatoes, warm candle light, everyone clearly visible, live-action film still.'
+inputs:
+  references: [start]
+rubric:
+  - { id: hands, check: 'The bowl passes from hand to hand without vanishing; glasses stay in hands; no extra fingers or arms.', weight: 3 }
+  - { id: people, check: 'Eight people throughout, faces stable, nobody merges with a neighbour.', weight: 2 }
+  - { id: action, check: 'The toast happens together near 3.5 s.' }

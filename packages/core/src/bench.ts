@@ -4,6 +4,7 @@ import { extname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { ConfigError, ValidationError } from './errors.js';
+import { Fl2vaPromptSchema } from './fl2va.js';
 import { FlexPromptSchema } from './flex.js';
 import { H3PromptSchema } from './h3.js';
 import { repoRoot } from './project.js';
@@ -29,18 +30,44 @@ export type BenchOperation = z.infer<typeof BenchOperationSchema>;
 
 const Slug = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'use lowercase letters, digits, and hyphens');
 
-/** A media file a case needs, copied from a workspace project by `bench import`. */
-export const BenchFixtureSchema = z.object({
-  /** Path relative to the source workspace's `projects/` directory. */
-  from: z.string().min(1),
-  /** Cut an audio window instead of copying the whole file (seconds). */
-  cut: z
+/** The operations that can make a generated fixture. */
+export const BenchFixtureOperationSchema = z.enum(['generateImage', 'editImage', 'generateAudio']);
+
+/**
+ * A fixture `bench import` generates itself, on the workspace's local default model for the operation, so a case runs
+ * in a fresh workspace. `references` names other fixtures of the case (an edit of a generated character sheet).
+ */
+export const BenchFixtureGenerateSchema = z
+  .object({
+    operation: BenchFixtureOperationSchema,
+    /** The model role, e.g. `image.text_to_image`, `image.edit`, `audio.voice_design`. */
+    role: z.string().min(1),
+    prompt: z.string().min(1),
+    seed: z.number().int().min(0),
+    width: z.number().int().positive().optional(),
+    height: z.number().int().positive().optional(),
+    references: z.array(z.string()).default([]),
+  })
+  .strict();
+export type BenchFixtureGenerate = z.infer<typeof BenchFixtureGenerateSchema>;
+
+/** A media file a case needs: copied from a workspace project, or generated, by `bench import`. */
+export const BenchFixtureSchema = z.union([
+  z
     .object({
-      start: z.number().min(0),
-      duration: z.number().positive(),
+      /** Path relative to the source workspace's `projects/` directory. */
+      from: z.string().min(1),
+      /** Cut an audio window instead of copying the whole file (seconds). */
+      cut: z
+        .object({
+          start: z.number().min(0),
+          duration: z.number().positive(),
+        })
+        .optional(),
     })
-    .optional(),
-});
+    .strict(),
+  z.object({ generate: BenchFixtureGenerateSchema }).strict(),
+]);
 export type BenchFixture = z.infer<typeof BenchFixtureSchema>;
 
 export const BenchCriterionSchema = z.object({
@@ -81,6 +108,11 @@ export const BenchCaseSchema = z
      * (a plain MiniMax H3 model on vast); a target without it keeps the case's own prompt.
      */
     h3: H3PromptSchema.optional(),
+    /**
+     * The same scene as an FL2VA prompt (image-to-video and first/last frame on the Max graph's Pika speeds): a Max
+     * target on a Pika speed sends it instead of `prompt`; `durationSeconds` is required with it.
+     */
+    fl2va: Fl2vaPromptSchema.optional(),
     seed: z.number().int().min(0),
     width: z.number().int().positive().optional(),
     height: z.number().int().positive().optional(),
@@ -130,6 +162,29 @@ export const BenchCaseSchema = z
     if (op === 'lipSync' && !value.inputs.audio) {
       ctx.addIssue({ code: 'custom', message: 'lipSync needs an audio input' });
     }
+    for (const [name, fixture] of Object.entries(value.fixtures)) {
+      if (!('generate' in fixture)) continue;
+      for (const reference of fixture.generate.references) {
+        if (!names.has(reference)) ctx.addIssue({ code: 'custom', message: `fixture "${name}": reference "${reference}" is not a fixture` });
+      }
+      if (fixture.generate.operation === 'editImage' && fixture.generate.references.length === 0) {
+        ctx.addIssue({ code: 'custom', message: `fixture "${name}": editImage needs at least one reference` });
+      }
+      if (fixture.generate.operation !== 'editImage' && fixture.generate.references.length > 0) {
+        ctx.addIssue({ code: 'custom', message: `fixture "${name}": ${fixture.generate.operation} takes no references` });
+      }
+    }
+    try {
+      generatedFixtureOrder(value.fixtures);
+    } catch (error) {
+      ctx.addIssue({ code: 'custom', message: error instanceof Error ? error.message : String(error) });
+    }
+    if (value.fl2va && !value.durationSeconds) {
+      ctx.addIssue({ code: 'custom', message: 'an fl2va prompt needs durationSeconds' });
+    }
+    if (value.fl2va && op !== 'imageToVideo' && op !== 'firstLastFrameToVideo') {
+      ctx.addIssue({ code: 'custom', message: 'an fl2va prompt is only for imageToVideo and firstLastFrameToVideo cases' });
+    }
     const ids = value.rubric.map((criterion) => criterion.id);
     if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'rubric ids must be unique' });
   });
@@ -143,8 +198,13 @@ export const BenchOperationSpecSchema = z.object({
    * with the role `video.reference_to_video`; cases without `flex` are skipped.
    */
   as: z.literal('referenceToVideo').optional(),
-  /** `h3`: send the case's `h3` prompt (a plain MiniMax H3 model); cases without one are skipped. */
-  prompt: z.literal('h3').optional(),
+  /**
+   * Which of the case's prompts the target sends. Without it a MiniMax H3 Max target picks by its speed, as `ai-clips`
+   * does: on a Pika speed the case's `flex` (reference-to-video, lip-sync) or `fl2va` (image-to-video, first/last
+   * frame), on any other speed its `h3`, each only when the case has it, else the case's `prompt`; every other model
+   * gets `prompt`. `h3`: always the `h3` prompt (cases without one are skipped). `case`: always the case's `prompt`.
+   */
+  prompt: z.enum(['h3', 'case']).optional(),
   model: z.string().min(1).optional(),
   params: z.record(z.string(), z.unknown()).default({}),
   pricing: ModelPricingSchema.optional(),
@@ -269,8 +329,33 @@ export async function loadBenchCases(paths = benchPaths()): Promise<BenchCase[]>
 export function fixturePath(benchCase: BenchCase, name: string): string {
   const fixture = benchCase.fixtures[name];
   if (!fixture) throw new ValidationError(`Case "${benchCase.id}" has no fixture "${name}".`);
-  const extension = fixture.cut ? '.wav' : extname(fixture.from) || '.bin';
+  const extension =
+    'generate' in fixture
+      ? fixture.generate.operation === 'generateAudio'
+        ? '.wav'
+        : '.png'
+      : fixture.cut
+        ? '.wav'
+        : extname(fixture.from) || '.bin';
   return join('fixtures', benchCase.id, `${name}${extension}`);
+}
+
+/** The generated fixtures of a case in an order that makes every reference before the fixture that edits it. */
+export function generatedFixtureOrder(fixtures: Record<string, BenchFixture>): string[] {
+  const order: string[] = [];
+  const visiting = new Set<string>();
+  const visit = (name: string): void => {
+    if (order.includes(name)) return;
+    if (visiting.has(name)) throw new ValidationError(`fixture "${name}" references itself through its references`);
+    const fixture = fixtures[name];
+    if (!fixture || !('generate' in fixture)) return;
+    visiting.add(name);
+    for (const reference of fixture.generate.references) visit(reference);
+    visiting.delete(name);
+    order.push(name);
+  };
+  for (const name of Object.keys(fixtures)) visit(name);
+  return order;
 }
 
 /** Cases selected by set and/or explicit ids; unknown ids are an error. */

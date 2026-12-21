@@ -1,0 +1,67 @@
+# Stress set: a singer with a small face in a wider shot, band behind, camera arcing; from a generated keyframe and voice.
+id: stress-lipsync-wide-band
+title: Lip-sync in a wide band shot
+sets:
+  - stress
+focus: "A small face in a medium-wide shot with a moving camera and other people: where half-size renders break mouths."
+operation: lipSync
+role: video.lipsync
+seed: 7113
+prompt: 'Medium-wide shot, the camera arcs slowly. The singer sings the audio with accurate lip sync at the microphone while the band plays behind her: "Hold on, hold on, the night is young." Band members keep their lips closed.'
+flex:
+  subjects:
+    - is: 'the singer'
+      picture: 1
+      role: 'identity and first-frame anchor'
+      features: 'platinum shoulder-length hair, a green sequin dress'
+    - is: 'the stage with the guitarist, bassist and drummer behind her in <Picture 1>'
+      role: 'set anchor'
+      features: 'warm stage light, haze'
+  summary: 'A medium-wide performance shot: the singer sings the line at the microphone while the band plays and the camera arcs.'
+  retention:
+    - { subject: 1, appears: '[Shot 1]', label: fully_preserved, note: 'face, hair and dress exactly as in <Picture 1>' }
+    - { subject: 2, appears: '[Shot 1]', label: fully_preserved, note: 'band members and their places as in <Picture 1>; nobody else appears' }
+  style: 'Live-action concert footage, warm stage light and haze. One continuous take, the camera arcs slowly to the right.'
+  shots:
+    - 'From the first frame she sings, her lips forming each syllable in time with the vocal: "Hold on, hold on, the night is young." She holds the microphone stand with one hand; at about 3 seconds she closes her eyes on the last word. Behind her the guitarist and bassist play and the drummer hits the drums, their lips closed. Her mouth stays visible.'
+  soundscape: 'Only her vocal, as anchored.'
+h3:
+  subjects:
+    - 'the singer in <Picture 1>, platinum shoulder-length hair, a green sequin dress; her voice is <Audio 1>.'
+    - 'the stage with the guitarist, bassist and drummer behind her in <Picture 1>.'
+  audios:
+    - 'the vocal the singer sings: "Hold on, hold on, the night is young."'
+  summary:
+    tasks: ['keyframe completion', 'audio reference']
+    text: 'A medium-wide performance shot: <Subject 1> sings <Audio 1> while the band of <Subject 2> plays and the camera arcs.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'face, hair and dress exactly as in <Picture 1>' }
+    - { subject: 2, shots: [1], marker: fully_preserved, text: 'band members and their places; nobody else appears' }
+    - { audio: 1, marker: fully_copy, text: 'every word and its timing; only her lips follow it' }
+  style: 'Live-action concert footage, warm stage light and haze.'
+  shots:
+    - text: '<Subject 1> sings the line of <Audio 1>, lips forming each syllable in time, one hand on the microphone stand, eyes closing on the last word. Behind her the band of <Subject 2> plays, their lips closed. The camera arcs slowly to the right.'
+  soundscape: 'Only her vocal.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7113
+      width: 1920
+      height: 1080
+      prompt: 'Medium-wide shot of a female singer with platinum shoulder-length hair in a green sequin dress at a microphone stand on a club stage, a guitarist, a bassist and a drummer behind her, warm stage light and haze, her face visible but small in frame, mouth closed, live-action concert photo.'
+  voice:
+    generate:
+      operation: generateAudio
+      role: audio.voice_design
+      seed: 7113
+      prompt: '(female pop singer, clear and bright, singing a slow melodic line)Hold on, hold on, the night is young.'
+inputs:
+  references: [start]
+  audio: voice
+rubric:
+  - { id: lipsync, check: 'Her small mouth follows the words; the band members do not mouth along.', weight: 3 }
+  - { id: face, check: 'Her eyes and mouth stay intact at this size (no smeared or doubled features).', weight: 3 }
+  - { id: camera-move, check: 'The camera arcs smoothly and the band stays in place.' }

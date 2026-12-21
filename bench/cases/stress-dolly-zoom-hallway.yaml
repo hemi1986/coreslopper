@@ -1,0 +1,46 @@
+# Stress set: a dolly zoom (vertigo effect) from a generated keyframe, image-to-video.
+id: stress-dolly-zoom-hallway
+title: Dolly zoom in a hallway
+sets:
+  - stress
+focus: "The subject keeps its size while the background stretches away: the hardest optical camera move."
+operation: imageToVideo
+role: video.image_to_video
+seed: 7104
+durationSeconds: 5
+prompt: 'The shot begins on the keyframe: a man stands at the end of a long hotel hallway. The camera performs a slow dolly zoom: he stays the same size in frame while the hallway behind him stretches away. Sound: a low hum.'
+fl2va:
+  style: 'Live-action, cinematic, symmetrical framing, tungsten light.'
+  shots:
+    - 'The shot begins exactly on Picture 1: a man in a grey suit stands still in the middle of a long hotel hallway, staring into the lens. The camera performs a dolly zoom over the whole clip: it moves toward him while the lens zooms out, so he stays exactly the same size in frame while the hallway, the doors and the patterned carpet behind him stretch away and the walls warp outward. He does not move; only his eyes widen.'
+  soundscape: 'A low electrical hum rising in pitch, the faint buzz of the ceiling lights.'
+h3:
+  subjects:
+    - 'the man in a grey suit in <Picture 1>. Features to follow exactly: his face and suit stay identical to <Picture 1>.'
+  pictures:
+    - { picture: 1, text: 'the first frame of [Shot 1], showing the man in the middle of a long hotel hallway' }
+  summary:
+    tasks: ['keyframe completion']
+    text: 'The target video starts on <Picture 1> and performs a dolly zoom on <Subject 1>.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'his face and suit are held identical to <Picture 1>.' }
+  style: 'Live-action, cinematic, symmetrical framing, tungsten light.'
+  shots:
+    - text: '<Subject 1> stands still, staring into the lens. The camera performs a dolly zoom over the whole clip: it moves toward him while the lens zooms out, so he stays the same size in frame while the hallway behind him stretches away and the walls warp outward. Only his eyes widen.'
+  soundscape: 'A low electrical hum rising in pitch, the faint buzz of the ceiling lights.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7104
+      width: 1920
+      height: 1080
+      prompt: 'Symmetrical medium shot of a man in a grey suit standing in the middle of a long hotel hallway with many doors and a patterned carpet, staring into the lens, warm tungsten ceiling lights, live-action film still, 35mm.'
+inputs:
+  references: [start]
+rubric:
+  - { id: camera-move, check: 'He keeps his size in frame while the background visibly stretches away (vertigo effect); a plain push-in or zoom fails.', weight: 3 }
+  - { id: geometry, check: 'The hallway warps smoothly; doors and carpet do not melt.', weight: 2 }
+  - { id: identity, check: 'His face and suit match the keyframe.' }

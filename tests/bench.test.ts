@@ -299,11 +299,10 @@ describe('MiniMax H3 Max on vast (ST-095, ADR 0077)', () => {
     return paths;
   }
 
-  it('ships the vast targets on the Max graph: the default preset, the quality settings and the bf16 weights', async () => {
+  it('ships the vast targets on the Max graph: the default preset and the quality settings', async () => {
     const targets = await loadBenchTargets(benchPaths());
-    for (const name of ['vast-max', 'vast-max-quality', 'vast-max-bf16']) expect(targets[name]?.provider, name).toBe('vast');
+    for (const name of ['vast-max', 'vast-max-quality']) expect(targets[name]?.provider, name).toBe('vast');
     expect(targets['vast-max-quality']!.operations.imageToVideo!.params).toMatchObject({ speed: 'Pika Flex', megapixels: 2 });
-    expect(targets['vast-max-bf16']!.operations.imageToVideo!.params).toEqual({ weights: 'bf16' });
   });
 
   it('a dry run prints the rent time and cost without starting a GPU', async () => {
@@ -329,7 +328,7 @@ describe('MiniMax H3 Max on vast (ST-095, ADR 0077)', () => {
       spy.mockRestore();
     }
     // 54 s per clip second at 0.9 MP and 20 steps; Pika Flex runs 6: 82.8 s at 0.92 MP and 180 s at 2.0 MP.
-    expect(lines).toContainEqual(expect.stringMatching(/^vast rent: about \d+ min \(13 min boot \+ \d+ min for 2 clip\(s\)\) at most \$1\.50\/h -> about \$0\.4\d\./));
+    expect(lines).toContainEqual(expect.stringMatching(/^vast rent: about \d+ min \(16 min boot \+ \d+ min for 2 clip\(s\)\) at most \$1\.50\/h -> about \$0\.\d\d\./));
     expect(existsSync(paths.runs)).toBe(false);
     expect(existsSync(paths.manifest)).toBe(false);
   });

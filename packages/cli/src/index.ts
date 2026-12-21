@@ -2246,13 +2246,25 @@ bench
 
 bench
   .command('import')
-  .description('Copy the case fixtures (keyframes, references, vocal segments, known good results) into bench/fixtures/.')
+  .description(
+    'Copy the case fixtures (keyframes, references, vocal segments, known good results) into bench/fixtures/, and generate the generated ones.',
+  )
   .option('--from <workspace>', 'Workspace (or its projects/ directory) that holds the source projects; default this repository')
   .option('--cases <ids>', 'Comma-separated case ids; default all')
-  .option('--force', 'Copy again even when a fixture exists')
-  .action((options: { from?: string; cases?: string; force?: boolean }) =>
+  .option('--set <set>', 'Only the cases of this bench set')
+  .option('--force', 'Copy or generate again even when a fixture exists')
+  .option('--provider <provider>', `Provider of the generated fixtures: ${UNRENTED_HELP}; default comfyui`)
+  .option('--dry-run', 'Print the fixtures to generate and their cost; generate nothing')
+  .action((options: { from?: string; cases?: string; set?: string; force?: boolean; provider?: string; dryRun?: boolean }) =>
     run(async () => {
-      const summary = await importBenchFixtures({ from: options.from, cases: parseCsv(options.cases), force: options.force });
+      const summary = await importBenchFixtures({
+        from: options.from,
+        cases: parseCsv(options.cases),
+        set: options.set,
+        force: options.force,
+        ...(options.provider ? { provider: validateChoice(options.provider, UNRENTED_PROVIDERS, 'provider') } : {}),
+        dryRun: options.dryRun,
+      });
       if (summary.missing.length > 0) process.exitCode = 1;
     }),
   );

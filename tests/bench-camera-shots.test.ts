@@ -115,7 +115,7 @@ describe('camera-shots bench set', () => {
     const run = await runBench({ targets: ['camera-pika'], set: 'camera-shots', dryRun: true, paths });
 
     expect(run.results).toEqual([]);
-    expect(lines.filter((line) => line.endsWith('(seed 2190)'))).toHaveLength(5);
+    expect(lines.filter((line) => line.endsWith('(seed 2190, flex prompt)'))).toHaveLength(5);
   });
 
   it('renders a shot on the Max graph on its Pika Flex preset, with the Flex prompt, at the library length', async () => {

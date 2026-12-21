@@ -1,0 +1,47 @@
+# Stress set: a crash zoom onto a drummer's face from a generated keyframe, image-to-video.
+id: stress-crash-zoom-drummer
+title: Crash zoom onto the drummer
+sets:
+  - stress
+focus: "A sudden zoom from wide to an extreme close-up mid-shot while the subject keeps drumming."
+operation: imageToVideo
+role: video.image_to_video
+seed: 7103
+durationSeconds: 5
+prompt: 'The shot begins on the keyframe: a drummer plays a fast beat on a small club stage. At about 2 seconds the camera crash zooms in hard onto his face and holds an extreme close-up while he keeps drumming. Sound: drums, cymbals.'
+fl2va:
+  style: 'Live-action concert footage, handheld, red and blue stage light.'
+  shots:
+    - 'The shot begins exactly on Picture 1: the drummer plays a fast beat on a small club stage, sticks blurring. At about 2 seconds the camera crash zooms in hard and fast onto his face, the zoom snapping to an extreme close-up of his eyes and sweat within a third of a second, and holds there while his head keeps nodding to the beat until the last frame.'
+  soundscape: 'A fast rock drum beat, crashing cymbals, the room ringing.'
+h3:
+  subjects:
+    - 'the drummer in <Picture 1>. Features to follow exactly: his face, beard and tank top stay identical to <Picture 1>.'
+  pictures:
+    - { picture: 1, text: 'the first frame of [Shot 1], showing the drummer at his kit on a small club stage' }
+  summary:
+    tasks: ['keyframe completion']
+    text: 'The target video starts on <Picture 1> and crash zooms onto the face of <Subject 1> while he drums.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'his face, beard and clothes are held identical to <Picture 1>.' }
+  style: 'Live-action concert footage, handheld, red and blue stage light.'
+  shots:
+    - text: '<Subject 1> plays a fast beat, sticks blurring. At about 2 seconds the camera crash zooms in hard and fast onto his face, snapping to an extreme close-up of his eyes within a third of a second, and holds there while his head keeps nodding to the beat.'
+  soundscape: 'A fast rock drum beat, crashing cymbals, the room ringing.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7103
+      width: 1920
+      height: 1080
+      prompt: 'Wide shot of a bearded drummer in a black tank top playing a drum kit on a small club stage, red and blue stage lights, haze, the drummer centred, his face clearly visible, live-action concert photo, 35mm.'
+inputs:
+  references: [start]
+frames: [0.05, 0.35, 0.5, 0.7, 0.95]
+rubric:
+  - { id: camera-move, check: 'A sudden, fast zoom to an extreme close-up of his face near 2 s, then held; a slow push-in or a cut fails.', weight: 3 }
+  - { id: identity, check: 'His face matches the keyframe in the close-up; no new person.', weight: 2 }
+  - { id: motion, check: 'Arms and sticks keep drumming plausibly; no melting hands.' }

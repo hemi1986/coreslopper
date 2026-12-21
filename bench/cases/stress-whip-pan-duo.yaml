@@ -1,0 +1,25 @@
+# Stress set: two whip pans between two musicians, text-to-video.
+id: stress-whip-pan-duo
+title: Whip pans between two musicians
+sets:
+  - stress
+focus: "Two fast sideways tears in one clip, each landing cleanly on a different person."
+operation: textToVideo
+role: video.text_to_video
+seed: 7105
+durationSeconds: 6
+prompt: 'In a rehearsal room a guitarist plays a riff; the camera whip pans right to a saxophonist who blows a note, then whip pans back to the guitarist. Sound: guitar, saxophone. No other music.'
+h3:
+  shots:
+    - text: 'A medium shot of a guitarist with long red hair playing a riff on a white electric guitar in a cramped rehearsal room with foam on the walls.'
+    - at: 2
+      text: 'The camera whip pans right in a fast smeared blur and lands on a bald saxophonist in a yellow shirt who blows a long bright note.'
+    - at: 4
+      text: 'The camera whip pans back left in a fast smeared blur and lands on the guitarist, who looks up and grins.'
+  soundscape: 'A distorted guitar riff, then a bright saxophone note over it, the small room ringing.'
+  music: N/A
+frames: [0.1, 0.3, 0.42, 0.55, 0.72, 0.9]
+rubric:
+  - { id: camera-move, check: 'Two fast whip pans with motion blur, the first landing on the saxophonist, the second back on the guitarist; cuts instead of pans fail.', weight: 3 }
+  - { id: identity, check: 'Both musicians keep their look after each pan.', weight: 2 }
+  - { id: sound, check: 'Guitar and saxophone follow what is on screen.' }

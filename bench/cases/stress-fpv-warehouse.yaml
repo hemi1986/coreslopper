@@ -1,0 +1,21 @@
+# Stress set: a fast FPV drone flight through a cluttered space, text-to-video.
+id: stress-fpv-warehouse
+title: FPV drone dive through a warehouse
+sets:
+  - stress
+focus: "Very fast forward camera travel through tight gaps: parallax, motion blur and geometry that must not melt."
+operation: textToVideo
+role: video.text_to_video
+seed: 7102
+durationSeconds: 5
+prompt: 'An FPV drone dives through the open loading door of a huge warehouse, races low between tall shelves stacked with boxes, banks hard around a forklift and shoots up past a skylight. Sound: the drone''s high whine, echoes. No music.'
+h3:
+  shots:
+    - text: 'An FPV drone shot: the camera dives through the open loading door of a huge dim warehouse, races at speed a metre above the concrete floor between tall shelves stacked with cardboard boxes, banks hard left around a parked yellow forklift, then pitches up and shoots toward a bright skylight in the roof. Strong motion blur at the edges, the shelves streaming past.'
+  soundscape: 'The high-pitched whine of the drone motors, its echo off the steel roof, a box rattling as it passes.'
+  music: N/A
+frames: [0.05, 0.3, 0.55, 0.8, 0.95]
+rubric:
+  - { id: camera-move, check: 'The camera travels fast and continuously forward through the space and banks around the forklift; a slow drift fails.', weight: 3 }
+  - { id: geometry, check: 'Shelves, boxes and the forklift keep their shape while they rush past; no melting or wobbling walls.', weight: 2 }
+  - { id: sound, check: 'The drone whine follows the motion; no music, no voices.' }

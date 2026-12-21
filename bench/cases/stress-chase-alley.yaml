@@ -1,0 +1,23 @@
+# Stress set: two runners sprinting and vaulting, with a tracking camera, text-to-video.
+id: stress-chase-alley
+title: Rooftop chase with a vault
+sets:
+  - stress
+focus: "Two people at full sprint, a vault over an obstacle, and a camera that keeps pace."
+operation: textToVideo
+role: video.text_to_video
+seed: 7107
+durationSeconds: 6
+prompt: 'A woman in a blue hoodie sprints down a narrow alley, vaults over a stack of crates and keeps running; a man in a black jacket chases her. The camera tracks beside them. Sound: footsteps, breathing. No music.'
+h3:
+  shots:
+    - text: 'A narrow wet alley at night. A woman in a blue hoodie sprints toward the camera, a man in a black leather jacket chasing ten metres behind her. The camera tracks backward fast, keeping her in a medium shot.'
+    - at: 2.5
+      text: 'She vaults over a stack of wooden crates with one hand, lands and keeps sprinting; he scrambles over the crates after her. The camera keeps pace, shaking slightly.'
+  soundscape: 'Fast footsteps splashing in puddles, heavy breathing, a crate scraping.'
+  music: N/A
+frames: [0.05, 0.3, 0.45, 0.6, 0.8, 0.95]
+rubric:
+  - { id: motion, check: 'Both run with a plausible stride and the vault reads as one clean move; no sliding feet or melting legs.', weight: 3 }
+  - { id: camera-move, check: 'The camera keeps pace with the runners.', weight: 2 }
+  - { id: identity, check: 'Two distinct people who keep their clothes through the clip.' }

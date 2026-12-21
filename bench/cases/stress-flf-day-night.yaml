@@ -1,0 +1,59 @@
+# Stress set: first and last frame far apart (a generated frame and its edit), with a camera push.
+id: stress-flf-day-night
+title: Street from day to night
+sets:
+  - stress
+focus: "A first and a last frame that differ in light and camera position: the path between them must stay one place."
+operation: firstLastFrameToVideo
+role: video.first_last_frame
+seed: 7114
+durationSeconds: 6
+prompt: 'The shot begins on the first frame, a street corner café by day, and the camera pushes in slowly while time passes and night falls, ending exactly on the last frame with the neon sign lit. Sound: street ambience fading into evening.'
+fl2va:
+  style: 'Live-action time-lapse feel, one continuous take, slow push-in.'
+  shots:
+    - 'The shot begins exactly on Picture 1: a street corner café in daylight, people passing. The camera pushes in slowly and steadily toward the café while time speeds up: shadows sweep across the street, the sky turns orange, then deep blue, the street lights and the café''s red neon sign switch on and passers-by blur into light trails. The shot settles into the final composition of Picture 2 and holds.'
+  soundscape: 'Busy street sounds by day thinning into a quiet evening, a tram bell, the buzz of the neon sign at the end.'
+h3:
+  pictures:
+    - { picture: 1, text: 'the first frame of [Shot 1], showing the street corner café in daylight' }
+    - { picture: 2, text: 'the last frame of [Shot 1], showing the same café at night, closer, its red neon sign lit' }
+  subjects:
+    - 'the street corner café in <Picture 1> and <Picture 2>: its facade, awning and neon sign.'
+  summary:
+    tasks: ['keyframe completion']
+    text: 'One continuous shot: the camera pushes in on <Subject 1> while day turns to night.'
+  retention:
+    - { subject: 1, shots: [1], marker: fully_preserved, text: 'facade, awning and sign stay the same building' }
+    - { picture: 1, marker: fully_preserved, text: 'the clip starts exactly on this frame' }
+    - { picture: 2, marker: fully_preserved, text: 'the clip ends exactly on this frame' }
+  style: 'Live-action time-lapse feel, one continuous take.'
+  shots:
+    - text: 'The camera pushes in slowly and steadily toward <Subject 1> while time speeds up: shadows sweep across the street, the sky turns orange, then deep blue, the street lights and the red neon sign switch on and passers-by blur into light trails; it ends on <Picture 2>.'
+  soundscape: 'Busy street sounds by day thinning into a quiet evening, a tram bell, the buzz of the neon sign at the end.'
+  music: N/A
+fixtures:
+  start:
+    generate:
+      operation: generateImage
+      role: image.text_to_image
+      seed: 7114
+      width: 1920
+      height: 1080
+      prompt: 'Wide shot of a street corner café with a striped green awning and an unlit red neon sign reading CAFE, people passing on the pavement, bright daylight, live-action photo, 35mm.'
+  end:
+    generate:
+      operation: editImage
+      role: image.edit
+      seed: 7114
+      width: 1920
+      height: 1080
+      references: [start]
+      prompt: 'The same street corner café at night, seen from closer (the café fills more of the frame), the red neon sign reading CAFE lit, street lights on, deep blue sky, warm light from the windows, a few blurred passers-by. Keep the building, the awning and the street layout.'
+inputs:
+  references: [start, end]
+frames: [0.02, 0.25, 0.5, 0.75, 0.98]
+rubric:
+  - { id: frames, check: 'The clip starts on the first frame and ends on the last frame.', weight: 3 }
+  - { id: transition, check: 'Light changes gradually and the building stays the same place through the push-in; no morphing facade.', weight: 2 }
+  - { id: sign, check: 'The neon sign stays readable as CAFE when lit.' }
