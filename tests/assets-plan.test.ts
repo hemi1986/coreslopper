@@ -166,13 +166,15 @@ describe('assets-plan batch status: what the shots play', () => {
   it('reads a mixed shot\'s clip from its AI-clip layer, where the renderer reads it', () => {
     const layers = (asset?: string) => [{ type: 'ai-clip', zIndex: 0, ...(asset ? { asset } : {}) }, { type: 'motion', component: 'TitleCard', zIndex: 1 }];
     const named = shot(1, { source: 'mixed', prompts, layers: layers('assets/clips/shot-001.mp4') });
-    // An asset on the mixed shot itself is not what its layer plays.
-    const unnamed = shot(2, { source: 'mixed', prompts, asset: 'assets/clips/shot-002.mp4', layers: layers() });
+    const unnamed = shot(2, { source: 'mixed', prompts, layers: layers() });
     expect(plan([named, unnamed], { queue: { items: passed(1, 2) } })).toMatchObject({
       status: 'open',
       reason: 'asset path not written: shot-002 (layers.0) (run queue assets <project>)',
     });
     expect(plan([named], { queue: { items: passed(1) } })).toMatchObject({ status: 'done', reason: '' });
+    // A layer without its own asset plays the mixed shot's, as older storyboards wrote it.
+    const onTheShot = shot(2, { source: 'mixed', prompts, asset: 'assets/clips/shot-002.mp4', layers: layers() });
+    expect(plan([named, onTheShot], { queue: { items: passed(1, 2) } })).toMatchObject({ status: 'done', reason: '' });
   });
 
   it('counts a shot whose items are still open by its items only', () => {

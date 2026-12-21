@@ -411,6 +411,24 @@ describe('a project whose clips were filed without their paths', () => {
     expect(() => checkClipAssets(loaded, loaded.paths.root)).toThrow('The assets stage is done, but 5 AI clips have no file to play.');
   });
 
+  it("a mixed shot's AI-clip layer without its own asset plays the shot's asset, as older storyboards wrote it", () => {
+    const mixed = (asset?: string) => ({
+      id: 'shot-003',
+      source: 'mixed' as const,
+      ...(asset !== undefined ? { asset } : {}),
+      layers: [{ type: 'ai-clip' as const, zIndex: 0 }, { type: 'motion' as const, zIndex: 1, component: 'Grid' }],
+    });
+    const exists = (asset: string) => asset === 'assets/video/lipsync/take.mp4';
+    expect(clipAssetProblems([mixed('assets/video/lipsync/take.mp4')] as never, exists)).toEqual([]);
+    expect(clipAssetProblems([mixed('assets/video/lipsync/gone.mp4')] as never, exists)).toEqual([
+      { shot: 'shot-003', layer: 0, problem: 'missing-file', asset: 'assets/video/lipsync/gone.mp4' },
+    ]);
+    expect(clipAssetProblems([mixed()] as never, exists)).toEqual([{ shot: 'shot-003', layer: 0, problem: 'no-asset' }]);
+    // Another file is the storyboard's choice: a filed clip does not replace it; the shot's own clip may be refreshed.
+    expect(clipAssetTarget(mixed('assets/video/lipsync/take.mp4') as never)).toBeUndefined();
+    expect(clipAssetTarget(mixed('assets/clips/shot-003.mp4') as never)).toEqual({ layer: 0, asset: 'assets/clips/shot-003.mp4' });
+  });
+
   it('a shot that plays a still or another clip that exists stays valid', async () => {
     const project = fixture({ files: ['assets/stills/horizon.png', 'assets/clips/shot-005_upscaled.mp4'] });
     const shots = (await loadProject(project.root)).storyboard!.shots.filter((shot) => ['shot-004', 'shot-005'].includes(shot.id));
