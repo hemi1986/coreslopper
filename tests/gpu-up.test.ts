@@ -379,9 +379,10 @@ describe('gpu up – the MiniMax H3 Max graph on the rental (ADR 0077)', () => {
     expect(bootMinutes(['int8', 'pruned-bf16', 'bf16'])).toBeGreaterThan(60);
   });
 
-  it('waits for the boot a quarter longer than expected, at least 20 minutes, so a large download is not cut off', () => {
+  it('waits 20 minutes for the int8 files and a minute per 3 GB with larger weights', () => {
     expect(bootLimitMinutes(['int8'])).toBe(20);
-    expect(bootLimitMinutes(['int8', 'pruned-bf16', 'bf16'])).toBeGreaterThanOrEqual(Math.ceil(bootMinutes(['int8', 'pruned-bf16', 'bf16']) * 1.25));
+    expect(bootLimitMinutes(['int8', 'pruned-bf16'])).toBe(70);
+    expect(bootLimitMinutes(['int8', 'pruned-bf16', 'bf16'])).toBe(132);
   });
 
   it('refuses to rent when VAST_DISK_GB cannot hold the files of the weights', async () => {

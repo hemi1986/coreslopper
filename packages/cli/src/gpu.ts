@@ -222,15 +222,17 @@ export function rentalWeights(requested: readonly string[] | undefined, env: Rec
  * 16 minutes on an RTX PRO 6000 host, 2026-12-21), at least 15.
  */
 export function bootMinutes(weights: readonly H3Weights[]): number {
-  return Math.max(15, Math.round(h3MaxDownloadGb(weights) / 5.5));
+  return Math.max(15, Math.round(h3MaxDownloadGb(weights) / (weights.some((entry) => entry !== 'int8') ? 3.5 : 5.5)));
 }
 
 /**
- * How long `gpu up` waits for the boot before it shuts the rental down: the expected boot and a quarter more for a slower
- * host, at least the default 20 minutes.
+ * How long `gpu up` waits for the boot before it shuts the rental down. The int8 files alone were ready in 16
+ * minutes, so 20 minutes. Larger weights take longer than the int8 rate says: each file comes at about 25 MB/s and the
+ * 40–66 GB files arrive last (394 GB were not ready after 90 minutes, 2026-12-21), so a minute per 3 GB.
  */
 export function bootLimitMinutes(weights: readonly H3Weights[]): number {
-  return Math.max(GPU_BOOT_LIMIT_MS / 60_000, Math.ceil(bootMinutes(weights) * 1.25));
+  const gb = h3MaxDownloadGb(weights);
+  return weights.some((entry) => entry !== 'int8') ? Math.max(GPU_BOOT_LIMIT_MS / 60_000, Math.ceil(gb / 3)) : GPU_BOOT_LIMIT_MS / 60_000;
 }
 
 /** The disk a rental with these weights needs, in GB. */
