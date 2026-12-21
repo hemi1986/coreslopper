@@ -217,6 +217,14 @@ export function rentalWeights(requested: readonly string[] | undefined, env: Rec
   return [...new Set<H3Weights>(['int8', ...parsed])];
 }
 
+/**
+ * The boot's expected minutes: the downloads at the rate of the first rental of the Max graph (89 GB of int8 files in
+ * 16 minutes on an RTX PRO 6000 host, 2026-12-21), at least 15.
+ */
+export function bootMinutes(weights: readonly H3Weights[]): number {
+  return Math.max(15, Math.round(h3MaxDownloadGb(weights) / 5.5));
+}
+
 /** The disk a rental with these weights needs, in GB. */
 export function rentalDiskGb(weights: readonly H3Weights[]): number {
   return h3MaxDownloadGb(weights) + VAST_BASE_DISK_GB;
@@ -333,7 +341,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
       const rentedAt = now();
       const deadline = rentedAt.getTime() + GPU_BOOT_LIMIT_MS;
       step('rented', `GPU rented: ${offer.gpu} at ${usd(offer.hourlyPrice)}/h (rental ${instanceId}, ${label}).`);
-      step('booting', `Booting – vast.ai downloads the MiniMax H3 Max files (${weights.join(', ')}, ${h3MaxDownloadGb(weights)} GB), about 12 minutes.`, ' Ctrl-C shuts the rental down.');
+      step('booting', `Booting – vast.ai downloads the MiniMax H3 Max files (${weights.join(', ')}, ${h3MaxDownloadGb(weights)} GB), about ${bootMinutes(weights)} minutes.`, ' Ctrl-C shuts the rental down.');
 
       /** The rental's own hourly price once vast.ai names it (it may differ from the offer's, F10). */
       let hourlyPrice = offer.hourlyPrice;

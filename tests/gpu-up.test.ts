@@ -12,6 +12,7 @@ import {
   provisionedOnstart,
   rentalDiskGb,
   rentalWeights,
+  bootMinutes,
   type GpuUpOptions,
 } from '../packages/cli/src/gpu.ts';
 import { H3_MAX_NODE_PACKS, H3_WEIGHT_FILES, h3MaxDownloads } from '../packages/providers/src/h3-max-files.ts';
@@ -370,6 +371,11 @@ describe('gpu up – the MiniMax H3 Max graph on the rental (ADR 0077)', () => {
     expect(rentalWeights(['pruned-bf16'], { VAST_H3_WEIGHTS: 'bf16' })).toEqual(['int8', 'pruned-bf16']);
     expect(() => rentalWeights(['fp8'], {})).toThrow('--weights must be one of int8, pruned-bf16, bf16, got "fp8".');
     expect(() => rentalWeights(undefined, { VAST_H3_WEIGHTS: 'fp8' })).toThrow(/VAST_H3_WEIGHTS must be one of/);
+  });
+
+  it('expects the boot to take as long as the downloads at the rate of the first rental, at least 15 minutes', () => {
+    expect(bootMinutes(['int8'])).toBe(16);
+    expect(bootMinutes(['int8', 'pruned-bf16', 'bf16'])).toBeGreaterThan(60);
   });
 
   it('refuses to rent when VAST_DISK_GB cannot hold the files of the weights', async () => {
