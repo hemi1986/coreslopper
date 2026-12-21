@@ -140,6 +140,32 @@ describe('generated fixtures', () => {
   });
 });
 
+describe('a fixture that cannot be generated', () => {
+  it('is reported as missing and does not stop the others', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'coreslopper-bench-gen-'));
+    temporary.push(root);
+    const paths = benchPaths(root);
+    await mkdir(paths.cases, { recursive: true });
+    await writeFile(paths.config, stringify({ version: 1, budget_usd: 5 }));
+    await writeFile(paths.targets, stringify({ version: 1, targets: { mock: { provider: 'mock', operations: { textToVideo: {} } } } }));
+    const broken = {
+      ...structuredClone(generatedCase),
+      fixtures: {
+        photo: { from: 'demo/missing.png' },
+        end: { generate: { operation: 'editImage', role: 'image.edit', seed: 2, prompt: 'At night.', references: ['photo'] } },
+        start: generatedCase.fixtures.start,
+      },
+      inputs: { references: ['start', 'end'] },
+    };
+    await writeFile(join(paths.cases, 'flf.yaml'), stringify(broken));
+
+    const summary = await importBenchFixtures({ paths, provider: 'mock', from: root });
+    expect(summary.generated).toBe(1);
+    expect(existsSync(join(root, 'fixtures', 'flf', 'start.png'))).toBe(true);
+    expect(summary.missing).toEqual([expect.stringContaining('flf.photo'), 'flf.end: needs photo']);
+  });
+});
+
 describe('the prompt form on the Max graph', () => {
   const target = (operations: BenchTarget['operations']): BenchTarget => ({ provider: 'vast', operations });
 

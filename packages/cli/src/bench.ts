@@ -295,14 +295,32 @@ async function generateFixtures(
   }
   for (const [index, entry] of fixtures.entries()) {
     const label = `[${index + 1}/${fixtures.length}] ${entry.benchCase.id}.${entry.name}`;
-    const [generated] = await runBatch(batchTarget(paths, state, batch, outputDir, 'bench fixtures'), [items[index]!], { log: false });
-    const file = generated?.result?.files[0];
-    if (!file) throw new ValidationError(`${label}: the generation returned no file.`);
+    const waiting = entry.spec.references.filter((name) => !existsSync(join(paths.root, fixturePath(entry.benchCase, name))));
+    if (waiting.length > 0) {
+      summary.missing.push(`${entry.benchCase.id}.${entry.name}: needs ${waiting.join(', ')}`);
+      log(`${label}: skipped, needs ${waiting.join(', ')}`);
+      continue;
+    }
+    let file: string | undefined;
+    let cached = false;
+    try {
+      const [generated] = await runBatch(batchTarget(paths, state, batch, outputDir, 'bench fixtures'), [items[index]!], { log: false });
+      file = generated?.result?.files[0];
+      cached = generated?.result?.cached ?? false;
+      if (!file) throw new ValidationError('the generation returned no file');
+    } catch (error) {
+      // One failed fixture (a missing node pack, a refusal) must not stop the others; a budget stop does.
+      if (error instanceof BudgetError) throw error;
+      const message = (error instanceof Error ? error.message : String(error)).split('\n')[0]!.slice(0, 200);
+      summary.missing.push(`${entry.benchCase.id}.${entry.name}: ${message}`);
+      log(`${label}: failed (${message})`);
+      continue;
+    }
     const destination = join(paths.root, fixturePath(entry.benchCase, entry.name));
     await ensureDir(dirname(destination));
     await copyFile(file, destination);
     summary.generated += 1;
-    log(`${label}: ${generated.result!.cached ? 'cache hit' : 'generated'} -> ${relative(paths.root, destination)}`);
+    log(`${label}: ${cached ? 'cache hit' : 'generated'} -> ${relative(paths.root, destination)}`);
   }
 }
 
