@@ -234,6 +234,14 @@ export function bootLimitMinutes(weights: readonly H3Weights[]): number {
   return Math.max(GPU_BOOT_LIMIT_MS / 60_000, Math.ceil(h3MaxDownloadGb(weights) / 3));
 }
 
+/** How many offers `gpu up` tries when vast.ai says the chosen one is gone. */
+const OFFER_TRIES = 5;
+
+/** vast.ai's answer to an offer that is no longer available (`no_such_ask`). */
+function isOfferGone(error: unknown): boolean {
+  return error instanceof VastApiError && /no_such_ask|is not available/i.test(`${error.vastMessage ?? ''} ${error.message}`);
+}
+
 /** The disk a rental with these weights needs, in GB. */
 export function rentalDiskGb(weights: readonly H3Weights[]): number {
   return h3MaxDownloadGb(weights) + VAST_BASE_DISK_GB;
@@ -300,9 +308,10 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
     await readGpuRentals(options.root);
     if ((await client.instancesLabelled(label)).length) throw new ValidationError(GPU_ALREADY_ACTIVE);
 
-    const choice = pickGpuOffer(await client.searchOffers(config.gpus, config.diskGb), config);
+    let offers = await client.searchOffers(config.gpus, config.diskGb);
+    const choice = pickGpuOffer(offers, config);
     if ('refused' in choice) throw new ValidationError(choice.refused);
-    const { offer } = choice;
+    let { offer } = choice;
 
     // From the create on, a signal never ends the process: it waits for the create's answer and shuts down what
     // was created; a second signal during the shutdown only says that the shutdown is in progress.
@@ -336,16 +345,26 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
           `The provisioned on-start script is ${onstart.length} characters; vast.ai allows at most ${VAST_ONSTART_LIMIT}.`,
         );
       }
-      let instanceId: string;
-      try {
-        instanceId = await client.createInstance(offer.id, { template: config.template, image: VAST_COMFY_IMAGE, label, diskGb: config.diskGb, token, onstart });
-      } catch (error) {
-        if (isCreditRefusal(error)) throw new ValidationError(gpuCreditMessage(error.vastMessage ?? ''));
-        if (error instanceof VastUncertainError) {
-          shuttingDown = true;
-          throw new Error(await afterUncertainRent(client, label, error, sleep));
+      let instanceId: string | undefined;
+      // The search can list an offer somebody else has just taken: vast.ai then answers no_such_ask, and the next
+      // offer under the cap is tried, at most OFFER_TRIES in all.
+      for (let tries = 1; instanceId === undefined; tries += 1) {
+        try {
+          instanceId = await client.createInstance(offer.id, { template: config.template, image: VAST_COMFY_IMAGE, label, diskGb: config.diskGb, token, onstart });
+        } catch (error) {
+          if (isCreditRefusal(error)) throw new ValidationError(gpuCreditMessage(error.vastMessage ?? ''));
+          if (error instanceof VastUncertainError) {
+            shuttingDown = true;
+            throw new Error(await afterUncertainRent(client, label, error, sleep));
+          }
+          if (!isOfferGone(error) || tries >= OFFER_TRIES) throw error;
+          const taken = offer.id;
+          offers = offers.filter((entry) => entry.id !== taken);
+          const next = pickGpuOffer(offers, config);
+          if ('refused' in next) throw error;
+          log(`The offer ${taken} is no longer available; trying the next one.`);
+          offer = next.offer;
         }
-        throw error;
       }
       const rentedAt = now();
       const limitMinutes = bootLimitMinutes(weights);

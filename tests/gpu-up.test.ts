@@ -62,6 +62,13 @@ describe('gpu up', () => {
     expect(tokenOf(second)).not.toBe(token);
   });
 
+  it('tries the next offer under the cap when vast.ai says the chosen one is gone', async () => {
+    const vast = fakeVast({ offers: [offer(1.1, 'RTX PRO 6000 S', 1001), offer(1.2, 'RTX PRO 6000 S', 1002)], goneOffers: ['1001'] });
+    const rental = await up(vast);
+    expect(vast.created.map((entry) => entry.offerId)).toEqual(['1002']);
+    expect(rental.hourlyPrice).toBe(1.2);
+  });
+
   it('ST-071: No offer under the price cap rents nothing', async () => {
     const vast = fakeVast({ offers: [offer(1.89), offer(2.4, 'RTX PRO 6000 S', 1002)] });
 

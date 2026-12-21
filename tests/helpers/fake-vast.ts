@@ -40,6 +40,8 @@ export interface FakeOptions {
   /** Answers 429 to the first n requests of the offer search. */
   tooFrequent?: number;
   createError?: { status: number; body: unknown };
+  /** Offers somebody else took after the search: creating on them answers no_such_ask. */
+  goneOffers?: string[];
   /** The create reaches vast.ai and creates the rental, but the answer is lost or unclear. */
   createUncertain?: 'network' | '502' | 'no-contract';
   /** Every destroy fails with this status. */
@@ -123,6 +125,9 @@ export function fakeVast(options: FakeOptions = {}) {
       const ask = /^\/asks\/(\w+)\/$/.exec(path);
       if (method === 'PUT' && ask) {
         if (options.createError) return json(options.createError.body, options.createError.status);
+        if (options.goneOffers?.includes(ask[1]!)) {
+          return json({ success: false, error: 'no_such_ask', msg: `Instance type by id ${ask[1]} is not available.` }, 400);
+        }
         created.push({ offerId: ask[1]!, body });
         rentedAt = clock;
         token = (body.env as Record<string, string>).WEB_PASSWORD;
