@@ -270,6 +270,26 @@ targets:
       referenceToVideo: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
       lipSync: { params: { speed: Pika Flex, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: bf16 } }
 
+  vast-max-turbo-fhd:
+    description: vast H3 Max, MiniMax turbo (8 steps) at 2.0 MP full size on int8, where its bf16 LoRAs apply only partly
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      imageToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      firstLastFrameToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      referenceToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+      lipSync: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false } }
+
+  vast-max-turbo-fhd-pruned-bf16:
+    description: vast H3 Max, MiniMax turbo (8 steps) at 2.0 MP full size on the pruned bf16 weights, where its LoRAs apply fully
+    provider: vast
+    operations:
+      textToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      imageToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      firstLastFrameToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      referenceToVideo: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+      lipSync: { params: { speed: MiniMax turbo, upscale: 'Off', megapixels: 2.0, better_sound: false, weights: pruned-bf16 } }
+
   vast-max-turbo-fhd-bf16:
     description: vast H3 Max, MiniMax turbo (8 steps) at 2.0 MP full size on the bf16 weights, where its LoRAs apply fully
     provider: vast
