@@ -15,16 +15,6 @@ fl2va:
     - 'The shot begins exactly on Picture 1: the five-piece band plays on a festival stage - the singer at the centre microphone, a guitarist on each side, the bassist behind left and the drummer on a riser. Everybody plays in time: strumming hands, the bassist plucking, the drummer hitting the snare; the singer sways but does not sing. The camera trucks slowly left along the stage edge for the whole clip.'
   soundscape: 'A band playing a mid-tempo rock instrumental, the crowd faintly audible.'
 h3:
-  subjects:
-    - 'the five band members in <Picture 1>. Features to follow exactly: each member, instrument and place on stage stays identical to <Picture 1>.'
-  pictures:
-    - { picture: 1, text: 'the first frame of [Shot 1], showing the five-piece band on a festival stage' }
-  summary:
-    tasks: ['keyframe completion']
-    text: 'The target video starts on <Picture 1>; <Subject 1> play while the camera trucks left.'
-  retention:
-    - { subject: 1, shots: [1], marker: fully_preserved, text: 'five people, their instruments and their places are held as in <Picture 1>; nobody is added or lost.' }
-  style: 'Live-action concert footage, warm stage light.'
   shots:
     - text: 'Everybody plays in time: strumming hands, the bassist plucking, the drummer hitting the snare; the singer sways but does not sing. The camera trucks slowly left along the stage edge for the whole clip.'
   soundscape: 'A band playing a mid-tempo rock instrumental, the crowd faintly audible.'

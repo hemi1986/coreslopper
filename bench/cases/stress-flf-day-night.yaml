@@ -15,21 +15,8 @@ fl2va:
     - 'The shot begins exactly on Picture 1: a street corner café in daylight, people passing. The camera pushes in slowly and steadily toward the café while time speeds up: shadows sweep across the street, the sky turns orange, then deep blue, the street lights and the café''s red neon sign switch on and passers-by blur into light trails. The shot settles into the final composition of Picture 2 and holds.'
   soundscape: 'Busy street sounds by day thinning into a quiet evening, a tram bell, the buzz of the neon sign at the end.'
 h3:
-  pictures:
-    - { picture: 1, text: 'the first frame of [Shot 1], showing the street corner café in daylight' }
-    - { picture: 2, text: 'the last frame of [Shot 1], showing the same café at night, closer, its red neon sign lit' }
-  subjects:
-    - 'the street corner café in <Picture 1> and <Picture 2>: its facade, awning and neon sign.'
-  summary:
-    tasks: ['keyframe completion']
-    text: 'One continuous shot: the camera pushes in on <Subject 1> while day turns to night.'
-  retention:
-    - { subject: 1, shots: [1], marker: fully_preserved, text: 'facade, awning and sign stay the same building' }
-    - { picture: 1, marker: fully_preserved, text: 'the clip starts exactly on this frame' }
-    - { picture: 2, marker: fully_preserved, text: 'the clip ends exactly on this frame' }
-  style: 'Live-action time-lapse feel, one continuous take.'
   shots:
-    - text: 'The camera pushes in slowly and steadily toward <Subject 1> while time speeds up: shadows sweep across the street, the sky turns orange, then deep blue, the street lights and the red neon sign switch on and passers-by blur into light trails; it ends on <Picture 2>.'
+    - text: 'The camera pushes in slowly and steadily toward the street corner café while time speeds up: shadows sweep across the street, the sky turns orange, then deep blue, the street lights and the red neon sign switch on and passers-by blur into light trails; it ends close on the café at night, its red neon sign lit.'
   soundscape: 'Busy street sounds by day thinning into a quiet evening, a tram bell, the buzz of the neon sign at the end.'
   music: N/A
 fixtures:

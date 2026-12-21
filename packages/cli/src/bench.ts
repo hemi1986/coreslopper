@@ -43,6 +43,8 @@ import {
   type ProviderKind,
 } from '@coreslopper/providers';
 import { runBatch, type BatchConfig, type BatchItem, type BatchTarget, type ResolvedItem } from './generate.js';
+import type { H3Weights } from '@coreslopper/providers';
+import { bootMinutes } from './gpu.js';
 import { resolveBinary } from './media.js';
 import { renderBenchReport, type BenchRatings } from './bench-report.js';
 
@@ -377,10 +379,10 @@ export interface BenchRunOptions {
 }
 
 /**
- * The rent estimate of a vast bench run, from ST-070's clips on an RTX PRO 6000 (F13–F15 in
- * docs/research/vast-gpu-rental.md): about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by the
+ * The rent estimate of a vast bench run, from the plain H3 clips measured on an RTX PRO 6000
+ * (docs/research/vast-gpu-rental.md): about 54 s of compute per clip second at 0.9 MP and 20 steps, scaled by the
  * megapixels and the steps (a 5 s clip at 0.92 MP on Pika Flex took 85 s on the Max graph, as estimated); plus the boot
- * until ComfyUI answers (16 min with the Max graph's int8 files). A rough estimate:
+ * until ComfyUI answers (16 min with the Max graph's int8 files, longer with every other weight set a clip names). A rough estimate:
  * larger sizes may take longer than linear.
  */
 export const VAST_ESTIMATE = {
@@ -424,7 +426,9 @@ export function vastRentEstimate(
   hourlyPrice: number,
 ): VastRentEstimate {
   const computeSeconds = Math.round(clips.reduce((sum, clip) => sum + vastClipSeconds(clip), 0));
-  const bootSeconds = clips.length > 0 ? VAST_ESTIMATE.bootSeconds : 0;
+  // The rental downloads every weight set a clip names (int8 always), so the boot grows with them.
+  const weights = [...new Set(['int8', ...clips.map((clip) => String(clip.params.weights ?? 'int8'))])] as H3Weights[];
+  const bootSeconds = clips.length > 0 ? Math.max(VAST_ESTIMATE.bootSeconds, bootMinutes(weights) * 60) : 0;
   const seconds = bootSeconds + computeSeconds;
   return {
     clips: clips.length,
@@ -849,15 +853,20 @@ export async function runBench(options: BenchRunOptions): Promise<BenchRun> {
   );
   if (vastClips.length > 0) {
     const rent = vastRentEstimate(vastClips, vastMaxPricePerHour(env));
+    const extraWeights = [...new Set(vastClips.map((clip) => String(clip.params.weights ?? 'int8')))].filter((value) => value !== 'int8');
+    const weightsHint = extraWeights.length > 0 ? ` --weights ${extraWeights.join(',')}` : '';
     log(
       `vast rent: about ${formatDuration(rent.seconds)} (${formatDuration(rent.bootSeconds)} boot + ${formatDuration(rent.computeSeconds)} for ${rent.clips} clip(s)) ` +
-        `at most ${formatUsd(rent.hourlyPrice)}/h -> about ${formatUsd(rent.usd)}. An estimate from ST-070's clips; start the GPU with gpu up.`,
+        `at most ${formatUsd(rent.hourlyPrice)}/h -> about ${formatUsd(rent.usd)}. A rough estimate from measured clips; start the GPU with gpu up${weightsHint}.`,
     );
   }
   if (options.dryRun) {
     for (const plan of planned) {
       const form = benchPromptForm(plan.benchCase, plan.target, plan.resolved?.model === H3_MAX_MODEL ? (plan.resolved.params.speed ?? 'None') : undefined);
       log(`  ${plan.benchCase.id} on ${plan.targetName} (seed ${plan.item.seed}, ${form} prompt)`);
+    }
+    for (const result of run.results.filter((entry) => entry.status === 'error' || entry.status === 'skipped')) {
+      log(`  ${result.case} on ${result.target}: ${result.status}, ${result.error ?? ''}`);
     }
     return run;
   }

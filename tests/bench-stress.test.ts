@@ -10,6 +10,7 @@ import {
   benchPaths,
   fixturePath,
   generatedFixtureOrder,
+  h3FormOf,
   loadBenchCases,
   loadBenchTargets,
   parseBenchCase,
@@ -17,7 +18,7 @@ import {
   type BenchCase,
   type BenchTarget,
 } from '@coreslopper/core';
-import { benchItem, benchPromptForm, importBenchFixtures, isPikaSpeed } from '../packages/cli/src/bench.ts';
+import { benchItem, benchPromptForm, importBenchFixtures, isPikaSpeed, vastRentEstimate } from '../packages/cli/src/bench.ts';
 
 const temporary: string[] = [];
 afterEach(async () => {
@@ -69,6 +70,17 @@ describe('the stress set', () => {
         expect(benchCase.flex, benchCase.id).toBeDefined();
       }
     }
+  });
+
+  it('writes each h3 prompt in the form the Max graph takes for its operation (base for text, image and first/last frame)', async () => {
+    const form: Record<string, 'base' | 'ref'> = {
+      textToVideo: 'base',
+      imageToVideo: 'base',
+      firstLastFrameToVideo: 'base',
+      referenceToVideo: 'ref',
+      lipSync: 'ref',
+    };
+    for (const benchCase of await stressCases()) expect(h3FormOf(benchCase.h3!), benchCase.id).toBe(form[benchCase.operation]);
   });
 
   it('ships a local target per preset and a vast matrix of speed, size and weights, all on the Max graph', async () => {
@@ -210,5 +222,14 @@ describe('the prompt form on the Max graph', () => {
     const flex = benchItem(cases['stress-lipsync-fast']!, all, 0, 'Pika Flex');
     expect(flex.flex).toBeDefined();
     expect(flex.audio).toBe(join('fixtures', 'stress-lipsync-fast', 'voice.wav'));
+  });
+});
+
+describe('the vast rent estimate', () => {
+  it('counts the boot of every weight set the clips name, int8 always', () => {
+    const clip = { model: 'h3-max', durationSeconds: 5, params: { speed: 'Pika Flex', megapixels: 0.9 } };
+    expect(vastRentEstimate([clip], 1.5).bootSeconds).toBe(16 * 60);
+    const bf16 = vastRentEstimate([clip, { ...clip, params: { ...clip.params, weights: 'pruned-bf16' } }, { ...clip, params: { ...clip.params, weights: 'bf16' } }], 1.5);
+    expect(bf16.bootSeconds).toBeGreaterThan(60 * 60);
   });
 });

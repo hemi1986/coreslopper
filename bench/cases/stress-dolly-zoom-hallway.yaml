@@ -15,18 +15,8 @@ fl2va:
     - 'The shot begins exactly on Picture 1: a man in a grey suit stands still in the middle of a long hotel hallway, staring into the lens. The camera performs a dolly zoom over the whole clip: it moves toward him while the lens zooms out, so he stays exactly the same size in frame while the hallway, the doors and the patterned carpet behind him stretch away and the walls warp outward. He does not move; only his eyes widen.'
   soundscape: 'A low electrical hum rising in pitch, the faint buzz of the ceiling lights.'
 h3:
-  subjects:
-    - 'the man in a grey suit in <Picture 1>. Features to follow exactly: his face and suit stay identical to <Picture 1>.'
-  pictures:
-    - { picture: 1, text: 'the first frame of [Shot 1], showing the man in the middle of a long hotel hallway' }
-  summary:
-    tasks: ['keyframe completion']
-    text: 'The target video starts on <Picture 1> and performs a dolly zoom on <Subject 1>.'
-  retention:
-    - { subject: 1, shots: [1], marker: fully_preserved, text: 'his face and suit are held identical to <Picture 1>.' }
-  style: 'Live-action, cinematic, symmetrical framing, tungsten light.'
   shots:
-    - text: '<Subject 1> stands still, staring into the lens. The camera performs a dolly zoom over the whole clip: it moves toward him while the lens zooms out, so he stays the same size in frame while the hallway behind him stretches away and the walls warp outward. Only his eyes widen.'
+    - text: 'The man in a grey suit stands still, staring into the lens. The camera performs a dolly zoom over the whole clip: it moves toward him while the lens zooms out, so he stays the same size in frame while the hallway behind him stretches away and the walls warp outward. Only his eyes widen.'
   soundscape: 'A low electrical hum rising in pitch, the faint buzz of the ceiling lights.'
   music: N/A
 fixtures:

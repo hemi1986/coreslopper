@@ -15,18 +15,8 @@ fl2va:
     - 'The shot begins exactly on Picture 1: the breakdancer in a white T-shirt and black track pants stands in the centre of the circle. He drops to the floor and at about 1 second spins through three fast windmills, legs whipping in wide circles over his body; at about 3.5 seconds he snaps into a one-hand freeze, legs bent in the air, and holds it until the last frame.'
   soundscape: 'Sneakers squeaking and thumping on the floor, the crowd cheering louder at the freeze.'
 h3:
-  subjects:
-    - 'the breakdancer in <Picture 1>. Features to follow exactly: his face, white T-shirt and black track pants stay identical to <Picture 1>.'
-  pictures:
-    - { picture: 1, text: 'the first frame of [Shot 1], showing the breakdancer standing in a circle of spectators' }
-  summary:
-    tasks: ['keyframe completion']
-    text: 'The target video starts on <Picture 1>; <Subject 1> spins through windmills and ends in a freeze.'
-  retention:
-    - { subject: 1, shots: [1], marker: fully_preserved, text: 'his face and clothes are held identical to <Picture 1>.' }
-  style: 'Live-action, static camera at floor level, hard white light, a ring of spectators.'
   shots:
-    - text: '<Subject 1> drops to the floor and at about 1 second spins through three fast windmills, legs whipping in wide circles; at about 3.5 seconds he snaps into a one-hand freeze and holds it.'
+    - text: 'The breakdancer drops to the floor and at about 1 second spins through three fast windmills, legs whipping in wide circles; at about 3.5 seconds he snaps into a one-hand freeze and holds it.'
   soundscape: 'Sneakers squeaking and thumping on the floor, the crowd cheering louder at the freeze.'
   music: N/A
 fixtures:

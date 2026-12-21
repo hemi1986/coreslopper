@@ -15,16 +15,6 @@ fl2va:
     - 'The shot begins exactly on Picture 1: eight people of different ages sit at a long wooden dinner table. A woman on the left lifts a big bowl of potatoes and passes it to the man beside her, who passes it on across the table. At about 3.5 seconds everybody raises their glass to the centre and they clink, laughing, and drink.'
   soundscape: 'Lively chatter and laughter, cutlery on plates, glasses clinking at the toast.'
 h3:
-  subjects:
-    - 'the eight people at the table in <Picture 1>. Features to follow exactly: each person, their place and their clothes stay identical to <Picture 1>.'
-  pictures:
-    - { picture: 1, text: 'the first frame of [Shot 1], showing eight people at a long dinner table' }
-  summary:
-    tasks: ['keyframe completion']
-    text: 'The target video starts on <Picture 1>; <Subject 1> pass a bowl and toast.'
-  retention:
-    - { subject: 1, shots: [1], marker: fully_preserved, text: 'eight people in the same places and clothes as in <Picture 1>; nobody is added or lost.' }
-  style: 'Live-action, warm candle light, static camera at the head of the table.'
   shots:
     - text: 'A woman on the left lifts a big bowl of potatoes and passes it to the man beside her, who passes it on across the table. At about 3.5 seconds everybody raises their glass to the centre and they clink, laughing, and drink.'
   soundscape: 'Lively chatter and laughter, cutlery on plates, glasses clinking at the toast.'

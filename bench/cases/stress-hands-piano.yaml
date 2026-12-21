@@ -15,18 +15,8 @@ fl2va:
     - 'The shot begins exactly on Picture 1: two hands rest on the keys of a black grand piano. They play a fast rising run with the right hand while the left hand strikes chords, fingers pressing individual keys that visibly go down. The camera glides slowly to the right along the keyboard, following the right hand.'
   soundscape: 'A fast piano run over left-hand chords, the felt of the hammers, the sustain pedal.'
 h3:
-  subjects:
-    - 'the pianist''s hands in <Picture 1>. Features to follow exactly: two hands with five fingers each, a silver ring on the right hand, as in <Picture 1>.'
-  pictures:
-    - { picture: 1, text: 'the first frame of [Shot 1], showing two hands on the keys of a black grand piano' }
-  summary:
-    tasks: ['keyframe completion']
-    text: 'The target video starts on <Picture 1>; <Subject 1> play a fast run while the camera glides along the keyboard.'
-  retention:
-    - { subject: 1, shots: [1], marker: fully_preserved, text: 'two hands, five fingers each, the ring, as in <Picture 1>' }
-  style: 'Live-action, close shot from the side, warm low light.'
   shots:
-    - text: '<Subject 1> play a fast rising run with the right hand while the left hand strikes chords, fingers pressing individual keys that visibly go down. The camera glides slowly to the right along the keyboard, following the right hand.'
+    - text: 'The pianist''s hands play a fast rising run with the right hand while the left hand strikes chords, fingers pressing individual keys that visibly go down. The camera glides slowly to the right along the keyboard, following the right hand.'
   soundscape: 'A fast piano run over left-hand chords, the felt of the hammers, the sustain pedal.'
   music: N/A
 fixtures:
