@@ -191,7 +191,8 @@ describe('buildShotItems', () => {
 
   it('builds clips from the keyframe, chains from the previous clip, and applies overrides', async () => {
     const project = await withCanon();
-    // The video choice of the project, not a flag, puts the clips on the Pika FL2VA graph (ADR 0062).
+    // The video choice of the project, not a flag, decides the prompt form (ADR 0062): the Max graph on a Pika Flex
+    // preset takes the FL2VA prompt for a clip from its keyframe. The pick names the model by an earlier id.
     const pika = { ...project, config: { ...project.config, model_choice: { video: { provider: 'comfyui', model: 'minimax-h3-pika' } } } } as LoadedProject;
     const fl2va = { shots: ['The shot begins exactly on Picture 1. At about 2 seconds the robot waves.'], soundscape: 'A servo whirs.' };
     const { items, skipped } = await buildShotItems(pika, {
@@ -214,9 +215,11 @@ describe('buildShotItems', () => {
       id: 'clip:shot-002',
       chainFrom: 'clip:shot-001',
       references: ['assets/keyframes/chain/shot-002-start.png'],
-      fl2va: { shots: ['The shot begins exactly on Picture 1. The robot rolls away.'] },
+      // A chained clip continues its predecessor and has no keyframe to begin on: it keeps the plain prompt.
+      prompt: 'The robot rolls away.',
       durationSeconds: 5,
     });
+    expect(items[1]).not.toHaveProperty('fl2va');
     expect(skipped).toEqual([{ shot: 'shot-003', reason: 'no prompts.video' }]);
     // Without an override, a plain prompt becomes a one-shot FL2VA prompt on this model.
     const plain = (await buildShotItems(pika, { kind: 'clip', shots: ['001'] })).items[0]!;

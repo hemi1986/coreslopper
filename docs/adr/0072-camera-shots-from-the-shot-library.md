@@ -27,7 +27,7 @@ storyboard names a **Camera Shot** per AI clip, and `generate` renders it with t
    often shorter. The clip is rendered at the library's length and the shot plays it from its **Clip In-Point**.
 4. **All H3 workflows, Pika on probation.** Plain MiniMax H3 (local `comfyui/minimax-h3` and `vast`) renders camera
    shots. Pika H3 Flex runs a distilled LoRA with an LCM sampler; whether a camera clause works there is unmeasured,
-   so a camera-shot item on a Pika model switches to plain H3 of its provider until a bench shows it works.
+   so a camera-shot item on a Pika model switches to plain H3 of its provider until a bench shows it works. (Superseded by ADR 0077: no shot type changes the model or its settings.)
 
 ## Consequences
 

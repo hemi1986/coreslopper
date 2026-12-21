@@ -68,7 +68,7 @@ function destroyedRental(during: '/history/' | '/view?', how: '530' | 'network')
       return json({
         p0000000001: {
           status: { status_str: 'success', completed: true },
-          outputs: { '92': { images: [{ filename: 'clip.mp4', subfolder: '', type: 'output' }] } },
+          outputs: { '82': { images: [{ filename: 'clip.mp4', subfolder: '', type: 'output' }] } },
         },
       });
     }

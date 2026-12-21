@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ComfyUIProvider,
+  H3_CONTROL_MODEL_FILES,
   inspectWorkflow,
   nodesWithTitle,
   parseWorkflow,
@@ -155,6 +156,7 @@ describe('the MiniMax H3 Max workflow', () => {
       'firstLastFrameToVideo',
       'referenceToVideo',
       'rippleVideo',
+      'lipSync',
     ]);
     expect(inspection.warnings).toEqual([expect.stringMatching(/^speed "MiniMax turbo" applies only partly: .*adaln_proj/)]);
   });
@@ -190,21 +192,13 @@ describe('the MiniMax H3 Max workflow', () => {
     ]);
   });
 
-  it('the catalog notes of the four Max models name both modes', async () => {
+  it('the Max graph is one catalog model, and its image-to-video note names Multiframe and Extend', async () => {
     const config = await loadModelsConfig();
-    // Ripple is an operation of its own, with its own note (ST-244).
-    const notes = modelCatalog(config)
-      .models.filter((model) => model.provider === 'comfyui' && model.id.startsWith('minimax-h3-max'))
-      .flatMap((model) =>
-        Object.entries(model.operations)
-          .filter(([operation]) => operation !== 'video_ripple')
-          .map(([, entry]) => entry!.notes),
-      );
-    expect(notes).toHaveLength(16);
-    for (const note of notes) {
-      expect(note).toContain('Multiframe');
-      expect(note).toContain('Extend');
-    }
+    const max = modelCatalog(config).models.filter((model) => model.provider === 'comfyui' && Object.values(model.operations).some((entry) => entry?.h3Max));
+    expect(max.map((model) => model.id)).toEqual(['minimax-h3-max']);
+    const note = max[0]!.operations.image_to_video!.notes;
+    expect(note).toContain('Multiframe');
+    expect(note).toContain('Extend');
   });
 
   it('text-to-video runs mode T2V without any input loader, at the catalog settings', async () => {
@@ -244,7 +238,7 @@ describe('the MiniMax H3 Max workflow', () => {
     expect(danglingLinks(flf)).toEqual([]);
   });
 
-  it('reference-to-video wires every reference into both Ref2VA passes and takes no audio reference', async () => {
+  it('reference-to-video wires every reference into both Ref2VA passes and takes audio only for lip-sync', async () => {
     const references = ['a.png', 'b.png', 'c.png'];
     const workflow = await comfy.buildPrompt(input({ references }), 'referenceToVideo', {
       indexedReferences: ['up/a.png', 'up/b.png', 'up/c.png'],
@@ -266,7 +260,7 @@ describe('the MiniMax H3 Max workflow', () => {
 
     await expect(
       comfy.buildPrompt(input({ references: ['a.png'], audio: 'voice.wav' }), 'referenceToVideo', { indexedReferences: ['up/a.png'] }),
-    ).rejects.toThrow('has no audio guide anchored at frame 0');
+    ).rejects.toThrow('takes audio only for lip-sync');
     await expect(
       comfy.buildPrompt(input({ references: references.concat('d.png', 'e.png') }), 'referenceToVideo', {
         indexedReferences: ['1', '2', '3', '4', '5'],
@@ -274,7 +268,59 @@ describe('the MiniMax H3 Max workflow', () => {
     ).rejects.toThrow('takes 4 by default');
   });
 
-  it('a pose control video runs ControlNet (pose) with its strength; depth is refused', async () => {
+  it('lip-sync runs R2V on the pick\'s settings with the vocal anchored from frame 0 on the picture pass', async () => {
+    const pika = { speed: 'Pika Flex', upscale: 'Off', megapixels: 2, better_sound: false };
+    const workflow = await comfy.buildPrompt(
+      input({ references: ['key.png'], audio: 'vocal.wav', audioStartSeconds: 12.5, durationSeconds: 4.2 }, pika),
+      'lipSync',
+      { indexedReferences: ['up/key.png'], audio: 'up/vocal.wav' },
+    );
+    expect(one(workflow, 'cs_mode').inputs).toMatchObject({ choice: 'R2V (references)', index: 4 });
+    expect(one(workflow, 'cs_speed').inputs.choice).toMatch(/^Pika Flex \(/);
+    expect(one(workflow, 'cs_better_sound').inputs.value).toBe(false);
+    expect(one(workflow, 'cs_megapixels').inputs.megapixels).toBe(2);
+    expect(one(workflow, 'cs_ref_0').inputs.image).toBe('up/key.png');
+    expect(has(workflow, 'cs_ref_1')).toBe(false);
+    expect(one(workflow, 'cs_audio')).toMatchObject({ class_type: 'LoadAudio', inputs: { audio: 'up/vocal.wav' } });
+    const [audioId] = nodesWithTitle(workflow, 'cs_audio');
+    expect(one(workflow, 'cs_audio_start')).toMatchObject({
+      class_type: 'TrimAudioDuration',
+      inputs: { audio: [audioId, 0], start_index: 12.5, duration: 4.2 },
+    });
+    // The guide sits between the mode's conditioning and the guider; the vocal never reaches ref_audios.
+    const template = parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max');
+    const [guiderId] = nodesWithTitle(template, 'cs_guider');
+    const guide = workflow[(one(workflow, 'cs_guider').inputs.conditioning as [string, number])[0]]!;
+    expect(guide.class_type).toBe('MiniMaxH3AddGuide');
+    expect(guide.inputs).toMatchObject({
+      positive: template[guiderId!]!.inputs.conditioning,
+      frame_idx: 0,
+      audio: [nodesWithTitle(workflow, 'cs_audio_start')[0], 0],
+    });
+    expect(guide.inputs.image).toBeUndefined();
+    const sampler = Object.values(workflow).find((node) => (node.inputs.guider as [string, number] | undefined)?.[0] === guiderId)!;
+    expect(guide.inputs.latent).toEqual(sampler.inputs.latent_image);
+    expect(workflow[(guide.inputs.audio_vae as [string, number])[0]]!.class_type).toBe('VAELoader');
+    for (const node of Object.values(workflow)) expect(Object.keys(node.inputs).filter((name) => /ref_audio/.test(name))).toEqual([]);
+    for (const tag of ['cs_start_image', 'cs_end_image', 'cs_control_video']) expect(has(workflow, tag), tag).toBe(false);
+    expect(danglingLinks(workflow)).toEqual([]);
+
+    await expect(comfy.buildPrompt(input({ audio: 'vocal.wav' }), 'lipSync', { audio: 'up/vocal.wav' })).rejects.toThrow(
+      'needs the keyframe as the first reference',
+    );
+    await expect(
+      comfy.buildPrompt(input({ references: ['key.png'], audio: 'vocal.wav' }), 'lipSync', { indexedReferences: ['up/key.png'] }),
+    ).rejects.toThrow('the vocal that drives the lip-sync');
+    await expect(
+      comfy.buildPrompt(
+        input({ references: ['key.png'], audio: 'vocal.wav' }, { ...pika, node_inputs: { 'cs:audio.audio': 'other.wav' } }),
+        'lipSync',
+        { indexedReferences: ['up/key.png'], audio: 'up/vocal.wav' },
+      ),
+    ).rejects.toThrow('or the vocal');
+  });
+
+  it('a pose control video runs ControlNet (pose) with its strength; a depth video is read as it is', async () => {
     const control = { video: '/p/shot-004.preview.mp4', type: 'pose' as const, strength: 1.2 };
     const workflow = await comfy.buildPrompt(input({ control }, { ...QUALITY, speed: 'None' }), 'textToVideo', { control: 'up/preview.mp4' });
     expect(one(workflow, 'cs_mode').inputs).toMatchObject({ choice: 'ControlNet (pose)', index: 6 });
@@ -291,9 +337,26 @@ describe('the MiniMax H3 Max workflow', () => {
     expect(one(withReference, 'cs_mode').inputs.choice).toBe('ControlNet (pose)');
     expect(one(withReference, 'cs_ref_0').inputs.image).toBe('up/a.png');
 
-    await expect(
-      comfy.buildPrompt(input({ control: { ...control, type: 'depth' } }), 'textToVideo', { control: 'up/depth.mp4' }),
-    ).rejects.toThrow('a depth control video runs on the depth graph');
+    // The pose graph draws the pose: RT-DETR finds the people, SDPose their keypoints.
+    const apply = one(workflow, 'cs_control_strength');
+    expect(workflow[(apply.inputs.control_video as [string, number])[0]]!.class_type).toBe('SDPoseDrawKeypoints');
+
+    // A depth video is the control itself: the Fun ControlNet reads its frames, and the pose nodes and models go.
+    const depth = await comfy.buildPrompt(input({ control: { ...control, type: 'depth' } }), 'textToVideo', { control: 'up/depth.mp4' });
+    expect(one(depth, 'cs_mode').inputs).toMatchObject({ choice: 'ControlNet (pose)', index: 6 });
+    expect(one(depth, 'cs_control_video').inputs.file).toBe('up/depth.mp4');
+    const depthApply = one(depth, 'cs_control_strength');
+    expect(depthApply.inputs.strength).toBe(1.2);
+    const frames = depth[(depthApply.inputs.control_video as [string, number])[0]]!;
+    expect(frames.class_type).toBe('ResizeImageMaskNode');
+    const classes = Object.values(depth).map((node) => node.class_type);
+    for (const gone of ['SDPoseDrawKeypoints', 'SDPoseKeypointExtractor', 'RTDETR_detect', 'CheckpointLoaderSimple']) {
+      expect(classes, gone).not.toContain(gone);
+    }
+    const files = Object.values(depth).flatMap((node) => Object.values(node.inputs).filter((value) => typeof value === 'string'));
+    expect(files.filter((file) => /sdpose|rt_detr/i.test(file as string))).toEqual([]);
+    expect(files).toContain('minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors');
+    expect(danglingLinks(depth)).toEqual([]);
   });
 
   it('refuses params of other graphs, a choice the graph does not have and node_inputs outside its tags', async () => {
@@ -315,10 +378,10 @@ describe('the MiniMax H3 Max workflow', () => {
       'cannot change the mode',
     );
     await expect(comfy.buildPrompt(input({ durationSeconds: undefined }), 'textToVideo')).rejects.toThrow('needs durationSeconds');
-    await expect(comfy.buildPrompt(input(), 'lipSync')).rejects.toThrow('but the batch item asks for lipSync');
+    await expect(comfy.buildPrompt(input(), 'upscaleVideo')).rejects.toThrow('but the batch item asks for upscaleVideo');
     await expect(
       comfy.buildPrompt(input({ references: ['hero.png'], audio: 'vocal.wav' }), 'referenceToVideo', { indexedReferences: ['up/hero.png'] }),
-    ).rejects.toThrow('minimax-h3-pika-lipsync-full at 2.0 MP');
+    ).rejects.toThrow('or make the item a lipSync item');
     for (const key of ['cs:speed.choice', 'cs_upscale.index']) {
       await expect(comfy.buildPrompt(input({}, { ...QUALITY, node_inputs: { [key]: 'None (20 steps, slow)' } }), 'textToVideo')).rejects.toThrow(
         /cannot set the (speed|upscale); set params\.(speed|upscale)/,
@@ -464,9 +527,9 @@ describe('the MiniMax H3 Max workflow', () => {
     }
     // A graph of another family has no Mode combo, so it runs neither mode.
     for (const extra of [guided, { references: ['s.png'], extendVideo: 'c.mp4' }]) {
-      const build = comfy.buildPrompt(input({ ...extra, model: 'h3-i2v' }, {}), 'imageToVideo', guidedUploads);
+      const build = comfy.buildPrompt(input({ ...extra, model: 'ltx-i2v' }, {}), 'imageToVideo', guidedUploads);
       await expect(build).rejects.toThrow(ConfigError);
-      await expect(comfy.buildPrompt(input({ ...extra, model: 'h3-i2v' }, {}), 'imageToVideo', guidedUploads)).rejects.toThrow(
+      await expect(comfy.buildPrompt(input({ ...extra, model: 'ltx-i2v' }, {}), 'imageToVideo', guidedUploads)).rejects.toThrow(
         'has no node titled cs:mode',
       );
     }
@@ -523,14 +586,33 @@ describe('the MiniMax H3 Max workflow', () => {
     expect(one(workflow, 'cs_better_sound').inputs.value).toBe(false);
   });
 
-  it('loads the same Fun ControlNet Union 2.0 patch as the pose control graph (ADR 0073)', () => {
-    const read = (name: string) => readFileSync(join(WORKFLOWS, `${name}.json`), 'utf8');
-    const pose = parseWorkflow(read('h3-t2v-control-pose'), 'h3-t2v-control-pose');
-    const patch = Object.values(pose).find((node) => node.class_type === 'ModelPatchLoader')!.inputs.name as string;
-    expect(patch).toBe('minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors');
-    const max = parseWorkflow(read('h3-max'), 'h3-max');
+  it('loads the Fun ControlNet Union 2.0 patch that doctor checks for (ADR 0073)', () => {
+    const patch = H3_CONTROL_MODEL_FILES.patch.file;
+    const max = parseWorkflow(readFileSync(join(WORKFLOWS, 'h3-max.json'), 'utf8'), 'h3-max');
     const files = Object.values(max).flatMap((node) => Object.values(node.inputs).filter((value) => typeof value === 'string'));
     expect(files).toContain(patch);
     expect(files.filter((value) => /fun_controlnet/.test(String(value)))).toEqual([patch]);
+  });
+
+  it('runs on the weights of params.weights: int8 as shipped, or the pruned-bf16 or bf16 files', async () => {
+    const files = (workflow: ComfyWorkflow) =>
+      Object.values(workflow).flatMap((node) => Object.values(node.inputs).filter((value): value is string => typeof value === 'string'));
+    const shipped = files(await comfy.buildPrompt(input({}, { speed: 'Pika Flex' }), 'textToVideo'));
+    expect(shipped).toContain('minimax_h3_fl2va_pruned_int8_convrot.safetensors');
+    expect(files(await comfy.buildPrompt(input({}, { speed: 'Pika Flex', weights: 'int8' }), 'textToVideo'))).toEqual(shipped);
+    const pruned = files(await comfy.buildPrompt(input({}, { speed: 'Pika Flex', weights: 'pruned-bf16' }), 'textToVideo'));
+    expect(pruned).toEqual(
+      expect.arrayContaining([
+        'minimax_h3_fl2va_pruned_bf16.safetensors',
+        'minimax_h3_ref2va_pruned_bf16.safetensors',
+        'qwen3vl_32b_minimax_h3_int8_convrot.safetensors',
+        'minimax_h3_video_vae_fp16.safetensors',
+        'minimax_h3_fun_controlnet_union_2.0_pruned_bf16.safetensors',
+      ]),
+    );
+    expect(pruned.filter((file) => /^minimax_h3_(fl2va|ref2va)_pruned_int8/.test(file))).toEqual([]);
+    await expect(comfy.buildPrompt(input({}, { weights: 'fp4' }), 'textToVideo')).rejects.toThrow(
+      'ComfyUI param weights must be one of int8, pruned-bf16, bf16, got "fp4".',
+    );
   });
 });

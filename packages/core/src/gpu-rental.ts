@@ -9,8 +9,13 @@ import type { GpuRentalRecord, GpuShutdownReason } from './schema.js';
 /** vast.ai's MiniMax H3 ComfyUI template (ST-070, F10 in docs/research/vast-gpu-rental.md). */
 export const VAST_DEFAULT_TEMPLATE = '6c54167e40e8ceed220393d585126a1c';
 
-/** A rental not ready within this time of being rented is shut down. */
+/** A rental not ready within this time of being rented is shut down, unless its record names a longer boot limit. */
 export const GPU_BOOT_LIMIT_MS = 20 * 60_000;
+
+/** The boot limit of a rental: its record's own (a rental with larger downloads waits longer), else the default. */
+export function gpuBootLimitMs(record?: Pick<GpuRentalRecord, 'boot_limit_minutes'>): number {
+  return record?.boot_limit_minutes !== undefined ? record.boot_limit_minutes * 60_000 : GPU_BOOT_LIMIT_MS;
+}
 
 export interface VastConfig {
   apiKey: string;
@@ -18,6 +23,8 @@ export interface VastConfig {
   gpus: string[];
   maxPricePerHour: number;
   diskGb: number;
+  /** The least download bandwidth a host must offer, in Mbit/s: the boot downloads 89 GB or more. */
+  minDownloadMbps: number;
   idleMinutes: number;
   maxHours: number;
   template: string;
@@ -51,6 +58,7 @@ export function readVastConfig(env: Record<string, string | undefined>): VastCon
     gpus: gpus.length ? gpus : ['RTX PRO 6000 S'],
     maxPricePerHour: vastMaxPricePerHour(env),
     diskGb: positiveNumber(env, 'VAST_DISK_GB', 150),
+    minDownloadMbps: positiveNumber(env, 'VAST_MIN_DOWNLOAD_MBPS', 2000),
     idleMinutes: positiveNumber(env, 'VAST_IDLE_MINUTES', 30),
     maxHours: positiveNumber(env, 'VAST_MAX_HOURS', 8),
     template: env.VAST_TEMPLATE?.trim() || VAST_DEFAULT_TEMPLATE,
@@ -153,8 +161,8 @@ export function gpuRentalCost(hourlyPrice: number, runningMs: number): number {
 
 export const GPU_ALREADY_ACTIVE = 'a vast GPU is already active';
 
-export function gpuBootTimeoutMessage(cost: number): string {
-  return `The GPU did not become ready within ${GPU_BOOT_LIMIT_MS / 60_000} min and was shut down; cost so far ${usd(cost)}.`;
+export function gpuBootTimeoutMessage(cost: number, limitMinutes = GPU_BOOT_LIMIT_MS / 60_000): string {
+  return `The GPU did not become ready within ${limitMinutes} min and was shut down; cost so far ${usd(cost)}.`;
 }
 
 /** vast.ai's own refusal for too little credit, with the way out. */

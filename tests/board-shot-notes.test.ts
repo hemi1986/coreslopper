@@ -285,18 +285,19 @@ describe('shot notes in the shot modal', () => {
     await clipProvider.fire('change');
     const clipModel = one('shot-model-model', clip);
     expect(options(clipModel)).toEqual([
-      ['minimax-h3-pika', 'MiniMax H3 + Pika Flex (minimax-h3-pika)'],
-      ['minimax-h3-max', 'MiniMax H3 Max (local) (minimax-h3-max)'],
-      ['minimax-h3-max-fast', 'MiniMax H3 Max fast (local) (minimax-h3-max-fast)'],
-      ['minimax-h3-max-quality', 'MiniMax H3 Max quality (local) (minimax-h3-max-quality)'],
-      ['minimax-h3-max-draft', 'MiniMax H3 Max draft (local) (minimax-h3-max-draft)'],
-      ['minimax-h3', 'MiniMax H3 (local) (minimax-h3)'],
+      // One model, one option per preset, its default preset first.
+      ['minimax-h3-max\tpika', 'MiniMax H3 Max · Pika Flex, ~1 MP (minimax-h3-max)'],
+      ['minimax-h3-max\tturbo', 'MiniMax H3 Max · turbo (minimax-h3-max)'],
+      ['minimax-h3-max\tfast', 'MiniMax H3 Max · fast (minimax-h3-max)'],
+      ['minimax-h3-max\tdraft', 'MiniMax H3 Max · draft (minimax-h3-max)'],
+      ['minimax-h3-max\tquality', 'MiniMax H3 Max · quality (minimax-h3-max)'],
+      ['minimax-h3-max\tplain', 'MiniMax H3 Max · plain H3, 20 steps (minimax-h3-max)'],
       ['ltx-2.5', 'LTX 2.5 (draft) (ltx-2.5)'],
       ['ltx-2.5-quality', 'LTX 2.5 (quality) (ltx-2.5-quality)'],
       ['wan-2.2', 'Wan 2.2 (no sound) (wan-2.2)'],
       ['seedvr2', 'SeedVR2 restore (seedvr2)'],
     ]);
-    expect(clipModel.value).toBe('minimax-h3-pika');
+    expect(clipModel.value).toBe('minimax-h3-max\tpika');
     const keyframe = row('image');
     const keyframeProvider = one('shot-model-provider', keyframe);
     keyframeProvider.value = 'comfyui';

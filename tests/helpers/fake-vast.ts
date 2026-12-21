@@ -40,6 +40,8 @@ export interface FakeOptions {
   /** Answers 429 to the first n requests of the offer search. */
   tooFrequent?: number;
   createError?: { status: number; body: unknown };
+  /** Offers somebody else took after the search: creating on them answers no_such_ask. */
+  goneOffers?: string[];
   /** The create reaches vast.ai and creates the rental, but the answer is lost or unclear. */
   createUncertain?: 'network' | '502' | 'no-contract';
   /** Every destroy fails with this status. */
@@ -64,10 +66,6 @@ export interface FakeOptions {
   rotateTunnel?: boolean;
   /** Called on every sleep, with the fake clock's elapsed time since the rent. */
   onSleep?: (sinceRentMs: number) => void;
-  /** The on-start script vast.ai's template reports. */
-  templateOnstart?: string;
-  /** vast.ai lists no template with the on-start script. */
-  templateMissing?: boolean;
 }
 
 export interface Request {
@@ -110,22 +108,6 @@ export function fakeVast(options: FakeOptions = {}) {
         return json({ success: false, error: 'deprecated_endpoint', msg: `${url.pathname} is deprecated.` }, 410);
       }
       options.onApi?.(method, path);
-      if (method === 'GET' && path === '/template/') {
-        if (options.templateMissing) return json({ templates: [] });
-        const filter = JSON.parse(url.searchParams.get('select_filters') ?? '{}') as { hash_id?: { eq?: string } };
-        const hash = filter.hash_id?.eq ?? '6c54167e40e8ceed220393d585126a1c';
-        return json({
-          templates: [
-            {
-              id: 801666,
-              hash_id: hash,
-              onstart:
-                options.templateOnstart ??
-                "export PROVISIONING_COMFYUI_WORKFLOWS='video_minimax_h3_i2v.json video_minimax_h3_r2v.json video_minimax_h3_t2v.json'; /opt/instance-tools/bin/entrypoint.sh\n",
-            },
-          ],
-        });
-      }
       if (method === 'POST' && path === '/bundles/') {
         if (tooFrequent > 0) {
           tooFrequent -= 1;
@@ -143,6 +125,9 @@ export function fakeVast(options: FakeOptions = {}) {
       const ask = /^\/asks\/(\w+)\/$/.exec(path);
       if (method === 'PUT' && ask) {
         if (options.createError) return json(options.createError.body, options.createError.status);
+        if (options.goneOffers?.includes(ask[1]!)) {
+          return json({ success: false, error: 'no_such_ask', msg: `Instance type by id ${ask[1]} is not available.` }, 400);
+        }
         created.push({ offerId: ask[1]!, body });
         rentedAt = clock;
         token = (body.env as Record<string, string>).WEB_PASSWORD;

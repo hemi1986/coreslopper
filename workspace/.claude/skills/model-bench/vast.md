@@ -8,7 +8,7 @@ The comparison of vast's MiniMax H3 at its sizes: 0.9 MP as the catalog runs it 
 
 ## Cases
 
-Make one case per scene with the user, from their accepted vast or Pika shots (see *Adding a case*), all in the set `h3`:
+Make one case per scene with the user, from their accepted MiniMax H3 shots (see *Adding a case*), all in the set `h3`:
 
 - `imageToVideo` in 16:9 and in 9:16 (`width: 1080`, `height: 1920` and a portrait start frame);
 - `firstLastFrameToVideo` in 16:9 and in 9:16;

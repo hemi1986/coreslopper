@@ -89,7 +89,7 @@ export interface Provider {
   /**
    * Generate a clip, with sound, from 1–n reference images (`references[k]` is
    * `<Picture k+1>` in the prompt): identity anchors, not a start frame.
-   * Optional: the Pika H3 Flex workflow (ComfyUI, vast) and Higgsfield implement it.
+   * Optional: the MiniMax H3 workflows (ComfyUI, vast) and Higgsfield implement it.
    */
   referenceToVideo?(input: ProviderInput): Promise<ProviderOutput>;
   /**

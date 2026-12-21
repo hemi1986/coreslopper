@@ -160,9 +160,9 @@ describe('the runtime of this repository', () => {
     expect(rules('workspace/.gitignore').filter((line) => /^!?\/?local\b/.test(line))).toEqual([]);
   });
 
-  it('ships the vast workflow exports from this repository', () => {
-    const vast = [...shipped].filter((path) => path.startsWith('comfyui/vast/') && path.endsWith('.json'));
-    expect(vast).toEqual(expect.arrayContaining(['h3-t2v', 'h3-i2v', 'h3-flf2v', 'h3-ref2va', 'h3-ref2va-lipsync'].map((name) => `comfyui/vast/${name}.json`)));
+  it('ships the MiniMax H3 Max graph that the local server and vast run, and no plain H3 graphs (ADR 0077)', () => {
+    expect([...shipped]).toContain('comfyui/workflows/h3-max.json');
+    expect([...shipped].filter((path) => path.startsWith('comfyui/vast/'))).toEqual([]);
   });
 
   // A shipped test runs in every workspace, where the repository-only files are missing (0.16.0 broke on this).

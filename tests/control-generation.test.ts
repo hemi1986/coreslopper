@@ -1,4 +1,4 @@
-// ST-227: an item with a control video runs on plain MiniMax H3 with the Fun ControlNet graphs.
+// ST-227: an item with a control video runs on the MiniMax H3 Max graph's ControlNet mode (ADR 0077).
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,7 +49,7 @@ function fakeComfy() {
       return json({
         p0000000001: {
           status: { status_str: 'success', completed: true },
-          outputs: { '92': { images: [{ filename: 'clip.mp4', subfolder: '', type: 'output' }] } },
+          outputs: { '82': { images: [{ filename: 'clip.mp4', subfolder: '', type: 'output' }] } },
         },
       });
     }
@@ -120,7 +120,7 @@ function uploadName(content: string, extension = '.mp4'): string {
 describe('control video generation', () => {
   it('ST-227: A reference-to-video item runs with its control video', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const cacheKey = { test: randomUUID() };
     const [done] = await runBatch(target, BatchSchema.parse([controlItem({ out: 'assets/clips/shot-004.mp4' })]), {
       log: false,
@@ -128,25 +128,20 @@ describe('control video generation', () => {
       cacheKey,
     });
 
-    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control' });
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
     const out = join(target.paths.root, 'assets/clips/shot-004.mp4');
     expect(existsSync(out)).toBe(true);
     expect(readFileSync(out, 'utf8')).toBe('mp4');
 
     const workflow = comfy.submitted()!;
-    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3FunControlNetApply')).toBe(true);
-    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3ReferenceToVideo')).toBe(true);
-    expect(Object.values(workflow).some((node) => node.class_type === 'ManualSigmas')).toBe(false);
+    expect(workflow[nodesWithTitle(workflow, 'cs_mode')[0]!]!.inputs.choice).toBe('ControlNet (pose)');
     const controlNode = workflow[nodesWithTitle(workflow, 'cs_control_video')[0]!]!;
     expect(controlNode.class_type).toBe('LoadVideo');
     expect(controlNode.inputs.file).toBe(`coreslopper/${uploadName('depth video bytes')}`);
     expect(comfy.uploads).toContain(uploadName('depth video bytes'));
-    const applyNode = Object.values(workflow).find((node) => node.class_type === 'MiniMaxH3FunControlNetApply')!;
-    expect(applyNode.inputs.strength).toBe(1);
-    const steps = workflow[nodesWithTitle(workflow, 'cs_steps')[0]!]!;
-    expect(steps.inputs.value).toBe(20);
-    const turbo = workflow[nodesWithTitle(workflow, 'cs_turbo')[0]!]!;
-    expect(turbo.inputs.value).toBe(false);
+    expect(workflow[nodesWithTitle(workflow, 'cs_control_strength')[0]!]!.inputs.strength).toBe(1);
+    // A depth video is read as it is: the graph draws no pose from it.
+    expect(Object.values(workflow).some((node) => node.class_type === 'SDPoseKeypointExtractor')).toBe(false);
     const duration = workflow[nodesWithTitle(workflow, 'cs_duration')[0]!]!;
     expect(Number(duration.inputs.value)).toBe(73 / 24);
     expect(h3Frames(Number(duration.inputs.value))).toBe(73);
@@ -160,19 +155,22 @@ describe('control video generation', () => {
     expect(stronger!.result!.cached).toBe(false);
   });
 
-  it('the Max graph reads a pose control video itself; depth runs the depth graph (ST-232)', async () => {
+  it('the Max graph runs a pose and a depth control video itself, on the pick\'s settings (ADR 0077)', async () => {
     const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const pose = { video: 'assets/blockouts/shot-004.preview.mp4', type: 'pose', strength: 1 };
     const [onMax] = await runBatch(target, BatchSchema.parse([controlItem({ control: pose })]), { dryRun: true, log: false });
     expect(onMax!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
-    expect(onMax!.resolved.params).toMatchObject({ speed: 'None', upscale: 'Steppe 2x', megapixels: 2 });
+    // The pick's settings stay: no shot type changes the speed (ADR 0077).
+    expect(onMax!.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92 });
     expect(onMax!.resolved.params).not.toHaveProperty('turbo');
     expect(onMax!.resolved.params).not.toHaveProperty('steps');
-    expect(onMax!.resolved.notes?.join('\n')).toContain('ControlNet (pose) · speed None (20 steps)');
+    expect(onMax!.resolved.notes?.join('\n')).toContain('ControlNet (pose) · speed Pika Flex');
 
     const [depth] = await runBatch(target, BatchSchema.parse([controlItem()]), { dryRun: true, log: false });
-    expect(depth!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control' });
-    expect(depth!.resolved.params).toMatchObject({ turbo: false, steps: 20 });
+    expect(depth!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(depth!.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92 });
+    expect(depth!.resolved.params).not.toHaveProperty('steps');
+    expect(depth!.resolved.notes?.join('\n')).toContain('ControlNet (depth) · speed Pika Flex');
   });
 
   it('ST-227: A model without control refuses the item', async () => {
@@ -196,7 +194,7 @@ describe('control video generation', () => {
 
   it('ST-227: A prompt that names the control is refused', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     let created = 0;
     const providerFactory = (kind: ProviderKind): Provider => {
       created += 1;
@@ -213,29 +211,19 @@ describe('control video generation', () => {
     expect(comfy.calls).toHaveLength(0);
   });
 
-  it('ST-227: A Pika model switches to plain H3', async () => {
-    const comfy = fakeComfy();
+  it('a pick of the earlier id minimax-h3-pika runs the control video on the Max graph, without a switch', async () => {
     const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-pika' } });
-    const lines: string[] = [];
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
-    const [done] = await runBatch(target, BatchSchema.parse([controlItem()]), {
-      providerFactory: factory(comfy.fetchImpl),
-      cacheKey: { test: randomUUID() },
-    });
+    const [done] = await runBatch(target, BatchSchema.parse([controlItem()]), { dryRun: true, log: false });
 
-    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control' });
-    const workflow = comfy.submitted()!;
-    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3FunControlNetApply')).toBe(true);
-    expect(Object.values(workflow).some((node) => node.class_type === 'ManualSigmas')).toBe(false);
-    expect(
-      lines.some((line) => line.includes('minimax-h3-pika → minimax-h3') && line.includes('Pika')),
-    ).toBe(true);
-    expect(lines.join('\n')).toContain('h3-ref2va-control');
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
+    expect(done!.resolved.params).toMatchObject({ speed: 'Pika Flex', upscale: 'Off', megapixels: 0.92 });
+    expect(done!.resolved.notes?.join('\n')).not.toContain('→');
+    expect(done!.resolved.notes?.join('\n')).toContain('ControlNet (depth) · speed Pika Flex');
   });
 
-  it('a pose control video selects the pose graph', async () => {
+  it('a pose control video runs the ControlNet mode with the pose the graph draws', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const [done] = await runBatch(
       target,
       BatchSchema.parse([
@@ -246,18 +234,17 @@ describe('control video generation', () => {
       { log: false, providerFactory: factory(comfy.fetchImpl), cacheKey: { test: randomUUID() } },
     );
 
-    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control-pose' });
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
     expect(done!.resolved.control).toMatchObject({ type: 'pose', strength: 1 });
     const workflow = comfy.submitted()!;
     expect(Object.values(workflow).some((node) => node.class_type === 'SDPoseKeypointExtractor')).toBe(true);
-    expect(Object.values(workflow).some((node) => node.class_type === 'RTDETR_detect')).toBe(true);
     const controlNode = workflow[nodesWithTitle(workflow, 'cs_control_video')[0]!]!;
     expect(controlNode.inputs.file).toBe(`coreslopper/${uploadName('preview video bytes')}`);
   });
 
-  it('a text-to-video item runs with its control video on the t2v graph', async () => {
+  it('a text-to-video item runs with its control video', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const item = {
       operation: 'textToVideo',
       role: 'video.text_to_video',
@@ -273,23 +260,17 @@ describe('control video generation', () => {
       cacheKey: { test: randomUUID() },
     });
 
-    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-t2v-control' });
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
     const workflow = comfy.submitted()!;
-    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3ImageToVideo')).toBe(true);
-    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3DebugNoise')).toBe(false);
-    expect(Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3FunControlNetApply')).toBe(true);
+    expect(workflow[nodesWithTitle(workflow, 'cs_mode')[0]!]!.inputs.choice).toBe('ControlNet (pose)');
     expect(workflow[nodesWithTitle(workflow, 'cs_control_video')[0]!]!.inputs.file).toBe(
       `coreslopper/${uploadName('depth video bytes')}`,
     );
-    const steps = workflow[nodesWithTitle(workflow, 'cs_steps')[0]!]!;
-    expect(steps.inputs.value).toBe(20);
-    const turbo = workflow[nodesWithTitle(workflow, 'cs_turbo')[0]!]!;
-    expect(turbo.inputs.value).toBe(false);
   });
 
   it('the cache key includes the control video content, type and strength', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const options = { log: false, providerFactory: factory(comfy.fetchImpl), cacheKey: { test: randomUUID() } };
     const [first] = await runBatch(target, BatchSchema.parse([controlItem()]), options);
     const [reused] = await runBatch(target, BatchSchema.parse([controlItem()]), options);
@@ -318,7 +299,7 @@ describe('control video generation', () => {
 
   it('a missing control video is refused before the first call', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     let created = 0;
     const providerFactory = (kind: ProviderKind): Provider => {
       created += 1;
@@ -339,7 +320,7 @@ describe('control video generation', () => {
 
   it('refuses a control video path that is not a file before the first call', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     let created = 0;
     const providerFactory = (kind: ProviderKind): Provider => {
       created += 1;
@@ -375,7 +356,7 @@ describe('control video generation', () => {
       providerFactory: factory(comfy.fetchImpl),
       cacheKey: { test: randomUUID() },
     });
-    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-t2v-control' });
+    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-max' });
     expect(done!.result!.cached).toBe(false);
     expect(done!.result!.files).toHaveLength(1);
     expect(comfy.calls).toHaveLength(0);
@@ -383,7 +364,7 @@ describe('control video generation', () => {
 
   it('node_inputs cannot override the control strength or video', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const [done] = await runBatch(
       target,
       BatchSchema.parse([
@@ -400,10 +381,9 @@ describe('control video generation', () => {
       ]),
       { log: false, providerFactory: factory(comfy.fetchImpl), cacheKey: { test: randomUUID() } },
     );
-    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-ref2va-control' });
+    expect(done!.resolved).toMatchObject({ provider: 'comfyui', model: 'h3-max' });
     const workflow = comfy.submitted()!;
-    const apply = Object.values(workflow).find((node) => node.class_type === 'MiniMaxH3FunControlNetApply')!;
-    expect(apply.inputs.strength).toBe(1);
+    expect(workflow[nodesWithTitle(workflow, 'cs_control_strength')[0]!]!.inputs.strength).toBe(1);
     const controlNode = workflow[nodesWithTitle(workflow, 'cs_control_video')[0]!]!;
     expect(controlNode.inputs.file).toBe(`coreslopper/${uploadName('depth video bytes')}`);
   });
@@ -416,23 +396,25 @@ describe('control video generation', () => {
       providerFactory: factory(comfy.fetchImpl),
       cacheKey: { test: randomUUID() },
     });
-    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-ref2va-control' });
+    // The mock runs the local default, the Max graph, which takes the control video itself.
+    expect(done!.resolved).toMatchObject({ provider: 'mock', model: 'h3-max' });
     expect(done!.result!.cached).toBe(false);
     expect(done!.result!.files).toHaveLength(1);
     expect(comfy.calls).toHaveLength(0);
   });
 
-  it('a vast item with a control video selects the control graph', async () => {
+  it('a vast item with a control video runs on the Max graph, on the pick\'s settings', async () => {
     const target = project({}, { image: 'comfyui', video: 'vast' });
     const [done] = await runBatch(target, BatchSchema.parse([controlItem()]), { dryRun: true, log: false });
-    expect(done!.resolved).toMatchObject({ provider: 'vast', model: 'h3-ref2va-control' });
-    expect(done!.resolved.params).toMatchObject({ turbo: false, steps: 20 });
-    expect(done!.resolved.notes?.some((note) => note.includes('h3-ref2va-control'))).toBe(true);
+    expect(done!.resolved).toMatchObject({ provider: 'vast', model: 'h3-max' });
+    expect(done!.resolved.params).toMatchObject({ speed: 'Pika Flex' });
+    expect(done!.resolved.params).not.toHaveProperty('steps');
+    expect(done!.resolved.notes?.join('\n')).toContain('ControlNet (depth) · speed Pika Flex');
   });
 
   it('refuses every prompt word that names the control', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const providerFactory = (kind: ProviderKind): Provider => factory(comfy.fetchImpl)(kind);
     for (const word of ['mannequin', 'grey figure', 'depth map', 'skeleton', 'pose overlay', 'control video']) {
       await expect(
@@ -448,7 +430,7 @@ describe('control video generation', () => {
 
   it('refuses prompts that name the control with extra whitespace, line breaks or separators', async () => {
     const comfy = fakeComfy();
-    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3' } });
+    const target = project({ video: { provider: 'comfyui', model: 'minimax-h3-max' } });
     const providerFactory = (kind: ProviderKind): Provider => factory(comfy.fetchImpl)(kind);
     const cases: [string, string][] = [
       ['two grey\nfigures walk', 'grey figure'],

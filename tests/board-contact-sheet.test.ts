@@ -187,9 +187,9 @@ describe('the contact sheet read model', () => {
     await editShots(dir, (shots) => { Object.assign(shots[1]!, aiClip); });
     await chooseModels(dir, { video: { provider: 'fal', model: 'seedance-2.5' } });
     await fileAsset(dir, 'assets/clips/shot-002.mp4', 'clip bytes');
-    await generated(dir, { provider: 'comfyui', model: 'pika-h3-flf2va', file: 'assets/video/image_to_video/quality/aaaa-0.mp4', bytes: 'clip bytes' });
+    await generated(dir, { provider: 'comfyui', model: 'h3-max', file: 'assets/video/image_to_video/quality/aaaa-0.mp4', bytes: 'clip bytes' });
     const card = ok(await contactSheet(dir)).cards[1]!;
-    expect(card.used).toEqual({ video: { provider: 'comfyui', model: 'pika-h3-flf2va', label: 'MiniMax H3 + Pika Flex' } });
+    expect(card.used).toEqual({ video: { provider: 'comfyui', model: 'h3-max', label: 'MiniMax H3 Max' } });
     // The plan stays what the project chose: the modal's model rows start from it.
     expect(card.models?.video).toMatchObject({ provider: 'fal', model: 'seedance-2.5', override: false });
   });
@@ -200,7 +200,7 @@ describe('the contact sheet read model', () => {
     await fileKeyframe(dir, 'shot-002');
     await fileAsset(dir, 'assets/clips/shot-002.mp4', 'clip bytes');
     // A line for another file, and a failed one: neither made the clip.
-    await generated(dir, { provider: 'comfyui', model: 'pika-h3-flf2va', file: 'assets/video/other-0.mp4', bytes: 'other bytes' });
+    await generated(dir, { provider: 'comfyui', model: 'h3-max', file: 'assets/video/other-0.mp4', bytes: 'other bytes' });
     await generated(dir, { provider: 'comfyui', model: 'ltx-i2v', file: 'assets/video/same-0.mp4', bytes: 'clip bytes', status: 'failed' });
     const card = ok(await contactSheet(dir)).cards[1]!;
     expect(card).not.toHaveProperty('used');
@@ -218,11 +218,12 @@ describe('the contact sheet read model', () => {
     await generated(dir, { provider: 'comfyui', model: 'qwen-t2i', file: 'assets/image/keyframe/a-0.png', bytes: 'keyframe bytes' });
     await generated(dir, { provider: 'fal', model: 'fal-ai/flux-2-pro', file: 'assets/image/keyframe/b-0.png', bytes: 'keyframe bytes' });
     await fileAsset(dir, 'assets/clips/shot-003_upscaled.mp4', 'restored bytes');
+    // A clip a graph made that the catalog no longer lists keeps the graph's name.
     await generated(dir, { provider: 'comfyui', model: 'pika-h3-flf2va', file: 'assets/video/c-0.mp4', bytes: 'raw clip' });
     await generated(dir, { provider: 'comfyui', model: 'seedvr2', file: 'assets/video/c-up.mp4', bytes: 'restored bytes', operation: 'upscaleVideo', references: ['assets/video/c-0.mp4'] });
     const cards = ok(await contactSheet(dir)).cards;
     expect(cards[1]!.used).toEqual({ image: { provider: 'fal', model: 'fal-ai/flux-2-pro', label: 'FLUX.2 [pro]' } });
-    expect(cards[2]!.used).toEqual({ video: { provider: 'comfyui', model: 'pika-h3-flf2va', label: 'MiniMax H3 + Pika Flex' } });
+    expect(cards[2]!.used).toEqual({ video: { provider: 'comfyui', model: 'pika-h3-flf2va' } });
   });
 
   it("a card names the shot's camera shot by name, and others leave it out", async () => {
@@ -382,12 +383,12 @@ describe('the contact sheet tab', () => {
         image: { provider: 'comfyui', model: 'qwen-image', label: 'Qwen Image 2.1 Turbo', operation: 'text_to_image', override: false },
         video: { provider: 'comfyui', model: 'ltx-2.5', label: 'LTX 2.5 (draft)', operation: 'image_to_video', override: true },
       },
-      used: { video: { provider: 'comfyui', model: 'pika-h3-flf2va', label: 'MiniMax H3 + Pika Flex' } },
+      used: { video: { provider: 'comfyui', model: 'h3-max', label: 'MiniMax H3 Max' } },
     };
     const lines = nodes(view.sheetBody('demo', { status: 'ok', durationSeconds: 12, cards: [shot] })).filter((node) => node.className === 'sheet-model');
     expect(lines.map((node) => [node.getAttribute('data-purpose'), node.getAttribute('data-state'), node.text()])).toEqual([
       ['image', 'planned', 'Keyframe: Qwen Image 2.1 Turbo · comfyuiplanned'],
-      ['video', 'used', 'Clip: MiniMax H3 + Pika Flex · comfyui'],
+      ['video', 'used', 'Clip: MiniMax H3 Max · comfyui'],
     ]);
     expect(lines[1]!.all().some((node) => node.className.startsWith('chip'))).toBe(false);
   });

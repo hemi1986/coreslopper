@@ -34,7 +34,7 @@ blockout's **Control Video**.
    the shot's character and prop references (text-to-video without any); the keyframe stays for the contact sheet.
 5. **Fun ControlNet Union 2.0, no turbo.** The int8 2.0 patch (4.53 GB) is provisioned by us on the local server and
    on vast; upstream calls v1 legacy (F8). Clips run 20 steps without the turbo LoRA, like camera shots: the tutorial
-   reports lower motion quality with Lightning (F7). A Pika model switches to plain H3 of its provider.
+   reports lower motion quality with Lightning (F7). A Pika model switches to plain H3 of its provider. (Superseded by ADR 0077: MiniMax H3 Max runs the control video on the pick's settings.)
 6. **One per shot.** A shot plans either a blockout or a camera shot, never both; lip-sync shots plan none.
 7. **The art director judges, the user may.** The preview is judged before the clip is queued and the clip against
    the preview; the board shows both, with no approval step.

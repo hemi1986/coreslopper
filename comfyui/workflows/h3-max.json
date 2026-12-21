@@ -424,7 +424,7 @@
     },
     "class_type": "BasicGuider",
     "_meta": {
-      "title": "Prompt + model"
+      "title": "Prompt + model cs:guider"
     }
   },
   "94:78": {

@@ -39,6 +39,105 @@
           "hidden": {
             "type": "boolean"
           },
+          "settings": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "options": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "notes": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "presets": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "hint": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "default": {
+                  "type": "boolean"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                },
+                "notes": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "params"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "aliases": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
           "operations": {
             "type": "object",
             "properties": {
@@ -102,13 +201,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -193,13 +285,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -282,13 +367,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -373,13 +451,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -462,13 +533,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -553,13 +617,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -642,13 +699,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -733,13 +783,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -822,13 +865,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -913,13 +949,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -1002,13 +1031,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -1093,13 +1115,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -1182,13 +1197,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"
@@ -1273,13 +1281,6 @@
                   "default": {
                     "type": "boolean"
                   },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
-                  },
                   "wan": {
                     "type": "boolean"
                   },
@@ -1362,13 +1363,6 @@
                   },
                   "default": {
                     "type": "boolean"
-                  },
-                  "pika": {
-                    "type": "string",
-                    "enum": [
-                      "fl2va",
-                      "ref2va"
-                    ]
                   },
                   "wan": {
                     "type": "boolean"

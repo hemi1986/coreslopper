@@ -6,13 +6,7 @@ import {
   COMFYUI_MODEL_INPUTS,
   ConfigError,
   REF2VA_LIMITS,
-  ValidationError,
-  checkFl2vaPrompt,
-  fl2vaMarkers,
-  loadModelsConfig,
-  pikaFrames,
   repoRoot,
-  type ModelsConfig,
   generationTimeoutSeconds,
 } from '@coreslopper/core';
 import {
@@ -65,10 +59,6 @@ export const COMFYUI_TITLES = {
   colorCorrection: 'cs_color_correction',
   splitLatent: 'cs_split',
   turbo: 'cs_turbo',
-  steps: 'cs_steps',
-  refImageSize: 'cs_ref_image_size',
-  controlVideo: 'cs_control_video',
-  controlStrength: 'cs_control_strength',
   extendVideo: 'cs_extend_video',
   extendSound: 'cs_extend_sound',
   output: 'cs_output',
@@ -99,10 +89,6 @@ const INPUT_CANDIDATES: Record<ComfyTag, string[]> = {
   colorCorrection: ['color_correction_method', 'color_correction', 'value'],
   splitLatent: ['value'],
   turbo: ['value'],
-  steps: ['value'],
-  refImageSize: ['ref_image_size'],
-  controlVideo: ['file', 'video'],
-  controlStrength: ['strength', 'value'],
   extendVideo: ['file', 'video'],
   extendSound: ['value'],
   output: [],
@@ -122,8 +108,6 @@ const ADAPTER_PARAMS = new Set([
   'color_correction',
   'split_latent',
   'turbo',
-  'steps',
-  'ref_image_size',
   'max_references',
   'node_inputs',
 ]);
@@ -234,8 +218,6 @@ export interface ComfyUIProviderOptions {
   generationTimeoutMs?: number;
   pollIntervalMs?: number;
   fetchImpl?: FetchLike;
-  /** Allowed model files of fixed workflows; default `comfyui_locks` from config/models.yaml. */
-  locks?: ComfyUILocks;
   /** The provider name in the cache key and the manifest; default `comfyui`. */
   name?: string;
 }
@@ -295,7 +277,7 @@ export function nodesWithTitle(workflow: ComfyWorkflow, title: string): string[]
     .map(([id]) => id);
 }
 
-/** Older names a tag is also found by: the Pika H3 export calls its ResolutionSelector cs:aspect, and the H3
+/** Older names a tag is also found by: an H3 export may call its ResolutionSelector cs:aspect, and the H3
  * Lightning switch is the turbo LoRA switch. */
 const TAG_ALIASES: Record<string, string> = { cs_aspect: 'cs_resolution', cs_lightning: 'cs_turbo' };
 
@@ -335,349 +317,14 @@ function linksTo(workflow: ComfyWorkflow, source: string): [string, string][] {
   return links;
 }
 
-/** A workflow built on MiniMax H3 reference-to-video (Pika H3 Flex, or vast's plain template). */
-function isRef2va(workflow: ComfyWorkflow): boolean {
-  return Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3ReferenceToVideo');
-}
-
-/** A workflow built on MiniMax H3 first/last-frame-to-video (FL2VA); both frames are optional. */
-function isFl2va(workflow: ComfyWorkflow): boolean {
-  return Object.values(workflow).some((node) => node.class_type === 'MiniMaxH3ImageToVideo');
-}
-
 /**
- * A MiniMax H3 graph that lip-syncs: the vocal (`cs:audio`, cut by
- * `cs:audio_start`) is anchored as the soundtrack from frame 0 with a
- * MiniMax H3 AddGuide node, so the picture is generated to the given voice.
+ * A standalone MiniMax H3 graph (vast's plain template, a Pika H3 Flex graph): coreslopper no longer runs one, the Max
+ * graph runs every H3 mode (ADR 0077).
  */
-export function isRef2vaLipSync(workflow: ComfyWorkflow): boolean {
-  return isRef2va(workflow) && nodesWithTitle(workflow, COMFYUI_TITLES.audio).length > 0;
-}
-
-/**
- * A plain MiniMax H3 reference-to-video graph that runs first/last frame (vast's multiframe template, ST-208): the
- * frames `cs:start_image`/`cs:end_image` are `<Picture 1>`/`<Picture 2>` and are anchored with MiniMax H3 AddGuide
- * nodes at the first and the last frame, instead of indexed identity references.
- */
-export function isRef2vaKeyframes(workflow: ComfyWorkflow): boolean {
-  return isRef2va(workflow) && nodesWithTitle(workflow, COMFYUI_TITLES.startImage).length > 0;
-}
-
-export type PikaVariant = 'ref2va' | 'fl2va';
-
-/**
- * Which MiniMax H3 graph a workflow is: `pika` – the Pika H3 Flex LoRA on the
- * seven manual sigmas – or `plain` – vast's MiniMax H3 template (ADR 0059),
- * sampled by a BasicScheduler without the LoRA.
- */
-export type H3Family = 'pika' | 'plain';
-
-/** The MiniMax H3 variant of a workflow, Pika or plain; undefined for any other graph. */
-export function h3Variant(workflow: ComfyWorkflow): PikaVariant | undefined {
-  return isRef2va(workflow) ? 'ref2va' : isFl2va(workflow) ? 'fl2va' : undefined;
-}
-
-/** The MiniMax H3 family of a workflow, judged by its sigmas; undefined for any other graph. */
-export function h3Family(workflow: ComfyWorkflow): H3Family | undefined {
-  if (!h3Variant(workflow)) return undefined;
-  return Object.values(workflow).some((node) => node.class_type === 'ManualSigmas') ? 'pika' : 'plain';
-}
-
-/** The Pika H3 Flex variant of a workflow, judged by its MiniMax H3 node; undefined for any other graph. */
-export function pikaVariant(workflow: ComfyWorkflow): PikaVariant | undefined {
-  return h3Family(workflow) === 'pika' ? h3Variant(workflow) : undefined;
-}
-
-/** Whether an H3 graph runs the Fun ControlNet patch: depth (control video straight into the apply node) or pose. */
-export type H3ControlKind = 'depth' | 'pose';
-
-/** The control type of an H3 graph with a MiniMaxH3FunControlNetApply node; undefined for a graph without one. */
-export function h3ControlKind(workflow: ComfyWorkflow): H3ControlKind | undefined {
-  const nodes = Object.values(workflow);
-  if (!nodes.some((node) => node.class_type === 'MiniMaxH3FunControlNetApply')) return undefined;
-  const pose = nodes.some(
-    (node) =>
-      node.class_type === 'SDPoseKeypointExtractor' ||
-      node.class_type === 'SDPoseDrawKeypoints' ||
-      node.class_type === 'RTDETR_detect',
+function isStandaloneH3(workflow: ComfyWorkflow): boolean {
+  return Object.values(workflow).some(
+    (node) => node.class_type === 'MiniMaxH3ReferenceToVideo' || node.class_type === 'MiniMaxH3ImageToVideo',
   );
-  return pose ? 'pose' : 'depth';
-}
-
-/**
- * The Pika H3 Flex variant of a workflow by its model name, read from the
- * workflows folder; undefined when the file is missing (the adapter reports it)
- * or is not a Pika graph.
- */
-export function pikaVariantOf(model: string, workflowsDir = defaultWorkflowsDir()): PikaVariant | undefined {
-  const name = model.endsWith('.json') ? model : `${model}.json`;
-  const path = isAbsolute(name) ? name : join(workflowsDir, name);
-  if (!existsSync(path)) return undefined;
-  return pikaVariant(parseWorkflow(readFileSync(path, 'utf8'), basename(path)));
-}
-
-/** How the errors name a MiniMax H3 graph. */
-function h3Name(workflow: ComfyWorkflow): string {
-  const variant = h3Variant(workflow) === 'ref2va' ? 'Ref2VA' : 'FL2VA';
-  return h3Family(workflow) === 'pika' ? `Pika H3 Flex ${variant}` : `MiniMax H3 ${variant}`;
-}
-
-/**
- * Node titles a Pika H3 Flex workflow must carry. Without one of them the
- * adapter would leave a template value in place (the example image, seed,
- * aspect, or length), so a missing tag is a configuration error.
- */
-const PIKA_REQUIRED_TAGS: Record<PikaVariant, ComfyTag[]> = {
-  ref2va: ['prompt', 'seed', 'duration', 'resolution', 'output'],
-  fl2va: ['prompt', 'seed', 'duration', 'startImage', 'endImage', 'output'],
-};
-
-/** The tag as it is written in the MiniMax H3 exports: `cs:start_image`, `cs:aspect`. */
-function pikaTagName(tag: ComfyTag): string {
-  return tag === 'resolution' ? 'cs:aspect' : COMFYUI_TITLES[tag].replace(/^cs_/, 'cs:');
-}
-
-/**
- * Node titles a plain MiniMax H3 graph (vast's template) must carry: the same as
- * Pika's, except that its FL2VA graph also runs text-to-video, so a frame tag is
- * required only where the graph loads that frame.
- */
-function plainRequiredTags(workflow: ComfyWorkflow, variant: PikaVariant): ComfyTag[] {
-  const tags: ComfyTag[] = ['prompt', 'seed', 'duration', 'resolution', 'output'];
-  if (variant === 'ref2va') {
-    if (isRef2vaKeyframes(workflow)) tags.push('startImage', 'endImage');
-  } else {
-    const h3 = Object.values(workflow).find((node) => node.class_type === 'MiniMaxH3ImageToVideo')!;
-    if (isLink(h3.inputs.first_frame)) tags.push('startImage');
-    if (isLink(h3.inputs.last_frame)) tags.push('endImage');
-  }
-  if (h3ControlKind(workflow)) tags.push('controlVideo', 'controlStrength');
-  return tags;
-}
-
-/**
- * Throw when a MiniMax H3 workflow (Pika H3 Flex or vast's plain template)
- * misses one of its required node titles, or when its lip-sync vocal is not
- * anchored as ADR 0027 describes.
- */
-export function checkPikaTags(workflow: ComfyWorkflow, label: string): void {
-  const variant = h3Variant(workflow);
-  if (!variant) return;
-  const required = h3Family(workflow) === 'pika' ? PIKA_REQUIRED_TAGS[variant] : plainRequiredTags(workflow, variant);
-  const missing = required
-    .filter((tag) => nodesWithTitle(workflow, COMFYUI_TITLES[tag]).length === 0)
-    .map(pikaTagName);
-  if (variant === 'ref2va' && !isRef2vaKeyframes(workflow) && !indexedReferenceNodes(workflow).has(0)) missing.push('cs:ref_0');
-  if (isRef2vaLipSync(workflow) && nodesWithTitle(workflow, COMFYUI_TITLES.audioStart).length === 0) {
-    missing.push('cs:audio_start');
-  }
-  if (missing.length > 0) {
-    throw new ConfigError(
-      `ComfyUI workflow ${label} (${h3Name(workflow)}) has no node titled ` +
-        `${missing.join(', ')}. Title the nodes in ComfyUI and export again (see comfyui/README.md).`,
-    );
-  }
-  if (isRef2vaLipSync(workflow)) checkAudioGuide(workflow, label);
-  else if (isRef2vaKeyframes(workflow)) checkKeyframeGuides(workflow, label);
-}
-
-/**
- * The frames of a reference-to-video first/last-frame graph must be anchored, not only referenced: the start frame
- * by a MiniMaxH3AddGuide at frame_idx 0, the end frame by one at -1 (the last frame), on one chain from the
- * reference-to-video conditioning into the guider. Both frames are also its `<Picture 1>` and `<Picture 2>`.
- */
-function checkKeyframeGuides(workflow: ComfyWorkflow, label: string): void {
-  const problems: string[] = [];
-  const ref2va = Object.entries(workflow).find(([, node]) => node.class_type === 'MiniMaxH3ReferenceToVideo')!;
-  const frames = [
-    ['start', nodesWithTitle(workflow, COMFYUI_TITLES.startImage)[0]!, 0, 'ref_images.ref_image_0'],
-    ['end', nodesWithTitle(workflow, COMFYUI_TITLES.endImage)[0]!, -1, 'ref_images.ref_image_1'],
-  ] as const;
-  // Walk the conditioning from the reference-to-video node through the guides to the guider.
-  const chain: Record<string, unknown>[] = [];
-  let source = ref2va[0];
-  for (;;) {
-    const next = linksTo(workflow, source).find(
-      ([id, name]) => name === 'positive' && workflow[id]!.class_type === 'MiniMaxH3AddGuide',
-    );
-    if (!next) break;
-    chain.push(workflow[next[0]]!.inputs);
-    source = next[0];
-  }
-  if (!linksTo(workflow, source).some(([id, name]) => name === 'conditioning' && workflow[id]!.class_type === 'BasicGuider')) {
-    problems.push('the guides must feed the guider');
-  }
-  for (const [name, id, index, slot] of frames) {
-    const guided = chain.some((inputs) => sameLink(inputs.image, [id, 0]) && Number(inputs.frame_idx) === index);
-    if (!guided) problems.push(`the ${name} frame needs a MiniMaxH3AddGuide at frame_idx ${index}`);
-    if (!sameLink(ref2va[1].inputs[slot], [id, 0])) problems.push(`the ${name} frame must be ${slot}`);
-  }
-  if (problems.length > 0) {
-    throw new ConfigError(`ComfyUI workflow ${label} (MiniMax H3 first/last frame): ${problems.join('; ')}.`);
-  }
-}
-
-function sameLink(value: unknown, link: [string, number]): boolean {
-  return isLink(value) && (value as [string, number])[0] === link[0] && (value as [string, number])[1] === link[1];
-}
-
-/**
- * The vocal of a MiniMax H3 lip-sync graph must reach the sampler as an anchored
- * soundtrack: a MiniMaxH3AddGuide at frame 0 with the audio VAE, fed from the
- * reference-to-video conditioning and feeding the guider. As a reference audio
- * (`ref_audios`) it would only steer the voice and break the identity.
- */
-function checkAudioGuide(workflow: ComfyWorkflow, label: string): void {
-  const problems: string[] = [];
-  const guides = Object.entries(workflow).filter(([, node]) => node.class_type === 'MiniMaxH3AddGuide');
-  const audioGuides = guides.filter(([, node]) => isLink(node.inputs.audio));
-  if (audioGuides.length !== 1) problems.push('it needs exactly one MiniMaxH3AddGuide with the vocal on its audio input');
-  const [guideId, guide] = audioGuides[0] ?? [];
-  if (guide) {
-    if (Number(guide.inputs.frame_idx) !== 0) problems.push('the audio guide must start at frame_idx 0');
-    if (!isLink(guide.inputs.audio_vae)) problems.push('the audio guide needs the audio VAE');
-    const consumers = linksTo(workflow, guideId!).map(([id]) => workflow[id]!.class_type);
-    if (!consumers.includes('BasicGuider')) problems.push('the audio guide must feed the guider');
-  }
-  const ref2va = Object.values(workflow).find((node) => node.class_type === 'MiniMaxH3ReferenceToVideo');
-  if (ref2va && Object.keys(ref2va.inputs).some((name) => name.startsWith('ref_audios.'))) {
-    problems.push('no reference audio on MiniMaxH3ReferenceToVideo (it breaks identity); the vocal goes through the guide');
-  }
-  if (problems.length > 0) {
-    const family = h3Family(workflow) === 'pika' ? 'Pika H3 Flex' : 'MiniMax H3';
-    throw new ConfigError(`ComfyUI workflow ${label} (${family} lip-sync): ${problems.join('; ')}.`);
-  }
-}
-
-const PIKA_SAMPLER = 'lcm';
-const PIKA_SIGMAS = '1.0, 0.972973, 0.923077, 0.8, 0.571429, 0.333333, 0.0';
-
-/** Allowed model files per workflow family, from `comfyui_locks` in config/models.yaml. */
-export type ComfyUILocks = ModelsConfig['comfyui_locks'];
-
-/** The `comfyui_locks` key of a Pika variant. */
-export const PIKA_LOCK_KEYS: Record<PikaVariant, string> = { ref2va: 'pika-h3-ref2va', fl2va: 'pika-h3-fl2va' };
-
-/**
- * The fixed part of the Pika H3 Flex workflows. In code: sampler lcm, the seven
- * manual sigmas, and exactly one LoRA at 1.0 (Turbo or Lightning LoRAs on top
- * break the output). In config (`comfyui_locks`): which UNet, CLIP, VAE, and
- * LoRA files the variant may load. A workflow that differs is rejected.
- */
-export function checkPikaLocks(workflow: ComfyWorkflow, label: string, variant: PikaVariant, locks: ComfyUILocks): void {
-  const key = PIKA_LOCK_KEYS[variant];
-  const allowed = locks[key];
-  if (!allowed) {
-    throw new ConfigError(
-      `config/models.yaml has no comfyui_locks.${key}: list the model files ${label} may load ` +
-        `(${MODEL_FILE_INPUTS.slice(0, 4).join(', ')}).`,
-    );
-  }
-  const problems: string[] = [];
-  const nodes = Object.values(workflow);
-  const samplers = nodes.filter((node) => node.class_type === 'KSamplerSelect');
-  if (samplers.length !== 1 || samplers[0]!.inputs.sampler_name !== PIKA_SAMPLER) {
-    problems.push(`sampler must be ${PIKA_SAMPLER}`);
-  }
-  const sigmas = nodes.filter((node) => node.class_type === 'ManualSigmas');
-  const normalized = (value: unknown) => String(value).replace(/\s+/g, '');
-  if (sigmas.length !== 1 || normalized(sigmas[0]!.inputs.sigmas) !== normalized(PIKA_SIGMAS)) {
-    problems.push(`ManualSigmas must be ${PIKA_SIGMAS}`);
-  }
-  const loras = nodes.filter((node) => /lora/i.test(node.class_type));
-  if (loras.length !== 1 || Number(loras[0]!.inputs.strength_model) !== 1) {
-    problems.push(`exactly one LoRA at 1.0 (no Turbo/Lightning LoRAs on top)`);
-  }
-  problems.push(...modelFileProblems(workflow, key, allowed));
-  if (problems.length > 0) {
-    throw new ConfigError(`ComfyUI workflow ${label} breaks the fixed Pika H3 Flex setup: ${problems.join('; ')}.`);
-  }
-}
-
-/** Model files a workflow loads that its `comfyui_locks` entry does not list. */
-function modelFileProblems(workflow: ComfyWorkflow, key: string, allowed: NonNullable<ComfyUILocks[string]>): string[] {
-  const problems: string[] = [];
-  for (const node of Object.values(workflow)) {
-    for (const input of MODEL_FILE_INPUTS) {
-      const file = node.inputs[input];
-      if (typeof file !== 'string') continue;
-      const list = allowed[input as keyof typeof allowed];
-      if (!list) problems.push(`${node.class_type} loads ${input} "${file}", but comfyui_locks.${key} allows no ${input}`);
-      else if (!list.includes(file)) {
-        problems.push(`${node.class_type} ${input} "${file}" is not in comfyui_locks.${key}.${input} (${list.join(', ')})`);
-      }
-    }
-  }
-  return problems;
-}
-
-/** The `comfyui_locks` key of a plain MiniMax H3 variant (vast's template, ADR 0059). */
-export const PLAIN_H3_LOCK_KEYS: Record<PikaVariant, string> = { ref2va: 'h3-ref2va', fl2va: 'h3-fl2va' };
-
-/** The `comfyui_locks` key of a plain MiniMax H3 graph with the Fun ControlNet patch (depth or pose). */
-export function plainH3LockKey(variant: PikaVariant, control: H3ControlKind | undefined): string {
-  if (!control) return PLAIN_H3_LOCK_KEYS[variant];
-  return `h3-${variant}-control${control === 'pose' ? '-pose' : ''}`;
-}
-
-const PLAIN_SAMPLER = 'res_multistep';
-const PLAIN_SCHEDULER = 'simple';
-
-/**
- * The fixed part of vast's plain MiniMax H3 workflows. In code: sampler
- * res_multistep on one BasicScheduler `simple`, as the template ships it. In
- * config (`comfyui_locks`): the MiniMax H3 files the template downloads – the
- * diffusion model, text encoder, VAEs, and its Lightning LoRA. A workflow that
- * loads anything else is rejected.
- */
-export function checkPlainH3Locks(workflow: ComfyWorkflow, label: string, variant: PikaVariant, locks: ComfyUILocks): void {
-  const control = h3ControlKind(workflow);
-  const key = plainH3LockKey(variant, control);
-  const allowed = locks[key];
-  if (!allowed) {
-    throw new ConfigError(
-      `config/models.yaml has no comfyui_locks.${key}: list the model files ${label} may load ` +
-        `(${MODEL_FILE_INPUTS.slice(0, 4).join(', ')}).`,
-    );
-  }
-  const problems: string[] = [];
-  const nodes = Object.values(workflow);
-  const samplers = nodes.filter((node) => node.class_type === 'KSamplerSelect');
-  if (samplers.length !== 1 || samplers[0]!.inputs.sampler_name !== PLAIN_SAMPLER) {
-    problems.push(`sampler must be ${PLAIN_SAMPLER}`);
-  }
-  const schedulers = nodes.filter((node) => node.class_type === 'BasicScheduler');
-  if (schedulers.length !== 1 || schedulers[0]!.inputs.scheduler !== PLAIN_SCHEDULER) {
-    problems.push(`exactly one BasicScheduler ${PLAIN_SCHEDULER}`);
-  }
-  if (control) {
-    const applies = Object.entries(workflow).filter(([, node]) => node.class_type === 'MiniMaxH3FunControlNetApply');
-    if (applies.length !== 1) problems.push('exactly one MiniMaxH3FunControlNetApply (depth and pose are never chained)');
-    const patches = nodes.filter((node) => node.class_type === 'ModelPatchLoader');
-    if (patches.length !== 1) problems.push('exactly one ModelPatchLoader');
-    const [applyId, apply] = applies[0] ?? [];
-    if (applyId && apply) {
-      if (!isLink(apply.inputs.model) || (apply.inputs.model as [string, number])[0] === applyId) {
-        problems.push('MiniMaxH3FunControlNetApply needs a model input of its own (not chained)');
-      }
-      if (
-        !isLink(apply.inputs.model_patch) ||
-        workflow[(apply.inputs.model_patch as [string, number])[0]]?.class_type !== 'ModelPatchLoader'
-      ) {
-        problems.push('MiniMaxH3FunControlNetApply model_patch must load through ModelPatchLoader');
-      }
-      for (const node of nodes.filter((candidate) => candidate.class_type === 'BasicGuider')) {
-        if (!sameLink(node.inputs.model, [applyId, 0])) {
-          problems.push('MiniMaxH3FunControlNetApply must feed the guider');
-          break;
-        }
-      }
-    }
-  }
-  problems.push(...modelFileProblems(workflow, key, allowed));
-  if (problems.length > 0) {
-    throw new ConfigError(`ComfyUI workflow ${label} breaks the fixed MiniMax H3 setup: ${problems.join('; ')}.`);
-  }
 }
 
 /**
@@ -766,17 +413,11 @@ export function inspectWorkflow(workflow: ComfyWorkflow): WorkflowInspection {
   // A video workflow that loads a video restores or upscales it.
   else if (kind === 'video' && titles.video) operations.push('upscaleVideo');
   else if (kind === 'image') operations.push(titles.startImage ? 'editImage' : 'generateImage');
-  // Pika Ref2VA with an anchored vocal: identity references plus the voice it is generated to.
-  else if (referenceSlots > 0 && titles.audio && isRef2va(workflow)) operations.push('lipSync');
   // Indexed reference images (cs_ref_0 …) are identity anchors, not a start frame.
   else if (referenceSlots > 0) operations.push('referenceToVideo');
   // A video workflow with driving audio lip-syncs a start (and optional end) frame.
   else if (titles.audio) operations.push('lipSync');
-  // Pika H3 FL2VA: the end frame is optional, so the same graph also runs image-to-video.
-  else if (titles.endImage) {
-    operations.push('firstLastFrameToVideo');
-    if (isFl2va(workflow)) operations.push('imageToVideo');
-  }
+  else if (titles.endImage) operations.push('firstLastFrameToVideo');
   else if (titles.startImage) operations.push('imageToVideo');
   else operations.push('textToVideo');
 
@@ -797,7 +438,7 @@ export function inspectWorkflow(workflow: ComfyWorkflow): WorkflowInspection {
   if (kind === 'audio' && titles.audio && !titles.transcript) {
     warnings.push(`${COMFYUI_TITLES.audio} without ${COMFYUI_TITLES.transcript}; a voice clone usually needs the reference transcript`);
   }
-  if (referenceSlots > 0 && titles.audio && !isRef2va(workflow)) {
+  if (referenceSlots > 0 && titles.audio) {
     warnings.push('reference-to-video with an audio reference; audio references break identity and are not used');
   }
   if (isH3Max(workflow)) warnings.push(...h3MaxWarnings(workflow));
@@ -983,7 +624,6 @@ export class ComfyUIProvider implements Provider {
   private readonly pollIntervalMs: number;
   private readonly fetchImpl: FetchLike;
   private readonly clientId: string;
-  private locks?: Promise<ComfyUILocks>;
 
   constructor(options: ComfyUIProviderOptions = {}) {
     this.baseUrl = comfyUIBaseUrl(options.baseUrl);
@@ -995,13 +635,7 @@ export class ComfyUIProvider implements Provider {
     this.pollIntervalMs = options.pollIntervalMs ?? 2_000;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.clientId = `coreslopper-${process.pid}`;
-    if (options.locks) this.locks = Promise.resolve(options.locks);
     this.name = options.name ?? 'comfyui';
-  }
-
-  private comfyuiLocks(): Promise<ComfyUILocks> {
-    this.locks ??= loadModelsConfig().then((config) => config.comfyui_locks);
-    return this.locks;
   }
 
   async generateImage(input: ProviderInput): Promise<ProviderOutput> {
@@ -1116,16 +750,14 @@ export class ComfyUIProvider implements Provider {
           'MiniMax H3 Max workflow.',
       );
     }
+    if (isStandaloneH3(workflow)) {
+      throw new ConfigError(
+        `ComfyUI workflow ${label} is a standalone MiniMax H3 graph, which coreslopper no longer runs: the MiniMax H3 ` +
+          'Max workflow runs every H3 mode. Pick comfyui / minimax-h3-max (or vast / minimax-h3-max) in model_choice.',
+      );
+    }
     const inspection = inspectWorkflow(workflow);
-    const ref2va = isRef2va(workflow);
-    const fl2va = isFl2va(workflow);
-    // Every MiniMax H3 graph sizes itself and rounds its own length; only Pika's has the Flex/FL2VA prompt schemas.
-    const family = h3Family(workflow);
-    const h3 = family !== undefined;
-    const pikaFlex = family === 'pika';
-    // Pika lip-sync takes its face like Ref2VA: as indexed identity references, not a start frame.
-    const indexed = operation === 'referenceToVideo' || (ref2va && operation === 'lipSync');
-    checkPikaTags(workflow, label);
+    const indexed = operation === 'referenceToVideo';
     const params = input.params ?? {};
     const unknown = Object.keys(params).filter((key) => !ADAPTER_PARAMS.has(key));
     if (unknown.length > 0) {
@@ -1146,23 +778,8 @@ export class ComfyUIProvider implements Provider {
       throw new ConfigError(`ComfyUI workflow ${label} needs a node titled ${COMFYUI_TITLES.prompt}.`);
     }
     if (uploads.video) setTitled(workflow, 'video', uploads.video, label);
-    if (input.control) {
-      const kind = h3ControlKind(workflow);
-      if (!kind) {
-        throw new ConfigError(`ComfyUI workflow ${label} takes no control video.`);
-      }
-      if (kind !== input.control.type) {
-        throw new ConfigError(
-          `ComfyUI workflow ${label} is a ${kind} control graph; the item's control video is ${input.control.type}.`,
-        );
-      }
-      const strength = input.control.strength;
-      if (typeof strength !== 'number' || !Number.isFinite(strength) || strength < 0 || strength > 1.5) {
-        throw new ConfigError('The control strength must be a number from 0 to 1.5.');
-      }
-      setTitled(workflow, 'controlStrength', strength, label);
-      if (uploads.control) setTitled(workflow, 'controlVideo', uploads.control, label);
-    }
+    // Only the Max graph runs a control video (its ControlNet mode, ADR 0077).
+    if (input.control) throw new ConfigError(`ComfyUI workflow ${label} takes no control video.`);
     if (params.scale !== undefined) {
       setTitled(workflow, 'scale', positiveNumber(params.scale, 'scale', 1), label);
     }
@@ -1182,31 +799,9 @@ export class ComfyUIProvider implements Provider {
         throw new ConfigError(`ComfyUI workflow ${label} has no node titled ${COMFYUI_TITLES[tag]} for param ${param}.`);
       }
     }
-    if (params.steps !== undefined) {
-      if (!setTitled(workflow, 'steps', positiveInt(params.steps, 'steps', 1), label)) {
-        throw new ConfigError(`ComfyUI workflow ${label} has no node titled ${COMFYUI_TITLES.steps} for param steps.`);
-      }
-    }
-    if (params.ref_image_size !== undefined) {
-      if (typeof params.ref_image_size !== 'string' || params.ref_image_size.trim() === '') {
-        throw new ConfigError('ComfyUI param ref_image_size must be a string, e.g. "max" or "match".');
-      }
-      if (!setTitled(workflow, 'refImageSize', params.ref_image_size, label)) {
-        throw new ConfigError(
-          `ComfyUI workflow ${label} has no node titled ${COMFYUI_TITLES.refImageSize} for param ref_image_size.`,
-        );
-      }
-    }
     if (input.negativePrompt) setTitled(workflow, 'negative', input.negativePrompt, label);
     if (uploads.start) setTitled(workflow, 'startImage', uploads.start, label);
     if (uploads.end) setTitled(workflow, 'endImage', uploads.end, label);
-    if (fl2va && operation === 'imageToVideo') {
-      // No end frame: drop the end LoadImage and its links so the template's example image never leaks in.
-      for (const id of inspection.titles.endImage ?? []) {
-        for (const [user, name] of linksTo(workflow, id)) delete workflow[user]!.inputs[name];
-        delete workflow[id];
-      }
-    }
     addReferenceImages(workflow, uploads.references ?? [], label);
     if (uploads.audio) setTitled(workflow, 'audio', uploads.audio, label);
     if (indexed) {
@@ -1255,19 +850,18 @@ export class ComfyUIProvider implements Provider {
     }
     setTitled(workflow, 'seed', input.seed, label);
 
-    // MiniMax H3 sizes itself (ResolutionSelector, or Pika's start frame at ~0.98 MP, multiples of 32).
-    const size = h3 ? {} : this.targetSize(input, params);
+    const size = this.targetSize(input, params);
     if (size.width !== undefined) setTitled(workflow, 'width', size.width, label);
     if (size.height !== undefined) setTitled(workflow, 'height', size.height, label);
     if (inspection.titles.resolution) {
       const width = Number(params.width ?? input.width);
       const height = Number(params.height ?? input.height);
       if (width > 0 && height > 0) setTitled(workflow, 'resolution', resolutionAspect(width, height), label);
-      if (params.megapixels !== undefined && !pikaFlex) {
+      if (params.megapixels !== undefined) {
         const megapixels = positiveNumber(params.megapixels, 'megapixels', 1);
         for (const id of inspection.titles.resolution) setNodeInput(workflow, `${id}.megapixels`, megapixels, label);
       }
-      if (params.size_multiple !== undefined && !pikaFlex) {
+      if (params.size_multiple !== undefined) {
         const multiple = positiveInt(params.size_multiple, 'size_multiple', 1);
         for (const id of inspection.titles.resolution) setNodeInput(workflow, `${id}.multiple`, multiple, label);
       }
@@ -1275,29 +869,7 @@ export class ComfyUIProvider implements Provider {
 
     const fps = positiveInt(params.fps, 'fps', 24);
     if (params.fps !== undefined) setTitled(workflow, 'fps', fps, label);
-    if (h3) {
-      // The graph rounds the duration to 17n+5 frames at 24 fps itself; frame_step,
-      // size_multiple, and megapixels would only shift it, so the shot's own length goes in.
-      if (input.durationSeconds === undefined) {
-        throw new ConfigError(`ComfyUI workflow ${label} needs durationSeconds; it would fall back to the template's length.`);
-      }
-      if (pikaFlex) pikaFrames(input.durationSeconds);
-      else if (!Number.isFinite(input.durationSeconds) || input.durationSeconds <= 0) {
-        throw new ValidationError(`A MiniMax H3 clip needs a positive duration, got ${input.durationSeconds}.`);
-      }
-      setTitled(workflow, 'duration', input.durationSeconds, label);
-    }
-    if (pikaFlex) {
-      // The two Pika prompt schemas must not mix: the graph reads either one literally.
-      if (fl2va) {
-        checkFl2vaPrompt(input.prompt, { seconds: input.durationSeconds!, lastFrame: operation === 'firstLastFrameToVideo' });
-      } else if (fl2vaMarkers(input.prompt).length > 0) {
-        throw new ValidationError(
-          `ComfyUI workflow ${label} is Ref2VA, but the prompt follows the FL2VA schema (${fl2vaMarkers(input.prompt).join(', ')}). ` +
-            'Give a Flex prompt (subject_definitions … non_diegetic_music) or run the item on pika-h3-flf2va.',
-        );
-      }
-    } else if (!h3 && input.durationSeconds !== undefined) {
+    if (input.durationSeconds !== undefined) {
       const step = positiveInt(params.frame_step, 'frame_step', 1);
       const frames =
         operation === 'lipSync'
@@ -1323,23 +895,9 @@ export class ComfyUIProvider implements Provider {
         throw new ConfigError('ComfyUI param node_inputs must map "<node title or id>.<input>" to a value.');
       }
       for (const [key, value] of Object.entries(nodeInputs)) {
-        if (input.control && /^cs[:_](control_video|control_strength)(\.|$)/i.test(key)) {
-          throw new ConfigError(
-            `ComfyUI workflow ${label}: node_inputs "${key}" cannot change the control video or its strength.`,
-          );
-        }
-        // The fixed part of a MiniMax H3 graph is only reachable by node ID; keep it out of reach.
-        if (h3 && !key.startsWith('cs:') && !key.startsWith('cs_')) {
-          throw new ConfigError(
-            `ComfyUI workflow ${label}: node_inputs "${key}" must address a cs: tag. ` +
-              `Sampler, sigmas, LoRA, models, and VAEs of the ${pikaFlex ? 'Pika H3 Flex' : 'MiniMax H3'} workflow are fixed.`,
-          );
-        }
         setNodeInput(workflow, key, value, label);
       }
     }
-    if (pikaFlex) checkPikaLocks(workflow, label, ref2va ? 'ref2va' : 'fl2va', await this.comfyuiLocks());
-    else if (h3) checkPlainH3Locks(workflow, label, ref2va ? 'ref2va' : 'fl2va', await this.comfyuiLocks());
     this.setOutputPrefix(workflow, input, label);
     return workflow;
   }
@@ -1373,11 +931,14 @@ export class ComfyUIProvider implements Provider {
 
   private async run(input: ProviderInput, operation: Operation): Promise<ProviderOutput> {
     const references = input.references ?? [];
-    // Ref2VA, and lip-sync on a Pika Ref2VA graph, wire every reference into cs:ref_<n>.
-    const indexed =
-      operation === 'referenceToVideo' ||
-      (operation === 'lipSync' &&
-        isRef2va(parseWorkflow(await readFile(this.workflowPath(input.model), 'utf8'), basename(input.model))));
+    // Ref2VA, and lip-sync on the Max graph, wire every reference into cs:ref_<n>.
+    const graph =
+      operation === 'lipSync'
+        ? parseWorkflow(await readFile(this.workflowPath(input.model), 'utf8'), basename(input.model))
+        : undefined;
+    // The Max graph runs lip-sync in its R2V mode and gets the vocal's nodes from the adapter.
+    const maxLipSync = graph !== undefined && isH3Max(graph);
+    const indexed = operation === 'referenceToVideo' || maxLipSync;
     const takesStart =
       operation !== 'textToVideo' &&
       operation !== 'generateImage' &&
@@ -1429,7 +990,7 @@ export class ComfyUIProvider implements Provider {
         ? { ripple: await this.upload(input.rippleClip), edited: await this.upload(startPath) }
         : {}),
     };
-    if (inspection.titles.audio) {
+    if (inspection.titles.audio || maxLipSync) {
       // Lip-sync: the driving vocals. Voice clone: the reference voice.
       if (!input.audio) {
         throw new ConfigError(

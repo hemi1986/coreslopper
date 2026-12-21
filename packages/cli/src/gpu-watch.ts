@@ -5,7 +5,7 @@ import {
   asErrorMessage,
   gpuRentalOverdue,
   providerForRole,
-  GPU_BOOT_LIMIT_MS,
+  gpuBootLimitMs,
   ProvidersSchema,
   readVastWatchConfig,
   type GpuRentalRecord,
@@ -217,7 +217,7 @@ export async function gpuWatch(options: GpuWatchOptions): Promise<GpuWatchResult
       !record.shut_down_at &&
       !record.ready_at &&
       record.rented_at !== undefined &&
-      now().getTime() - Date.parse(record.rented_at) < GPU_BOOT_LIMIT_MS;
+      now().getTime() - Date.parse(record.rented_at) < gpuBootLimitMs(record);
     const overdue = gpuRentalOverdue(
       {
         startedAt,

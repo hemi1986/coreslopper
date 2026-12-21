@@ -64,11 +64,52 @@ export function groupDefault(catalog, group, provider) {
   for (let i = 0; i < ops.length; i++) { const m = defaultAt(catalog, provider, ops[i]); if (m) return m; }
   return undefined;
 }
-/** A pick's model: by id, else by a slug one of its operations sends (picks written before ADR 0062). */
+/** The preset a pick of a model without one runs on. */
+export function defaultPreset(model) {
+  return Object.keys(model.presets || {}).filter(function (name) { return model.presets[name].default; })[0];
+}
+/** The preset an earlier id of a model stands for (`aliases`), if `id` is one. */
+export function aliasPreset(catalog, provider, id) {
+  const model = catalog.models.filter(function (m) { return m.provider === provider && m.aliases && m.aliases[id] !== undefined; })[0];
+  return model ? model.aliases[id] : undefined;
+}
+/**
+ * What a model select offers for a list of models: one option per model, and for a model with presets one per
+ * preset, its default first. The value is the id, with a tab and the preset for a preset; `pickOf` reads it back.
+ */
+export function modelOptions(models, op, catalog) {
+  const out = [];
+  models.forEach(function (m) {
+    const names = Object.keys(m.presets || {});
+    if (!names.length) { out.push({ value: m.id, text: modelLabel(m, op, catalog) }); return; }
+    const first = defaultPreset(m);
+    (first ? [first] : []).concat(names.filter(function (name) { return name !== first; })).forEach(function (name) {
+      out.push({ value: m.id + '\t' + name, text: modelLabel(m, op, catalog, name) });
+    });
+  });
+  return out;
+}
+/** The pick a model select's value stands for. */
+export function pickOf(provider, value) {
+  const parts = value.split('\t');
+  return parts[1] ? { provider: provider, model: parts[0], preset: parts[1] } : { provider: provider, model: parts[0] };
+}
+/** The value a pick has in a model select. */
+export function valueOf(catalog, pick) {
+  const model = findModel(catalog, pick.provider, pick.model);
+  const preset = pick.preset || aliasPreset(catalog, pick.provider, pick.model) || (model && defaultPreset(model));
+  return model && preset ? model.id + '\t' + preset : pick.model;
+}
+/**
+ * A pick's model: by id, by an earlier id of it (`aliases`), else by a slug one of its operations sends (picks
+ * written before ADR 0062).
+ */
 export function findModel(catalog, provider, id, op) {
   const own = catalog.models.filter(function (m) { return m.provider === provider; });
   const byId = own.filter(function (m) { return m.id === id; })[0];
   if (byId) return byId;
+  const byAlias = own.filter(function (m) { return m.aliases && m.aliases[id] !== undefined; })[0];
+  if (byAlias) return byAlias;
   const bySlug = own.filter(function (m) { return Object.keys(m.operations).some(function (k) { return m.operations[k].model === id; }); });
   return (op ? bySlug.filter(function (m) { return m.operations[op] && m.operations[op].model === id; })[0] : undefined) || bySlug[0];
 }
@@ -91,15 +132,17 @@ export function resolve(catalog, op, choices, providers) {
       const pick = picks[j];
       if (!pick) continue;
       const model = findModel(catalog, pick.provider, pick.model, op);
-      if (model && model.operations[op]) return { provider: pick.provider, model: model, via: 'pick' };
+      if (model && model.operations[op]) {
+        return { provider: pick.provider, model: model, via: 'pick', preset: pick.preset || aliasPreset(catalog, pick.provider, pick.model) || defaultPreset(model) };
+      }
       if (j === 1 && !fallback) fallback = pick.provider;
     }
   }
   const provider = fallback || providers[group];
   const preset = defaultAt(catalog, provider, op);
-  if (preset) return { provider: provider, model: preset, via: 'default' };
+  if (preset) return { provider: provider, model: preset, via: 'default', preset: defaultPreset(preset) };
   const local = defaultAt(catalog, catalog.local, op);
-  if (local) return { provider: catalog.local, model: local, via: 'local' };
+  if (local) return { provider: catalog.local, model: local, via: 'local', preset: defaultPreset(local) };
   return undefined;
 }
 
@@ -108,24 +151,30 @@ export function resolve(catalog, op, choices, providers) {
  * catalog (`catalog.providers`) marks as free per generation shows what it is, by its kind, instead of a price; a vast
  * model shows its rent per clip from the bench: the rental carries it, not the project budget (ADR 0059).
  */
-export function modelLabel(model, op, catalog) {
-  const base = priceLabel(model, op, catalog);
-  return model.hint ? base + ' · ' + model.hint : base;
+export function modelLabel(model, op, catalog, preset) {
+  const base = priceLabel(model, op, catalog, preset);
+  const hint = preset && model.presets[preset].hint ? model.presets[preset].hint : model.hint;
+  return hint ? base + ' · ' + hint : base;
 }
-function priceLabel(model, op, catalog) {
+/** A model's name, with its preset's: "MiniMax H3 Max · quality". */
+export function presetLabel(model, preset) {
+  return preset && model.presets && model.presets[preset] ? model.label + ' · ' + model.presets[preset].label : model.label;
+}
+function priceLabel(model, op, catalog, preset) {
   const entry = model.operations[op] || model.operations[Object.keys(model.operations)[0]];
   const facts = catalog.providers.filter(function (p) { return p.name === model.provider; })[0];
-  if (facts && facts.hosting === 'rented' && entry && entry.rent) return model.label + ' – ' + t('rent')(entry.rent.usd.toFixed(2), entry.rent.clipSeconds);
-  if (facts && facts.freePerGeneration) return model.label + ' – ' + t('free')[facts.hosting];
-  if (!entry || !entry.pricing) return model.label + ' – ' + t('noPrice');
-  return model.label + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];
+  const label = presetLabel(model, preset);
+  if (facts && facts.hosting === 'rented' && entry && entry.rent) return label + ' – ' + t('rent')(entry.rent.usd.toFixed(2), entry.rent.clipSeconds);
+  if (facts && facts.freePerGeneration) return label + ' – ' + t('free')[facts.hosting];
+  if (!entry || !entry.pricing) return label + ' – ' + t('noPrice');
+  return label + ' – $' + entry.pricing.usd + t('perUnit')[entry.pricing.unit];
 }
 
 /** A resolution as text: "provider · label (why)". */
 export function resolutionLabel(resolution) {
   if (!resolution) return t('noOperation');
   const why = resolution.via === 'default' ? ' (' + t('viaDefault') + ')' : resolution.via === 'local' ? ' (' + t('viaLocal') + ')' : '';
-  return resolution.provider + ' · ' + resolution.model.label + why;
+  return resolution.provider + ' · ' + presetLabel(resolution.model, resolution.preset) + why;
 }
 
 /**
@@ -144,11 +193,13 @@ export function operationRows(catalog, group, current, base, providers, initial)
       const pick = current();
       if (pick) choice[group] = pick;
       select.appendChild(el('option', { value: '', text: t('automatic')(resolutionLabel(resolve(catalog, op, [choice].concat(base()), providers()))) }));
-      others.forEach(function (m) { select.appendChild(el('option', { value: m.provider + '\n' + m.id, text: m.provider + ' · ' + modelLabel(m, op, catalog) })); });
+      others.forEach(function (m) {
+        modelOptions([m], op, catalog).forEach(function (o) { select.appendChild(el('option', { value: m.provider + '\n' + o.value, text: m.provider + ' · ' + o.text })); });
+      });
       select.value = keep;
     };
     refresh();
-    if (initial && initial[op]) select.value = initial[op].provider + '\n' + initial[op].model;
+    if (initial && initial[op]) select.value = initial[op].provider + '\n' + valueOf(catalog, initial[op]);
     return { op: op, select: select, refresh: refresh, node: el('label', { class: 'form-field' }, [el('span', { text: t('operationNames')[op] }), select]) };
   });
   return {
@@ -159,7 +210,7 @@ export function operationRows(catalog, group, current, base, providers, initial)
       rows.forEach(function (r) {
         if (!r.select.value) return;
         const parts = r.select.value.split('\n');
-        picks[r.op] = { provider: parts[0], model: parts[1] };
+        picks[r.op] = pickOf(parts[0], parts[1]);
       });
       return picks;
     }

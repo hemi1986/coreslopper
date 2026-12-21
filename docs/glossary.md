@@ -648,11 +648,11 @@ The name in a batch item of what it is for, such as `image.keyframe`, `image.cha
 _Avoid_: model, preset, tier
 
 **Provider**:
-What runs the generations of one kind for a project, set in `project.yaml` `providers` (`image`, `video`, `lipsync`, `audio`): a cloud provider (`fal`, `higgsfield`, `topview`), the local provider `comfyui`, the rented provider `vast` (MiniMax H3 on a **GPU Rental**), or `mock`. Lip-sync runs on the video provider, except that a Topview project lip-syncs on fal.ai. What the chosen provider has no model for runs on `comfyui`.
+What runs the generations of one kind for a project, set in `project.yaml` `providers` (`image`, `video`, `lipsync`, `audio`): a cloud provider (`fal`, `higgsfield`, `topview`), the local provider `comfyui`, the rented provider `vast` (MiniMax H3 Max on a **GPU Rental**), or `mock`. Lip-sync runs on the video provider, except that a Topview project lip-syncs on fal.ai. What the chosen provider has no model for runs on `comfyui`.
 _Avoid_: backend, vendor, engine
 
 **GPU Rental**:
-One GPU the workspace rents on vast.ai, from renting to shutdown, running vast's MiniMax H3 ComfyUI template for the `vast` provider. A workspace has at most one; shutting it down destroys it. It costs its hourly price for its running time, which is the workspace's cost, not a project's budget; a clip made on it costs nothing on its own. The user's own ComfyUI server stays the `comfyui` provider.
+One GPU the workspace rents on vast.ai, from renting to shutdown, running vast's ComfyUI image with the MiniMax H3 Max graph and the files of the weights it was rented with, for the `vast` provider. A workspace has at most one; shutting it down destroys it. It costs its hourly price for its running time, which is the workspace's cost, not a project's budget; a clip made on it costs nothing on its own. The user's own ComfyUI server stays the `comfyui` provider.
 _Avoid_: cloud ComfyUI, remote server, instance (vast.ai's word for the machine)
 _UI (en)_: vast GPU
 
@@ -681,7 +681,7 @@ One generated or patched version of a queue item, kept as `attempts/<name>-a<n>`
 _Avoid_: retry, version
 
 **H3 Prompt**:
-The structured prompt of a plain MiniMax H3 model (`h3` in a batch item; every `vast` model and the local `minimax-h3`): the shots with their start times, the soundscape, the music, and for reference-to-video the subjects and what each reference keeps. `generate` checks it and writes the text form the model was trained on. A Pika model takes a Flex or FL2VA prompt and an Ideogram model a plain prompt.
+The structured prompt of MiniMax H3 (`h3` in a batch item, for MiniMax H3 Max locally and on `vast`): the shots with their start times, the soundscape, the music, and for reference-to-video the subjects and what each reference keeps. `generate` checks it and writes the text form the model was trained on. On a Pika speed the Max graph takes the Flex or FL2VA prompt instead, which have the same structure; an Ideogram model takes a plain prompt.
 _Avoid_: H3 template, six-section prompt
 
 **Camera Shot**:
@@ -689,7 +689,7 @@ A named cinematic camera move from the shot library – a dolly zoom, a whip pan
 _Avoid_: camera move (alone: the free-text `camera` direction of a shot), shot type
 
 **Camera Route**:
-How a camera shot's clip is made, `cameraRoute` on the shot: `keyframe`, the default, from the keyframe on the shot's video model; `reference`, the opt-in, reference-to-video without a keyframe on plain MiniMax H3 at the shot library's settings.
+How a camera shot's clip is made, `cameraRoute` on the shot: `keyframe`, the default, from the keyframe on the shot's video model; `reference`, the opt-in, reference-to-video without a keyframe on MiniMax H3 Max in its R2V or T2V mode, on the settings of the shot's pick.
 
 **Shot Library**:
 The camera shots the workspace ships in the `h3-camera-shots` skill: one recipe each with what a viewer sees, the camera clause, the opening framing, the clip length and its pitfalls. Vendored from loopforge's MIT-licensed `minimaxh3-shots-skills`.

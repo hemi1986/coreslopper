@@ -168,9 +168,10 @@ export async function renderBlockout(options: BlockoutOptions): Promise<{
     const depthTemp = join(workDir, `${shot.id}.depth.mp4`);
     const previewProps: BlockoutProps = { ...baseProps, pass: 'preview' };
     const depthProps: BlockoutProps = { ...baseProps, pass: 'depth' };
+    // The composition carries the props it was selected with, and the renderer draws those: each pass needs its own.
     const render = (inputProps: BlockoutProps, outputLocation: string) =>
       renderMedia({
-        composition,
+        composition: { ...composition, props: inputProps as unknown as Record<string, unknown> },
         serveUrl: serveUrl!,
         codec: 'h264',
         outputLocation,

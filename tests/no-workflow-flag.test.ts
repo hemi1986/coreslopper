@@ -17,10 +17,10 @@ function cli(args: string[]) {
 
 describe('queue add and patch take no --workflow (ADR 0062)', () => {
   it('queue add --workflow fails with the hint to the shot model_choice', () => {
-    const result = cli(['queue', 'add', 'projects/demo', '--kind', 'clip', '--workflow', 'pika-h3-flf2va', '--dry-run']);
+    const result = cli(['queue', 'add', 'projects/demo', '--kind', 'clip', '--workflow', 'ltx-i2v-quality', '--dry-run']);
     expect(result.status).not.toBe(0);
     expect(result.stderr + result.stdout).toMatch(/queue add no longer takes --workflow/);
-    expect(result.stderr + result.stdout).toMatch(/model_choice: \{ video: \{ provider: comfyui, model: minimax-h3-pika \} \}/);
+    expect(result.stderr + result.stdout).toMatch(/model_choice: \{ video: \{ provider: comfyui, model: ltx-2\.5-quality \} \}/);
   });
 
   it('patch --workflow fails with the hint, and the help names no --workflow', () => {

@@ -278,8 +278,8 @@ export const VAST_ESTIMATE = {
   secondsPerClipSecond: 54,
   megapixels: 0.9,
   steps: 20,
-  /** The template's Lightning steps: the FL2VA LoRA runs 8, the Ref2VA LoRA 4. */
-  lightningSteps: { fl2va: 8, ref2va: 4 },
+  /** The steps of each speed of the MiniMax H3 Max graph (ADR 0077); an unknown speed counts as None. */
+  speedSteps: { 'pi-H3 4 steps': 4, 'pi-H3 2 steps': 2, 'MiniMax turbo': 8, 'Pika Flex': 6, 'Pika Flex Turbo': 4, None: 20 } as Record<string, number>,
   bootSeconds: 13 * 60,
   /** A clip whose length is not known before the run counts as vast's longest (`maxDuration`). */
   unknownClipSeconds: 10,
@@ -295,16 +295,14 @@ export interface VastRentEstimate {
   usd: number;
 }
 
-/** Estimated compute seconds of one vast clip from its resolved params (megapixels, Lightning) and length. */
+/**
+ * Estimated compute seconds of one vast clip from its resolved params (megapixels, speed, upscale) and length. A 2x
+ * upscale renders H3 at half the width and height, a quarter of the pixels.
+ */
 export function vastClipSeconds(clip: Pick<ResolvedItem, 'model' | 'params' | 'durationSeconds'>): number {
-  const megapixels = Number(clip.params.megapixels ?? VAST_ESTIMATE.megapixels);
-  const nodeInputs = (clip.params.node_inputs ?? {}) as Record<string, unknown>;
-  const lightning = nodeInputs['cs:lightning.value'] === true;
-  const steps = lightning
-    ? clip.model.startsWith('h3-ref2va')
-      ? VAST_ESTIMATE.lightningSteps.ref2va
-      : VAST_ESTIMATE.lightningSteps.fl2va
-    : VAST_ESTIMATE.steps;
+  const upscaled = typeof clip.params.upscale === 'string' && clip.params.upscale !== 'Off';
+  const megapixels = Number(clip.params.megapixels ?? VAST_ESTIMATE.megapixels) / (upscaled ? 4 : 1);
+  const steps = VAST_ESTIMATE.speedSteps[String(clip.params.speed ?? 'None')] ?? VAST_ESTIMATE.steps;
   const seconds = clip.durationSeconds ?? VAST_ESTIMATE.unknownClipSeconds;
   return (
     VAST_ESTIMATE.secondsPerClipSecond * seconds * (megapixels / VAST_ESTIMATE.megapixels) * (steps / VAST_ESTIMATE.steps)

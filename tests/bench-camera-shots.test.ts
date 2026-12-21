@@ -1,5 +1,5 @@
 // The shipped `camera-shots` bench set (ST-219): five camera shots from one character sheet, each as an H3 reference
-// prompt and as the same Flex prompt, so plain MiniMax H3 and Pika H3 Flex can be compared (ADR 0072 decision 4).
+// prompt and as the same Flex prompt, run on the Max graph's Pika Flex preset (ADR 0072 decision 4, ADR 0077).
 import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -75,8 +75,9 @@ function fakeComfy(): ComfyWorkflow[] {
     }
     if (url.includes('/history/')) {
       const clip = { filename: 'clip.mp4', subfolder: '', type: 'output' };
+      const output = nodesWithTitle(prompts.at(-1)!, 'cs_output')[0]!;
       return json({
-        p0000000001: { status: { status_str: 'success', completed: true }, outputs: { '92': { images: [clip] } } },
+        p0000000001: { status: { status_str: 'success', completed: true }, outputs: { [output]: { images: [clip] } } },
       });
     }
     if (url.includes('/view?')) return new Response(Buffer.from('mp4'), { status: 200 });
@@ -107,36 +108,27 @@ function tagged(workflow: ComfyWorkflow, tag: string, input = 'value'): unknown 
 }
 
 describe('camera-shots bench set', () => {
-  it('plans all five shots on both targets without a skip or a refused prompt', async () => {
+  it('plans all five shots without a skip or a refused prompt', async () => {
     const paths = await cameraBench();
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((message: unknown) => void lines.push(String(message)));
-    const run = await runBench({ targets: ['camera-h3', 'camera-pika'], set: 'camera-shots', dryRun: true, paths });
+    const run = await runBench({ targets: ['camera-pika'], set: 'camera-shots', dryRun: true, paths });
 
     expect(run.results).toEqual([]);
-    expect(lines.filter((line) => line.endsWith('(seed 2190)'))).toHaveLength(10);
+    expect(lines.filter((line) => line.endsWith('(seed 2190)'))).toHaveLength(5);
   });
 
-  // One case stands for the five: the settings belong to the targets, and each render waits for the VRAM sampler.
-  it('renders one seed on both targets: plain H3 with the camera-shot settings, Pika Flex unswitched', async () => {
+  it('renders a shot on the Max graph on its Pika Flex preset, with the Flex prompt, at the library length', async () => {
     const paths = await cameraBench();
     const workflows = fakeComfy();
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const run = await runBench({ targets: ['camera-h3', 'camera-pika'], cases: ['camera-orbit-360'], fresh: true, paths });
+    const run = await runBench({ targets: ['camera-pika'], cases: ['camera-orbit-360'], fresh: true, paths });
 
-    expect(run.results.map((result) => [result.target, result.status, result.seed])).toEqual([
-      ['camera-h3', 'ok', 2190],
-      ['camera-pika', 'ok', 2190],
-    ]);
-    const [plain, pika] = workflows as [ComfyWorkflow, ComfyWorkflow];
-    const isPika = (workflow: ComfyWorkflow) => Object.values(workflow).some((node) => node.class_type === 'ManualSigmas');
-    expect([isPika(plain), isPika(pika)]).toEqual([false, true]);
-    expect(tagged(plain, 'cs_turbo')).toBe(false);
-    expect(tagged(plain, 'cs_steps')).toBe(20);
-    expect(tagged(plain, 'cs_ref_image_size', 'ref_image_size')).toBe('max');
-    expect([plain, pika].map((workflow) => Number(tagged(workflow, 'cs_duration')))).toEqual([5.17, 5.17]);
+    expect(run.results.map((result) => [result.target, result.status, result.seed])).toEqual([['camera-pika', 'ok', 2190]]);
+    const [pika] = workflows as [ComfyWorkflow];
+    expect(String(tagged(pika, 'cs_speed', 'choice'))).toMatch(/^Pika Flex \(/);
+    expect(Number(tagged(pika, 'cs_duration'))).toBe(5.17);
     const orbit = (await cameraCases()).find((benchCase) => benchCase.id === 'camera-orbit-360')!;
-    expect(JSON.stringify(plain)).toContain(JSON.stringify(renderH3Prompt(orbit.h3!)));
     expect(JSON.stringify(pika)).toContain(JSON.stringify(renderFlexPrompt(orbit.flex!)));
   });
 
@@ -162,7 +154,7 @@ describe('camera-shots bench set', () => {
       expect(() =>
         checkH3Prompt(benchCase.h3!, {
           form: 'ref',
-          model: 'comfyui/minimax-h3',
+          model: 'comfyui/minimax-h3-max',
           seconds: benchCase.durationSeconds!,
           references: { images: 1, videos: 0, audios: 0 },
         }),

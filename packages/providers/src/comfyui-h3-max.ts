@@ -8,6 +8,7 @@
 import { ConfigError, REF2VA_LIMITS, ValidationError, h3FrameAt } from '@coreslopper/core';
 import type { ComfyUploads, ComfyWorkflow } from './comfyui.js';
 import type { Operation, ProviderGuideFrame, ProviderInput } from './types.js';
+import { applyH3Weights, parseH3Weights } from './h3-max-files.js';
 
 /** The tags of the Max graph, as titled in `comfyui/workflows/h3-max.json`. */
 const H3_MAX_TAGS = {
@@ -34,16 +35,25 @@ const H3_MAX_TAGS = {
   /** The two nodes the adapter adds for a Ripple: the Ripple Clip and the edited frame's loader. */
   rippleClip: 'cs_ripple_clip',
   rippleEdit: 'cs_ripple_edit',
+  /** The guider of the picture pass; a lip-sync clip's vocal is anchored on its conditioning. */
+  guider: 'cs_guider',
+  /** The two nodes the adapter adds for a lip-sync clip: the vocal's loader and its cut. */
+  audio: 'cs_audio',
+  audioStart: 'cs_audio_start',
   output: 'cs_output',
 } as const;
 
-/** The operations the Max graph runs, each in its mode; a pose control video runs ControlNet (pose). */
+/**
+ * The operations the Max graph runs, each in its mode; a pose control video runs ControlNet (pose). A lip-sync clip
+ * runs R2V with the keyframe as <Picture 1> and the vocal anchored as the soundtrack from frame 0.
+ */
 const H3_MAX_MODES: Partial<Record<Operation, string>> = {
   textToVideo: 'T2V',
   imageToVideo: 'I2V (first frame)',
   firstLastFrameToVideo: 'First + last frame',
   referenceToVideo: 'R2V (references)',
   rippleVideo: 'Ripple (edit a clip)',
+  lipSync: 'R2V (references)',
 };
 const H3_MAX_CONTROL_MODE = 'ControlNet (pose)';
 /** The mode of a clip with guide frames; the graph has this many Guide frame loaders. */
@@ -54,7 +64,7 @@ const H3_MAX_EXTEND_MODE = 'Extend (continue a clip)';
 export const H3_MAX_OPERATIONS = Object.keys(H3_MAX_MODES) as Operation[];
 
 /** Catalog params the Max graph takes. */
-const H3_MAX_PARAMS = new Set(['megapixels', 'speed', 'upscale', 'better_sound', 'max_references', 'node_inputs']);
+const H3_MAX_PARAMS = new Set(['megapixels', 'speed', 'upscale', 'better_sound', 'weights', 'max_references', 'node_inputs']);
 
 /** Params the generation path sets for other H3 graphs; the Max graph takes their meaning from `speed`. */
 const FOREIGN_H3_PARAMS = new Set(['turbo', 'steps', 'ref_image_size', 'fps']);
@@ -92,6 +102,7 @@ export function h3MaxWarnings(workflow: ComfyWorkflow): string[] {
     ['Multiframe', [...guides.map((index) => `cs_guide_${index}`), ...guides.map((index) => `cs_guide_at_${index}`)]],
     ['Extend', [H3_MAX_TAGS.extendVideo, H3_MAX_TAGS.extendSound]],
     ['Ripple', [H3_MAX_TAGS.rippleIn, H3_MAX_TAGS.rippleFrames, H3_MAX_TAGS.rippleSound, H3_MAX_TAGS.rippleApply]],
+    ['lip-sync', [H3_MAX_TAGS.guider]],
   ] as const;
   const warnings = modes.flatMap(([mode, tags]) => {
     const missing = tags.filter((tag) => tagged(workflow, tag).length === 0).map((tag) => tag.replace(/^cs_/, 'cs:'));
@@ -211,8 +222,12 @@ export function buildH3MaxPrompt(
   const guideFrames = input.guideFrames;
   const extend = input.extendVideo !== undefined;
   const ripple = operation === 'rippleVideo';
+  const lipSync = operation === 'lipSync';
   if (ripple && (guideFrames || extend || input.control)) {
     throw new ConfigError(`ComfyUI workflow ${label}: a Ripple takes no guide frames, clip to continue or control video.`);
+  }
+  if (lipSync && (guideFrames || extend || input.control)) {
+    throw new ConfigError(`ComfyUI workflow ${label}: a lip-sync clip takes no guide frames, clip to continue or control video.`);
   }
   if (guideFrames) {
     checkGuideFrames(guideFrames);
@@ -246,12 +261,7 @@ export function buildH3MaxPrompt(
     if (operation !== 'textToVideo' && operation !== 'referenceToVideo') {
       throw new ConfigError(`ComfyUI workflow ${label} takes a control video only with textToVideo or referenceToVideo.`);
     }
-    if (input.control.type !== 'pose') {
-      throw new ConfigError(
-        `ComfyUI workflow ${label} reads a pose from its control video; a ${input.control.type} control video ` +
-          'runs on the depth graph (minimax-h3-control-depth).',
-      );
-    }
+    if (input.control.type !== 'pose') feedControlVideo(workflow, label);
     const strength = input.control.strength;
     if (typeof strength !== 'number' || !Number.isFinite(strength) || strength < 0 || strength > 1.5) {
       throw new ConfigError('The control strength must be a number from 0 to 1.5.');
@@ -303,6 +313,8 @@ export function buildH3MaxPrompt(
     if (typeof params.better_sound !== 'boolean') throw new ConfigError('ComfyUI param better_sound must be true or false.');
     setInput(workflow, H3_MAX_TAGS.betterSound, 'value', params.better_sound, label);
   }
+  const weights = parseH3Weights(params.weights, 'ComfyUI param weights');
+  if (weights) applyH3Weights(workflow, weights, label);
 
   // The loaders the mode reads; every other loader goes, so no example file is checked or read.
   const startId = onlyTagged(workflow, H3_MAX_TAGS.startImage, label);
@@ -312,7 +324,8 @@ export function buildH3MaxPrompt(
   const takesStart =
     !input.control && !guideFrames && !extend && (operation === 'imageToVideo' || operation === 'firstLastFrameToVideo');
   const takesEnd = !input.control && operation === 'firstLastFrameToVideo';
-  let references = operation === 'referenceToVideo' ? (uploads.indexedReferences ?? []) : [];
+  let references = operation === 'referenceToVideo' || lipSync ? (uploads.indexedReferences ?? []) : [];
+  if (lipSync && references.length === 0) throw new ConfigError(`ComfyUI workflow ${label} needs the keyframe as the first reference of a lip-sync clip.`);
   if (guideFrames) {
     // Multiframe runs the reference model: the start frame is <Picture 1>, guide frame n <Picture n+1>.
     if (!uploads.start) throw new ConfigError(`ComfyUI workflow ${label} needs a start frame for guide frames.`);
@@ -334,7 +347,8 @@ export function buildH3MaxPrompt(
     workflow[videoId]!.inputs.file = uploads.extend;
     setInput(workflow, H3_MAX_TAGS.extendSound, 'value', true, label);
   } else removeLoader(workflow, videoId);
-  setReferences(workflow, references, params, input, label);
+  setReferences(workflow, references, params, input, label, lipSync);
+  if (lipSync) addVocal(workflow, input, uploads, label);
   if (guideFrames) setGuides(workflow, guideFrames, uploads.guides ?? [], label);
   else for (const id of guideLoaders(workflow).values()) removeLoader(workflow, id);
   if (ripple) addRipple(workflow, input, uploads, label);
@@ -344,6 +358,7 @@ export function buildH3MaxPrompt(
   const fill = (tag: string) => tagged(workflow, tag).forEach((id) => filled.add(id));
   if (input.control) [H3_MAX_TAGS.controlStrength, H3_MAX_TAGS.controlVideo].forEach(fill);
   if (extend) [H3_MAX_TAGS.extendVideo, H3_MAX_TAGS.extendSound].forEach(fill);
+  if (lipSync) [H3_MAX_TAGS.guider, H3_MAX_TAGS.audio, H3_MAX_TAGS.audioStart].forEach(fill);
   if (ripple) {
     for (const tag of [
       H3_MAX_TAGS.rippleIn,
@@ -376,7 +391,7 @@ export function buildH3MaxPrompt(
       if (tagged(workflow, tag).some((id) => filled.has(id))) {
         throw new ConfigError(
           `ComfyUI workflow ${label}: node_inputs "${key}" cannot change the control video, the guide frames, the ` +
-            'clip to continue or the Ripple.',
+            'clip to continue, the Ripple or the vocal.',
         );
       }
       if (tag === H3_MAX_TAGS.mode) {
@@ -391,6 +406,85 @@ export function buildH3MaxPrompt(
     }
   }
   return workflow;
+}
+
+/**
+ * A control video that is the control itself (a depth video): the graph's ControlNet mode draws a pose from its
+ * video (RT-DETR, SDPose), so the Fun ControlNet reads the video's frames instead and the pose nodes go, with their
+ * model loaders. The Fun ControlNet Union patch takes depth as it takes a drawn pose.
+ */
+function feedControlVideo(workflow: ComfyWorkflow, label: string): void {
+  const apply = onlyTagged(workflow, H3_MAX_TAGS.controlStrength, label);
+  const drawn = workflow[apply]!.inputs.control_video;
+  const draw = isLink(drawn) ? drawn[0] : undefined;
+  const keypoints = draw === undefined ? undefined : workflow[draw]?.inputs.keypoints;
+  const extractor = isLink(keypoints) ? keypoints[0] : undefined;
+  const frames = extractor === undefined ? undefined : workflow[extractor]?.inputs.image;
+  if (draw === undefined || extractor === undefined || !isLink(frames)) {
+    throw new ConfigError(
+      `ComfyUI workflow ${label}: cs:control_strength must read its control video from the pose the graph draws ` +
+        '(SDPose Draw Keypoints of an SDPose Keypoint Extractor over the video frames).',
+    );
+  }
+  workflow[apply]!.inputs.control_video = frames;
+  // The pose nodes and what only they read: the detector, the two models and their file names.
+  const unused = [draw];
+  while (unused.length > 0) {
+    const id = unused.pop()!;
+    const node = workflow[id];
+    if (!node || consumers(workflow, id).length > 0) continue;
+    delete workflow[id];
+    for (const value of Object.values(node.inputs)) {
+      if (isLink(value) && value[0] !== frames[0]) unused.push(value[0]);
+    }
+  }
+}
+
+/**
+ * Anchor the vocal of a lip-sync clip as the soundtrack from frame 0 (ADR 0027): a `MiniMaxH3AddGuide` with the cut
+ * vocal between the R2V conditioning and the picture pass's guider (`cs:guider`), so the face is generated to the
+ * given voice. The vocal never goes to `ref_audios`: as a reference it only steers the voice's sound.
+ */
+function addVocal(workflow: ComfyWorkflow, input: ProviderInput, uploads: ComfyUploads, label: string): void {
+  if (!uploads.audio) throw new ConfigError(`ComfyUI workflow ${label} needs "audio": the vocal that drives the lip-sync.`);
+  const start = input.audioStartSeconds ?? 0;
+  if (!Number.isFinite(start) || start < 0) throw new ConfigError('audioStartSeconds must be 0 or more.');
+  const guider = onlyTagged(workflow, H3_MAX_TAGS.guider, label);
+  const conditioning = workflow[guider]!.inputs.conditioning;
+  const sampler = consumers(workflow, guider).find(([, name]) => name === 'guider')?.[0];
+  const latent = sampler === undefined ? undefined : workflow[sampler]!.inputs.latent_image;
+  const pass = consumers(workflow, onlyTagged(workflow, H3_MAX_TAGS.firstReference, label)).find(([, name]) =>
+    /^ref_images\.ref_image_0$/.test(name),
+  )?.[0];
+  const audioVae = pass === undefined ? undefined : workflow[pass]!.inputs.audio_vae;
+  if (!isLink(conditioning) || !isLink(latent) || !isLink(audioVae)) {
+    throw new ConfigError(
+      `ComfyUI workflow ${label}: cs:guider must be the BasicGuider of the picture pass, with a sampler that reads ` +
+        'its latent, and the Ref2VA pass must load the audio VAE.',
+    );
+  }
+  workflow.lipsync_audio = {
+    class_type: 'LoadAudio',
+    inputs: { audio: uploads.audio },
+    _meta: { title: 'Vocal cs:audio' },
+  };
+  workflow.lipsync_trim = {
+    class_type: 'TrimAudioDuration',
+    inputs: { audio: ['lipsync_audio', 0], start_index: start, duration: input.durationSeconds },
+    _meta: { title: 'The line of the vocal cs:audio_start' },
+  };
+  workflow.lipsync_guide = {
+    class_type: 'MiniMaxH3AddGuide',
+    inputs: {
+      positive: conditioning,
+      latent,
+      frame_idx: 0,
+      audio_vae: audioVae,
+      audio: ['lipsync_trim', 0],
+    },
+    _meta: { title: 'Anchor vocal (frame 0)' },
+  };
+  workflow[guider]!.inputs.conditioning = ['lipsync_guide', 0];
 }
 
 /**
@@ -527,17 +621,17 @@ function setReferences(
   params: Record<string, unknown>,
   input: ProviderInput,
   label: string,
+  lipSync = false,
 ): void {
   const slots = indexedLoaders(workflow, 'ref');
   const first = slots.get(0);
   if (first === undefined) throw new ConfigError(`ComfyUI workflow ${label} has no node titled cs:ref_0.`);
   if (images.length > 0) {
-    if (input.audio) {
+    if (input.audio && !lipSync) {
       throw new ConfigError(
-        `ComfyUI workflow ${label} takes no audio: as a reference a voice steers only the sound and the subject's ` +
-          'identity drifts (ADR 0027), and the Max graph has no audio guide anchored at frame 0, which lip-sync needs. ' +
-          'Describe the sound in the soundscape; for lip-sync pick a lip-sync model (minimax-h3-pika-lipsync, or ' +
-          'minimax-h3-pika-lipsync-full at 2.0 MP).',
+        `ComfyUI workflow ${label} takes audio only for lip-sync, where the vocal is anchored from frame 0: as a ` +
+          "reference a voice steers only the sound and the subject's identity drifts (ADR 0027). Describe the sound " +
+          'in the soundscape, or make the item a lipSync item.',
       );
     }
     const max = params.max_references === undefined ? REF2VA_LIMITS.defaultImages : Number(params.max_references);

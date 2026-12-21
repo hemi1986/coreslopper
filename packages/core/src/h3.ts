@@ -28,12 +28,12 @@ export function h3ExtendFrames(seconds: number): number {
 }
 
 /**
- * The **H3 Prompt** (ST-186): the structured prompt of plain MiniMax H3 models (`vast`, and `comfyui/minimax-h3` since ST-209), as an item's `h3` object next to `prompt`, `flex` and `fl2va`. Two forms, by the catalog operation's `h3`
+ * The **H3 Prompt** (ST-186): the structured prompt of the MiniMax H3 Max graph (`comfyui/minimax-h3-max`, `vast/minimax-h3-max`, ADR 0077), as an item's `h3` object next to `prompt`, `flex` and `fl2va`. Two forms, by the catalog operation's `h3`
  * field (ST-179):
  *
  * - **base** (text-to-video, image-to-video, first-and-last-frame): shots, a soundscape and optional music, rendered
  *   as the three fields `integrated_multimodal_description`, `overall_soundscape`, `non_diegetic_music`;
- * - **ref** (reference-to-video, lip-sync, first-and-last-frame on `vast`): subject definitions (and the frames a
+ * - **ref** (reference-to-video, lip-sync): subject definitions (and the frames a
  *   clip is anchored to), a summary with its task types, the retention analysis, shots after an optional style
  *   sentence, soundscape and music, rendered as six sections.
  *
@@ -269,7 +269,7 @@ const KIND_NOUN: Record<string, [string, string]> = {
 export interface H3CheckContext {
   /** The form the item's catalog operation takes. */
   form: H3Form;
-  /** The model, for the message: `vast/minimax-h3`. */
+  /** The model, for the message: `vast/minimax-h3-max`. */
   model: string;
   /** The clip's length in seconds, when known before the call. */
   seconds?: number;

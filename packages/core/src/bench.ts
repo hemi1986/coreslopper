@@ -71,7 +71,7 @@ export const BenchCaseSchema = z
     role: z.string().min(1),
     prompt: z.string().min(1),
     /**
-     * Flex prompt for reference-to-video (Pika H3): used instead of `prompt`
+     * Flex prompt for reference-to-video (the Max graph): used instead of `prompt`
      * when the case is a referenceToVideo case or a target runs it `as:
      * referenceToVideo`; `inputs.references[k]` is <Picture k+1>.
      */

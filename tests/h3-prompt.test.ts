@@ -50,7 +50,7 @@ function recording(): { calls: ProviderInput[]; options: BatchRunOptions } {
   return { calls, options: { log: false, providerFactory: factory, cacheKey: { test: Math.random() } } };
 }
 
-/** A Pika Flex prompt, which a plain H3 model refuses. */
+/** A Flex prompt, which a plain H3 model refuses. */
 const FLEX = {
   subjects: [{ is: 'the hero', picture: 1, role: 'identity anchor', features: 'red cape', avoid: 'the white backdrop of <Picture 1>' }],
   summary: 'A four-second single shot: he lifts his head.',
@@ -164,7 +164,7 @@ describe('the layout of an H3 prompt', () => {
 describe('an H3 prompt in a batch', () => {
   it('ST-186: A base-form prompt with two shots is rendered into the three fields', async () => {
     const { calls, options } = recording();
-    const target = project({ video: 'vast/minimax-h3' });
+    const target = project({ video: 'vast/minimax-h3-max' });
     const batch = BatchSchema.parse([
       {
         operation: 'textToVideo',
@@ -187,7 +187,7 @@ describe('an H3 prompt in a batch', () => {
 
   it('ST-186: A label without a reference is refused', async () => {
     const { calls, options } = recording();
-    const target = project({ video: 'vast/minimax-h3' });
+    const target = project({ video: 'vast/minimax-h3-max' });
     const image = 'assets/refs/hero.png';
     const batch = BatchSchema.parse([
       {
@@ -208,46 +208,22 @@ describe('an H3 prompt in a batch', () => {
     expect(calls).toEqual([]);
   });
 
-  it('(ST-208) A first/last-frame clip on vast takes the reference form, its frames as <Picture 1> and <Picture 2>', async () => {
-    const { calls, options } = recording();
-    const target = project({ video: 'vast/minimax-h3' });
-    writeFileSync(join(target.paths.root, 'assets', 'refs', 'end.png'), 'png');
-    const frames = { operation: 'firstLastFrameToVideo', role: 'video.first_last_frame', references: ['assets/refs/hero.png', 'assets/refs/end.png'], durationSeconds: 5 };
-    const h3 = {
-      subjects: ['the hero in <Picture 1>.'],
-      pictures: [{ picture: 1, text: 'the first frame of [Shot 1].' }, { picture: 2, text: 'the last frame of [Shot 1].' }],
-      summary: { tasks: ['keyframe completion'], text: 'The hero walks from <Picture 1> to <Picture 2>.' },
-      retention: [{ picture: 1, marker: 'fully_preserved', text: 'the opening frame' }, { picture: 2, marker: 'fully_preserved', text: 'the closing frame' }],
-      shots: [{ text: 'The shot begins from <Picture 1>; <Subject 1> walks to the door and ends on <Picture 2>.' }],
-      soundscape: 'Steps on wood.',
-    };
-    await runBatch(target, BatchSchema.parse([{ ...frames, h3 }]), options);
-    expect(calls[0]!.model).toBe('h3-flf2v');
-    expect(String(calls[0]!.prompt)).toMatch(/^subject_definitions:\n<Subject 1> is the hero in <Picture 1>\.\n<Picture 1> is the first frame/);
-
-    const base = { shots: [{ text: 'The hero walks to the door.' }], soundscape: 'Steps on wood.' };
-    await expect(runBatch(target, BatchSchema.parse([{ ...frames, h3: base }]), recording().options)).rejects.toThrow(
-      'takes the reference form of the h3 prompt here',
-    );
-  });
-
-  it('(ST-209) the local plain H3 model takes the h3 prompt like vast and refuses a Pika prompt', async () => {
-    const { calls, options } = recording();
-    const target = project({ video: 'comfyui/minimax-h3' });
-    const h3 = { shots: [{ text: 'Live-action, a lighthouse keeper climbs the stairs.' }], soundscape: 'Wind.' };
-    await runBatch(target, BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', durationSeconds: 5, h3 }]), options);
-    expect(calls[0]!.model).toBe('h3-t2v');
-    expect(String(calls[0]!.prompt)).toMatch(/^integrated_multimodal_description: \[Shot 1\] Live-action/);
-
-    const flex = BatchSchema.parse([{ operation: 'referenceToVideo', role: 'video.reference_to_video', references: ['assets/refs/hero.png'], durationSeconds: 4, flex: FLEX }]);
-    await expect(runBatch(target, flex, recording().options)).rejects.toThrow('comfyui/minimax-h3 runs plain MiniMax H3');
-    const untimed = BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', h3 }]);
-    await expect(runBatch(target, untimed, recording().options)).rejects.toThrow('h3-t2v needs durationSeconds');
+  it('the Max graph takes the h3 prompt locally and on vast, and refuses one without a length', async () => {
+    for (const video of ['comfyui/minimax-h3-max', 'vast/minimax-h3-max']) {
+      const { calls, options } = recording();
+      const target = project({ video });
+      const h3 = { shots: [{ text: 'Live-action, a lighthouse keeper climbs the stairs.' }], soundscape: 'Wind.' };
+      await runBatch(target, BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', durationSeconds: 5, h3 }]), options);
+      expect(calls[0]!.model, video).toBe('h3-max');
+      expect(String(calls[0]!.prompt)).toMatch(/^integrated_multimodal_description: \[Shot 1\] Live-action/);
+      const untimed = BatchSchema.parse([{ operation: 'textToVideo', role: 'video.text_to_video', h3 }]);
+      await expect(runBatch(target, untimed, recording().options)).rejects.toThrow('needs durationSeconds');
+    }
   });
 
   it('ST-186: A shot outside the clip is refused', async () => {
     const { calls, options } = recording();
-    const target = project({ video: 'vast/minimax-h3' });
+    const target = project({ video: 'vast/minimax-h3-max' });
     const batch = BatchSchema.parse([
       {
         operation: 'textToVideo',
@@ -260,13 +236,13 @@ describe('an H3 prompt in a batch', () => {
     expect(calls).toEqual([]);
   });
 
-  it('ST-186: An h3 prompt on a Pika model is refused with the right object', async () => {
+  it('an h3 prompt on a model without the H3 form is refused, and the message says what the model takes', async () => {
     const { calls, options } = recording();
-    const target = project({ video: 'comfyui/minimax-h3-pika' });
+    const target = project({ video: 'higgsfield/happy-wan' });
     const batch = BatchSchema.parse([
       { operation: 'referenceToVideo', role: 'video.reference_to_video', references: ['assets/refs/hero.png'], durationSeconds: 4, h3: REF },
     ]);
-    await expect(runBatch(target, batch, options)).rejects.toThrow('comfyui/minimax-h3-pika is a Pika model: give "flex" for it, not "h3".');
+    await expect(runBatch(target, batch, options)).rejects.toThrow('higgsfield/happy-wan takes no h3 prompt: give "prompt" for it.');
     expect(calls).toEqual([]);
   });
 });

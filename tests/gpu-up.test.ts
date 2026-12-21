@@ -3,7 +3,20 @@ import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { GPU_RENT_IN_PROGRESS, gpuUp, gpuUpLockPath, type GpuUpOptions } from '../packages/cli/src/gpu.ts';
+import {
+  GPU_RENT_IN_PROGRESS,
+  VAST_COMFY_IMAGE,
+  VAST_ONSTART_LIMIT,
+  gpuUp,
+  gpuUpLockPath,
+  provisionedOnstart,
+  rentalDiskGb,
+  rentalWeights,
+  bootLimitMinutes,
+  bootMinutes,
+  type GpuUpOptions,
+} from '../packages/cli/src/gpu.ts';
+import { H3_MAX_NODE_PACKS, H3_WEIGHT_FILES, h3MaxDownloads } from '../packages/providers/src/h3-max-files.ts';
 import { isQuickTunnelUrl, portalHttpsFetch } from '../packages/providers/src/vast.ts';
 import { SECOND_TUNNEL, TUNNEL, env, fakeVast, offer, tokenOf, workspace, type Fake } from './helpers/fake-vast.ts';
 
@@ -49,6 +62,24 @@ describe('gpu up', () => {
     expect(tokenOf(second)).not.toBe(token);
   });
 
+  it('searches only hosts with enough download bandwidth: 2000 Mbit/s, or VAST_MIN_DOWNLOAD_MBPS', async () => {
+    const searched = (vast: Fake) =>
+      (vast.requests.find((request) => request.url.endsWith('/bundles/'))!.body as Record<string, unknown>).inet_down;
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await up(vast);
+    expect(searched(vast)).toEqual({ gte: 2000 });
+    const faster = fakeVast({ offers: [offer(1.2)] });
+    await up(faster, { env: { ...env, VAST_MIN_DOWNLOAD_MBPS: '5000' } });
+    expect(searched(faster)).toEqual({ gte: 5000 });
+  });
+
+  it('tries the next offer under the cap when vast.ai says the chosen one is gone', async () => {
+    const vast = fakeVast({ offers: [offer(1.1, 'RTX PRO 6000 S', 1001), offer(1.2, 'RTX PRO 6000 S', 1002)], goneOffers: ['1001'] });
+    const rental = await up(vast);
+    expect(vast.created.map((entry) => entry.offerId)).toEqual(['1002']);
+    expect(rental.hourlyPrice).toBe(1.2);
+  });
+
   it('ST-071: No offer under the price cap rents nothing', async () => {
     const vast = fakeVast({ offers: [offer(1.89), offer(2.4, 'RTX PRO 6000 S', 1002)] });
 
@@ -77,12 +108,12 @@ describe('gpu up', () => {
     expect(vast.created).toEqual([]);
   });
 
-  it('ST-071: A rental not ready within 20 minutes is shut down', async () => {
+  it('ST-071: A rental not ready within its boot limit is shut down', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY });
     const lines: string[] = [];
 
     await expect(up(vast, { log: (line) => lines.push(line) })).rejects.toThrow(
-      'The GPU did not become ready within 20 min and was shut down; cost so far $0.40.',
+      'The GPU did not become ready within 30 min and was shut down; cost so far $0.60.',
     );
     expect(vast.destroyed).toEqual(['4242']);
     expect(lines.at(-1)).toContain('boot timeout');
@@ -113,7 +144,7 @@ describe('gpu up – configuration and vast.ai answers', () => {
 
   it('does not call a server ready that answers without the token, and shuts it down at the limit', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], unprotected: true });
-    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 20 min');
+    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 30 min');
     expect(vast.destroyed).toEqual(['4242']);
   });
 
@@ -160,7 +191,7 @@ describe('gpu up – the access token', () => {
 
   it('rejects a forged tunnel host and sends it no token', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], tunnelUrl: 'https://quiet-words.trycloudflare.com.evil.example' });
-    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 20 min');
+    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 30 min');
     expect(vast.requests.filter((request) => request.url.includes('evil.example'))).toEqual([]);
     expect(vast.destroyed).toEqual(['4242']);
   });
@@ -203,7 +234,7 @@ describe('gpu up – uncertain rent and failed shutdown', () => {
   it('keeps the boot-timeout message and appends a failed shutdown', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY, destroyFails: 400 });
     await expect(up(vast)).rejects.toThrow(
-      /^The GPU did not become ready within 20 min and was shut down; cost so far \$0\.40\. Shutting the rental down failed: .*destroy refused\. It may still be billing – check vast\.ai\.$/,
+      /^The GPU did not become ready within 30 min and was shut down; cost so far \$0\.60\. Shutting the rental down failed: .*destroy refused\. It may still be billing – check vast\.ai\.$/,
     );
   });
 });
@@ -216,10 +247,10 @@ describe('gpu up – boot', () => {
     expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(5 * 60_000);
   });
 
-  it('never waits past the 20-minute boot limit', async () => {
+  it('never waits past the boot limit', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY });
-    await expect(up(vast, { pollMs: 7 * 60_000 })).rejects.toThrow('The GPU did not become ready within 20 min');
-    expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(20 * 60_000);
+    await expect(up(vast, { pollMs: 7 * 60_000 })).rejects.toThrow('The GPU did not become ready within 30 min');
+    expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(30 * 60_000);
   });
 
   it('shuts the rental down on SIGINT while booting', async () => {
@@ -318,25 +349,87 @@ describe('gpu up – round 2', () => {
 });
 
 
+describe('gpu up – the MiniMax H3 Max graph on the rental (ADR 0077)', () => {
+  const MINIMAX = 'https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main';
+
+  /** The download lines of an on-start script, with the MiniMax repository written out. */
+  const downloads = (onstart: string) => {
+    const body = onstart.slice(onstart.indexOf('<<E\n') + 4, onstart.indexOf('\nE\n'));
+    return body.split('\n').map((line) => line.replace('$M', MINIMAX.replace('https://huggingface.co/', '')));
+  };
+
+  it('runs the ComfyUI image the Max graph needs and downloads its node packs and int8 files before the entrypoint', async () => {
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await up(vast);
+    const body = vast.created[0]!.body;
+    expect(body.image).toBe(VAST_COMFY_IMAGE);
+    const onstart = String(body.onstart);
+    expect(onstart.startsWith('#!/bin/bash\n')).toBe(true);
+    expect(onstart.endsWith('\nentrypoint.sh')).toBe(true);
+    expect(onstart).toContain('export PROVISIONING_GIT_REPOS="$G" PROVISIONING_DOWNLOADS="$D"');
+    for (const pack of H3_MAX_NODE_PACKS) expect(onstart).toContain(pack);
+    expect(downloads(onstart)).toEqual(h3MaxDownloads(['int8']).map((entry) => `${entry.folder} ${entry.path}`));
+    // A folder made under ComfyUI/ before the provisioner ran kept ComfyUI out of the workspace.
+    expect(onstart).not.toMatch(/mkdir/);
+  });
+
+  it.each([[['int8']], [['int8', 'pruned-bf16']], [['int8', 'bf16']], [['int8', 'pruned-bf16', 'bf16']]] as const)(
+    'keeps the on-start script of %j under vast.ai\'s limit, each file once',
+    (weights) => {
+      const onstart = provisionedOnstart(weights);
+      expect(onstart.length).toBeLessThan(VAST_ONSTART_LIMIT);
+      const lines = downloads(onstart);
+      expect(new Set(lines).size).toBe(lines.length);
+      expect(lines).toHaveLength(h3MaxDownloads(weights).length);
+    },
+  );
+
+  it('downloads the weights of --weights, else of VAST_H3_WEIGHTS, and int8 always', () => {
+    expect(rentalWeights(undefined, {})).toEqual(['int8']);
+    expect(rentalWeights(undefined, { VAST_H3_WEIGHTS: 'bf16, pruned-bf16' })).toEqual(['int8', 'bf16', 'pruned-bf16']);
+    expect(rentalWeights(['pruned-bf16'], { VAST_H3_WEIGHTS: 'bf16' })).toEqual(['int8', 'pruned-bf16']);
+    expect(() => rentalWeights(['fp8'], {})).toThrow('--weights must be one of int8, pruned-bf16, bf16, got "fp8".');
+    expect(() => rentalWeights(undefined, { VAST_H3_WEIGHTS: 'fp8' })).toThrow(/VAST_H3_WEIGHTS must be one of/);
+  });
+
+  it('expects the boot to take as long as the downloads at the rate of the first rental, at least 15 minutes', () => {
+    expect(bootMinutes(['int8'])).toBe(16);
+    expect(bootMinutes(['int8', 'pruned-bf16', 'bf16'])).toBeGreaterThan(60);
+  });
+
+  it('waits a minute per 3 GB of downloads for the boot', () => {
+    expect(bootLimitMinutes(['int8'])).toBe(30);
+    expect(bootLimitMinutes(['int8', 'pruned-bf16'])).toBe(70);
+    expect(bootLimitMinutes(['int8', 'pruned-bf16', 'bf16'])).toBe(132);
+  });
+
+  it('refuses to rent when VAST_DISK_GB cannot hold the files of the weights', async () => {
+    const need = rentalDiskGb(['int8', 'bf16']);
+    expect(need).toBeGreaterThan(rentalDiskGb(['int8']));
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await expect(up(vast, { weights: ['bf16'], env: { ...env, VAST_DISK_GB: String(need - 1) } })).rejects.toThrow(
+      `The weights int8, bf16 need about ${need} GB of disk; VAST_DISK_GB is ${need - 1}. Set VAST_DISK_GB=${need} or more in .env.`,
+    );
+    expect(vast.created).toEqual([]);
+
+    const roomy = fakeVast({ offers: [offer(1.2)] });
+    await up(roomy, { weights: ['bf16'], env: { ...env, VAST_DISK_GB: String(need) } });
+    expect(String(roomy.created[0]!.body.onstart)).toContain(H3_WEIGHT_FILES.bf16.fl2va.path.split('/').at(-1));
+  });
+});
+
 describe('gpu up – Fun ControlNet provisioning (ST-225)', () => {
-  it('adds the patch, SDPose and RT-DETR downloads to the template on-start script before its entrypoint', async () => {
+  it('adds the patch, SDPose and RT-DETR downloads to the on-start script before its entrypoint', async () => {
     const vast = fakeVast({ offers: [offer(1.2)] });
     await up(vast);
     const onstart = String(vast.created[0]!.body.onstart);
-    for (const url of [
-      'https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors',
-      'https://huggingface.co/Comfy-Org/SDPose/resolve/main/checkpoints/sdpose_wholebody_fp16.safetensors',
-      'https://huggingface.co/Comfy-Org/SDPose/resolve/main/diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors',
+    for (const file of [
+      'model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors',
+      'Comfy-Org/SDPose/resolve/main/checkpoints/sdpose_wholebody_fp16.safetensors',
+      'Comfy-Org/SDPose/resolve/main/diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors',
     ]) {
-      expect(onstart).toContain(url);
+      expect(onstart).toContain(file);
     }
-    expect(onstart).toContain('PROVISIONING_COMFYUI_WORKFLOWS');
-    expect(onstart.indexOf('curl -L --fail')).toBeLessThan(onstart.indexOf('entrypoint.sh'));
-  });
-
-  it('refuses to rent when the template has no on-start script', async () => {
-    const vast = fakeVast({ offers: [offer(1.2)], templateMissing: true });
-    await expect(up(vast)).rejects.toThrow(/has no on-start script/);
-    expect(vast.created).toEqual([]);
+    expect(onstart.indexOf('sdpose_wholebody')).toBeLessThan(onstart.indexOf('entrypoint.sh'));
   });
 });

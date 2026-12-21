@@ -100,3 +100,16 @@ since the bench did not rank the sizes against each other. First/last frame stay
 size's. A vast clip longer than its model's `maxDuration` is refused before it runs. A clip still costs $0 against
 the project budget; each catalog entry carries its rent per clip (`rent`, bench time × rent rate) for the board, a
 planning figure the rental pays.
+
+## Addendum – the Max graph on the rental (2026-12-20)
+
+The rental no longer runs vast's template graphs: it runs the MiniMax H3 Max graph of the local default, through
+`vast / minimax-h3-max` with the same presets and settings ([ADR 0077](0077-model-settings-belong-to-the-pick.md),
+decisions 9 and 10). The H3 Full HD models of the addendum above read as its preset `quality`. `gpu up` keeps the
+template for ports, portal and environment, but rents its image at the version the graph needs
+(`vastai/comfy:v0.49.0-cuda-13.2-py312`, the template's 0.44 is too old) and replaces the template's on-start script:
+it hands the graph's node packs and model files to the image's provisioner (`PROVISIONING_GIT_REPOS`,
+`PROVISIONING_DOWNLOADS`), which downloads them in parallel after it has put ComfyUI into the workspace. A test rental
+on 2026-12-20 showed why the script may not create folders under `ComfyUI/` itself: the image then keeps ComfyUI out
+of the workspace and never starts it. The rental downloaded about 62 GB in 70 seconds, so the larger weights cost
+minutes of boot, not more.

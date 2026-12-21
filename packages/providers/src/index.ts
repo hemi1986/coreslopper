@@ -16,6 +16,7 @@ export * from './mock.js';
 export * from './fal.js';
 export * from './higgsfield.js';
 export * from './comfyui.js';
+export * from './h3-max-files.js';
 export * from './topview.js';
 export * from './vast.js';
 export * from './openverse.js';

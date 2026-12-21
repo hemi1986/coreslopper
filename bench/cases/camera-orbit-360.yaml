@@ -1,5 +1,4 @@
-# A camera shot on plain MiniMax H3 and on Pika H3 Flex (ST-219): run the `camera-shots` set on `camera-h3` and
-# `camera-pika`. The `h3` and `flex` prompts carry the same words; the camera clause is the recipe's shot line.
+# A camera shot on the Max graph's Pika Flex preset: run the `camera-shots` set on `camera-pika`. The `h3` and `flex` prompts carry the same words; the camera clause is the recipe's shot line.
 id: camera-orbit-360
 title: 360 orbit around the woman on the quay
 sets:

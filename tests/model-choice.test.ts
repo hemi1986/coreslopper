@@ -58,7 +58,7 @@ describe('the wizards write the model choice', () => {
     await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, video: { provider: 'fal', model: 'unknown/model' } } })).rejects.toThrow(/allowed: kling/);
     await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { image: CHOICE.image, video: CHOICE.video } })).rejects.toThrow(/needs image, video, lipsync/);
     await expect(createVideoProject(ws, { ...VIDEO, imageProvider: 'topview', modelChoice: CHOICE })).rejects.toThrow(/differs/);
-    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, image: { provider: 'vast', model: 'minimax-h3' } } })).rejects.toThrow();
+    await expect(createVideoProject(ws, { ...VIDEO, modelChoice: { ...CHOICE, image: { provider: 'vast', model: 'minimax-h3-max' } } })).rejects.toThrow();
   });
 
   it('a series writes it with its audio model, and a new episode of that series gets the same model_choice', async () => {
@@ -219,10 +219,10 @@ describe('the wizard page', () => {
         ['flux-2-dev', 'FLUX.2 [dev] – $0.03/image'],
         ['nano-banana-2.1', 'Nano Banana 2.1 (2K) – $0.15/image'],
       ]);
-      // The video group starts on the local default: MiniMax H3 + Pika does first/last frame itself, the Max graph text to video.
-      expect(group('video').model.value).toBe('minimax-h3-pika');
-      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex');
-      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max (local) (provider default)');
+      // The video group starts on the local default, the Max graph on its pika preset: it does every clip operation itself.
+      expect(group('video').model.value).toBe('minimax-h3-max\tpika');
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max · Pika Flex, ~1 MP');
+      expect(optionsOf(operation('text_to_video'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max · Pika Flex, ~1 MP');
       const video = group('video');
       video.provider.value = 'higgsfield';
       video.provider.onchange!();
@@ -232,11 +232,21 @@ describe('the wizard page', () => {
       // fal has no first/last-frame model: it runs locally, and the row says so.
       video.provider.value = 'fal';
       video.provider.onchange!();
-      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 + Pika Flex (local, the provider cannot do it)');
+      expect(optionsOf(operation('first_last_frame'))[0]![1]).toBe('automatic: comfyui · MiniMax H3 Max · Pika Flex, ~1 MP (local, the provider cannot do it)');
       const lipsync = group('lipsync');
       lipsync.provider.value = 'comfyui';
       lipsync.provider.onchange!();
-      expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual(['minimax-h3-pika-lipsync', 'minimax-h3-pika-lipsync-full', 'ltx-2.5-lipsync', 'ltx-2.5-lipsync-quality']);
+      // One option per preset of the Max graph, its default first, then the LTX lip-sync models.
+      expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual([
+        'minimax-h3-max\tpika',
+        'minimax-h3-max\tturbo',
+        'minimax-h3-max\tfast',
+        'minimax-h3-max\tdraft',
+        'minimax-h3-max\tquality',
+        'minimax-h3-max\tplain',
+        'ltx-2.5-lipsync',
+        'ltx-2.5-lipsync-quality',
+      ]);
     });
   }
 
@@ -247,28 +257,26 @@ describe('the wizard page', () => {
     expect(hard.provider.value).toBe('comfyui');
     const options = optionsOf(hard.model);
     expect(options[0]).toEqual(['', '– same as basic –']);
-    expect(options.find(([value]) => value === 'minimax-h3-max-quality')![1]).toContain('2.0 MP at full size');
+    expect(options.find(([value]) => value === 'minimax-h3-max\tquality')![1]).toContain('MiniMax H3 Max · quality');
+    expect(options.find(([value]) => value === 'minimax-h3-max\tquality')![1]).toContain('2.0 MP at full size');
     expect(hard.model.value).toBe('');
     expect(optionsOf(group('lipsync_hard').model)[0]).toEqual(['', '– same as basic –']);
   });
 
-  it('offers both vast models for video and lip-sync, each with its rent per clip (ST-096)', async () => {
+  it('offers the Max graph on vast for video and lip-sync, one option per preset (ADR 0077)', async () => {
     main = new FakeElement('main');
     await wizard.showWizard('video');
     const video = group('video');
     video.provider.value = 'vast';
     video.provider.onchange!();
-    expect(optionsOf(group('video').model)).toEqual([
-      ['minimax-h3', 'MiniMax H3 (rented GPU) – rent ≈ $0.10 per 5 s clip'],
-      ['minimax-h3-fhd', 'H3 Full HD (rented GPU) – rent ≈ $0.14 per 5 s clip'],
-    ]);
+    // The vast default preset is quality (the vast benchmark), listed first.
+    const presets = ['quality', 'turbo', 'fast', 'draft', 'pika', 'plain'];
+    expect(optionsOf(group('video').model).map(([value]) => value)).toEqual(presets.map((preset) => `minimax-h3-max\t${preset}`));
+    expect(optionsOf(group('video').model)[0]![1]).toMatch(/^MiniMax H3 Max \(rented GPU\) · quality – rented GPU/);
     const lipsync = group('lipsync');
     lipsync.provider.value = 'vast';
     lipsync.provider.onchange!();
-    expect(optionsOf(group('lipsync').model)).toEqual([
-      ['minimax-h3-lipsync', 'MiniMax H3 lip-sync (rented GPU) – rent ≈ $0.13 per 5 s clip'],
-      ['minimax-h3-fhd-lipsync', 'H3 Full HD lip-sync (rented GPU) – rent ≈ $0.58 per 6.7 s clip'],
-    ]);
+    expect(optionsOf(group('lipsync').model).map(([value]) => value)).toEqual(presets.map((preset) => `minimax-h3-max\t${preset}`));
   });
 
   it('the quality image model runs its quality edit; a picked operation goes into the choice', async () => {
