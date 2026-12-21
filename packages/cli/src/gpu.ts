@@ -226,13 +226,12 @@ export function bootMinutes(weights: readonly H3Weights[]): number {
 }
 
 /**
- * How long `gpu up` waits for the boot before it shuts the rental down. The int8 files alone were ready in 16
- * minutes, so 20 minutes. Larger weights take longer than the int8 rate says: each file comes at about 25 MB/s and the
- * 40–66 GB files arrive last (394 GB were not ready after 90 minutes, 2026-12-21), so a minute per 3 GB.
+ * How long `gpu up` waits for the boot before it shuts the rental down: a minute per 3 GB of downloads, at least 20
+ * minutes. Hosts differ: one had the 89 GB of int8 files ready in 16 minutes, another loaded each file at about
+ * 25 MB/s and was not ready after 20; 394 GB of all three weights were not ready after 90 (2026-12-21).
  */
 export function bootLimitMinutes(weights: readonly H3Weights[]): number {
-  const gb = h3MaxDownloadGb(weights);
-  return weights.some((entry) => entry !== 'int8') ? Math.max(GPU_BOOT_LIMIT_MS / 60_000, Math.ceil(gb / 3)) : GPU_BOOT_LIMIT_MS / 60_000;
+  return Math.max(GPU_BOOT_LIMIT_MS / 60_000, Math.ceil(h3MaxDownloadGb(weights) / 3));
 }
 
 /** The disk a rental with these weights needs, in GB. */

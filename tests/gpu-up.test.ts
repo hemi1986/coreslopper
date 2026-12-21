@@ -90,12 +90,12 @@ describe('gpu up', () => {
     expect(vast.created).toEqual([]);
   });
 
-  it('ST-071: A rental not ready within 20 minutes is shut down', async () => {
+  it('ST-071: A rental not ready within its boot limit is shut down', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY });
     const lines: string[] = [];
 
     await expect(up(vast, { log: (line) => lines.push(line) })).rejects.toThrow(
-      'The GPU did not become ready within 20 min and was shut down; cost so far $0.40.',
+      'The GPU did not become ready within 30 min and was shut down; cost so far $0.60.',
     );
     expect(vast.destroyed).toEqual(['4242']);
     expect(lines.at(-1)).toContain('boot timeout');
@@ -126,7 +126,7 @@ describe('gpu up – configuration and vast.ai answers', () => {
 
   it('does not call a server ready that answers without the token, and shuts it down at the limit', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], unprotected: true });
-    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 20 min');
+    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 30 min');
     expect(vast.destroyed).toEqual(['4242']);
   });
 
@@ -173,7 +173,7 @@ describe('gpu up – the access token', () => {
 
   it('rejects a forged tunnel host and sends it no token', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], tunnelUrl: 'https://quiet-words.trycloudflare.com.evil.example' });
-    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 20 min');
+    await expect(up(vast)).rejects.toThrow('The GPU did not become ready within 30 min');
     expect(vast.requests.filter((request) => request.url.includes('evil.example'))).toEqual([]);
     expect(vast.destroyed).toEqual(['4242']);
   });
@@ -216,7 +216,7 @@ describe('gpu up – uncertain rent and failed shutdown', () => {
   it('keeps the boot-timeout message and appends a failed shutdown', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY, destroyFails: 400 });
     await expect(up(vast)).rejects.toThrow(
-      /^The GPU did not become ready within 20 min and was shut down; cost so far \$0\.40\. Shutting the rental down failed: .*destroy refused\. It may still be billing – check vast\.ai\.$/,
+      /^The GPU did not become ready within 30 min and was shut down; cost so far \$0\.60\. Shutting the rental down failed: .*destroy refused\. It may still be billing – check vast\.ai\.$/,
     );
   });
 });
@@ -229,10 +229,10 @@ describe('gpu up – boot', () => {
     expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(5 * 60_000);
   });
 
-  it('never waits past the 20-minute boot limit', async () => {
+  it('never waits past the boot limit', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY });
-    await expect(up(vast, { pollMs: 7 * 60_000 })).rejects.toThrow('The GPU did not become ready within 20 min');
-    expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(20 * 60_000);
+    await expect(up(vast, { pollMs: 7 * 60_000 })).rejects.toThrow('The GPU did not become ready within 30 min');
+    expect(vast.sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(30 * 60_000);
   });
 
   it('shuts the rental down on SIGINT while booting', async () => {
@@ -379,8 +379,8 @@ describe('gpu up – the MiniMax H3 Max graph on the rental (ADR 0077)', () => {
     expect(bootMinutes(['int8', 'pruned-bf16', 'bf16'])).toBeGreaterThan(60);
   });
 
-  it('waits 20 minutes for the int8 files and a minute per 3 GB with larger weights', () => {
-    expect(bootLimitMinutes(['int8'])).toBe(20);
+  it('waits a minute per 3 GB of downloads for the boot', () => {
+    expect(bootLimitMinutes(['int8'])).toBe(30);
     expect(bootLimitMinutes(['int8', 'pruned-bf16'])).toBe(70);
     expect(bootLimitMinutes(['int8', 'pruned-bf16', 'bf16'])).toBe(132);
   });

@@ -86,7 +86,7 @@ describe('gpu down – records and failures', () => {
 
     const records = await readGpuRentals(root);
     expect(records).toEqual([
-      { instance_id: '4242', label: 'coreslopper:demo-workspace', gpu: 'RTX PRO 6000 S', hourly_price: 1.2, rented_at: rental.rentedAt, boot_limit_minutes: 20, ready_at: new Date(Date.parse(rental.rentedAt) + rental.bootSeconds * 1000).toISOString() },
+      { instance_id: '4242', label: 'coreslopper:demo-workspace', gpu: 'RTX PRO 6000 S', hourly_price: 1.2, rented_at: rental.rentedAt, boot_limit_minutes: 30, ready_at: new Date(Date.parse(rental.rentedAt) + rental.bootSeconds * 1000).toISOString() },
     ]);
     const token = (vast.created[0]!.body.env as Record<string, string>).WEB_PASSWORD!;
     expect(await readFile(gpuRentalsPath(root), 'utf8')).not.toContain(token);
@@ -95,12 +95,12 @@ describe('gpu down – records and failures', () => {
   it('a boot timeout completes the record with the reason "boot timeout"', async () => {
     const vast = fakeVast({ offers: [offer(1.2)], readyAfterMs: Number.POSITIVE_INFINITY });
     const root = await workspace();
-    await expect(rent(vast, root)).rejects.toThrow('The GPU did not become ready within 20 min');
+    await expect(rent(vast, root)).rejects.toThrow('The GPU did not become ready within 30 min');
 
     const records = await readGpuRentals(root);
     expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({ shutdown_reason: 'boot timeout', running_seconds: 1200 });
-    expect(records[0]!.cost_usd).toBeCloseTo(0.4, 10);
+    expect(records[0]).toMatchObject({ shutdown_reason: 'boot timeout', running_seconds: 1800 });
+    expect(records[0]!.cost_usd).toBeCloseTo(0.6, 10);
   });
 
   it('a failed destroy records no shutdown and says the rental may still be billing', async () => {
