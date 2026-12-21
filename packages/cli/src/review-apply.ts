@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { isAlias, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type Document, type YAMLMap } from 'yaml';
+import { parse as parseYaml, parseDocument } from 'yaml';
 import {
   MODEL_GROUP_OPERATIONS,
   ReviewRoundSchema,
@@ -18,6 +18,7 @@ import {
 } from '@coreslopper/core';
 import { roundsDir } from './board-review.js';
 import { imageSize } from './clip-options.js';
+import { assertWritable, shotNode } from './storyboard-edit.js';
 import { validateProject } from './validate.js';
 
 // The mechanical half of a fix pass on a contact-sheet round (ST-086, CMD-AnswerReviewRound): each note's `change`
@@ -96,37 +97,6 @@ function insideProject(projectDir: string, path: string): boolean {
   if (isAbsolute(path) || path.split(/[\\/]/).includes('..')) return false;
   const inside = relative(resolve(projectDir), resolve(projectDir, path));
   return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside);
-}
-
-/** Every step of `path` below the shot is a plain map or missing; a null, scalar, alias or merge key is refused. */
-function assertWritable(node: YAMLMap, shot: string, path: string[]): void {
-  let current: YAMLMap = node;
-  for (const [index, key] of path.slice(0, -1).entries()) {
-    const field = path.slice(0, index + 1).join('.');
-    if (current.items.some((pair) => isScalar(pair.key) && pair.key.value === '<<')) {
-      throw new ValidationError(`${shot} takes fields through a YAML merge key; write ${path.join('.')} by hand.`);
-    }
-    if (!current.has(key)) return;
-    const next = current.get(key, true);
-    if (!isMap(next)) throw new ValidationError(`${shot}: ${field} in storyboard.yaml is not a map (null, a value or an alias), so ${path.join('.')} cannot be written.`);
-    current = next;
-  }
-  if (current.items.some((pair) => isScalar(pair.key) && pair.key.value === '<<')) {
-    throw new ValidationError(`${shot} takes fields through a YAML merge key; write ${path.join('.')} by hand.`);
-  }
-}
-
-/** The shot's map in the storyboard document, or undefined; a shot written as an alias is refused. */
-function shotNode(document: Document, shots: unknown, id: string): YAMLMap | undefined {
-  if (!isSeq(shots)) return undefined;
-  for (const item of shots.items) {
-    if (isMap(item) && item.get('id') === id) return item;
-    if (isAlias(item)) {
-      const target = item.resolve(document);
-      if (isMap(target) && target.get('id') === id) throw new ValidationError(`${id} is written as a YAML alias in storyboard.yaml; write its change by hand.`);
-    }
-  }
-  return undefined;
 }
 
 /** The fields a change writes, in order; each value verbatim. */

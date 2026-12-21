@@ -36,6 +36,7 @@ import {
 } from '@coreslopper/core';
 import type { BrandFont, ChatMessage, FormatId, VideoProps } from '../../remotion/src/types.js';
 import { webpackOverrideFor } from '../../remotion/webpack-override.js';
+import { clipAssetMessages, clipAssetProblems, clipAssetReport, projectArgument } from './clip-assets.js';
 import { probeDuration, resolveBinary, truePeakLimiter } from './media.js';
 import { startProgress } from './render-progress.js';
 import { validateProject } from './validate.js';
@@ -648,7 +649,14 @@ async function recordRender(projectDir: string, output: string, inputs: string):
 }
 
 export async function renderProject(options: RenderOptions): Promise<string> {
-  const { props, paths, motion } = await buildVideoProps(options);
+  const { props, paths, motion, resolved } = await buildVideoProps(options);
+  // The storyboard alone says what a shot plays. There is no fallback to `assets/clips/<shot>.mp4` for a shot that
+  // names nothing: the shot may play a still or another shot's clip on purpose, a mixed shot's layers could not tell
+  // which of them the file belongs to, and QA, the contact sheet and the board read the storyboard, not the folder
+  // (docs/pipeline.md, asset production). An AI shot without a file renders the ASSET PENDING placeholder, and the
+  // render says so.
+  const pending = clipAssetProblems(resolved.shots, (asset) => existsSync(resolve(paths.root, asset)));
+  for (const message of clipAssetMessages(clipAssetReport(pending), projectArgument(paths.root))) console.warn(`! ${message}`);
   const root = repoRoot();
   const format = props.format;
   const preview = options.preview ?? false;

@@ -125,7 +125,23 @@ It writes `assets/poses/dance-a.json` (COCO-17 keypoints of one tracked person p
 
 Each operation runs on the model the project's **Model Choice** resolves to in `config/models.yaml` (ADR 0062; `npm run cli -- models projects/<slug>` prints it). On a Higgsfield project lip-sync runs on Higgsfield Speak v2 unless `providers.lipsync` names another provider (fal.ai OmniHuman is cheaper for short lines, see [providers.md](providers.md#lip-sync)). With `providers.video: comfyui`, clips and lip-sync render locally from `comfyui/workflows/` at $0 ([comfyui/README.md](../comfyui/README.md), [ADR 0053](adr/0053-local-lipsync-by-default.md)); `new` writes `providers.lipsync` into `project.yaml`, so set it to `fal` there to lip-sync in the cloud.
 
-Completion: every shot has its source asset or a documented reason; every character shot used references; a shot with `refs.plate` has a keyframe edited from its plate, with its states and props as references; manifest and budget reconciled; art-director passes.
+The storyboard says what a shot plays: an `ai-clip` shot in its `asset`, a mixed shot in the `asset` of its AI-clip layer. When the queue files a shot's approved clip at `assets/clips/<shot>.mp4` (a pass verdict, `queue accept`, a lip-sync item), it writes that path into `storyboard.yaml`, checked as the hook checks the file and without touching anything else in it; a Ripple with `--replace` does the same for the clip it replaces. A shot that names another file (a still, another shot's clip) keeps it. When the storyboard cannot take the path (it does not validate, or the shot is gone), the clip stays filed, the queue log and the end of `queue run` say why, and the batch stays open.
+
+Three checks hold the stage to that:
+
+- `assets-plan` reports a batch done only when every queue item of its shots has passed and each of those shots names a file that exists. `asset path not written: <shots> (run queue assets <project>)` means the clip is filed but not named; `no asset` means there is no filed clip to name; `asset file missing` names the path.
+- `validate` refuses an AI shot without a file to play once `assets` is done, and warns about a filed clip the storyboard does not name while the stage runs. The hook (`validate-file`) does not block such an edit, so a fix pass can add a shot before its clip exists.
+- `qa` fails its `Assets` check for an AI shot without an `asset`.
+
+```bash
+npm run cli -- queue assets projects/my-video   # writes the path of every filed clip the storyboard does not name; generates nothing
+```
+
+`queue assets` repairs a project whose clips were filed without their paths, as 0.25.0 left them: every asset package done, every clip filed, and an "ASSET PENDING" placeholder for every AI shot in the render. Running a package's `queue run` again writes its paths too.
+
+The renderer has no fallback to `assets/clips/<shot>.mp4` for a shot that names nothing, on purpose: a file at that path may be a clip the user replaced by a still or another shot's clip, a mixed shot's layers could not tell which of them it belongs to, and QA, the contact sheet, the board and the release credits all read the storyboard, so a render that guessed would show something they do not know about. `render` prints which AI shots draw the placeholder instead.
+
+Completion: every shot has its source asset or a documented reason; every AI shot names the file it plays; every character shot used references; a shot with `refs.plate` has a keyframe edited from its plate, with its states and props as references; manifest and budget reconciled; art-director passes.
 
 ### Set worlds and world shots
 

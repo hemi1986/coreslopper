@@ -125,7 +125,7 @@ The smallest unit of visual direction: one continuous visual idea in a section, 
 _Avoid_: clip, scene (a **Scene** is a part of a script), cut (a **cut** is a transition)
 
 **Storyboard**:
-The ordered, validated list of shots that covers the whole song or episode track: `storyboard.yaml`, one model for both project kinds. The agent writes it in the storyboard stage and changes it when the user asks, in the chat or in a review round; the user does not edit it by hand.
+The ordered, validated list of shots that covers the whole song or episode track: `storyboard.yaml`, one model for both project kinds. The agent writes it in the storyboard stage and changes it when the user asks, in the chat or in a review round; the user does not edit it by hand. Two commands write single fields of it: `review-apply` a round's changes, and the queue the `asset` of a shot whose clip it filed.
 _Avoid_: shot list
 
 **Shot Source**:
@@ -665,7 +665,7 @@ The `budget_usd` of a project, or the series budget for the canon. Every new pai
 _Avoid_: credits, balance
 
 **Asset Package**:
-One unit of the assets stage that one stage runner does in a fresh context: a planned component, or one generation batch of AI shots (`asset_batch_size`, default 5). `assets-plan` derives the packages and whether each is done from the project's files; the stage is done when every package is.
+One unit of the assets stage that one stage runner does in a fresh context: a planned component, or one generation batch of AI shots (`asset_batch_size`, default 5). `assets-plan` derives the packages and whether each is done from the project's files – a batch is done when its queue items have passed and its shots name the files they play; the stage is done when every package is.
 _Avoid_: work package, part (of a stage)
 
 **Batch Cap**:
@@ -673,7 +673,7 @@ The most one generation batch may cost: `batch_cap_usd`, or 30 % of the remainin
 _Avoid_: limit, quota
 
 **Generation Queue**:
-The list of a project's open generations in `assets/queue.json`, worked by one `queue run` at a time: each item is generated, judged by the art director, and filed at its `out` path once an attempt is approved; a failed image is requeued with the verdict's fix prompt; an item waits for the items it derives from.
+The list of a project's open generations in `assets/queue.json`, worked by one `queue run` at a time: each item is generated, judged by the art director, and filed at its `out` path once an attempt is approved; a shot's filed clip is also written into the storyboard as the file the shot plays (`asset`); a failed image is requeued with the verdict's fix prompt; an item waits for the items it derives from.
 _Avoid_: worker, job list
 
 **Attempt**:

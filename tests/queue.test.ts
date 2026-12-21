@@ -289,7 +289,7 @@ describe('runQueue', () => {
     const result = await runQueue(project.paths.root, { deps, shots: ['shot-002'] });
 
     expect(order).toEqual(['keyframe:shot-002 a1', 'clip:shot-002 a1']);
-    expect(result).toEqual({ passed: ['keyframe:shot-002', 'clip:shot-002'], needsFix: [], errors: [], blocked: [] });
+    expect(result).toEqual({ passed: ['keyframe:shot-002', 'clip:shot-002'], needsFix: [], errors: [], blocked: [], unwritten: [] });
     expect(loadQueue(project.paths.assets).items.filter((entry) => entry.status === 'pending').map((entry) => entry.id)).toEqual([
       'keyframe:shot-001',
       'clip:shot-001',
@@ -302,7 +302,7 @@ describe('runQueue', () => {
     const { deps, order, prompts, reviews } = fakeDeps(project, (entry, attempt) => (entry.id === 'keyframe:shot-001' && attempt === 1 ? fail() : pass));
     const result = await runQueue(project.paths.root, { deps });
 
-    expect(result).toEqual({ passed: ['clip:shot-001', 'keyframe:shot-001', 'keyframe:shot-002'], needsFix: [], errors: [], blocked: [] });
+    expect(result).toEqual({ passed: ['clip:shot-001', 'keyframe:shot-001', 'keyframe:shot-002'], needsFix: [], errors: [], blocked: [], unwritten: [] });
     // The clip is first in the queue but waits; the failed keyframe goes to the end with attempt 2.
     expect(order).toEqual(['keyframe:shot-001 a1', 'keyframe:shot-002 a1', 'keyframe:shot-001 a2', 'clip:shot-001 a1']);
     expect(prompts[2]).toBe('fixed prompt');

@@ -3,10 +3,12 @@ import { existsSync } from 'node:fs';
 import { appendFile, copyFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { ValidationError, ensureDir, h3FrameAt, loadProject, providerFacts, providerForRole, type ProviderKind } from '@coreslopper/core';
+import { isOwnClip } from './clip-assets.js';
 import { imageSize } from './clip-options.js';
 import { BatchSchema, SHOT_ID, projectTarget, runBatch, type BatchRunOptions } from './generate.js';
 import { snapBoxAspect } from './image-ops.js';
 import { resolveBinary } from './media.js';
+import { clipAssetLines, writeClipAssets, type ClipAssetWrite } from './storyboard-edit.js';
 import { latestVerdicts } from './verdicts.js';
 
 export interface RippleOptions {
@@ -45,6 +47,11 @@ export interface RippleResult {
   /** The edited frame the Ripple carries through the clip. */
   edited: string;
   replaced: boolean;
+  /**
+   * With `--replace` on a shot's own clip: what storyboard.yaml names as the shot's asset now (`writeClipAssets`).
+   * `failed` leaves the replaced clip in place and says why the path was not written.
+   */
+  asset?: Pick<ClipAssetWrite, 'status' | 'field' | 'previous' | 'reason'>;
 }
 
 /**
@@ -148,6 +155,17 @@ export async function rippleClip(projectDir: string, options: RippleOptions): Pr
     await copyFile(out, clip);
     replaced = true;
   }
+  // The replaced clip is the filed one: the storyboard names it, also where it named the shot's other clip before
+  // (the Ripple of an `_upscaled` clip). A clip that is not the shot's own is named by hand.
+  let asset: RippleResult['asset'];
+  if (replaced && shot && isOwnClip(shot, rel(clip))) {
+    const [written] = await writeClipAssets(root, [{ shot, asset: rel(clip) }], { replace: true });
+    if (written) {
+      const { status, field, previous, reason } = written;
+      asset = { status, ...(field ? { field } : {}), ...(previous ? { previous } : {}), ...(reason ? { reason } : {}) };
+      if (status === 'failed' || status === 'kept') for (const line of clipAssetLines([written], { kept: true })) console.warn(`⚠ ${line}`);
+    }
+  }
 
   const result: RippleResult = {
     clip: rel(clip),
@@ -157,6 +175,7 @@ export async function rippleClip(projectDir: string, options: RippleOptions): Pr
     frame: rel(frame),
     edited: rel(editedFile),
     replaced,
+    ...(asset ? { asset } : {}),
   };
   const log = join(target.paths.assets, 'review', 'ripples.jsonl');
   await ensureDir(dirname(log));
