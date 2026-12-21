@@ -1,4 +1,4 @@
-import { GPU_BOOT_LIMIT_MS, asErrorMessage, gpuRentalCost, readVastWatchConfig, type GpuRentalRecord } from '@coreslopper/core';
+import { asErrorMessage, gpuBootLimitMs, gpuRentalCost, readVastWatchConfig, type GpuRentalRecord } from '@coreslopper/core';
 import { VastClient, type FetchLike, type VastInstance } from '@coreslopper/providers';
 import { rentInProgress, workspaceRentalLabel } from './gpu.js';
 import { readGpuRental } from './gpu-rentals.js';
@@ -36,6 +36,8 @@ export interface GpuStatus {
    * mid-boot, it bills without ever becoming ready, so the panel offers Shut down for it.
    */
   bootOverdue?: boolean;
+  /** The boot limit the overdue check used, in minutes. */
+  bootLimitMinutes?: number;
 }
 
 export interface GpuStatusOptions {
@@ -85,7 +87,10 @@ export async function gpuStatus(options: GpuStatusOptions): Promise<GpuStatus> {
     const runningMs = Math.max(0, now().getTime() - started);
     status.runningSeconds = Math.round(runningMs / 1000);
     if (hourlyPrice !== undefined) status.costSoFar = gpuRentalCost(hourlyPrice, runningMs);
-    if (state === 'starting' && runningMs > GPU_BOOT_LIMIT_MS && !(await rentInProgress(options.root))) status.bootOverdue = true;
+    if (state === 'starting' && runningMs > gpuBootLimitMs(record) && !(await rentInProgress(options.root))) {
+      status.bootOverdue = true;
+      status.bootLimitMinutes = gpuBootLimitMs(record) / 60_000;
+    }
     // The watchdog's idle count (POL-ShutDownIdleGpu): from ready, or from the last vast generation; none while busy.
     if (state === 'ready' && !activity.busy && config.idleMinutes !== undefined) {
       const ready = record?.ready_at ? Date.parse(record.ready_at) : started;
@@ -130,7 +135,7 @@ export function formatGpuStatus(status: GpuStatus): string {
   lines.push(`Running: ${status.runningSeconds !== undefined ? gpuClock(status.runningSeconds) : 'unknown'}`);
   lines.push(`Cost so far: ${status.costSoFar !== undefined ? usd(status.costSoFar) : 'unknown'}`);
   if (status.state === 'ready') lines.push(`Idle time left: ${idleLeftText(status)}`);
-  if (status.bootOverdue) lines.push(`Not ready after ${GPU_BOOT_LIMIT_MS / 60_000} min and no gpu up is waiting for it: shut it down with gpu down.`);
+  if (status.bootOverdue) lines.push(`Not ready after ${(status.bootLimitMinutes ?? 20)} min and no gpu up is waiting for it: shut it down with gpu down.`);
   if (status.waiting) lines.push(waitingText(status.waiting));
   return lines.join('\n');
 }

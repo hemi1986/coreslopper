@@ -2653,6 +2653,8 @@ export const GpuRentalRecordSchema = z.object({
   gpu: z.string().optional(),
   hourly_price: z.number().positive().optional(),
   rented_at: z.string().datetime().optional(),
+  /** How long `gpu up` waits for the boot (its downloads decide it); the watchdog leaves the boot alone as long. */
+  boot_limit_minutes: z.number().positive().optional(),
   /** When the rental became ready (EVT-GpuReady); the watchdog counts idle time from it. */
   ready_at: z.string().datetime().optional(),
   shut_down_at: z.string().datetime().optional(),

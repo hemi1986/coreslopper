@@ -225,6 +225,14 @@ export function bootMinutes(weights: readonly H3Weights[]): number {
   return Math.max(15, Math.round(h3MaxDownloadGb(weights) / 5.5));
 }
 
+/**
+ * How long `gpu up` waits for the boot before it shuts the rental down: the expected boot and a quarter more for a slower
+ * host, at least the default 20 minutes.
+ */
+export function bootLimitMinutes(weights: readonly H3Weights[]): number {
+  return Math.max(GPU_BOOT_LIMIT_MS / 60_000, Math.ceil(bootMinutes(weights) * 1.25));
+}
+
 /** The disk a rental with these weights needs, in GB. */
 export function rentalDiskGb(weights: readonly H3Weights[]): number {
   return h3MaxDownloadGb(weights) + VAST_BASE_DISK_GB;
@@ -339,7 +347,8 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
         throw error;
       }
       const rentedAt = now();
-      const deadline = rentedAt.getTime() + GPU_BOOT_LIMIT_MS;
+      const limitMinutes = bootLimitMinutes(weights);
+      const deadline = rentedAt.getTime() + limitMinutes * 60_000;
       step('rented', `GPU rented: ${offer.gpu} at ${usd(offer.hourlyPrice)}/h (rental ${instanceId}, ${label}).`);
       step('booting', `Booting – vast.ai downloads the MiniMax H3 Max files (${weights.join(', ')}, ${h3MaxDownloadGb(weights)} GB), about ${bootMinutes(weights)} minutes.`, ' Ctrl-C shuts the rental down.');
 
@@ -352,6 +361,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
         gpu: offer.gpu,
         hourly_price: offer.hourlyPrice,
         rented_at: rentedAt.toISOString(),
+        boot_limit_minutes: limitMinutes,
       };
       /**
        * Destroy the rental and complete its record; the message keeps its cause, and a failed shutdown or a
@@ -426,7 +436,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
           const remaining = deadline - now().getTime();
           if (remaining > 0) await pause(Math.min(pollMs, remaining));
         }
-        const ended = await shutDown('boot timeout', gpuBootTimeoutMessage);
+        const ended = await shutDown('boot timeout', (cost) => gpuBootTimeoutMessage(cost, limitMinutes));
         log(`GPU shut down: boot timeout (rental ${instanceId}).`);
         throw ended;
       } catch (error) {

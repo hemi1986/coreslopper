@@ -12,6 +12,7 @@ import {
   provisionedOnstart,
   rentalDiskGb,
   rentalWeights,
+  bootLimitMinutes,
   bootMinutes,
   type GpuUpOptions,
 } from '../packages/cli/src/gpu.ts';
@@ -376,6 +377,11 @@ describe('gpu up – the MiniMax H3 Max graph on the rental (ADR 0077)', () => {
   it('expects the boot to take as long as the downloads at the rate of the first rental, at least 15 minutes', () => {
     expect(bootMinutes(['int8'])).toBe(16);
     expect(bootMinutes(['int8', 'pruned-bf16', 'bf16'])).toBeGreaterThan(60);
+  });
+
+  it('waits for the boot a quarter longer than expected, at least 20 minutes, so a large download is not cut off', () => {
+    expect(bootLimitMinutes(['int8'])).toBe(20);
+    expect(bootLimitMinutes(['int8', 'pruned-bf16', 'bf16'])).toBeGreaterThanOrEqual(Math.ceil(bootMinutes(['int8', 'pruned-bf16', 'bf16']) * 1.25));
   });
 
   it('refuses to rent when VAST_DISK_GB cannot hold the files of the weights', async () => {
