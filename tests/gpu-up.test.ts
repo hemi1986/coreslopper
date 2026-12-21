@@ -62,6 +62,17 @@ describe('gpu up', () => {
     expect(tokenOf(second)).not.toBe(token);
   });
 
+  it('searches only hosts with enough download bandwidth: 2000 Mbit/s, or VAST_MIN_DOWNLOAD_MBPS', async () => {
+    const searched = (vast: Fake) =>
+      (vast.requests.find((request) => request.url.endsWith('/bundles/'))!.body as Record<string, unknown>).inet_down;
+    const vast = fakeVast({ offers: [offer(1.2)] });
+    await up(vast);
+    expect(searched(vast)).toEqual({ gte: 2000 });
+    const faster = fakeVast({ offers: [offer(1.2)] });
+    await up(faster, { env: { ...env, VAST_MIN_DOWNLOAD_MBPS: '5000' } });
+    expect(searched(faster)).toEqual({ gte: 5000 });
+  });
+
   it('tries the next offer under the cap when vast.ai says the chosen one is gone', async () => {
     const vast = fakeVast({ offers: [offer(1.1, 'RTX PRO 6000 S', 1001), offer(1.2, 'RTX PRO 6000 S', 1002)], goneOffers: ['1001'] });
     const rental = await up(vast);

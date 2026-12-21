@@ -23,6 +23,8 @@ export interface VastConfig {
   gpus: string[];
   maxPricePerHour: number;
   diskGb: number;
+  /** The least download bandwidth a host must offer, in Mbit/s: the boot downloads 89 GB or more. */
+  minDownloadMbps: number;
   idleMinutes: number;
   maxHours: number;
   template: string;
@@ -56,6 +58,7 @@ export function readVastConfig(env: Record<string, string | undefined>): VastCon
     gpus: gpus.length ? gpus : ['RTX PRO 6000 S'],
     maxPricePerHour: vastMaxPricePerHour(env),
     diskGb: positiveNumber(env, 'VAST_DISK_GB', 150),
+    minDownloadMbps: positiveNumber(env, 'VAST_MIN_DOWNLOAD_MBPS', 2000),
     idleMinutes: positiveNumber(env, 'VAST_IDLE_MINUTES', 30),
     maxHours: positiveNumber(env, 'VAST_MAX_HOURS', 8),
     template: env.VAST_TEMPLATE?.trim() || VAST_DEFAULT_TEMPLATE,

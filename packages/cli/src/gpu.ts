@@ -308,7 +308,7 @@ export async function gpuUp(options: GpuUpOptions): Promise<GpuRental> {
     await readGpuRentals(options.root);
     if ((await client.instancesLabelled(label)).length) throw new ValidationError(GPU_ALREADY_ACTIVE);
 
-    let offers = await client.searchOffers(config.gpus, config.diskGb);
+    let offers = await client.searchOffers(config.gpus, config.diskGb, config.minDownloadMbps);
     const choice = pickGpuOffer(offers, config);
     if ('refused' in choice) throw new ValidationError(choice.refused);
     let { offer } = choice;

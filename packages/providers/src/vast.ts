@@ -223,8 +223,12 @@ export class VastClient {
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
   }
 
-  /** On-demand, verified, rentable single-GPU offers of the wanted GPUs with enough disk, cheapest first. */
-  async searchOffers(gpus: string[], diskGb: number): Promise<GpuOffer[]> {
+/**
+   * On-demand, verified, rentable single-GPU offers of the wanted GPUs with enough disk and download bandwidth,
+   * cheapest first. Hosts at the same price range from 500 to 9000 Mbit/s; a slow one did not have the 89 GB of int8
+   * files ready after 30 minutes (2026-12-21).
+   */
+  async searchOffers(gpus: string[], diskGb: number, minDownloadMbps = 0): Promise<GpuOffer[]> {
     const body = await this.call('POST', '/bundles/', {
       gpu_name: { in: gpus },
       num_gpus: { eq: 1 },
@@ -232,6 +236,7 @@ export class VastClient {
       rentable: { eq: true },
       rented: { eq: false },
       disk_space: { gte: diskGb },
+      ...(minDownloadMbps > 0 ? { inet_down: { gte: minDownloadMbps } } : {}),
       type: 'ondemand',
       order: [['dph_total', 'asc']],
       limit: 64,

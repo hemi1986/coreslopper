@@ -93,6 +93,7 @@ A new production chooses it as "vast – MiniMax H3 on vast.ai" for video in the
 | `VAST_GPU` | `RTX PRO 6000 S` | GPU names to rent, comma-separated (`RTX PRO 6000 WS` is the same 96 GB GPU) |
 | `VAST_MAX_PRICE_PER_HOUR` | `1.50` | Only on-demand, verified offers at most this price |
 | `VAST_DISK_GB` | `150` | Disk of the rental; `gpu up` names the size the weights need |
+| `VAST_MIN_DOWNLOAD_MBPS` | `2000` | Least download bandwidth of a host `gpu up` rents; slower hosts at the same price take far longer to boot |
 | `VAST_H3_WEIGHTS` | none (int8 only) | H3 Max weights a rental downloads besides int8, comma-separated (`pruned-bf16`, `bf16`); `gpu up --weights` wins |
 | `VAST_IDLE_MINUTES` | `30` | The watchdog shuts down a rental no vast generation used for this long |
 | `VAST_MAX_HOURS` | `8` | The watchdog shuts down a rental after this running time |
