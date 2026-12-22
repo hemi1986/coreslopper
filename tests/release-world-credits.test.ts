@@ -72,7 +72,7 @@ const renderRecord = (dir: string, credits: WorldPlateCredit[]) =>
     join(dir, 'assets', 'worlds', 'render.json'),
     WorldRenderRecordSchema.parse({
       version: 1,
-      meridianVersion: '0.3.0',
+      meridianVersion: '0.6.0',
       quality: 'final',
       settings: { shortSide: 1080, samples: 8, rays: 256, crf: 15 },
       inputHash: 'a'.repeat(64),
@@ -92,7 +92,7 @@ const platesRecord = (folder: string, credits: WorldPlateCredit[]) =>
       set: 'hangar',
       world: 'sets/hangar/world/venue.yaml',
       worldHash: 'b'.repeat(64),
-      meridianVersion: '0.3.0',
+      meridianVersion: '0.6.0',
       size: { orientation: 'landscape', shortSide: 1080, width: 1920, height: 1080 },
       quality: { samples: 8, rays: 256 },
       plates: [{ id: 'wide', ref: 'sets/hangar/plates/wide.png', view: { target: 'door' } }],

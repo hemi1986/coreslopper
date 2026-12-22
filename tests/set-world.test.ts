@@ -140,13 +140,13 @@ describe('the id of a set with a set world', () => {
 describe('the keys of a plate view', () => {
   it('accepts every key of a held camera', () => {
     const view = Object.fromEntries(
-      ['target', 'include', 'must_see', 'left_of', 'front_deg', 'safe_margin', 'min_transmission', 'fill', 'yaw', 'pitch', 'roll', 'fov', 'radius', 'bias', 'iris_mm', 'refs'].map((key) => [key, 1]),
+      ['target', 'include', 'must_see', 'left_of', 'front_deg', 'safe_margin', 'min_transmission', 'fill', 'yaw', 'pitch', 'roll', 'fov', 'radius', 'bias', 'iris_mm', 'focus', 'portrait', 'refs'].map((key) => [key, 1]),
     );
     expect(plateViewProblems(view)).toEqual([]);
   });
 
   it('refuses a move, actions, effects and what coreslopper sets', () => {
-    for (const key of ['mode', 'sweep', 'travel', 'arc', 'actions', 'effects']) {
+    for (const key of ['mode', 'sweep', 'travel', 'arc', 'pitch_arc', 'window', 'lock_eye_at', 'actions', 'effects', 'switches']) {
       expect(plateViewProblems({ target: 'door', [key]: 1 }), key).toEqual([`a plate view is a held camera and has no ${key}`]);
     }
     for (const key of ['shot', 'world', 'frames', 'note', 'label', 'layer']) {

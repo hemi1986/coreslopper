@@ -74,7 +74,7 @@ describe('world render', () => {
 
     const record = WorldRenderRecordSchema.parse(JSON.parse(readFileSync(target.file('assets/worlds/render.json'), 'utf8')));
     expect(record.quality).toBe('final');
-    expect(record.meridianVersion).toBe('0.3.0');
+    expect(record.meridianVersion).toBe('0.6.0');
     expect(record.settings).toEqual({ shortSide: 1080, samples: 48, rays: 512, crf: 14 });
     expect(record.fps).toBe(30);
     expect(record.sets).toEqual(['hangar']);
@@ -101,7 +101,7 @@ describe('world render', () => {
     // Meridian's stage record is kept as it wrote it, and its plan viewer is filed.
     expect(JSON.parse(readFileSync(target.file('assets/worlds/stage.json'), 'utf8')).version).toBe(1);
     expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
-    expect(worldRenderLines(result)[0]).toBe('✔ 2 world shots rendered in final quality with Meridian 0.3.0');
+    expect(worldRenderLines(result)[0]).toBe('✔ 2 world shots rendered in final quality with Meridian 0.6.0');
   });
 
   it('ST-260: A world shot without a world direction is refused', async () => {
@@ -178,7 +178,7 @@ describe('world render: plan, draft and current', () => {
     // Meridian's draft profile (F12), not the final quality of the workspace.
     expect(record.settings).toEqual({ shortSide: 360, samples: 2, rays: 64, crf: 15 });
     expect(readFileSync(target.file('review/worlds/shots.html'), 'utf8')).toBe('<html>plan</html>');
-    expect(worldRenderLines(result)[0]).toBe('✔ 1 world shot rendered in draft quality with Meridian 0.3.0');
+    expect(worldRenderLines(result)[0]).toBe('✔ 1 world shot rendered in draft quality with Meridian 0.6.0');
   });
 
   it('ST-261: A current final world render is not rendered again', async () => {
@@ -296,7 +296,7 @@ describe('world render: drafts, plans and states beyond the scenarios', () => {
     };
     const record = (quality: 'draft' | 'final'): WorldRenderRecord => ({
       version: 1,
-      meridianVersion: '0.3.0',
+      meridianVersion: '0.6.0',
       quality,
       settings: worldRenderHashInput(inputs, quality).settings,
       inputHash: worldRenderInputHash(worldRenderHashInput(inputs, quality)),
@@ -329,6 +329,7 @@ describe('world render beyond the scenarios', () => {
           // 8 s at 30 fps is frame 240 of the film, frame 60 of the shot that starts at 6 s.
           actions: [{ object: 'door', end: { type: 'downbeat', index: 2 } }],
           effects: [{ id: 'steam', kind: 'steam', stop: 100 }],
+          switches: [{ circuit: 'neon', frame: { type: 'downbeat', index: 2 }, level: 0 }],
         },
         'shot-007': { target: 'deck' },
       },
@@ -344,6 +345,7 @@ describe('world render beyond the scenarios', () => {
         yaw: 20,
         actions: [{ object: 'door', start: 0, end: 60 }],
         effects: [{ id: 'steam', kind: 'steam', start: 0, stop: 100 }],
+        switches: [{ circuit: 'neon', frame: 60, level: 0 }],
         shot: 's001',
         world: 'hangar',
         frames: 120,

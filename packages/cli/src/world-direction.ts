@@ -9,6 +9,7 @@ import {
   type ResolvedShot,
   type WorldDirectionAction,
   type WorldDirectionEffect,
+  type WorldDirectionSwitch,
 } from '@coreslopper/core';
 import { projectSoundCues } from './script-canon.js';
 import { validateProject } from './validate.js';
@@ -23,15 +24,17 @@ export interface CheckedWorldDirection {
   shot: ResolvedShot;
   /** The parsed file. */
   direction: Record<string, unknown>;
-  /** Every action's start and end, every effect's start and stop, as frames of the shot. */
+  /** Every action's start and end, every effect's start and stop, every switch's frame, as frames of the shot. */
   actions: WorldDirectionAction[];
   effects: WorldDirectionEffect[];
+  switches: WorldDirectionSwitch[];
 }
 
 /**
  * CMD-WriteWorldDirection's check (ADR 0075 decision 3): the validated storyboard says the shot is a world shot, the
- * file is a mapping with a target and none of the storyboard's keys, and every time of an action and an effect is a
- * frame inside the shot – an anchor resolved with the project's timing at the master's frame rate. Nothing is written.
+ * file is a mapping with a target and none of the storyboard's keys, and every time of an action, an effect and a
+ * switch is a frame inside the shot – an anchor resolved with the project's timing at the master's frame rate. Nothing
+ * is written.
  */
 export async function checkWorldDirection(options: WorldDirectionOptions): Promise<CheckedWorldDirection> {
   const { projectDir, shot: shotId } = options;
@@ -69,6 +72,7 @@ export async function checkWorldDirection(options: WorldDirectionOptions): Promi
     direction: data as Record<string, unknown>,
     actions: checked.actions as WorldDirectionAction[],
     effects: checked.effects,
+    switches: checked.switches as WorldDirectionSwitch[],
   };
 }
 

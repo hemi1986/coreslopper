@@ -505,7 +505,7 @@ whole. An episode has none of its own; it reads the canon's (`packages/core/src/
 | Library set | per set: id of the library set it is a copy of | no | EVT-LibrarySetUsed |
 | Plate | per set: id (unique in the set), angle, prompt, reference image (Path) | id, angle yes | EVT-PlateAdded |
 | Set world (target) | per set: `world`, the venue file of its set world – a YAML file in `sets/<set>/world/` of the same canon or project (`AGG-SetWorld`). A set that names one has an id Meridian takes as a name: a lowercase letter, then at most 47 lowercase letters, digits, hyphens or underscores | no | EVT-SetBibleWritten (Set worlds); EVT-SetWorldWritten (Set, Venue file); EVT-LibrarySetUsed (Set world copied) |
-| Plate view (target) | per plate: `view`, the camera's keys only – at least target; never mode, actions, effects or a key the set bible owns. Only when its set names a set world; a plate with a plate view is rendered from the set world, and the render is its reference image | no | EVT-SetBibleWritten (Plate views) |
+| Plate view (target) | per plate: `view`, the camera's keys only – at least target; never mode, actions, effects, switches or a key the set bible owns. Only when its set names a set world; a plate with a plate view is rendered from the set world, and the render is its reference image | no | EVT-SetBibleWritten (Plate views) |
 | Prop reference | id (unique), name, description (shape, colour, material, size, attachments), prompt, reference images (Paths) | id, name, description yes | EVT-PropReferenceAdded |
 
 ### AGG-SetWorld – Set world (target)
@@ -764,6 +764,7 @@ storyboard owns: shot, world, frames, label and layer are refused.
 | Camera move | the camera's move | no | EVT-WorldDirectionWritten |
 | Actions | moves of the set world's parts; start and end each a frame of the shot or an Anchor (BC-Timing) inside it | no | EVT-WorldDirectionWritten |
 | Effects | effects such as steam, dust or sparks; start and stop each a frame of the shot or an Anchor inside it | no | EVT-WorldDirectionWritten |
+| Switches | a light circuit of the set world takes a level at a frame of the shot or an Anchor inside it (Meridian 0.6.0) | no | EVT-WorldDirectionWritten |
 
 An anchor becomes the frame of its moment inside the shot; one that falls outside the shot is refused.
 
@@ -1010,7 +1011,7 @@ publish slice), `GETTING_STARTED.md`, an optional `.mcp.json`, and the conflict 
 
 ### AGG-MeridianInstall – Meridian installation (target)
 
-The workspace's Meridian (`EXT-Meridian`): the pinned version, v0.3.0, in `.tools/meridian/` with its own Python 3.12
+The workspace's Meridian (`EXT-Meridian`): the pinned version, v0.6.0, in `.tools/meridian/` with its own Python 3.12
 environment in `.tools/meridian/.venv`, put there only by `meridian install` (CMD-InstallMeridian) – init and update
 never touch it. With `MERIDIAN_DIR` in `.env` the user's own checkout is used as it is, whatever its version, and
 `meridian install` installs nothing. Optional: no check requires it, and the setup skills read its status before they
@@ -1020,7 +1021,7 @@ propose set worlds. Agents never edit it; a set world is data. Feature `meridian
 
 | Attribute | Type | Required | Source |
 |---|---|---|---|
-| Version | Meridian's version; the pinned one is v0.3.0 – a tag and the commit it stands for, and a download whose commit is another one is not installed; an own checkout may have any version; a workspace update may bring a new pin | yes | EVT-MeridianInstalled; EVT-WorkspaceUpdated (the pin); RM-MeridianStatus (Version, Pinned version) |
+| Version | Meridian's version; the pinned one is v0.6.0 – a tag and the commit it stands for, and a download whose commit is another one is not installed; an own checkout may have any version; a workspace update may bring a new pin | yes | EVT-MeridianInstalled; EVT-WorkspaceUpdated (the pin); RM-MeridianStatus (Version, Pinned version) |
 | Folder | `.tools/meridian/`, or the own checkout `MERIDIAN_DIR` names | yes | EVT-MeridianInstalled (Folder); RM-MeridianStatus (Source) |
 | Device | the device Meridian's doctor reports; `llvmpipe` or `softpipe` is the CPU – ready, but slow | yes | EVT-MeridianInstalled; RM-MeridianStatus (Device, Renders on the CPU) |
 | OpenGL version | as Meridian's doctor reports it; ready needs 4.3 or newer | yes | EVT-MeridianInstalled; RM-MeridianStatus |

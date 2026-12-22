@@ -246,11 +246,11 @@ describe('world render of an episode beyond the scenarios', () => {
     // Rendered with the version pinned before: the workspace's installation is the pinned one now.
     await render(series, first, {}, meridianOf('0.2.0', 'old'));
     const second = await series.episode(2, 'hangar');
-    expect((await refused(render(series, second, {}, meridianOf('0.3.0', 'new')))).details).toEqual([differs]);
+    expect((await refused(render(series, second, {}, meridianOf('0.6.0', 'new')))).details).toEqual([differs]);
 
-    expect((await render(series, first, {}, meridianOf('0.3.0', 'new'))).result.kind).toBe('rendered');
-    expect(recordOf(first).meridianVersion).toBe('0.3.0');
-    expect((await render(series, second, {}, meridianOf('0.3.0', 'new'))).result.kind).toBe('rendered');
+    expect((await render(series, first, {}, meridianOf('0.6.0', 'new'))).result.kind).toBe('rendered');
+    expect(recordOf(first).meridianVersion).toBe('0.6.0');
+    expect((await render(series, second, {}, meridianOf('0.6.0', 'new'))).result.kind).toBe('rendered');
     expect(recordOf(second).continuedFrom).toBe('orbit-e01');
   });
 

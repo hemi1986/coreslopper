@@ -67,7 +67,7 @@ function stand(): Stand {
       const [, name, ...rest] = args;
       calls.push({ command, args: args.slice(1) });
       const answer = (status: number, data: Record<string, unknown>): ProcessResult => ({ status, stdout: JSON.stringify(data), stderr: '' });
-      if (name === 'doctor') return answer(0, { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' });
+      if (name === 'doctor') return answer(0, { ok: true, version: '0.6.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' });
       if (name === 'stage') {
         stub.onStage?.();
         if (stub.stage) return answer(...stub.stage);
@@ -212,7 +212,7 @@ describe('world plates', () => {
 
     const record = WorldPlatesRecordSchema.parse(JSON.parse(readFileSync(f.file('sets/hangar/world-plates.json'), 'utf8')));
     expect(record.worldHash).toBe(hashSetWorld(f.file('sets/hangar/world')));
-    expect(record.meridianVersion).toBe('0.3.0');
+    expect(record.meridianVersion).toBe('0.6.0');
     expect(record.size).toEqual({ orientation: 'landscape', shortSide: 1080, width: 1920, height: 1080 });
     expect(record.quality).toEqual({ samples: 48, rays: 512 });
     expect(record.plates).toEqual([

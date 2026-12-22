@@ -29,6 +29,7 @@ import {
   type WorldClipOrientation,
   type WorldDirectionAction,
   type WorldDirectionEffect,
+  type WorldDirectionSwitch,
   type WorldPlateCredit,
   type WorldRenderInputs,
   type WorldRenderRecord,
@@ -127,6 +128,7 @@ interface WorldShotPlan {
   direction: Record<string, unknown>;
   actions: Partial<WorldDirectionAction>[];
   effects: WorldDirectionEffect[];
+  switches: Partial<WorldDirectionSwitch>[];
   take: Record<string, unknown>;
 }
 
@@ -294,6 +296,7 @@ export async function gatherWorldRender(root: string, projectDir: string) {
       direction,
       actions: checked.actions,
       effects: checked.effects,
+      switches: checked.switches,
       take: worldTake({
         name,
         set,
@@ -302,6 +305,7 @@ export async function gatherWorldRender(root: string, projectDir: string) {
         direction,
         actions: checked.actions,
         effects: checked.effects,
+        switches: checked.switches,
       }),
     });
   }

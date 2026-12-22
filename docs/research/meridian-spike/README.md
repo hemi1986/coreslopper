@@ -52,3 +52,18 @@ At about 2 s a frame, a world shot of 4 seconds at 30 fps takes about 4 minutes 
   `original`, its `world`, `frames` and `offset`; the clip numbers follow the cut, not the stage file's shot names.
 - Each orientation's `manifest.json` lists `clips` with file, frame range and SHA-256, and `references`.
 - `frame` on a set folder written by `stage` writes a PNG at the profile's size.
+
+## Meridian 0.6.0
+
+Checked on 2026-12-22 with tag `v0.6.0`, commit `16a5856`, on Mesa's CPU renderer (`llvmpipe`); not yet on the GPU.
+
+- `requirements.txt`, the answers of `doctor`, `stage`, `produce`, `frame` and `references`, and the files they write are
+  as coreslopper reads them. `stage` also writes `checklist.yaml`, which coreslopper ignores. `Plan.html` still loads
+  nothing from outside.
+- `world plates`, `world render --plan` and `world render --draft` ran against the real program: a set with rain, haze
+  and a light circuit, two shots (18 frames) in both orientations. A switch on a downbeat went out on exactly that
+  frame, and `stage.json` held the level in `lights_out`.
+- `pump-story.yaml` of 0.3.0 stages unchanged. Its 0.3.0 `stage.json` does not match a 0.6.0 build: `physical set differs
+  from --match`, the refusal coreslopper already turns into "render that episode again, or run with --fresh".
+- A take has new keys: `portrait`, `pitch_arc`, `focus`, `window`, `lock_eye_at`, `reflector`, `switches`. The world
+  direction takes them all, a plate view `portrait` and `focus`.

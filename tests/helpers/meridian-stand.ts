@@ -86,7 +86,7 @@ export function meridianStand(): Stand {
         }
         return { status, stdout, stderr: '' };
       };
-      if (name === 'doctor') return answer(...(stub.doctor ?? [0, { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' }]));
+      if (name === 'doctor') return answer(...(stub.doctor ?? [0, { ok: true, version: '0.6.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6' }]));
       if (name === 'stage') {
         if (stub.stage) return answer(...stub.stage);
         const out = flag('--out');

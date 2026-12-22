@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 
-/** The keys of a held camera a plate view may carry (`docs/research/meridian-studio.md`); `target` is required. */
+/** The keys of a held camera a plate view may carry (Meridian 0.6.0, `schema stage`); `target` is required. */
 export const PLATE_VIEW_KEYS = [
   'target',
   'include',
@@ -23,13 +23,15 @@ export const PLATE_VIEW_KEYS = [
   'radius',
   'bias',
   'iris_mm',
+  'focus',
+  'portrait',
   'refs',
 ] as const;
 
 /** Keys that make a camera move: a plate view is one fixed camera. */
-const CAMERA_MOVE_KEYS = ['mode', 'sweep', 'travel', 'arc'] as const;
+const CAMERA_MOVE_KEYS = ['mode', 'sweep', 'travel', 'arc', 'pitch_arc', 'window', 'lock_eye_at'] as const;
 /** Keys of what happens in the world: a plate is an empty frame. */
-const WORLD_EVENT_KEYS = ['actions', 'effects'] as const;
+const WORLD_EVENT_KEYS = ['actions', 'effects', 'switches'] as const;
 /** Keys coreslopper sets itself when it writes Meridian's stage input. */
 const OWNED_KEYS = ['shot', 'world', 'frames', 'note', 'label', 'layer'] as const;
 

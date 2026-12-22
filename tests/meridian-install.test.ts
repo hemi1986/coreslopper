@@ -49,7 +49,7 @@ interface FakeOptions {
   nvidiaSmi?: boolean;
 }
 
-const OK_DOCTOR = { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6.0 NVIDIA 576.80' };
+const OK_DOCTOR = { ok: true, version: '0.6.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6.0 NVIDIA 576.80' };
 
 /** Stand-ins for git, uv and Meridian's Python: they write what the real tools would write and record every call. */
 function fakeWorld(options: FakeOptions = {}): { run: RunProcess; calls: string[]; doctorEnvs: NodeJS.ProcessEnv[] } {
@@ -63,7 +63,7 @@ function fakeWorld(options: FakeOptions = {}): { run: RunProcess; calls: string[
       const target = args.at(-1)!;
       put(join(target, 'studio.py'), '# fake');
       put(join(target, 'requirements.txt'), 'numpy==2.0\n');
-      put(join(target, 'VERSION'), options.version ?? '0.3.0');
+      put(join(target, 'VERSION'), options.version ?? '0.6.0');
       return done();
     }
     if (command === 'git' && args.includes('rev-parse')) return done(`${options.commit ?? MERIDIAN_PIN.commit}\n`);
@@ -108,7 +108,7 @@ describe('Meridian install', () => {
     const result = await installMeridian(root, { ...withTools, run: world.run, log: () => undefined });
 
     expect(result.kind).toBe('installed');
-    expect(readFileSync(join(root, '.tools', 'meridian', 'VERSION'), 'utf8')).toBe('0.3.0');
+    expect(readFileSync(join(root, '.tools', 'meridian', 'VERSION'), 'utf8')).toBe('0.6.0');
     expect(existsSync(join(root, '.tools', 'meridian', '.venv', 'bin', 'python'))).toBe(true);
     expect(readdirSync(join(root, '.tools'))).toEqual(['meridian']);
     const staging = join(root, '.tools', 'meridian.installing');
@@ -120,20 +120,20 @@ describe('Meridian install', () => {
       `${join(staging, '.venv', 'bin', 'python')} ${join(staging, 'studio.py')} doctor --json`,
     ]);
     expect(meridianInstallLines(result, root)).toEqual([
-      '✔ Meridian v0.3.0 installed in .tools/meridian – device NVIDIA GeForce RTX 5070 Ti, OpenGL 4.6.0 NVIDIA 576.80',
+      '✔ Meridian v0.6.0 installed in .tools/meridian – device NVIDIA GeForce RTX 5070 Ti, OpenGL 4.6.0 NVIDIA 576.80',
     ]);
   });
 
   it('ST-249: The pinned version that is already installed changes nothing', async () => {
     const root = workspace();
-    installed(root, '0.3.0');
+    installed(root, '0.6.0');
     const world = fakeWorld();
     const lines: string[] = [];
     const result = await runMeridianInstall(root, { ...withTools, run: world.run, log: (line) => lines.push(line) });
 
     expect(result.kind).toBe('current');
     expect(world.calls.some((call) => call.startsWith('git ') || call.startsWith('uv '))).toBe(false);
-    expect(lines.join('\n')).toContain('Meridian v0.3.0 is installed');
+    expect(lines.join('\n')).toContain('Meridian v0.6.0 is installed');
     expect(readdirSync(join(root, '.tools'))).toEqual(['meridian']);
   });
 
@@ -159,7 +159,7 @@ describe('Meridian install', () => {
     const world = fakeWorld({
       doctor: {
         '0.2.0': { status: 0, answer: { ...OK_DOCTOR, version: '0.2.0' } },
-        '0.3.0': { status: 2, answer: { ok: false, error: 'RuntimeError', message: 'OpenGL 4.3 is not available' } },
+        '0.6.0': { status: 2, answer: { ok: false, error: 'RuntimeError', message: 'OpenGL 4.3 is not available' } },
       },
     });
 
@@ -206,9 +206,9 @@ describe('Meridian on the GPU', () => {
 
   it('ST-250: The CPU as the device is named', async () => {
     const root = workspace();
-    const cpu = { status: 0, answer: { ok: true, version: '0.3.0', gpu: 'llvmpipe (LLVM 20.1.2, 256 bits)', opengl: '4.5 (Core Profile) Mesa 25.2.8' } };
+    const cpu = { status: 0, answer: { ok: true, version: '0.6.0', gpu: 'llvmpipe (LLVM 20.1.2, 256 bits)', opengl: '4.5 (Core Profile) Mesa 25.2.8' } };
     const lines: string[] = [];
-    const result = await runMeridianInstall(root, { ...withTools, run: fakeWorld({ doctor: { '0.3.0': cpu } }).run, log: (line) => lines.push(line) });
+    const result = await runMeridianInstall(root, { ...withTools, run: fakeWorld({ doctor: { '0.6.0': cpu } }).run, log: (line) => lines.push(line) });
 
     expect(result.kind).toBe('installed');
     expect(lines).toContain(
@@ -244,7 +244,7 @@ describe('Meridian on the GPU', () => {
 
   it('runs every Meridian call with the GPU variables of the workspace', async () => {
     const root = workspace();
-    installed(root, '0.3.0');
+    installed(root, '0.6.0');
     writeFileSync(join(root, '.env'), 'MERIDIAN_GPU_ADAPTER=NVIDIA\n');
     const seen: NodeJS.ProcessEnv[] = [];
     const run: RunProcess = async (_command, _args, options) => {
@@ -309,14 +309,14 @@ describe('Meridian install refusals', () => {
     const result = await installMeridian(root, { ...withTools, run: fakeWorld().run, log: () => undefined });
 
     expect(result.kind).toBe('installed');
-    expect(readFileSync(join(root, '.tools', 'meridian', 'VERSION'), 'utf8')).toBe('0.3.0');
+    expect(readFileSync(join(root, '.tools', 'meridian', 'VERSION'), 'utf8')).toBe('0.6.0');
     expect(readdirSync(join(root, '.tools'))).toEqual(['meridian']);
   });
 
   it('says so when Meridian renders on the CPU', async () => {
     const root = workspace();
-    const cpu = { status: 0, answer: { ok: true, version: '0.3.0', gpu: 'llvmpipe (LLVM 20.1.2, 256 bits)', opengl: '4.5 (Core Profile) Mesa 25.2.8' } };
-    const result = await installMeridian(root, { ...withTools, run: fakeWorld({ doctor: { '0.3.0': cpu } }).run, log: () => undefined });
+    const cpu = { status: 0, answer: { ok: true, version: '0.6.0', gpu: 'llvmpipe (LLVM 20.1.2, 256 bits)', opengl: '4.5 (Core Profile) Mesa 25.2.8' } };
+    const result = await installMeridian(root, { ...withTools, run: fakeWorld({ doctor: { '0.6.0': cpu } }).run, log: () => undefined });
 
     expect(result).toMatchObject({ kind: 'installed', cpu: true });
     expect(meridianInstallLines(result, root)[0]).toContain('the CPU');
@@ -326,7 +326,7 @@ describe('Meridian install refusals', () => {
 describe('Meridian calls', () => {
   it('reads the one JSON object and the exit code, without a shell', async () => {
     const root = workspace();
-    installed(root, '0.3.0');
+    installed(root, '0.6.0');
     const seen: Array<{ command: string; args: string[]; cwd?: string }> = [];
     const run: RunProcess = async (command, args, options) => {
       seen.push({ command, args, cwd: options?.cwd });
@@ -363,8 +363,8 @@ describe('Meridian calls', () => {
 
 describe('Meridian rules', () => {
   it('knows the pinned version, the CPU devices and OpenGL 4.3', () => {
-    expect(isPinnedMeridianVersion('0.3.0')).toBe(true);
-    expect(isPinnedMeridianVersion('v0.3.0')).toBe(true);
+    expect(isPinnedMeridianVersion('0.6.0')).toBe(true);
+    expect(isPinnedMeridianVersion('v0.6.0')).toBe(true);
     expect(isPinnedMeridianVersion('0.2.0')).toBe(false);
     expect(isPinnedMeridianVersion(undefined)).toBe(false);
     expect(isCpuDevice('llvmpipe (LLVM 20.1.2, 256 bits)')).toBe(true);
@@ -378,9 +378,9 @@ describe('Meridian rules', () => {
   });
 
   it('treats an ok doctor with OpenGL below 4.3 as not ready', () => {
-    expect(meridianDoctorFacts({ ok: true, version: '0.3.0', gpu: 'x', opengl: '4.2 Mesa' })).toMatchObject({ ok: false });
-    expect(meridianDoctorFacts({ ok: true, version: '0.3.0', gpu: 'x' })).toMatchObject({ ok: false });
-    expect(meridianDoctorFacts({ ok: true, version: '0.3.0', gpu: 'x', opengl: 'unknown' })).toMatchObject({ ok: false });
+    expect(meridianDoctorFacts({ ok: true, version: '0.6.0', gpu: 'x', opengl: '4.2 Mesa' })).toMatchObject({ ok: false });
+    expect(meridianDoctorFacts({ ok: true, version: '0.6.0', gpu: 'x' })).toMatchObject({ ok: false });
+    expect(meridianDoctorFacts({ ok: true, version: '0.6.0', gpu: 'x', opengl: 'unknown' })).toMatchObject({ ok: false });
     expect(meridianDoctorFacts({ ok: false, message: 'boom' })).toMatchObject({ ok: false, reason: 'boom' });
     expect(meridianDoctorFacts({})).toMatchObject({ ok: false });
   });

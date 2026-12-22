@@ -36,7 +36,7 @@ function install(dir: string): void {
   put(join(dir, ...meridianPythonPath('linux').split('/')));
 }
 
-const GOOD = { ok: true, version: '0.3.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6.0 NVIDIA 576.80' };
+const GOOD = { ok: true, version: '0.6.0', gpu: 'NVIDIA GeForce RTX 5070 Ti', opengl: '4.6.0 NVIDIA 576.80' };
 
 /** Meridian's doctor as a stand-in: answers with `result` and records every call. */
 function stand(result: ProcessResult | Record<string, unknown>): { run: RunProcess; calls: { args: string[]; timeoutMs?: number }[] } {
@@ -58,7 +58,7 @@ describe('Meridian status', () => {
     const root = workspace();
     const meridian = stand(GOOD);
     const status = await meridianStatus(root, { ...linux, run: meridian.run });
-    expect(status).toMatchObject({ installed: false, ready: false, source: 'workspace', rendersOnCpu: false, pinnedVersion: '0.3.0' });
+    expect(status).toMatchObject({ installed: false, ready: false, source: 'workspace', rendersOnCpu: false, pinnedVersion: '0.6.0' });
     expect(meridian.calls).toEqual([]);
     expect(meridianStatusLines(status).join('\n')).toContain('meridian install');
     const checks = await meridianChecks(root, { ...linux, run: meridian.run });
@@ -73,12 +73,12 @@ describe('Meridian status', () => {
     const meridian = stand(GOOD);
     const lines: string[] = [];
     const status = await runMeridianStatus(root, { ...linux, run: meridian.run, log: (line) => lines.push(line) });
-    expect(status).toMatchObject({ installed: true, version: '0.3.0', device: GOOD.gpu, openglVersion: GOOD.opengl, rendersOnCpu: false, ready: true });
+    expect(status).toMatchObject({ installed: true, version: '0.6.0', device: GOOD.gpu, openglVersion: GOOD.opengl, rendersOnCpu: false, ready: true });
     expect(meridian.calls[0]!.args.slice(-2)).toEqual(['doctor', '--json']);
     expect(meridian.calls[0]!.timeoutMs).toBe(MERIDIAN_STATUS_TIMEOUT_MS);
     expect(MERIDIAN_STATUS_TIMEOUT_MS).toBe(60_000);
     const text = lines.join('\n');
-    expect(text).toContain('Meridian 0.3.0 (pinned 0.3.0)');
+    expect(text).toContain('Meridian 0.6.0 (pinned 0.6.0)');
     expect(text).toContain('.tools/meridian');
     expect(text).toContain(GOOD.gpu);
     expect(text).toContain('Ready');
@@ -93,11 +93,11 @@ describe('Meridian status', () => {
     const lines: string[] = [];
     await runMeridianStatus(root, { ...linux, run: stand(GOOD).run, json: true, log: (line) => lines.push(line) });
     expect(JSON.parse(lines.join('\n'))).toEqual({
-      pinnedVersion: '0.3.0',
+      pinnedVersion: '0.6.0',
       source: 'workspace',
       dir: join(root, '.tools', 'meridian'),
       installed: true,
-      version: '0.3.0',
+      version: '0.6.0',
       device: GOOD.gpu,
       openglVersion: GOOD.opengl,
       rendersOnCpu: false,
