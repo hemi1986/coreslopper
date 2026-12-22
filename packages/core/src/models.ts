@@ -555,6 +555,40 @@ export function resolveModel(catalog: ModelCatalog, input: ResolveOperationInput
   return resolvedModel(resolveOperation(catalog, input));
 }
 
+/**
+ * A production's model choice with a pick for every group, so a form can show and write it: a group without a pick gets
+ * the model its primary operation runs on today, and an operation that pick would move keeps the model it has.
+ */
+export function explicitChoice(catalog: ModelCatalog, config: Pick<ProjectConfig, 'providers'> & { model_choice?: ModelChoice }): ModelChoice {
+  const pickFor = (choice: ModelChoice | undefined, operation: ModelOperation): ModelPick | undefined => {
+    try {
+      const found = resolveOperation(catalog, { operation, config: { providers: config.providers, ...(choice ? { model_choice: choice } : {}) } });
+      return {
+        provider: found.provider,
+        model: found.model.id,
+        ...(found.preset ? { preset: found.preset } : {}),
+        ...(found.settings ? { settings: found.settings } : {}),
+      };
+    } catch {
+      return undefined; // nothing runs this operation; the form shows the group without it
+    }
+  };
+  const out: Record<string, ModelPick> = { ...(config.model_choice as Record<string, ModelPick> | undefined) };
+  for (const group of MODEL_GROUPS) {
+    if (out[group]) continue;
+    const pick = pickFor(config.model_choice, GROUP_PRIMARY[group]);
+    // A group's pick runs on the group's provider; an operation that falls back to the local default is no group pick.
+    const own = pick && pick.provider === groupProvider(config, group) ? pick : undefined;
+    if (own) out[group] = own;
+  }
+  for (const operation of MODEL_OPERATIONS) {
+    if (operation === 'lipsync' || out[operation]) continue;
+    const before = pickFor(config.model_choice, operation);
+    if (before && JSON.stringify(before) !== JSON.stringify(pickFor(out as ModelChoice, operation))) out[operation] = before;
+  }
+  return out as ModelChoice;
+}
+
 /** One row of `operationTable`: what an operation resolves to in a project, or why nothing can run it. */
 export interface OperationRow {
   operation: ModelOperation;

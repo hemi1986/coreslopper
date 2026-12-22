@@ -24,6 +24,7 @@ const TRACKED = new Set([
   'sets.yaml',
   'upload.yaml',
   'channel.yaml',
+  'model-choice.yaml',
   'release-schedule.yaml',
   'calendar.yaml',
   'references.yaml',
@@ -95,7 +96,7 @@ if (!TRACKED.has(basename(file)) && !isReplies && !isProvenanceSidecar && !isBlo
 
 // config/channel.yaml and config/release-schedule.yaml belong to the workspace, not to a project or series;
 // so do library/characters/<id>/character.yaml, library/sets/<id>/set.yaml, and library/sounds/<id>/sound.yaml of the libraries.
-const isChannel = ['channel.yaml', 'release-schedule.yaml'].includes(basename(file)) && basename(dirname(resolve(file))) === 'config';
+const isChannel = ['channel.yaml', 'model-choice.yaml', 'release-schedule.yaml'].includes(basename(file)) && basename(dirname(resolve(file))) === 'config';
 const entryDir = dirname(resolve(file));
 const inLibrary = (kind) => basename(dirname(entryDir)) === kind && basename(dirname(dirname(entryDir))) === 'library';
 const isLibrary =

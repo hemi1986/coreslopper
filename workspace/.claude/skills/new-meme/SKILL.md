@@ -28,6 +28,8 @@ Ask in one round, with a recommended answer for each:
 - **Budget in USD**: recommend leaving it out, which gives the workspace's meme default.
 - **Providers**: image and video provider (`mock`, `fal`, `higgsfield`, `topview`; video also `comfyui`). Check `npm run cli -- doctor` for keys and a reachable ComfyUI and recommend accordingly.
 
+When `config/model-choice.yaml` exists, the user has saved default models: name them, and leave every provider flag out unless the user wants others for this one.
+
 Then create the meme from the repository root, and take each chosen character:
 
 ```bash

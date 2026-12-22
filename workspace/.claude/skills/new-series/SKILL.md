@@ -27,6 +27,8 @@ Ask in one round, with a recommended answer for each:
 - **Providers**: images and clips (`mock`, `fal`, `higgsfield`, `comfyui`; check `npm run cli -- doctor`), and audio (`comfyui` for generated speech, or `mock` when the user records every line).
 - **Brand kit** (default `example`).
 
+When `config/model-choice.yaml` exists, the user has saved default models: name them, and leave every provider flag out unless the user wants others for this one.
+
 Then create the series from the repository root:
 
 ```bash

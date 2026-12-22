@@ -13,6 +13,7 @@ import {
   CharacterBibleSchema,
   LibraryCharacterSchema,
   LibrarySetSchema,
+  ModelDefaultsSchema,
   ChannelConfigSchema,
   ReleaseCalendarSchema,
   ReleaseScheduleSchema,
@@ -154,6 +155,12 @@ export async function validateChangedFile(file: string): Promise<string | undefi
   if (basename(file) === 'channel.yaml' && basename(dirname(resolve(file))) === 'config') {
     await readYamlFile(resolve(file), ChannelConfigSchema);
     return 'channel';
+  }
+  if (basename(file) === 'model-choice.yaml' && basename(dirname(resolve(file))) === 'config') {
+    const defaults = await readYamlFile(resolve(file), ModelDefaultsSchema);
+    const problems = modelChoiceProblems(defaults.model_choice, modelCatalog(await loadModelsConfig()));
+    if (problems.length) throw new ValidationError(problems.join('\n'));
+    return 'default models';
   }
   if (basename(file) === 'release-schedule.yaml' && basename(dirname(resolve(file))) === 'config') {
     await readYamlFile(resolve(file), ReleaseScheduleSchema);

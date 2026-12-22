@@ -594,6 +594,17 @@ export function boardHandler(options: BoardOptions = {}) {
         const { shotDetail } = await import('./board-shot-detail.js');
         return json(res, await shotDetail(await workspaceDir(projectDirs, shotMatch[1]!, 'project'), shotMatch[2]!, root));
       }
+      const modelsMatch = /^\/api\/production\/(projects|series)\/([^/]+)\/models$/.exec(path);
+      if (modelsMatch && (req.method === 'GET' || req.method === 'POST')) {
+        const { changeModels, productionModels } = await import('./board-models.js');
+        const series = modelsMatch[1] === 'series';
+        const dir = await workspaceDir(series ? seriesDirs : projectDirs, modelsMatch[2]!, series ? 'series' : 'project');
+        return json(res, req.method === 'GET' ? await productionModels(root, dir) : await changeModels(root, dir, (await body(req)) as never));
+      }
+      if (path === '/api/models/defaults' && req.method === 'POST') {
+        const { saveModelDefaults } = await import('./board-models.js');
+        return json(res, await saveModelDefaults(root, (await body(req)) as never));
+      }
       const productionMatch = /^\/api\/production\/(projects|series)\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && productionMatch) {
         if (productionMatch[1] === 'series') {
