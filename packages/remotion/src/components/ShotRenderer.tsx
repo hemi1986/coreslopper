@@ -144,7 +144,8 @@ export function ShotRenderer({
         const node = (
           <MediaLayer
             key={`layer-${index}`}
-            asset={layer.asset}
+            // An AI-clip layer without its own file plays the shot's `asset` (storyboards before the layer field).
+            asset={layer.asset ?? (layer.type === 'ai-clip' ? shot.asset : undefined)}
             style={style}
             width={width}
             height={height}

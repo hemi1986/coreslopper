@@ -2,7 +2,7 @@ import { posix, relative } from 'node:path';
 import type { Shot } from '@coreslopper/core';
 
 // Which file an AI shot plays. The storyboard says it: an `ai-clip` shot in its `asset`, a mixed shot in the `asset`
-// of its AI-clip layer – the renderer draws the ASSET PENDING placeholder for a shot or layer without one and looks
+// of its AI-clip layer, or else in the shot's own `asset` (older storyboards) – the renderer draws the ASSET PENDING placeholder for a shot or layer without one and looks
 // nowhere else. The queue files a shot's approved clip and writes that path (`writeClipAssets`); the checks here
 // find the AI shots that would still render the placeholder.
 
@@ -30,9 +30,12 @@ export interface ClipAssetField {
 export function clipAssetFields(shot: ClipShot): ClipAssetField[] {
   if (shot.source === 'ai-clip') return [{ ...(shot.asset !== undefined ? { asset: shot.asset } : {}) }];
   if (shot.source !== 'mixed') return [];
-  return (shot.layers ?? []).flatMap((layer, index) =>
-    layer.type === 'ai-clip' ? [{ layer: index, ...(layer.asset !== undefined ? { asset: layer.asset } : {}) }] : [],
-  );
+  // A layer without its own `asset` plays the shot's, as the renderer does.
+  return (shot.layers ?? []).flatMap((layer, index) => {
+    if (layer.type !== 'ai-clip') return [];
+    const asset = layer.asset ?? shot.asset;
+    return [{ layer: index, ...(asset !== undefined ? { asset } : {}) }];
+  });
 }
 
 /**

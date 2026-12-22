@@ -121,6 +121,20 @@ describe('what an AI shot plays', () => {
     ]);
   });
 
+  it("a mixed shot's AI-clip layer without its own asset plays the shot's asset, as older storyboards wrote it", async () => {
+    const { target, project } = await workspace(['assets/video/lipsync/take.mp4']);
+    project.write(
+      'storyboard.yaml',
+      project.storyboard().replace(
+        '    source: mixed\n    description: The grid opens',
+        '    source: mixed\n    asset: assets/video/lipsync/take.mp4\n    description: The grid opens',
+      ),
+    );
+
+    const mixed = (await draw(target)).find((shot) => shot.id === 'shot-003')!;
+    expect(mixed).toEqual({ id: 'shot-003', placeholder: false, videos: [media('assets/video/lipsync/take.mp4')], images: [] });
+  });
+
   it('the renderer does not look for a filed clip the storyboard does not name; `queue assets` names it', async () => {
     const clips = ['shot-002', 'shot-003', 'shot-006'].map((id) => `assets/clips/${id}.mp4`);
     const { target, project } = await workspace(clips);

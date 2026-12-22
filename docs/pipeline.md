@@ -137,7 +137,7 @@ Three checks hold the stage to that:
 npm run cli -- queue assets projects/my-video   # writes the path of every filed clip the storyboard does not name; generates nothing
 ```
 
-`queue assets` repairs a project whose clips were filed without their paths, as 0.25.0 left them: every asset package done, every clip filed, and an "ASSET PENDING" placeholder for every AI shot in the render. Running a package's `queue run` again writes its paths too.
+`queue assets` repairs a project whose clips were filed without their paths, as 0.25.0 left them: every asset package done, every clip filed, and an "ASSET PENDING" placeholder for every AI shot in the render. Running a package's `queue run` again writes its paths too. A mixed shot's AI-clip layer without an `asset` of its own plays the shot's `asset`, as storyboards before the layer field wrote it; the checks count that as named.
 
 The renderer has no fallback to `assets/clips/<shot>.mp4` for a shot that names nothing, on purpose: a file at that path may be a clip the user replaced by a still or another shot's clip, a mixed shot's layers could not tell which of them it belongs to, and QA, the contact sheet, the board and the release credits all read the storyboard, so a render that guessed would show something they do not know about. `render` prints which AI shots draw the placeholder instead.
 
