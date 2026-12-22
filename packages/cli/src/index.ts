@@ -8,6 +8,7 @@ import {
   removedProviderMessage,
   effectiveBatchCap,
   formatUsd,
+  loadModelDefaults,
   loadModelsConfig,
   loadProject,
   projectPaths,
@@ -165,9 +166,9 @@ program
   .option('--title <title>')
   .option('--format <id>', 'Master format: 16x9 | 9x16 | 1x1 | 4x5 (default: config/defaults.yaml)')
   .option('--brand <kit>', 'Brand kit', 'example')
-  .option('--image-provider <provider>', IMAGE_HELP, 'mock')
-  .option('--video-provider <provider>', VIDEO_HELP, 'mock')
-  .option('--audio-provider <provider>', AUDIO_HELP, 'mock')
+  .option('--image-provider <provider>', `${IMAGE_HELP} (default: the workspace's default models, else mock)`)
+  .option('--video-provider <provider>', `${VIDEO_HELP} (default: the workspace's default models, else mock)`)
+  .option('--audio-provider <provider>', `${AUDIO_HELP} (default: the workspace's default models, else mock)`)
   .option('--lipsync-provider <provider>', `${LIPSYNC_HELP} (default: the video provider; a topview project lip-syncs on fal, a vast project on comfyui)`)
   .option('--distribution <distribution>', 'public | internal (internal: never released publicly, no release package; default: public, nothing written)')
   .action(
@@ -178,14 +179,16 @@ program
         title?: string;
         format?: string;
         brand: string;
-        imageProvider: string;
-        videoProvider: string;
-        audioProvider: string;
+        imageProvider?: string;
+        videoProvider?: string;
+        audioProvider?: string;
         lipsyncProvider?: string;
       },
     ) =>
       run(async () => {
+        const modelChoice = await defaultModels([options.imageProvider, options.videoProvider, options.audioProvider, options.lipsyncProvider]);
         await createSeries({
+          ...(modelChoice ? { modelChoice } : {}),
           slug,
           title: options.title,
           budget: options.budget,
@@ -194,10 +197,10 @@ program
             : undefined,
           brand: options.brand,
           providers: {
-            image: validateChoice(options.imageProvider, IMAGE_PROVIDERS, 'image provider'),
-            video: validateChoice(options.videoProvider, VIDEO_PROVIDERS, 'video provider'),
-            audio: validateChoice(options.audioProvider, AUDIO_PROVIDERS, 'audio provider'),
-            lipsync: options.lipsyncProvider ? validateChoice(options.lipsyncProvider, LIPSYNC_PROVIDERS, 'lip-sync provider') : undefined,
+            image: validateChoice(options.imageProvider ?? modelChoice?.image?.provider ?? 'mock', IMAGE_PROVIDERS, 'image provider'),
+            video: validateChoice(options.videoProvider ?? modelChoice?.video?.provider ?? 'mock', VIDEO_PROVIDERS, 'video provider'),
+            audio: validateChoice(options.audioProvider ?? modelChoice?.audio?.provider ?? 'mock', AUDIO_PROVIDERS, 'audio provider'),
+            lipsync: options.lipsyncProvider ? validateChoice(options.lipsyncProvider, LIPSYNC_PROVIDERS, 'lip-sync provider') : modelChoice?.lipsync?.provider,
           },
         });
       }),
@@ -702,7 +705,7 @@ program
   .option('--title <title>')
   .option('--budget <usd>', 'Project budget in USD (required)', (value) => Number(value))
   .option('--brand <kit>', 'Brand kit', 'example')
-  .option('--visual <provider>', VISUAL_HELP, 'mock')
+  .option('--visual <provider>', `${VISUAL_HELP} (default: the workspace's default models, else mock)`)
   .option('--image-provider <provider>', VISUAL_HELP)
   .option('--video-provider <provider>', VIDEO_HELP)
   .option('--lipsync-provider <provider>', `${LIPSYNC_HELP} (default: the video provider; a topview project lip-syncs on fal, a vast project on comfyui)`)
@@ -718,7 +721,7 @@ program
         title?: string;
         budget?: number;
         brand: string;
-        visual: string;
+        visual?: string;
         imageProvider?: string;
         videoProvider?: string;
         lipsyncProvider?: string;
@@ -730,6 +733,8 @@ program
     ) =>
       run(async () => {
         const kind = validateChoice(options.kind, ['music-video', 'episode', 'meme'] as const, 'project kind');
+        // An episode copies its series' models; the workspace's defaults are for a production of its own.
+        const modelChoice = kind === 'episode' ? undefined : await defaultModels([options.visual, options.imageProvider, options.videoProvider, options.lipsyncProvider]);
         const visual = validateChoice(options.visual ?? 'mock', VISUAL_PROVIDERS, 'visual provider');
         const imageProvider = options.imageProvider
           ? validateChoice(options.imageProvider, VISUAL_PROVIDERS, 'image provider')
@@ -756,9 +761,7 @@ program
             slug,
             title: options.title,
             budget: options.budget,
-            imageProvider,
-            videoProvider,
-            lipsyncProvider,
+            ...(modelChoice ? { modelChoice } : { imageProvider, videoProvider, lipsyncProvider }),
             idea: options.idea,
             setting: options.setting,
             internal: distribution === 'internal',
@@ -770,9 +773,11 @@ program
           title: options.title,
           budget: options.budget,
           brand: options.brand,
-          imageProvider,
-          videoProvider,
-          lipsyncProvider,
+          imageProvider: modelChoice?.image?.provider ?? imageProvider,
+          videoProvider: modelChoice?.video?.provider ?? videoProvider,
+          lipsyncProvider: modelChoice?.lipsync?.provider ?? lipsyncProvider,
+          ...(modelChoice?.audio ? { audioProvider: modelChoice.audio.provider } : {}),
+          ...(modelChoice ? { modelChoice } : {}),
           kind,
           series: options.series,
           episode: options.episode,
@@ -780,6 +785,11 @@ program
         });
       }),
   );
+
+/** The workspace's default models (ADR 0078) for a new production, unless the command names a provider itself. */
+async function defaultModels(providers: (string | undefined)[]) {
+  return providers.some((provider) => provider !== undefined) ? undefined : loadModelDefaults(repoRoot());
+}
 
 async function loadAndSave(project: string | undefined) {
   const projectDir = projectDirFromArg(project);

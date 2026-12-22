@@ -9,7 +9,9 @@ import { mergeSplitOverrides, mergeTiming, postCreditsIdClashes, splitOverrides,
 import {
   BrandKitSchema,
   CharacterBibleSchema,
+  ModelChoiceSchema,
   ModelsConfigSchema,
+  type ModelChoice,
   ProjectConfigSchema,
   ReleaseStatusSchema,
   ScriptSchema,
@@ -437,6 +439,19 @@ export async function writeEffectiveTiming(project: LoadedProject): Promise<void
 
 export async function loadModelsConfig(root = repoRoot()): Promise<ModelsConfig> {
   return readYamlFile(join(root, 'config', 'models.yaml'), ModelsConfigSchema);
+}
+
+/** `config/model-choice.yaml`: the workspace's default models, which a new production starts with (ADR 0078). */
+export const ModelDefaultsSchema = z.object({ version: z.literal(1).default(1), model_choice: ModelChoiceSchema }).strict();
+
+/** The workspace's default model choice, or undefined when none is saved. */
+export async function loadModelDefaults(root = repoRoot()): Promise<ModelChoice | undefined> {
+  const path = modelDefaultsPath(root);
+  return existsSync(path) ? (await readYamlFile(path, ModelDefaultsSchema)).model_choice : undefined;
+}
+
+export function modelDefaultsPath(root: string): string {
+  return join(root, 'config', 'model-choice.yaml');
 }
 
 export const DefaultsSchema = z.object({

@@ -24,3 +24,7 @@
 {"at":"2026-12-18T21:41:56.864Z","file":"tests/board-agent-panel.test.ts","branch":"st-219-bench-camera-shots-on-pika","commit":"91e2ec6d"}
 {"at":"2026-12-18T21:41:56.864Z","file":"tests/board-agent-start.test.ts","branch":"st-219-bench-camera-shots-on-pika","commit":"91e2ec6d"}
 {"at":"2026-12-18T21:41:56.864Z","file":"tests/set-library.test.ts","branch":"st-219-bench-camera-shots-on-pika","commit":"91e2ec6d"}
+{"at":"2026-12-22T09:26:47.859Z","file":"tests/board-agent-start.test.ts","branch":"feat/board-model-choice","commit":"2ee547a7"}
+{"at":"2026-12-22T09:26:47.859Z","file":"tests/set-library.test.ts","branch":"feat/board-model-choice","commit":"2ee547a7"}
+{"at":"2026-12-22T09:26:47.859Z","file":"tests/post-credits-track.test.ts","branch":"feat/board-model-choice","commit":"2ee547a7"}
+{"at":"2026-12-22T09:26:47.859Z","file":"tests/post-credits-render.test.ts","branch":"feat/board-model-choice","commit":"2ee547a7"}

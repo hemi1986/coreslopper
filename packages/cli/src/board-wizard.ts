@@ -11,10 +11,13 @@ import {
   removedProviderMessage,
   ModelChoiceSchema,
   ReferencesSchema,
+  SeriesSchema,
   LOCAL_PROVIDER,
   ValidationError,
   defaultLipSyncProvider,
+  explicitChoice,
   loadDefaults,
+  loadModelDefaults,
   loadModelsConfig,
   loadProject,
   lyricsSections,
@@ -265,7 +268,7 @@ function choice<T extends string>(value: unknown, options: readonly T[], name: s
 const REQUIRED_GROUPS = ['image', 'video', 'lipsync'] as const;
 
 /** The wizard's "Models" rows (ADR 0062): a model per group, optionally one per operation, each in the catalog. */
-async function modelChoiceInput(root: string, value: unknown): Promise<ModelChoice | undefined> {
+export async function modelChoiceInput(root: string, value: unknown): Promise<ModelChoice | undefined> {
   if (value === undefined || value === null) return undefined;
   const parsed = ModelChoiceSchema.safeParse(value);
   const missing = parsed.success ? REQUIRED_GROUPS.filter((group) => !parsed.data[group]) : [];
@@ -464,6 +467,8 @@ export interface NewEpisodeInput {
   episode: unknown;
   slug: unknown;
   budget: unknown;
+  /** The "Models" rows, as for a music video; left out, the episode copies its series' models. */
+  modelChoice?: unknown;
   /** `true`: never released publicly (`distribution: internal`). */
   internal?: unknown;
 }
@@ -473,7 +478,17 @@ export async function createEpisode(root: string, input: NewEpisodeInput): Promi
   const series = slugOf(input.series);
   const episode = typeof input.episode === 'string' ? Number(input.episode) : input.episode;
   if (typeof episode !== 'number' || !Number.isInteger(episode) || episode < 1) throw new ValidationError('the episode number is a whole number from 1');
-  const dir = await createProject({ root, slug: slugOf(input.slug), kind: 'episode', series, episode, budget: budget(input.budget), ...distribution(input.internal) });
+  const models = await modelChoiceInput(root, input.modelChoice);
+  const dir = await createProject({
+    root,
+    slug: slugOf(input.slug),
+    kind: 'episode',
+    series,
+    episode,
+    budget: budget(input.budget),
+    ...(models ? { modelChoice: models } : {}),
+    ...distribution(input.internal),
+  });
   await finishSetup(dir);
   return dir;
 }
@@ -579,7 +594,7 @@ export interface WizardOptions {
   providers: Partial<Record<ProviderName, boolean>>;
   minimumBudgetUsd: number;
   formats: string[];
-  series: Array<{ slug: string; title: string; canonReady: boolean; remainingUsd?: number; next?: { episode: number; title: string }; created: number[] }>;
+  series: Array<{ slug: string; title: string; canonReady: boolean; remainingUsd?: number; next?: { episode: number; title: string }; created: number[]; modelChoice: ModelChoice }>;
   slugs: string[];
   /** The library characters a meme can take, sorted by id. */
   library: Array<{ id: string; name: string }>;
@@ -588,11 +603,15 @@ export interface WizardOptions {
   models: BoardCatalog;
   /** The lip-sync provider each video provider defaults to (`defaultLipSyncProvider`). */
   lipsyncDefaults: Record<string, string>;
+  /** The workspace's default models (`config/model-choice.yaml`), preselected for a new production (ADR 0078). */
+  defaultModels?: ModelChoice;
 }
 
 /** What the wizard offers: providers with credentials, the series with their next planned episode, and the slugs in use. */
 export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = process.env): Promise<WizardOptions> {
   const series: WizardOptions['series'] = [];
+  const catalog = modelCatalog(await loadModelsConfig(root));
+  const defaultModels = await loadModelDefaults(root);
   for (const dir of await seriesDirs(root)) {
     const view = await productionSeries(dir);
     if ('error' in view) continue;
@@ -605,6 +624,7 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
       ...(view.budget.remainingUsd !== undefined ? { remainingUsd: view.budget.remainingUsd } : {}),
       ...(next ? { next: { episode: next.episode, title: next.title } } : {}),
       created: status.episodes.filter((episode) => episode.slug).map((episode) => episode.episode),
+      modelChoice: explicitChoice(catalog, await readYamlFile(join(dir, 'series.yaml'), SeriesSchema)),
     });
   }
   return {
@@ -621,7 +641,8 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
       .map((entry) => ({ id: entry.id, name: entry.name }))
       .sort((a, b) => a.id.localeCompare(b.id)),
     memeDefaultBudgetUsd: MEME_DEFAULT_BUDGET_USD,
-    models: boardCatalog(modelCatalog(await loadModelsConfig(root))),
+    models: boardCatalog(catalog),
+    ...(defaultModels ? { defaultModels } : {}),
     lipsyncDefaults: Object.fromEntries(VIDEO_PROVIDERS.map((provider) => [provider, defaultLipSyncProvider(provider)])),
   };
 }

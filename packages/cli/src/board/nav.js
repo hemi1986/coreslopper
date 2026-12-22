@@ -19,7 +19,8 @@ export const NAV_GROUPS = [
 /** The entry a route marks: a project's views and a series mark Projects. */
 export function activeEntry(active) {
   const kind = String(active || 'overview').split(':')[0];
-  return kind === 'project' || kind === 'document' || kind === 'release' || kind === 'review' || kind === 'series' || kind === 'agent' || kind === 'series-agent' ? 'projects' : kind;
+  if (kind === 'default-models') return 'overview';
+  return kind === 'project-models' || kind === 'series-models' || kind === 'project' || kind === 'document' || kind === 'release' || kind === 'review' || kind === 'series' || kind === 'agent' || kind === 'series-agent' ? 'projects' : kind;
 }
 
 function entry(text, hash, selected, className) {

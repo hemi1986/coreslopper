@@ -53,6 +53,8 @@ export const NOT_SHIPPED = [
   '.release-please-manifest.json',
   // A workspace's own channel; init and update never create or replace it.
   'config/channel.yaml',
+  // The workspace's own default models (ADR 0078), written by the board.
+  'config/model-choice.yaml',
 ];
 
 /** Tracked paths that ship at the same path. */

@@ -42,7 +42,7 @@ export interface NewProjectOptions {
   lipsyncProvider?: LipSyncProviderKind;
   /** `providers.audio`; unset writes nothing (the local default). */
   audioProvider?: AudioProviderKind;
-  /** The board wizard's model per group and operation (ADR 0062), written as `model_choice`; `new` writes none. An episode copies its series'. */
+  /** The board wizard's model per group and operation (ADR 0062), written as `model_choice`. An episode without one copies its series'. */
   modelChoice?: ModelChoice;
   /** Defaults to `music-video`. An episode takes formats, providers, model choice, and brand from its series. */
   kind?: ProjectKind;
@@ -54,6 +54,16 @@ export interface NewProjectOptions {
   distribution?: Distribution;
   /** Workspace root. Defaults to the repository root discovered from cwd. */
   root?: string;
+}
+
+/** The providers a model choice's group picks run on: `providers.<group>` never differs from the group's pick. */
+export function choiceProviders(choice: ModelChoice | undefined): Partial<ProjectConfig['providers']> {
+  return {
+    ...(choice?.image ? { image: choice.image.provider } : {}),
+    ...(choice?.video ? { video: choice.video.provider } : {}),
+    ...(choice?.lipsync ? { lipsync: choice.lipsync.provider } : {}),
+    ...(choice?.audio ? { audio: choice.audio.provider } : {}),
+  };
 }
 
 function titleFromSlug(slug: string): string {
@@ -157,16 +167,14 @@ export async function createProject(options: NewProjectOptions): Promise<string>
           })),
         },
     providers: series
-      ? structuredClone(series.providers)
+      ? { ...structuredClone(series.providers), ...choiceProviders(options.modelChoice) }
       : {
           image: options.imageProvider ?? 'mock',
           video: options.videoProvider ?? 'mock',
           lipsync: options.lipsyncProvider ?? defaultLipSyncProvider(options.videoProvider ?? 'mock'),
           ...(options.audioProvider ? { audio: options.audioProvider } : {}),
         },
-    ...(series
-      ? series.model_choice ? { model_choice: structuredClone(series.model_choice) } : {}
-      : options.modelChoice ? { model_choice: structuredClone(options.modelChoice) } : {}),
+    ...((options.modelChoice ?? series?.model_choice) ? { model_choice: structuredClone(options.modelChoice ?? series!.model_choice!) } : {}),
     brand: series ? series.brand : options.brand ?? 'example',
     models: {},
   };

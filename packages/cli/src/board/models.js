@@ -98,7 +98,7 @@ export function pickOf(provider, value) {
 export function valueOf(catalog, pick) {
   const model = findModel(catalog, pick.provider, pick.model);
   const preset = pick.preset || aliasPreset(catalog, pick.provider, pick.model) || (model && defaultPreset(model));
-  return model && preset ? model.id + '\t' + preset : pick.model;
+  return model && preset ? model.id + '\t' + preset : model ? model.id : pick.model;
 }
 /**
  * A pick's model: by id, by an earlier id of it (`aliases`), else by a slug one of its operations sends (picks

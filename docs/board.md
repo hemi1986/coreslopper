@@ -59,12 +59,28 @@ The port is published on 127.0.0.1 only, since the board writes release approval
 
 - **Music video**: title, artist, slug, budget, providers (those with credentials in `.env` are marked), sung language, rights, license. Then the lyrics: paste them, let **Propose tags** add section tags (a block that repeats becomes `[Chorus]`, every other block a numbered `[Verse n]`), correct them, and save; the section list shows what the analyzer will see. Then the song and the vocal stem: the upload runs `import-song`, converting MP3, FLAC, AIFF, M4A, or OGG to WAV. Then your **references** and the **characters from the library** to take along. **Finish setup** marks `setup` done; type `/new-video <slug>` in Claude Code, which starts with the brief.
 - **Series**: title, slug, budget, master format, providers; then references (characters with photos and voice recordings, sets, look, concepts) and characters from the library. Then `/new-series <slug>` grills the bible and builds the canon.
-- **Episode**: the series, the episode number (the next planned one is proposed), slug, and budget; then references (a storyboard, a script draft). Then `/new-episode <slug>` grills the script.
+- **Episode**: the series, the episode number (the next planned one is proposed), slug, budget, and models (preselected from its series; what you pick here is the episode's own); then references (a storyboard, a script draft). Then `/new-episode <slug>` grills the script.
 - **Meme**: title, slug, budget (10 USD by default), providers, the **idea** (required) and the **setting** (optional), in your words, and the characters from the library you want (none is fine: then Claude invents them from the idea). The idea and the setting go into `pitch.md`, where the grilling starts; nothing in it is decided yet. **Create** makes the meme in its one 9:16 format with its setup done, so `/new-meme <slug>` starts with the script; then add references. In a terminal: `npm run cli -- new <slug> --kind meme --idea "…" [--setting "…"]`, and `character use` for the characters.
+
+Music videos, series, and memes start with the workspace's **default models** when you saved some (see [Models](#models)).
 
 References are files or links with a kind (look, character, location, storyboard, concept, footage, voice, other), what they show, and what you want from them. They are listed in `references.yaml` of the project or canon, with the files in `assets/references/`; the agent opens them before the grilling. In a terminal: `npm run cli -- reference add projects/<slug> --file <path> --kind storyboard --note "<what for>"`, `reference link`, `reference list`, `reference remove`, and `--series` for a canon. Uploads take up to 1 GB of audio and 4 GB per reference.
 
 A project the wizard started shows on the production page with a link back to it until its setup is done.
+
+## Models
+
+The models of a production can change after it was created ([ADR 0078](adr/0078-models-change-on-the-board.md)). **Models → See and change the models** on a project's or series' page (`#/p/<slug>/models`, `#/s/<slug>/models`) opens the same fields as the wizard with what the production runs on today. **Save** checks first what the change means:
+
+- **No assets on another model yet**: the models just change.
+- **Shots already have assets**: the board says how many images, clips, and lip-sync clips would change and what one attempt each costs, and asks whether to generate them again. **No** only changes the models; everything that exists stays. **Yes** puts those assets back into the generation queue as their next attempt and opens the stages from `assets` on, so `/video-next <slug>` makes them; the old attempts are kept. A new image model takes the clips along that start from its pictures. Characters, sets, voices, and sounds are never made again, and a shot with its own model in the storyboard keeps it.
+- A clip prompt built from the storyboard is built again for the new model. One written by hand in a form the new model does not take waits as **needs a fix** for the agent.
+
+The change is refused while the generation queue runs. Generating again is also refused while a stage runs, once the release is approved (revoke the approval first), and once it has started.
+
+A **series** changes its canon and every new episode; existing episodes have their own models, so the page lists them and you tick the ones to change too. Each one with assets gets its own question.
+
+**Default models** at the top of the production view (`#/models`) sets what a new music video, series, or meme starts with, in `config/model-choice.yaml` of the workspace. `new` and `new-series` in a terminal use them too when the command names no provider. Existing productions keep their models.
 
 ## Characters
 

@@ -30,6 +30,8 @@ Ask in one round, with a recommended answer for each:
 - **Sung language** as an ISO code (`de`, `en`, …).
 - **Rights**: who owns the song, and its license (for example "own song, all rights").
 
+When `config/model-choice.yaml` exists, the user has saved default models: name them, and leave every provider flag out unless the user wants others for this one.
+
 Then create the project from the repository root:
 
 ```bash

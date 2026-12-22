@@ -258,6 +258,9 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-273](ST-273-release-texts-credit-world-media.md) | The release texts credit the media of a set world | domain | Release | should | – | medium | ST-257, ST-261 |
 | [ST-274](ST-274-meridian-guide-and-workspace-files.md) | The Meridian guide, the workspace files and the licence note | chore | – | should | – | low | ST-255, ST-268, ST-270 |
 | [ST-275](ST-275-a-set-world-reaches-the-film.md) | A set world goes from the set bible to the rendered film | feature-check | – | should | – | medium | all of `meridian` |
+| [ST-276](ST-276-change-the-models-of-a-production.md) | Change the models of a production on the board | task | – | should | – | – | – |
+| [ST-277](ST-277-models-of-episodes-and-series.md) | Pick models for an episode and change those of a series | task | – | should | – | – | – |
+| [ST-278](ST-278-default-models-of-the-workspace.md) | Default models for new productions | task | – | should | – | – | – |
 | [ST-018](ST-018-the-boards-sounds-view.md) | The board's Sounds view | task | – | could | – | – | ST-001, ST-002, ST-003, ST-006 |
 | [ST-019](ST-019-spike-tiktok-trending-audio.md) | Spike: can a meme use TikTok's trending audio? | spike | – | could | – | – | – |
 | [ST-054](ST-054-the-microsite-data-names-the-aspect.md) | The microsite data names the video's aspect | task | – | could | – | – | ST-048 |

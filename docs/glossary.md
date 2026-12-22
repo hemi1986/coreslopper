@@ -627,8 +627,13 @@ The kind of a generation: `generateImage`, `editImage`, `textToVideo`, `imageToV
 _Avoid_: endpoint, task, mode
 
 **Model Choice**:
-The models a production runs on: per **Model Group** a provider and a catalog model, and optionally another model for a single **Catalog Operation**, in `model_choice` of `project.yaml` (an episode copies its series' `series.yaml`). The user picks it in the board wizard; a shot may override a group or an operation in the storyboard when the user asks for it in a shot round, and the contact sheet shows every override. Each operation runs on the model the choice resolves to (ADR 0062); an agent never picks a model.
+The models a production runs on: per **Model Group** a provider and a catalog model, and optionally another model for a single **Catalog Operation**, in `model_choice` of `project.yaml` (an episode copies its series' `series.yaml`). The user picks it in the board wizard and may change it later on the board (ADR 0078); a shot may override a group or an operation in the storyboard when the user asks for it in a shot round, and the contact sheet shows every override. Each operation runs on the model the choice resolves to (ADR 0062); an agent never picks a model.
 _Avoid_: model preset, model role
+
+**Default Models**:
+The **Model Choice** a new production of its own (a music video, a series, a meme) starts with, in `config/model-choice.yaml` of the workspace. The board writes it; a change never touches an existing production, and an episode starts from its series' models instead.
+_UI (en)_: Default models
+_Avoid_: global models, standard models
 
 **Model Catalog**:
 The list in `config/models.yaml` of every model coreslopper runs: per model a provider, an id, a label, and per **Catalog Operation** the slug or **ComfyUI Workflow** it sends with its params, price, and length limit, one of them `default: true` per provider and operation. A **Model Choice** picks from it; what the chosen provider cannot do runs on the local default.

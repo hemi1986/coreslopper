@@ -8,19 +8,17 @@
 import { addStrings, api, copyButton, el, go, pending, post, projectFile, setLang, showError, t, upload } from './lib.js';
 import { libraryPicker } from './characters.js';
 import { setsPicker } from './sets.js';
-import { GROUPS, groupModels, modelOptions, operationRows, pickOf } from './models.js';
+import { field, modelsForm, select } from './models-form.js';
+
+export { bestProvider, providersFor, videoDefaultProvider } from './models-form.js';
 
 addStrings({
   de: {
     newTitle: 'Neu anlegen', newVideo: 'Musikvideo', newVideoSub: 'Zu einem fertigen Song: Projektdaten, Lyrics, Song, Referenzen, Figuren.',
     newSeries: 'Serie', newSeriesSub: 'Der Canon einer Serie: Daten und Referenzen für Figuren, Sets, Look.', newEpisode: 'Episode', newEpisodeSub: 'Eine Episode einer Serie, deren Canon fertig ist.',
-    title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', providerVast: 'vast – MiniMax H3 auf vast.ai', audioProvider: 'Stimmen und Sounds',
+    title: 'Titel', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Nur intern (nicht öffentlich, kein Release-Paket)', audioProvider: 'Stimmen und Sounds',
     language: 'Gesungene Sprache (ISO, z. B. de)', rights: 'Rechte (wem gehört der Song?)', license: 'Lizenz', format: 'Hauptformat',
-    models: 'Modelle', modelProvider: 'Anbieter', modelModel: 'Modell', noModel: '(kein Modell in config/models.yaml)',
-    basicGroup: { video: 'Basic-Video', lipsync: 'Basic-Lip-Sync' }, hardGroup: { video: 'Hard-Video', lipsync: 'Hard-Lip-Sync' },
-    hardSame: '– wie Basic –', hardHelp: 'Shots, die das Storyboard als schwer markiert (schnelle Bewegung, viele Personen, kleine Gesichter), laufen auf dem Hard-Modell; ohne Hard-Modell auf dem Basic-Modell.',
-    modelsHelp: 'Pro Gruppe ein Anbieter und ein Modell. Was das Modell nicht kann, übernimmt der Standard des Anbieters (sonst lokal); unter „Pro Operation“ siehst und änderst du jede einzelne.',
-    create: 'Anlegen', noKey: '(kein Zugang in .env)', minimum: function (v) { return 'mindestens $' + v; }, taken: 'Diesen Slug gibt es schon.',
+    create: 'Anlegen', minimum: function (v) { return 'mindestens $' + v; }, taken: 'Diesen Slug gibt es schon.',
     stepData: 'Projekt', stepLyrics: 'Lyrics', stepSong: 'Song und Vocal-Stem', stepRefs: 'Referenzen', stepChars: 'Figuren aus der Bibliothek', stepSets: 'Sets aus der Bibliothek', stepDone: 'Fertig',
     lyricsHelp: 'Die kompletten Lyrics einfügen. Jede Zeile gehört unter einen Section-Tag wie [Verse 1] oder [Chorus]; Suno-Klammern bleiben, wie sie sind.',
     propose: 'Tags vorschlagen', saveLyrics: 'Lyrics speichern', sections: 'Sections', saved: 'gespeichert',
@@ -46,13 +44,9 @@ addStrings({
   en: {
     newTitle: 'Create', newVideo: 'Music video', newVideoSub: 'For a finished song: project data, lyrics, song, references, characters.',
     newSeries: 'Series', newSeriesSub: 'A series canon: data and references for characters, sets, and look.', newEpisode: 'Episode', newEpisodeSub: 'An episode of a series whose canon is complete.',
-    title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', providerVast: 'vast – MiniMax H3 on vast.ai', audioProvider: 'Voices and sounds',
+    title: 'Title', artist: 'Artist', slug: 'Slug', budget: 'Budget (USD)', internal: 'Internal only (not released publicly, no release package)', audioProvider: 'Voices and sounds',
     language: 'Sung language (ISO, e.g. en)', rights: 'Rights (who owns the song?)', license: 'License', format: 'Master format',
-    models: 'Models', modelProvider: 'Provider', modelModel: 'Model', noModel: '(no model in config/models.yaml)',
-    basicGroup: { video: 'Basic video', lipsync: 'Basic lip-sync' }, hardGroup: { video: 'Hard video', lipsync: 'Hard lip-sync' },
-    hardSame: '– same as basic –', hardHelp: 'Shots the storyboard marks hard (fast motion, many people, small faces) run on the hard model; without one they run on the basic model.',
-    modelsHelp: 'One provider and one model per group. What the model cannot do runs on the provider’s default (else locally); “Per operation” shows and changes each one.',
-    create: 'Create', noKey: '(no access in .env)', minimum: function (v) { return 'at least $' + v; }, taken: 'This slug exists already.',
+    create: 'Create', minimum: function (v) { return 'at least $' + v; }, taken: 'This slug exists already.',
     stepData: 'Project', stepLyrics: 'Lyrics', stepSong: 'Song and vocal stem', stepRefs: 'References', stepChars: 'Characters from the library', stepSets: 'Sets from the library', stepDone: 'Done',
     lyricsHelp: 'Paste the complete lyrics. Every line belongs under a section tag like [Verse 1] or [Chorus]; Suno parentheses stay as they are.',
     propose: 'Propose tags', saveLyrics: 'Save lyrics', sections: 'Sections', saved: 'saved',
@@ -88,111 +82,7 @@ function internalBox() {
   return { box: box, node: el('label', { class: 'form-field' }, [el('span', {}, [box, ' ' + t('internal')])]) };
 }
 
-function field(label, input, hint) { return el('label', { class: 'form-field' }, [el('span', { text: label }), input, hint ? el('span', { class: 'sub', text: hint }) : null]); }
 function input(attrs) { return el('input', Object.assign({ class: 'text' }, attrs)); }
-function select(values, labels, selected) {
-  return el('select', { class: 'text' }, values.map(function (v, i) { return el('option', { value: v, selected: v === selected ? true : undefined, text: labels[i] }); }));
-}
-/**
- * The providers of a model group, from the provider table the server sends with the catalog (`opts.models.providers`,
- * mock first; `opts` are the wizard options). Clips also run on `vast`, MiniMax H3 on a rented vast.ai GPU (ADR 0059), never preselected.
- */
-export function providersFor(opts, group) {
-  return opts.models.providers.filter(function (p) { return p.groups.indexOf(group) >= 0; }).map(function (p) { return p.name; });
-}
-/** The first cloud provider the workspace has a key for, else the mock: the wizard's preselected provider. */
-export function bestProvider(opts) {
-  const ready = opts.models.providers.filter(function (p) { return p.hosting === 'cloud' && opts.providers[p.name]; })[0];
-  return ready ? ready.name : 'mock';
-}
-/** The preselected provider for clips: the local one when the workspace has it set up, else the best cloud one. */
-export function videoDefaultProvider(opts) {
-  const local = opts.models.local;
-  return opts.providers[local] ? local : bestProvider(opts);
-}
-const PROVIDER_LABELS = { vast: 'providerVast' };
-function providerSelect(kinds, selected) {
-  return select(kinds, kinds.map(function (k) { return (PROVIDER_LABELS[k] ? t(PROVIDER_LABELS[k]) : k) + (options.providers[k] === false ? ' ' + t('noKey') : ''); }), selected);
-}
-/**
- * The "Models" field group (ADR 0062): Images, Video, Lip-sync, Audio – each a provider and a catalog model, and under
- * "Per operation" what every operation of the group runs on, each changeable. `value()` is the `modelChoice` the
- * create routes take: the four group picks plus the operations the user set.
- */
-function modelsGroup(imageDefault, videoDefault) {
-  const catalog = options.models;
-  const defaults = { image: imageDefault, video: videoDefault, lipsync: options.lipsyncDefaults[videoDefault] || videoDefault, audio: options.providers[options.models.local] === false ? 'mock' : options.models.local };
-  const allowed = { image: providersFor(options, 'image'), video: providersFor(options, 'video'), lipsync: providersFor(options, 'lipsync'), audio: providersFor(options, 'audio') };
-  // Filled below; the operation rows read every group's provider through providersNow.
-  let groups = [];
-  groups = GROUPS.map(function (group) {
-    // Only providers the catalog has a model of this group at.
-    const offered = allowed[group].filter(function (k) { return groupModels(catalog, group, k).length; });
-    const provider = providerSelect(offered, offered.indexOf(defaults[group]) >= 0 ? defaults[group] : offered[0]);
-    const model = el('select', { class: 'text', 'data-group': group });
-    const entry = { group: group, provider: provider, model: model };
-    entry.pick = function () { return model.value ? pickOf(provider.value, model.value) : undefined; };
-    entry.operations = operationRows(catalog, group, entry.pick, function () { return []; }, providersNow);
-    const fill = function () {
-      const models = groupModels(catalog, group, provider.value);
-      model.innerHTML = '';
-      if (!models.length) model.appendChild(el('option', { value: '', text: t('noModel') }));
-      const offers = modelOptions(models, catalog.primary[group], catalog);
-      offers.forEach(function (o) { model.appendChild(el('option', { value: o.value, text: o.text })); });
-      // The provider's default for the group is preselected, on its default preset.
-      if (offers[0]) model.value = offers[0].value;
-      model.disabled = !models.length;
-    };
-    provider.onchange = function () { fill(); entry.operations.refresh(); };
-    model.onchange = function () { entry.operations.refresh(); };
-    fill();
-    entry.node = el('div', { class: 'model-group' }, [
-      el('div', { class: 'form-row' }, [field(((t('basicGroup') || {})[group] || t('groupNames')[group]) + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]),
-      entry.operations.node
-    ]);
-    if (group === 'video' || group === 'lipsync') entry.hard = hardPicker(group, offered, entry);
-    return entry;
-  });
-  /** The optional hard pick of a group: a provider and a model, or "same as basic" (no pick). */
-  function hardPicker(group, offered, basic) {
-    const provider = providerSelect(offered, basic.provider.value);
-    const model = el('select', { class: 'text', 'data-group': group + '_hard' });
-    const fill = function () {
-      model.innerHTML = '';
-      model.appendChild(el('option', { value: '', text: t('hardSame') }));
-      modelOptions(groupModels(catalog, group, provider.value), catalog.primary[group], catalog).forEach(function (o) { model.appendChild(el('option', { value: o.value, text: o.text })); });
-      model.value = '';
-    };
-    provider.onchange = fill;
-    fill();
-    return {
-      node: el('div', { class: 'form-row hard-pick' }, [field(t('hardGroup')[group] + ' – ' + t('modelProvider'), provider), field(t('modelModel'), model)]),
-      pick: function () { return model.value ? pickOf(provider.value, model.value) : undefined; }
-    };
-  }
-  function providersNow() {
-    const out = {};
-    groups.forEach(function (g) { out[g.group] = g.provider.value; });
-    return out;
-  }
-  groups.forEach(function (g) { g.operations.refresh(); });
-  return {
-    node: el('div', {}, [el('h4', { class: 'section-title', text: t('models') }), el('p', { class: 'meta', text: t('modelsHelp') })].concat(groups.map(function (g) {
-      return g.hard ? el('div', {}, [g.node, g.hard.node, el('p', { class: 'meta', text: t('hardHelp') })]) : g.node;
-    }))),
-    value: function () {
-      const choice = {};
-      groups.forEach(function (g) {
-        const pick = g.pick();
-        if (pick) choice[g.group] = pick;
-        const hard = g.hard && g.hard.pick();
-        if (hard) choice[g.group + '_hard'] = hard;
-        Object.assign(choice, g.operations.value());
-      });
-      return choice;
-    }
-  };
-}
 /** The command to type in Claude Code; `link` (the project or series page) is the way out of the wizard. */
 function commandBox(text, command, link) {
   return el('div', { class: 'next' }, [el('span', { text: text }), el('code', { text: command }), copyButton(command, { copy: t('copy'), copied: t('copied') }), link || null]);
@@ -275,7 +165,7 @@ function videoForm() {
   node.appendChild(el('h2', { text: t('newVideo'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({ required: true }), artist = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: '50' });
-  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
+  const models = modelsForm(options, options.defaultModels);
   const language = input({ value: navigator.language ? navigator.language.slice(0, 2) : 'en' });
   const rights = input({}), license = input({});
   const internal = internalBox();
@@ -374,7 +264,7 @@ function seriesForm() {
   node.appendChild(el('h2', { text: t('newSeries'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({}), slug = input({ pattern: '[a-z0-9][a-z0-9-]*' }), budget = input({ type: 'number', min: 1, step: '1', value: '100' });
   const format = select(options.formats, options.formats, '9x16');
-  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
+  const models = modelsForm(options, options.defaultModels);
   let slugEdited = false;
   title.oninput = function () { if (!slugEdited) slug.value = slugify(title.value); };
   slug.oninput = function () { slugEdited = true; };
@@ -417,22 +307,28 @@ function episodeForm() {
   const info = el('p', { class: 'meta' });
   const error = el('p', { class: 'error' });
   const internal = internalBox();
+  // The episode's own models, preselected from its series; another series brings its own.
+  const modelsBox = el('div', {});
+  let models;
+  const fillModels = function (s) { models = modelsForm(options, s.modelChoice); modelsBox.innerHTML = ''; modelsBox.appendChild(models.node); };
   const fill = function () {
     const s = options.series.filter(function (x) { return x.slug === series.value; })[0];
     number.value = s.next ? s.next.episode : (Math.max.apply(null, [0].concat(s.created)) + 1);
     slug.value = s.slug + '-' + String(number.value).padStart(2, '0');
     info.textContent = (s.next ? s.next.title + ' · ' : '') + (s.remainingUsd !== undefined ? t('remaining')(s.remainingUsd.toFixed(2)) : '');
     error.textContent = s.canonReady ? '' : t('canonNotReady');
+    fillModels(s);
   };
   series.onchange = fill;
   number.oninput = function () { slug.value = series.value + '-' + String(number.value).padStart(2, '0'); };
   fill();
   const form = el('form', { class: 'card form' }, [
-    el('div', { class: 'form-row' }, [field(t('series'), series), field(t('episode'), number), field(t('slug'), slug), field(t('budget'), budget)]),
-    internal.node, info, error, el('button', { class: 'primary', type: 'submit', text: t('create') })
+    el('div', { class: 'form-row' }, [field(t('series'), series), field(t('episode'), number), field(t('slug'), slug), field(t('budget'), budget)]), info,
+    modelsBox,
+    internal.node, error, el('button', { class: 'primary', type: 'submit', text: t('create') })
   ]);
   form.onsubmit = pending(function () {
-    return post('/api/new/episode', { series: series.value, episode: Number(number.value), slug: slug.value, budget: Number(budget.value), internal: internal.box.checked })
+    return post('/api/new/episode', { series: series.value, episode: Number(number.value), slug: slug.value, budget: Number(budget.value), modelChoice: models.value(), internal: internal.box.checked })
       .then(function (r) { go('#/new/episode/' + r.slug); })
       .catch(function (e) { error.textContent = e.message; });
   });
@@ -457,7 +353,7 @@ function memeForm() {
   node.appendChild(el('h2', { text: t('newMeme'), style: 'margin:0 0 16px;font-size:20px' }));
   const title = input({ required: true }), slug = input({ required: true, pattern: '[a-z0-9][a-z0-9-]*' });
   const budget = input({ type: 'number', min: options.minimumBudgetUsd, step: '1', value: String(Math.max(options.memeDefaultBudgetUsd, options.minimumBudgetUsd)) });
-  const models = modelsGroup(bestProvider(options), videoDefaultProvider(options));
+  const models = modelsForm(options, options.defaultModels);
   const idea = el('textarea', { class: 'note-input', rows: 4, required: true });
   const setting = input({});
   const internal = internalBox();

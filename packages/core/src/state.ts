@@ -251,8 +251,14 @@ export function assertMusicVideo(state: Pick<State, 'kind'>): void {
  * skipped (user, 2026-11-30).
  */
 function resetFromStoryboard(state: State): void {
+  resetStagesFrom(state, 'storyboard');
+}
+
+/** Return `first` and every later stage to pending, as `resetFromStoryboard` does from the storyboard on. */
+export function resetStagesFrom(state: State, first: string): void {
   const list = projectStages(state);
-  const from = list.findIndex((stage) => stage.id === 'storyboard');
+  const from = list.findIndex((stage) => stage.id === first);
+  if (from < 0) throw new Error(`Unknown stage "${first}".`);
   for (const stage of list.slice(from)) {
     state.stages[stage.id] ??= { status: 'pending', outputs: [], attempts: 0 };
     if (state.stages[stage.id]!.status === 'skipped') continue;

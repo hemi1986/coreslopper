@@ -15,6 +15,7 @@ addStrings({
     budget: 'Budget', spent: 'ausgegeben', reserved: 'reserviert', since: 'seit', stage: 'Stage', status: 'Status', attempts: 'Versuche', when: 'Zeit', error: 'Fehler',
     queue: 'Generierungs-Queue', queueStates: { pending: 'offen', generating: 'generiert', reviewing: 'im Review', passed: 'bestanden', 'needs-fix': 'braucht Fix', error: 'Fehler' },
     reviews: 'Art-Director-Reviews', failedReviews: function (n) { return n + ' Review(s) nicht bestanden'; }, documents: 'Dokumente', noDocument: 'Dokument nicht gefunden', renders: 'Renders',
+    models: 'Modelle', modelsText: 'Mit welchen Modellen Bilder, Clips, Lip-Sync und Ton entstehen.', changeModels: 'Modelle ansehen und ändern', defaultModels: 'Standard-Modelle',
     setWorlds: '3D-Welt', plan: 'Plan',
     noRenders: 'Noch kein Render.', interactiveNote: 'interaktiv',
     next: {
@@ -54,6 +55,7 @@ addStrings({
     budget: 'Budget', spent: 'spent', reserved: 'reserved', since: 'for', stage: 'Stage', status: 'Status', attempts: 'Attempts', when: 'Time', error: 'Error',
     queue: 'Generation queue', queueStates: { pending: 'pending', generating: 'generating', reviewing: 'in review', passed: 'passed', 'needs-fix': 'needs a fix', error: 'error' },
     reviews: 'Art-director reviews', failedReviews: function (n) { return n + ' review(s) failed'; }, documents: 'Documents', noDocument: 'Document not found', renders: 'Renders',
+    models: 'Models', modelsText: 'The models that make images, clips, lip-sync, and audio.', changeModels: 'See and change the models', defaultModels: 'Default models',
     setWorlds: '3D world', plan: 'Plan',
     noRenders: 'No render yet.', interactiveNote: 'interactive',
     next: {
@@ -221,6 +223,7 @@ function renderOverview(data) {
   const hasDemos = data.projects.concat(data.series).some(function (p) { return p.demo === true; });
   main.appendChild(el('div', { class: 'toolbar' }, [
     el('h2', { text: t('production'), style: 'margin:0;font-size:20px' }), watchdogLine(),
+    el('a', { class: 'default-models', href: '#/models', text: t('defaultModels') }),
     hasDemos && !only ? demoSwitch(function () { renderOverview(data); }) : null
   ]));
   if (!data.projects.length && !data.series.length) { main.appendChild(el('p', { class: 'empty', text: t('noWork') })); return; }
@@ -259,6 +262,11 @@ function setWorldsSection(scope, slug, setWorlds) {
   }))]);
 }
 
+/** The way to a production's model settings. */
+function modelsSection(hash) {
+  return section(t('models'), [el('p', { class: 'meta', text: t('modelsText') }), el('a', { class: 'change-models', href: hash, text: t('changeModels') + ' →' })]);
+}
+
 function renderProject(p) {
   const main = document.getElementById('main');
   main.innerHTML = '';
@@ -293,6 +301,8 @@ function renderProject(p) {
     el('div', { class: 'meta' }, [usd(b.spentUsd) + ' ' + t('spent') + ' · ' + usd(b.reservedUsd) + ' ' + t('reserved') + ' · ' + usd(b.totalUsd)]),
     budgetBar(b.totalUsd, b.spentUsd)
   ]));
+
+  main.appendChild(modelsSection('#/p/' + p.slug + '/models'));
 
   if (p.documents.length) main.appendChild(section(t('documents'), [el('div', { class: 'docs' }, p.documents.map(function (doc) {
     return el('a', { href: documentHash(p.slug, doc.path), text: doc.label });
@@ -338,6 +348,7 @@ function renderSeries(s) {
     el('div', { class: 'meta' }, [usd(b.canonSpentUsd) + ' ' + t('canonSpent') + ' · ' + usd(b.episodeBudgetsUsd) + ' ' + t('episodeBudgets') + ' · ' + usd(b.remainingUsd) + ' ' + t('uncommitted') + ' / ' + usd(b.totalUsd)]),
     budgetBar(b.totalUsd, b.canonSpentUsd + b.episodeBudgetsUsd)
   ]));
+  main.appendChild(modelsSection('#/s/' + s.slug + '/models'));
   main.appendChild(section(t('canon'), [
     el('div', { class: 'meta' }, [t('characters') + ' ' + s.characters + ' · ' + t('sets') + ' ' + s.sets]),
     s.canonGaps.length ? el('ul', {}, s.canonGaps.map(function (gap) { return el('li', { class: 'error', text: gap }); })) : null
