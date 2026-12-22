@@ -167,6 +167,36 @@ describe('world direction checks beyond the scenarios', () => {
     }
   });
 
+  it('takes the camera keys of Meridian 0.6.0 and reads a switch at a frame or an anchor', async () => {
+    const accepted = await workspace({
+      direction: {
+        target: 'door',
+        pitch_arc: 0,
+        focus: { target: 'sign', source: 'door', window: { start: 0.2, end: 0.6 } },
+        window: { start: 0, end: 0.8 },
+        lock_eye_at: 1,
+        portrait: { fov: 50, must_see: ['sign'] },
+        reflector: { receiver: 'floor' },
+        switches: [
+          { circuit: 'neon', frame: 0, level: 0 },
+          { circuit: 'neon', frame: { type: 'downbeat', index: 2 }, level: 1 },
+        ],
+      },
+    });
+    expect((await check(accepted)).switches).toEqual([{ frame: 0 }, { frame: 45 }]);
+
+    const cases: [unknown, string][] = [
+      [[{ circuit: 'neon', frame: 120, level: 1 }], "shot-003: switch 1 is at frame 120, outside the shot's 120 frames"],
+      [[{ circuit: 'neon', level: 1 }], 'shot-003: switch 1 needs a frame'],
+      [[{ frame: 1.5 }], 'shot-003: switch 1 frame is neither a frame of the shot (an integer from 0) nor an anchor'],
+      ['neon', 'assets/worlds/shot-003.yaml: switches is a list'],
+    ];
+    for (const [switches, message] of cases) {
+      const target = await workspace({ direction: { target: 'door', switches } });
+      expect(await refusal(() => check(target))).toEqual([message]);
+    }
+  });
+
   it('numbers the actions and effects from 1 in their list', async () => {
     const target = await workspace({
       direction: { target: 'door', actions: [{ end: 5 }, { end: 200 }], effects: [{ start: 0, stop: 5 }, { start: 0, stop: 500 }] },

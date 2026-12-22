@@ -9,18 +9,20 @@ It is optional. Without it, everything else works as before, and `doctor` shows 
 A set world gives two things:
 
 - **Rendered plates.** A plate with a plate view is rendered from the set world instead of generated, so geometry and light are the same in every plate. Keyframes with characters are edited from these plates as usual.
-- **World shots.** A storyboard shot of source `world` shows the place itself, rendered by Meridian: a camera move through the set, a door that opens on the downbeat, sparks on the drop.
+- **World shots.** A storyboard shot of source `world` shows the place itself, rendered by Meridian: a camera move through the set, a door that opens on the downbeat, a neon sign that goes out, sparks on the drop.
 
-It fits a place, a vehicle, or a machine that returns. It does not fit characters, faces, or organic effects such as fire, water, or cloth; Meridian's effects are particles (steam, smoke, dust, sparks). A world shot shows no character, so a set whose scenes need people in frame gets plates only, or no set world.
+It fits a place, a vehicle, or a machine that returns. Meridian also makes weather for it: rain with wet ground and puddles, haze, wind, and lightning. It does not fit characters, faces, fire, or cloth. Its other effects are particles (steam, smoke, dust, sparks) and procedural water (a leak that runs to a drain, a stream); it simulates no fluid. A world shot shows no character, so a set whose scenes need people in frame gets plates only, or no set world.
 
 ## Limits
 
-Meridian 0.3.0 exports no depth video, motion reference, or alpha, takes figures only as prepared plates or rigged models, and renders only 16:9 and 9:16. So:
+Meridian 0.6.0 takes figures only as prepared plates or rigged models, and renders only 16:9 and 9:16. It can export depth, masks, and motion vectors (`proxy --guides`), but coreslopper does not use them yet. So:
 
 - A character in a set world is an AI clip whose keyframe is an edit of a rendered plate, never part of a world shot.
 - A world shot is not the control video of an AI clip, and no filmed performer is cut into a set world. There are no 3D figures.
 - A format taller than wide plays the 9:16 clip, every other format the 16:9 clip. Square and 4:5 formats crop it around the shot's focus. A project with portrait formats only still renders both and files the 9:16 clip.
 - A world shot is not a layer of a mixed shot.
+- Rain starts again with every episode: coreslopper does not carry Meridian's weather clock over.
+- Meridian's own ways to a film (`design`, `brief`, `proof`, a score) are not part of the pipeline. They run by hand through `meridian run`.
 - The board shows Meridian's plan. It renders nothing, edits no set world, and approves nothing.
 
 ## Install
@@ -93,7 +95,7 @@ npm run cli -- meridian run -- catalog --json                            # Merid
 | `sets/<set>/world/` | The set world: venue file, prefab libraries, references | Text files yes; `assets/` and `.meridian/` no |
 | `sets.yaml` | `world` on the set, `view` on each rendered plate | Yes |
 | `sets/<set>/plates/<plate>.png`, `sets/<set>/world-plates.json` | Rendered plates and what they were rendered from | No |
-| `assets/worlds/<shot>.yaml` | World direction: camera, moving parts, effects, timed by frame or anchor | Yes |
+| `assets/worlds/<shot>.yaml` | World direction: camera, moving parts, effects, light switches, timed by frame or anchor | Yes |
 | `assets/worlds/<shot>.16x9.mp4`, `<shot>.9x16.mp4`, `render.json`, `stage.json` | Clips, their record, and Meridian's stage record | No |
 | `review/worlds/plates.html`, `shots.html` | Meridian's plan viewers | No |
 
@@ -116,7 +118,7 @@ So a 4-second world shot at 30 fps takes about 4 minutes per orientation in fina
 
 ## Continuity across episodes
 
-An episode's world render starts where an earlier one left the set: a door that was opened stays open.
+An episode's world render starts where an earlier one left the set: a door that was opened stays open, and a light that was switched off stays off.
 
 - The state comes from the nearest earlier episode of the series whose stage record (`assets/worlds/stage.json`) names one of this episode's sets. Only that one record is read; a set it does not name starts at rest. Particles are not carried over.
 - The stage record is not committed. On a fresh clone, render the earlier episode first, or the later one starts at rest.
@@ -126,7 +128,7 @@ An episode's world render starts where an earlier one left the set: a door that 
 
 ### A new Meridian version
 
-An update of the workflow can pin a new version. `doctor` then warns, and `meridian install` replaces the installation.
+An update of the workflow can pin a new version; the current one is 0.6.0. `doctor` then warns, and `meridian install` replaces the installation. Until then the old version stays in use, but it refuses the keys it does not know (0.3.0: `switches`, `portrait`, `focus`, `window`, `lock_eye_at`, `pitch_arc`, `reflector`).
 
 - Rendered plates and finished films stay as they are.
 - The next `world render` of a production renders its world shots again.

@@ -965,7 +965,7 @@ A shot whose picture Meridian renders from the world of its one set (shot source
 _Avoid_: 3D shot (a motion component may draw in 3D), CG shot, studio shot
 
 **World Direction**:
-What the agent asks of Meridian for one world shot, in `assets/worlds/<shot>.yaml`: the camera's target and move, the moves of the set world's parts, and effects such as steam, dust or sparks, each timed in frames of the shot or by an anchor.
+What the agent asks of Meridian for one world shot, in `assets/worlds/<shot>.yaml`: the camera's target and move, the moves of the set world's parts, effects such as steam, dust or sparks, and the switches of its lights, each timed in frames of the shot or by an anchor.
 _Avoid_: blockout (a **Blockout** steers an AI clip), camera plan, shot recipe
 
 **World Render**:
@@ -973,7 +973,7 @@ One run that renders every world shot of a production from its set worlds and wo
 _Avoid_: 3D render, build (alone), render (alone: the film's **Render**)
 
 **World State**:
-Where the moved parts of a set world stand at the end of an episode's world render – an opened door, a turned valve. The next episode that plays in the set starts from it.
+Where the moved parts of a set world stand, and how bright its switched lights are, at the end of an episode's world render – an opened door, a sign that went out. The next episode that plays in the set starts from it.
 _Avoid_: continuity (a **Continuity Reference** pins a shot's look), save state
 
 **Prop Reference**:

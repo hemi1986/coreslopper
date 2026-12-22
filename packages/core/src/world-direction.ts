@@ -9,7 +9,7 @@ import { ValidationError, formatZodError } from './errors.js';
 import { resolveAnchor, type SoundCues } from './timing.js';
 import type { Timing } from './schema.js';
 
-/** The keys of a world direction (`docs/research/meridian-studio.md` F5); `target` is required. */
+/** The keys of a world direction: a take of Meridian 0.6.0 (`schema stage`); `target` is required. */
 export const WORLD_DIRECTION_KEYS = [
   'target',
   'note',
@@ -28,12 +28,19 @@ export const WORLD_DIRECTION_KEYS = [
   'fov',
   'travel',
   'arc',
+  'pitch_arc',
   'radius',
   'bias',
   'iris_mm',
+  'focus',
+  'window',
+  'lock_eye_at',
+  'portrait',
+  'reflector',
   'refs',
   'actions',
   'effects',
+  'switches',
 ] as const;
 
 /** What the storyboard owns: a world direction never sets it. */
@@ -61,6 +68,11 @@ export interface WorldDirectionEffect {
   stop?: number;
 }
 
+/** A light switch of the shot (Meridian 0.6.0): a circuit of the set world takes a level at a frame. */
+export interface WorldDirectionSwitch {
+  frame: number;
+}
+
 export interface WorldDirectionCheck {
   /** One line per problem; empty when the world direction is accepted. */
   problems: string[];
@@ -68,6 +80,8 @@ export interface WorldDirectionCheck {
   actions: Partial<WorldDirectionAction>[];
   /** Every effect's times in frames of the shot. */
   effects: WorldDirectionEffect[];
+  /** Every switch's time as a frame of the shot; a time that is refused is left out. */
+  switches: Partial<WorldDirectionSwitch>[];
 }
 
 export interface WorldDirectionInput {
@@ -87,13 +101,13 @@ const isMapping = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * What is wrong with a world direction: the file against the storyboard's shot, the keys, and every time of an action
- * and an effect. Problems about the file's keys name the file, the others the shot.
+ * What is wrong with a world direction: the file against the storyboard's shot, the keys, and every time of an action,
+ * an effect and a switch. Problems about the file's keys name the file, the others the shot.
  */
 export function checkWorldDirection(input: WorldDirectionInput): WorldDirectionCheck {
   const { shotId, shot, data, timing, fps, cues } = input;
   const file = worldDirectionPath(shotId);
-  const result: WorldDirectionCheck = { problems: [], actions: [], effects: [] };
+  const result: WorldDirectionCheck = { problems: [], actions: [], effects: [], switches: [] };
   if (!shot) {
     result.problems.push(`${file}: ${shotId} is not in the storyboard`);
     return result;
@@ -143,8 +157,8 @@ export function checkWorldDirection(input: WorldDirectionInput): WorldDirectionC
 
   const frames = shot.durationInFrames;
   const outside = (frame: number, last: number) => frame < 0 || frame > last;
-  /** The entries of `actions` or `effects`; a key that is not a list of mappings is one problem. */
-  const entries = (key: 'actions' | 'effects', singular: string): Record<string, unknown>[] => {
+  /** The entries of `actions`, `effects` or `switches`; a key that is not a list of mappings is one problem. */
+  const entries = (key: 'actions' | 'effects' | 'switches', singular: string): Record<string, unknown>[] => {
     const value = data[key];
     if (value === undefined || value === null) return [];
     if (!Array.isArray(value)) {
@@ -206,6 +220,16 @@ export function checkWorldDirection(input: WorldDirectionInput): WorldDirectionC
       result.problems.push(`${shotId}: ${name} starts at frame ${start}, not before it stops at frame ${stop}`);
     }
     result.effects.push(times);
+  }
+
+  for (const [index, entry] of entries('switches', 'switch').entries()) {
+    const name = `switch ${index + 1}`;
+    if (entry.frame === undefined) result.problems.push(`${shotId}: ${name} needs a frame`);
+    const frame = entry.frame === undefined ? undefined : frameOf(entry.frame, `${name} frame`);
+    if (frame !== undefined && outside(frame, frames - 1)) {
+      result.problems.push(`${shotId}: ${name} is at frame ${frame}, outside the shot's ${frames} frames`);
+    }
+    result.switches.push(frame === undefined ? {} : { frame });
   }
   return result;
 }

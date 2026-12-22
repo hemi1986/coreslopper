@@ -273,7 +273,7 @@ read with **Ajv** (MIT, a dependency in the root `package.json`).
 - **Source:** <https://github.com/hemi1986/meridian>
 - **License:** MIT (Copyright (c) 2026 hemi1986 and Meridian Studio contributors)
 - **Use:** an optional local 3D studio that renders set worlds: plates and world shots ([meridian.md](meridian.md)).
-- **Install:** the user installs it. `meridian install` downloads tag `v0.3.0` (commit `e1913cc`) into `.tools/meridian/` (gitignored) and installs the packages of its `requirements.txt`, each under its own license, into an environment of its own; its ffmpeg is the binary of the `imageio-ffmpeg` package. Meridian is not vendored, committed, or redistributed by this repository. Users who reference their own images and models in a set world are responsible for the rights to them.
+- **Install:** the user installs it. `meridian install` downloads tag `v0.6.0` (commit `16a5856`) into `.tools/meridian/` (gitignored) and installs the packages of its `requirements.txt`, each under its own license, into an environment of its own; its ffmpeg is the binary of the `imageio-ffmpeg` package. Meridian is not vendored, committed, or redistributed by this repository. Users who reference their own images and models in a set world are responsible for the rights to them.
 
 ## Fonts (example brand)
 The example brand uses only SIL Open Font License (OFL) fonts. License files are stored next to the font files in `brand/example/fonts/`.

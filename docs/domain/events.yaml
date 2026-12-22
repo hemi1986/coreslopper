@@ -794,7 +794,7 @@ aggregates:
     context: BC-Workspace
     status: target
     invariants:
-      - "The workspace's Meridian is the source of the pinned version (v0.3.0) in .tools/meridian/ with its own Python 3.12 environment in .tools/meridian/.venv; init and update never touch it, and only meridian install changes it (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "The workspace's Meridian is the source of the pinned version (v0.6.0) in .tools/meridian/ with its own Python 3.12 environment in .tools/meridian/.venv; init and update never touch it, and only meridian install changes it (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "MERIDIAN_DIR in .env names the user's own Meridian checkout; it is then used as it is, whatever its version, and meridian install never changes it (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "Meridian is ready when its own doctor answers ok with OpenGL 4.3 or newer; a device named llvmpipe or softpipe is the CPU and counts as ready but slow (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "Under WSL Meridian runs with GALLIUM_DRIVER=d3d12 unless the environment sets that variable, and with MESA_D3D12_DEFAULT_ADAPTER_NAME set to MERIDIAN_GPU_ADAPTER of .env when that is set – without the first it renders on the CPU, without the second on the first adapter, which may be an integrated GPU (docs/research/meridian-spike/README.md) (feature meridian; a recommendation, not reviewed by the user – delegated)"
@@ -3395,7 +3395,7 @@ commands:
     rules:
       - "Reads the set bible of the project or canon; an episode renders the plates of its series' canon with --series (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "A plate without a plate view and a set without a set world are left alone; --set limits the run to one set (feature meridian; a recommendation, not reviewed by the user – delegated)"
-      - "A plate view holds the camera's keys only – at least target – and never mode, actions, effects or a key the set bible owns (feature meridian; a recommendation, not reviewed by the user – delegated)"
+      - "A plate view holds the camera's keys only – at least target – and never mode, actions, effects, switches or a key the set bible owns (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "The still has the final quality of config/defaults.yaml meridian; the plate's ref is written into the set bible (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "A refusal names the set, the plate and Meridian's own message (feature meridian; a recommendation, not reviewed by the user – delegated)"
       - "Every run Meridian staged, a plan included, writes the plan viewer review/worlds/plates.html; a plate that is current is not rendered again (feature meridian; a recommendation, not reviewed by the user – delegated)"

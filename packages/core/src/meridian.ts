@@ -8,8 +8,8 @@ export const MERIDIAN_REPOSITORY = 'https://github.com/hemi1986/meridian';
 
 /** The version this workflow pins: a tag and the commit it stands for. A download of another commit is not installed. */
 export const MERIDIAN_PIN = {
-  tag: 'v0.3.0',
-  commit: 'e1913cc3c545d1f85f77da2f05a20d196ddee860',
+  tag: 'v0.6.0',
+  commit: '16a5856e965b8f22a51e6b48836a2897eed016e9',
 } as const;
 
 /** The workspace's installation, relative to the workspace root. */
@@ -57,7 +57,7 @@ export function meridianPythonPath(platform: NodeJS.Platform = process.platform)
   return platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
 }
 
-/** `0.3.0` for `v0.3.0` and `0.3.0`: tags and Meridian's own version differ by the leading v. */
+/** `0.6.0` for `v0.6.0` and `0.6.0`: tags and Meridian's own version differ by the leading v. */
 export function meridianVersionNumber(version: string): string {
   return version.trim().replace(/^v/i, '');
 }

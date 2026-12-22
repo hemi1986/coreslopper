@@ -9,7 +9,7 @@ import { canonicalJson, sha256 } from './hash.js';
 import type { Timing } from './schema.js';
 import { WorldPlateCreditSchema } from './set-world.js';
 import { resolveAnchor } from './timing.js';
-import type { WorldDirectionEffect } from './world-direction.js';
+import type { WorldDirectionEffect, WorldDirectionSwitch } from './world-direction.js';
 
 /** Where a production's world render lies, relative to the project. */
 export const WORLD_RENDER_FOLDER = 'assets/worlds';
@@ -82,9 +82,10 @@ export interface WorldTakeInput {
   description: string;
   /** The parsed world direction, already checked. */
   direction: Record<string, unknown>;
-  /** The resolved times of its actions and effects, in order, from `checkWorldDirection`. */
+  /** The resolved times of its actions, effects and switches, in order, from `checkWorldDirection`. */
   actions: { start?: number; end?: number }[];
   effects: WorldDirectionEffect[];
+  switches: Partial<WorldDirectionSwitch>[];
 }
 
 /**
@@ -92,8 +93,8 @@ export interface WorldTakeInput {
  * and what the storyboard owns – the shot's name, its world and its length. No label: Meridian's ids are its own names, never a storyboard id.
  */
 export function worldTake(input: WorldTakeInput): Record<string, unknown> {
-  const { direction, actions, effects } = input;
-  const { actions: ownActions, effects: ownEffects, note: _note, ...keys } = direction;
+  const { direction, actions, effects, switches } = input;
+  const { actions: ownActions, effects: ownEffects, switches: ownSwitches, note: _note, ...keys } = direction;
   void _note;
   const take: Record<string, unknown> = {
     ...keys,
@@ -122,6 +123,9 @@ export function worldTake(input: WorldTakeInput): Record<string, unknown> {
       };
     });
   }
+  if (Array.isArray(ownSwitches)) {
+    take.switches = ownSwitches.map((entry, index) => ({ ...(isMapping(entry) ? entry : {}), ...switches[index] }));
+  }
   return take;
 }
 
@@ -131,7 +135,7 @@ export interface WorldShotAnchor {
   time: number;
   /** The frame of the shot, from 0. */
   frame: number;
-  /** What a world direction writes as the time of an action or an effect. */
+  /** What a world direction writes as the time of an action, an effect or a switch. */
   anchor: { type: 'section' | 'line'; id: string; edge: 'start' } | { type: 'beat' | 'downbeat'; index: number };
 }
 
