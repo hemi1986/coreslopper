@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.0](https://github.com/hemi1986/coreslopper/compare/v0.26.0...v0.27.0) (2026-12-22)
+
+
+### Features
+
+* **meridian:** pin Meridian 0.6.0; world shots switch lights on the beat – run `meridian install` after the update ([66ba385](https://github.com/hemi1986/coreslopper/commit/66ba38520768ac515a70f418ea3499989b5d8815))
+* **meridian:** pin Meridian 0.6.0; world shots switch lights on the beat – run `meridian install` after the update ([acd6a4e](https://github.com/hemi1986/coreslopper/commit/acd6a4e600ef75d4a4a5dd8181a358363602a07c))
+
 ## [0.26.0](https://github.com/hemi1986/coreslopper/compare/v0.25.0...v0.26.0) (2026-12-22)
 
 
