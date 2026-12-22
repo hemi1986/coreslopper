@@ -1,5 +1,98 @@
 # Changelog
 
+## [0.26.0](https://github.com/hemi1986/coreslopper/compare/v0.25.0...v0.26.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **vast:** comfyui/minimax-h3, minimax-h3-control-* and the vast plain models leave the catalog; their ids resolve to presets of minimax-h3-max.
+* **models:** a pick written as a workflow slug (pika-h3-flf2va, pika-h3-ref2va, pika-h3-ref2va-lipsync) is no longer known; the catalog ids still resolve. A bare minimax-h3-max pick now means the preset `pika` instead of `turbo`.
+
+### Features
+
+* **bench:** a stress set with generated fixtures, and the prompt form of the Max graph's speed ([5f93d36](https://github.com/hemi1986/coreslopper/commit/5f93d36effc2c4085b43a8b98c221102de76382a))
+* **bench:** MiniMax turbo targets on int8 and pruned bf16 ([4f96084](https://github.com/hemi1986/coreslopper/commit/4f9608405aac4f02095564c9f6a0d60af6bd5906))
+* **bench:** stress set with generated fixtures; prompt form by the Max graph's speed ([2ee547a](https://github.com/hemi1986/coreslopper/commit/2ee547a735a86c1fcb00de4dc93c300ab43d1429))
+* **bibles:** a set names its set world and a plate its plate view (ST-253) ([921e8ef](https://github.com/hemi1986/coreslopper/commit/921e8ef483a902a5188c6e24dd7644f06a8c1fd0))
+* **board:** change the models of a production after it was created ([f91a775](https://github.com/hemi1986/coreslopper/commit/f91a775a595de596497436305c2fa56dd6a854be))
+* **board:** change the models of a production after it was created ([930a348](https://github.com/hemi1986/coreslopper/commit/930a348cd5c64f1a0af9d82ba07cca616147f50d))
+* **camera-shots:** a camera shot is built from its keyframe on the shot's model ([4cdc121](https://github.com/hemi1986/coreslopper/commit/4cdc121206c6efab6dcc6094a2e49ac4e5d09342))
+* **catalog:** full-size quality models for H3 Max and the Pika lip-sync ([8d07276](https://github.com/hemi1986/coreslopper/commit/8d07276be8e49ece5d578b5aecf5ad052af4451c))
+* **catalog:** MiniMax H3 + Pika Flex is the local default for clips from a picture again ([f20fbba](https://github.com/hemi1986/coreslopper/commit/f20fbba83b4cffc2f14a1b8a50581b7103f6e6ca))
+* **catalog:** Pika is the local default for clips from a picture again; accept ADR 0076 ([dfff631](https://github.com/hemi1986/coreslopper/commit/dfff6311c20331b5c30fd41d2e8b656b605f5d87))
+* **meridian:** meridian run passes a command to the installed Meridian (ST-252) ([5d7f33e](https://github.com/hemi1986/coreslopper/commit/5d7f33e3f67443659e1cd2e6e39b6ab70d82e00a))
+* **meridian:** meridian status and the Meridian rows of doctor (ST-251) ([c5b1c80](https://github.com/hemi1986/coreslopper/commit/c5b1c80c74ecbc4b1a75b9c43c9af9d6335b1e8e))
+* **meridian:** render on the GPU the workspace names under WSL (ST-250) ([1563264](https://github.com/hemi1986/coreslopper/commit/1563264636421a3da79f09086aaf56ad15400e9d))
+* **meridian:** world plates renders the plates of a set from its set world (ST-256) ([23d2de1](https://github.com/hemi1986/coreslopper/commit/23d2de123cbdcb9335ff9a6dde96cc9ee1904601))
+* **meridian:** world render renders the world shots into their clips (ST-260) ([e113b57](https://github.com/hemi1986/coreslopper/commit/e113b57b494aca814f270cb7e1debf7e53a491c5))
+* **models:** a pick sets speed, size and upscale; the Max graph is one catalog model ([e5bfa40](https://github.com/hemi1986/coreslopper/commit/e5bfa40d2d5af130487cf2346b6cb4baa223916e))
+* **models:** a pick sets speed, size and upscale; the Max graph is one catalog model ([cbea77d](https://github.com/hemi1986/coreslopper/commit/cbea77dafa0cb41d1e0c52491c2f6b009129d8ec))
+* **models:** basic and hard picks for video and lip-sync ([72bd912](https://github.com/hemi1986/coreslopper/commit/72bd9129d4ca3fd37b8013c94143f4b5867a41c8))
+* **models:** quality is the default preset of MiniMax H3 Max on vast ([d464aeb](https://github.com/hemi1986/coreslopper/commit/d464aebf0db15b334f5cbe29a3c4c877bef2e8fd))
+* **queue:** a storyboard end keyframe makes a first-and-last-frame clip ([c0c7f16](https://github.com/hemi1986/coreslopper/commit/c0c7f16d962d5338706e0e8d07db70c90fe791aa))
+* **queue:** queue run --shots and --package work one asset package ([4955476](https://github.com/hemi1986/coreslopper/commit/49554769ecb1345c42f98372aa752421ce769e0f))
+* **queue:** refuse to file a clip far smaller than its model promises ([61bc07f](https://github.com/hemi1986/coreslopper/commit/61bc07fd8bd9f824d15d4ca5c0d150af3c6d4ab3))
+* **skills:** the treatment and the series bible plan set worlds (ST-254) ([9f2e6c4](https://github.com/hemi1986/coreslopper/commit/9f2e6c4f56a80471af3b34992e29126499547572))
+* **storyboard:** a storyboard shot can be a world shot (ST-258) ([c3714d1](https://github.com/hemi1986/coreslopper/commit/c3714d136ae4808c79476fdb6da356821534e53e))
+* **storyboard:** a world direction is checked when it is written (ST-259) ([63e5dff](https://github.com/hemi1986/coreslopper/commit/63e5dff6653a754d1305f71cf0f6832c5bba9794))
+* **vast:** the rental runs the MiniMax H3 Max graph, and a pick picks its weights ([83a020a](https://github.com/hemi1986/coreslopper/commit/83a020a788eaaec294e5b910eac16fb2d67a89fa))
+
+
+### Bug Fixes
+
+* **bench:** a fixture that cannot be generated does not stop the others ([8f5a988](https://github.com/hemi1986/coreslopper/commit/8f5a9887233f0d16a041d9e31e2a4f3b32700c7f))
+* **bench:** base-form H3 prompts for the stress set's image cases, and a rent estimate that counts every weight set ([93d8e70](https://github.com/hemi1986/coreslopper/commit/93d8e7028e7b823bd799aa8024cda80e95b8c148))
+* **bibles:** refuse reserved device names as set world ids (ST-253) ([4a8fd37](https://github.com/hemi1986/coreslopper/commit/4a8fd37aad34a5a4e36c169fc2fa017535b749b0))
+* **comfyui:** a generation's timeout grows with its clip's length and size ([5fbd6e1](https://github.com/hemi1986/coreslopper/commit/5fbd6e1c3c5a395728e0932c0f70605e75f541cb))
+* **frame:** the last frame of a clip whose sound outlasts its picture ([c1aa2c7](https://github.com/hemi1986/coreslopper/commit/c1aa2c720aaeaefcc131d5a061c72377c70d02fe))
+* **generate:** first and last frame on the Max graph need the same aspect ratio ([89b3e87](https://github.com/hemi1986/coreslopper/commit/89b3e87cb106b5bb646f1c47b6326546ab9fe9e0))
+* **gpu:** a boot limit of a minute per 3 GB for every rental ([8d98e93](https://github.com/hemi1986/coreslopper/commit/8d98e938d97bd0958396fbc560b45d0c6ed6ac3d))
+* **gpu:** expect the boot to take as long as the measured download rate ([cd7a645](https://github.com/hemi1986/coreslopper/commit/cd7a645a460d36553298165a014cbcd38bccb278))
+* **gpu:** give larger weights a boot limit of a minute per 3 GB ([d33468b](https://github.com/hemi1986/coreslopper/commit/d33468b7360bf91fc4bf4eda333a2996afbc82d2))
+* **gpu:** rent only hosts that download at 2000 Mbit/s or more ([462d1f4](https://github.com/hemi1986/coreslopper/commit/462d1f4e8320dbfd6834bdf232f585944f4cc917))
+* **gpu:** try the next offer when the chosen one is gone ([6758566](https://github.com/hemi1986/coreslopper/commit/6758566f9daccbd4e6dad70fc7b73fe64f3b874e))
+* **gpu:** wait for the boot as long as the rental's downloads need ([959b066](https://github.com/hemi1986/coreslopper/commit/959b066bc4c6fb181a17848c8d5601cc59350988))
+* H3 Max production run feedback (camera shots, queue, catalog, hard picks) ([325a336](https://github.com/hemi1986/coreslopper/commit/325a336e130710a52c7fe87fb3368f99dbb762ec))
+* **h3-max:** doctor warns that MiniMax turbo applies only partly on the int8_convrot base ([68c1d15](https://github.com/hemi1986/coreslopper/commit/68c1d15bfb74163fbd3f8de7d07b3377798f2ff6))
+* **h3-max:** refuse the upscale "Steppe 2x on top", which adds no resolution ([1310ae4](https://github.com/hemi1986/coreslopper/commit/1310ae4e4e4ebe4f2a4e9af5e1a902b124f11d28))
+* **h3-max:** say why the Max graph takes no audio, and where full-size lip-sync runs ([0151981](https://github.com/hemi1986/coreslopper/commit/0151981d7f0447336501059e258da59724d63352))
+* **meridian:** a doctor answer without an OpenGL version is not ready (ST-249) ([df1ec4c](https://github.com/hemi1986/coreslopper/commit/df1ec4c23084ff6418ea0c5e59bd0ea2cdf1218d))
+* **meridian:** a negative check names the storyboard shot, the stage record is checked before filing, the refusal says what is kept (ST-260) ([adc0a2b](https://github.com/hemi1986/coreslopper/commit/adc0a2b129ed5a094345c90bf5a25fd9fbabb7c5))
+* **meridian:** a new world render makes the film's format renders stale ([5a925b4](https://github.com/hemi1986/coreslopper/commit/5a925b44ebeed633ade8b6217f4ec807629e7691))
+* **meridian:** a new world render makes the film's format renders stale ([017c3c5](https://github.com/hemi1986/coreslopper/commit/017c3c51e225812c68f88024e314d33173756cd0))
+* **meridian:** a plate is current only for the venue file the set names; skills exempt plates with a view from generating (ST-257, ST-255) ([5ecc839](https://github.com/hemi1986/coreslopper/commit/5ecc8397305f319f396b58902d6a8c41b87bf4ed))
+* **meridian:** name the right hint for a missing git (ST-249) ([522b3fe](https://github.com/hemi1986/coreslopper/commit/522b3fe12ac8e3774132d8131586dcf2673e6b2c))
+* **meridian:** refuse run --stage-to and relay signals in meridian run (ST-252) ([b8beb3a](https://github.com/hemi1986/coreslopper/commit/b8beb3a98c58f1ca3e6e82f91f4aa2cb1b1ddd68))
+* **meridian:** settle the open questions of the meridian run ([d1612ec](https://github.com/hemi1986/coreslopper/commit/d1612ec0c70a4d74010a75ea199af3fc3210ef66))
+* **meridian:** settle the open questions of the meridian run ([d9ddbd7](https://github.com/hemi1986/coreslopper/commit/d9ddbd768d19430f482a1c452204eec1803af9c5))
+* **meridian:** write plate refs by id and name refused sets by whole names (ST-256) ([504a99a](https://github.com/hemi1986/coreslopper/commit/504a99acb67119be2bd33d43d06cb090e1c44f27))
+* **queue:** an item added without a review target keeps its shot ([1d9cb36](https://github.com/hemi1986/coreslopper/commit/1d9cb36c9a3e8dc65c164637814fec0e998879a2))
+* **queue:** name a filed clip as its shot's asset, so AI shots no longer render ASSET PENDING ([0eb9e07](https://github.com/hemi1986/coreslopper/commit/0eb9e07313840285c1b3bc76d5a61f15e863d387))
+* **queue:** name a filed clip as its shot's asset, so AI shots no longer render ASSET PENDING ([261ded7](https://github.com/hemi1986/coreslopper/commit/261ded704c5f7e6e2f35b8f03b06b5b02764c52e))
+* **render:** a mixed shot's AI-clip layer without its own asset plays the shot's asset ([6ba9707](https://github.com/hemi1986/coreslopper/commit/6ba970791428e6568ab94d2e5525c48139cd03e7))
+* **render:** a mixed shot's AI-clip layer without its own asset plays the shot's asset ([9444ae8](https://github.com/hemi1986/coreslopper/commit/9444ae88b4eb7637f11ae3b688c93ffb356d7bd4))
+* **storyboard:** an effect without a start starts at frame 0 (ST-259) ([5a01082](https://github.com/hemi1986/coreslopper/commit/5a0108235108a6f6e74cb141399a1e14135eebbc))
+* **storyboard:** the world-shot queue test fails without the world-shot skip (ST-258) ([6cd00e9](https://github.com/hemi1986/coreslopper/commit/6cd00e92ad89c36e6bb3a00548fa428ed4d7bcdd))
+* **storyboard:** type the world-direction test rows (ST-259) ([928010b](https://github.com/hemi1986/coreslopper/commit/928010ba6b97af58c00d289cc1fe31b2cb9fcedf))
+* **world-shots:** final render after a stopped shot, episode refusal and --fresh (ST-268) ([9b8e80a](https://github.com/hemi1986/coreslopper/commit/9b8e80afa3493b361eb9217f6166dec590e4ad17))
+
+
+### Documentation
+
+* **adr:** accept ADR 0076, camera shots from the keyframe by default ([2167d51](https://github.com/hemi1986/coreslopper/commit/2167d51115873db284feb1f003cb959e8660a72d))
+* **ai-clips:** image-to-video prompts anchor the first frame ([d098f13](https://github.com/hemi1986/coreslopper/commit/d098f1331d77af25e018c2aeae5da7346416c0dd))
+* **meridian:** approve the stories and accept ADR 0075 (ST-249 to ST-275) ([8ae32bd](https://github.com/hemi1986/coreslopper/commit/8ae32bd3b68902e647ffe1a77530872456f37bbe))
+* **meridian:** approve the stories and accept ADR 0075 (ST-249 to ST-275) ([4f8fcd9](https://github.com/hemi1986/coreslopper/commit/4f8fcd9aaf5c6c6daf5fb027c714ff12c9d5d708))
+* **meridian:** note the open real run (ST-275) ([ef6fe05](https://github.com/hemi1986/coreslopper/commit/ef6fe0502ba5dbe565986c7a8ac412f83d42d4a9))
+* **meridian:** specify set worlds and world shots through Meridian (ST-249 to ST-275) ([91e2284](https://github.com/hemi1986/coreslopper/commit/91e22842a0b643eb93ae70da4c59d6b77dcd10aa))
+* **meridian:** specify set worlds and world shots through Meridian (ST-249 to ST-275) ([9ac84c2](https://github.com/hemi1986/coreslopper/commit/9ac84c2a86ab78e896805b7011de3be2616c0e27))
+* **providers:** settings for vast from the stress-set benchmark ([e285945](https://github.com/hemi1986/coreslopper/commit/e285945064e3b015fda531686b084a1b86659743))
+
+
+### Refactoring
+
+* **models:** MiniMax H3 Max replaces the standalone Pika graphs and runs lip-sync and depth control ([24d0e86](https://github.com/hemi1986/coreslopper/commit/24d0e86841ec950a4983bfb83399524088d4e735))
+
 ## [0.25.0](https://github.com/hemi1986/coreslopper/compare/v0.24.0...v0.25.0) (2026-12-19)
 
 
