@@ -131,6 +131,41 @@ SOFTWARE.
 - **Vendored location:** `packages/remotion/public/mannequin/` – the in-place `UAL1_Standard.glb`, `UAL2_Standard.glb` and the female mesh `Female Mannequin/Unreal-Godot/Mannequin_F.glb`; the `_RM` root-motion GLBs, FBX files and `.blend` sources stay out
 - **Use:** the workspace's mannequin library and its moves (`packages/core/src/mannequin-moves.ts`; ADR 0074 decision 3)
 
+## Claudia (library character)
+
+- **Source:** <https://claudia.gallery/> – the identity text and rules from <https://claudia.gallery/claudia/>, the reference sheets from <https://claudia.gallery/kit/> (`claudia-reference-sheet.jpg`, `claudia-face-sheet.jpg`, unchanged)
+- **Author:** anabology. Claudia is an open character; the sheets are AI-generated images
+- **Terms:** <https://claudia.gallery/use/> – images, videos, songs, stories, games, and merch with her are allowed, commercial or not, without asking; a credit ("Claudia by anabology") is appreciated, not required. She is always an adult, and nothing explicit is made with her. The kit that holds the sheets is under the MIT License (Copyright (c) 2026 claudia.gallery contributors)
+- **Not covered, not shipped:** the films' songs and stems, the Suno voice, and third-party material in the films. Claudia is fan work about Claude, not affiliated with or endorsed by Anthropic
+- **Downloaded:** 2026-12-24
+- **Vendored location:** `library/characters/claudia/`
+
+### MIT license text
+
+```text
+MIT License
+
+Copyright (c) 2026 claudia.gallery contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Onboarding and build dependencies
 
 The published `coreslopper` package uses these MIT-licensed libraries in addition to the runtime dependencies:

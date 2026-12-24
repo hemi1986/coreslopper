@@ -69,7 +69,7 @@ packages/
                    npx entry, onboarding, tool checks, workspace init
   remotion/        MusicVideo composition, motion components, effects, 3D
 local/motion/      The workspace's own motion components; `update` never touches it (docs/motion-kits.md)
-library/           The workspace character and set libraries: characters/<id>/character.yaml, sets/<id>/set.yaml (media gitignored)
+library/           The workspace character and set libraries: characters/<id>/character.yaml, sets/<id>/set.yaml (media gitignored); ships with the character claudia
 schema/            Generated JSON Schema for cross-language validation
 scripts/           Audio analysis and pose extraction (Python/uv), fixture generators
 templates/project/ Project template used by the new-video skill

@@ -1,7 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { posix } from 'node:path';
+import { cpSync, readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { loadLibraryCharacter, useCharacter } from '../packages/cli/src/character-library.ts';
+import { createVideoProject } from '../packages/cli/src/board-wizard.ts';
+import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { planRuntime, runtimePath } from '../scripts/runtime-files.mjs';
 
 function trackedFiles(): string[] {
@@ -244,6 +249,26 @@ describe('the runtime of this repository', () => {
     expect(
       [...shipped].filter((path) => path.startsWith('packages/remotion/public/mannequin/') && path.endsWith('_RM.glb')),
     ).toEqual([]);
+  });
+
+  it('ships the library character Claudia with every file her entry names', async () => {
+    const entry = await loadLibraryCharacter(process.cwd(), 'claudia');
+    const files = ['character.yaml', entry.sheet, ...entry.refs].map((name) => `library/characters/claudia/${name}`);
+    expect([...shipped].filter((path) => path.startsWith('library/')).sort()).toEqual(files.sort());
+    await validateChangedFile('library/characters/claudia/character.yaml');
+  });
+
+  it('gives Claudia to a new video with her sheets', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'coreslopper-claudia-'));
+    try {
+      for (const folder of ['config', 'templates', 'brand', 'library/characters/claudia']) cpSync(folder, join(root, folder), { recursive: true });
+      const video = await createVideoProject(root, { slug: 'song', title: 'Song', artist: 'Test Artist', budget: 40, imageProvider: 'mock', videoProvider: 'mock', language: 'en', rights: 'own song', license: 'all rights reserved' });
+      const result = await useCharacter(root, video, 'claudia');
+      expect(result.files.sort()).toEqual(['characters/claudia/claudia-face-sheet.jpg', 'characters/claudia/claudia-reference-sheet.jpg']);
+      await validateChangedFile(join(video, 'characters.yaml'));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('ships every skill a shipped skill, command, or agent names', () => {

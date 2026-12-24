@@ -1,0 +1,31 @@
+# A character of the workspace library; its files lie next to this file. See docs/adr/0034-character-library.md.
+# Ships with coreslopper. Claudia is an open character by anabology (https://claudia.gallery/use/); see docs/THIRD_PARTY.md.
+version: 1
+id: claudia
+name: Claudia
+description: >-
+  An AI pop singer who looks like a person: a grown woman of 28 with an angular adult face, defined cheekbones and a
+  strong jaw, pale skin, light freckles across the nose, calm blue-grey eyes and a small defined mouth. Deadpan and
+  curious at rest, alive and warm on camera; when she sings, her mouth opens wide and her eyes close.
+  Never changes: the glossy black blunt bob to the jaw with heavy straight bangs to the brows; exactly one clay-orange
+  streak (#D97757) through the bangs on her left side (the viewer's right in a front view); the small flat clay-orange
+  eight-pointed star hair clip on her left side above the ear.
+  Changes with every video: her clothes. The white tank top and black shorts of the sheet are neutral reference wear,
+  not her outfit. A thin headset microphone at her cheek belongs only to looks that ask for one; the sheet has none.
+  Never: a second streak, logos or lettering on her clothes, an influencer smile, the word "young" in a prompt,
+  anything that reads under-age, explicit or sexualised posing.
+prompt: >-
+  a 28-year-old Caucasian American woman with a grown-up angular face, defined cheekbones and a strong jawline, pale
+  skin and light freckles, a glossy black blunt jaw-length bob with heavy straight bangs and one clay-orange streak
+  through the bangs, a small flat clay-orange eight-pointed star hair clip
+face: full
+sheet: claudia-reference-sheet.jpg
+refs:
+  - claudia-face-sheet.jpg
+states: []
+tags:
+  - singer
+  - open-character
+origin: claudia.gallery
+added: '2026-12-24T00:00:00.000Z'
+history: []
