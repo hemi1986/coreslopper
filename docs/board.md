@@ -91,6 +91,8 @@ A **series** changes its canon and every new episode; existing episodes have the
 
 A refused write (an empty or taken name, a file the library does not take) shows its reason beside the step and keeps what was typed; a failed upload is retried with the step's button.
 
+A workspace starts with one library character, **Claudia** ([claudia.gallery](https://claudia.gallery/)): her face and body sheet, her face sheet, and her identity in words. She has no outfit and no reference voice; a video gives her its own, as new states and a voice in its character bible. `update` adds her to a workspace that never had her, keeps your changes to her entry, and leaves her out once you deleted her.
+
 On a character's page, **Use in** copies it into a music video or series canon: its files land in `characters/<id>/`, its entry in `characters.yaml` with `library: <id>`, and only the states you tick come along. The wizard has the same choice as a step for a new music video or series, so the agent finds the character in place when it grills and builds the character bible on it. An episode gets its characters from its series. In a terminal: `npm run cli -- character list`, `character import <project>` (`--series`, `--id`, `--into`), `character new`, `character add-file`, `character use <project> <id> [--states <ids>|all]`, `character remove`.
 
 ## Sets

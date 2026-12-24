@@ -78,6 +78,9 @@ series/*/assets/*
 # Character library media; each character.yaml stays tracked
 library/characters/*/*
 !library/characters/*/character.yaml
+# Claudia ships with coreslopper, her sheets included
+!library/characters/claudia/claudia-reference-sheet.jpg
+!library/characters/claudia/claudia-face-sheet.jpg
 
 # Set library media; each set.yaml stays tracked
 library/sets/*/*
