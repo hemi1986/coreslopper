@@ -59,6 +59,7 @@ projects/*/timing.effective.json
 # A series canon is a project too (projects/<slug>/ with series.yaml): its media fall under the rules above.
 # Its art-director verdicts and review frames live in review/ (a music video keeps them in assets/review/).
 projects/*/review/verdicts.jsonl
+projects/*/review/clip-checks.jsonl
 projects/*/review/frames/
 # The contact sheet's stills (ST-082) are rendered from the storyboard
 projects/*/review/stills/

@@ -89,7 +89,7 @@ motion:
     postfx: [bloom, { effect: glitch, strength: 0.7, on: onset }]
 ```
 
-**`VfxParticles`**: particles and VFX, as a motion shot or as a mixed layer (its background is transparent). `motion.props`:
+**`VfxParticles`**: particles and VFX, as a motion shot or as a mixed layer (its background is transparent). Use it for particles the shot's description gives a cause, or for falling snow, never as an accent on a peak (`.claude/skills/storyboard/SKILL.md`, **Detail, not effects**); snow and embers over a picture take `react: none`. `motion.props`:
 
 - `preset` (required): `sparks`, `embers`, `smoke`, `dust`, `confetti`, or `snow`.
 - `rate`: particles per second; the preset's default when absent.
@@ -105,7 +105,7 @@ layers:
   - { type: footage, asset: assets/footage/city.mp4, zIndex: 0 }
   - { type: motion, component: VfxParticles, zIndex: 1 }
 motion:
-  props: { preset: embers, react: beat, colors: [accent] }
+  props: { preset: snow, react: none, colors: [text] }
 ```
 
 `rate` may be at most 2000 per second, and an unknown key in `motion.props` fails validation.

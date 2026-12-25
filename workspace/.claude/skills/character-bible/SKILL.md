@@ -23,8 +23,8 @@ license: MIT
 
 ## Process
 
-1. Read the treatment and style bible. Decide which characters need a sheet. A one-off background figure may not. For each recurring character, look in the workspace character library first (`npm run cli -- character list`): a character the treatment names that is already there comes in with `npm run cli -- character use <project> <id> [--states <ids>]` instead of a new sheet (see **Library characters**).
-2. Write a precise description for each character: age range, silhouette, face, hair, wardrobe, materials, palette anchors, and what must never change.
+1. Read the treatment and style bible. Decide which characters need a sheet. A one-off background figure needs no sheet, but one approved reference image in `refs`: no shot shows a figure without one (`.claude/skills/ai-clips/SKILL.md`, **Before an item is queued**). For each recurring character, look in the workspace character library first (`npm run cli -- character list`): a character the treatment names that is already there comes in with `npm run cli -- character use <project> <id> [--states <ids>]` instead of a new sheet (see **Library characters**).
+2. Write a precise description for each character: age range, height in metres and its relation to the figures it shares a frame with ("1.90 m, half a head taller than the man"), silhouette, face, hair, wardrobe, materials, palette anchors, and what must never change.
 3. Generate a character sheet with `generateImage` or `editImage`. Use at least one reference image when revising a sheet; never rely on text alone for a recurring character. When the reference images of a character run on Ideogram 4.6 (`npm run cli -- models`), write their prompts by `.claude/skills/ai-clips/ideogram.md`.
 4. File the sheet and 2–4 usable reference images under the project's gitignored `characters/<id>/` by giving each batch item its `out` path there; never copy generated files by hand. Record them in `characters.yaml` with `sheet`, `refs`, and the prompt.
 5. Every sheet is reviewed before anything derives from it: queue it as a hand-written item with `out` and `review` (`.claude/skills/ai-clips/SKILL.md`, steps 3–6), with `"review": {"ref": "sheet:<id>"}`. The queue reviews it (identity, costume, palette, readability at small sizes), regenerates a failed image with the verdict's `fix_prompt`, and files only an approved one.
@@ -75,7 +75,19 @@ A **character state** is a named look the story puts a character in from some sh
 4. Never derive a state from a shot keyframe; derive it from the sheet or another reviewed state.
 
 
+## When a design changes
+
+A changed character or prop leaves its old look in every picture made before. The next keyframe edited from such a picture inherits the old size and proportions, so clear them first:
+
+1. List every picture that can show it: the plates and extra references of all sets, its states, props, keyframes, end keyframes and guide frames, filed clips, and what derived from the old reference (`references` in `assets/manifest.jsonl`). Look at each one; a plate that should be empty may show it too.
+2. Remake each picture that shows the old design from the new reference, or retire it: take it out of `sets.yaml`, `characters.yaml` or the shot's `refs`, and queue its shot again.
+3. Only then use any of them as a base or a reference.
+
+Done when no plate, state, keyframe or reference the project names shows the old design. The same steps hold for a series canon.
+
 ## Completion criteria
+
+- Every character that shares a frame with another has its height and the relation in its description.
 
 - Every recurring character has a sheet and at least one reference image.
 - A meme, or a music video with a post-credits scene: every speaker of `script.yaml` is in `characters.yaml`, and every spoken one has a reference voice.

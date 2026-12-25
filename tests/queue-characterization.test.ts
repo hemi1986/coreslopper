@@ -61,6 +61,7 @@ function deps(project: LoadedProject, verdict: (entry: QueueEntry, attempt: numb
       writeFileSync(file, `${entry.id} a${entry.attempt}`);
       return { file, seed: Number(entry.item.seed ?? 1), provider: 'mock' };
     },
+    check: async () => ({ verdict: 'pass', issues: [], fix_prompt: 'none' }),
     async review(_project, entry, _file, attempt) {
       return verdict(entry, attempt);
     },

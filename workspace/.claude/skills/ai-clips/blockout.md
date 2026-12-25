@@ -75,8 +75,27 @@ check refuses a `seconds` that does not round to the frame count and names the v
 - **Control type and strength.** One type per blockout, never both: `depth` (the default; near is bright) or `pose`
   for body motion on a free background. Pose sends the grey preview through the pose graph's SDPose, which finds the
   mannequins' poses, and takes about 2 minutes more per clip. `strength` is 0 to 1.5, default and normal value `1`;
-  start at 1 and raise it only for a clip that drifts from the blockout (up to 1.5). A move, path point or camera key
+  when to leave 1 is in **The look comes from the references and the prompt**, below. A move, path point or camera key
   outside the length, an unknown move, overlapping moves, or more mannequins/props than allowed is refused.
+
+## The look comes from the references and the prompt
+
+A control video gives shape, place and motion. Materials, density and light come only from the references and the
+prompt; a clip that gets them from neither looks like another, simpler film beside its neighbours. This holds for every
+item with a `control`, a hand-written one with a depth video from another source included.
+
+- **Geometry with the set's medium-sized detail:** columns, ledges, kerbs, door frames, lamp posts, crates – what a viewer
+  would miss if it were gone. A large smooth surface or an empty square in the control becomes one in the clip.
+- **A plate in the film's full look** is among the references. `queue add` gives a blockout clip the character and prop
+  references only: repeat them in the same order in `--overrides` under `references` and add the set's plate last.
+- **The prompt names materials and things at the density of the neighbouring shots.** Read their prompts and look at
+  their pictures first.
+- **Strength is a choice, with its reason in the batch notes.** Start at 1. Raise it (up to 1.5) for a clip that drifts from the
+  blockout; lower it when the clip copies the bare geometry, so references and prompt can fill it in.
+- **The references show the control's own geometry.** A plate with another layout pulls the clip toward another place: take
+  a frame of a first controlled clip, edit the design and materials into it, and use that picture as the reference.
+- **Every figure in the control has its reference,** extras too (`SKILL.md`, **Before an item is queued**): a model
+  dresses a figure it has no reference for as it likes, for example as a white shop-window dummy.
 
 ## The steps for a blockout shot
 
@@ -91,7 +110,8 @@ check refuses a `seconds` that does not round to the frame count and names the v
    shot does not ask for, or a camera that does not show the action. Fix what it names in the blockout (or the shot's
    description), render again, and repeat until it passes.
 4. Queue the clip: `npm run cli -- queue add projects/<slug> --kind clip --shots <shot>`. The clip is built without
-   a keyframe, from the shot's character state (else sheet) and prop references, or `textToVideo` when it has none,
+   a keyframe, from the shot's character state (else sheet) and prop references, or `textToVideo` when it has none (only for a
+   blockout without figures),
    with the control video of the blockout's type, its strength and its length. `queue add` refuses a blockout that is
    not rendered or not current (its file or the shot's characters changed since the render): run `blockout` again
    first. Run `npm run cli -- models projects/<slug> --shot <shot>` and check that the clip runs on MiniMax H3: the

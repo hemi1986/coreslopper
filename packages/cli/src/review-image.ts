@@ -38,14 +38,20 @@ export const START_DRIFT_DB = 20;
 
 /** The only reasons to fail a world shot (ST-266): it has no keyframe, so these are about the rendered picture. */
 export const WORLD_BLOCKING_DEFECTS =
-  "an empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, a break with the style bible";
+  "an empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, a break with the style bible, a thing that glows or switches on without the shot asking for it, a decorative effect the shot's description gives no cause";
+
+/** What makes a picture look like another film (ADR 0079): design, size, density, light and effects. */
+export const LOOK_DEFECTS =
+  "a person, creature or robot in a shot that does not match its approved reference or has none; figures at the same distance whose heights contradict the character bible; a look clearly more reduced than the approved neighbouring shots or the plate; a thing that glows, pulses or switches on without the shot asking for it; a decorative effect the shot's description gives no cause (a splash, sudden smoke or steam, a dust burst, sparks)";
 
 /**
  * The only reasons to fail an image. A loop that fails on taste never converges, so every
  * other finding is a note and the image passes.
  */
 export const BLOCKING_DEFECTS =
-  'a wrong or drifted character identity; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot\'s keyframe; a clip that does not reach a guide frame at its second; an end keyframe that changes the character, the set or the light of the shot\'s keyframe; a first-and-last-frame clip that does not land on its end keyframe; a continued clip whose first frame visibly jumps from the last frame of its predecessor; a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks; in a world shot, ' +
+  'a wrong or drifted character identity; ' +
+  LOOK_DEFECTS +
+  '; a wrong number of arms, hands, legs, or other anatomy; a character in the wrong continuity state, a prop or cable attached wrong, or something physically impossible; a missing or wrong prop, character, or plate the shot names; misspelled screen text; a break with an approved neighbouring frame in layout, facing, or design; a recognizable real person or trademark; the keyframe or clip frame of a Short opener (a shot with shortOpener: true) framed as a wide or establishing shot or as a title card, with the subject clearly under half the frame height of the 9:16 crop; a camera shot whose move did not happen as its recipe\'s "what a viewer sees" describes; a blockout preview missing a character or putting a character out of frame, a move the shot does not ask for, or a camera that does not show the action; a clip with a control video that does not follow a mannequin\'s place, a move or a camera move; a guide frame that changes the character, the set, the light or the framing of the shot\'s keyframe; a clip that does not reach a guide frame at its second; an end keyframe that changes the character, the set or the light of the shot\'s keyframe; a first-and-last-frame clip that does not land on its end keyframe; a continued clip whose first frame visibly jumps from the last frame of its predecessor; a Ripple attempt whose change does not hold from the first frame to the last, or that changes more than the change asks; in a world shot, ' +
   WORLD_BLOCKING_DEFECTS;
 
 export const VERDICT_JSON_SCHEMA = {
@@ -137,6 +143,7 @@ export function buildReviewPrompt(input: {
       lines.push(
         `They belong to storyboard shot ${input.shot}: read that shot in ${input.projectDir}/storyboard.yaml (description, camera, refs.characters) and judge the blockout preview against it: grey 3D mannequins, simple props and camera keys in ${input.projectDir}/assets/blockouts/${input.shot}.json, planned before its clip is queued.`,
         'A character missing or not in frame, a move the shot does not ask for, and a camera that does not show the action are blocking defects.',
+        'Grey mannequins and bare solids are the form of a preview: its look, materials, density and light are not judged, and a mannequin needs no reference.',
       );
     } else if (input.controlPreview !== undefined) {
       lines.push(
@@ -303,6 +310,11 @@ function rippleRecordOf(path: string, clip: string, file: string): RippleRecord 
     found = written <= Date.parse(record.time) + RIPPLE_RECORD_SLACK_MS ? record : undefined;
   }
   return found;
+}
+
+/** The folders of `files` outside `root`, by their real path: what a headless review must be allowed to read. */
+export function outsideDirs(root: string, files: string[]): string[] {
+  return [...new Set(files.map((file) => dirname(realpathSync(file))))].filter((dir) => relative(root, dir).startsWith('..'));
 }
 
 /** Neighbouring keyframes of a shot that exist on disk (previous and next shot). */
@@ -475,10 +487,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     ...(endImage ? [endImage] : []),
     ...guideChecks.flatMap((check) => [check.frame, check.image]),
   ];
-  const extraDirs = [...new Set(extraFiles.map((image) => dirname(realpathSync(image))))].filter(
-    (dir) => relative(root, dir).startsWith('..'),
-  );
-  const run = options.runner ?? claudeRunner(root, extraDirs, { agent: 'art-director', label: 'Art-director review', schema: VERDICT_JSON_SCHEMA });
+  const run = options.runner ?? claudeRunner(root, outsideDirs(root, extraFiles), { agent: 'art-director', label: 'Art-director review', schema: VERDICT_JSON_SCHEMA });
   const parsed = await judge(run, prompt);
   const verdict: ImageVerdict = {
     image: rel(images[0] ?? ''),

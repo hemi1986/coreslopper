@@ -90,6 +90,7 @@ function generateOnVast(fetchImpl: FetchLike): QueueDeps['generate'] {
 }
 
 const quiet: Partial<QueueDeps> = {
+  check: async () => ({ verdict: 'pass', issues: [], fix_prompt: 'none' }),
   review: async () => ({ verdict: 'pass', score: 8, issues: [], fix_prompt: 'none' }),
   lastFrame: async () => undefined,
   log: () => undefined,

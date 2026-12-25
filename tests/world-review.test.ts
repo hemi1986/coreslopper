@@ -146,7 +146,7 @@ describe('review-image --world', () => {
   });
 
   const DEFECTS =
-    "an empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, a break with the style bible";
+    "an empty or broken frame, the camera inside or through an object, the shot's subject out of frame or hidden, a move or effect the description names that does not happen, a break with the style bible, a thing that glows or switches on without the shot asking for it, a decorative effect the shot's description gives no cause";
 
   it('names the world-shot defects in BLOCKING_DEFECTS and the review prompt', async () => {
     const target = await workspace();

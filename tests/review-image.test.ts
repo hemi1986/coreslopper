@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { BLOCKING_DEFECTS, buildReviewPrompt, parseVerdict, reviewImage } from '../packages/cli/src/review-image.ts';
+import { BLOCKING_DEFECTS, LOOK_DEFECTS, buildReviewPrompt, parseVerdict, reviewImage } from '../packages/cli/src/review-image.ts';
 
 describe('parseVerdict', () => {
   it('reads structured output from claude -p --output-format json', () => {
@@ -542,5 +542,30 @@ describe('the Ripple defect', () => {
     const agent = readFileSync(join(process.cwd(), 'workspace/.claude/agents/art-director.md'), 'utf8');
     expect(agent).toContain('a change that does not hold from the first frame to the last, or a Ripple that changes more than the change asks, is a blocking defect');
     expect(agent).toContain('For a Ripple attempt, its edited frame and the change.');
+  });
+});
+
+describe('the look defects', () => {
+  // What cost a film clips: invented figures, wrong sizes, a poorer look, glowing heads, decorative effects (ADR 0079).
+  const agent = () => readFileSync(join(process.cwd(), 'workspace/.claude/agents/art-director.md'), 'utf8');
+
+  it('are named alike in the review prompt and the glossary, and block in the art director agent', () => {
+    expect(BLOCKING_DEFECTS).toContain(LOOK_DEFECTS);
+    expect(readFileSync(join(process.cwd(), 'docs/glossary.md'), 'utf8')).toContain(LOOK_DEFECTS);
+    for (const defect of [
+      'one that does not match its reference or has none (a white dummy where the film has a robot) is a blocking defect',
+      'fail heights that contradict it',
+      'A look clearly more reduced',
+      "Each is a blocking defect unless the shot's",
+      'are a blocking defect unless the shot\'s `description` makes that change of light its point',
+    ]) {
+      expect(agent()).toContain(defect);
+    }
+  });
+
+  it('do not fail a blockout preview for its grey form', () => {
+    const prompt = buildReviewPrompt({ projectDir: 'p', images: ['a.png'], shot: 'shot-001', blockout: { preview: 'p.mp4' }, neighbours: [] });
+    expect(prompt).toContain('a mannequin needs no reference');
+    expect(agent()).toContain('axes 3, 5, 19 and 20 do not apply to it');
   });
 });

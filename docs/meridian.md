@@ -9,7 +9,7 @@ It is optional. Without it, everything else works as before, and `doctor` shows 
 A set world gives two things:
 
 - **Rendered plates.** A plate with a plate view is rendered from the set world instead of generated, so geometry and light are the same in every plate. Keyframes with characters are edited from these plates as usual.
-- **World shots.** A storyboard shot of source `world` shows the place itself, rendered by Meridian: a camera move through the set, a door that opens on the downbeat, a neon sign that goes out, sparks on the drop.
+- **World shots.** A storyboard shot of source `world` shows the place itself, rendered by Meridian: a camera move through the set, a door that opens on the downbeat, a neon sign that goes out on the drop.
 
 It fits a place, a vehicle, or a machine that returns. Meridian also makes weather for it: rain with wet ground and puddles, haze, wind, and lightning. It does not fit characters, faces, fire, or cloth. Its other effects are particles (steam, smoke, dust, sparks) and procedural water (a leak that runs to a drain, a stream); it simulates no fluid. A world shot shows no character, so a set whose scenes need people in frame gets plates only, or no set world.
 
