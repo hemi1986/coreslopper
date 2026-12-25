@@ -7,7 +7,7 @@
 //                 playing medium is left as it is and shows "New data · Refresh" until the user clicks it or is done.
 import { addStrings, el, t } from './lib.js';
 import { liveBusy, watchEdits } from './nav.js';
-import { agentOwner, refreshConversation, showAgentPanel } from './agent.js';
+import { agentOwner, showAgentPanel } from './agent.js';
 
 addStrings({
   de: { liveNew: 'Neue Daten · Aktualisieren' },
@@ -95,8 +95,8 @@ function viewOwner(active) {
 }
 
 /**
- * What announcements concern, for the view `active` (its key, as in app.js): `nav` the Agent chip (a question, a
- * report or a session came or went), `panel` the agent panel of the project on screen, `main` the view itself – the overview and the
+ * What announcements concern, for the view `active` (its key, as in app.js): `nav` the Agent chip (a question or a
+ * report came or went), `panel` the agent panel of the project on screen, `main` the view itself – the overview and the
  * project list show every project, a project's views and a series' only that one (a series shows its episodes, so any).
  * The review player shows finished renders only, so the progress of a running one does not concern it.
  * `events` null means everything: the channel came back and any of it may have changed.
@@ -109,25 +109,16 @@ export function liveReloads(events, active) {
   const mine = function (event) { return owner !== null && event.project === owner.slug; };
   const shown = function (event) { return mine(event) && !(isReview && event.kind === 'progress'); };
   return {
-    // A question or report came or went, or a hosted session started, changed or ended (the chip counts them).
-    nav: events.some(function (event) { return event.kind === 'review' || event.kind === 'session'; }),
+    // A question came or went (the chip counts them).
+    nav: events.some(function (event) { return event.kind === 'review'; }),
     panel: owner !== null && events.some(function (event) { return (event.kind === 'review' || event.kind === 'session') && mine(event); }),
     main: !isDocument && events.length > 0 && (active === 'overview' || active === 'projects' || (owner !== null && (owner.kind === 'series' || events.some(shown)))),
   };
 }
 
 /**
- * Whether the conversation of the hosted session of the project on screen changed (ST-169): the agent's text arrives piece
- * by piece, so this is its own announcement, and it concerns the conversation only – never the view, never the chip.
- */
-export function liveConversation(events, active) {
-  const owner = viewOwner(active);
-  return owner !== null && events.some(function (event) { return event.kind === 'conversation' && event.project === owner.slug; });
-}
-
-/**
  * Reload what an announcement concerns, unless the user is busy there. `deps`: { active(), busy(area), reload(area),
- * notice(area, shown) } with `area` 'nav', 'panel', 'main' or – reload only – 'conversation'. A busy area is marked and shows the notice; the notice's
+ * notice(area, shown) } with `area` 'nav', 'panel' or 'main'. A busy area is marked and shows the notice; the notice's
  * click (`now`) reloads it anyway, and `retry` – called when something may have ended the busy state – reloads the
  * marked areas that are free again. `reload(area, now)` may answer a promise of `false`: the user became busy while the
  * data loaded, so nothing was drawn and the area waits like a busy one. `now` is true for the notice's click, which draws anyway.
@@ -156,13 +147,7 @@ export function liveReloader(deps) {
     deps.notice(area, false);
   };
   return {
-    change: function (events) {
-      const others = events.filter(function (event) { return event.kind !== 'conversation'; });
-      const plan = others.length ? liveReloads(others, deps.active()) : null;
-      if (plan) handle(plan);
-      // The conversation is drawn in place and never under the user's hands, so it is read even where the panel waits for them.
-      if (liveConversation(events, deps.active()) && !(plan && plan.panel && !deps.busy('panel'))) deps.reload('conversation');
-    },
+    change: function (events) { if (events.length) handle(liveReloads(events, deps.active())); },
     back: function () { handle(liveReloads(null, deps.active())); },
     /** The click on "New data · Refresh": reload that area now, whatever the user is doing there. */
     now: function (area) { if (stale[area]) reload(area, true); },
@@ -202,7 +187,6 @@ export function wireLive(o) {
     reload: function (area, now) {
       if (area === 'nav') return o.reloadNav();
       if (area === 'panel') return showAgentPanel(o.panel, o.active(), true);
-      if (area === 'conversation') return refreshConversation(o.panel, o.active());
       return o.reloadMain(now);
     },
     notice: function (area, shown) {

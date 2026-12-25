@@ -93,7 +93,7 @@ function question(dir: string, asked: Asked): void {
 }
 
 async function request(root: string, url: string) {
-  const handler = boardHandler({ root, refresh: async () => undefined, agent: { claudeBin: () => undefined } });
+  const handler = boardHandler({ root, refresh: async () => undefined });
   const req = Object.assign(Readable.from([]), { method: 'GET', url, headers: { host: '127.0.0.1:4848' } });
   return new Promise<{ status: number; body: any }>((done) => {
     const chunks: Buffer[] = [];
@@ -120,7 +120,7 @@ describe('the agent panel: waiting for you (RM-WaitingForUser)', () => {
     question(dir, { key: 's012-still', minutes: 2 });
     const { status, body } = await request(root, '/api/agent/projects/demo-song');
     expect(status).toBe(200);
-    // The panel also carries what a session offers (ST-168); this test is about what waits.
+    // The panel also names a terminal session on the project; this test is about what waits.
     expect(body).toMatchObject({
       scope: 'project',
       slug: 'demo-song',

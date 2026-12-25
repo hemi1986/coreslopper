@@ -1018,9 +1018,7 @@ flowchart LR
     EVT_BoardQuestionDismissed --> POL_AnnounceBoardChanges
     EVT_AgentReportShown --> POL_AnnounceBoardChanges
     EVT_AgentReportRemoved --> POL_AnnounceBoardChanges
-    EVT_AgentSessionStarted --> POL_AnnounceBoardChanges
-    EVT_AgentSessionEnded --> POL_AnnounceBoardChanges
-    EVT_PermissionRequested --> POL_AnnounceBoardChanges
+    EVT_TerminalSessionSeen --> POL_AnnounceBoardChanges
     EVT_StageStarted --> POL_AnnounceBoardChanges
     EVT_StageCompleted --> POL_AnnounceBoardChanges
     EVT_StageFailed --> POL_AnnounceBoardChanges
@@ -1302,10 +1300,6 @@ flowchart LR
     EVT_BoardQuestionAsked -.-> RM_WaitingForUser
     EVT_BoardQuestionAnswered -.-> RM_WaitingForUser
     EVT_BoardQuestionDismissed -.-> RM_WaitingForUser
-    EVT_PermissionRequested -.-> RM_WaitingForUser
-    EVT_PermissionDecided -.-> RM_WaitingForUser
-    EVT_AgentTurnStopped -.-> RM_WaitingForUser
-    EVT_AgentSessionEnded -.-> RM_WaitingForUser
     RM_WaitingForUser -.-> ACT_User
     EVT_BoardQuestionAsked -.-> RM_BoardAnswer
     EVT_BoardQuestionAnswered -.-> RM_BoardAnswer
@@ -1322,9 +1316,6 @@ flowchart LR
     EVT_BoardQuestionAsked -.-> RM_AgentConversation
     EVT_BoardQuestionAnswered -.-> RM_AgentConversation
     RM_AgentConversation -.-> ACT_User
-    EVT_AgentSessionStarted -.-> RM_SessionClaim
-    EVT_AgentSessionEnded -.-> RM_SessionClaim
-    EVT_AgentSessionResumed -.-> RM_SessionClaim
     EVT_TerminalSessionSeen -.-> RM_SessionClaim
     RM_SessionClaim -.-> ACT_User
     RM_SessionClaim -.-> ACT_SessionHook
@@ -1332,7 +1323,6 @@ flowchart LR
     EVT_AgentReportRemoved -.-> RM_AgentTab
     EVT_BoardQuestionAnswered -.-> RM_AgentTab
     EVT_BoardQuestionDismissed -.-> RM_AgentTab
-    EVT_AgentSessionEnded -.-> RM_AgentTab
     RM_AgentTab -.-> ACT_User
     EVT_MeridianInstalled -.-> RM_MeridianStatus
     EVT_MeridianInstallRefused -.-> RM_MeridianStatus
@@ -2654,7 +2644,7 @@ flowchart LR
 
 ### From an agent's question to the user's answer on the board
 
-An agent session – in a terminal or hosted by the board – asks with a surface, the user answers on the board, and the answer goes back into the session or waits in the project's files for the next run (user, 2026-12-13, feature a2ui-board)
+An agent session asks with a surface, the user answers on the board, and the answer goes back into the session or waits in the project's files for the next run (user, 2026-12-13, feature a2ui-board)
 
 ```mermaid
 flowchart LR
@@ -2697,7 +2687,7 @@ flowchart LR
 
 ### From Start in board to an ended agent session
 
-The user starts Claude Code on a project from the board, talks to it in the agent panel, decides its permission requests, stops a turn and ends or resumes the session; a terminal session claims a project the same way through the hook (user, 2026-12-13, feature a2ui-board)
+Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The user starts Claude Code on a project from the board, talks to it in the agent panel, decides its permission requests, stops a turn and ends or resumes the session; a terminal session claims a project the same way through the hook (user, 2026-12-13, feature a2ui-board)
 
 ```mermaid
 flowchart LR

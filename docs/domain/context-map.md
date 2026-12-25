@@ -224,32 +224,26 @@ project assets. Core terms: Bench Case, Bench Target, Bench Run. Owner role: the
 Purpose: the workspace's local page hosting every context's views – including the wizard that creates a meme and
 Agent dialogue's agent panel and Agent tab – behind one navigation; it owns no state and writes only through the
 owning context. Target (ADR 0069, accepted; HS-285): it updates its open pages live when what they show changes
-(`POL-AnnounceBoardChanges`), never while the user types or a medium plays, and keeps the Refresh button; on the
-user's click it starts an agent session, whose state stays with Agent dialogue.
+(`POL-AnnounceBoardChanges`), never while the user types or a medium plays, and keeps the Refresh button. It
+starts no agent session (ADR 0081).
 Core terms: Board. Owner role: the user starts it.
 It serves exactly Meridian's plan viewers `review/worlds/*.html` of a project or canon on their own route, with
 scripts allowed in a sandbox without origin and network (HS-309); every other served file still never runs a script.
 
 ### BC-Dialogue – Agent dialogue
 Purpose: carries what passes between an agent session and the user beside the pipeline's files – board questions
-with their answers, agent reports, and the agent sessions the board hosts with their messages and permission
-requests – and keeps one live agent session per project or series. The board hosts its views; the CLI (`ask`,
+with their answers and agent reports – and shows which agent session works on a project or series. The board hosts its views; the CLI (`ask`,
 `agent-report`) and the session hook are the agent's side, so a terminal session takes part too.
 Aggregates: `AGG-BoardQuestion`, `AGG-AgentSession`, `AGG-AgentReport` (all target; feature `a2ui-board`).
-Core terms: Board Question, Surface, Surface Catalog, Agent Session, Session Claim, Permission Request, Agent Report.
-Owner role: the user answers questions, decides permission requests and starts, stops, ends and resumes hosted
-sessions; the agent session asks questions and shows reports. A hosted session is the installed, unmodified Claude
-Code (`EXT-ClaudeCode`); its cost is only shown, never recorded as project spend.
+Core terms: Board Question, Surface, Surface Catalog, Agent Session, Session Claim, Agent Report.
+Owner role: the user answers questions; the agent session, in the user's terminal, asks questions and shows reports.
 Relationships:
 - Hosted by the Board as a Conformist, like every other context: the agent panel and the Agent tab are Dialogue's
-  read models (`RM-WaitingForUser`, `RM-AgentConversation`, `RM-AgentTab`, `RM-SessionClaim`), and every click writes
+  read models (`RM-WaitingForUser`, `RM-AgentTab`, `RM-SessionClaim`), and every click writes
   through Dialogue's commands.
 - Conformist to the Board's served-file rule (`CMD-OpenBoardFile`): every medium of a surface must be a file the
   board may serve for the question's or report's own project or series; Dialogue keeps no list of its own
   (recommendation, not reviewed by the user – delegated, 2026-12-13).
-- Conformist to Pipeline's next action (`RM-NextAction`): Start in board sends the action's command unchanged as the
-  hosted session's first message; Pipeline neither knows nor adapts to the session that runs it (recommendation, not
-  reviewed by the user – delegated, 2026-12-13).
 
 ## External systems
 

@@ -516,46 +516,6 @@ table.cl-table td.cl-tags { color: var(--muted); }
 .sd-play.placeholder { border: var(--border); border-radius: var(--radius-pill); color: var(--muted); font-weight: 700; }
 table.sd-table td.sd-use { max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .sd-player { display: none; }
-/* A hosted agent session (ST-168): Start in board beside the command, the session part of the agent panel. */
-.session-start, .session-claim { display: inline-flex; align-items: center; gap: 6px; }
-.session-start .error { margin: 0; }
-.agent-chip.idle { color: var(--muted); }
-.agent-session h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--fs-md); }
-.agent-session[hidden] { display: none; }
-.agent-session .conversation { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
-.agent-session .entry { padding: 4px 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
-.agent-session .entry.error .text { color: var(--bad); }
-.agent-session .entry .hint { color: var(--muted); }
-.agent-session textarea { width: 100%; box-sizing: border-box; font: inherit; }
-.agent-session .session-claim { display: block; margin: 0 0 var(--space-2); }
-.agent-session .conversation-box { max-height: 55vh; overflow-y: auto; margin: 0 0 var(--space-3); }
-.agent-session .conversation-box .conversation { margin: 0; }
-.agent-session .entry.user .text { font-weight: 600; }
-.agent-session .entry.assistant { white-space: pre-wrap; }
-.agent-session .entry.tool { color: var(--muted); font-family: monospace; font-size: var(--fs-xs); }
-.agent-session .entry.cost { color: var(--muted); font-size: var(--fs-xs); text-align: right; }
-.agent-session .entry .queued { color: var(--muted); font-style: italic; font-weight: 400; }
-.agent-session .agent-earlier { display: block; margin: 0 auto var(--space-2); }
-.agent-session .message-form textarea { resize: vertical; }
-.agent-session .message-form .question-actions { gap: var(--space-2); }
-.agent-session .agent-stop[hidden] { display: none; }
-.agent-session .session-ended { margin: var(--space-2) 0; }
-.permission-card { border: var(--border); border-radius: var(--radius); padding: var(--space-3); margin-bottom: var(--space-3); background: var(--bg); }
-.permission-card h4 { margin: 0 0 var(--space-1); font-size: var(--fs); }
-.permission-card .permission-call { margin: 0 0 var(--space-2); font-family: monospace; font-size: var(--fs-sm); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 12em; overflow-y: auto; }
-.permission-detail { margin: 0 0 var(--space-2); font-size: var(--fs-xs); max-height: 10em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.permission-card textarea { width: 100%; box-sizing: border-box; resize: vertical; margin-bottom: var(--space-2); }
-.permission-card > .error { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
-.permission-card.decided .permission-call { margin-bottom: var(--space-1); }
-.permission-card.decided .answered-with { margin: 0; }
-.agent-session .entry.permission { color: var(--muted); font-family: monospace; font-size: var(--fs-xs); }
-.agent-session .entry.permission.waiting { color: inherit; font-weight: 600; }
-.agent-session .entry.permission .hint { font-family: inherit; font-weight: 400; }
-/* Resuming an ended session and its earlier sessions (ST-174). */
-.agent-session .session-resume { margin: 0 0 var(--space-3); }
-.agent-session .session-resume .sub { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
-.agent-session .session-resume .resume-command { user-select: all; }
-.agent-session .agent-earlier-sessions h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs); }
-.agent-session .agent-earlier-sessions ul { list-style: none; margin: 0; padding: 0; }
-.agent-session .agent-earlier-sessions li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 4px 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.agent-session .entry.resumed { color: var(--muted); font-size: var(--fs-xs); }
+/* Which terminal session works on the project. */
+.session-claim { display: inline-flex; align-items: center; gap: 6px; }
+.session-claim[hidden] { display: none; }

@@ -51,7 +51,7 @@ actors:
     description: The model-bench skill in Claude Code – maps the user's comparison to targets and cases, imports fixtures, estimates, runs, dispatches one art director per case, rebuilds the report and ends with a recommendation per operation (workspace/.claude/skills/model-bench/SKILL.md)
   - id: ACT-AgentSession
     name: Agent session
-    description: "The Claude Code session that works on one project or series – its main agent and its subagents – started by the user in a terminal or hosted by the board; it asks board questions and shows agent reports with the CLI (user, 2026-12-13, feature a2ui-board)"
+    description: "The Claude Code session that works on one project or series – its main agent and its subagents – started by the user in a terminal; it asks board questions and shows agent reports with the CLI (user, 2026-12-13, feature a2ui-board)"
   - id: ACT-SessionHook
     name: Session hook
     description: "The workspace hook that runs after every tool use of a Claude Code session; it records a terminal session's activity on a project and prints what the session has to know (open review rounds, an answer nobody waited for, another live session) (recommendation, not reviewed by the user – delegated, 2026-12-13)"
@@ -118,7 +118,7 @@ external_systems:
     description: "Builds the board image from docker/ and runs the board container with the workspace mounted at /app (docker/Dockerfile; compose.yaml; ADR 0031)"
   - id: EXT-ClaudeCode
     name: Claude Code
-    description: "The Claude Code the user installed and logged in to; the board starts it unmodified as a hosted agent session and never reads, stores or forwards its credentials – a login or an API key is Claude Code's own business (user, 2026-12-13, feature a2ui-board, Q11; F6–F8 in docs/research/claude-agent-hosting.md; ADR 0069, accepted)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The Claude Code the user installed and logged in to; the board starts it unmodified as a hosted agent session and never reads, stores or forwards its credentials – a login or an API key is Claude Code's own business (user, 2026-12-13, feature a2ui-board, Q11; F6–F8 in docs/research/claude-agent-hosting.md; ADR 0069, accepted)"
   - id: EXT-Meridian
     name: Meridian
     description: "The optional local 3D studio (github.com/hemi1986/meridian, MIT): a Python command line that builds sets from data files and renders stills and per-shot clips on the workspace's GPU through OpenGL 4.3; it calls no service, and its generators live only in its own installation (docs/research/meridian-studio.md F1, F13, F14)"
@@ -770,15 +770,9 @@ aggregates:
     context: BC-Dialogue
     status: target
     invariants:
-      - "At most one agent session is live per project or series, whether the board hosts it or it runs in a terminal (user, 2026-12-13, feature a2ui-board, Q7)"
-      - "A hosted session is live while its Claude Code process runs; a terminal session is live while its last recorded activity on the project is younger than 10 minutes (the number by recommendation, not reviewed by the user – delegated, 2026-12-13)"
-      - "A hosted session starts and resumes only on the user's click; no watchdog round, policy, finished stage or answered question starts one (user, 2026-12-13, feature a2ui-board, Q6)"
-      - "At most 3 hosted sessions are live in a workspace at once (recommendation, not reviewed by the user – delegated, 2026-12-13)"
-      - "A hosted session is the installed Claude Code, unmodified, started in the workspace root with the workspace's own skills, commands, hooks and permission rules; the board holds no credential (user, 2026-12-13, feature a2ui-board, Q5, Q11, Q16)"
-      - "A tool call the workspace's permission rules do not allow waits for the user's decision; the board offers no mode that skips the rules (user, 2026-12-13, feature a2ui-board, Q16)"
-      - "A session's cost is Claude Code's estimate and is only shown; it is never recorded as project spend (user, 2026-12-13, feature a2ui-board, Q17)"
-      - "A hosted session without a running turn for 60 minutes is ended; an ended session keeps its conversation and can be resumed (recommendation, not reviewed by the user – delegated, 2026-12-13)"
-      - "A session's claim and the conversation the board keeps of it live in the workspace's cache, outside the project's files, and are never committed; no event ends a terminal session's claim – it lapses with the time (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "At most one agent session holds the claim of a project or series; it runs in a terminal the user opened (user, 2026-12-13, feature a2ui-board, Q7; user, 2026-12-25: the board hosts no session, ADR 0081)"
+      - "A terminal session is live while its last recorded activity on the project is younger than 10 minutes (the number by recommendation, not reviewed by the user – delegated, 2026-12-13)"
+      - "A session's claim lives in the workspace's cache, outside the project's files, and is never committed; no event ends it – it lapses with the time (recommendation, not reviewed by the user – delegated, 2026-12-13)"
       - "The headless review runs – art director and opening judge – are no agent sessions: they claim nothing and are never refused or warned (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: AGG-AgentReport
     name: Agent report
@@ -1812,7 +1806,7 @@ events:
     name: Board answer delivered
     aggregate: AGG-BoardQuestion
     data: [Project, Key, Delivered at, Delivered to]
-    description: "An agent session got the answer or the dismissal of a question – ask returned it, the session hook printed it, or the board sent it into its hosted session; a question is delivered once (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    description: "An agent session got the answer or the dismissal of a question – ask returned it, or the session hook printed it; a question is delivered once (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: EVT-BoardQuestionAnswered
     name: Board question answered
     aggregate: AGG-BoardQuestion
@@ -1834,60 +1828,60 @@ events:
     aggregate: AGG-AgentSession
     pivotal: true
     data: [Project, Session, Origin, First message, Started at]
-    description: "The board started Claude Code for a project on the user's click and holds the project's session claim (user, 2026-12-13, feature a2ui-board, Q6)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The board started Claude Code for a project on the user's click and holds the project's session claim (user, 2026-12-13, feature a2ui-board, Q6)"
   - id: EVT-AgentSessionRefused
     name: Agent session refused
     context: BC-Dialogue
     data: [Project, Reason]
-    description: "A start or resume was refused: another session is live on the project, three hosted sessions already run, Claude Code was not found, hosted sessions are switched off, or Claude Code no longer has the session; nothing is started (user, 2026-12-13, feature a2ui-board, Q7, Q12)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. A start or resume was refused: another session is live on the project, three hosted sessions already run, Claude Code was not found, hosted sessions are switched off, or Claude Code no longer has the session; nothing is started (user, 2026-12-13, feature a2ui-board, Q7, Q12)"
   - id: EVT-AgentMessageSent
     name: Agent message sent
     aggregate: AGG-AgentSession
     data: [Project, Session, Text, Sent at, Queued]
-    description: "The user's message went into the hosted session; during a running turn it is queued and reaches the agent after the tool calls in flight (user, 2026-12-13, feature a2ui-board, Q9; F1 in docs/research/claude-agent-hosting.md)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The user's message went into the hosted session; during a running turn it is queued and reaches the agent after the tool calls in flight (user, 2026-12-13, feature a2ui-board, Q9; F1 in docs/research/claude-agent-hosting.md)"
   - id: EVT-AgentMessageRefused
     name: Agent message refused
     context: BC-Dialogue
     data: [Project, Reason]
-    description: "No hosted session is live on the project (reason no-session), the message is empty or longer than 20,000 characters (empty, too-long), or Claude Code's input could not be written (not-sent) (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. No hosted session is live on the project (reason no-session), the message is empty or longer than 20,000 characters (empty, too-long), or Claude Code's input could not be written (not-sent) (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: EVT-AgentTurnStopped
     name: Agent turn stopped
     aggregate: AGG-AgentSession
     data: [Project, Session, Stopped at]
-    description: "The user interrupted the running turn; the session stays live (user, 2026-12-13, feature a2ui-board, Q19)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The user interrupted the running turn; the session stays live (user, 2026-12-13, feature a2ui-board, Q19)"
   - id: EVT-AgentTurnEnded
     name: Agent turn ended
     aggregate: AGG-AgentSession
     origin: external
     data: [Project, Session, Ended at, Turn cost estimate, Error]
-    description: "Claude Code finished a turn of a hosted session – with its answer or with an error – and reported the turn's cost estimate; the 60 idle minutes count from here (F9 in docs/research/claude-agent-hosting.md; recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. Claude Code finished a turn of a hosted session – with its answer or with an error – and reported the turn's cost estimate; the 60 idle minutes count from here (F9 in docs/research/claude-agent-hosting.md; recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: EVT-AgentSessionEnded
     name: Agent session ended
     aggregate: AGG-AgentSession
     pivotal: true
     data: [Project, Session, Reason, Ended at, Cost estimate]
-    description: "The hosted session's process ended and its claim is released: the user ended it, it sat 60 minutes without a turn, Claude Code exited, or the board stopped (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The hosted session's process ended and its claim is released: the user ended it, it sat 60 minutes without a turn, Claude Code exited, or the board stopped (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: EVT-AgentSessionResumed
     name: Agent session resumed
     aggregate: AGG-AgentSession
     data: [Project, Session, Resumed at]
-    description: "The board started Claude Code again on an ended session's conversation, on the user's click (recommendation, not reviewed by the user – delegated, 2026-12-13; F5 in docs/research/claude-agent-hosting.md)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The board started Claude Code again on an ended session's conversation, on the user's click (recommendation, not reviewed by the user – delegated, 2026-12-13; F5 in docs/research/claude-agent-hosting.md)"
   - id: EVT-PermissionRequested
     name: Permission requested
     aggregate: AGG-AgentSession
     origin: external
     data: [Project, Session, Request, Tool, Input, Suggested rule]
-    description: "Claude Code asks whether a tool call the workspace's permission rules do not allow may run; the turn waits (user, 2026-12-13, feature a2ui-board, Q16; F4 in docs/research/claude-agent-hosting.md)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. Claude Code asks whether a tool call the workspace's permission rules do not allow may run; the turn waits (user, 2026-12-13, feature a2ui-board, Q16; F4 in docs/research/claude-agent-hosting.md)"
   - id: EVT-PermissionDecided
     name: Permission decided
     aggregate: AGG-AgentSession
     data: [Project, Session, Request, Decision, Note, Decided at]
-    description: "The user allowed the tool call once, allowed it always, or denied it with an optional note to the agent (user, 2026-12-13, feature a2ui-board, Q16)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The user allowed the tool call once, allowed it always, or denied it with an optional note to the agent (user, 2026-12-13, feature a2ui-board, Q16)"
   - id: EVT-PermissionDecisionRefused
     name: Permission decision refused
     context: BC-Dialogue
     data: [Project, Request, Reason]
-    description: "The request is no longer waiting – it was decided, its turn was stopped or its session ended – or the note is longer than 500 characters (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The request is no longer waiting – it was decided, its turn was stopped or its session ended – or the note is longer than 500 characters (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: EVT-TerminalSessionSeen
     name: Terminal session seen
     aggregate: AGG-AgentSession
@@ -3282,16 +3276,15 @@ commands:
     actor: ACT-SessionHook
     aggregate: AGG-BoardQuestion
     produces: [EVT-BoardAnswerDelivered]
-    description: "An answer or dismissal that no ask call was waiting for reaches the session working on the project: the board sends it as a message into its live hosted session, and the session hook prints it at the next tool use of a terminal session (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    description: "An answer or dismissal that no ask call was waiting for reaches the terminal session working on the project: the session hook prints it at that session's next tool use (recommendation, not reviewed by the user – delegated, 2026-12-13)"
     rules:
       - "Only an undelivered answer is announced, once; without a live session on the project nothing is announced and the next ask of the key returns it (recommendation, not reviewed by the user – delegated, 2026-12-13)"
-      - "The announcement into a hosted session is a message, not a start: it reaches only a session that is already live (user, 2026-12-13, feature a2ui-board, Q6)"
   - id: CMD-StartAgentSession
     name: Start an agent session
     actor: ACT-User
     aggregate: AGG-AgentSession
     produces: [EVT-AgentSessionStarted, EVT-AgentSessionRefused]
-    description: "Start in board on a project's next action, or Start session in the agent panel with a first message of the user's own (user, 2026-12-13, feature a2ui-board, Q6, Q12)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. Start in board on a project's next action, or Start session in the agent panel with a first message of the user's own (user, 2026-12-13, feature a2ui-board, Q6, Q12)"
     rules:
       - "The next action offers both ways side by side: Start in board, which sends the action's command as the first message, and the command to copy into a terminal (user, 2026-12-13, feature a2ui-board, Q12)"
       - "With board.agent off in the workspace's configuration, or without an installed Claude Code, the board offers only the command to copy; board.agent is on by default (user, 2026-12-13, feature a2ui-board, Q12)"
@@ -3302,7 +3295,7 @@ commands:
     actor: ACT-User
     aggregate: AGG-AgentSession
     produces: [EVT-AgentMessageSent, EVT-AgentMessageRefused]
-    description: "The input of the board's agent panel; the conversation shows the user's messages, the agent's text as it arrives, one line per tool call, and the cost estimate of each turn (user, 2026-12-13, feature a2ui-board, Q9, Q17)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The input of the board's agent panel; the conversation shows the user's messages, the agent's text as it arrives, one line per tool call, and the cost estimate of each turn (user, 2026-12-13, feature a2ui-board, Q9, Q17)"
     rules:
       - "A message is 1 to 20,000 characters after trimming (recommendation, not reviewed by the user – delegated, 2026-12-13)"
       - "A message that starts with / runs the workspace's command or skill of that name, as in a terminal (F2 in docs/research/claude-agent-hosting.md)"
@@ -3312,7 +3305,7 @@ commands:
     actor: ACT-User
     aggregate: AGG-AgentSession
     produces: [EVT-AgentTurnStopped]
-    description: "Stop in the agent panel while a turn runs (user, 2026-12-13, feature a2ui-board, Q19)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. Stop in the agent panel while a turn runs (user, 2026-12-13, feature a2ui-board, Q19)"
     rules:
       - "Stopping answers no board question and decides no permission request: an open question stays open, a waiting permission request is gone with its turn (recommendation, not reviewed by the user – delegated, 2026-12-13)"
       - "Messages still queued reach the agent after the stop (F9 in docs/research/claude-agent-hosting.md)"
@@ -3321,7 +3314,7 @@ commands:
     actor: ACT-User
     aggregate: AGG-AgentSession
     produces: [EVT-AgentSessionEnded]
-    description: "End session in the agent panel; the same event closes a session that sat idle, whose Claude Code exited, or whose board stopped (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. End session in the agent panel; the same event closes a session that sat idle, whose Claude Code exited, or whose board stopped (recommendation, not reviewed by the user – delegated, 2026-12-13)"
     rules:
       - "Ending during a running turn asks the user to confirm (recommendation, not reviewed by the user – delegated, 2026-12-13)"
       - "A stopping board ends its hosted sessions; a claim whose board process is gone counts as ended (recommendation, not reviewed by the user – delegated, 2026-12-13)"
@@ -3330,7 +3323,7 @@ commands:
     actor: ACT-User
     aggregate: AGG-AgentSession
     produces: [EVT-AgentSessionResumed, EVT-AgentSessionRefused]
-    description: "Resume on an ended session in the agent panel; the panel also shows claude --resume <id> to continue it in a terminal (recommendation, not reviewed by the user – delegated, 2026-12-13; F5 in docs/research/claude-agent-hosting.md)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. Resume on an ended session in the agent panel; the panel also shows claude --resume <id> to continue it in a terminal (recommendation, not reviewed by the user – delegated, 2026-12-13; F5 in docs/research/claude-agent-hosting.md)"
     rules:
       - "A project lists its last 10 hosted sessions (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: CMD-DecidePermissionRequest
@@ -3338,7 +3331,7 @@ commands:
     actor: ACT-User
     aggregate: AGG-AgentSession
     produces: [EVT-PermissionDecided, EVT-PermissionDecisionRefused]
-    description: "Allow once, Always allow or Deny on a permission request in the agent panel (user, 2026-12-13, feature a2ui-board, Q16)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. Allow once, Always allow or Deny on a permission request in the agent panel (user, 2026-12-13, feature a2ui-board, Q16)"
     rules:
       - "Always allow is offered only when Claude Code suggests a rule, and the rule is written where Claude Code writes it for a terminal session (F4 in docs/research/claude-agent-hosting.md)"
       - "A denial may carry a note to the agent of up to 500 characters (recommendation, not reviewed by the user – delegated, 2026-12-13)"
@@ -3565,7 +3558,7 @@ policies:
     description: "When the ask call of a question has returned open or left-open and the user answers later, the session that works on the project learns it without the user typing it over (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: POL-AnnounceBoardChanges
     name: The board tells its open pages what changed
-    when: [EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed, EVT-AgentReportShown, EVT-AgentReportRemoved, EVT-AgentSessionStarted, EVT-AgentSessionEnded, EVT-PermissionRequested, EVT-StageStarted, EVT-StageCompleted, EVT-StageFailed]
+    when: [EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed, EVT-AgentReportShown, EVT-AgentReportRemoved, EVT-TerminalSessionSeen, EVT-StageStarted, EVT-StageCompleted, EVT-StageFailed]
     then: [CMD-RefreshBoard]
     description: "The board watches the files its views are derived from and pushes a change to the open pages, which reload what they show unless the user is typing or a video or sound is playing (user, 2026-12-13, feature a2ui-board, Q8, Q21; replaces the hand refresh of HS-244 as the only way)"
 read_models:
@@ -3855,10 +3848,10 @@ read_models:
     description: "sound list [--tag] [--json]; the new-meme skill reads it to propose one to three candidates per moment of the script; used in lists the memes whose takes came from the sound. The board's Sounds view (#/sounds) is a table like the project list with a play button per row, searchable by title, use-when and tags, filterable by tag, unused and licence, sortable by its column headers, title first by default; search, filters and sort live in the address (user, 2026-11-28, feature asset-library)"
   - id: RM-WaitingForUser
     name: Waiting for the user
-    fed_by: [EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed, EVT-PermissionRequested, EVT-PermissionDecided, EVT-AgentTurnStopped, EVT-AgentSessionEnded]
+    fed_by: [EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed]
     used_by: [ACT-User]
-    fields: [Project, Board question, Title, Asked at, Asked by, Surface, Permission request, Tool, Input, Count]
-    description: "The top of a project's agent panel: every open board question as its rendered surface, oldest first, and every waiting permission request of the hosted session; the count of both over all projects is in the Agent chip of the top bar (user, 2026-12-13, feature a2ui-board, Q15, Q19)"
+    fields: [Project, Board question, Title, Asked at, Asked by, Surface, Count]
+    description: "The top of a project's agent panel: every open board question as its rendered surface, oldest first; their count over all projects is in the Agent chip of the top bar (user, 2026-12-13, feature a2ui-board, Q15, Q19)"
   - id: RM-BoardAnswer
     name: Board answer
     fed_by: [EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed]
@@ -3870,19 +3863,19 @@ read_models:
     fed_by: [EVT-AgentSessionStarted, EVT-AgentMessageSent, EVT-AgentTurnEnded, EVT-AgentTurnStopped, EVT-PermissionRequested, EVT-PermissionDecided, EVT-AgentSessionEnded, EVT-AgentSessionResumed, EVT-BoardQuestionAsked, EVT-BoardQuestionAnswered]
     used_by: [ACT-User]
     fields: [Project, Session, User message, Agent text, Tool call, Board question, Permission request, Turn cost estimate, Session state]
-    description: "The agent panel's conversation of a project's hosted session: the user's messages, the agent's text as it arrives, one line per tool call, questions and permission requests at their place, and per turn the cost estimate or, under a subscription login, that the subscription pays; kept by the board so an ended session still shows it (user, 2026-12-13, feature a2ui-board, Q9, Q17)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The agent panel's conversation of a project's hosted session: the user's messages, the agent's text as it arrives, one line per tool call, questions and permission requests at their place, and per turn the cost estimate or, under a subscription login, that the subscription pays; kept by the board so an ended session still shows it (user, 2026-12-13, feature a2ui-board, Q9, Q17)"
   - id: RM-SessionClaim
     name: Session claim
-    fed_by: [EVT-AgentSessionStarted, EVT-AgentSessionEnded, EVT-AgentSessionResumed, EVT-TerminalSessionSeen]
+    fed_by: [EVT-TerminalSessionSeen]
     used_by: [ACT-User, ACT-SessionHook]
     fields: [Project, Session, Origin, Since, Last activity, Live]
-    description: "Which session works on a project: the board shows it on the next action (a session runs in the board, a session is active in the terminal) and in the Agent chip, and the start of a second session reads it (user, 2026-12-13, feature a2ui-board, Q7)"
+    description: "Which session works on a project: the board shows it on the next action and in the agent panel (a session is active in the terminal), and the session hook warns a second session (user, 2026-12-13, feature a2ui-board, Q7)"
   - id: RM-AgentTab
     name: Agent tab
-    fed_by: [EVT-AgentReportShown, EVT-AgentReportRemoved, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed, EVT-AgentSessionEnded]
+    fed_by: [EVT-AgentReportShown, EVT-AgentReportRemoved, EVT-BoardQuestionAnswered, EVT-BoardQuestionDismissed]
     used_by: [ACT-User]
-    fields: [Project, Agent report, Title, Shown at, Past question, Answer, Past session, Ended at]
-    description: "A project's Agent tab: its agent reports in full width, newest first, then the answered and dismissed questions and the last 10 hosted sessions (recommendation, not reviewed by the user – delegated, 2026-12-13)"
+    fields: [Project, Agent report, Title, Shown at, Past question, Answer]
+    description: "A project's Agent tab: its agent reports in full width, newest first, then the answered and dismissed questions (recommendation, not reviewed by the user – delegated, 2026-12-13)"
   - id: RM-MeridianStatus
     name: Meridian status
     fed_by: [EVT-MeridianInstalled, EVT-MeridianInstallRefused, EVT-WorkspaceUpdated]
@@ -5559,11 +5552,11 @@ flows:
     sequence: [ACT-StageRunner, CMD-WriteStoryboard, EVT-StoryboardWritten, CMD-ValidateStoryboard, EVT-StoryboardValidated, ACT-Orchestrator, CMD-StartStage, EVT-StageStarted, RM-AssetPackages, POL-RunNextAssetPackage, CMD-LoadMotionRegistry, EVT-MotionRegistryLoaded, CMD-GiveVerdict, ACT-ArtDirector, EVT-VerdictGiven, CMD-CompleteStage, EVT-StageCompleted]
   - id: FLOW-BoardQuestion
     name: From an agent's question to the user's answer on the board
-    description: "An agent session – in a terminal or hosted by the board – asks with a surface, the user answers on the board, and the answer goes back into the session or waits in the project's files for the next run (user, 2026-12-13, feature a2ui-board)"
+    description: "An agent session asks with a surface, the user answers on the board, and the answer goes back into the session or waits in the project's files for the next run (user, 2026-12-13, feature a2ui-board)"
     sequence: [ACT-AgentSession, CMD-AskBoardQuestion, EVT-BoardQuestionAsked, POL-AnnounceBoardChanges, RM-WaitingForUser, ACT-User, CMD-AnswerBoardQuestion, EVT-BoardQuestionAnswered, RM-BoardAnswer, EVT-BoardAnswerDelivered, CMD-DismissBoardQuestion, EVT-BoardQuestionDismissed, POL-AnnounceUnawaitedAnswer, CMD-AnnounceBoardAnswer]
   - id: FLOW-HostedAgentSession
     name: From Start in board to an ended agent session
-    description: "The user starts Claude Code on a project from the board, talks to it in the agent panel, decides its permission requests, stops a turn and ends or resumes the session; a terminal session claims a project the same way through the hook (user, 2026-12-13, feature a2ui-board)"
+    description: "Removed by ST-279 (ADR 0081, 2026-12-25); kept as the record of the done stories that name it. The user starts Claude Code on a project from the board, talks to it in the agent panel, decides its permission requests, stops a turn and ends or resumes the session; a terminal session claims a project the same way through the hook (user, 2026-12-13, feature a2ui-board)"
     sequence: [ACT-User, RM-NextAction, RM-SessionClaim, CMD-StartAgentSession, EVT-AgentSessionStarted, RM-AgentConversation, CMD-SendAgentMessage, EVT-AgentMessageSent, EVT-PermissionRequested, CMD-DecidePermissionRequest, EVT-PermissionDecided, EVT-AgentTurnEnded, CMD-StopAgentTurn, EVT-AgentTurnStopped, CMD-EndAgentSession, EVT-AgentSessionEnded, CMD-ResumeAgentSession, EVT-AgentSessionResumed, ACT-SessionHook, CMD-RecordTerminalActivity, EVT-TerminalSessionSeen, EVT-SecondSessionWarned]
   - id: FLOW-AgentReport
     name: From an agent's report to the project's Agent tab

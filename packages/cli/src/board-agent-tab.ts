@@ -5,11 +5,10 @@ import { SURFACE_LIMITS, surfaceTooLarge, validateSurface } from '@coreslopper/c
 import { reportKeys, reportPath } from './agent-report.js';
 import { readQuestions } from './board-agent.js';
 import { isFile } from './surface-file.js';
-import type { SessionSummary } from './session-history.js';
 
 // A project's or series' Agent tab (RM-AgentTab, ADR 0069, ST-176): the agent reports in the full width, newest first, then
-// the answered and dismissed board questions, newest first, and the last hosted sessions that ended. It only reads
-// `review/reports/*.json`, `review/questions/*.json` and the session history; the board's route
+// the answered and dismissed board questions, newest first. It only reads `review/reports/*.json` and
+// `review/questions/*.json`; the board's route
 // `/api/agent/(projects|series)/<slug>/tab` serves it.
 
 /** A report file larger than this is not read: a surface holds at most 256 KB, the rest of the file is small. */
@@ -51,8 +50,6 @@ export interface AgentTab {
   questions: PastQuestion[];
   /** How many past questions there are in all; more than `questions` holds when "Show older" has more to show. */
   questionsTotal: number;
-  /** The project's last hosted sessions that ended, newest end first. */
-  sessions: SessionSummary[];
 }
 
 /** One report file as read; neither a report nor a reason when the file is gone (removed while the tab was read). */
@@ -137,12 +134,9 @@ async function pastQuestions(dir: string): Promise<PastQuestion[]> {
   return past.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key));
 }
 
-/**
- * The Agent tab of a project or series: every report, the newest `questionCount` past questions (at least the first 20) and the
- * `sessions` the host kept.
- */
-export async function agentTab(dir: string, scope: BoardFileOwner, sessions: SessionSummary[], questionCount = PAST_QUESTIONS_SHOWN): Promise<AgentTab> {
+/** The Agent tab of a project or series: every report and the newest `questionCount` past questions (at least the first 20). */
+export async function agentTab(dir: string, scope: BoardFileOwner, questionCount = PAST_QUESTIONS_SHOWN): Promise<AgentTab> {
   const past = await pastQuestions(dir);
   const shown = Math.min(PAST_QUESTIONS_MAX, Math.max(PAST_QUESTIONS_SHOWN, questionCount));
-  return { scope, slug: basename(dir), reports: await reports(dir, scope), questions: past.slice(0, shown), questionsTotal: past.length, sessions };
+  return { scope, slug: basename(dir), reports: await reports(dir, scope), questions: past.slice(0, shown), questionsTotal: past.length };
 }

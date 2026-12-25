@@ -73,17 +73,12 @@ export function liveBusy(main) {
   if (typeof document === 'undefined') return false;
   if (document.querySelector && document.querySelector('dialog[open], [aria-modal="true"]') !== null) return true;
   const focused = document.activeElement;
-  // The agent panel's message input is no reason to wait: the conversation beside it is drawn in place (ST-169).
-  if (focused && focused.hasAttribute && focused.hasAttribute('data-live-safe')) return false;
   return Boolean(focused && focused.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(focused.tagName) && main.contains && main.contains(focused));
 }
 
-/**
- * Mark a field the user typed in, so neither Refresh nor a live update redraws its view under their hands. A field marked
- * `data-live-safe` (the agent panel's message input, whose text the panel keeps across a redraw) is not marked.
- */
+/** Mark a field the user typed in, so neither Refresh nor a live update redraws its view under their hands. */
 export function watchEdits(container) {
   container.addEventListener('input', function (event) {
-    if (event.target && event.target.setAttribute && !(event.target.hasAttribute && event.target.hasAttribute('data-live-safe'))) event.target.setAttribute('data-edited', '');
+    if (event.target && event.target.setAttribute) event.target.setAttribute('data-edited', '');
   });
 }

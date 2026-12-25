@@ -25,10 +25,6 @@ render:
   true_peak_dbtp: -1
   video_bitrate: "12M"
 
-# The board starts the installed Claude Code on a click (ADR 0069). false: the board shows only the command to copy.
-board:
-  agent: true
-
 # The final quality Meridian renders plates and world shots with (ADR 0075): its --samples, --rays and the clips' crf.
 meridian:
   samples: 48

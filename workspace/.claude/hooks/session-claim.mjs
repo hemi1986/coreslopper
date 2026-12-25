@@ -4,7 +4,7 @@
  *
  * One live agent session works on a project or series (ADR 0069). A terminal session holds the project's session claim
  * while its last tool use there is younger than 10 minutes; the board reads the claim from the workspace's cache
- * (`.cache/agent-sessions/<slug>.json`, the file a hosted session's claim lives in) and starts no second session on it.
+ * (`.cache/agent-sessions/<slug>.json`) and shows that a session works on the project (ADR 0081).
  *
  * The hook reads which project a tool step touched: a file path under `projects/<slug>/`, a command that names
  * `projects/<slug>`, or a command that runs in a folder under it (the step's `cwd`). A step that names none records
@@ -12,15 +12,14 @@
  * case-insensitive disk `projects/Demo-Song` reaches the folder `demo-song` and claims it under that name, and so does the
  * workspace's own path in another case, as long as that spelling leads to the workspace folder itself.
  * - No live claim, or the session's own: the claim is written (origin `terminal`, the session, the last activity now).
- *   A hosted session's own steps keep its own claim as it is.
  * - Another session's live claim: the claim stays, and the agent is told once in 5 minutes per session and project to stop
  *   and tell the user. The hook never blocks a tool step; a subagent's step is never told, as a helper cannot stop the user.
  * - The headless review runs (art director, opening judge; `CORESLOPPER_HEADLESS_REVIEW` is set) claim nothing.
  *
  * It also tells a terminal session the answers nobody waited for (CMD-AnnounceBoardAnswer, ST-175): a board question of a
  * project whose live claim this session holds, answered or dismissed at least 5 seconds ago and not delivered yet, is printed
- * once as a line and recorded as delivered (`delivered_to: hook`), under the project's question lock. A hosted session's
- * answers are the board's to send; a subagent's step and a headless review run are told nothing.
+ * once as a line and recorded as delivered (`delivered_to: hook`), under the project's question lock. A
+ * subagent's step and a headless review run are told nothing.
  * It never fails a tool step: any error ends in exit 0 without output. Plain file reads and one small write: it runs after
  * every tool step and stays far below 100 ms. The claim's shape is `SessionClaimSchema` (`packages/core/src/agent-session.ts`);
  * this file stays free of imports because it runs in any workspace without the repository's packages.
@@ -198,31 +197,9 @@ function clock(at) {
   return `${two(date.getHours())}:${two(date.getMinutes())}`;
 }
 
-/** Whether a process runs (signal 0): another user's process still counts. */
-function processRuns(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error?.code === 'EPERM';
-  }
-}
-
-/** When a process started: field 22 of `/proc/<pid>/stat`, where the platform has it (as the board writes `pidStart`). */
-function processStart(pid) {
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    const start = stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\s+/)[19];
-    return start !== undefined && /^\d+$/.test(start) ? start : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** An instant as the board's schema reads it: an ISO 8601 date and time with a zone (`datetime({ offset: true })`). */
 const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
 const instant = (value) => typeof value === 'string' && INSTANT.test(value) && !Number.isNaN(Date.parse(value));
-const count = (value) => Number.isInteger(value) && value > 0;
 const text = (value) => typeof value === 'string' && value !== '';
 
 /**
@@ -232,28 +209,16 @@ const text = (value) => typeof value === 'string' && value !== '';
 function readClaim(workspace, slug) {
   const claim = readJson(claimPath(workspace, slug));
   if (!claim || typeof claim !== 'object' || Array.isArray(claim)) return undefined;
-  if (!text(claim.project) || (claim.origin !== 'board' && claim.origin !== 'terminal') || !instant(claim.since)) return undefined;
+  if (!text(claim.project) || claim.origin !== 'terminal' || !instant(claim.since)) return undefined;
   if (claim.session !== undefined && claim.session !== null && !text(claim.session)) return undefined;
   if (claim.lastActivity !== undefined && !instant(claim.lastActivity)) return undefined;
-  if ((claim.pid !== undefined && !count(claim.pid)) || (claim.board !== undefined && !count(claim.board)) || (claim.waiting !== undefined && !count(claim.waiting))) return undefined;
-  if (claim.pidStart !== undefined && !text(claim.pidStart)) return undefined;
   return claim;
 }
 
-/**
- * Whether a claim is live, as the board decides it (`claimLive` of core and `otherBoardRuns` of the agent host): a terminal
- * session's while its last activity – else its start – is younger than 10 whole minutes; a hosted session's while the Claude
- * Code process of a board runs – the pid it wrote together with the board's, started when `pidStart` says (else the pid was
- * reused).
- */
+/** Whether a claim is live, as the board decides it (`claimLive` of core): its last activity – else its start – is younger than 10 whole minutes. */
 export function isLive(claim, now) {
-  if (claim.origin === 'terminal') {
-    const last = Date.parse(claim.lastActivity ?? claim.since);
-    return Math.floor(Math.max(0, now.getTime() - last) / MINUTE) < TERMINAL_CLAIM_MINUTES;
-  }
-  if (claim.board === undefined || claim.pid === undefined || !processRuns(claim.pid)) return false;
-  const started = claim.pidStart === undefined ? undefined : processStart(claim.pid);
-  return started === undefined || started === claim.pidStart;
+  const last = Date.parse(claim.lastActivity ?? claim.since);
+  return Math.floor(Math.max(0, now.getTime() - last) / MINUTE) < TERMINAL_CLAIM_MINUTES;
 }
 
 /** The slug's claim while it is live, else undefined. */
@@ -264,7 +229,7 @@ export function liveClaim(workspace, slug, now) {
 
 /**
  * Write the claim in one step: a temporary file the board's scan ignores, then the rename. Right before the rename the claim is
- * read again: when the board (or another terminal) has taken the project in the meantime, nothing is written. Returns whether
+ * read again: when another session has taken the project in the meantime, nothing is written. Returns whether
  * it wrote. The temporary file never stays.
  */
 function writeClaim(workspace, slug, claim, now, beforeRename) {
@@ -275,7 +240,7 @@ function writeClaim(workspace, slug, claim, now, beforeRename) {
     writeFileSync(temporary, `${JSON.stringify(claim, null, 2)}\n`);
     beforeRename?.();
     const taken = liveClaim(workspace, slug, now);
-    if (taken && (taken.session !== claim.session || taken.origin === 'board')) return false;
+    if (taken && taken.session !== claim.session) return false;
     renameSync(temporary, path);
     return true;
   } finally {
@@ -294,7 +259,7 @@ function mayWarn(workspace, slug, session, holder, now) {
   const create = () => {
     const fd = openSync(path, 'wx');
     try {
-      writeFileSync(fd, `${JSON.stringify({ warnedAt: now.toISOString(), claimHolder: holder.session ?? holder.origin })}\n`);
+      writeFileSync(fd, `${JSON.stringify({ warnedAt: now.toISOString(), claimHolder: holder.session ?? 'terminal' })}\n`);
     } finally {
       closeSync(fd);
     }
@@ -342,7 +307,7 @@ function mayWarn(workspace, slug, session, holder, now) {
 }
 
 const warning = (slug, holder) =>
-  `A ${holder.origin === 'board' ? 'board' : 'terminal'} session is working on projects/${slug} (since ${clock(holder.since)}). Stop and tell the user: two sessions on one project overwrite each other.`;
+  `A terminal session is working on projects/${slug} (since ${clock(holder.since)}). Stop and tell the user: two sessions on one project overwrite each other.`;
 
 /**
  * Record one tool step (`exists`, `sameFolder` and `beforeRename` are seams of the tests: a disk that ignores the case, and the moment between
@@ -358,15 +323,11 @@ export function record(workspace, payload, { now = new Date(), env = process.env
   const warnings = [];
   for (const slug of projectsTouched(workspace, payload, exists, sameFolder)) {
     const holder = liveClaim(workspace, slug, now);
-    // A board claim's session is written when Claude Code reports it (`system/init`), before its first tool step can run, so a
-    // hosted session's own step finds its id here; a claim without one is no session this step could be.
     if (holder && holder.session !== session) {
       // Another session's live claim stays as it is; a helper of a session is not the one to stop the user.
       if (!payload.agent_id && mayWarn(workspace, slug, session, holder, now)) warnings.push(warning(slug, holder));
       continue;
     }
-    // A hosted session's own step keeps its own claim.
-    if (holder?.origin === 'board') continue;
     if (writeClaim(workspace, slug, { project: slug, origin: 'terminal', session, since: holder?.since ?? now.toISOString(), lastActivity: now.toISOString() }, now, beforeRename)) claimed.push(slug);
   }
   return { claimed, warnings };
@@ -382,11 +343,11 @@ function heldProjects(workspace, session, now) {
   }
   const held = [];
   for (const name of names.sort()) {
-    if (!name.endsWith('.json') || name.endsWith('.conversation.json')) continue;
+    if (!name.endsWith('.json')) continue;
     const slug = name.slice(0, -'.json'.length);
     if (!SLUG.test(slug)) continue;
     const claim = readClaim(workspace, slug);
-    if (claim?.origin === 'terminal' && claim.session === session && isLive(claim, now)) held.push(slug);
+    if (claim?.session === session && isLive(claim, now)) held.push(slug);
   }
   return held;
 }
@@ -394,7 +355,7 @@ function heldProjects(workspace, session, now) {
 const plain = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * The line that tells a session the answer or dismissal of a question (`boardAnswerLine` in core), when the question is one to
+ * The line that tells a session the answer or dismissal of a question, when the question is one to
  * announce now: answered or dismissed at least ANNOUNCE_AFTER_MS ago, not delivered, and readable as a board question of that
  * key. Else undefined.
  */

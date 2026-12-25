@@ -113,7 +113,7 @@ function panel(questions: unknown[], scope = 'project', slug = 'demo-song') {
 function board(root: string, url: string) {
   answers[url] = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
     new Promise((done) => {
-      const handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined, agent: { claudeBin: () => undefined } });
+      const handler = boardHandler({ root, now: () => new Date(NOW), refresh: async () => undefined });
       const req = Object.assign(Readable.from(options.body ? [Buffer.from(options.body)] : []), {
         method: options.method ?? 'GET',
         url: path,
@@ -181,6 +181,15 @@ describe('the agent panel (G13, G15)', () => {
     const view = panel([]);
     expect(view.text()).toContain('Nothing is waiting for you. An agent asks here when you need to look or listen.');
     expect(cards(view)).toEqual([]);
+  });
+
+  it('names a terminal session that works on the project, and offers no message, start or stop', () => {
+    const view = new FakeElement('aside');
+    agent.renderAgentPanel(view, { scope: 'project', slug: 'demo-song', questions: [], claim: { since: minutesAgo(40), lastActivity: minutesAgo(3) } }, NOW);
+    expect(view.all().find((e) => e.has('session-claim'))!.text()).toMatch(/^A session is active in the terminal \(last active .* ago\)\.$/);
+    expect(view.all().filter((e) => e.tagName === 'TEXTAREA')).toEqual([]);
+    expect(buttons(view).map((e) => e.className)).toEqual(['small agent-toggle']);
+    expect(panel([]).all().some((e) => e.has('session-claim'))).toBe(false);
   });
 
   it('shows a question it cannot show with its reason and only Dismiss', () => {

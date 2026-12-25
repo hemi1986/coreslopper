@@ -33,7 +33,7 @@ beforeAll(async () => {
 /** One request to the board's handler over the workspace, as from the board's own page. */
 function boardRequest(root: string, method: 'GET' | 'POST', url: string, sent?: unknown): Promise<{ status: number; body: any }> {
   return new Promise((done) => {
-    const handler = boardHandler({ root, now: () => NOW, refresh: async () => undefined, agent: { claudeBin: () => undefined } });
+    const handler = boardHandler({ root, now: () => NOW, refresh: async () => undefined });
     const headers = method === 'POST' ? { host: '127.0.0.1:4848', 'content-type': 'application/json' } : { host: '127.0.0.1:4848' };
     const req = Object.assign(Readable.from(method === 'POST' ? [Buffer.from(JSON.stringify(sent ?? {}))] : []), { method, url, headers });
     const chunks: Buffer[] = [];

@@ -459,13 +459,13 @@ What the **Watchdog**'s production scan recorded for the board: the last round a
 _Avoid_: log, feed, notifications
 
 **Agent Session**:
-A Claude Code session that works on one project or series: its main agent and its subagents. It runs in a terminal the user opened, or the board hosts it: the board then starts the installed Claude Code on the user's click and shows the conversation in the **Agent Panel**. Both kinds use the same skills, commands and files. The headless review runs (art director, opening judge) are no agent sessions.
+A Claude Code session that works on one project or series: its main agent and its subagents. It runs in a terminal the user opened; the board starts none and shows only that one works on the project. The headless review runs (art director, opening judge) are no agent sessions.
 _UI (de)_: Sitzung
 _UI (en)_: Session
 _Avoid_: chat, run, agent run, board session
 
 **Session Claim**:
-The mark that one **Agent Session** works on a project or series. At most one claim is live per project: a hosted session holds it while its Claude Code runs, a terminal session for 10 minutes after its last tool use there. The board starts no second session on a claimed project, and the session hook warns a session that touches one.
+The mark that one **Agent Session** works on a project or series. At most one claim is live per project: a session holds it for 10 minutes after its last tool use there. The board shows it, and the session hook warns another session that touches the project.
 _Avoid_: lock (it warns a terminal session, it does not block it), reservation
 
 **Board Question**:
@@ -482,12 +482,6 @@ _Avoid_: layout, template, widget, page
 The components a **Surface** may use: a subset of the A2UI Basic Catalog (text, rows, columns, cards, image, video, audio player, choice picker, text field, check box, slider, button) and coreslopper's own (the candidate picker, the shot reference). A surface with anything else is refused.
 _Avoid_: component library, design system
 
-**Permission Request**:
-A hosted **Agent Session**'s question whether a tool call may run that the workspace's permission rules do not allow. The turn waits until the user allows it once, allows it always, or denies it in the **Agent Panel**.
-_UI (de)_: Berechtigungsanfrage
-_UI (en)_: Permission request
-_Avoid_: approval (the release approval), confirmation
-
 **Agent Report**:
 A **Surface** without a question that an agent puts on a project's Agent tab, e.g. a QA summary with its stills. It is a file of its project (`review/reports/<key>.json`); showing it again under its key replaces it.
 _UI (de)_: Bericht
@@ -495,7 +489,7 @@ _UI (en)_: Report
 _Avoid_: agent view (a board view is a view of the board), dashboard, bench report (the model bench's page)
 
 **Agent Panel**:
-The collapsible panel at the right of a project's and a series' board views: what waits for the user (open **Board Questions**, waiting **Permission Requests**), the conversation of the hosted **Agent Session**, and the message input.
+The collapsible panel at the right of a project's and a series' board views: what waits for the user (open **Board Questions**), and whether an **Agent Session** works on the project in a terminal.
 _UI (de)_: Agent
 _UI (en)_: Agent
 _Avoid_: chat window, sidebar, console
