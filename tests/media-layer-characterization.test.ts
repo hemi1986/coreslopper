@@ -83,13 +83,21 @@ describe('MediaLayer', () => {
     expect(images).toEqual([]);
   });
 
-  it('zooms a video and lays the colour overlay over it', () => {
+  it('plays a video unzoomed, so a clip that goes on from the last frame of the one before does not jump', () => {
     frames.current = 7;
     const markup = draw();
 
-    // The interpolate stand-in returns its input, so the zoom reads as the frame.
-    expect(videos[0]!.style).toMatchObject({ transform: 'scale(7)', objectFit: 'cover', objectPosition: '50.00% 50.00%' });
+    expect(videos[0]!.style).toMatchObject({ objectFit: 'cover', objectPosition: '50.00% 50.00%' });
+    expect(videos[0]!.style).not.toHaveProperty('transform');
     expect(markup).toContain('mix-blend-mode:screen');
+  });
+
+  it('zooms a still slowly', () => {
+    frames.current = 7;
+    draw({ asset: 'assets/footage/still.png' });
+
+    // The interpolate stand-in returns its input, so the zoom reads as the frame.
+    expect(images[0]!.style).toMatchObject({ transform: 'scale(7)' });
   });
 
   it('keeps the focus point in view only in a format narrower than the master', () => {

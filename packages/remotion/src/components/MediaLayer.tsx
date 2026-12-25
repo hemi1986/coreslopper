@@ -31,19 +31,19 @@ export function MediaLayer({
   focus?: { x: number; y: number };
   /**
    * Frames each source frame is held for: 2 or more animates the media on twos (`motion.props.onTwos`), the clip's
-   * picture and the slow zoom both step with it. Default 1, every frame its own.
+   * picture, and the slow zoom of a still, step with it. Default 1, every frame its own.
    */
   hold?: number;
   /** The second of the clip the shot starts showing (ST-217); the clip plays from its start without it. */
   clipIn?: number;
-  /** A world shot's clip (ADR 0075): no slow zoom and no colour overlay – the camera and the light are its own. */
+  /** A world shot's clip (ADR 0075): no colour overlay, and its focus counts in every format. */
   asRendered?: boolean;
 }) {
   const live = useCurrentFrame();
   const frame = heldFrame(live, hold);
   // Focus applies only to formats narrower than the 16:9 sources (9:16, 1:1,
-  // 4:5). In the master nothing is cropped, and the zoom keeps its centre.
-  // A world clip has no zoom, and it may be the 9:16 one in a wide format, so its focus always applies.
+  // 4:5). In the master nothing is cropped, and the zoom of a still keeps its centre.
+  // A world clip may be the 9:16 one in a wide format, so its focus always applies.
   const cropped = asRendered || width / height < 1.7;
   const fx = cropped ? (focus?.x ?? 0.5) : 0.5;
   const fy = cropped ? (focus?.y ?? 0.5) : 0.5;
@@ -51,6 +51,8 @@ export function MediaLayer({
   const { durationInFrames, fps } = useVideoConfig();
   // A clip in-point skips the source frames before it; the shot's first frame is the clip's frame at `clipIn`.
   const trimBefore = clipIn !== undefined && clipIn > 0 ? Math.round(clipIn * fps) : undefined;
+  // Stills only. A clip is never zoomed: the zoom would restart at the next shot, so a clip that goes on exactly from
+  // its predecessor's last frame would jump by the whole zoom at the cut.
   const zoom = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.02, 1.09], {
     extrapolateRight: 'clamp',
   });
@@ -100,7 +102,6 @@ export function MediaLayer({
               height: '100%',
               objectFit: 'cover',
               objectPosition: position,
-              ...(asRendered ? {} : { transform: `scale(${zoom})`, transformOrigin: position }),
             }}
           />
         </Freeze>
