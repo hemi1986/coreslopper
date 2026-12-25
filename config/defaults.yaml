@@ -5,7 +5,8 @@ formats:
     aspect: "16:9"
     width: 1920
     height: 1080
-    fps: 30
+    # The frame rate of the generated clips: at 30 every fifth clip frame shows twice and every movement stutters.
+    fps: 24
   derivatives:
     - aspect: "9:16"
       width: 1080

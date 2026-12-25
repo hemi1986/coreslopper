@@ -18,7 +18,7 @@ Target duration. Default for a release: 2:30–4:00.
 
 ## Formats
 
-- Master: 16:9, 1920×1080, 30 fps.
+- Master: 16:9, 1920×1080, 24 fps (the frame rate of the generated clips).
 - Derivatives: 9:16 and 1:1.
 - Any special requirements (4K, 60 fps, 4:5, captions)?
 

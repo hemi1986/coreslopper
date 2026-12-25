@@ -79,7 +79,7 @@ describe('the meme wizard (CMD-CreateMeme)', () => {
     const dir = join(ws, 'projects', 'office-prank');
     const project = await loadProject(dir);
     expect(project.config.kind).toBe('meme');
-    expect(project.config.formats).toEqual({ master: { aspect: '9:16', width: 1080, height: 1920, fps: 30 }, derivatives: [] });
+    expect(project.config.formats).toEqual({ master: { aspect: '9:16', width: 1080, height: 1920, fps: 24 }, derivatives: [] });
     const pitch = await readFile(join(dir, 'pitch.md'), 'utf8');
     expect(pitch).toContain('The printer takes revenge');
     expect(pitch).toContain('an open-plan office');

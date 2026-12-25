@@ -160,7 +160,7 @@ describe('the meme template', () => {
     expect(template).toEqual({
       version: 1,
       kind: 'meme',
-      formats: { master: { aspect: '9:16', width: 1080, height: 1920, fps: 30 }, derivatives: [] },
+      formats: { master: { aspect: '9:16', width: 1080, height: 1920, fps: 24 }, derivatives: [] },
     });
     expect(await readFile(join(root, 'templates/meme/pitch.md'), 'utf8')).toBe('');
   });

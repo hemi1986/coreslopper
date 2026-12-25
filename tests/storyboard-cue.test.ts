@@ -126,7 +126,7 @@ describe('a shot lands on a sound cue', () => {
 
     expect(resolved.shots[0]!.endSeconds).toBeCloseTo(6.12, 6);
     expect(resolved.shots[1]!.startSeconds).toBeCloseTo(6.12, 6);
-    expect(resolved.shots[1]!.startFrame).toBe(184);
+    expect(resolved.shots[1]!.startFrame).toBe(147);
     // The queue resolves the raw anchors too, so a cue-anchored clip still gets its length (the blocker of review #1).
     const { items } = await buildShotItems(project, { kind: 'clip', shots: ['002'] });
     expect(items[0]!.durationSeconds).toBe(4);
