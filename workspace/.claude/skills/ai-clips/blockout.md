@@ -92,6 +92,8 @@ item with a `control`, a hand-written one with a depth video from another source
   their pictures first.
 - **Strength is a choice, with its reason in the batch notes.** Start at 1. Raise it (up to 1.5) for a clip that drifts from the
   blockout; lower it when the clip copies the bare geometry, so references and prompt can fill it in.
+- **The references show the control's own geometry.** A plate with another layout pulls the clip toward another place: take
+  a frame of a first controlled clip, edit the design and materials into it, and use that picture as the reference.
 - **Every figure in the control has its reference,** extras too (`SKILL.md`, **Before an item is queued**): a model
   dresses a figure it has no reference for as it likes, for example as a white shop-window dummy.
 
