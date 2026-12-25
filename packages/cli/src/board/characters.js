@@ -3,7 +3,7 @@
 //   #/characters        the list (a table: search, tag/unused/origin filters, sort, all in the hash);
 //                       its + New opens the character wizard (#/new/character, character-wizard.js)
 //   #/characters/<id>   one character: files, states, where it is used, use it
-import { addStrings, api, el, go, pending, post, setLang, showError, t, upload } from './lib.js';
+import { addStrings, api, el, go, pending, post, setLang, showError, t, thumb, upload } from './lib.js';
 import { countedUses, demosShown, useLabel } from './demos.js';
 import { librarySelection } from './library-selection.js';
 import { allTags, anyLibraryFilter, defaultDir, libraryListHash, matchesLibraryItem, parseLibraryListState, queryOf, sortLibraryItems, toggleValue, writeListHash } from './list-state.js';
@@ -63,7 +63,7 @@ function listOrigin(origin) { return origin === 'manual' ? t('clManual') : t('cl
 
 function cover(entry, cls) {
   return entry.cover
-    ? el('img', { class: cls, src: libraryFile(entry.id, entry.cover), loading: 'lazy', alt: entry.name })
+    ? el('img', { class: cls, src: thumb(libraryFile(entry.id, entry.cover)), loading: 'lazy', alt: entry.name })
     : el('div', { class: cls + ' placeholder', text: entry.name.slice(0, 1).toUpperCase() });
 }
 
@@ -296,7 +296,7 @@ function fileTile(entry, name, label, refresh) {
   const isAudio = /\.wav$/i.test(name);
   return el('div', { class: 'file' }, [
     isAudio ? el('audio', { controls: true, preload: 'none', src: libraryFile(entry.id, name) })
-      : el('a', { class: 'media tall', href: libraryFile(entry.id, name), target: '_blank' }, [el('img', { src: libraryFile(entry.id, name), loading: 'lazy', alt: name })]),
+      : el('a', { class: 'media tall', href: libraryFile(entry.id, name), target: '_blank' }, [el('img', { src: thumb(libraryFile(entry.id, name)), loading: 'lazy', alt: name })]),
     el('div', { class: 'name' }, [label ? el('b', { text: label }) : null, name]), remove
   ]);
 }
@@ -383,7 +383,7 @@ function detail(id) {
     // States
     node.appendChild(el('section', { class: 'card' }, [el('h3', { text: t('states'), style: 'margin:0 0 4px' })].concat(entry.states.length ? [el('div', { class: 'files' }, entry.states.map(function (state) {
       return el('div', { class: 'file' }, [
-        state.ref ? el('a', { class: 'media tall', href: libraryFile(entry.id, state.ref), target: '_blank' }, [el('img', { src: libraryFile(entry.id, state.ref), loading: 'lazy', alt: state.id })]) : el('div', { class: 'media tall' }, ['—']),
+        state.ref ? el('a', { class: 'media tall', href: libraryFile(entry.id, state.ref), target: '_blank' }, [el('img', { src: thumb(libraryFile(entry.id, state.ref)), loading: 'lazy', alt: state.id })]) : el('div', { class: 'media tall' }, ['—']),
         el('div', { class: 'name' }, [el('b', { text: state.id }), state.description])
       ]);
     }))] : [el('p', { class: 'meta', text: t('noStates') })])));

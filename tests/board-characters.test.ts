@@ -142,7 +142,7 @@ describe('the Characters list', () => {
     const cells = (id: string) => bodyRows().find((r) => r.getAttribute('data-id') === id)!.children.slice(1);
     const mira = cells('mira');
     expect(mira[0]!.children[0]!.tagName).toBe('IMG');
-    expect(mira[0]!.children[0]!.getAttribute('src')).toBe('/library-files/mira/' + (library as { characters: { id: string; cover: string }[] }).characters.find((c) => c.id === 'mira')!.cover);
+    expect(mira[0]!.children[0]!.getAttribute('src')).toBe('/library-files/mira/' + (library as { characters: { id: string; cover: string }[] }).characters.find((c) => c.id === 'mira')!.cover + '?w=480');
     expect(mira.slice(1).map((c) => c.text())).toEqual(['Miramira', 'fully visible', '#held #lead', '2 images · 0 states', 'no', '1', 'manual']);
     const anna = cells('anna');
     expect(anna[0]!.children[0]!.has('placeholder')).toBe(true);

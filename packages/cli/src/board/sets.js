@@ -3,7 +3,7 @@
 //   #/sets        the list (a table: search, tag/unused/origin filters, sort, all in the hash);
 //                 its + New opens the set wizard (#/new/set, set-wizard.js)
 //   #/sets/<id>   one set: references, plates, where it is used, use it
-import { addStrings, api, el, go, pending, post, setLang, showError, t, upload } from './lib.js';
+import { addStrings, api, el, go, pending, post, setLang, showError, t, thumb, upload } from './lib.js';
 import { countedUses, demosShown, useLabel } from './demos.js';
 import { librarySelection } from './library-selection.js';
 import { allTags, anyLibraryFilter, defaultDir, libraryListHash, matchesLibraryItem, parseLibraryListState, queryOf, sortLibraryItems, toggleValue, writeListHash } from './list-state.js';
@@ -67,7 +67,7 @@ function originText(origin) { return origin === 'manual' ? t('setManual') : t('s
 
 function cover(entry, cls) {
   return entry.cover
-    ? el('img', { class: cls, src: setFile(entry.id, entry.cover), loading: 'lazy', alt: entry.name })
+    ? el('img', { class: cls, src: thumb(setFile(entry.id, entry.cover)), loading: 'lazy', alt: entry.name })
     : el('div', { class: cls + ' placeholder', text: entry.name.slice(0, 1).toUpperCase() });
 }
 
@@ -281,7 +281,7 @@ function fileTile(entry, name, label, refresh) {
     return post('/api/sets/' + encodeURIComponent(entry.id), { action: 'remove-file', name: name }).then(refresh).catch(showError);
   }) });
   return el('div', { class: 'file' }, [
-    el('a', { class: 'media tall', href: setFile(entry.id, name), target: '_blank' }, [el('img', { src: setFile(entry.id, name), loading: 'lazy', alt: name })]),
+    el('a', { class: 'media tall', href: setFile(entry.id, name), target: '_blank' }, [el('img', { src: thumb(setFile(entry.id, name)), loading: 'lazy', alt: name })]),
     el('div', { class: 'name' }, [label ? el('b', { text: label }) : null, name]), remove
   ]);
 }
@@ -348,7 +348,7 @@ function detail(id) {
     entry.plates.forEach(function (plate) {
       if (!plate.file) { tiles.push(el('div', { class: 'file' }, [el('div', { class: 'media tall' }, ['—']), el('div', { class: 'name' }, [el('b', { text: plate.id }), plate.angle])])); return; }
       tiles.push(el('div', { class: 'file' }, [
-        el('a', { class: 'media tall', href: setFile(entry.id, plate.file), target: '_blank' }, [el('img', { src: setFile(entry.id, plate.file), loading: 'lazy', alt: plate.id })]),
+        el('a', { class: 'media tall', href: setFile(entry.id, plate.file), target: '_blank' }, [el('img', { src: thumb(setFile(entry.id, plate.file)), loading: 'lazy', alt: plate.id })]),
         el('div', { class: 'name' }, [el('b', { text: t('setAngle') + ': ' + plate.angle }), plate.id, ' ']),
         el('button', { class: 'small', text: t('setRemoveFile'), onclick: pending(function () {
           if (!window.confirm(t('setConfirmRemoveFile')(plate.file))) return;

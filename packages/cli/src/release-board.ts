@@ -5,7 +5,10 @@ import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentEndRefused, AgentMessageRefused, AgentSessionRefused, AgentStopRefused, PermissionDecisionRefused, containerRefusal, noLiveSessionRefusal, noSessionRefusal, notWaitingRefusal, nothingRunningRefusal, BoardAnswerRefused, NoAgentReport, ValidationError, sessionId, boardServesFile, boardPlanViewer, loadChannel, repoRoot, LIBRARY_SOUND_FILE } from '@coreslopper/core';
 import { MIME, PLAN_VIEWER_POLICY, body, json, send, serveMedia } from './board-http.js';
+import { workspaceFolders, type FolderOptions } from './board-folders.js';
+import { workspaceIndex } from './board-index.js';
 import { liveChannel, type LiveOptions } from './board-live.js';
+import { thumbnails } from './board-thumbs.js';
 import { CONVERSATION_KEPT, CONVERSATION_SHOWN, agentHost, type AgentHostOptions } from './agent-host.js';
 import { releaseRoutes } from './release-board-routes.js';
 import { gpuRoutes, type GpuRoutesOptions } from './board-gpu.js';
@@ -54,6 +57,8 @@ export interface BoardOptions {
   stills?: StillsDeps;
   /** The live channel's timing and file watcher (tests); the defaults compare change times every second. */
   live?: Omit<LiveOptions, 'root'>;
+  /** How the state of folders on a slow mount is kept (tests). */
+  folders?: FolderOptions;
   /** The hosted agent sessions' process start, binary lookup and environment (tests); the defaults start the installed Claude Code. */
   agent?: Omit<AgentHostOptions, 'root' | 'now'>;
 }
@@ -266,9 +271,21 @@ const SESSION_CHECK_MS = 60_000;
 export function boardHandler(options: BoardOptions = {}) {
   const root = options.root ?? repoRoot();
   const now = options.now ?? (() => new Date());
-  const release = releaseRoutes({ root, now, ...(options.refresh ? { refresh: options.refresh } : {}) });
+  const folders = workspaceFolders(options.folders);
+  const index = workspaceIndex({ root, folders });
+  const serveFile = thumbnails({ root });
+  /** The release view's projects, from the folders' last known state: the release folder may be on a slow media drive. */
+  const listProjects = async () => {
+    const listed: string[] = [];
+    for (const dir of await projectDirs(root)) {
+      const has = async (folder: string, name: string) => (await folders.read(dir, folder)).entries?.some((entry) => entry.name === name) ?? false;
+      if ((await has('review', 'calendar.yaml')) || (await has('renders/release', 'manifest.json'))) listed.push(dir);
+    }
+    return listed;
+  };
+  const release = releaseRoutes({ root, now, index, listProjects, serveFile, ...(options.refresh ? { refresh: options.refresh } : {}) });
   const gpu = gpuRoutes({ root, ...options.gpu });
-  const live = liveChannel({ root, ...options.live });
+  const live = liveChannel({ root, folders, ...options.live });
   const agent = agentHost({ root, now, ...options.agent });
   /**
    * Put the session offer (`next.session`, a SessionOffer) on the next action of every project and series that has one: a start only where the next
@@ -315,7 +332,7 @@ export function boardHandler(options: BoardOptions = {}) {
           send(res, 403, 'forbidden', 'text/plain');
           return true;
         }
-        await serveMedia(req, res, library.entryDir(root, id), name);
+        await serveFile(req, res, library.entryDir(root, id), name, query);
         return true;
       }
       if (req.method === 'GET' && path === spec.api) return answer(await listing());
@@ -381,7 +398,7 @@ export function boardHandler(options: BoardOptions = {}) {
       json(res, value);
       return true;
     };
-    if (req.method === 'GET' && path === '/api/new/options') return answer(await wizard.wizardOptions(root));
+    if (req.method === 'GET' && path === '/api/new/options') return answer(await wizard.wizardOptions(root, process.env, index));
     if (req.method === 'POST' && path === '/api/new/video') {
       const dir = await wizard.createVideoProject(root, (await body(req)) as never);
       return answer({ slug: dir.split(sep).at(-1) });
@@ -526,6 +543,15 @@ export function boardHandler(options: BoardOptions = {}) {
   const libraryKindRoutes = [libraryRoutes(CHARACTER_LIBRARY_ROUTES), libraryRoutes(SET_LIBRARY_ROUTES)];
 
   const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    await answerRequest(req, res);
+    if (req.method === 'GET') return;
+    // What the board wrote shows in its next answer, also on a slow media drive.
+    const named = (req.url ?? '').split(/[/?]/).filter((part) => SLUG.test(part)).map((slug) => join(root, 'projects', slug));
+    named.forEach(folders.heat);
+    folders.expire(named);
+  };
+
+  const answerRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       let url: URL;
       let path: string;
@@ -540,6 +566,14 @@ export function boardHandler(options: BoardOptions = {}) {
         const refused = trustedWrite(req, path.startsWith('/api/upload/'));
         if (refused) return json(res, { error: refused }, 403);
       }
+      // The Refresh button: the next lists wait until every folder was read again.
+      if (req.method === 'GET' && path === '/api/refresh') {
+        folders.expire();
+        return json(res, {});
+      }
+      // A project on screen is one the user cares about now: its slow folders are read often.
+      const viewed = req.method === 'GET' ? /^\/api\/(?:production\/(?:projects|series)|projects|review)\/([^/]+)/.exec(path)?.[1] : undefined;
+      if (viewed && SLUG.test(viewed)) folders.heat(join(root, 'projects', viewed));
       if (req.method === 'GET' && path === '/') {
         res.setHeader('content-security-policy', PAGE_CSP);
         return send(res, 200, await readFile(join(pageDir, 'index.html'), 'utf8'), MIME['.html']);
@@ -557,7 +591,7 @@ export function boardHandler(options: BoardOptions = {}) {
         return serveMedia(req, res, join(root, 'docs'), docMatch[1]!);
       }
       if (req.method === 'GET' && path === '/api/production') {
-        const overview = await productionOverview(root);
+        const overview = await productionOverview(root, index);
         return json(res, { projects: await withSessions(overview.projects), series: await withSessions(overview.series) });
       }
       if (req.method === 'GET' && path === '/api/activity') {
@@ -871,7 +905,7 @@ export function boardHandler(options: BoardOptions = {}) {
           return send(res, 403, 'forbidden', 'text/plain');
         }
         const base = await workspaceDir(series ? seriesDirs : projectDirs, fileMatch[2]!, series ? 'series' : 'project');
-        return serveMedia(req, res, base, rel);
+        return await serveFile(req, res, base, rel, url.searchParams);
       }
       if (req.method === 'GET' && path === '/api/channel') {
         const channel = await loadChannel(root).catch(() => undefined);
@@ -883,8 +917,13 @@ export function boardHandler(options: BoardOptions = {}) {
       return json(res, { error: (error as Error).message }, status);
     }
   };
+  /** Build the lists once, so the first page after a start does not wait for every project. */
+  const warm = async (): Promise<void> => {
+    await productionOverview(root, index);
+    await release.warm();
+  };
   // The live channel holds streams open: whoever stops the board ends them.
-  return Object.assign(handler, { close: () => (live.close(), agent.close()), checkSessions: () => agent.checkSessions(), settled: () => agent.settled() });
+  return Object.assign(handler, { close: () => (live.close(), agent.close()), checkSessions: () => agent.checkSessions(), warm, settled: () => agent.settled() });
 }
 
 /** Start the board; resolves once it listens. */
@@ -903,6 +942,7 @@ export async function startBoard(options: BoardOptions = {}): Promise<{ server: 
     server.once('error', fail);
     server.listen(port, host, () => done());
   });
+  void handler.warm().catch(() => undefined);
   const address = server.address();
   const actual = typeof address === 'object' && address ? address.port : port;
   // The board checks its sessions every minute: one without a running turn for 60 minutes is ended.

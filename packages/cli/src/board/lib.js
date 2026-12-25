@@ -96,6 +96,8 @@ export function bytes(value) {
 function encodePath(path) { return path.split('/').map(encodeURIComponent).join('/'); }
 /** A file of a release folder. */
 export function media(slug, path) { return '/media/' + encodeURIComponent(slug) + '/' + encodePath(path); }
+/** The address of a picture's small preview (ADR 0080): what a list shows, while its link opens the picture itself. */
+export function thumb(url) { return url && url + (url.indexOf('?') < 0 ? '?' : '&') + 'w=480'; }
 /** A file of a project, relative to the project. */
 export function projectFile(slug, path) { return '/files/' + encodeURIComponent(slug) + '/' + encodePath(path); }
 

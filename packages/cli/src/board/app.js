@@ -137,7 +137,8 @@ function refresh() {
     loadNav(true);
     return;
   }
-  loading(loadNav(true).then(function () { route(false, panelBusy); }));
+  // The board reads every folder again before it answers, also those on a slow media drive.
+  loading(api('/api/refresh').catch(function () {}).then(function () { return loadNav(true); }).then(function () { route(false, panelBusy); }));
 }
 
 loading(loadNav(true).then(route));

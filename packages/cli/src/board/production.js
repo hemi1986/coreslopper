@@ -1,6 +1,6 @@
 // The production view: every project and series as the pipeline leaves them,
 // with the next step to take in Claude Code.
-import { addStrings, ago, api, bytes, copyButton, el, go, local, planViewerLink, projectFile, setLang, showError, t, usd, viewTabs } from './lib.js';
+import { addStrings, ago, api, bytes, copyButton, el, go, local, planViewerLink, projectFile, setLang, showError, t, thumb, usd, viewTabs } from './lib.js';
 import { renderMarkdown } from './markdown.js';
 import { demoChip, demoSwitch, demosShown, onlyDemos } from './demos.js';
 import { gpuNotice, gpuStatus } from './gpu.js';
@@ -330,7 +330,7 @@ function renderProject(p) {
   if (p.verdicts.length) main.appendChild(section(t('reviews'), [el('div', { class: 'shots' }, p.verdicts.slice(0, 60).map(function (v) {
     const image = v.image && /^(assets|characters|sets|props|renders|review)\//.test(v.image) && /\.(png|jpe?g|webp)$/i.test(v.image);
     return el('figure', { title: v.issues.join('\n') }, [
-      image ? el('img', { src: projectFile(p.slug, v.image), loading: 'lazy', alt: v.subject }) : null,
+      image ? el('img', { src: thumb(projectFile(p.slug, v.image)), loading: 'lazy', alt: v.subject }) : null,
       el('figcaption', {}, [el('span', { class: 'pill ' + v.verdict, text: v.verdict + (v.score !== undefined ? ' ' + v.score : '') }), ' ' + v.subject, v.verdict === 'fail' && v.issues.length ? el('div', { class: 'error', text: v.issues[0] }) : null])
     ]);
   }))]));

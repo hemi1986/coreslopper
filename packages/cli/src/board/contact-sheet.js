@@ -5,7 +5,7 @@
 // A click on a card opens the shot's modal (ST-083) at #/p/<slug>/contact-sheet/<shot>: the picture large, the
 // shot's facts and models, the filed clip with every attempt of its queue item, and the prompts. "Send to agent"
 // sends every draft shot note as one review round (ST-085); the tab lists those rounds with their replies.
-import { addStrings, api, copyButton, el, go, local, pending, planViewerLink, post, postLines, projectFile, setLang, showError, t, viewTabs } from './lib.js';
+import { addStrings, api, copyButton, el, go, local, pending, planViewerLink, post, postLines, projectFile, setLang, showError, t, thumb, viewTabs } from './lib.js';
 import { groupModels, groupProviders, modelOptions, pickOf, presetLabel, valueOf } from './models.js';
 
 addStrings({
@@ -129,7 +129,7 @@ export function shotHash(slug, shot) { return sheetHash(slug) + '/' + encodeURIC
 
 /** A picture that opens the shot's modal on a click. */
 function frame(href, file, alt) {
-  return el('a', { class: 'sheet-frame', href: href }, [el('img', { src: file, loading: 'lazy', alt: alt })]);
+  return el('a', { class: 'sheet-frame', href: href }, [el('img', { src: thumb(file), loading: 'lazy', alt: alt })]);
 }
 
 const fileOf = function (slug, picture) { return picture && projectFile(slug, picture.path) + '?v=' + encodeURIComponent(picture.modified); };
@@ -205,7 +205,7 @@ function guideFramesPart(slug, card, href) {
 function worldPlayer(slug, card) {
   const still = fileOf(slug, card.still);
   const video = el('video', {
-    class: 'sheet-world-video', src: fileOf(slug, card.world.clip), poster: still, preload: still ? 'none' : 'metadata', muted: true, playsinline: true
+    class: 'sheet-world-video', src: fileOf(slug, card.world.clip), poster: thumb(still), preload: still ? 'none' : 'metadata', muted: true, playsinline: true
   });
   const mark = still ? el('span', { class: 'chip still', text: t('sheetStill') }) : null;
   video.addEventListener('click', function (event) {

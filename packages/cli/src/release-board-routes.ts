@@ -10,7 +10,9 @@ import {
   type MeasurementPoint,
   type ReleaseCalendar,
 } from '@coreslopper/core';
-import { body, json, send, serveMedia } from './board-http.js';
+import { body, json, send } from './board-http.js';
+import type { WorkspaceIndex } from './board-index.js';
+import { thumbnails } from './board-thumbs.js';
 import { boardProject, type BoardProject } from './release-board-data.js';
 import { loadCalendar } from './release-calendar.js';
 import { releaseProjectDirs } from './release-facts.js';
@@ -29,13 +31,19 @@ export interface ReleaseRoutesOptions {
   /** The workspace (or repository) root; projects live in its projects/. */
   root: string;
   now?: () => Date;
+  /** Serves a file, as a preview when the address asks for one. */
+  serveFile?: ReturnType<typeof thumbnails>;
   /** Lay out the texts and the microsite data again after a status change (default: release without rendering). */
   refresh?: (projectDir: string) => Promise<void>;
   /** The release project directories; the routes that list or resolve a project by name use it. */
   listProjects?: (root: string) => Promise<string[]>;
+  /** Keeps each project's body for the lists until its files change (ADR 0080). */
+  index?: WorkspaceIndex;
 }
 
 export interface ReleaseRoutes {
+  /** Build the lists ahead of the first request. */
+  warm(): Promise<void>;
   /** Whether this factory's URL family owns the path. */
   matches(path: string): boolean;
   /** Answer the request; false when the path belongs to another route family. */
@@ -54,6 +62,7 @@ export function releaseRoutes(options: ReleaseRoutesOptions): ReleaseRoutes {
   const root = options.root;
   const now = options.now ?? (() => new Date());
   const listProjects = options.listProjects ?? releaseProjectDirs;
+  const serveFile = options.serveFile ?? thumbnails({ root });
   const refresh = options.refresh ?? ((projectDir: string) => quickRelease(projectDir, root));
   // One refresh per project at a time; a change during a refresh queues one more.
   const refreshing = new Map<string, Promise<void>>();
@@ -74,16 +83,17 @@ export function releaseRoutes(options: ReleaseRoutesOptions): ReleaseRoutes {
     }
     return dir;
   };
+  // The lists show the calendar and the status, which change with the files. What changes with the time (the autopilot's
+  // states) is in one project's body only, which is built on every request.
   const allProjects = async (): Promise<(BoardProject | { slug: string; error: string })[]> => {
-    const projects = [];
-    for (const dir of await listProjects(root)) {
+    const load = async (dir: string) => {
       try {
-        projects.push(await boardProject(dir, root, { now: now() }));
+        return await boardProject(dir, root, { now: now() });
       } catch (error) {
-        projects.push({ slug: dir.split(sep).at(-1)!, error: (error as Error).message });
+        return { slug: dir.split(sep).at(-1)!, error: (error as Error).message };
       }
-    }
-    return projects;
+    };
+    return options.index ? options.index.all('release', await listProjects(root), load) : Promise.all((await listProjects(root)).map(load));
   };
   const answer = (res: ServerResponse, value: unknown) => {
     json(res, value);
@@ -91,6 +101,7 @@ export function releaseRoutes(options: ReleaseRoutesOptions): ReleaseRoutes {
   };
 
   return {
+    warm: async () => void (await allProjects()),
     matches: (path) =>
       path === '/api/projects' || path.startsWith('/api/projects/') || path === '/api/calendar' || path === '/calendar.ics' || path.startsWith('/media/'),
     handle: async (req, res, path, query) => {
@@ -207,7 +218,7 @@ export function releaseRoutes(options: ReleaseRoutesOptions): ReleaseRoutes {
       }
       const mediaMatch = /^\/media\/([^/]+)\/(.+)$/.exec(path);
       if (req.method === 'GET' && mediaMatch) {
-        await serveMedia(req, res, releaseDir(projectDir(mediaMatch[1]!)), mediaMatch[2]!);
+        await serveFile(req, res, releaseDir(projectDir(mediaMatch[1]!)), mediaMatch[2]!, query);
         return true;
       }
       return false;

@@ -23,6 +23,8 @@ import {
   type SetBible,
   type StageView,
 } from '@coreslopper/core';
+import { workspaceFolders } from './board-folders.js';
+import { workspaceIndex, type WorkspaceIndex } from './board-index.js';
 import { reviewCounts } from './board-review.js';
 import { loadCalendar } from './release-calendar.js';
 import { loadStatus } from './release-records.js';
@@ -410,8 +412,8 @@ export async function productionSeries(seriesDir: string): Promise<ProductionSer
 }
 
 /** Everything the production overview shows. */
-export async function productionOverview(root: string): Promise<{ projects: (ProductionProject | ProductionError)[]; series: (ProductionSeries | ProductionError)[] }> {
-  const projects = await Promise.all((await projectDirs(root)).map((dir) => productionProject(dir)));
-  const series = await Promise.all((await seriesDirs(root)).map((dir) => productionSeries(dir)));
+export async function productionOverview(root: string, index: WorkspaceIndex = workspaceIndex({ root, folders: workspaceFolders() })): Promise<{ projects: (ProductionProject | ProductionError)[]; series: (ProductionSeries | ProductionError)[] }> {
+  const projects = await index.all('production', await projectDirs(root), productionProject);
+  const series = await index.all('series', await seriesDirs(root), productionSeries, 'series');
   return { projects, series };
 }

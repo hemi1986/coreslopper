@@ -4,7 +4,7 @@
 //   #/new/set/<id>   the entry's steps: references and plates, the way to the set's page
 // Every write goes through the set library's existing routes (`/api/sets/new`, `/api/upload/sets/<id>`,
 // `/api/sets/import`), so the wizard creates exactly what `set new`, `set add-file` and `set import` create.
-import { addStrings, api, el, go, pending, post, setLang, showError, t } from './lib.js';
+import { addStrings, api, el, go, pending, post, setLang, showError, t, thumb } from './lib.js';
 import { setFile } from './sets.js';
 import { sendLibraryFiles } from './library-wizard.js';
 import { step } from './wizard.js';
@@ -114,7 +114,7 @@ function importStep(data) {
 
 function tile(entry, name, label) {
   return el('div', { class: 'file', 'data-file': name }, [
-    el('a', { class: 'media tall', href: setFile(entry.id, name), target: '_blank' }, [el('img', { src: setFile(entry.id, name), loading: 'lazy', alt: name })]),
+    el('a', { class: 'media tall', href: setFile(entry.id, name), target: '_blank' }, [el('img', { src: thumb(setFile(entry.id, name)), loading: 'lazy', alt: name })]),
     el('div', { class: 'name' }, [label ? el('b', { text: label }) : null, name])
   ]);
 }

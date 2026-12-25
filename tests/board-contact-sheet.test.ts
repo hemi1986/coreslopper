@@ -516,7 +516,7 @@ describe('the contact sheet guide frames', () => {
     expect(panel.text()).toContain('Guide frames');
     expect(figure.all().filter((node) => node.tagName === 'IMG').map((node) => node.getAttribute('src'))).toEqual(
       ['shot-002.png', 'shot-002.guide-1.png', 'shot-002.guide-2.png']
-        .map((name, index) => `/files/demo/assets/keyframes/${name}?v=${encodeURIComponent(index ? MODIFIED : '2026-11-28T10:00:00.000Z')}`),
+        .map((name, index) => `/files/demo/assets/keyframes/${name}?v=${encodeURIComponent(index ? MODIFIED : '2026-11-28T10:00:00.000Z')}&w=480`),
     );
     expect(panel.all().filter((node) => node.className === 'sheet-guide').map((node) => node.text())).toEqual(['2.0 s', '4.0 s']);
   });

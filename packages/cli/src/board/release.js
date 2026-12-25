@@ -1,6 +1,6 @@
 // The release view: per project and platform the posts with their files,
 // texts, checklists, and autopilot state; and the calendar of all projects.
-import { addStrings, api, copyButton, el, getLang, go, loading, local, media, pending, post, setLang, showError, t, viewTabs, when } from './lib.js';
+import { addStrings, api, copyButton, el, getLang, go, loading, local, media, pending, post, setLang, showError, t, thumb, viewTabs, when } from './lib.js';
 
 addStrings({
   de: {
@@ -186,7 +186,7 @@ function renderField(field) {
 function renderFile(file) {
   const src = media(view.slug, file.path);
   let box;
-  if (file.kind === 'image') box = el('div', { class: 'media' }, [el('img', { src: src, alt: file.label, loading: 'lazy' })]);
+  if (file.kind === 'image') box = el('div', { class: 'media' }, [el('img', { src: thumb(src), alt: file.label, loading: 'lazy' })]);
   else if (file.kind === 'video') box = el('div', { class: 'media' + (/9x16/.test(file.path) ? ' tall' : '') }, [el('video', { src: src, controls: true, preload: 'metadata' })]);
   else if (file.kind === 'audio') box = el('audio', { src: src, controls: true, preload: 'none' });
   else box = el('div', { class: 'media' }, [el('a', { href: src, target: '_blank', text: t('open_file') })]);
