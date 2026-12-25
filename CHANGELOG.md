@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.28.0](https://github.com/hemi1986/coreslopper/compare/v0.27.0...v0.28.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **board:** `board.agent` in config/defaults.yaml has no effect any more, and the routes /api/agent/…/{sessions,messages,stop,end,resume,permissions} are gone.
+
+### Features
+
+* **character:** ship Claudia in the character library ([a71b9d8](https://github.com/hemi1986/coreslopper/commit/a71b9d815ca1088f79a9e3266ce04d3e06a5baaf))
+* **character:** ship Claudia in the character library ([c80cef6](https://github.com/hemi1986/coreslopper/commit/c80cef61828384ab2aa9b044f500da4d73a93fa2))
+* **formats:** new projects run at 24 fps, the frame rate of the generated clips ([f206b6f](https://github.com/hemi1986/coreslopper/commit/f206b6f3042b35193bf8beb2a56982a69b6b5ae6))
+* **storyboard:** rich detail instead of decorative effects in shots and prompts ([2ae6a09](https://github.com/hemi1986/coreslopper/commit/2ae6a0942f60bb585682f9d86e54fe6ca394ea25))
+* **verdict:** block clips with invented figures, wrong sizes, a poorer look or unasked light ([8988446](https://github.com/hemi1986/coreslopper/commit/898844659dfd6a0b4a18963ac856b17500343151))
+* **verdict:** check a clip item before it is generated (ADR 0079) ([4b6bf58](https://github.com/hemi1986/coreslopper/commit/4b6bf58806b7b2bb97e0c58dbc3fa50dd12806a4))
+* **verdict:** check clip items before they are generated and block clips that look like another film ([e26ee4c](https://github.com/hemi1986/coreslopper/commit/e26ee4c2fdb819f6263dcd20a3076bc418bd81cb))
+
+
+### Bug Fixes
+
+* **board:** a running render no longer reloads the review player ([ccc1ea7](https://github.com/hemi1986/coreslopper/commit/ccc1ea734e43b7809352b26e42ba0c98c70a341a))
+* **board:** a running render no longer reloads the review player ([2057362](https://github.com/hemi1986/coreslopper/commit/2057362eb48bf78f0b662b7d11857d14ecf6abff))
+* **render:** joined clips no longer jump at the cut ([bae0d59](https://github.com/hemi1986/coreslopper/commit/bae0d597f7a98fd08b5fc74e455bb3952b536202))
+* **render:** never zoom a clip, so joined clips do not jump at the cut ([e870e05](https://github.com/hemi1986/coreslopper/commit/e870e051371e667dd46e3dcbc7ad436c01428c1e))
+
+
+### Performance
+
+* **board:** answer lists from an index in memory and show picture previews (ADR 0080) ([caa8ac7](https://github.com/hemi1986/coreslopper/commit/caa8ac7b0f692855dca595ed03fef8bf93fb6947))
+* **board:** answer lists from an index in memory and show picture previews (ADR 0080) ([870d680](https://github.com/hemi1986/coreslopper/commit/870d680f1f68a4b192aa7616e69240e768729182))
+
+
+### Documentation
+
+* **adr:** accept ADR 0080 and 0081, finish ST-279 ([c33d945](https://github.com/hemi1986/coreslopper/commit/c33d945989679aa2cb6d59ccd7d11a080d2664b9))
+* **adr:** accept ADR 0080 and 0081, finish ST-279 ([0cb7bdb](https://github.com/hemi1986/coreslopper/commit/0cb7bdb8e75a8b6e3b49c187c510cc277619718a))
+* **ai-clips:** same architecture in both end pictures, watch flights in half-second steps ([766bf46](https://github.com/hemi1986/coreslopper/commit/766bf46f58318ca00829989e1a8c538cefd4d715))
+* **skills:** one world in both end pictures, join on the last shown frame, look at cuts in the rendered film ([e1c261a](https://github.com/hemi1986/coreslopper/commit/e1c261a6c49ee5478e164c1c40a4bcf9b3a22ad3))
+
+
+### Refactoring
+
+* **board:** remove the chat, agents run in the user's terminal (ST-279) ([6599b71](https://github.com/hemi1986/coreslopper/commit/6599b71b2f687c192eddbc526916dbff09653a44))
+
 ## [0.27.0](https://github.com/hemi1986/coreslopper/compare/v0.26.0...v0.27.0) (2026-12-22)
 
 
