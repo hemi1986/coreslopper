@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-25
 ---
 
 # The board answers from an index in memory; the files stay the only truth
 
-Proposed – 2026-12-25. Extends [ADR 0030](0030-board-as-hub.md) and
+Accepted – 2026-12-25, by the user. Extends [ADR 0030](0030-board-as-hub.md) and
 [ADR 0069](0069-board-hosts-agent-sessions-and-surfaces.md).
 
 ## Context

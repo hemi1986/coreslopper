@@ -10,12 +10,12 @@ depends_on: []
 touches: ["packages/cli/src/release-board.ts", "packages/cli/src/session-claims.ts", "packages/cli/src/board/**", "packages/core/src/agent-session.ts", "workspace/.claude/hooks/session-claim.mjs"]
 labels: [feature:a2ui-board]
 feature: a2ui-board
-status: in-progress
+status: done
 ---
 
 ## Context
 The user, 2026-12-25: the agent integration did not turn out well, they use their own terminal for the agents, and the
-chat is to be removed. ADR 0081 (proposed).
+chat is to be removed. ADR 0081 (accepted).
 
 ## Task
 Remove the hosted agent sessions and their chat from the board. Keep what agents put on the board from a terminal.
