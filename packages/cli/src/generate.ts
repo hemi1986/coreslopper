@@ -35,6 +35,8 @@ import {
   loadModelsConfig,
   loadProject,
   loadSeries,
+  readYamlFile,
+  CharacterBibleSchema,
   recordSpend,
   remainingBudget,
   renderFl2vaPrompt,
@@ -85,6 +87,7 @@ import {
   wanSize,
   type ClipOptions,
 } from './clip-options.js';
+import { CLIP_CHECKS_AT_ONCE, checkClip, clipCheckProblem, needsClipCheck, type ClipCheckTarget } from './clip-check.js';
 import { cutOpening, hasSoundTrack, keepFirstFrames, muxOriginalAudio, padToFrames, probeDuration, probeFrameCount } from './media.js';
 import { CRASH_ZOOM_POST_PROCESS_KEY, snapClip, TARGET_ZOOM_FRAMES } from './crash-zoom.js';
 import { committedEpisodeBudgets } from './series.js';
@@ -307,6 +310,12 @@ export interface GenerateOptions {
   provider?: ProviderKind;
   /** Override `providers.lipsync` for the lipSync items of this batch. */
   lipsyncProvider?: LipSyncProviderKind;
+  /** The user's reason to generate this batch's clips as they are without the Clip Check (ADR 0079). */
+  skipCheck?: string;
+  /** Replaces the Clip Check; used by tests. */
+  check?: (item: BatchItem) => ReturnType<typeof checkClip>;
+  /** Replaces the batch run; used by tests. */
+  runItems?: typeof runBatch;
 }
 
 export interface ResolvedItem {
@@ -1454,13 +1463,32 @@ async function restoreClip(
   return target;
 }
 
+/** Start `work` on every item, at most `lanes` at once. */
+function inLanes<T, R>(items: T[], lanes: number, work: (item: T) => Promise<R>): Promise<R>[] {
+  const ends: Promise<unknown>[] = Array.from({ length: lanes }, () => Promise.resolve());
+  return items.map((item, index) => {
+    const result = ends[index % lanes]!.then(() => work(item));
+    ends[index % lanes] = result;
+    return result;
+  });
+}
+
 export async function generateBatch(options: GenerateOptions): Promise<void> {
   let project: BatchTarget;
+  let checked: ClipCheckTarget;
   if (options.seriesDir) {
     const loaded = await loadSeries(options.seriesDir);
+    const { root, assets } = loaded.paths;
+    const characters = join(root, 'characters.yaml');
+    checked = {
+      paths: { root, assets },
+      ...(existsSync(characters) ? { characters: await readYamlFile(characters, CharacterBibleSchema) } : {}),
+    };
     project = seriesTarget(loaded, await committedEpisodeBudgets(options.seriesDir, loaded.series.slug));
   } else {
-    project = projectTarget(await loadProject(options.projectDir));
+    const loaded = await loadProject(options.projectDir);
+    checked = loaded;
+    project = projectTarget(loaded);
   }
   const batchRaw = await readFile(resolve(options.batchPath), 'utf8');
   let batchData: unknown;
@@ -1470,9 +1498,53 @@ export async function generateBatch(options: GenerateOptions): Promise<void> {
     batchData = parseYaml(batchRaw);
   }
   const batch = BatchSchema.parse(batchData);
-  await runBatch(project, batch, {
-    dryRun: options.dryRun,
-    provider: options.provider,
-    lipsyncProvider: options.lipsyncProvider,
-  });
+  const run = options.runItems ?? runBatch;
+  const settings = { provider: options.provider, lipsyncProvider: options.lipsyncProvider };
+  const models = await loadModelsConfig();
+  const clips = options.dryRun
+    ? []
+    : batch.filter((item) => needsClipCheck(item, itemProvider(models, project.config, item, options.provider, options.lipsyncProvider, project.shots)));
+  if (clips.length === 0) {
+    await run(project, batch, { ...settings, dryRun: options.dryRun });
+    return;
+  }
+  // The whole batch is resolved and paid for in the estimate before a check runs, as without one.
+  await run(project, batch, { ...settings, dryRun: true });
+  const others = batch.filter((item) => !clips.includes(item));
+  // A clip that starts from a file this batch makes first is checked once that file is there.
+  const made = new Set(others.flatMap((item) => (item.out ? [item.out] : [])));
+  const late = clips.filter((item) => [...item.references, ...(item.guideFrames ?? []).map((frame) => frame.image)].some((path) => made.has(path)));
+  const check = options.check ?? ((item: BatchItem) => checkClip(checked, item, options.skipCheck ? { skip: options.skipCheck } : {}));
+  const held: string[] = [];
+  const checkItem = async (item: BatchItem): Promise<{ item: BatchItem; passed: boolean }> => {
+    const name = item.id ?? item.out ?? item.role;
+    try {
+      const verdict = await check(item);
+      console.log(`Clip check ${name}: ${verdict.verdict}${verdict.cached ? ' (unchanged since its last check)' : ''}`);
+      if (verdict.verdict !== 'fail') return { item, passed: true };
+      held.push(`${name}: ${clipCheckProblem(verdict)}\n  Fix: ${verdict.fix_prompt}`);
+    } catch (error) {
+      held.push(`${name}: clip check could not run: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return { item, passed: false };
+  };
+  /** Generate each clip as soon as its check passed, in the order the checks end. */
+  const generateChecked = async (results: ReturnType<typeof checkItem>[]): Promise<void> => {
+    const open = new Map(results.map((result, index) => [index, result.then((value) => ({ ...value, index }))]));
+    while (open.size > 0) {
+      const { item, passed, index } = await Promise.race(open.values());
+      open.delete(index);
+      if (passed) await run(project, [item], settings);
+    }
+  };
+  const early = inLanes(clips.filter((item) => !late.includes(item)), CLIP_CHECKS_AT_ONCE, checkItem);
+  if (others.length > 0) await run(project, others, settings);
+  await generateChecked(early);
+  await generateChecked(inLanes(late, CLIP_CHECKS_AT_ONCE, checkItem));
+  if (held.length > 0) {
+    throw new ValidationError(
+      `${held.length} clip item(s) not generated: the Clip Check held them back. Fix the items and run the batch again.`,
+      held,
+    );
+  }
 }

@@ -312,6 +312,11 @@ function rippleRecordOf(path: string, clip: string, file: string): RippleRecord 
   return found;
 }
 
+/** The folders of `files` outside `root`, by their real path: what a headless review must be allowed to read. */
+export function outsideDirs(root: string, files: string[]): string[] {
+  return [...new Set(files.map((file) => dirname(realpathSync(file))))].filter((dir) => relative(root, dir).startsWith('..'));
+}
+
 /** Neighbouring keyframes of a shot that exist on disk (previous and next shot). */
 function neighbourKeyframes(shotIds: string[], shot: string, keyframesDir: string): string[] {
   const index = shotIds.indexOf(shot);
@@ -482,10 +487,7 @@ export async function reviewImage(projectDir: string, options: ReviewImageOption
     ...(endImage ? [endImage] : []),
     ...guideChecks.flatMap((check) => [check.frame, check.image]),
   ];
-  const extraDirs = [...new Set(extraFiles.map((image) => dirname(realpathSync(image))))].filter(
-    (dir) => relative(root, dir).startsWith('..'),
-  );
-  const run = options.runner ?? claudeRunner(root, extraDirs, { agent: 'art-director', label: 'Art-director review', schema: VERDICT_JSON_SCHEMA });
+  const run = options.runner ?? claudeRunner(root, outsideDirs(root, extraFiles), { agent: 'art-director', label: 'Art-director review', schema: VERDICT_JSON_SCHEMA });
   const parsed = await judge(run, prompt);
   const verdict: ImageVerdict = {
     image: rel(images[0] ?? ''),

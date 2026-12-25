@@ -1458,15 +1458,17 @@ program
 
 program
   .command('generate [project]')
-  .description('Run a paid or mock generation batch with cache, manifest, and budget checks.')
+  .description('Run a paid or mock generation batch with cache, manifest, and budget checks. The art director checks each clip item first (Clip Check); a clip it fails is not generated, and the command exits 1.')
   .requiredOption('--batch <path>', 'Batch JSON/YAML file')
   .option('--series <series>', 'Run the batch for a series canon (budget and manifest of projects/<series>/) instead of a project')
   .option('--dry-run', 'Estimate and print the batch without generating')
   .option('--provider <provider>', `Provider override for this batch: ${ALL_HELP} (lip-sync keeps its own provider)`)
   .option('--lipsync-provider <provider>', `Lip-sync provider override for the lipSync items of this batch: ${ALL_HELP}`)
-  .action((project: string | undefined, options: { batch: string; series?: string; dryRun?: boolean; provider?: string; lipsyncProvider?: string }) =>
+  .option('--skip-check <reason>', "Generate this batch's clips as they are without the Clip Check; the user's decision, recorded with the reason")
+  .action((project: string | undefined, options: { batch: string; series?: string; dryRun?: boolean; provider?: string; lipsyncProvider?: string; skipCheck?: string }) =>
     run(async () => {
       await generateBatch({
+        ...(options.skipCheck ? { skipCheck: options.skipCheck } : {}),
         projectDir: projectDirFromArg(project),
         seriesDir: options.series ? seriesDirFromArg(options.series) : undefined,
         batchPath: options.batch,
@@ -2118,7 +2120,7 @@ queue
 
 queue
   .command('run [project]')
-  .description("Work the queue until nothing can move; a shot's filed clip is written into storyboard.yaml as its asset. Exit code 2 when items need a fix, or when a filed clip's asset path could not be written. Start it in the background and follow it with `queue wait`.")
+  .description("Work the queue until nothing can move; the art director checks each clip item before it is generated (Clip Check), and one it fails waits as needs-fix; a shot's filed clip is written into storyboard.yaml as its asset. Exit code 2 when items need a fix, or when a filed clip's asset path could not be written. Start it in the background and follow it with `queue wait`.")
   .option('--max-attempts <n>', 'Attempts per item before it waits as needs-fix', '3')
   .option('--reviews <n>', 'Reviews that run at once', '2')
   .option('--tries <n>', 'Tries per generation when the backend fails', '2')
@@ -2203,7 +2205,8 @@ queue
   .option('--item <file>', 'JSON/YAML object of item fields to merge in, e.g. a rewritten fl2va or other references')
   .option('--provider <name>', `Provider for this one attempt (the cloud fallback): ${UNRENTED_HELP}`)
   .option('--seed <n>', 'Seed of the next attempt')
-  .action((project: string, id: string, options: { prompt?: string; item?: string; provider?: string; seed?: string }) =>
+  .option('--skip-check <reason>', "Generate the clip as it is without the Clip Check; the user's decision, recorded with the reason")
+  .action((project: string, id: string, options: { prompt?: string; item?: string; provider?: string; seed?: string; skipCheck?: string }) =>
     run(async () => {
       const loaded = await loadProject(projectDirFromArg(project));
       const provider = options.provider
@@ -2214,6 +2217,7 @@ queue
         ...(options.item ? { item: (await readJsonOrYaml(options.item)) as Record<string, unknown> } : {}),
         provider,
         ...(options.seed ? { seed: Number(options.seed) } : {}),
+        ...(options.skipCheck ? { skipCheck: options.skipCheck } : {}),
       });
       console.log(`${entry.id}: ${entry.status}, attempt ${entry.attempt}.${runningPid(loaded.paths.assets) ? '' : ' Start `queue run`.'}`);
     }),

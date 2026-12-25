@@ -3,6 +3,7 @@ paths:
   - "packages/cli/src/queue.ts"
   - "packages/cli/src/review-image.ts"
   - "packages/cli/src/verdicts.ts"
+  - "packages/cli/src/clip-check.ts"
   - "packages/cli/src/patch.ts"
   - "workspace/.claude/agents/art-director.md"
   - "workspace/.claude/skills/ai-clips/SKILL.md"
@@ -38,8 +39,12 @@ attempt (pass verdict or accept) is *filed* at `out`.
   `asset` on an `ai-clip` shot, the AI-clip layer's `asset` on a mixed shot. A storyboard that cannot take the path
   never undoes the filing; `queue assets` and the end of every `queue run` write what is missing.
 
+- The Clip Check (`clip-check.ts`, ADR 0079) judges a clip item before it is generated, in `queue run` and
+  `generate`; its record is `assets/review/clip-checks.jsonl`, by content.
+
 ## Boundaries
 
+- Never let a Clip Check that cannot run count as a pass; an agent never passes `--skip-check`.
 - Fail a verdict only for a blocking defect (`BLOCKING_DEFECTS`, `notesOnlyPass`); keep `art-director.md` and
   the prompt saying the same (G-38).
 - Never let an automatic step undo a user's accept; refuse accept, requeue, replace and drop while an item is

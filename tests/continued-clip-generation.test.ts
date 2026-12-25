@@ -150,6 +150,7 @@ async function run(loaded: LoadedProject): Promise<string[]> {
   const result = await runQueue(loaded.paths.root, {
     tries: 1,
     deps: {
+      check: async () => ({ verdict: 'pass', issues: [], fix_prompt: 'none' }),
       lastFrame: async (_clip, output) => file(dirname(output), output.slice(dirname(output).length + 1), keyframe),
       log: (line) => log.push(line),
       // The fake server's clips are 64x64: their size says nothing about the model (queue run's size check).

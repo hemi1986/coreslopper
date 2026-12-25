@@ -36,6 +36,7 @@ import { clipAssetCount, clipAssetMessages, clipAssetProblems, clipAssetReport, 
 import { comfyRestart, comfyRestartCommand } from './comfy.js';
 import { BatchItemSchema, SHOT_ID, itemModelParams, itemProvider, projectTarget, resolveOut, runBatch, shotModelChoices, type BatchItem } from './generate.js';
 import { endKeyframeImage, guideFrameImage, guideFrameSecond } from './guide-frames.js';
+import { CLIP_CHECKS_AT_ONCE, checkClip, clipCheckProblem, needsClipCheck, type ClipCheck } from './clip-check.js';
 import { clipFrame, mediaInfo } from './image-ops.js';
 import { reviewImage, type ImageVerdict } from './review-image.js';
 import { projectSoundCues } from './script-canon.js';
@@ -93,6 +94,11 @@ const EntrySchema = z.object({
   attempts: z.array(AttemptSchema).default([]),
   note: z.string().optional(),
   error: z.string().optional(),
+  /**
+   * The Clip Check before the next attempt (ADR 0079): `failed` when it held the item back, `skip` with the user's
+   * reason to generate this content without it.
+   */
+  check: z.object({ failed: z.literal(true).optional(), skip: z.string().optional() }).optional(),
 });
 
 const QueueSchema = z.object({ version: z.literal(1).default(1), items: z.array(EntrySchema).default([]) });
@@ -703,6 +709,8 @@ export interface RetryOptions {
   /** Provider for this one attempt, e.g. the cloud fallback. */
   provider?: ProviderKind;
   seed?: number;
+  /** The user's reason to generate the item as it is without the Clip Check; recorded with the item's content. */
+  skipCheck?: string;
 }
 
 /**
@@ -718,6 +726,9 @@ export function retryItem(assetsDir: string, id: string, options: RetryOptions =
     }
     const last = entry.attempts.at(-1);
     const changed = options.prompt !== undefined || options.item !== undefined || options.provider !== undefined || options.seed !== undefined;
+    // An attempt the Clip Check held back was never generated: it keeps its number and its seed.
+    const held = entry.check?.failed === true || options.skipCheck !== undefined;
+    entry.check = options.skipCheck !== undefined ? { skip: options.skipCheck } : undefined;
     entry.error = undefined;
     entry.note = undefined;
     if (!changed && last && last.verdict === undefined && entry.review) {
@@ -737,7 +748,7 @@ export function retryItem(assetsDir: string, id: string, options: RetryOptions =
       delete entry.item.h3;
     }
     BatchItemSchema.parse(entry.item);
-    if (last) {
+    if (last && !(held && entry.attempt > last.n)) {
       entry.attempt = Math.max(entry.attempt, last.n) + 1;
       entry.item.seed = options.seed ?? Number(entry.item.seed ?? last.seed ?? stableSeed(entry.id)) + 1;
       const blocking = (last.issues ?? []).filter((issue) => !/^\W*note\b/i.test(issue));
@@ -942,6 +953,8 @@ export interface Generated {
 export interface QueueDeps {
   /** Generate one item; default `runBatch` (estimate, budget, cache, manifest). */
   generate(project: LoadedProject, entry: QueueEntry): Promise<Generated>;
+  /** Check a clip item before it is generated (ADR 0079); default `checkClip`. A check that cannot run throws. */
+  check(project: LoadedProject, entry: QueueEntry): Promise<Pick<ClipCheck, 'verdict' | 'issues' | 'fix_prompt'> & { cached?: boolean }>;
   /** Review one attempt; default `reviewImage` (a clip by its frames). */
   review(project: LoadedProject, entry: QueueEntry, file: string, attempt: number): Promise<Pick<ImageVerdict, 'verdict' | 'score' | 'issues' | 'fix_prompt'>>;
   /** Write the last frame of a clip to `output`; default ffmpeg. */
@@ -1033,13 +1046,15 @@ function chainSource(project: LoadedProject, chainFrom: string): string {
   return resolveOut(project.paths.root, from?.out ?? `assets/clips/${chainFrom.replace(/^clip:/, '')}.mp4`);
 }
 
+/** The batch item of an entry with the clip it continues, when it is chained. */
+function chainedItem(project: LoadedProject, entry: QueueEntry): BatchItem {
+  return { ...queueBatchItem(entry), ...(entry.chainFrom ? { chainClip: chainSource(project, entry.chainFrom) } : {}) };
+}
+
 function defaultDeps(): QueueDeps {
   return {
     async generate(project, entry) {
-      const item = {
-        ...queueBatchItem(entry),
-        ...(entry.chainFrom ? { chainClip: chainSource(project, entry.chainFrom) } : {}),
-      };
+      const item = chainedItem(project, entry);
       const fresh = await loadProject(project.paths.root);
       const [done] = await runBatch(projectTarget(fresh), [item], {
         ...(entry.provider ? { provider: entry.provider as ProviderKind } : {}),
@@ -1053,6 +1068,10 @@ function defaultDeps(): QueueDeps {
         provider: done?.resolved.provider ?? 'unknown',
         ...(done?.resolved.notes?.length ? { notes: done.resolved.notes } : {}),
       };
+    },
+    async check(project, entry) {
+      const fresh = await loadProject(project.paths.root);
+      return checkClip(fresh, chainedItem(project, entry), { ...(entry.check?.skip ? { skip: entry.check.skip } : {}) });
     },
     review(project, entry, file, attempt) {
       const target = { shot: entry.review?.shot, ref: entry.review?.ref, attempt, focus: entry.focus };
@@ -1206,30 +1225,95 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
     reviews.set(entry.id, task);
   };
 
-  const onVast = (entry: QueueEntry): boolean => {
+  /** The provider of an item's next attempt; undefined for a malformed item, which its generation refuses. */
+  const providerOf = (entry: QueueEntry): ProviderKind | undefined => {
     let item: BatchItem;
     try {
       item = queueBatchItem(entry);
     } catch {
-      return false;
+      return undefined;
     }
-    return itemProvider(models, project.config, item, entry.provider as ProviderKind | undefined, undefined, shots) === 'vast';
+    return itemProvider(models, project.config, item, entry.provider as ProviderKind | undefined, undefined, shots);
+  };
+
+  /** A chained clip starts on the last frame of the clip it chains from, its first reference. */
+  const extractStart = async (entry: QueueEntry): Promise<void> => {
+    if (!entry.chainFrom) return;
+    const clip = chainSource(project, entry.chainFrom);
+    if (!existsSync(clip)) throw new ValidationError(`${entry.id}: the clip it chains from is missing: ${relative(project.paths.root, clip)}`);
+    const first = (entry.item.references as string[])[0]!;
+    await deps.lastFrame(clip, resolve(project.paths.root, first));
+  };
+
+  // Clip Checks run beside the generation, so neither the GPU nor another ready item waits for one (ADR 0079).
+  const checks = new Map<string, Promise<void>>();
+  /** What was checked, by item id: a changed item is checked again. */
+  const cleared = new Map<string, string>();
+  const content = (entry: QueueEntry) => JSON.stringify([entry.item, entry.chainFrom, entry.provider]);
+  const unchecked = (entry: QueueEntry): boolean => {
+    if (entry.kind !== 'clip' || cleared.get(entry.id) === content(entry)) return false;
+    const provider = providerOf(entry);
+    return provider !== undefined && needsClipCheck(entry.item, provider);
+  };
+
+  const startCheck = (entry: QueueEntry): void => {
+    const task = (async () => {
+      deps.log(`check ${entry.id} a${entry.attempt}`);
+      // An item changed or taken back while it was checked keeps its state; the run checks it again.
+      const held = (change: (current: QueueEntry) => void) =>
+        patch(entry.id, (current) => {
+          if (current.status === 'pending' && content(current) === content(entry)) change(current);
+        });
+      try {
+        await extractStart(entry);
+        const check = await deps.check(project, entry);
+        if (check.verdict !== 'fail') {
+          cleared.set(entry.id, content(entry));
+          deps.log(`check ${entry.id} a${entry.attempt}: ${check.verdict}${check.cached ? ' (unchanged since its last check)' : ''}`);
+          return;
+        }
+        held((current) => {
+          current.status = 'needs-fix';
+          current.check = { failed: true };
+          current.note = `clip check failed, not generated: ${clipCheckProblem(check)} | fix the item, then queue retry; the fix prompt is in clip-checks.jsonl`;
+        });
+        deps.log(`check ${entry.id} a${entry.attempt}: fail, not generated`);
+      } catch (error) {
+        held((current) => {
+          current.status = 'error';
+          current.error = `clip check could not run, not generated (queue retry checks it again): ${error instanceof Error ? error.message : String(error)}`.slice(0, 500);
+          // Its attempt was not generated either, so a retry keeps the number.
+          current.check = { ...current.check, failed: true };
+        });
+        deps.log(`error ${entry.id} a${entry.attempt}: clip check could not run, not generated`);
+      }
+    })().finally(() => {
+      checks.delete(entry.id);
+      startChecks();
+    });
+    checks.set(entry.id, task);
+  };
+
+  let ending = false;
+  const startChecks = (): void => {
+    if (ending) return;
+    const queue = loadQueue(assets);
+    const waiting = queue.items
+      .filter((entry) => entry.status === 'pending' && inScope(entry) && ready(queue, entry) && !checks.has(entry.id) && unchecked(entry))
+      .sort((a, b) => a.order - b.order);
+    for (const entry of waiting.slice(0, CLIP_CHECKS_AT_ONCE - checks.size)) startCheck(entry);
   };
 
   const generate = async (entry: QueueEntry): Promise<void> => {
     patch(entry.id, (current) => {
       current.status = 'generating';
       current.error = undefined;
+      current.check = undefined;
     });
     try {
-      if (entry.chainFrom) {
-        const clip = chainSource(project, entry.chainFrom);
-        if (!existsSync(clip)) throw new ValidationError(`${entry.id}: the clip it chains from is missing: ${relative(project.paths.root, clip)}`);
-        const first = (entry.item.references as string[])[0]!;
-        await deps.lastFrame(clip, resolve(project.paths.root, first));
-      }
+      await extractStart(entry);
       // The restart command is the local ComfyUI's; the rented GPU has none (ST-075).
-      const restart = onVast(entry) ? undefined : deps.restart;
+      const restart = providerOf(entry) === 'vast' ? undefined : deps.restart;
       let generated: Generated | undefined;
       let failure: unknown;
       for (let attempt = 1; attempt <= tries && !generated; attempt += 1) {
@@ -1325,8 +1409,9 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         if (!last) patch(entry.id, (current) => void (current.status = 'pending'));
         else if (reviews.size < maxReviews) startReview(entry, last);
       }
+      startChecks();
       const next = queue.items
-        .filter((entry) => entry.status === 'pending' && inScope(entry) && ready(queue, entry))
+        .filter((entry) => entry.status === 'pending' && inScope(entry) && ready(queue, entry) && !unchecked(entry))
         .sort((a, b) => a.order - b.order)[0];
       if (next) {
         // Generation never waits for a review, unless too many are open already.
@@ -1334,15 +1419,16 @@ export async function runQueue(projectDir: string, options: QueueRunOptions = {}
         await generate(next);
         continue;
       }
-      if (reviews.size > 0) {
-        await Promise.race(reviews.values());
+      if (reviews.size + checks.size > 0) {
+        await Promise.race([...reviews.values(), ...checks.values()]);
         continue;
       }
       if (queue.items.some((entry) => entry.status === 'reviewing' && inScope(entry))) continue;
       break;
     }
   } finally {
-    await Promise.allSettled(reviews.values());
+    ending = true;
+    await Promise.allSettled([...reviews.values(), ...checks.values()]);
     rmSync(lockPath(assets), { force: true });
   }
 

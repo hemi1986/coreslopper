@@ -89,6 +89,7 @@ function fakeDeps(project: LoadedProject, verdicts: (entry: QueueEntry, attempt:
       writeFileSync(file, `${entry.id} a${entry.attempt}`);
       return { file, seed: Number(entry.item.seed ?? 1), provider: entry.provider ?? 'mock' };
     },
+    check: async () => ({ verdict: 'pass', issues: [], fix_prompt: 'none' }),
     async review(_project, entry, _file, attempt) {
       reviews.push({ id: entry.id, attempt, focus: entry.focus });
       return verdicts(entry, attempt);

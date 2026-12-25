@@ -150,6 +150,11 @@ temp file and a rename (`packages/cli/src/queue.ts:111-119`). The Zod schema liv
 Provider (written, read by no code), and a copy of its verdict: Verdict, Score, Issues, Fix prompt. Source:
 EVT-AttemptGenerated, EVT-VerdictGiven.
 
+**Clip Check log (`assets/review/clip-checks.jsonl`; series canon `<series>/review/clip-checks.jsonl`)** – append-only,
+one line per check or user's skip of a clip item before its generation: `hash` (the item's content), `item`, `verdict`
+(`pass`, `fail`, `skipped`), `score`, `issues`, `fix_prompt`, `note` (the reason of a skip), `checkedAt`. The last line
+of a hash counts (ADR 0079).
+
 **Verdict log (`assets/review/verdicts.jsonl`; series canon `<series>/review/verdicts.jsonl`)** – append-only,
 the record of every verdict (HS-36), outside the aggregate: Image, Subject (ShotId or reference label), Attempt
 number, Verdict (`pass` \| `fail`), Score (0–10), Issues (blocking defects and verdict notes, `note:` prefix),
