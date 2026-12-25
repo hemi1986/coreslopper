@@ -28,7 +28,7 @@ license: MIT
    - `palette`: named hex colors.
    - `roles` (optional): map the renderer roles `background`, `surface`, `primary`, `secondary`, `accent`, `text`, `muted` to palette keys or hex colors when the palette uses its own names. Unmapped roles fall back to name hints, then neutral defaults.
    - `typography`: display, body, and mono families with weights.
-   - `look`: keywords, negative prompts, licensed references.
+   - `look`: keywords, negative prompts, licensed references. Keywords name materials, light, lens and texture, never decorative effects (`.claude/skills/storyboard/SKILL.md`, **Detail, not effects**): they colour every prompt.
    - `motion`: easing and grain, and `craft` when the treatment's look matches a vendored craft style (see "Craft style" below).
    - `motion`: easing and grain, and `postfx` when the look calls for glow (`bloom`) or a VHS/HUD finish (`scanline`, `noise`, `chromatic-aberration`); it applies to the 3D layers only. The effects and their parameters are in the `remotion-motion` skill (3D effects).
 4. Use only fonts and references whose licenses allow the project. OFL fonts are safe; commercial fonts need a license.

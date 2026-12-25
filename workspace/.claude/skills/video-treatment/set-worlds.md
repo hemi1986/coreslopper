@@ -10,7 +10,7 @@ When the user asks for 3D or a set world anyway: Meridian is optional and not re
 
 ## What fits
 
-- Fits: a place, a vehicle, or a machine that returns; a camera that moves through it; an event that lands on a beat – a door, a light that switches, sparks; rain, wet ground, haze and lightning over the place.
+- Fits: a place, a vehicle, or a machine that returns; a camera that moves through it; an event that lands on a beat – a door, a light that switches; rain, wet ground, haze and lightning over the place.
 - Does not fit: characters, faces, fire, cloth, and water that has to behave like a fluid (a wave, a splash, a filling tank); Meridian's water is rain, puddles, a leak that runs to a drain, and a stream. A world shot shows no character, so a set whose scenes need people in frame gets plates only, or no set world.
 
 ## What Meridian can build

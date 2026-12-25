@@ -218,6 +218,10 @@ _Avoid_: generation, render
 Using the last frame of one AI clip as the first frame of the next to preserve continuity. On a MiniMax H3 Max model the next clip continues the previous one instead: its last 22 frames and their sound start the new clip, and the filed clip begins on the frame after them.
 _Avoid_: stitching
 
+**Decorative Effect**:
+A splash, spray, burst of steam or smoke, dust cloud, sparks, debris, leaking fluid or shockwave in a shot whose description names no cause for it in the story. Prompts leave it out (`storyboard` skill, "Detail, not effects"). Ongoing weather and still haze are set dressing, not decorative effects.
+_Avoid_: VFX, accent, special moment
+
 **Hard Shot**:
 A storyboard AI clip marked `hard: true`, with a short `hard_reason`: fast motion, three or more people, small faces, a crowd, guide frames or chaining, or a lip-sync shot with a small face, a wide framing, several people or a moving camera. Its clips run on the project's hard pick.
 

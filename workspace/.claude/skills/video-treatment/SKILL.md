@@ -25,6 +25,7 @@ license: MIT
 1. Read the brief and lyrics. Identify the emotional arc and the sections that carry it.
 2. Use the `grilling` skill to pressure-test the core idea, the visual world, and the shot mix. Ask what the viewer should feel at the first chorus and at the last frame.
 3. Write `treatment.md` with: Core idea, Visual world, Dramaturgy (section by section), Shot mix, References, and a **Post-credits scene** section when the user wants a scene after the song (`.claude/skills/new-video/post-credits.md`).
+   Visual world and Dramaturgy follow `.claude/skills/storyboard/SKILL.md`, **Detail, not effects**: describe places by their materials, lights and depth, and carry the song's peaks by light, camera, composition and one clear action. An effect such as sparks or a splash appears only where the story causes it.
 4. Make the shot mix explicit: which sections are motion, AI, footage, or mixed, and why; with a ready Meridian also `world`, a shot of a set's own place rendered from its set world. A shot may still change in the storyboard; the treatment sets the intent.
    Then read `npm run cli -- meridian status --json`: when it says ready, follow [set-worlds.md](set-worlds.md) for the part `## Set worlds`; otherwise leave set worlds out.
 5. Check every visual reference for license and availability. Do not build the treatment on footage the project cannot use.
@@ -43,6 +44,7 @@ license: MIT
 ## Common failures
 
 - A moodboard with no dramaturgy.
+- A drop planned as an explosion, a splash or a burst of smoke instead of a visual idea.
 - "AI will figure it out" instead of a visual idea.
 - Promising expensive AI shots without checking the project budget.
 - Using copyrighted film stills as if they were production assets.

@@ -49,6 +49,8 @@ In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes
 
    MiniMax H3 Max (`minimax-h3-max`, one graph for every H3 mode, on the local GPU or the rented `vast` one) is the default for every clip, lip-sync and Ripple included, in music videos and episodes alike, and the only model for guide frames (Multiframe) and chaining by Extend. Its default preset `pika` runs the Pika Flex LoRA at about 1 MP, as the earlier MiniMax H3 + Pika Flex models did (`minimax-h3-pika`, `minimax-h3-pika-lipsync` still read as it). The prompt form follows its speed, which `models` prints: Flex and FL2VA on a Pika speed, the H3 Prompt (`h3.md`) on any other; the graph takes all three. Its speed or LoRA, size, upscale and weights are settings of the user's pick (a preset such as `quality`, `pika` or `draft`, or single `settings`; ADR 0077): never change them, never put them into an item's `params`, and never pick another model because of a shot type. A shot that needs more than the basic pick gives is marked `hard` and runs on the user's hard pick (`model_choice.video_hard`); `models <project> --shot <id>` prints what a shot runs with. The Max model, LTX, Wan and the cloud models are the user's choice of video model. Reference-to-video runs locally, on vast, and on Higgsfield (Happy Wan, with clip sound); a fal or Topview project runs it locally.
 
+   Every prompt you write or rewrite follows `.claude/skills/storyboard/SKILL.md`, **Detail, not effects**: rich detail in the keyframe, one clear action in the clip, no decorative effect. When `prompts.keyframe` or `prompts.video` asks for an effect the shot's `description` gives no cause, leave it out in `--overrides` and say so in the summary. Leave it unnamed too: "no sparks" puts sparks into the prompt.
+
    Clip rules for every non-lip-sync shot: 3–6 s with one clear action. Keep important faces large in frame. A wide shot with several people gets 2–3 s of minimal motion, or stays a still with a slow zoom in the edit.
 
    Prompts are short and concrete; long scene descriptions make the result worse. The local LTX models run distilled at CFG 1, so a negative prompt has no effect: write what should happen instead ("her mouth stays closed", "static camera", "calm, natural expression"). A batch item's `negativePrompt` reaches the cloud models (`negative_prompt`; Higgsfield and Topview need `send_negative_prompt: true`) and local stills (`cs_negative`); `generate` rejects it for local clips.
@@ -201,6 +203,7 @@ In the `assets` stage a runner does one asset package `batch:<n>`: the keyframes
 - Building shell one-liners (`ffmpeg`, `python3 -c`, `cp`, wait loops) for a step that has a CLI command: they stop the run on a permission prompt and are not reproducible.
 
 - Text-only character prompts.
+- A decorative effect added to fill a clip, or to replace a failed action: choose a simpler action, a light change or a camera move.
 - Animating a keyframe with an extra limb or merged hands because it was only checked as a thumbnail.
 - Rerolling a hand-contact or group shot again and again instead of changing its composition.
 - Expecting 1080p from Kling 3.0 Standard: it returns 1280×720, so check `notes` in `config/models.yaml` for the output resolution before the user picks a hero-shot model.

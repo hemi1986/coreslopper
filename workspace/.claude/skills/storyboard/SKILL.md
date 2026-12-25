@@ -30,7 +30,8 @@ license: MIT
    - Symbolic anchors (`section`, `line`, `word`, `beat`, `downbeat`, or `time` only as an escape hatch).
    - Source-specific fields: `motion.component`, `prompts.keyframe`/`prompts.video`, `asset`, or `layers` for mixed shots.
    - `prompts.video` of a clip that starts on its keyframe is written as an image-to-video prompt, about 80–120 words: a style sentence, the first-frame anchor (each subject's appearance, clothing and position, the composition, the scene's anchors, then "…, preserving her appearance, clothing, the composition and the background from <Picture 1>."), the action's onset, its development and its result (`.claude/skills/ai-clips/h3.md`, **Image-to-video (I2VA)**). An action-only prompt lets faces drift.
-   - A section's energy peak may take `motion.component: VfxParticles` (sparks, embers, confetti, …), alone or as a mixed layer over a clip (a layer's props go into the shot's `motion.props`); at most 30 s per shot. Its props and the `postfx` override are in the `remotion-motion` skill (3D effects).
+   - Descriptions and prompts are rich in detail and free of decorative effects (**Detail, not effects**, below).
+   - Particles with a cause in the story (confetti at a parade, embers over a fire) or falling snow may take `motion.component: VfxParticles`, alone or as a mixed layer over a clip (a layer's props go into the shot's `motion.props`); at most 30 s per shot. An energy peak alone is no cause. Its props and the `postfx` override are in the `remotion-motion` skill (3D effects).
    - A recorded terminal session takes `motion.component: Terminal` (**Terminal shots**, below).
    - A hook line or chorus may take `motion.component: KineticLyrics` (its words land on the vocal; the shot's `text` is the line). A sticker, icon, emoji reaction or lower third is a `LottieLayer`, alone or as a mixed layer; its file needs a provenance sidecar first. Props, presets and getting a file: `remotion-motion` (Lottie animations and kinetic lyrics).
    - The motion registry is the list of known components: the built-in manifest (`packages/core/src/motion-registry.ts`) and, when the file exists, the local motion kit's `local/motion/manifest.ts`; read it before naming a component. A local component takes its props from `motion.local`, which every local component of the shot reads; `motion.props` keeps the built-in props and the shot's own keys (`overlay`, `world`, …).
@@ -42,7 +43,7 @@ license: MIT
    - Blockouts: an AI clip whose action, exact blocking or camera path a prompt cannot place reliably gets `blockout: true` and no `cameraShot`; `ai-clips` writes `assets/blockouts/<shot>.json` (`blockout.md`).
    - Guide frames: an AI clip on a MiniMax H3 Max model that has to pass through a picture at a moment the timing names gets `guideFrames`, at most three, each `{ at: <anchor>, prompt: <keyframe prompt> }` (**Guide frames and chained shots**, below).
    - End keyframes: an AI clip whose movement has a fixed target (sit down, turn to the lens, draw a weapon, push into a close-up) gets `prompts.endKeyframe`, the frame it lands on, written as an edit of the keyframe: what differs from it, with framing, set and light kept ("Keep the set and the light of image 1; Mara now sits on the bench, facing the lens."). Its clip runs first-and-last-frame. Not beside lip-sync, a camera shot, a blockout, guide frames or chaining.
-   - Chained shots: a take longer than one clip is split into shots whose later ones name `chaining: { enabled: true, from: <the shot before> }` (**Guide frames and chained shots**, below).
+   - Chained shots: a take longer than one clip is split into shots, and a shot that continues the movement of the clip before it starts on that clip's last frame; the later shot names `chaining: { enabled: true, from: <the shot before> }` (**Guide frames and chained shots**, below).
    - World shots: `source: world` with its one set in `refs.sets`, only in a set listed for world shots (**World shots**, below).
    - Text, highlights, transition, style refs, and character refs when relevant.
    - Every component a motion shot, motion layer, or overlay names that the registry does not hold gets an entry in the top-level `components` list: `{ name, purpose, craft? }`, the PascalCase name the shots use, its purpose in one sentence (the art director judges it by that), and the craft style it is built in. The assets stage builds each entry as its own asset package (`assets-plan`); until then `validate` warns that the component is not built yet. A component the list leaves out gets no package, so nothing builds it.
@@ -107,6 +108,19 @@ A keyframe re-imagines everything its references do not pin down. Pin down what 
 - Missing plates, props, or states: add them first. A music video adds them to its own `sets.yaml` and `characters.yaml`; an episode may **append** them to the canon, never change an existing entry. Generate and review them as the `style-bible` and `character-bible` skills describe before the assets stage uses them.
 - Placement: say where a character stands relative to the plate's furniture ("on the floor in front of the shelf", not "at the shelf"), so nobody lands inside it.
 
+## Detail, not effects
+
+A rule for every description and every prompt of the production: keyframe, end keyframe, guide frame, video, and world direction. The other skills point here.
+
+- **Detail is the place itself:** set dressing, materials and their wear, practical lights, depth from foreground to background, and a precise description of the look. Write it richly, above all in the keyframe prompt; the video prompt anchors it and adds the action.
+- **Impact comes from light, camera, composition, and one clear action.** A drop is a bank of lamps switching on, a camera move that lands, a cut to a stronger frame, a head that turns. A quiet shot may stay quiet.
+- **An effect needs a cause in the story.** Splashes, spray, bursts of steam or smoke, dust clouds, sparks, debris, leaking fluids and shockwaves are **decorative effects** unless the shot's `description` names what causes them and why the story needs them ("she cuts the chain to free him; the grinder throws sparks"). A beat, a drop or "something has to happen here" is no cause: decorative effects look cheap, so leave them out. Ongoing weather (rain, falling snow) and still haze are set dressing and allowed.
+- **Crowds and machines stand still or make one precise shared movement** ("all heads turn to the gate"). They never jitter, pulse or bounce to the beat.
+
+| Decorative | Instead |
+|---|---|
+| "On the drop, water bursts from the pipes, sparks rain down and the crowd bounces." | "Riveted pipes run above stained concrete, enamel signs flake, a caged lamp every few metres into the dark. On the drop the lamps switch on row by row toward the lens; the crowd stands still, faces lit." |
+
 ## Composition rules for AI shots
 
 Image and video models reliably break hands, limbs, and touching bodies. Prompting against a defect rarely fixes it; compose so it cannot occur.
@@ -151,9 +165,9 @@ clip through MiniMax H3's Fun ControlNet (`ai-clips`, `blockout.md`).
 
 ## Guide frames and chained shots
 
-Both need a MiniMax H3 Max model as the shot's video model (`npm run cli -- models projects/<slug> --shot <id>` names
-`minimax-h3-max`, `-fast` or `-draft`). On any other model, plan neither: guide frames are refused, and a chained
-shot starts from its predecessor's last frame as a fresh clip.
+Both are made for a MiniMax H3 Max model as the shot's video model (`npm run cli -- models projects/<slug> --shot <id>` names
+`minimax-h3-max`, `-fast` or `-draft`). On any other model, guide frames are refused, and a chained shot starts from
+its predecessor's last frame as a fresh clip: chain there only to continue a movement, not to split a long take.
 
 **Guide frames** (ST-234) are pictures the shot's clip passes through at a moment inside the shot: a pose on a
 downbeat, an object revealed on a word, a turn on the line's last syllable. The clip starts on the keyframe and
@@ -188,6 +202,8 @@ chained clip on a Max model at most about 9 s) becomes several shots; each later
 its predecessor's motion and sound (Extend), so the cut between them is a cut of zero duration: `transition: cut`, the
 same set, characters and light, no change of framing at the cut.
 
+- Prefer chaining over a new keyframe whenever a clip continues the movement of the clip before it in the same
+  framing, also when both are short: a second keyframe restarts the movement.
 - Keep each chained shot's clip under 9 s; a longer one starts from the predecessor's last frame instead and shows a
   visible seam.
 - The predecessor needs a clip with sound, which every H3 model makes.
@@ -203,7 +219,7 @@ In `storyboard.md`, list each guide frame with its reason in a "Guide frames" ta
 A **World Shot** (`source: world`, ADR 0075) plays a clip Meridian renders from its set's set world; the `world-shots` skill writes its world direction from the shot's description and renders it in the assets stage.
 
 - **Only in a listed set:** plan world shots only in a set that the part `## Set worlds` of the treatment (an episode: the series bible) lists with the use `world shots` or `both`. Without that part, the storyboard has no world shot.
-- **What fits a world shot:** the place itself, a vehicle or a machine, a camera move through the set, an event on a beat – a door that opens on the downbeat, sparks on the drop. Where a character is in the set, the shot is an AI clip on a rendered plate (`refs.plate` of a plate `world plates` rendered); typography and the cut stay with the film.
+- **What fits a world shot:** the place itself, a vehicle or a machine, a camera move through the set, one clear event on a beat – a door that opens on the downbeat, a row of lamps that switches on with the drop. Where a character is in the set, the shot is an AI clip on a rendered plate (`refs.plate` of a plate `world plates` rendered); typography and the cut stay with the film.
 - **The description is the brief:** the world direction is written from it, so it says what moves, on which beat or line, and how the camera moves ("the camera flies down the aisle; on downbeat 33 the rack door swings open").
 - **What `validate` checks:** exactly one set in `refs.sets`, and that set names a set world (`world`); no character, state, prop, lip-sync, prompts, asset, layers, motion, camera shot, blockout, guide frames, chaining or `clipIn`; at least 2 frames long; and no shot chains from a world shot. `text`, `transition` and `focus` stay as for every shot.
 
@@ -215,7 +231,7 @@ A project that cuts Shorts (ADR 0066) opens each Short on a hook line chosen her
 2. **Mark.** The shot that starts on each hook line gets `shortOpener: true`; it starts exactly on that line (a `line` or `word` anchor) and shows the line from its first frame. `validate` checks what is mechanical: three openers on three lines, the anchor, the line on screen, the hard cut (ST-132, ST-133). Fix what it reports.
 3. **Compose** (nothing checks this; the art director judges the keyframe):
    - The subject fills about 60 % of the 9:16 frame height.
-   - There is motion from the first frame.
+   - There is motion from the first frame: the subject's action or the camera, never a decorative effect.
    - No fade-in, no title card, no establishing shot.
    - An AI shot's `prompts.keyframe` frames the subject large and says so ("the face fills most of the frame").
    - `focus` keeps the subject inside the 9:16 crop of a 16:9 master.
@@ -232,6 +248,7 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 
 - `storyboard.yaml` passes schema validation.
 - Every AI shot follows the composition rules.
+- Every effect in a description or prompt has its cause and its reason in the shot's `description`; crowds and machines stand still or make one shared movement (**Detail, not effects**).
 - Shots start at 0, end at the song duration (or at the post-credits scene's end), and have no gaps or overlaps.
 - Every style, character, plate, prop, and state reference exists.
 - Every AI shot after a story change names the character's state.
@@ -251,6 +268,7 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 - Hard-coded seconds instead of anchors.
 - A gap hidden by a long crossfade.
 - A mixed shot with only one layer.
+- A splash, smoke burst or shower of sparks on the beat because the shot seemed to need an event: sharpen its light, camera, composition or action instead.
 - Text highlights that are not in the on-screen text.
 - A Short opener on a wide establishing shot, a title card or a fade-in; a hook line picked because it is the chorus.
 - A storyboard that ignores a whole section of the song.
