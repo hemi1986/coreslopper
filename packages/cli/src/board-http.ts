@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, type ReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -75,7 +75,17 @@ export async function serveMedia(req: IncomingMessage, res: ServerResponse, base
   const info = await stat(target).catch(() => undefined);
   if (!info?.isFile()) return send(res, 404, 'not found', 'text/plain');
   const type = MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
-  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  // An address that names the file's version (`?v=<change time>`) never changes its content; any other is asked for
+  // again, and an unchanged file answers 304 without its bytes.
+  const etag = `"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`;
+  res.setHeader('etag', etag);
+  res.setHeader('cache-control', /[?&]v=[^&]/.test(req.url ?? '') ? 'private, max-age=31536000, immutable' : 'private, no-cache');
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304);
+    return void res.end();
+  }
+  const ifRange = req.headers['if-range'];
+  const range = ifRange === undefined || ifRange === etag ? /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '') : null;
   if (range) {
     const start = range[1] ? Number(range[1]) : Math.max(0, info.size - Number(range[2]));
     const end = range[1] && range[2] ? Math.min(Number(range[2]), info.size - 1) : info.size - 1;
@@ -84,8 +94,15 @@ export async function serveMedia(req: IncomingMessage, res: ServerResponse, base
       return void res.end();
     }
     res.writeHead(206, { 'content-type': type, 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${info.size}`, 'content-length': end - start + 1 });
-    return void createReadStream(target, { start, end }).pipe(res);
+    return pipeFile(createReadStream(target, { start, end }), res);
   }
   res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': info.size });
-  createReadStream(target).pipe(res);
+  pipeFile(createReadStream(target), res);
+}
+
+/** Send a file; a page that stops listening (a video that seeks) closes it, so no file stays open. */
+function pipeFile(file: ReadStream, res: ServerResponse): void {
+  file.on('error', () => res.destroy());
+  res.on('close', () => file.destroy());
+  file.pipe(res);
 }

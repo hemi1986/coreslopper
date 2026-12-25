@@ -1,7 +1,7 @@
 import { watch as fsWatch, type FSWatcher } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ServerResponse } from 'node:http';
+import { workspaceFolders, type WorkspaceFolders } from './board-folders.js';
 import { SLUG, projectDirs, seriesDirs } from './workspace-dirs.js';
 import { json } from './board-http.js';
 
@@ -28,6 +28,8 @@ export interface LiveEvent {
 
 export interface LiveOptions {
   root: string;
+  /** The state of the workspace's folders, shared with the board's index. */
+  folders?: WorkspaceFolders;
   /** How often the change times are compared when no file event arrives; at most 2 s (default 1 s). */
   pollMs?: number;
   /** Changes within this window of the first one are one event (default 500 ms). */
@@ -65,19 +67,14 @@ interface Scan {
   folders: Set<string>;
 }
 
-async function listFolder(path: string, only: string[] | undefined): Promise<string[] | undefined> {
-  const entries = await readdir(path, { withFileTypes: true }).catch(() => undefined);
+/** The files of a folder that count for a view, or undefined without the folder; `slow` when it is on a slow mount. */
+async function listFolder(folders: WorkspaceFolders, owner: string, inside: string, only: string[] | undefined): Promise<{ lines: string[]; slow: boolean } | undefined> {
+  const { entries, slow } = await folders.read(owner, inside);
   if (!entries) return undefined;
-  const lines: string[] = [];
-  for (const entry of entries) {
-    if (!entry.isFile() || entry.name.startsWith('.') || (only && !only.includes(entry.name))) continue;
-    const info = await stat(join(path, entry.name)).catch(() => undefined);
-    if (info) lines.push(`${entry.name}:${info.mtimeMs}:${info.size}`);
-  }
-  return lines.sort();
+  return { lines: entries.filter((entry) => entry.kind === 'file' && (!only || only.includes(entry.name))).map((entry) => `${entry.name}:${entry.stamp}`), slow };
 }
 
-async function scan(root: string): Promise<Scan> {
+async function scan(root: string, state: WorkspaceFolders): Promise<Scan> {
   const signatures = new Map<string, string>();
   const folders = new Set<string>([join(root, 'projects')]);
   const dirs = [...(await projectDirs(root)), ...(await seriesDirs(root))];
@@ -87,21 +84,22 @@ async function scan(root: string): Promise<Scan> {
     const parts = new Map<LiveKind, string[]>();
     for (const watched of WATCHED) {
       const path = watched.dir ? join(dir, ...watched.dir.split('/')) : dir;
-      const lines = await listFolder(path, watched.only);
-      if (lines === undefined) continue;
-      folders.add(path);
-      parts.set(watched.kind, [...(parts.get(watched.kind) ?? []), `${watched.dir.replace(SLASH, '>')}|${lines.join(',')}`]);
+      const listed = await listFolder(state, dir, watched.dir, watched.only);
+      if (listed === undefined) continue;
+      // File events do not arrive from a slow mount, and opening a watcher there is slow too.
+      if (!listed.slow) folders.add(path);
+      parts.set(watched.kind, [...(parts.get(watched.kind) ?? []), `${watched.dir.replace(SLASH, '>')}|${listed.lines.join(',')}`]);
     }
     // A project that appeared or went away changes every kind: its keys are new or gone.
     for (const kind of ['state', 'queue', 'review', 'renders', 'progress'] as const) signatures.set(`${kind}\n${slug}`, (parts.get(kind) ?? []).join(';') || '-');
   }
   // The agent sessions' files are in the workspace's cache, one pair per project or series.
   const sessions = join(root, ...SESSIONS);
-  const files = await listFolder(sessions, undefined);
-  if (files !== undefined) {
+  const listed = await listFolder(state, root, SESSIONS.join('/'), undefined);
+  if (listed !== undefined) {
     folders.add(sessions);
     const bySlug = new Map<string, string[]>();
-    for (const line of files) {
+    for (const line of listed.lines) {
       const name = line.split(':')[0]!;
       // An atomic write's temporary file is no change of its own: the renamed file is.
       if (name.includes('.tmp-')) continue;
@@ -129,6 +127,7 @@ export function liveChanges(before: ReadonlyMap<string, string>, after: Readonly
 /** The server-sent event stream and the watching behind it, started by the first page and stopped by the last. */
 export function liveChannel(options: LiveOptions) {
   const { root } = options;
+  const folders = options.folders ?? workspaceFolders();
   const pollMs = Math.min(options.pollMs ?? 1000, 2000);
   const debounceMs = options.debounceMs ?? 500;
   const heartbeatMs = options.heartbeatMs ?? 20_000;
@@ -185,7 +184,7 @@ export function liveChannel(options: LiveOptions) {
     try {
       do {
         again = false;
-        const next = await scan(root).catch(() => undefined);
+        const next = await scan(root, folders).catch(() => undefined);
         if (round !== epoch || !before || !next) return;
         for (const event of liveChanges(before, next.signatures)) pending.set(`${event.kind}\n${event.project}`, event);
         before = next.signatures;
@@ -208,7 +207,7 @@ export function liveChannel(options: LiveOptions) {
   function start(): Promise<void> {
     running ??= (async () => {
       const round = ++epoch;
-      const first = await scan(root);
+      const first = await scan(root, folders);
       if (round !== epoch) return;
       before = first.signatures;
       syncWatchers(first.folders);

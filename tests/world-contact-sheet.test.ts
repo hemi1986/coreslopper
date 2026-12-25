@@ -278,7 +278,7 @@ describe('the contact sheet world card', () => {
 
     expect(byClass(all, 'source-world').map((node) => node.text())).toEqual(['World']);
     expect(byClass(all, 'sheet-set').map((node) => node.text())).toEqual(['Hangar']);
-    expect(all.find((node) => node.tagName === 'IMG')!.getAttribute('src')).toBe(url('review/stills/shot-003.png'));
+    expect(all.find((node) => node.tagName === 'IMG')!.getAttribute('src')).toBe(url('review/stills/shot-003.png') + '&w=480');
     const css = await readFile(join(process.cwd(), 'packages/cli/src/board/board.css'), 'utf8');
     expect(css).toMatch(/\.chip\.source-world \{[^}]*color: var\(--world\)/);
   });
@@ -307,7 +307,7 @@ describe('the contact sheet world card', () => {
     const all = sheetNodes(card({ still, world: world({ clip: played }) }));
     const video = all.find((node) => node.tagName === 'VIDEO')!;
 
-    expect([video.getAttribute('src'), video.getAttribute('poster')]).toEqual([url(played.path), url(still.path)]);
+    expect([video.getAttribute('src'), video.getAttribute('poster')]).toEqual([url(played.path), url(still.path) + '&w=480']);
     expect(video.getAttribute('preload')).toBe('none');
     expect(byClass(all, 'still').map((node) => node.text())).toEqual(['Still']);
 
@@ -329,7 +329,7 @@ describe('the contact sheet world card', () => {
     const all = sheetNodes(card({ still, world: world({ state: 'not-rendered' }) }));
 
     expect(all.some((node) => node.tagName === 'VIDEO')).toBe(false);
-    expect(all.find((node) => node.tagName === 'IMG')!.getAttribute('src')).toBe(url(still.path));
+    expect(all.find((node) => node.tagName === 'IMG')!.getAttribute('src')).toBe(url(still.path) + '&w=480');
   });
 
   const detail = (worldDetail: Record<string, unknown>) => ({

@@ -42,6 +42,8 @@ import {
   type References,
   type VideoProviderKind,
 } from '@coreslopper/core';
+import { workspaceFolders } from './board-folders.js';
+import { workspaceIndex, type WorkspaceIndex } from './board-index.js';
 import { providerConfigured } from '@coreslopper/providers';
 import { createProject } from './new-project.js';
 import { FORMAT_SIZES, createSeries, type NewSeriesOptions } from './new-series.js';
@@ -608,16 +610,19 @@ export interface WizardOptions {
 }
 
 /** What the wizard offers: providers with credentials, the series with their next planned episode, and the slugs in use. */
-export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = process.env): Promise<WizardOptions> {
-  const series: WizardOptions['series'] = [];
+export async function wizardOptions(
+  root: string,
+  env: NodeJS.ProcessEnv = process.env,
+  index: WorkspaceIndex = workspaceIndex({ root, folders: workspaceFolders() }),
+): Promise<WizardOptions> {
   const catalog = modelCatalog(await loadModelsConfig(root));
   const defaultModels = await loadModelDefaults(root);
-  for (const dir of await seriesDirs(root)) {
+  const option = async (dir: string): Promise<WizardOptions['series'][number] | undefined> => {
     const view = await productionSeries(dir);
-    if ('error' in view) continue;
+    if ('error' in view) return undefined;
     const status = await collectSeriesStatus(dir);
     const next = status.episodes.find((episode) => !episode.slug);
-    series.push({
+    return {
       slug: view.slug,
       title: view.title,
       canonReady: view.canonGaps.length === 0,
@@ -625,8 +630,9 @@ export async function wizardOptions(root: string, env: NodeJS.ProcessEnv = proce
       ...(next ? { next: { episode: next.episode, title: next.title } } : {}),
       created: status.episodes.filter((episode) => episode.slug).map((episode) => episode.episode),
       modelChoice: explicitChoice(catalog, await readYamlFile(join(dir, 'series.yaml'), SeriesSchema)),
-    });
-  }
+    };
+  };
+  const series = (await index.all('wizard', await seriesDirs(root), option, 'series')).filter((entry) => entry !== undefined);
   return {
     providers: Object.fromEntries(
       providerTable()

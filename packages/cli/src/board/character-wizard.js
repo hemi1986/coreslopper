@@ -4,7 +4,7 @@
 //   #/new/character/<id>   the entry's steps: images, reference voice, the way to the character's page
 // Every write goes through the library's existing routes (`/api/library/new`, `/api/upload/library/<id>`,
 // `/api/library/import`), so the wizard creates exactly what `character new`, `add-file` and `import` create.
-import { addStrings, api, el, go, pending, post, setLang, showError, t } from './lib.js';
+import { addStrings, api, el, go, pending, post, setLang, showError, t, thumb } from './lib.js';
 import { sendLibraryFiles } from './library-wizard.js';
 import { libraryFile } from './characters.js';
 import { step } from './wizard.js';
@@ -118,7 +118,7 @@ function tile(entry, name, label) {
   const audio = /\.wav$/i.test(name);
   return el('div', { class: 'file', 'data-file': name }, [
     audio ? el('audio', { controls: true, preload: 'none', src: libraryFile(entry.id, name) })
-      : el('a', { class: 'media tall', href: libraryFile(entry.id, name), target: '_blank' }, [el('img', { src: libraryFile(entry.id, name), loading: 'lazy', alt: name })]),
+      : el('a', { class: 'media tall', href: libraryFile(entry.id, name), target: '_blank' }, [el('img', { src: thumb(libraryFile(entry.id, name)), loading: 'lazy', alt: name })]),
     el('div', { class: 'name' }, [label ? el('b', { text: label }) : null, name])
   ]);
 }

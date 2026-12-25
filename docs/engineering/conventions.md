@@ -191,6 +191,9 @@ board tells its open pages what changed over one server-sent event stream (`GET 
 `packages/cli/src/board-live.ts`, `board/live.js`; ADR 0069, ST-166), and the page reloads what it shows – but keeps a
 view with a playing video, an open dialog or an edited field (`liveBusy` in `nav.js`) and shows "New data · Refresh"
 instead. The Refresh button stays and keeps such a view too (`viewBusy`).
+The overview, the project list and the calendar come from the index in memory (`packages/cli/src/board-index.ts`, ADR
+0080), keyed by the state of the folders that feed them (`board-folders.ts`): a list that reads a file in another
+folder adds that folder there. Pictures in lists go through `thumb()` (`board/lib.js`, `board-thumbs.ts`).
 The release board's view is `boardProject` (`packages/cli/src/release-board-data.ts`), a pure read of the release
 folder's manifest, `upload.yaml`, the calendar and the status; whether an approval holds is `approvalHolds`
 (`packages/core/src/autopilot.ts`) wherever it is read (G-159).

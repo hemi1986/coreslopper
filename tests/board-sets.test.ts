@@ -153,9 +153,9 @@ describe('the Sets list', () => {
     const bar = cells('neon-bar');
     expect(entry('neon-bar').cover).toBe('counter.png');
     expect(bar[0]!.children[0]!.tagName).toBe('IMG');
-    expect(bar[0]!.children[0]!.getAttribute('src')).toBe('/set-files/neon-bar/counter.png');
+    expect(bar[0]!.children[0]!.getAttribute('src')).toBe('/set-files/neon-bar/counter.png?w=480');
     expect(bar.slice(1).map((c) => c.text())).toEqual(['Neon Barneon-bar', '#nacht #bar', '1', '2', '1', 'manual']);
-    expect(cells('forest-hut')[0]!.children[0]!.getAttribute('src')).toBe('/set-files/forest-hut/' + entry('forest-hut').cover);
+    expect(cells('forest-hut')[0]!.children[0]!.getAttribute('src')).toBe('/set-files/forest-hut/' + entry('forest-hut').cover + '?w=480');
     const attic = cells('attic');
     expect(attic[0]!.children[0]!.has('placeholder')).toBe(true);
     expect(attic[0]!.children[0]!.text()).toBe('A');
