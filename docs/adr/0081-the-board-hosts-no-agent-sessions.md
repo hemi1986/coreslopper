@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-25
 ---
 
 # The board hosts no agent sessions; agents run in the user's terminal
 
-Proposed – 2026-12-25. Once accepted it supersedes the hosted sessions of
+Accepted – 2026-12-25, by the user. Supersedes the hosted sessions of
 [ADR 0069](0069-board-hosts-agent-sessions-and-surfaces.md) and all of
 [ADR 0070](0070-board-drives-claude-code-over-stream-json.md). The rest of ADR 0069 stays: surfaces, board questions,
 agent reports and the live channel.

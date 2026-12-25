@@ -109,6 +109,7 @@ Open stories, progress and counts: [BACKLOG.md](BACKLOG.md). Within each section
 | [ST-226](ST-226-the-queue-makes-a-blockout-clip-a-control-item.md) | The queue makes the clip of a blockout shot an item with its control video | domain | Generation queue | should | – | medium | ST-224, ST-214 |
 | [ST-227](ST-227-an-item-with-a-control-video-runs-on-h3-controlnet.md) | An item with a control video runs on plain MiniMax H3 with the Fun ControlNet patch | domain | Generation | should | – | medium | ST-225, ST-226 |
 | [ST-232](ST-232-the-local-video-operations-run-on-minimax-h3-max.md) | The local video operations run on the MiniMax H3 Ultimate Max workflow | task | – | must | – | medium | ST-209, ST-225, ST-227 |
+| [ST-279](ST-279-remove-the-chat-from-the-board.md) | Remove the chat from the board | chore | – | must | – | – | – |
 | [ST-012](ST-012-a-shot-lands-on-the-sound-cue.md) | A shot lands on a sound's cue | domain | Storyboard | should | – | – | ST-011 |
 | [ST-014](ST-014-burned-in-subtitles-for-a-meme.md) | A meme's render carries German subtitles | domain | Render | should | – | – | ST-007 |
 | [ST-020](ST-020-episode-announcement-says-new-episode.md) | An episode's announcement images say "new episode", not "new song" | chore | – | should | – | – | – |
