@@ -13,11 +13,12 @@ import { json } from './board-http.js';
 // files are also compared on a timer, and a change within a window of one debounce is one event.
 
 /**
- * What changed in a project or series: its pipeline state, generation queue, review files, renders, its agent session
+ * What changed in a project or series: its pipeline state, generation queue, review files, renders, the progress of
+ * a running render (its own kind: it changes every few seconds and adds nothing to watch yet), its agent session
  * (the claim file of the workspace's cache, ST-168), or the conversation of that session (ST-169): the conversation is
  * its own kind because it changes with every piece of the agent's text, while the session starts and ends.
  */
-export type LiveKind = 'state' | 'queue' | 'review' | 'renders' | 'session' | 'conversation';
+export type LiveKind = 'state' | 'queue' | 'review' | 'renders' | 'progress' | 'session' | 'conversation';
 
 export interface LiveEvent {
   kind: LiveKind;
@@ -48,7 +49,7 @@ const WATCHED: { kind: LiveKind; dir: string; only?: string[] }[] = [
   { kind: 'review', dir: 'review/rounds' },
   { kind: 'review', dir: 'review/reports' },
   { kind: 'renders', dir: 'renders' },
-  { kind: 'renders', dir: 'review/progress' },
+  { kind: 'progress', dir: 'review/progress' },
 ];
 
 const SLASH = /\//g;
@@ -92,7 +93,7 @@ async function scan(root: string): Promise<Scan> {
       parts.set(watched.kind, [...(parts.get(watched.kind) ?? []), `${watched.dir.replace(SLASH, '>')}|${lines.join(',')}`]);
     }
     // A project that appeared or went away changes every kind: its keys are new or gone.
-    for (const kind of ['state', 'queue', 'review', 'renders'] as const) signatures.set(`${kind}\n${slug}`, (parts.get(kind) ?? []).join(';') || '-');
+    for (const kind of ['state', 'queue', 'review', 'renders', 'progress'] as const) signatures.set(`${kind}\n${slug}`, (parts.get(kind) ?? []).join(';') || '-');
   }
   // The agent sessions' files are in the workspace's cache, one pair per project or series.
   const sessions = join(root, ...SESSIONS);

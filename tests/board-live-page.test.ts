@@ -21,7 +21,7 @@ interface Reloader {
 interface ReloaderDeps {
   active(): string;
   busy(area: string): boolean;
-  reload(area: string): unknown;
+  reload(area: string, now?: boolean): unknown;
   notice(area: string, shown: boolean): void;
 }
 interface Live {
@@ -254,6 +254,14 @@ describe('which part of the page an announcement concerns', () => {
     expect(live.liveReloads([], 'overview')).toEqual({ nav: false, panel: false, main: false });
   });
 
+  it('leaves the review player alone while a render only makes progress, and reloads it for a finished one', () => {
+    const progress = [{ kind: 'progress', project: 'demo-song' }];
+    expect(live.liveReloads(progress, 'review:demo-song').main).toBe(false);
+    expect(live.liveReloads(progress, 'project:demo-song').main).toBe(true);
+    expect(live.liveReloads(progress, 'overview').main).toBe(true);
+    expect(live.liveReloads([...progress, { kind: 'renders', project: 'demo-song' }], 'review:demo-song').main).toBe(true);
+  });
+
   it('reloads everything the view shows when the channel is back', () => {
     expect(live.liveReloads(null, 'project:demo-song')).toEqual({ nav: true, panel: true, main: true });
     expect(live.liveReloads(null, 'overview')).toEqual({ nav: true, panel: false, main: true });
@@ -369,6 +377,26 @@ describe('a view the user is typing in is not redrawn', () => {
     view.observers[0]!.callback();
     view.time.advance(300);
     expect(view.reloads).toEqual(['main', 'main']);
+  });
+
+  it('waits with the notice when a reload held back because the user became busy while the data loaded', async () => {
+    const calls: [string, boolean][] = [];
+    const notices: boolean[] = [];
+    const reloader = live.liveReloader({
+      active: () => 'review:demo-song',
+      busy: () => false,
+      reload: (area: string, now?: boolean) => { calls.push([area, now === true]); return Promise.resolve(now === true ? undefined : false); },
+      notice: (_area: string, shown: boolean) => { notices.push(shown); },
+    });
+    reloader.change([{ kind: 'renders', project: 'demo-song' }]);
+    await vi.waitFor(() => expect(reloader.stale('main')).toBe(true));
+    expect(notices.at(-1)).toBe(true);
+    // The notice's click draws anyway.
+    reloader.now('main');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toEqual([['main', false], ['main', true]]);
+    expect(reloader.stale('main')).toBe(false);
+    expect(notices.at(-1)).toBe(false);
   });
 
   it('forgets the notice of a view the user left, or of a panel drawn again', async () => {

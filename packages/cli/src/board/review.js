@@ -4,6 +4,7 @@
 // on its middle, (frame + 0.5) / fps, so the decoder never shows its neighbour.
 import { addStrings, api, copyButton, el, go, local, pending, post, projectFile, setLang, showError, t, viewTabs } from './lib.js';
 import { shotHash } from './contact-sheet.js';
+import { liveBusy } from './nav.js';
 
 addStrings({
   de: {
@@ -34,6 +35,9 @@ addStrings({
 
 const view = { slug: null, data: null, video: null, inPoint: null, outPoint: null, justSent: null, hasRelease: false };
 let keyHandler = null;
+// Whether `view` is on screen, and the count of views opened: a live update changes only the view it was made for.
+let drawn = false;
+let opened = 0;
 
 function pad(n, width) { return String(n).padStart(width, '0'); }
 function timecode(seconds) {
@@ -52,17 +56,44 @@ function replyOf(note) {
   return reply || null;
 }
 
-/** Open a project's review view, on one render or the newest. */
-export function showReview(slug, video) {
+/** What the view shows, as one comparable text. */
+function shownText(data, hasRelease) { return JSON.stringify([data, hasRelease]); }
+
+/**
+ * A live update of the view on screen (ADR 0069). The player is replaced only when there is something new, and never under
+ * the user's hands: they may have pressed play while the data loaded. Answers false when it held back for that reason;
+ * `now` (the notice's click) draws anyway.
+ */
+function updateReview(slug, video, now) {
+  const from = opened, address = location.hash;
+  return load(slug).then(function (both) {
+    if (opened !== from || location.hash !== address) return; // the user went elsewhere meanwhile
+    if (shownText(view.data, view.hasRelease) === shownText(both[0], both[1].hasRelease)) return;
+    if (!now && liveBusy(document.getElementById('main'))) return false;
+    use(both, video);
+  }).catch(showError);
+}
+
+function load(slug) {
+  return Promise.all([api('/api/review/' + encodeURIComponent(slug)), api('/api/production/projects/' + encodeURIComponent(slug))]);
+}
+
+function use(both, video) {
+  view.data = both[0];
+  view.hasRelease = both[1].hasRelease;
+  const names = view.data.renders.map(function (r) { return r.name; });
+  view.video = video && names.indexOf(video) >= 0 ? video : names[0] || null;
+  draw();
+}
+
+/** Open a project's review view, on one render or the newest. `quiet`: a live update, true or 'now' (see app.js `route`). */
+export function showReview(slug, video, quiet) {
+  if (quiet && drawn && view.slug === slug) return updateReview(slug, video, quiet === 'now');
+  opened++;
+  drawn = false;
   setLang(null);
   view.slug = slug; view.inPoint = null; view.outPoint = null; view.justSent = null;
-  return Promise.all([api('/api/review/' + encodeURIComponent(slug)), api('/api/production/projects/' + encodeURIComponent(slug))]).then(function (both) {
-    view.data = both[0];
-    view.hasRelease = both[1].hasRelease;
-    const names = view.data.renders.map(function (r) { return r.name; });
-    view.video = video && names.indexOf(video) >= 0 ? video : names[0] || null;
-    draw();
-  }).catch(showError);
+  return load(slug).then(function (both) { use(both, video); }).catch(showError);
 }
 
 function reload(keepTime) {
@@ -256,6 +287,7 @@ function drawRounds() {
 }
 
 function draw(time) {
+  drawn = true;
   const main = document.getElementById('main');
   main.innerHTML = '';
   main.appendChild(el('header', { class: 'project' }, [el('h2', { text: view.data.title })]));
