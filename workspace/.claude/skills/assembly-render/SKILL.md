@@ -92,8 +92,10 @@ In either fix pass, the user picks between options; you never choose for them. W
 ## Completion criteria
 
 - The preview exists and plays with the song.
-- The master is 1920×1080, 30 fps, H.264, with audio.
+- The master has the size and frame rate of `formats.master`, H.264, with audio.
 - All shots appear on the timeline at the expected times.
+- Every cut between two alike pictures is looked at in the rendered film, not in the clips: the frame before the cut, the frame after it, and both laid side by side (`frame --input renders/<format>.mp4 --at <seconds>`, then `sheet`). Such a cut either goes on without a visible step, or the next shot has a clearly different framing. A small shift, a zoom, a change of brightness or one lamp more is a jump: generate the second clip from the first one's last shown frame.
+- A clip edited by hand keeps its colours: BT.709 in and out, with the colour tags written. An untagged re-encode is slightly darker and shows at the next cut.
 - No text is clipped at 16:9, 9:16, or 1:1.
 - The state records the render outputs.
 
