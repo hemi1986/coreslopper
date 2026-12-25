@@ -1146,7 +1146,7 @@ dismiss.
 | Status | `open` \| `answered` \| `dismissed`; answered and dismissed are final | yes | EVT-BoardQuestionAsked, …Answered, …Dismissed; RM-BoardAnswer |
 | Answer | Board answer (value object, below); at most once, never changed | when answered | EVT-BoardQuestionAnswered |
 | Dismissed at | Timestamp | when dismissed | EVT-BoardQuestionDismissed |
-| Delivered at, Delivered to | Timestamp; where the answer or dismissal went, once: `ask` printed it, the board sent it into its hosted session (`board`), or the session hook printed it to a terminal session (`hook`) | no | EVT-BoardAnswerDelivered |
+| Delivered at, Delivered to | Timestamp; where the answer or dismissal went, once: `ask` printed it (`ask`), or the session hook printed it to a terminal session (`hook`); `board` is in the files of an earlier board that hosted sessions | no | EVT-BoardAnswerDelivered |
 
 **Surface** (value object, shared with the agent report): A2UI version 1.0, one surface with one root, only
 components and functions of the surface catalog, at most 200 components, 24 media and 256 KB of JSON; every medium
@@ -1161,40 +1161,18 @@ at the click), Answered at (Timestamp) – EVT-BoardQuestionAnswered.
 
 ### AGG-AgentSession – Agent session (target)
 
-One per Claude Code session working on a project or series (BC-Dialogue); at most one live per project or series,
-at most 3 hosted live per workspace. Hosted sessions are started by the board on the user's click; terminal sessions
-exist only through the session hook's activity. Claim and conversation live in the workspace's cache, outside the
-project's files.
+One per Claude Code session working on a project or series (BC-Dialogue); at most one live per project or series. The
+user opens it in a terminal, and it exists here only through the session hook's activity (ADR 0081: the board hosts
+none). Its claim lives in the workspace's cache, `.cache/agent-sessions/<slug>.json`, outside the project's files.
 
 | Attribute | Type | Required | Source |
 |---|---|---|---|
-| Project | Slug of a project or series | yes | EVT-AgentSessionStarted, EVT-TerminalSessionSeen |
-| Session | Session id (Claude Code's; `claude --resume <id>` continues it) | yes | EVT-AgentSessionStarted, EVT-TerminalSessionSeen |
-| Origin | `board` \| `terminal` | yes | EVT-AgentSessionStarted; RM-SessionClaim |
-| First message | Agent message text, 1–20,000 characters | no | EVT-AgentSessionStarted |
-| Started at / Since | Timestamp | yes | EVT-AgentSessionStarted; RM-SessionClaim |
-| Last activity | Timestamp; a terminal session is live while it is under 10 minutes old | terminal | EVT-TerminalSessionSeen |
-| Session state | live (turn running, idle, permission waiting) \| ended | yes | RM-AgentConversation |
-| Resumed at | Timestamp | no | EVT-AgentSessionResumed |
-| Ended at, End reason | Timestamp; user \| idle 60 min \| Claude Code exited \| board stopped | when ended | EVT-AgentSessionEnded |
-| Cost estimate | Money, Claude Code's estimate per turn and in total; shown only, never project spend | no | EVT-AgentTurnEnded, EVT-AgentSessionEnded |
+| Project | Slug of a project or series | yes | EVT-TerminalSessionSeen |
+| Session | Session id (Claude Code's) | yes | EVT-TerminalSessionSeen |
+| Origin | `terminal` | yes | RM-SessionClaim |
+| Since | Timestamp | yes | RM-SessionClaim |
+| Last activity | Timestamp; the session is live while it is under 10 minutes old | yes | EVT-TerminalSessionSeen |
 | Warned at, Claim holder | Timestamp and the session holding the claim, when this one was warned | no | EVT-SecondSessionWarned |
-
-**Earlier sessions** (read model of the agent panel): the project's last 10 hosted sessions that ended – Session, Started at,
-Ended at, End reason, First message – each with its conversation, in the workspace's cache (`history/` beside the
-claims, never committed). A resume (CMD-ResumeAgentSession) continues one under the same session id: it sets Resumed at,
-drops Ended at and End reason, holds the project's claim from Resumed at, and keeps the conversation and the total cost
-estimate; Claude Code answering "No conversation found" refuses it (EVT-AgentSessionRefused) and changes nothing.
-
-**Agent message** (entity, in order): Text (1–20,000 characters), Sent at (Timestamp), Queued (Boolean, sent during
-a running turn) – EVT-AgentMessageSent.
-
-**Permission request** (entity): Request (id), Tool, Input, Suggested rule (optional) – EVT-PermissionRequested;
-Decision (`allow once` \| `always allow` \| `deny`), Note (up to 500 characters, with a denial), Decided at –
-EVT-PermissionDecided. A request waits until it is decided, Claude Code cancels it, the user stops the turn, or the session ends.
-
-**Conversation** (read model RM-AgentConversation, kept so an ended session still shows it): User message, Agent
-text, Tool call, Board question, Permission request, Turn cost estimate.
 
 ### AGG-AgentReport – Agent report (target)
 
@@ -1217,8 +1195,7 @@ read models, and every write it receives goes to the owning context's aggregate:
 the review notes and rounds, the wizard's project, canon and references, and the character library. The only shell
 state is in the process: the per-project chain of release refreshes (`release-board.ts:157-167`). On the page,
 the language and the current view live in the browser only (HS-242).
-Board questions, agent reports and agent sessions belong to BC-Dialogue (above); the board only hosts their views
-and starts a hosted session on the user's click.
+Board questions, agent reports and agent sessions belong to BC-Dialogue (above); the board only hosts their views.
 
 ## Lifecycle
 
@@ -1403,22 +1380,12 @@ A refused question or answer writes nothing. Asking an answered or dismissed key
 
 ```mermaid
 stateDiagram-v2
-  [*] --> live: Agent session started (board) / Terminal session seen
-  state live {
-    [*] --> idle
-    idle --> turn_running: Agent message sent
-    turn_running --> turn_running: Agent message sent (queued)
-    turn_running --> permission_waiting: Permission requested
-    permission_waiting --> turn_running: Permission decided
-    turn_running --> idle: Agent turn ended / Agent turn stopped
-    permission_waiting --> idle: Agent turn stopped (request gone)
-  }
-  live --> ended: Agent session ended
-  ended --> live: Agent session resumed (hosted, user's click)
+  [*] --> live: Terminal session seen
+  live --> live: Terminal session seen
+  live --> [*]: 10 minutes without activity
 ```
 
-A started session with a first message enters turn_running. A terminal session's claim lapses 10 minutes after its
-last activity; no event marks it.
+No event marks the end of a session's claim.
 
 ### An agent report (agent dialogue, target)
 

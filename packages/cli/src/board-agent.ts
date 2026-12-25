@@ -6,11 +6,9 @@ import {
   BoardAnswerRefused,
   BoardQuestionSchema,
   ValidationError,
-  announceBoardAnswer,
   answerBoardQuestion,
   dismissBoardQuestion,
   writeJsonAtomic,
-  type BoardAnswerDelivery,
   type BoardFileOwner,
   type BoardQuestion,
   type SentBoardAnswer,
@@ -146,25 +144,6 @@ export async function waitingPanel(dir: string, scope: BoardFileOwner): Promise<
     }
   });
   return { scope, slug: basename(dir), questions };
-}
-
-/** A board question the agent asked, as the conversation of the agent panel lists it at its place. */
-export interface AskedQuestion {
-  key: string;
-  title: string;
-  askedAt: string;
-}
-
-/**
- * Every question of a project or series that was asked and not dismissed – open or answered – oldest first, for the
- * agent panel's conversation (RM-AgentConversation: board questions at their place). A file that cannot be read is no line.
- */
-export async function askedQuestions(dir: string): Promise<AskedQuestion[]> {
-  const asked: AskedQuestion[] = [];
-  for (const read of await readQuestions(dir)) {
-    if (read.question && read.question.status !== 'dismissed') asked.push({ key: read.key, title: read.question.title, askedAt: read.question.asked_at });
-  }
-  return asked.sort((a, b) => Date.parse(a.askedAt) - Date.parse(b.askedAt) || a.key.localeCompare(b.key));
 }
 
 /** A stored open question as the panel shows it, or the reason its surface is no longer valid. */
@@ -366,24 +345,4 @@ async function moveAside(dir: string, key: string, sourceIsFolder: boolean): Pro
   else if (earlier !== undefined && sourceIsFolder) await rm(target);
   await rename(questionPath(dir, key), target);
   return movedTo;
-}
-
-/**
- * Announce the answer or dismissal of the question `key` of a project or series (CMD-AnnounceBoardAnswer): under the
- * question lock, one that is not delivered yet goes to `tell` as its line and, when `tell` took it, is recorded as
- * delivered to `to` (EVT-BoardAnswerDelivered). An open question, one delivered before, and a file that is gone or cannot
- * be read announce nothing. Returns whether it was announced.
- */
-export async function announceAnswer(dir: string, key: string, to: Exclude<BoardAnswerDelivery, 'ask'>, now: () => Date, tell: (line: string) => boolean): Promise<boolean> {
-  if (!BOARD_QUESTION_KEY.test(key)) return false;
-  return withFileLock(questionLockPath(dir), async () => {
-    const path = questionPath(dir, key);
-    if (!isFile(path)) return false;
-    const read = await readQuestion(path, key);
-    if (read.question === undefined) return false;
-    const told = announceBoardAnswer(read.question, to, now());
-    if (told === undefined || !tell(told.line)) return false;
-    await writeJsonAtomic(path, told.question);
-    return true;
-  });
 }

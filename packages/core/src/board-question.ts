@@ -20,8 +20,8 @@ export const BoardQuestionOriginSchema = z.enum(['terminal', 'board']);
 export type BoardQuestionOrigin = z.infer<typeof BoardQuestionOriginSchema>;
 
 /**
- * Where the answer or dismissal of a question went (EVT-BoardAnswerDelivered): `ask` printed it, the board sent it into
- * the project's hosted session (`board`), or the session hook printed it at a terminal session's tool use (`hook`).
+ * Where the answer or dismissal of a question went (EVT-BoardAnswerDelivered): `ask` printed it, or the session hook printed
+ * it at a terminal session's tool use (`hook`). `board` is in the files of an earlier board that hosted sessions (ADR 0081).
  */
 export const BoardAnswerDeliverySchema = z.enum(['ask', 'board', 'hook']);
 export type BoardAnswerDelivery = z.infer<typeof BoardAnswerDeliverySchema>;
@@ -169,30 +169,10 @@ export function deliverBoardAnswer(question: BoardQuestion, to: BoardAnswerDeliv
 /**
  * How long an answer or dismissal stays unannounced (CMD-AnnounceBoardAnswer): an ask call that waits for the question
  * reads it once a second and delivers what it reads, so one still undelivered this long after it came has no ask call
- * waiting for it. The session hook (`workspace/.claude/hooks/session-claim.mjs`) holds the same figure.
+ * waiting for it. The session hook (`workspace/.claude/hooks/session-claim.mjs`), which tells the terminal session, holds
+ * the same figure.
  */
 export const BOARD_ANSWER_ANNOUNCE_AFTER_MS = 5_000;
-
-/**
- * The line that tells a session the answer or dismissal of a question (CMD-AnnounceBoardAnswer); undefined for an open
- * question. The session hook words it the same way.
- */
-export function boardAnswerLine(question: BoardQuestion): string | undefined {
-  if (question.status === 'dismissed') return `The user dismissed the board question "${question.key}" (${question.title}).`;
-  if (question.status !== 'answered' || question.answer === undefined) return undefined;
-  return `The user answered the board question "${question.key}" (${question.title}): ${question.answer.action} ${JSON.stringify(question.answer.context)}`;
-}
-
-/**
- * Announce the answer or dismissal of a question to the session on its project (CMD-AnnounceBoardAnswer): the line to tell
- * it and the question delivered (EVT-BoardAnswerDelivered). Undefined – nothing to announce – for an open question and one
- * delivered before: an answer is announced once.
- */
-export function announceBoardAnswer(question: BoardQuestion, to: Exclude<BoardAnswerDelivery, 'ask'>, now: Date): { line: string; question: BoardQuestion } | undefined {
-  const line = boardAnswerLine(question);
-  const delivery = deliverBoardAnswer(question, to, now);
-  return line !== undefined && delivery.write ? { line, question: delivery.question } : undefined;
-}
 
 /** Why the board refused an answer (EVT-BoardAnswerRefused); the page shows its own text for each. */
 export type BoardAnswerRefusalReason = 'answered' | 'dismissed' | 'changed' | 'no-action' | 'required' | 'no-question';

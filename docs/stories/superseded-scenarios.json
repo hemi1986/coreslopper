@@ -1,4 +1,46 @@
 {
+  "ST-168": {
+    "The user starts the next step in the board": "ST-279",
+    "A project a terminal session works on is not started twice": "ST-279",
+    "A fourth hosted session is refused": "ST-279",
+    "With hosted sessions off the board offers only the command": "ST-279"
+  },
+  "ST-169": {
+    "The user sends a message and reads the answer as it is written": "ST-279",
+    "A message sent during a running turn is queued": "ST-279",
+    "A message without a session is refused and stays in the input": "ST-279",
+    "A message that is too long is refused": "ST-279"
+  },
+  "ST-170": {
+    "The user stops a running turn and the session stays": "ST-279",
+    "A waiting permission request goes with its turn": "ST-279",
+    "A stop with nothing running changes nothing": "ST-279"
+  },
+  "ST-171": {
+    "The user ends an idle session": "ST-279",
+    "Ending during a running turn needs the user's confirmation": "ST-279",
+    "A session without activity for 60 minutes ends by itself": "ST-279",
+    "A session whose Claude Code exits is ended and named": "ST-279"
+  },
+  "ST-172": {
+    "The user allows a call once": "ST-279",
+    "Always allow writes the rule Claude Code suggests": "ST-279",
+    "A denial carries the user's note to the agent": "ST-279",
+    "A request that is no longer waiting cannot be decided": "ST-279"
+  },
+  "ST-173": {
+    "A terminal claim lapses after 10 quiet minutes": "ST-279",
+    "A second session on a claimed project is warned once": "ST-279"
+  },
+  "ST-174": {
+    "The user resumes an ended session in the board": "ST-279",
+    "A session is not resumed while another one works on the project": "ST-279",
+    "A session Claude Code no longer has cannot be resumed": "ST-279"
+  },
+  "ST-175": {
+    "A hosted session is told an answer that came after it stopped waiting": "ST-279",
+    "An answer that an ask call is waiting for is not announced": "ST-279"
+  },
   "ST-180": {
     "The default model sets are installed into the Tela model folder": "ST-207",
     "Only missing files are downloaded": "ST-207",

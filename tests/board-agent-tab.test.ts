@@ -97,7 +97,7 @@ function writeQuestion(project: string, key: string, minutes: number, status: 'a
 
 function boardGet(root: string, url: string, host = '127.0.0.1:4848'): Promise<{ status: number; body: any }> {
   return new Promise((done) => {
-    const handler = boardHandler({ root, now: () => NOW, refresh: async () => undefined, agent: { claudeBin: () => undefined } });
+    const handler = boardHandler({ root, now: () => NOW, refresh: async () => undefined });
     const req = Object.assign(Readable.from([]), { method: 'GET', url, headers: { host } });
     const chunks: Buffer[] = [];
     const res = {
@@ -127,7 +127,7 @@ describe('the Agent tab (RM-AgentTab)', () => {
     writeReport(project, 'new', 2);
     writeReport(project, 'broken', 10, [{ version: '1.0' }]);
     writeFileSync(join(project, 'review', 'reports', 'garbage.json'), '{ nope');
-    const tab = await agentTab(project, 'project', []);
+    const tab = await agentTab(project, 'project');
     expect(tab.reports.map((report) => report.key)).toEqual(['new', 'broken', 'old', 'garbage']);
     expect(tab.reports.filter((report) => 'unreadable' in report).map((report) => 'unreadable' in report && report.unreadable.split(':')[0])).toEqual([
       'review/reports/broken.json',
@@ -136,13 +136,12 @@ describe('the Agent tab (RM-AgentTab)', () => {
   });
 
   it('draws each report in a card with its title and "shown <time>", and says so when there is none', () => {
-    const empty = draw({ scope: 'project', slug: 'demo-song', reports: [], questions: [], questionsTotal: 0, sessions: [] });
+    const empty = draw({ scope: 'project', slug: 'demo-song', reports: [], questions: [], questionsTotal: 0 });
     expect(empty.text()).toContain('No reports yet. An agent puts a summary here when it has one.');
     expect(empty.text()).not.toContain('Questions');
-    expect(empty.text()).not.toContain('Sessions');
 
     const view = draw({
-      scope: 'project', slug: 'demo-song', questionsTotal: 0, questions: [], sessions: [],
+      scope: 'project', slug: 'demo-song', questionsTotal: 0, questions: [],
       reports: [
         { key: 'qa', title: 'QA summary', shownAt: minutesAgo(2), surface: textSurface('All good.') },
         { key: 'bad', unreadable: 'review/reports/bad.json cannot be read: nope.' },
@@ -183,15 +182,6 @@ describe('the Agent tab (RM-AgentTab)', () => {
     expect(all.questions).toHaveLength(25);
     const rest = draw(all, { older: () => undefined });
     expect(rest.all().some((e) => e.tagName === 'BUTTON')).toBe(false);
-  });
-
-  it('lists the last hosted sessions that ended, and only to the computer the board runs on', async () => {
-    const { project } = workspace();
-    const sessions = [{ session: 'a'.repeat(8) + '-0000-4000-8000-' + 'b'.repeat(12), since: minutesAgo(60), endedAt: minutesAgo(30), endReason: 'user', endText: 'Ended by you.', firstMessage: 'Check the QA' }];
-    const tab = await agentTab(project, 'project', sessions as never);
-    const view = draw(tab);
-    expect(view.text()).toContain('Sessions');
-    expect(view.all().find((e) => e.tagName === 'LI')!.text()).toMatch(/^ended .* · Ended by you\. · Check the QA$/);
   });
 
   it('serves the tab of a series and of a project, and refuses a Host that is no loopback', async () => {

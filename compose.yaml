@@ -12,8 +12,6 @@ services:
     environment:
       # Release times are planned in this zone unless config/release-schedule.yaml sets one.
       TZ: ${TZ:-UTC}
-      # The container hosts no agent session (ADR 0070): the board shows only the command.
-      CORESLOPPER_BOARD_CONTAINER: "1"
       # Linux: the owner of the files the board writes (defaults to the workspace's owner).
       CORESLOPPER_UID: ${CORESLOPPER_UID:-}
       CORESLOPPER_GID: ${CORESLOPPER_GID:-}

@@ -27,8 +27,6 @@ import { printError } from './utils.js';
 export const BOARD_NOT_RUNNING = 'not running – start it with npm run cli -- board';
 /** How often a waiting ask looks at the question, in milliseconds. */
 export const ASK_POLL_MS = 1000;
-/** Set to 1 by the board in the environment of a session it hosts (ST-168): the question is asked by `board`. */
-export const HOSTED_SESSION_ENV = 'CORESLOPPER_HOSTED_SESSION';
 /** The session id Claude Code gives the commands it runs. */
 export const SESSION_ENV = 'CLAUDE_CODE_SESSION_ID';
 
@@ -93,14 +91,13 @@ export async function ask(options: AskOptions, deps: Partial<AskDeps> = {}): Pro
     }
     // A valid surface is a JSON array of messages.
     const surface = (read as { value: unknown[] }).value;
-    const hosted = io.env[HOSTED_SESSION_ENV] === '1';
     const session = io.env[SESSION_ENV] || undefined;
     const file = questionPath(dir, input.key);
     const asked = await withFileLock(questionLockPath(dir), async () => {
       const existing = await readQuestion(file, input.key);
       const outcome = askBoardQuestion(
         existing,
-        { key: input.key, title: input.title, surface, askedBy: hosted ? 'board' : 'terminal', ...(session ? { session } : {}) },
+        { key: input.key, title: input.title, surface, askedBy: 'terminal', ...(session ? { session } : {}) },
         io.now(),
       );
       if (outcome.write) await writeJsonAtomic(file, outcome.question);

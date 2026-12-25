@@ -4,7 +4,7 @@ import { addStrings, ago, api, bytes, copyButton, el, go, local, planViewerLink,
 import { renderMarkdown } from './markdown.js';
 import { demoChip, demoSwitch, demosShown, onlyDemos } from './demos.js';
 import { gpuNotice, gpuStatus } from './gpu.js';
-import { sessionControl } from './agent.js';
+import { claimLine } from './agent.js';
 
 addStrings({
   de: {
@@ -103,9 +103,8 @@ function nextBox(next, label, slug, kind, scope) {
   const box = el('div', { class: 'next' }, [el('span', { text: text })]);
   if (next.command) box.appendChild(el('code', { text: next.command }));
   if (next.command) box.appendChild(copyButton(next.command, { copy: t('copy'), copied: t('copied') }));
-  // Start in board beside the command to copy, or what holds the project's session claim (ST-168).
-  const session = sessionControl(next, scope || 'project', slug);
-  if (session) box.appendChild(session);
+  // Which terminal session works on the project (RM-SessionClaim).
+  if (next.claim) box.appendChild(el('span', { class: 'session-claim', role: 'status', text: claimLine(next.claim) }));
   // A music video's setup the wizard can finish: project data, lyrics, song, references.
   if (next.reason === 'interactive' && next.stage === 'setup' && slug && (kind || 'music-video') === 'music-video') box.appendChild(el('a', { href: '#/new/video/' + slug, text: t('wizard') + ' →', onclick: function (e) { e.stopPropagation(); } }));
   if (next.where === 'board' && slug) box.appendChild(el('a', { href: '#/p/' + slug + '/release', text: t('tabRelease') + ' →', onclick: function (e) { e.stopPropagation(); } }));

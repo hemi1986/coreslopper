@@ -1,16 +1,15 @@
 // The workspace hook that records a terminal session's activity on a project (ST-173, CMD-RecordTerminalActivity): after a
 // tool step it writes the project's session claim (origin terminal, the session, the last activity), warns a session that
 // touches a project another live session holds – once in 5 minutes, never blocking – and claims nothing for a headless
-// review run. The board's side of the claim is in tests/board-agent-start.test.ts.
+// review run. The board shows the claim (ADR 0081).
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { BOARD_ANSWER_ANNOUNCE_AFTER_MS, BoardQuestionSchema, SessionClaimSchema, TERMINAL_CLAIM_MINUTES } from '@coreslopper/core';
-import { procStartTime } from '../packages/cli/src/agent-host.ts';
+import { SURFACE_CATALOG_ID } from '@coreslopper/core/surface';
 import { HEADLESS_REVIEW_ENV, claudeRunner } from '../packages/cli/src/claude-agent.ts';
 import { NOW, board, cleanup } from './helpers/agent-board.ts';
 
@@ -64,12 +63,6 @@ const minutesAfter = (minutes: number) => new Date(NOW.getTime() + minutes * 60_
 const clock = (at: Date) => `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 const edit = (ws: string, file: string, session = 'terminal-1') => ({ session_id: session, cwd: ws, tool_name: 'Edit', tool_input: { file_path: join(ws, file) } });
 const bash = (ws: string, command: string, session = 'terminal-1') => ({ session_id: session, cwd: ws, tool_name: 'Bash', tool_input: { command } });
-
-/** A hosted session's claim, as the board writes it: its Claude Code process is this test's. */
-async function hostedClaim(ws: string, slug: string, since: Date, session = 'hosted-1'): Promise<void> {
-  await mkdir(join(ws, '.cache', 'agent-sessions'), { recursive: true });
-  await writeFile(claimFile(ws, slug), JSON.stringify({ project: slug, origin: 'board', session, since: since.toISOString(), pid: process.pid, board: process.pid }));
-}
 
 /** A terminal session's live claim on `slug`, its last activity now, as the hook writes it. */
 async function terminalClaim(ws: string, slug: string, session = 'terminal-1', at = new Date()): Promise<void> {
@@ -138,10 +131,36 @@ describe('session hook: an answer nobody waited for (CMD-AnnounceBoardAnswer)', 
     expect(announce({ ...bash(ws, 'ls'), agent_id: 'a-1' }, later)).toEqual([]);
     expect(announce(bash(ws, 'ls'), later, { [hook.HEADLESS_ENV]: '1' })).toEqual([]);
     expect(announce(bash(ws, 'ls'), new Date(NOW.getTime() + TERMINAL_CLAIM_MINUTES * 60_000))).toEqual([]);
-    // A hosted session's answers are the board's to send.
-    await hostedClaim(ws, 'demo-song', NOW, 'terminal-1');
-    expect(announce(bash(ws, 'ls'), later)).toEqual([]);
     expect(JSON.parse(await readFile(questionFile(ws), 'utf8'))).not.toHaveProperty('delivered_at');
+  });
+
+  it('ST-175: Without a session nothing is announced and nothing starts', async () => {
+    const { root, call } = await board(['demo-song']);
+    const surface = [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: 's012-still',
+          catalogId: SURFACE_CATALOG_ID,
+          components: [
+            { id: 'root', component: 'Button', child: 'label', action: { event: { name: 'use', context: { candidate: 'b' } } } },
+            { id: 'label', component: 'Text', text: 'Use this still' },
+          ],
+          dataModel: {},
+        },
+      },
+    ];
+    await answeredQuestion(root, NOW, { surface, status: 'open', answer: undefined, answered_at: undefined });
+    const askedAt = JSON.parse(await readFile(questionFile(root), 'utf8')).asked_at;
+
+    const answered = await call('POST', '/api/agent/projects/demo-song/questions/s012-still/answer', { action: 'use', data: {}, askedAt });
+
+    expect(answered.status).toBe(200);
+    expect(existsSync(claimFile(root, 'demo-song'))).toBe(false);
+    expect(hook.announceAnswers(root, bash(root, 'ls'), { now: minutesAfter(1), env: {} })).toEqual([]);
+    const question = JSON.parse(await readFile(questionFile(root), 'utf8'));
+    expect(question).toMatchObject({ status: 'answered', answer: { action: 'use', context: { candidate: 'b' } } });
+    expect(question).not.toHaveProperty('delivered_at');
   });
 
   it('tells a dismissal, passes a question whose lock another process holds and tells it at the next step, and skips a file that is no question', async () => {
@@ -195,26 +214,26 @@ describe('session-claim hook (CMD-RecordTerminalActivity)', () => {
     expect(await readdir(join(ws, '.cache', 'agent-sessions'))).toEqual(['demo-song.json']);
   });
 
-  it('ST-173: A terminal claim lapses after 10 quiet minutes', async () => {
-    const { root, get, start } = await board(['demo-song']);
+  it('the board shows a terminal claim until it has been quiet for 10 minutes', async () => {
+    const { root, get } = await board(['demo-song']);
+    const next = async () => (await get('/api/production/projects/demo-song')).body.next.claim;
     hook.record(root, edit(root, 'projects/demo-song/brief.md'), { now: new Date(NOW.getTime() - 11 * 60_000), env: {} });
+    expect(await next()).toBeNull();
 
-    const opened = await get('/api/production/projects/demo-song');
-
-    expect(opened.body.next.session).toEqual({ startable: true, claim: null });
-    expect((await start('projects', 'demo-song', 'go')).status).toBe(201);
-    // A claim of 3 quiet minutes still holds the project.
-    const held = await board(['demo-song']);
-    hook.record(held.root, edit(held.root, 'projects/demo-song/brief.md'), { now: new Date(NOW.getTime() - 3 * 60_000), env: {} });
-    expect((await held.get('/api/production/projects/demo-song')).body.next.session).toMatchObject({ startable: false, claim: { origin: 'terminal' } });
+    const active = new Date(NOW.getTime() - 3 * 60_000);
+    hook.record(root, edit(root, 'projects/demo-song/brief.md'), { now: active, env: {} });
+    // The same session came back within 10 minutes of its last step: it has worked here since the first one.
+    const claim = { since: new Date(NOW.getTime() - 11 * 60_000).toISOString(), lastActivity: active.toISOString() };
+    expect(await next()).toEqual(claim);
+    expect((await get('/api/agent/projects/demo-song')).body.claim).toEqual(claim);
   });
 
-  it('ST-173: A second session on a claimed project is warned once', async () => {
+  it('a second session on a claimed project is warned once', async () => {
     const ws = await workspace();
     const since = new Date(2026, 11, 13, 14, 2);
-    await hostedClaim(ws, 'demo-song', since);
+    await terminalClaim(ws, 'demo-song', 'terminal-9', since);
     const step = bash(ws, 'npm run cli -- status projects/demo-song');
-    const text = 'A board session is working on projects/demo-song (since 14:02). Stop and tell the user: two sessions on one project overwrite each other.';
+    const text = 'A terminal session is working on projects/demo-song (since 14:02). Stop and tell the user: two sessions on one project overwrite each other.';
     expect(clock(since)).toBe('14:02');
 
     const first = hook.record(ws, step, { now: since, env: {} });
@@ -222,16 +241,17 @@ describe('session-claim hook (CMD-RecordTerminalActivity)', () => {
 
     expect(first.warnings).toEqual([text]);
     expect(second.warnings).toEqual([]);
-    // The claim still belongs to the hosted session, and the hook printed through the real process the same way.
-    expect(await readClaim(ws, 'demo-song')).toMatchObject({ origin: 'board', session: 'hosted-1' });
+    // The claim still belongs to the first session, and the hook printed through the real process the same way.
+    expect(await readClaim(ws, 'demo-song')).toMatchObject({ session: 'terminal-9' });
+    await terminalClaim(ws, 'demo-song', 'terminal-9');
     const printed = spawnSync(process.execPath, [HOOK], { cwd: ws, input: JSON.stringify(bash(ws, 'ls projects/demo-song', 'terminal-2')), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: ws } });
     expect(printed.status).toBe(0);
-    expect(JSON.parse(printed.stdout).hookSpecificOutput).toEqual({ hookEventName: 'PostToolUse', additionalContext: expect.stringMatching(/^A board session is working on projects\/demo-song \(since \d\d:\d\d\)\. Stop and tell the user: two sessions on one project overwrite each other\.$/) });
+    expect(JSON.parse(printed.stdout).hookSpecificOutput).toEqual({ hookEventName: 'PostToolUse', additionalContext: expect.stringMatching(/^A terminal session is working on projects\/demo-song \(since \d\d:\d\d\)\. Stop and tell the user: two sessions on one project overwrite each other\.$/) });
   });
 
   it('ST-173: An art-director run claims nothing', async () => {
     const ws = await workspace();
-    await hostedClaim(ws, 'other', NOW);
+    await terminalClaim(ws, 'other', 'terminal-9', NOW);
     const read = { session_id: 'review-1', cwd: ws, tool_name: 'Read', tool_input: { file_path: join(ws, 'projects/demo-song/assets/shot-001.png') } };
 
     // The review runs set the variable the hook reads; the runner sets it in the environment of `claude -p`.
@@ -250,7 +270,7 @@ describe('session-claim hook (CMD-RecordTerminalActivity)', () => {
 
   it('the real runner of the review agents starts claude with the variable the hook reads (scenario: an art-director run claims nothing)', async () => {
     const ws = await workspace();
-    await hostedClaim(ws, 'other', new Date());
+    await terminalClaim(ws, 'other', 'terminal-9');
     const out = await mkdtemp(join(tmpdir(), 'coreslopper-claim-run-'));
     temporary.push(out);
     // The "claude" of this test reads a project's files and a claimed project's state, as the art director does, and hands the hook
@@ -319,17 +339,6 @@ describe('session-claim hook: which project a step touches', () => {
 });
 
 describe('session-claim hook: the rules around the claim', () => {
-  it("leaves a hosted session's own steps and its claim alone", async () => {
-    const ws = await workspace();
-    await hostedClaim(ws, 'demo-song', NOW);
-    const before = await readFile(claimFile(ws, 'demo-song'), 'utf8');
-
-    const result = hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'hosted-1'), { now: minutesAfter(2), env: {} });
-
-    expect(result).toEqual({ claimed: [], warnings: [] });
-    expect(await readFile(claimFile(ws, 'demo-song'), 'utf8')).toBe(before);
-  });
-
   it("warns a terminal session about another terminal's claim, again after 5 minutes, and never takes the claim", async () => {
     const ws = await workspace();
     hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-1'), { now: NOW, env: {} });
@@ -345,13 +354,13 @@ describe('session-claim hook: the rules around the claim', () => {
     expect(warned).toEqual({ warnedAt: minutesAfter(6.5).toISOString(), claimHolder: 'terminal-1' });
   });
 
-  it('takes over a lapsed claim, a claim of a dead hosted session and an unreadable one', async () => {
+  it('takes over a lapsed claim, a claim an earlier board wrote for a session it hosted, and an unreadable one', async () => {
     const ws = await workspace();
     hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-1'), { now: NOW, env: {} });
     expect(hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-2'), { now: minutesAfter(11), env: {} })).toEqual({ claimed: ['demo-song'], warnings: [] });
     expect(await readClaim(ws, 'demo-song')).toMatchObject({ session: 'terminal-2', since: minutesAfter(11).toISOString() });
 
-    await writeFile(claimFile(ws, 'demo-song'), JSON.stringify({ project: 'demo-song', origin: 'board', session: 'hosted-1', since: NOW.toISOString(), pid: 2 ** 22 + 1, board: 1 }));
+    await writeFile(claimFile(ws, 'demo-song'), JSON.stringify({ project: 'demo-song', origin: 'board', session: 'hosted-1', since: NOW.toISOString(), pid: process.pid, board: process.pid }));
     expect(hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-3'), { now: NOW, env: {} }).claimed).toEqual(['demo-song']);
 
     await writeFile(claimFile(ws, 'demo-song'), '{ not json');
@@ -360,7 +369,7 @@ describe('session-claim hook: the rules around the claim', () => {
 
   it("does not warn a subagent's step, and records nothing without a session id", async () => {
     const ws = await workspace();
-    await hostedClaim(ws, 'demo-song', NOW);
+    await terminalClaim(ws, 'demo-song', 'terminal-9', NOW);
     const helper = { ...edit(ws, 'projects/demo-song/brief.md', 'terminal-1'), agent_id: 'a1' };
     expect(hook.record(ws, helper, { now: NOW, env: {} })).toEqual({ claimed: [], warnings: [] });
     // The main session's next step is the one that is told.
@@ -397,7 +406,7 @@ describe('session-claim hook: the rules around the claim', () => {
 
   it('warns once when parallel tool steps run the hook at the same time', async () => {
     const ws = await workspace();
-    await hostedClaim(ws, 'demo-song', NOW);
+    await terminalClaim(ws, 'demo-song', 'terminal-9');
     const run = () =>
       new Promise<string>((resolvePromise) => {
         const child = spawn(process.execPath, [HOOK], { cwd: ws, env: { ...process.env, CLAUDE_PROJECT_DIR: ws } });
@@ -407,7 +416,7 @@ describe('session-claim hook: the rules around the claim', () => {
         child.stdin.end(JSON.stringify(edit(ws, 'projects/demo-song/brief.md', 'terminal-1')));
       });
     const outputs = await Promise.all(Array.from({ length: 8 }, run));
-    expect(outputs.filter((out) => out.includes('A board session is working on projects/demo-song')).length).toBe(1);
+    expect(outputs.filter((out) => out.includes('A terminal session is working on projects/demo-song')).length).toBe(1);
   });
 });
 
@@ -454,7 +463,7 @@ describe('session-claim hook: the review round 1 fixes', () => {
     expect(result.claimed).toEqual(['demo-song']);
     expect(await readdir(join(ws, '.cache', 'agent-sessions'))).toEqual(['demo-song.json']);
     // The same project under another spelling meets the claim.
-    await hostedClaim(ws, 'other', NOW);
+    await terminalClaim(ws, 'other', 'terminal-9', NOW);
     expect(hook.record(ws, bash(ws, 'ls projects/OTHER', 'terminal-2'), { now: NOW, env: {}, exists: everything }).warnings).toHaveLength(1);
   });
 
@@ -529,7 +538,7 @@ describe('session-claim hook: the review round 1 fixes', () => {
 
   it('holds a warning marker that is empty or unreadable as fresh, and clears a stale one without a trace', async () => {
     const ws = await workspace();
-    await hostedClaim(ws, 'demo-song', NOW);
+    await terminalClaim(ws, 'demo-song', 'terminal-9', new Date(Date.now() + 5 * 60_000));
     const markers = join(ws, '.cache', 'agent-session-warnings', 'demo-song');
     const step = (minutes: number) => hook.record(ws, edit(ws, 'projects/demo-song/brief.md', 'terminal-2'), { now: new Date(Date.now() + minutes * 60_000), env: {} });
     // A step that read the marker between its creation and its content must not warn again.
@@ -548,7 +557,7 @@ describe('session-claim hook: the review round 1 fixes', () => {
     expect(await readdir(markers)).toEqual(['terminal-2']);
   });
 
-  it('writes no claim over one the board took meanwhile, and leaves no temporary file when the write fails', async () => {
+  it('writes no claim over one another session took meanwhile, and leaves no temporary file when the write fails', async () => {
     const ws = await workspace();
     const sessions = join(ws, '.cache', 'agent-sessions');
     const result = hook.record(ws, edit(ws, 'projects/demo-song/brief.md'), {
@@ -556,11 +565,11 @@ describe('session-claim hook: the review round 1 fixes', () => {
       env: {},
       beforeRename: () => {
         mkdirSync(sessions, { recursive: true });
-        writeFileSync(join(sessions, 'demo-song.json'), JSON.stringify({ project: 'demo-song', origin: 'board', session: 'hosted-1', since: NOW.toISOString(), pid: process.pid, board: process.pid }));
+        writeFileSync(join(sessions, 'demo-song.json'), JSON.stringify({ project: 'demo-song', origin: 'terminal', session: 'terminal-9', since: NOW.toISOString() }));
       },
     });
     expect(result.claimed).toEqual([]);
-    expect(await readClaim(ws, 'demo-song')).toMatchObject({ origin: 'board', session: 'hosted-1' });
+    expect(await readClaim(ws, 'demo-song')).toMatchObject({ session: 'terminal-9' });
     expect(await readdir(sessions)).toEqual(['demo-song.json']);
 
     // A rename that fails (here: the claim's place is a folder) leaves nothing behind.
@@ -572,16 +581,8 @@ describe('session-claim hook: the review round 1 fixes', () => {
 });
 
 describe('session-claim hook: the same liveness as the board', () => {
-  // Each row is a claim file and the answer the board gives for it: the next action offers a start exactly when no claim is live.
-  const startOf = (pid: number): string | undefined => {
-    try {
-      return procStartTime(readFileSync(`/proc/${pid}/stat`, 'utf8'));
-    } catch {
-      return undefined;
-    }
-  };
+  // Each row is a claim file and the answer the board gives for it: the next action names the session exactly while the claim is live.
   const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
-  const real = process.pid;
   const rows: Array<[string, Record<string, unknown>]> = [
     ['terminal, 11 minutes quiet', { origin: 'terminal', session: 't', since: ago(30), lastActivity: ago(11) }],
     ['terminal, 10 minutes quiet', { origin: 'terminal', session: 't', since: ago(30), lastActivity: ago(10) }],
@@ -594,21 +595,15 @@ describe('session-claim hook: the same liveness as the board', () => {
     ['terminal, activity without a zone', { origin: 'terminal', session: 't', since: ago(30), lastActivity: '2026-12-13T14:01:00' }],
     ['terminal, activity that is no text', { origin: 'terminal', session: 't', since: ago(30), lastActivity: 5 }],
     ['terminal, empty session', { origin: 'terminal', session: '', since: ago(3) }],
-    ['board, its process runs', { origin: 'board', session: 'h', since: ago(30), pid: real, board: 1 }],
-    ['board, its process runs and started as written', { origin: 'board', session: 'h', since: ago(30), pid: real, pidStart: startOf(real) ?? '1', board: 1 }],
-    ['board, a reused pid', { origin: 'board', session: 'h', since: ago(30), pid: real, pidStart: `${startOf(real) ?? '1'}0`, board: 1 }],
-    ['board, no board id', { origin: 'board', session: 'h', since: ago(30), pid: real }],
-    ['board, no pid', { origin: 'board', session: 'h', since: ago(30), board: 1 }],
-    ['board, its process is gone', { origin: 'board', session: 'h', since: ago(30), pid: 2 ** 22 + 1, board: 1 }],
-    ['board, session not known yet', { origin: 'board', session: null, since: ago(30), pid: real, board: 1 }],
+    ['a claim an earlier board wrote', { origin: 'board', session: 'h', since: ago(3), pid: process.pid, board: process.pid }],
   ];
 
   it.each(rows)('%s', async (_name, claim) => {
-    const { root, get } = await board(['demo-song'], { boardPid: 2, processStart: startOf });
+    const { root, get } = await board(['demo-song']);
     await mkdir(join(root, '.cache', 'agent-sessions'), { recursive: true });
     await writeFile(claimFile(root, 'demo-song'), JSON.stringify({ project: 'demo-song', ...claim }));
 
-    const boardSays = (await get('/api/production/projects/demo-song')).body.next.session.claim !== null;
+    const boardSays = (await get('/api/production/projects/demo-song')).body.next.claim !== null;
 
     expect(hook.liveClaim(root, 'demo-song', NOW) !== undefined).toBe(boardSays);
   });

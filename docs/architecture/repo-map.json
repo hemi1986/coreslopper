@@ -51,7 +51,7 @@
       "roleReasons": [
         "generic package name (@coreslopper/core)",
         "57 concept stems in this package",
-        "39 shared with other packages"
+        "40 shared with other packages"
       ]
     },
     {
@@ -72,8 +72,8 @@
       "role": "layer",
       "roleReasons": [
         "generic package name (@coreslopper/providers)",
-        "19 concept stems in this package",
-        "3 shared with other packages"
+        "20 concept stems in this package",
+        "4 shared with other packages"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "path": "packages/cli",
       "score": 0.61,
       "reasons": [
-        "189 changed files in recent history",
+        "275 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
@@ -160,18 +160,18 @@
     },
     {
       "path": "packages/remotion",
-      "score": 0.1,
+      "score": 0.07,
       "reasons": [
-        "15 changed files in recent history",
+        "4 changed files in recent history",
         "shared library",
         "shared infrastructure – not a domain slice"
       ]
     },
     {
       "path": "packages/core",
-      "score": 0.04,
+      "score": 0.03,
       "reasons": [
-        "65 changed files in recent history",
+        "80 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -180,7 +180,7 @@
       "path": "packages/providers",
       "score": 0.02,
       "reasons": [
-        "34 changed files in recent history",
+        "43 changed files in recent history",
         "shared library",
         "layer package – hosts many concepts, not a domain slice"
       ]
@@ -384,14 +384,12 @@
       "terms": [
         "agent",
         "board",
-        "host",
         "report",
         "session",
         "tab"
       ],
       "tables": [],
       "files": [
-        "packages/cli/src/agent-host.ts",
         "packages/cli/src/agent-report.ts",
         "packages/cli/src/board/agent-tab.js",
         "packages/cli/src/board/agent.js",
@@ -415,7 +413,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "9 files"
+        "8 files"
       ]
     },
     {
@@ -425,7 +423,8 @@
         "camera",
         "characterization",
         "report",
-        "shot"
+        "shot",
+        "stress"
       ],
       "tables": [],
       "files": [
@@ -434,6 +433,7 @@
         "packages/core/src/bench.ts",
         "tests/bench-camera-shots.test.ts",
         "tests/bench-characterization.test.ts",
+        "tests/bench-stress.test.ts",
         "tests/bench.test.ts"
       ],
       "packages": [
@@ -450,7 +450,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "6 files"
+        "7 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -459,7 +459,6 @@
       "name": "board",
       "terms": [
         "agent",
-        "announcement",
         "answer",
         "board",
         "character",
@@ -468,30 +467,26 @@
         "demo",
         "detail",
         "dismiss",
-        "end",
         "feedback",
         "file",
+        "folder",
         "gpu",
         "http",
         "live",
         "look",
         "manifest",
-        "message",
         "nav",
         "note",
         "number",
         "panel",
         "payload",
-        "permission",
         "production",
         "project",
         "question",
         "release",
-        "resume",
         "review",
         "round",
         "selection",
-        "session",
         "set",
         "sheet",
         "shell",
@@ -500,6 +495,7 @@
         "sound",
         "tab",
         "table",
+        "thumb",
         "watch",
         "wizard"
       ],
@@ -508,32 +504,26 @@
         "packages/cli/src/board-agent-tab.ts",
         "packages/cli/src/board-agent.ts",
         "packages/cli/src/board-contact-sheet.ts",
+        "packages/cli/src/board-folders.ts",
         "packages/cli/src/board-gpu.ts",
         "packages/cli/src/board-http.ts",
+        "packages/cli/src/board-index.ts",
         "packages/cli/src/board-live.ts",
         "packages/cli/src/board-manifest.ts",
+        "packages/cli/src/board-models.ts",
         "packages/cli/src/board-production.ts",
         "packages/cli/src/board-review.ts",
         "packages/cli/src/board-shot-detail.ts",
         "packages/cli/src/board-shot-notes-file.ts",
         "packages/cli/src/board-shot-notes.ts",
         "packages/cli/src/board-shot-round.ts",
+        "packages/cli/src/board-thumbs.ts",
         "packages/cli/src/board-wizard.ts",
         "packages/core/src/board-files.ts",
         "packages/core/src/board-question.ts",
-        "tests/board-agent-end.test.ts",
-        "tests/board-agent-messages.test.ts",
         "tests/board-agent-panel.test.ts",
-        "tests/board-agent-permission-page.test.ts",
-        "tests/board-agent-permission.test.ts",
-        "tests/board-agent-resume-page.test.ts",
-        "tests/board-agent-resume.test.ts",
-        "tests/board-agent-session-page.test.ts",
-        "tests/board-agent-start.test.ts",
-        "tests/board-agent-stop.test.ts",
         "tests/board-agent-tab.test.ts",
         "tests/board-agent.test.ts",
-        "tests/board-answer-announcement.test.ts",
         "tests/board-answer.test.ts",
         "tests/board-character-wizard.test.ts",
         "tests/board-characters.test.ts",
@@ -542,11 +532,13 @@
         "tests/board-dismiss.test.ts",
         "tests/board-feedback.test.ts",
         "tests/board-gpu.test.ts",
+        "tests/board-index.test.ts",
         "tests/board-library-selection.test.ts",
         "tests/board-live-page.test.ts",
         "tests/board-live.test.ts",
         "tests/board-look.test.ts",
         "tests/board-manifest-characterization.test.ts",
+        "tests/board-models.test.ts",
         "tests/board-nav.test.ts",
         "tests/board-production.test.ts",
         "tests/board-projects.test.ts",
@@ -554,6 +546,7 @@
         "tests/board-question.test.ts",
         "tests/board-questions-payload.test.ts",
         "tests/board-release.test.ts",
+        "tests/board-review-live.test.ts",
         "tests/board-review.test.ts",
         "tests/board-set-wizard.test.ts",
         "tests/board-sets.test.ts",
@@ -582,7 +575,7 @@
       "reasons": [
         "3 layers: cli, core, tests",
         "3 packages",
-        "62 files"
+        "59 files"
       ],
       "adopted": true,
       "adoptedAt": "2026-11-22"
@@ -681,7 +674,6 @@
         "packages/cli/src/local-motion.ts",
         "packages/remotion/src/motion/no-local-motion.ts",
         "tests/helpers/local-motion-workspace.ts",
-        "tests/local-h3.test.ts",
         "tests/local-motion-3d.test.ts",
         "tests/local-motion-files.test.ts",
         "tests/local-motion-init.test.ts",
@@ -705,7 +697,7 @@
       "reasons": [
         "3 layers: cli, remotion, tests",
         "3 packages",
-        "13 files"
+        "12 files"
       ]
     },
     {
@@ -990,6 +982,7 @@
         "image",
         "mark",
         "playback",
+        "project",
         "render",
         "renderer",
         "shot"
@@ -999,6 +992,7 @@
         "packages/cli/src/shot-marks-image.ts",
         "packages/remotion/src/components/ShotChimes.tsx",
         "packages/remotion/src/components/ShotRenderer.tsx",
+        "tests/helpers/ai-shots-project.ts",
         "tests/helpers/shot-clip-in.ts",
         "tests/shot-clip-in-render.test.ts",
         "tests/shot-clip-in.test.ts",
@@ -1019,7 +1013,7 @@
       "reasons": [
         "3 layers: cli, remotion, tests",
         "3 packages",
-        "8 files"
+        "9 files"
       ]
     },
     {

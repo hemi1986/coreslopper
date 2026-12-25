@@ -5,7 +5,7 @@
 //   #/p/<slug>/review[/<render>]             the review player
 //   #/p/<slug>/contact-sheet[/<shot>]        the contact sheet, with a shot's modal
 //   #/p/<slug>/doc/<path>                    a project document (brief, treatment, …)
-//   #/p/<slug>/agent  #/s/<slug>/agent       the Agent tab: reports, past questions, sessions
+//   #/p/<slug>/agent  #/s/<slug>/agent       the Agent tab: reports and past questions
 //   #/p/<slug>/models  #/s/<slug>/models  #/models   the models of a project, a series, and the workspace's defaults
 //   #/s/<slug>       a series                #/new[/video|series|episode|meme[/<slug>]]  the wizard
 //   #/new/character[/<id>]                   the wizard for a library character

@@ -4,6 +4,7 @@ import type { ServerResponse } from 'node:http';
 import { workspaceFolders, type WorkspaceFolders } from './board-folders.js';
 import { SLUG, projectDirs, seriesDirs } from './workspace-dirs.js';
 import { json } from './board-http.js';
+import { SESSION_CLAIMS } from './session-claims.js';
 
 // POL-AnnounceBoardChanges (ADR 0069, ST-166): the board tells its open pages what changed over one server-sent
 // event stream, `GET /api/events`. The board owns no state, so it watches the files its views are derived from:
@@ -14,11 +15,10 @@ import { json } from './board-http.js';
 
 /**
  * What changed in a project or series: its pipeline state, generation queue, review files, renders, the progress of
- * a running render (its own kind: it changes every few seconds and adds nothing to watch yet), its agent session
- * (the claim file of the workspace's cache, ST-168), or the conversation of that session (ST-169): the conversation is
- * its own kind because it changes with every piece of the agent's text, while the session starts and ends.
+ * a running render (its own kind: it changes every few seconds and adds nothing to watch yet), or the
+ * terminal session that works on it (the claim file of the workspace's cache, ST-173).
  */
-export type LiveKind = 'state' | 'queue' | 'review' | 'renders' | 'progress' | 'session' | 'conversation';
+export type LiveKind = 'state' | 'queue' | 'review' | 'renders' | 'progress' | 'session';
 
 export interface LiveEvent {
   kind: LiveKind;
@@ -56,9 +56,8 @@ const WATCHED: { kind: LiveKind; dir: string; only?: string[] }[] = [
 
 const SLASH = /\//g;
 
-/** Where the board keeps the claims and conversations of agent sessions, relative to the workspace root: `<slug>.json`, `<slug>.conversation.json`. */
-const SESSIONS = ['.cache', 'agent-sessions'];
-const CONVERSATION_FILE = '.conversation.json';
+/** Where the session hook keeps the claims of terminal sessions, relative to the workspace root: `<slug>.json`. */
+const CLAIM_FILE = /^([a-z0-9][a-z0-9-]*)\.json$/;
 
 /** One signature per kind and project: the name, change time and size of every watched file. */
 interface Scan {
@@ -93,21 +92,14 @@ async function scan(root: string, state: WorkspaceFolders): Promise<Scan> {
     // A project that appeared or went away changes every kind: its keys are new or gone.
     for (const kind of ['state', 'queue', 'review', 'renders', 'progress'] as const) signatures.set(`${kind}\n${slug}`, (parts.get(kind) ?? []).join(';') || '-');
   }
-  // The agent sessions' files are in the workspace's cache, one pair per project or series.
-  const sessions = join(root, ...SESSIONS);
-  const listed = await listFolder(state, root, SESSIONS.join('/'), undefined);
+  const listed = await listFolder(state, root, SESSION_CLAIMS, undefined);
   if (listed !== undefined) {
-    folders.add(sessions);
-    const bySlug = new Map<string, string[]>();
+    folders.add(join(root, ...SESSION_CLAIMS.split('/')));
     for (const line of listed.lines) {
-      const name = line.split(':')[0]!;
-      // An atomic write's temporary file is no change of its own: the renamed file is.
-      if (name.includes('.tmp-')) continue;
-      const kind = name.endsWith(CONVERSATION_FILE) ? 'conversation' : 'session';
-      const slug = name.split('.')[0]!;
-      if (SLUG.test(slug)) bySlug.set(`${kind}\n${slug}`, [...(bySlug.get(`${kind}\n${slug}`) ?? []), line]);
+      // Only a claim itself counts: not an atomic write's temporary file, nor a conversation an earlier board kept there.
+      const slug = CLAIM_FILE.exec(line.split(':')[0]!)?.[1];
+      if (slug !== undefined) signatures.set(`session\n${slug}`, line);
     }
-    for (const [key, lines] of bySlug) signatures.set(key, lines.join(','));
   }
   return { signatures, folders };
 }

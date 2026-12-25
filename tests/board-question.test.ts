@@ -333,15 +333,15 @@ describe('ask – input and asking again', () => {
     expect(readFileSync(questionFile(project), 'utf8')).toBe('{ not json');
   });
 
-  it('names a hosted session and the session id when the environment tells them', async () => {
+  it('names the session id when the environment tells it', async () => {
     const { root, project } = demoSong();
     const { code, out } = await runAsk(
       { dir: project, key: 's012-still', title: 'Shot 12: which still?', surface: surfaceFile(root, stillPicker(['a', 'b'])), wait: '0' },
-      { env: { CORESLOPPER_HOSTED_SESSION: '1', CLAUDE_CODE_SESSION_ID: 'session-1' }, boardRunning: async () => true },
+      { env: { CLAUDE_CODE_SESSION_ID: 'session-1' }, boardRunning: async () => true },
     );
     expect(code).toBe(0);
     expect(JSON.parse(out[0]!).board).toBe('running');
-    expect(readQuestion(project)).toMatchObject({ asked_by: 'board', session: 'session-1' });
+    expect(readQuestion(project)).toMatchObject({ asked_by: 'terminal', session: 'session-1' });
   });
 
   it('refuses a project folder the board does not list, and takes a project by its slug', async () => {

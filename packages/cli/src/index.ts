@@ -484,7 +484,7 @@ program
       const { startBoard } = await import('./release-board.js');
       const { url, stop } = await startBoard({ root: repoRoot(), port: options.port, host: options.host });
       console.log(`Board: ${url.replace('://0.0.0.0:', '://127.0.0.1:')}  (Ctrl+C to stop)`);
-      // A hosted agent session must not outlive the board: end the sessions, then the server, then the process.
+      // End the open streams and the server, then the process.
       for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         process.once(signal, () => {
           const force = setTimeout(() => process.exit(0), 5000);

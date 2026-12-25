@@ -1,16 +1,16 @@
 // The Agent tab of a project or series (RM-AgentTab, ADR 0069, ST-176): the agent reports an agent put there with
 // `agent-report`, each in the full width, newest first and drawn by the surface renderer; then the answered and dismissed
-// board questions, newest first, the newest 20 and "Show older"; then the last hosted sessions that ended, when there are any.
+// board questions, newest first, the newest 20 and "Show older".
 // Routes: #/p/<slug>/agent and #/s/<slug>/agent. The tab is a view like the others: the live channel redraws it when the
 // board announces a change of the project, and Refresh reads it again. Each report has Remove (CMD-RemoveAgentReport, ST-177),
 // after a confirmation with its title.
 import { addStrings, api, el, local, post, setLang, showError, t, viewTabs } from './lib.js';
-import { fileUrl, sessionEndReason } from './agent.js';
+import { fileUrl } from './agent.js';
 import { renderSurface } from './surface.js';
 
 addStrings({
   de: {
-    agentTabReports: 'Berichte', agentTabQuestions: 'Fragen', agentTabSessions: 'Sitzungen',
+    agentTabReports: 'Berichte', agentTabQuestions: 'Fragen',
     agentTabNoReports: 'Noch keine Berichte. Ein Agent legt hier eine Zusammenfassung ab, wenn er eine hat.',
     agentTabShown: function (time) { return 'gezeigt ' + time; },
     agentTabCannotShow: 'Dieser Bericht kann nicht gezeigt werden: ',
@@ -20,10 +20,9 @@ addStrings({
     agentTabAnswered: function (time, answer) { return 'Beantwortet ' + time + ': ' + answer; },
     agentTabDismissed: function (time) { return 'Verworfen ' + time; },
     agentTabOlder: 'Ältere anzeigen',
-    agentTabSessionEnded: function (time, reason) { return 'beendet ' + time + ' · ' + reason; },
   },
   en: {
-    agentTabReports: 'Reports', agentTabQuestions: 'Questions', agentTabSessions: 'Sessions',
+    agentTabReports: 'Reports', agentTabQuestions: 'Questions',
     agentTabNoReports: 'No reports yet. An agent puts a summary here when it has one.',
     agentTabShown: function (time) { return 'shown ' + time; },
     agentTabCannotShow: 'This report cannot be shown: ',
@@ -33,7 +32,6 @@ addStrings({
     agentTabAnswered: function (time, answer) { return 'Answered ' + time + ': ' + answer; },
     agentTabDismissed: function (time) { return 'Dismissed ' + time; },
     agentTabOlder: 'Show older',
-    agentTabSessionEnded: function (time, reason) { return 'ended ' + time + ' · ' + reason; },
   },
 });
 
@@ -95,7 +93,7 @@ function reportCard(report, scope, slug, reload) {
 
 /**
  * Draw the tab's parts into `container` from the board's answer of /api/agent/(projects|series)/<slug>/tab: Reports, then
- * Questions when there are any, then Sessions when the host kept any. `options.older()` is called by "Show older", which is
+ * Questions when there are any. `options.older()` is called by "Show older", which is
  * offered while past questions are not shown; `options.reload()` draws the tab again after a report was removed.
  */
 export function renderAgentTab(container, tab, options) {
@@ -112,12 +110,6 @@ export function renderAgentTab(container, tab, options) {
       ? el('button', { type: 'button', class: 'small agent-tab-older', text: t('agentTabOlder'), onclick: options.older })
       : null;
     parts.push(el('section', { class: 'agent-tab-questions' }, [el('h3', { text: t('agentTabQuestions') }), el('ul', { class: 'activity' }, rows), more]));
-  }
-  if (tab.sessions && tab.sessions.length) {
-    const rows = tab.sessions.map(function (entry) {
-      return el('li', { 'data-session': entry.session }, [el('span', { text: t('agentTabSessionEnded')(local(entry.endedAt), sessionEndReason(entry)) + (entry.firstMessage ? ' · ' + entry.firstMessage : '') })]);
-    });
-    parts.push(el('section', { class: 'agent-tab-sessions' }, [el('h3', { text: t('agentTabSessions') }), el('ul', { class: 'activity' }, rows)]));
   }
   parts.forEach(function (part) { container.appendChild(part); });
 }
