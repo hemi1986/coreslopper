@@ -59,7 +59,8 @@ function loadNav(withStatus) {
 const panel = document.getElementById('agent');
 
 // `quiet`: a live update draws the view again (ADR 0069): no spinner and no "loading" announcement, the old view stays
-// until the new one replaces it. `navigated`: the address changed under a drawn view; a shot's modal then opens and closes over the contact sheet on
+// until the new one replaces it; 'now' when the user clicked the notice, so the view is drawn even while they are busy.
+// Returns the view's promise. `navigated`: the address changed under a drawn view; a shot's modal then opens and closes over the contact sheet on
 // screen instead of drawing the tab again, and the agent panel of the same project stays as it is. The first load and
 // a refresh draw the view and the panel; `keepPanel` keeps a busy panel on a refresh. "View kept" is about the main
 // view only.
@@ -87,7 +88,7 @@ function route(navigated, keepPanel, quiet) {
   else if ((match = /^#\/p\/([a-z0-9-]+)\/release(?:\/([a-z]+))?(?:\/(.+))?$/.exec(hash))) { active = 'release:' + match[1]; view = showRelease(match[1], match[2], match[3]); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/doc\/(.+)$/.exec(hash))) { active = 'document:' + match[1]; view = showDocument(match[1], match[2]); }
   else if ((match = SHEET_ROUTE.exec(hash))) { active = 'project:' + match[1]; view = showContactSheet(match[1], match[2]); }
-  else if ((match = /^#\/p\/([a-z0-9-]+)\/review(?:\/(.+))?$/.exec(hash))) { active = 'review:' + match[1]; view = showReview(match[1], match[2]); }
+  else if ((match = /^#\/p\/([a-z0-9-]+)\/review(?:\/(.+))?$/.exec(hash))) { active = 'review:' + match[1]; view = showReview(match[1], match[2], quiet); }
   else if ((match = /^#\/p\/([a-z0-9-]+)\/agent\/?$/.exec(hash))) { active = 'agent:' + match[1]; view = showAgentTab('project', match[1]); }
   else if ((match = /^#\/s\/([a-z0-9-]+)\/agent\/?$/.exec(hash))) { active = 'series-agent:' + match[1]; view = showAgentTab('series', match[1]); }
   else if (/^#\/models\/?$/.test(hash)) { active = 'default-models'; view = showModelSettings('workspace'); }
@@ -97,11 +98,12 @@ function route(navigated, keepPanel, quiet) {
   else if ((match = /^#\/p\/([a-z0-9-]+)\/?$/.exec(hash))) { active = 'project:' + match[1]; view = showProduction(active); }
   else if ((match = /^#\/s\/([a-z0-9-]+)\/?$/.exec(hash))) { active = 'series:' + match[1]; view = showProduction(active); }
   else { active = 'overview'; view = showProduction('overview'); }
-  if (quiet !== true) loading(view);
+  if (!quiet) loading(view);
   const redrawPanel = !(navigated === true || keepPanel === true);
   live.routed(redrawPanel);
   showAgentPanel(panel, active, redrawPanel);
   loadNav();
+  return view;
 }
 
 onReleaseChange(loadNav);
@@ -122,7 +124,7 @@ const live = wireLive({
   main: main,
   panel: panel,
   mainNotice: document.getElementById('live-notice'),
-  reloadMain: function () { return route(false, true, true); },
+  reloadMain: function (now) { return route(false, true, now ? 'now' : true); },
   reloadNav: function () { return loadNav('agent'); },
   lost: function (isLost) { liveLost = isLost; loadNav(); },
 });

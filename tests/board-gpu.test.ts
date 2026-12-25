@@ -252,7 +252,7 @@ describe('no polling (G9)', () => {
     // The first load and both Refresh paths read the status; a route change and a release change redraw from the last one.
     expect(app.match(/loadNav\(true\)/g)).toHaveLength(3);
     expect(app).toMatch(/onReleaseChange\(loadNav\)/);
-    expect(app).toMatch(/\n  loadNav\(\);\n\}/);
+    expect(app).toMatch(/\n  loadNav\(\);\n  return view;\n\}/);
   });
 
   it('loadGpu keeps the status for the views until the next load', async () => {

@@ -1,5 +1,5 @@
 // The live channel on the page (POL-AnnounceBoardChanges, ADR 0069, ST-166, G12): one server-sent event stream to the
-// board, never a poll. The server names what changed – a kind (state, queue, review, renders, session) and the project – and the
+// board, never a poll. The server names what changed – a kind (state, queue, review, renders, progress, session) and the project – and the
 // page fetches through the routes it already uses. Three parts, each a plain function so a test can drive it:
 //   openLive      the stream, its loss ("Live updates paused · reconnecting…") and its return, 1 s then at most every 10 s;
 //   liveReloads   which parts of the page an announcement concerns;
@@ -98,18 +98,21 @@ function viewOwner(active) {
  * What announcements concern, for the view `active` (its key, as in app.js): `nav` the Agent chip (a question, a
  * report or a session came or went), `panel` the agent panel of the project on screen, `main` the view itself – the overview and the
  * project list show every project, a project's views and a series' only that one (a series shows its episodes, so any).
+ * The review player shows finished renders only, so the progress of a running one does not concern it.
  * `events` null means everything: the channel came back and any of it may have changed.
  */
 export function liveReloads(events, active) {
   const owner = viewOwner(active);
   const isDocument = owner !== null && owner.kind === 'document';
+  const isReview = owner !== null && owner.kind === 'review';
   if (events === null) return { nav: true, panel: owner !== null, main: !isDocument && (owner !== null || active === 'overview' || active === 'projects') };
   const mine = function (event) { return owner !== null && event.project === owner.slug; };
+  const shown = function (event) { return mine(event) && !(isReview && event.kind === 'progress'); };
   return {
     // A question or report came or went, or a hosted session started, changed or ended (the chip counts them).
     nav: events.some(function (event) { return event.kind === 'review' || event.kind === 'session'; }),
     panel: owner !== null && events.some(function (event) { return (event.kind === 'review' || event.kind === 'session') && mine(event); }),
-    main: !isDocument && events.length > 0 && (active === 'overview' || active === 'projects' || (owner !== null && (owner.kind === 'series' || events.some(mine)))),
+    main: !isDocument && events.length > 0 && (active === 'overview' || active === 'projects' || (owner !== null && (owner.kind === 'series' || events.some(shown)))),
   };
 }
 
@@ -126,14 +129,19 @@ export function liveConversation(events, active) {
  * Reload what an announcement concerns, unless the user is busy there. `deps`: { active(), busy(area), reload(area),
  * notice(area, shown) } with `area` 'nav', 'panel', 'main' or – reload only – 'conversation'. A busy area is marked and shows the notice; the notice's
  * click (`now`) reloads it anyway, and `retry` – called when something may have ended the busy state – reloads the
- * marked areas that are free again.
+ * marked areas that are free again. `reload(area, now)` may answer a promise of `false`: the user became busy while the
+ * data loaded, so nothing was drawn and the area waits like a busy one. `now` is true for the notice's click, which draws anyway.
  */
 export function liveReloader(deps) {
   const stale = { panel: false, main: false };
-  const reload = function (area) {
+  const reload = function (area, now) {
     stale[area] = false;
     deps.notice(area, false);
-    deps.reload(area);
+    Promise.resolve(deps.reload(area, now === true)).then(function (drawn) {
+      if (drawn !== false) return;
+      stale[area] = true;
+      deps.notice(area, true);
+    });
   };
   const handle = function (plan) {
     if (plan.nav) deps.reload('nav');
@@ -157,7 +165,7 @@ export function liveReloader(deps) {
     },
     back: function () { handle(liveReloads(null, deps.active())); },
     /** The click on "New data · Refresh": reload that area now, whatever the user is doing there. */
-    now: function (area) { if (stale[area]) reload(area); },
+    now: function (area) { if (stale[area]) reload(area, true); },
     retry: function () { ['panel', 'main'].forEach(function (area) { if (stale[area] && !deps.busy(area)) reload(area); }); },
     /** The area was drawn again (Refresh, another view): nothing waits for it any more. */
     forget: function (area) { if (area === undefined) { forget('panel'); forget('main'); } else forget(area); },
@@ -173,7 +181,7 @@ export function noticeButton(onclick) {
 /**
  * The page's live wiring (app.js calls it once): the reloader over the page's containers, the notices, the check for
  * "the user is done" and the stream itself. `o`: { active() the view key, main, panel, mainNotice (the notice's host),
- * reloadMain() draws the view again without a spinner, reloadNav() reads what waits and draws the bar, lost(isLost) }.
+ * reloadMain(now) draws the view again without a spinner (a promise of false: it held back, see liveReloader), reloadNav() reads what waits and draws the bar, lost(isLost) }.
  * `o.deps` is for tests: { EventSource, setTimeout, clearTimeout, document, MutationObserver }.
  * Returns { reloader, channel, routed(redrawPanel) } – `routed` is called by the router after it drew a view.
  */
@@ -191,11 +199,11 @@ export function wireLive(o) {
   const reloader = liveReloader({
     active: o.active,
     busy: function (area) { return liveBusy(area === 'main' ? o.main : o.panel); },
-    reload: function (area) {
+    reload: function (area, now) {
       if (area === 'nav') return o.reloadNav();
       if (area === 'panel') return showAgentPanel(o.panel, o.active(), true);
       if (area === 'conversation') return refreshConversation(o.panel, o.active());
-      return o.reloadMain();
+      return o.reloadMain(now);
     },
     notice: function (area, shown) {
       if (area === 'main') {
