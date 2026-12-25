@@ -113,13 +113,14 @@ A keyframe re-imagines everything its references do not pin down. Pin down what 
 A rule for every description and every prompt of the production: keyframe, end keyframe, guide frame, video, and world direction. The other skills point here.
 
 - **Detail is the place itself:** set dressing, materials and their wear, practical lights, depth from foreground to background, and a precise description of the look. Write it richly, above all in the keyframe prompt; the video prompt anchors it and adds the action.
-- **Impact comes from light, camera, composition, and one clear action.** A drop is a bank of lamps switching on, a camera move that lands, a cut to a stronger frame, a head that turns. A quiet shot may stay quiet.
+- **Impact comes from light, camera, composition, and one clear action.** A drop is a camera move that lands, a cut to a stronger frame, a head that turns, a change of light the shot is about. A quiet shot may stay quiet.
+- **Light is constant unless its change is the shot's story point.** Say so in the video prompt: "the lamps burn steadily, the light stays the same from the first to the last frame". Where the change is the point, the `description` says it, and the prompt names the one source, what it does and what stays as it is ("the three lamps above the gate come on; the robots' heads stay dull, unlit metal"). In an AI clip, light that strikes on, pulses or runs over a surface spreads: heads light up like bulbs and eyes start to glow.
 - **An effect needs a cause in the story.** Splashes, spray, bursts of steam or smoke, dust clouds, sparks, debris, leaking fluids and shockwaves are **decorative effects** unless the shot's `description` names what causes them and why the story needs them ("she cuts the chain to free him; the grinder throws sparks"). A beat, a drop or "something has to happen here" is no cause: decorative effects look cheap, so leave them out. Ongoing weather (rain, falling snow) and still haze are set dressing and allowed.
 - **Crowds and machines stand still or make one precise shared movement** ("all heads turn to the gate"). They never jitter, pulse or bounce to the beat.
 
 | Decorative | Instead |
 |---|---|
-| "On the drop, water bursts from the pipes, sparks rain down and the crowd bounces." | "Riveted pipes run above stained concrete, enamel signs flake, a caged lamp every few metres into the dark. On the drop the lamps switch on row by row toward the lens; the crowd stands still, faces lit." |
+| "On the drop, water bursts from the pipes, sparks rain down and the crowd bounces." | "Riveted pipes run above stained concrete, enamel signs flake, a caged lamp burns steadily every few metres into the dark. On the drop the camera comes to rest low in front of the crowd; all heads turn to the gate, the light unchanged." |
 
 ## Composition rules for AI shots
 
@@ -150,7 +151,8 @@ An AI clip whose moment a camera move carries names a **Camera Shot** (ADR 0072,
 
 A shot a prompt cannot place reliably plans a **Blockout** (`blockout: true`, ADR 0073): grey mannequins, simple props
 and a camera path that `blockout <project> <shot>` renders into a preview and a control video, and that steers the
-clip through MiniMax H3's Fun ControlNet (`ai-clips`, `blockout.md`).
+clip through MiniMax H3's Fun ControlNet (`ai-clips`, `blockout.md`). It gives place and motion only, so the shot's description and
+prompts carry the full look, and `refs` name every figure and prop in it.
 
 - **Plan one where a prompt cannot place the shot reliably:** several characters moving against each other, exact
   blocking, a camera path the Shot Library lacks or that follows the figures, action H3 would read freely. A blockout
@@ -248,7 +250,7 @@ The contact sheet marks each opener with "Short opener". `video-qa` cuts its thr
 
 - `storyboard.yaml` passes schema validation.
 - Every AI shot follows the composition rules.
-- Every effect in a description or prompt has its cause and its reason in the shot's `description`; crowds and machines stand still or make one shared movement (**Detail, not effects**).
+- Every effect in a description or prompt has its cause and its reason in the shot's `description`; crowds and machines stand still or make one shared movement; the light is constant or its change is the shot's story point, its source named (**Detail, not effects**).
 - Shots start at 0, end at the song duration (or at the post-credits scene's end), and have no gaps or overlaps.
 - Every style, character, plate, prop, and state reference exists.
 - Every AI shot after a story change names the character's state.
