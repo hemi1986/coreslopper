@@ -64,6 +64,26 @@ function fontStack(font: { family: string }, fallback: string): string {
   return `"${font.family}", ${fallback}`;
 }
 
+/** The tag of the plain look: an ink stamp in a rounded double frame, tilted, in the upper right corner. */
+function Stamp(props: { text: string; font: { family: string; weight: number }; color: string; frame: { width: number; height: number } }) {
+  const size = Math.round(Math.min(props.frame.width, props.frame.height) * 0.072);
+  const metrics = measure(props.text, props.font);
+  const width = (metrics.width * size) / 100 + size * 1.1;
+  const height = size * 1.5;
+  const margin = size * 0.8;
+  const x = props.frame.width - margin - width;
+  const y = margin;
+  return (
+    <g opacity={0.92} transform={`rotate(-7 ${x + width / 2} ${y + height / 2})`}>
+      <rect x={x} y={y} width={width} height={height} rx={size * 0.2} fill="none" stroke={props.color} strokeWidth={size * 0.09} />
+      <rect x={x + size * 0.16} y={y + size * 0.16} width={width - size * 0.32} height={height - size * 0.32} rx={size * 0.12} fill="none" stroke={props.color} strokeWidth={size * 0.035} />
+      <text x={x + width / 2} y={y + height / 2 + (metrics.ascent * size) / 200} textAnchor="middle" fill={props.color} fontFamily={fontStack(props.font, 'sans-serif')} fontWeight={props.font.weight} fontSize={size}>
+        {props.text}
+      </text>
+    </g>
+  );
+}
+
 /**
  * A video thumbnail, 1280x720 for the main video or 1080x1920 for a Short:
  * the still covers the frame with its focus point on the face side, a scrim
@@ -105,6 +125,7 @@ export function Thumbnail(props: ThumbnailProps) {
   const { colors } = props;
   const scrim = scrimGradient(colors.background, props.layout, format, props.scrim ?? 1);
   const textOffset = props.textOffset ?? 0;
+  const plain = props.look === 'plain';
 
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background }}>
@@ -137,6 +158,9 @@ export function Thumbnail(props: ThumbnailProps) {
             <filter id="slab-shadow" x="-20%" y="-30%" width="140%" height="170%">
               <feDropShadow dx={8} dy={10} stdDeviation={7} floodColor="#000000" floodOpacity={0.75} />
             </filter>
+            <filter id="plain-shadow" x="-10%" y="-20%" width="120%" height="150%">
+              <feDropShadow dx={0} dy={2} stdDeviation={10} floodColor="#000000" floodOpacity={0.7} />
+            </filter>
             <filter id="tag-shadow" x="-20%" y="-40%" width="140%" height="190%">
               <feDropShadow dx={3} dy={4} stdDeviation={3} floodColor="#000000" floodOpacity={0.6} />
             </filter>
@@ -145,6 +169,24 @@ export function Thumbnail(props: ThumbnailProps) {
             const first = index === 0;
             const cx = slab.x + slab.width / 2;
             const cy = slab.y + slab.height / 2;
+            // The plain look: straight flat type on the picture, like the title of a film poster.
+            if (plain) {
+              return (
+                <text
+                  key={index}
+                  filter="url(#plain-shadow)"
+                  // On the left, every line starts at the same edge.
+                  x={props.layout === 'left' ? measured.layout.slabs[0]!.textX : slab.textX}
+                  y={slab.textY + textOffset}
+                  fill={colors.plainText ?? colors.slabText}
+                  fontFamily={fontStack(props.hookFont, 'sans-serif')}
+                  fontWeight={props.hookFont.weight}
+                  fontSize={slab.fontSize}
+                >
+                  {props.lines[index]}
+                </text>
+              );
+            }
             return (
               <g key={index} filter="url(#slab-shadow)" transform={textOffset ? `translate(0 ${textOffset})` : undefined}>
                 <g transform={`rotate(${slab.rotate} ${cx} ${cy})`}>
@@ -163,7 +205,8 @@ export function Thumbnail(props: ThumbnailProps) {
               </g>
             );
           })}
-          {measured.layout.tag && props.tag ? (
+          {plain && props.tag ? <Stamp text={props.tag} font={props.hookFont} color={colors.accent} frame={frame} /> : null}
+          {!plain && measured.layout.tag && props.tag ? (
             <g filter="url(#tag-shadow)">
               <rect
                 x={measured.layout.tag.x}

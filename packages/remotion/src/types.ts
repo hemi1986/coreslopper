@@ -152,6 +152,8 @@ export interface ThumbnailProps extends Record<string, unknown> {
   scrim?: number;
   /** Vertical shift of the hook slabs in pixels (positive = down); default 0. */
   textOffset?: number;
+  /** `plain`: straight flat type without slabs, the tag as an ink stamp; default `slabs`. */
+  look?: 'slabs' | 'plain';
   hookFont: { family: string; weight: number };
   tagFont: { family: string; weight: number };
   colors: {
@@ -163,6 +165,8 @@ export interface ThumbnailProps extends Record<string, unknown> {
     /** Further lines and the tag: slab and text. */
     accent: string;
     accentText: string;
+    /** Type colour of the plain look. */
+    plainText?: string;
   };
   fonts: BrandFont[];
 }

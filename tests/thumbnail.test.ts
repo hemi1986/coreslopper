@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadProject } from '@coreslopper/core';
+import { loadProject, resolveRole } from '@coreslopper/core';
 import {
   THUMBNAIL_HEIGHT,
   THUMBNAIL_WIDTH,
@@ -189,6 +189,18 @@ describe('thumbnail props', () => {
     expect(props.hookFont.weight).toBeGreaterThanOrEqual(700);
     expect(props.still).toMatch(/^\.cache\/thumbnail\/demo\/[0-9a-f]{16}\.svg$/);
     expect(props.fonts.length).toBeGreaterThan(0);
+  });
+
+  it('carries the plain look with the text role as its type colour, and leaves the default look out', async () => {
+    const still = await fixtureStill();
+    const options = { projectDir: demoDir, still, text: 'Neon|Rain', out: 'unused.jpg' };
+    const { props: plain } = await buildThumbnailProps({ ...options, look: 'plain' });
+    const { props: slabs } = await buildThumbnailProps({ ...options, look: 'slabs' });
+    expect(plain.look).toBe('plain');
+    expect(plain.colors.plainText).toBe(resolveRole((await loadProject(demoDir)).style!, 'text'));
+    expect(slabs).not.toHaveProperty('look');
+    expect(slabs.colors).not.toHaveProperty('plainText');
+    await expect(buildThumbnailProps({ ...options, look: 'neon' })).rejects.toThrow(/Use slabs or plain/);
   });
 
   it('rejects an unknown layout, font, or missing still', async () => {
