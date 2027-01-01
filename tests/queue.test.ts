@@ -21,6 +21,7 @@ import {
   runningPid,
   shotReferences,
   waitForQueue,
+  withoutReview,
   type Generated,
   type QueueDeps,
   type QueueEntry,
@@ -104,6 +105,20 @@ function fakeDeps(project: LoadedProject, verdicts: (entry: QueueEntry, attempt:
 }
 
 describe('queue items', () => {
+  it('files results unreviewed with withoutReview and keeps the shot the review named', async () => {
+    const project = await demo();
+    addToQueue(project, withoutReview([image('shot-001'), image('shot-002', { id: 'end-frame', review: { shot: 'shot-002' } })]));
+    const { deps, reviews } = fakeDeps(project, () => fail());
+    await runQueue(project.paths.root, { deps });
+    expect(reviews).toEqual([]);
+    const { items } = loadQueue(project.paths.assets);
+    expect(items.map((entry) => [entry.status, entryShot(entry)])).toEqual([
+      ['passed', 'shot-001'],
+      ['passed', 'shot-002'],
+    ]);
+    expect(existsSync(join(project.paths.root, 'assets/keyframes/shot-002.png'))).toBe(true);
+  });
+
   it('expands shot ids and ranges', () => {
     expect(expandShotIds(['001', 'shot-004', '007-009', '001'])).toEqual(['shot-001', 'shot-004', 'shot-007', 'shot-008', 'shot-009']);
     expect(() => expandShotIds(['intro'])).toThrow(/not a shot id/);

@@ -215,6 +215,16 @@ export interface AddResult {
   skipped: string[];
 }
 
+/**
+ * The items without their review target, so the queue files each result as it comes (`queue add --no-review`). An item
+ * keeps the shot its review named: its model choice and its asset package hang on it.
+ */
+export function withoutReview(items: QueueItemInput[]): QueueItemInput[] {
+  return items.map(({ review, ...item }) =>
+    review?.shot && SHOT_ID.test(review.shot) && item.shot === undefined ? { ...item, shot: review.shot } : item,
+  );
+}
+
 /** Add items to the queue. An id that is already queued is skipped, or reset with `replace`. */
 export function addToQueue(project: LoadedProject, inputs: QueueItemInput[], options: { replace?: boolean } = {}): AddResult {
   const parsed = inputs.map((input) => QueueItemInputSchema.parse(input));
