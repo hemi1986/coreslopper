@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.2](https://github.com/hemi1986/coreslopper/compare/v0.28.1...v0.28.2) (2027-01-01)
+
+
+### Documentation
+
+* **changelog:** add the features of [#333](https://github.com/hemi1986/coreslopper/issues/333) to 0.28.1 ([a88fcd7](https://github.com/hemi1986/coreslopper/commit/a88fcd73414f933ef35bb23f0de4520440ed97ab))
+* **changelog:** add the features of [#333](https://github.com/hemi1986/coreslopper/issues/333) to 0.28.1 ([f63128b](https://github.com/hemi1986/coreslopper/commit/f63128b1a52c545c0b1711e0cd22c74de46f46ea))
+
 ## [0.28.1](https://github.com/hemi1986/coreslopper/compare/v0.28.0...v0.28.1) (2027-01-01)
 
 
