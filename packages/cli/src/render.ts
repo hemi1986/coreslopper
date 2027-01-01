@@ -139,6 +139,23 @@ function withWorldClips(shots: ResolvedShot[], projectRoot: string, format: { wi
   );
 }
 
+/** The format id in a sibling file's name: `clip.9x16.mp4` beside `clip.mp4` is that shot's own picture for 9:16. */
+function formatSuffix(format: { width: number; height: number }): string | undefined {
+  const ratio = format.width / format.height;
+  return ([['16x9', 16 / 9], ['9x16', 9 / 16], ['1x1', 1], ['4x5', 4 / 5]] as const).find(([, r]) => Math.abs(ratio - r) < 0.01)?.[0];
+}
+
+/** A footage shot with a file rendered for this format (`<asset>.<format>.<ext>`) plays that file instead of a crop. */
+export function withFormatFootage(shots: ResolvedShot[], projectRoot: string, format: { width: number; height: number }): ResolvedShot[] {
+  const id = formatSuffix(format);
+  if (!id) return shots;
+  return shots.map((shot) => {
+    if (shot.source !== 'footage' || !shot.asset) return shot;
+    const sibling = shot.asset.replace(/(\.[a-z0-9]+)$/i, `.${id}$1`);
+    return sibling !== shot.asset && existsSync(join(projectRoot, sibling)) ? { ...shot, asset: sibling } : shot;
+  });
+}
+
 function withPublicAssets(
   shots: ResolvedShot[],
   projectRoot: string,
@@ -276,7 +293,7 @@ export async function buildVideoProps(
     style: project.style!,
     characters: project.characters!,
     timing: project.effectiveTiming!,
-    shots: withPublicAssets(withWorldClips(shots, paths.root, size), paths.root, root),
+    shots: withPublicAssets(withFormatFootage(withWorldClips(shots, paths.root, size), paths.root, size), paths.root, root),
     ...local,
     ...(isScriptedKind(project.config.kind) ? { chat: chatProps(project) } : {}),
     ...(Object.keys(terminalRecordings).length > 0 ? { terminalRecordings } : {}),
