@@ -42,6 +42,16 @@ Your context is the budget the stage runs on.
 - Images and stills are judged by the art director, not by you: Read at most one sheet per package, or per stage outside `assets` (`npm run cli -- sheet`), and no other rendered still or generated image.
 - Judge a motion component with `npm run cli -- review-image projects/<slug> --component <Name>`; a generated image or clip with the queue or `review-image --image`/`--clip`.
 
+## Handoff
+
+Your context never passes 150,000 tokens. A hook tells you its size from 110,000 tokens on. When it says to hand off, and the stage is not done:
+
+1. Leave no process of yours running; start no new work.
+2. Write `projects/<slug>/review/handoff/<stage>.md` (a package: `<stage>-<package>.md`, with `-` for `:`), at most 120 lines, facts and no history: what is done with its verdict; every open item with its state, its attempts, and the next concrete step; complete paths of working files; pitfalls; every output path of the stage so far; the spend.
+3. Return `STATUS: handoff` in the shape below. A fresh runner continues from the file.
+
+When your prompt names a handoff file, start from it: do not repeat what it lists as done, and keep counting attempts from its numbers. Update the file when you hand off again.
+
 ## Response
 
 Return exactly this shape, concise:
@@ -53,6 +63,17 @@ OUTPUTS: <comma-separated paths>
 WARNINGS: <one line or "none">
 SPEND_USD: <number>
 NEXT: <next stage or "done">
+```
+
+If handing off:
+
+```text
+STATUS: handoff
+STAGE: <stage>
+HANDOFF: <path of the handoff file>
+DONE: <one line: items closed in this run>
+OPEN: <one line: items still open>
+SPEND_USD: <number>
 ```
 
 If blocked:

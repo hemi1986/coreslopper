@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
@@ -137,6 +137,23 @@ function withWorldClips(shots: ResolvedShot[], projectRoot: string, format: { wi
       ? { ...shot, asset: playedWorldClip(shot.id, format, (file) => existsSync(join(projectRoot, file))) }
       : shot,
   );
+}
+
+/** The format id in a sibling file's name: `clip.9x16.mp4` beside `clip.mp4` is that shot's own picture for 9:16. */
+function formatSuffix(format: { width: number; height: number }): string | undefined {
+  const ratio = format.width / format.height;
+  return ([['16x9', 16 / 9], ['9x16', 9 / 16], ['1x1', 1], ['4x5', 4 / 5]] as const).find(([, r]) => Math.abs(ratio - r) < 0.01)?.[0];
+}
+
+/** A footage shot with a file rendered for this format (`<asset>.<format>.<ext>`) plays that file instead of a crop. */
+export function withFormatFootage(shots: ResolvedShot[], projectRoot: string, format: { width: number; height: number }): ResolvedShot[] {
+  const id = formatSuffix(format);
+  if (!id) return shots;
+  return shots.map((shot) => {
+    if (shot.source !== 'footage' || !shot.asset) return shot;
+    const sibling = shot.asset.replace(/(\.[a-z0-9]+)$/i, `.${id}$1`);
+    return sibling !== shot.asset && existsSync(join(projectRoot, sibling)) ? { ...shot, asset: sibling } : shot;
+  });
 }
 
 function withPublicAssets(
@@ -276,7 +293,7 @@ export async function buildVideoProps(
     style: project.style!,
     characters: project.characters!,
     timing: project.effectiveTiming!,
-    shots: withPublicAssets(withWorldClips(shots, paths.root, size), paths.root, root),
+    shots: withPublicAssets(withFormatFootage(withWorldClips(shots, paths.root, size), paths.root, size), paths.root, root),
     ...local,
     ...(isScriptedKind(project.config.kind) ? { chat: chatProps(project) } : {}),
     ...(Object.keys(terminalRecordings).length > 0 ? { terminalRecordings } : {}),
@@ -307,6 +324,41 @@ function envInt(name: string, fallback: number): number {
  */
 export function renderGl(props: Pick<VideoProps, 'shots'>, motion: MotionManifest = BUILTIN_MOTION): 'swangle' | 'angle' {
   return usesThreeD(props.shots, motion) ? 'swangle' : 'angle';
+}
+
+/** The GL of one frame: what the segment that holds it renders with, so a still shows the pixels of the full render. */
+export function frameGl(props: Pick<VideoProps, 'shots'>, motion: MotionManifest, frame: number): 'swangle' | 'angle' {
+  return renderGl({ shots: props.shots.filter((shot) => shot.startFrame <= frame && shot.endFrame > frame) }, motion);
+}
+
+export interface RenderSegment {
+  start: number;
+  /** The last frame, included. */
+  end: number;
+  gl: 'swangle' | 'angle';
+}
+
+/**
+ * The segments of a render, at most `segmentFrames` long. They also break where a 3D shot starts and ends, so only the
+ * frames of 3D shots pay for software GL.
+ */
+export function renderSegments(
+  props: Pick<VideoProps, 'shots'>,
+  motion: MotionManifest,
+  [first, last]: [number, number],
+  segmentFrames: number,
+): RenderSegment[] {
+  const cuts = props.shots
+    .filter((shot) => usesThreeD([shot], motion))
+    .flatMap((shot) => [shot.startFrame, shot.endFrame])
+    .sort((a, b) => a - b);
+  const segments: RenderSegment[] = [];
+  for (let start = first; start <= last; ) {
+    const next = Math.min(last + 1, start + segmentFrames, cuts.find((cut) => cut > start) ?? Infinity);
+    segments.push({ start, end: next - 1, gl: frameGl(props, motion, start) });
+    start = next;
+  }
+  return segments;
 }
 
 export const renderLimits = () => ({
@@ -689,8 +741,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
         inputProps: props,
         imageFormat: 'png',
         scale: options.stillScale ?? 1,
-        // The same GL as the full render, so a still of a 3D shot shows the pixels of that frame.
-        chromiumOptions: { gl: renderGl(props, motion) },
+        chromiumOptions: { gl: frameGl(props, motion, options.stillFrame) },
         overwrite: true,
         offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
         mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
@@ -699,30 +750,28 @@ export async function renderProject(options: RenderOptions): Promise<string> {
       return output;
     }
 
-    const uses3d = usesThreeD(props.shots, motion);
     const [first, last] = options.frames ?? [0, props.durationInFrames - 1];
     const segmentFrames = limits.segmentSeconds * props.fps;
-    const segments: Array<[number, number]> = [];
-    for (let start = first; start <= last; start += segmentFrames) {
-      segments.push([start, Math.min(last, start + segmentFrames - 1)]);
-    }
-    const concurrency = uses3d ? 1 : limits.concurrency;
+    const segments = renderSegments(props, motion, [first, last], segmentFrames);
+    const software = segments.filter((segment) => segment.gl === 'swangle').length;
     console.log(
       `Rendering ${props.format} ${props.width}x${props.height} @ ${props.fps}fps, frames ${first}-${last} ` +
-        `in ${segments.length} segment(s) of ≤${limits.segmentSeconds}s, concurrency ${concurrency}` +
-        `${uses3d ? ' (3D: software GL)' : ''}...`,
+        `in ${segments.length} segment(s) of ≤${limits.segmentSeconds}s, concurrency ${limits.concurrency}` +
+        `${software > 0 ? ` (${software} with 3D: software GL, concurrency 1)` : ''}...`,
     );
 
     // Segments are cached by a hash of everything that affects their pixels,
     // so an interrupted render resumes with the next missing segment.
     const settingsHash = createHash('sha256')
       .update(JSON.stringify({ props, preview, crf: preview ? 22 : 18 }))
+      // The components too: a changed component must not resume from the segments of the old one.
+      .update(existsSync(join(serveUrl, 'bundle.js')) ? await readFile(join(serveUrl, 'bundle.js')) : '')
       .digest('hex')
       .slice(0, 12);
     const segmentFiles: string[] = [];
     const progress = await startProgress(paths.review, outputLocation, last - first + 1);
     try {
-      for (const [index, [start, end]] of segments.entries()) {
+      for (const [index, { start, end, gl }] of segments.entries()) {
         const file = join(workDir, `seg-${settingsHash}-${start}-${end}.mp4`);
         segmentFiles.push(file);
         const before = start - first;
@@ -731,7 +780,7 @@ export async function renderProject(options: RenderOptions): Promise<string> {
           await progress.update(before + end - start + 1);
           continue;
         }
-        console.log(`  segment ${index + 1}/${segments.length} (frames ${start}-${end})`);
+        console.log(`  segment ${index + 1}/${segments.length} (frames ${start}-${end})${gl === 'swangle' ? ' 3D' : ''}`);
         let lastReported = -1;
         // A fresh browser and compositor per segment: caches and leaks never
         // outlive one segment. Video only; the song (and any sound cues) is muxed once at the end.
@@ -747,11 +796,11 @@ export async function renderProject(options: RenderOptions): Promise<string> {
           pixelFormat: 'yuv420p',
           scale: preview ? 0.5 : 1,
           overwrite: true,
-          concurrency,
+          concurrency: gl === 'swangle' ? 1 : limits.concurrency,
           offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
           mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
           offthreadVideoThreads: limits.offthreadVideoThreads,
-          chromiumOptions: { gl: renderGl(props, motion) },
+          chromiumOptions: { gl },
           onProgress: ({ progress: share }) => {
             void progress.update(before + share * (end - start + 1));
             const percent = Math.round(share * 100);

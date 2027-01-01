@@ -31,6 +31,7 @@ license: MIT
 4. Trim the clip to the shot's symbolic start/end. Prefer a clean in/out that leaves room for a transition.
 5. Store the normalized clip in `projects/<slug>/assets/footage/`, not in git. Keep the source file outside the repo or in a gitignored folder.
 6. Set `asset` on the footage shot or the footage layer. Re-run `npm run cli -- validate projects/<slug>`.
+   A footage shot that the crop to another format would spoil gets its own file for that format beside the asset, named `<asset>.<format>.<ext>`: with `assets/footage/door.mp4` set, the 9:16 render plays `assets/footage/door.9x16.mp4` when it exists (`16x9`, `9x16`, `1x1`, `4x5`). The storyboard names only the first file. A footage layer of a mixed shot has no such file.
 7. Check the first, middle, and last frame of the shot in the render; the clip must not fight the song's cut points.
 
 ## Stills from Openverse

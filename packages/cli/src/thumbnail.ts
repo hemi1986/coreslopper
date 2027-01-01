@@ -49,6 +49,8 @@ export interface ThumbnailOptions {
   scrim?: number;
   /** Vertical shift of the hook in pixels, positive = down (default 0). */
   textOffset?: number;
+  /** `slabs` (default): the hook on tilted slabs; `plain`: straight flat type on the picture, the tag as an ink stamp. */
+  look?: string;
 }
 
 const STILL_TYPES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg']);
@@ -140,6 +142,9 @@ export async function buildThumbnailProps(
     throw new ValidationError(`Invalid text offset ${options.textOffset}; use -${TEXT_OFFSET_MAX} to ${TEXT_OFFSET_MAX} px.`);
   }
 
+  const look = options.look ?? 'slabs';
+  if (look !== 'slabs' && look !== 'plain') throw new ValidationError(`Unknown look "${options.look}". Use slabs or plain.`);
+
   // A still path is taken from the working directory first, then from the project.
   const candidates = [resolve(process.cwd(), options.still), resolve(project.paths.root, options.still)];
   const stillPath = candidates.find((path) => existsSync(path));
@@ -171,9 +176,10 @@ export async function buildThumbnailProps(
     zoom,
     ...(scrim !== 1 ? { scrim } : {}),
     ...(textOffset !== 0 ? { textOffset } : {}),
+    ...(look !== 'slabs' ? { look } : {}),
     hookFont: { family: hookFont.family, weight: Math.max(700, hookFont.weight) },
     tagFont: { family: tagFont.family, weight: Math.max(600, tagFont.weight) },
-    colors: thumbnailColors(style, options.accent),
+    colors: { ...thumbnailColors(style, options.accent), ...(look === 'plain' ? { plainText: resolveRole(style, 'text') } : {}) },
     fonts: await brandFonts(project.paths.root, project.config.brand, root),
   };
   return { props, slug: project.config.slug };

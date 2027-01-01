@@ -801,7 +801,7 @@ async function deriveReleaseMedia(context: {
       for (const image of images) {
         // The scrim belongs to the still and carries over; a text offset belongs to the cover's layout and does not.
         const scrim = 'scrim' in recipe && recipe.scrim !== undefined ? recipe.scrim : undefined;
-        const spec = { format: image.format, text: image.text, tag: image.tag, still: recipe.still, stillSha256: stillHash, focus: recipe.focus ?? null, ...(scrim !== undefined ? { scrim } : {}) };
+        const spec = { format: image.format, text: image.text, tag: image.tag, still: recipe.still, stillSha256: stillHash, focus: recipe.focus ?? null, ...(scrim !== undefined ? { scrim } : {}), ...('look' in recipe && recipe.look ? { look: recipe.look } : {}) };
         const key = sha256(JSON.stringify(spec));
         const same = await writer.unchanged(image.path, (entry) => entry.spec.key === key);
         if (!same && !context.stills) {
@@ -822,6 +822,7 @@ async function deriveReleaseMedia(context: {
             ...(recipe.focus ? { focus: recipe.focus } : {}),
             ...('accent' in recipe && recipe.accent ? { accent: recipe.accent } : {}),
             ...('font' in recipe && recipe.font ? { font: recipe.font } : {}),
+            ...('look' in recipe && recipe.look ? { look: recipe.look } : {}),
             ...(scrim !== undefined ? { scrim } : {}),
             out: join(dir, image.path),
           });

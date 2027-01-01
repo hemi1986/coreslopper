@@ -94,6 +94,16 @@ describe('the Clip Check of one item', () => {
     expect(prompt).toContain(CLIP_CHECK_DEFECTS);
   });
 
+  it('shows a motion reference by its frames, not as a picture', async () => {
+    const project = await demo();
+    put(project, 'assets/move.mp4', 'motion');
+    const { prompts, options } = director(answer('pass'));
+    await checkClip(project, batchItem({ references: ['assets/move.mp4', 'assets/keyframes/shot-002.png'] }), options);
+    expect(prompts[0]).toMatch(/picture 1 \S*shot-002\.png/);
+    expect(prompts[0]).not.toContain('picture 2');
+    expect(prompts[0]).toMatch(/reference video steers motion and camera; .*move\.mp4-1\.png.*move\.mp4-5\.png/);
+  });
+
   it('tells a continued clip and a clip from a keyframe from a poor prompt', async () => {
     const project = await demo();
     const { prompts, options } = director(answer('pass'));

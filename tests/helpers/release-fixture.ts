@@ -371,7 +371,7 @@ export async function episodeFixture(options: { seconds?: number; horizontal?: b
 export interface FakeDeps extends Partial<ReleaseDeps> {
   ffmpegCalls: string[][];
   renders: string[];
-  thumbnails: { text: string; format?: string; out: string; scrim?: number; textOffset?: number }[];
+  thumbnails: { text: string; format?: string; out: string; scrim?: number; textOffset?: number; look?: string }[];
 }
 
 export function fakeDeps(overrides: Partial<ReleaseDeps> = {}, probes: Record<string, MediaProbe> = {}): FakeDeps {
@@ -384,7 +384,7 @@ export function fakeDeps(overrides: Partial<ReleaseDeps> = {}, probes: Record<st
         text: options.text,
         format: options.format,
         out: options.out,
-        ...(options.scrim !== undefined ? { scrim: options.scrim } : {}),
+        ...(options.scrim !== undefined ? { scrim: options.scrim } : {}), ...(options.look ? { look: options.look } : {}),
         ...(options.textOffset !== undefined ? { textOffset: options.textOffset } : {}),
       });
       const size = { '9x16': [1080, 1920], '16x9': [1280, 720], '4x5': [1080, 1350] }[options.format ?? '16x9'] ?? [1280, 720];

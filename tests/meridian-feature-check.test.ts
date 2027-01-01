@@ -313,7 +313,8 @@ describe('meridian feature check', () => {
         const output = await renderProject({ projectDir: target.projectDir, format, requireAudio: true });
         expect(existsSync(output), format).toBe(true);
       }
-      expect(renderer.calls).toHaveLength(3);
+      // Three formats, each in three segments: before, in and after the demo's 3D shot.
+      expect(renderer.calls).toHaveLength(9);
 
       const doctor = await runDoctor(target.root, {
         json: true,

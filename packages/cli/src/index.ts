@@ -67,6 +67,7 @@ import {
   waitForQueue,
   writeFiledClipAssets,
   type QueueItemInput,
+  withoutReview,
 } from './queue.js';
 import { clipAssetLines } from './storyboard-edit.js';
 import { importFootage, importSong, importTakes, normalizeAudio, extractFrame, extractAudioSegment } from './media.js';
@@ -338,6 +339,7 @@ program
   .option('--font <key>', 'Typography key of style.yaml for the hook', 'display')
   .option('--scrim <strength>', 'Fade towards the text, 0-1: lower is shorter and fainter (default 1)', (value) => Number(value))
   .option('--text-offset <px>', 'Move the hook up (negative) or down (positive) in pixels (default 0)', (value) => Number(value))
+  .option('--look <id>', 'slabs: the hook on tilted slabs (default); plain: straight flat type on the picture, the tag as an ink stamp')
   .action(
     (
       project: string | undefined,
@@ -354,6 +356,7 @@ program
         font: string;
         scrim?: number;
         textOffset?: number;
+        look?: string;
       },
     ) =>
       run(async () => {
@@ -2083,11 +2086,12 @@ queue
   .option('--overrides <file>', 'With --kind: JSON/YAML object of item changes keyed by shot id, e.g. {"shot-008": {"fl2va": {…}}}')
   .option('--batch <file>', 'JSON/YAML array of batch items, each with "id" and "out" (optional "review", "after", "chainFrom")')
   .option('--replace', 'Reset items that are already queued instead of skipping them')
+  .option('--no-review', 'File the results without an art-director review (the user judges the render); the Clip Check before a clip stays')
   .option('--dry-run', 'Print the items without adding them')
   .action(
     (
       project: string | undefined,
-      options: { kind?: string; shots?: string; role?: string; workflow?: string; overrides?: string; batch?: string; replace?: boolean; dryRun?: boolean },
+      options: { kind?: string; shots?: string; role?: string; workflow?: string; overrides?: string; batch?: string; replace?: boolean; review?: boolean; dryRun?: boolean },
     ) =>
       run(async () => {
         rejectWorkflowFlag('queue add', options.workflow, options.kind === 'keyframe' ? 'image' : 'video');
@@ -2105,6 +2109,7 @@ queue
           for (const skipped of built.skipped) console.log(`  skipped ${skipped.shot}: ${skipped.reason}`);
           items = built.items;
         }
+        if (options.review === false) items = withoutReview(items);
         if (options.dryRun) {
           console.log(JSON.stringify(items, null, 2));
           return;

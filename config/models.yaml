@@ -258,6 +258,39 @@ catalog:
           usd: 0.0032
         notes: Soul 2 at 720p. Planning estimate.
   - provider: higgsfield
+    id: muse-image-2.0
+    label: Muse Image 2.0 (2K)
+    operations:
+      text_to_image:
+        model: meta/muse-image-2.0/text-to-image
+        params:
+          resolution: 2k
+          aspect_ratio: master
+        pricing:
+          unit: image
+          usd: 0.01
+        notes: Muse Image 2.0 text-to-image. Takes no seed. Price from docs.higgsfield.ai, 2027-01-02.
+      image_edit:
+        model: meta/muse-image-2.0/edit
+        params:
+          resolution: 2k
+          aspect_ratio: master
+          reference_field: image_urls
+        pricing:
+          unit: image
+          usd: 0.01
+        notes: One to ten reference images. Takes no seed. Price from docs.higgsfield.ai, 2027-01-02.
+      character_sheet:
+        model: meta/muse-image-2.0/edit
+        params:
+          resolution: 2k
+          aspect_ratio: '1:1'
+          reference_field: image_urls
+        pricing:
+          unit: image
+          usd: 0.01
+        notes: One to ten reference images. Takes no seed. Price from docs.higgsfield.ai, 2027-01-02.
+  - provider: higgsfield
     id: qwen-image-3
     label: Qwen Image 3
     operations:

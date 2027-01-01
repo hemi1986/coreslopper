@@ -467,13 +467,13 @@ describe('release folder', () => {
     const dir = await fixture();
     await writeFile(
       join(dir, 'renders', 'cover-3000x3000.recipe.json'),
-      JSON.stringify({ version: 1, still: 'assets/image/hero.png', format: '1x1', text: 'NEON STATIC|NEON RAIN', focus: '0.5,0.35', scrim: 0.4, textOffset: -40 }),
+      JSON.stringify({ version: 1, still: 'assets/image/hero.png', format: '1x1', text: 'NEON STATIC|NEON RAIN', focus: '0.5,0.35', scrim: 0.4, textOffset: -40, look: 'plain' }),
     );
     const deps = fakeDeps();
     await buildRelease({ projectDir: dir, deps });
     expect(deps.thumbnails.length).toBeGreaterThan(0);
     for (const call of deps.thumbnails) {
-      expect(call).toMatchObject({ scrim: 0.4 });
+      expect(call).toMatchObject({ scrim: 0.4, look: 'plain' });
       expect(call).not.toHaveProperty('textOffset');
     }
   });

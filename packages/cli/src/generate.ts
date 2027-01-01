@@ -72,6 +72,7 @@ import {
   VIDEO_EXTENSIONS,
   clipDurationSeconds,
   createProvider,
+  isVideoReference,
   type GenerationRequest,
   type GenerationResult,
   type Operation,
@@ -356,6 +357,9 @@ export type BatchConfig = Pick<ProjectConfig, 'providers' | 'models' | 'formats'
      */
     pin?: { model?: string; pricing?: ModelPricing };
   };
+
+/** Happy Wan's limit for all video references of one clip together (docs.higgsfield.ai, 2027-01-02). */
+const MOTION_REFERENCE_MAX_SECONDS = 45;
 
 /**
  * Where a batch runs: a project, or a series canon. It owns the budget the
@@ -877,7 +881,6 @@ function resolveItem(
       : pricing.unit === 'image'
         ? Number(params.num_images ?? params.batch_size ?? 1)
         : 1;
-  const cost = quote.cost(units);
 
   const references = item.references.map((reference) =>
     resolve(reference.startsWith('/') ? reference : join(projectRoot, reference)),
@@ -887,10 +890,28 @@ function resolveItem(
       throw new ValidationError(`Missing reference image: ${reference}`);
     }
   }
+  // An MP4 among the references is a motion reference; only Higgsfield's reference-to-video route (Happy Wan) takes one.
+  // A Ripple edits the clip itself, so its MP4 is no motion reference.
+  const videoReferences = item.operation === 'rippleVideo' ? [] : references.filter(isVideoReference);
+  const takesMotion = item.operation === 'referenceToVideo' && (provider === 'higgsfield' || provider === 'mock');
+  if (videoReferences.length > 0 && !takesMotion) {
+    throw new ValidationError(
+      `${item.id ?? item.role}: a video reference (${videoReferences[0]}) needs a reference-to-video item on Higgsfield; ${provider} ${item.operation} takes images only.`,
+    );
+  }
+  // The route bills the seconds of its motion references on top of the clip's.
+  const motionSeconds =
+    provider === 'mock' ? 0 : videoReferences.reduce((sum, reference) => sum + probeDuration(reference), 0);
+  if (motionSeconds > MOTION_REFERENCE_MAX_SECONDS) {
+    throw new ValidationError(
+      `${item.id ?? item.role}: the video references are ${motionSeconds.toFixed(1)} s long together; the model takes at most ${MOTION_REFERENCE_MAX_SECONDS} s.`,
+    );
+  }
+  const cost = quote.cost(pricing.unit === 'second' ? units + motionSeconds : units);
 
   // MiniMax H3 reference-to-video renders 16:9 or 9:16, on the Max graph, plain H3 and vast alike.
   if (item.operation === 'referenceToVideo' || (plainH3 && item.operation === 'lipSync')) {
-    if ((!plainH3 && !item.h3) || (maxGraph && item.flex)) checkFlexPrompt(item.prompt, references.length);
+    if ((!plainH3 && !item.h3) || (maxGraph && item.flex)) checkFlexPrompt(item.prompt, references.length - videoReferences.length);
     if (config.kind) {
       const what = plainH3 ? `${item.operation} on ${modelName}` : 'referenceToVideo';
       const master = config.formats.master;

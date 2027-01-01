@@ -259,6 +259,43 @@ describe('Higgsfield provider', () => {
     });
   });
 
+  it('sends an MP4 reference as video_urls beside the images', async () => {
+    const directory = await tempDir();
+    const image = join(directory, 'mara.png');
+    const video = join(directory, 'blockout.mp4');
+    await writeFile(image, 'png');
+    await writeFile(video, 'mp4');
+    let submitted: Record<string, unknown> | undefined;
+    const fetchImpl: FetchLike = async (url, init) => {
+      if (url.endsWith('/files/generate-upload-url')) {
+        const type = (JSON.parse(String(init?.body)) as { content_type: string }).content_type;
+        const name = type === 'video/mp4' ? 'motion.mp4' : 'mara.png';
+        return json({ public_url: `https://cdn.example.com/${name}`, upload_url: `https://storage.example.com/${name}` });
+      }
+      if (url.startsWith('https://storage.example.com/')) return new Response('', { status: 200 });
+      if (url.endsWith('/alibaba/happy-wan/reference-to-video')) {
+        submitted = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return json({ status: 'completed', request_id: 'req-v', video: { url: 'https://cdn.example.com/out.mp4' } });
+      }
+      return new Response(Buffer.from('fake-mp4'), { status: 200, headers: { 'content-type': 'video/mp4' } });
+    };
+    const provider = new HiggsfieldProvider({ credentials: 'key-id:key-secret', fetchImpl, pollIntervalMs: 1 });
+    await provider.referenceToVideo({
+      model: 'alibaba/happy-wan/reference-to-video',
+      prompt: 'x',
+      references: [image, video],
+      durationSeconds: 3,
+      seed: 1,
+      params: { duration: 5, min_duration: 2 },
+      outputDir: join(directory, 'out'),
+    });
+    expect(submitted).toMatchObject({
+      image_urls: ['https://cdn.example.com/mara.png'],
+      video_urls: ['https://cdn.example.com/motion.mp4'],
+      duration: 3,
+    });
+  });
+
   it('sends the nearest aspect ratio of the master size for aspect_ratio: master', async () => {
     const bodies: Record<string, unknown>[] = [];
     const fetchImpl: FetchLike = async (url, init) => {
