@@ -45,7 +45,7 @@ Repeat until the project is done or a hard stop occurs:
    - the skill(s) for that stage, from the `Next:` line,
    - the instruction to read `.claude/skills/<skill>/SKILL.md`,
    - the instruction to write only the stage outputs,
-   - the instruction to return a compact summary with `STATUS: ok` or `STATUS: blocked`, the output paths, warnings, and spend.
+   - the instruction to return a compact summary with `STATUS: ok`, `STATUS: handoff`, or `STATUS: blocked`, the output paths, warnings, and spend.
    Do not paste raw images, audio, or full transcripts into the subagent prompt.
 4. If the runner returns `STATUS: blocked` or a fatal validation error:
    - `npm run cli -- stage-fail projects/<slug> <stage> --error "<short reason>"`,
@@ -54,6 +54,16 @@ Repeat until the project is done or a hard stop occurs:
    `npm run cli -- stage-done projects/<slug> <stage> --outputs <comma-separated paths>`.
    Use the output paths the runner reports.
 6. If `review_mode: final` and the next stage is `qa-export`, stop and ask for the final review. Otherwise continue.
+
+## Handoffs
+
+A stage runner stops before its context reaches 150,000 tokens and returns `STATUS: handoff` with a handoff file. The stage stays `running`:
+
+1. Dispatch a fresh `stage-runner` for the same stage (or package, or review round) with the same prompt and the path of the handoff file. Never resume the old runner with a message: that keeps its full context.
+2. A handoff does not count as one of a package's two runners.
+3. When two handoffs in a row close no open item, run `stage-fail` with the open items and stop.
+
+New instructions for a stage that already ran long also go to a fresh runner, not to the old one.
 
 ## Asset packages
 
