@@ -285,7 +285,7 @@ export async function makeComponentSheet(tiles: SheetTile[], output: string): Pr
 /** The default deps: Remotion's renderStill on the bundled MusicVideo composition (as the contact sheet's stills). */
 export const defaultComponentReviewDeps: ComponentReviewDeps = {
   async stills(projectDir) {
-    const [{ renderStill, selectComposition }, { buildVideoProps, bundleFor, renderGl, renderLimits }] = await Promise.all([
+    const [{ renderStill, selectComposition }, { buildVideoProps, bundleFor, frameGl, renderLimits }] = await Promise.all([
       import('@remotion/renderer'),
       import('./render.js'),
     ]);
@@ -331,7 +331,7 @@ export const defaultComponentReviewDeps: ComponentReviewDeps = {
           imageFormat: 'png',
           scale: SHEET_STILL_SCALE,
           overwrite: true,
-          chromiumOptions: { gl: renderGl(props, master.motion) },
+          chromiumOptions: { gl: frameGl(props, master.motion, frame) },
           offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
           mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
         });
