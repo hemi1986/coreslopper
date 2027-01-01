@@ -392,6 +392,15 @@ describe('release folder', () => {
     expect(deps.renders).toEqual([]);
   });
 
+  it('cuts the canvas with the crossfade of the canvas specification', async () => {
+    const dir = await fixture();
+    const deps = fakeDeps();
+    await buildRelease({ projectDir: dir, deps });
+    const canvas = deps.ffmpegCalls.filter((args) => args.at(-1)!.endsWith('canvas-9x16.mp4'));
+    expect(canvas).toHaveLength(1);
+    expect(canvas[0]!.join(' ')).toContain('xfade=transition=fade:duration=0.5:offset=5.500');
+  });
+
   it('composes the announcement with the release date and again only when the date moves', async () => {
     const dir = await fixture();
     const deps = fakeDeps();
