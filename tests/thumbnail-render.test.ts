@@ -23,6 +23,9 @@ describe.runIf(process.env.CORESLOPPER_RENDER_TESTS === '1')('thumbnail render',
       layout: 'left',
     };
     const a = await renderThumbnail({ ...options, out: join(dir, 'a.jpg') });
+    const plain = await renderThumbnail({ ...options, look: 'plain', out: join(dir, 'plain.jpg') });
+    expect(await thumbnailProblems(plain)).toEqual([]);
+    expect(await hashFile(plain)).not.toBe(await hashFile(a));
     const b = await renderThumbnail({ ...options, out: join(dir, 'b.jpg') });
     expect(await thumbnailProblems(a)).toEqual([]);
     expect(await hashFile(a)).toBe(await hashFile(b));

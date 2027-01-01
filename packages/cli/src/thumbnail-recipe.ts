@@ -25,6 +25,8 @@ export const ThumbnailRecipeSchema = z.object({
   scrim: z.number().optional(),
   /** Hook shift in pixels, when not 0; it belongs to this image's layout only. */
   textOffset: z.number().optional(),
+  /** `plain`, when not the default slabs. */
+  look: z.string().optional(),
 });
 export type ThumbnailRecipe = z.infer<typeof ThumbnailRecipeSchema>;
 
@@ -34,7 +36,7 @@ export const recipePath = (image: string) => image.replace(/\.jpe?g$/i, '') + '.
 /** Write the recipe of a rendered thumbnail; the still is stored relative to the project when it lies inside. */
 export async function writeRecipe(
   output: string,
-  options: { projectDir: string; still: string; text: string; format?: string; focus?: string; zoom?: number; accent?: string; font?: string; tag?: string; layout?: string; scrim?: number; textOffset?: number },
+  options: { projectDir: string; still: string; text: string; format?: string; focus?: string; zoom?: number; accent?: string; font?: string; tag?: string; layout?: string; scrim?: number; textOffset?: number; look?: string },
 ): Promise<void> {
   const project = await loadProject(options.projectDir);
   const candidates = [resolve(process.cwd(), options.still), resolve(project.paths.root, options.still)];
@@ -53,6 +55,7 @@ export async function writeRecipe(
     ...(options.layout ? { layout: options.layout } : {}),
     ...(options.scrim !== undefined && options.scrim !== 1 ? { scrim: options.scrim } : {}),
     ...(options.textOffset ? { textOffset: options.textOffset } : {}),
+    ...(options.look && options.look !== 'slabs' ? { look: options.look } : {}),
   };
   await writeTextAtomic(recipePath(output), `${JSON.stringify(recipe, null, 2)}\n`);
 }

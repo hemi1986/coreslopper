@@ -25,6 +25,7 @@ If a still fails one of these, take the next candidate. A still whose sign or sc
 ## 2. Write the words
 
 - The hook: the song's hook or its title, in at most three lines of at most four words. Separate lines with `|`. Short, loud, and the same language as the song.
+- The look: `--look slabs` (default) sets the hook on tilted slabs; `--look plain` sets straight flat type on the picture, like a film poster's title, and the tag as an ink stamp in the upper right corner. Plain suits a calm or cinematic still; keep the upper right corner free of a face then.
 - Optional tag: one small word for the genre or frame, e.g. `SATIRE`, `LIVE`, `PARODY`.
 - The first line sits on the `primary` role, the other lines and the tag on `--accent` (default `accent`). Use a palette key that `style.yaml` reserves for alarm or error (e.g. `error_red`) only when the thumbnail shows that moment.
 - The scrim darkens the still towards the text in the background colour. On a dark still it can look like a grey veil: lower it with `--scrim` (0–1, default 1; 0 turns it off). `--text-offset <px>` moves the hook up (negative) or down (positive) when it covers a chin or a hand; keep it inside the zones above.
