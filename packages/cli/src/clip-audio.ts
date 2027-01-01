@@ -95,7 +95,7 @@ export function clipAudioPieces(
  * registered with `import-takes`. Re-run `episode-track` afterwards.
  */
 export async function clipAudioTake(projectDir: string, options: ClipAudioOptions): Promise<ClipAudioResult> {
-  const project = requireEpisode(await loadProject(projectDir), 'clip-audio');
+  const project = requireEpisode(await loadProject(projectDir), 'clip-audio', { postCredits: true });
   const timing = project.effectiveTiming ?? project.timing;
   if (!timing) throw new ValidationError('clip-audio needs timing.json; run episode-track first.');
   if (!project.storyboard) throw new ValidationError('clip-audio needs storyboard.yaml.');

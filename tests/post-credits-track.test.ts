@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { TimingSchema, ValidationError, loadDefaults, loadProject, takeSource, withPostCredits, type ScriptLine } from '@coreslopper/core';
+import { clipAudioTake } from '../packages/cli/src/clip-audio.ts';
 import { createProject } from '../packages/cli/src/new-project.ts';
 import { validateChangedFile } from '../packages/cli/src/validate-file.ts';
 import { resolveBinary } from '../packages/cli/src/media.ts';
@@ -157,6 +158,41 @@ describe.skipIf(!hasFfmpeg())('the post-credits track', FFMPEG_TIMEOUT, () => {
     expect(effectiveTiming!.audio.duration).toBeCloseTo(180 + track, 3);
     expect(effectiveTiming!.sections.at(-1)!.end).toBeCloseTo(180 + track, 3);
     expect(await readFile(join(projectDir, 'timing.json'), 'utf8')).toBe(songTiming);
+  });
+
+  it("clip-audio replaces an effect of the scene with the sound of the scene's clip", async () => {
+    const projectDir = await musicVideo();
+    await sceneWithTakes(projectDir, KNOCK_AND_HELLO, { knock: 2, hello: 3 });
+    await build(projectDir);
+    await mkdir(join(projectDir, 'assets', 'clips'), { recursive: true });
+    ffmpeg([
+      '-f', 'lavfi', '-i', 'color=gray:s=320x180:d=6:r=24',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6:sample_rate=48000',
+      '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+      join(projectDir, 'assets', 'clips', 'door.mp4'),
+    ]);
+    const edge = (id: string, at: 'start' | 'end') => ({ type: 'section', id, edge: at, offset: 0 });
+    const shot = (id: string, section: string, from: string, to: string, more: object) => ({
+      id, section, start: edge(from, 'start'), end: edge(to, 'end'), description: 'A door.', ...more,
+    });
+    await writeFile(
+      join(projectDir, 'storyboard.yaml'),
+      stringify({
+        version: 1,
+        shots: [
+          shot('shot-001', 'verse-1', 'verse-1', 'chorus', { source: 'motion', motion: { component: 'Grid', props: {} } }),
+          shot('shot-002', 'after', 'after', 'after', { source: 'ai-clip', asset: 'assets/clips/door.mp4' }),
+        ],
+      }),
+    );
+
+    await writeFile(join(projectDir, 'characters.yaml'), stringify({ version: 1, characters: [] }));
+    await writeFile(join(projectDir, 'sets.yaml'), stringify({ version: 1, sets: [{ id: 'hallway', name: 'Hallway', description: 'A narrow hallway.', prompt: 'a narrow hallway' }] }));
+
+    const result = await clipAudioTake(projectDir, { line: 'knock' });
+    expect(result.pieces).toMatchObject([{ shot: 'shot-002', offset: 0, from: 0, length: 2 }]);
+    const takes = JSON.parse(await readFile(join(projectDir, 'takes.json'), 'utf8'));
+    expect(takes.takes.knock.source).toBe('imported');
   });
 
   it("the take commands accept a music video's post-credits scene, episode-track does not (ST-098)", async () => {

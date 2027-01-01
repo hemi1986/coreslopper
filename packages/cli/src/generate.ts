@@ -376,6 +376,13 @@ export interface BatchTarget {
    */
   shots?: Record<string, ModelChoice>;
   saveState(): Promise<void>;
+  /** Take over what other processes wrote to the state file since it was loaded, so no spend is written back over. */
+  refreshState?(): Promise<void>;
+}
+
+/** Reads the state file into the loaded state object; a state never written yet stays as it is. */
+async function takeStateFromDisk(path: string, state: object): Promise<void> {
+  if (existsSync(path)) Object.assign(state, JSON.parse(await readFile(path, 'utf8')));
 }
 
 /**
@@ -397,6 +404,7 @@ export function projectTarget(project: LoadedProject): BatchTarget {
     characters: project.characters?.characters ?? [],
     ...(project.storyboard ? { shots: shotModelChoices(project.storyboard, project.config.model_choice) } : {}),
     saveState: () => saveState(project.paths.state, project.state),
+    refreshState: () => takeStateFromDisk(project.paths.state, project.state),
   };
 }
 
@@ -424,6 +432,7 @@ export function seriesTarget(loaded: LoadedSeries, committedEpisodeBudgetsUsd: n
     paths,
     commitment: { usd: committedEpisodeBudgetsUsd, scope: 'series', label: 'episode budgets' },
     saveState: () => writeJsonAtomic(paths.state, state),
+    refreshState: () => takeStateFromDisk(paths.state, state),
   };
 }
 
@@ -1409,6 +1418,8 @@ async function runItems(
       log(`[${index + 1}/${resolved.length}] ${item.item.role}: cache hit ${result.hash.slice(0, 12)}`);
     } else {
       actualSpend += result.costUsd;
+      // A long local clip leaves time for another process to spend and save: add to its figure, not to the loaded one.
+      await project.refreshState?.();
       recordSpend(project.state, result.costUsd);
       await project.saveState();
       log(
