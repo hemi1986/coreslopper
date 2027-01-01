@@ -58,6 +58,11 @@ function normalizeCredentials(value: string): string {
   return value.trim().replace(/^Key\s+/i, '');
 }
 
+/** An MP4 among a clip's references steers motion and camera (a motion reference); it is no `<Picture k>`. */
+export function isVideoReference(path: string): boolean {
+  return extname(path).toLowerCase() === '.mp4';
+}
+
 function normalizeSeed(seed: number): number {
   const value = Math.abs(Math.trunc(seed)) % 1_000_000;
   return value || 1;
@@ -254,7 +259,7 @@ export class HiggsfieldProvider implements Provider {
   /**
    * Generate a clip from 1–n reference images (`references[k]` is `<Picture k+1>`
    * in the prompt), e.g. Happy Wan reference-to-video. Every reference is uploaded
-   * and sent as a list in `reference_field` (default `image_urls`).
+   * and sent as a list in `reference_field` (default `image_urls`); an MP4 is a motion reference, sent in `video_urls`.
    */
   async referenceToVideo(input: ProviderInput): Promise<ProviderOutput> {
     const references = input.references ?? [];
@@ -264,10 +269,14 @@ export class HiggsfieldProvider implements Provider {
     const [field, afterReference] = takeReferenceField(takeEndField(input.params ?? {})[1]);
     const [sendSeed, afterSeedSwitch] = takeSwitch(afterReference, 'send_seed');
     const [sendNegative, params] = takeSwitch(afterSeedSwitch, 'send_negative_prompt');
-    const urls = await Promise.all(references.map((reference) => this.uploadReference(reference)));
+    const images = references.filter((reference) => !isVideoReference(reference));
+    const videos = references.filter(isVideoReference);
+    const urls = await Promise.all(images.map((reference) => this.uploadReference(reference)));
+    const videoUrls = await Promise.all(videos.map((reference) => this.uploadReference(reference)));
     return this.runModel(input, {
       prompt: input.prompt,
-      [field]: urls,
+      ...(urls.length > 0 ? { [field]: urls } : {}),
+      ...(videoUrls.length > 0 ? { video_urls: videoUrls } : {}),
       ...(sendSeed ? { seed: normalizeSeed(input.seed) } : {}),
       ...(sendNegative && input.negativePrompt ? { negative_prompt: input.negativePrompt } : {}),
       ...withoutDurationOptions(params),

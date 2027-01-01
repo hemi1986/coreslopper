@@ -11,6 +11,7 @@ import {
   type Shot,
   type Storyboard,
 } from '@coreslopper/core';
+import { isVideoReference } from '@coreslopper/providers';
 import { claudeRunner } from './claude-agent.js';
 import type { BatchItem } from './generate.js';
 import { clipFrame, clipFrameAt, mediaInfo } from './image-ops.js';
@@ -198,6 +199,8 @@ export function buildClipCheckPrompt(input: {
   projectDir: string;
   item: BatchItem;
   references: string[];
+  /** Frames of each motion reference (an MP4 among the references) from its first to its last. */
+  motion?: string[][];
   guideFrames: { image: string; atSeconds: number }[];
   /** Frames of the control video from its first to its last. */
   control?: { type: string; strength: number; frames: string[] };
@@ -223,6 +226,11 @@ export function buildClipCheckPrompt(input: {
       ? `Its reference pictures: ${input.references.map((path, index) => `picture ${index + 1} ${path}`).join(', ')}.${start}`
       : 'It has no reference picture.',
   ];
+  for (const frames of input.motion ?? []) {
+    lines.push(
+      `A reference video steers motion and camera; its frames from first to last: ${frames.join(', ')}. It carries no design and no material, so grey or flat figures in it are normal.`,
+    );
+  }
   if (item.chainClip !== undefined) {
     lines.push(
       "The clip continues another clip: picture 1 is that clip's last frame and carries the scene, the figures, their designs and the light. Its prompt rightly describes only what happens after it, so that is no missing reference and no poorer prompt.",
@@ -283,7 +291,12 @@ export async function checkClip(target: ClipCheckTarget, item: BatchItem, option
   const frames = options.frames ?? spreadFrames;
   const directory = join(reviewDir(target), 'frames', `clip-check-${hash.slice(0, 12)}`);
   const shot = shotOf(target, item);
-  const references = item.references.map((path) => resolve(root, path));
+  const given = item.references.map((path) => resolve(root, path));
+  const references = given.filter((path) => !isVideoReference(path));
+  const motion: string[][] = [];
+  for (const [index, video] of given.filter(isVideoReference).entries()) {
+    motion.push(await frames(video, join(directory, `motion-${index + 1}`), 5));
+  }
   const guideFrames = (item.guideFrames ?? []).map((frame) => ({ image: resolve(root, frame.image), atSeconds: frame.atSeconds }));
   const controlFrames = item.control ? await frames(resolve(root, item.control.video), directory, 5) : [];
   const neighbours = await neighbourPictures(target, item.shot, directory, frames);
@@ -293,6 +306,7 @@ export async function checkClip(target: ClipCheckTarget, item: BatchItem, option
     projectDir: rel(root),
     item,
     references: references.map(rel),
+    ...(motion.length > 0 ? { motion: motion.map((paths) => paths.map(rel)) } : {}),
     guideFrames: guideFrames.map((frame) => ({ ...frame, image: rel(frame.image) })),
     ...(item.control ? { control: { type: item.control.type, strength: item.control.strength, frames: controlFrames.map(rel) } } : {}),
     ...(shot ? { shot: { id: shot.id, storyboard: rel(join(root, 'storyboard.yaml')) } } : {}),
@@ -301,7 +315,7 @@ export async function checkClip(target: ClipCheckTarget, item: BatchItem, option
     plates: plates.map(rel),
     neighbours: neighbours.map(rel),
   });
-  const files = [root, ...references, ...guideFrames.map((frame) => frame.image), ...controlFrames, ...neighbours, ...plates, ...approved.flatMap((design) => design.image ?? [])];
+  const files = [root, ...references, ...motion.flat(), ...guideFrames.map((frame) => frame.image), ...controlFrames, ...neighbours, ...plates, ...approved.flatMap((design) => design.image ?? [])];
   const run =
     options.runner ??
     claudeRunner(cwd, outsideDirs(cwd, files), { agent: 'art-director', label: 'Clip check', schema: VERDICT_JSON_SCHEMA });
