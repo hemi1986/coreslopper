@@ -6,7 +6,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultStillsDeps } from '../packages/cli/src/contact-sheet-stills.ts';
-import { buildVideoProps, renderProject } from '../packages/cli/src/render.ts';
+import { buildVideoProps, renderProject, renderSegments } from '../packages/cli/src/render.ts';
 import { validateProject } from '../packages/cli/src/validate.ts';
 import { editShots, inWorkspace, localMotionWorkspace, manifestSource, type KitWorkspace } from './helpers/local-motion-workspace.ts';
 
@@ -41,11 +41,14 @@ async function workspace(files?: Record<string, string>): Promise<KitWorkspace> 
   return created;
 }
 
-/** Starts a render of the master and returns what its first segment was rendered with. */
-async function renderMaster(target: KitWorkspace) {
+/** A frame of the demo's shot-003, its only 3D shot. */
+const IN_SHOT_003 = 160;
+
+/** Starts a render of the master, from frame `from` on, and returns what its first segment was rendered with. */
+async function renderMaster(target: KitWorkspace, from?: number) {
   segments.length = 0;
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
-  await expect(inWorkspace(target, () => renderProject({ projectDir: target.projectDir }))).rejects.toThrow(
+  await expect(inWorkspace(target, () => renderProject({ projectDir: target.projectDir, ...(from !== undefined ? { frames: [from, from + 9] } : {}) }))).rejects.toThrow(
     'stopped after the first segment',
   );
   return { gl: segments[0]!.chromiumOptions.gl, concurrency: segments[0]!.concurrency };
@@ -58,8 +61,28 @@ afterEach(async () => {
 });
 
 describe('the GL of the master render', () => {
-  it('is software GL at concurrency 1 for the demo, which has a NeonTorus shot', async () => {
-    await expect(renderMaster(await workspace())).resolves.toEqual({ gl: 'swangle', concurrency: 1 });
+  it('is software GL at concurrency 1 for the NeonTorus shot of the demo', async () => {
+    await expect(renderMaster(await workspace(), IN_SHOT_003)).resolves.toEqual({ gl: 'swangle', concurrency: 1 });
+  });
+
+  it('is angle for the frames of the demo before its 3D shot, and segments break at the edges of that shot', async () => {
+    const target = await workspace();
+    expect((await renderMaster(target)).gl).toBe('angle');
+
+    const { props, motion } = await inWorkspace(target, () => buildVideoProps({ projectDir: target.projectDir }));
+    const shot = props.shots.find((candidate) => candidate.id === 'shot-003')!;
+    const last = props.durationInFrames - 1;
+    expect(renderSegments(props, motion, [0, last], 10_000)).toEqual([
+      { start: 0, end: shot.startFrame - 1, gl: 'angle' },
+      { start: shot.startFrame, end: shot.endFrame - 1, gl: 'swangle' },
+      { start: shot.endFrame, end: last, gl: 'angle' },
+    ]);
+    // Every frame once, no segment over the limit, also for a range that starts inside the 3D shot.
+    const short = renderSegments(props, motion, [shot.startFrame + 3, last], 7);
+    expect(short.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, n) => start + n))).toEqual(
+      Array.from({ length: last - shot.startFrame - 2 }, (_, n) => shot.startFrame + 3 + n),
+    );
+    expect(Math.max(...short.map(({ start, end }) => end - start + 1))).toBe(7);
   });
 
   it('is angle for a project without a 3D component', async () => {
@@ -84,7 +107,7 @@ describe('a local 3D component', () => {
   it('ST-111: A local 3D component renders with software GL', async () => {
     const target = await crateWorkspace();
 
-    const rendered = await renderMaster(target);
+    const rendered = await renderMaster(target, IN_SHOT_003);
     const { resolved } = await inWorkspace(target, () => validateProject(target.projectDir, { write: false }));
 
     expect(rendered).toEqual({ gl: 'swangle', concurrency: 1 });
@@ -97,9 +120,9 @@ describe('a local 3D component', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
     await inWorkspace(target, async () => {
-      await renderProject({ projectDir: target.projectDir, stillFrame: 130 });
+      await renderProject({ projectDir: target.projectDir, stillFrame: 160 });
       const composition = await defaultStillsDeps.composition(target.projectDir);
-      await composition.still(130, join(target.root, 'still.png'));
+      await composition.still(160, join(target.root, 'still.png'));
       await composition.close();
     });
 
@@ -113,7 +136,7 @@ describe('a local 3D overlay', () => {
     const props = { postfx: ['bloom'], overlay: [{ component: 'CrateBug' }] };
     await editShots(target, { 'shot-003': { motion: { component: 'Grid', props } } });
 
-    const rendered = await renderMaster(target);
+    const rendered = await renderMaster(target, IN_SHOT_003);
     const { resolved } = await inWorkspace(target, () => validateProject(target.projectDir, { write: false }));
 
     expect(rendered).toEqual({ gl: 'swangle', concurrency: 1 });

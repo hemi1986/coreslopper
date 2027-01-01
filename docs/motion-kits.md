@@ -66,7 +66,7 @@ Every option is optional; a misspelt or unknown one refuses the manifest.
 | Option | Effect |
 |---|---|
 | `props` | a `z.object` schema of the component's props. Without it any value passes |
-| `threeD` | the component renders a 3D scene: the render uses software GL at concurrency 1, and `motion.props.postfx` applies to its shot |
+| `threeD` | the component renders a 3D scene: the render uses software GL at concurrency 1 for the frames of its shots, and `motion.props.postfx` applies to its shot |
 | `overlay` | `motion.props.overlay` may name it, to draw it above the shot's picture. It is then no `motion.component` and no motion layer |
 | `wrapsMedia` | as a motion layer of a mixed shot it gets the media layers below it (draw order: `zIndex`, then list order) as `children`: `one` stacked as one child, `each` one child per medium. They are not drawn a second time; a higher wrapper gets only what no lower one took |
 | `drawsText` | the component shows the shot's `text` itself, so the text overlay is left out, whether it is a motion component or an overlay |

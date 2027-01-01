@@ -111,7 +111,7 @@ export function cardError(message: string, projectDir: string): string {
 /** The default deps: Remotion's renderStill on the bundled MusicVideo composition (as `thumbnail` and `qa`), ffmpeg for a clip. */
 export const defaultStillsDeps: StillsDeps = {
   async composition(projectDir) {
-    const [{ renderStill, selectComposition }, { buildVideoProps, bundleFor, renderGl, renderLimits }] = await Promise.all([
+    const [{ renderStill, selectComposition }, { buildVideoProps, bundleFor, frameGl, renderLimits }] = await Promise.all([
       import('@remotion/renderer'),
       import('./render.js'),
     ]);
@@ -134,7 +134,7 @@ export const defaultStillsDeps: StillsDeps = {
             imageFormat: 'png',
             scale: 0.5,
             overwrite: true,
-            chromiumOptions: { gl: renderGl(props, motion) },
+            chromiumOptions: { gl: frameGl(props, motion, frame) },
             offthreadVideoCacheSizeInBytes: limits.offthreadVideoCacheSizeInBytes,
             mediaCacheSizeInBytes: limits.mediaCacheSizeInBytes,
           });
