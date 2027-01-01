@@ -3,12 +3,27 @@
 ## [0.28.1](https://github.com/hemi1986/coreslopper/compare/v0.28.0...v0.28.1) (2027-01-01)
 
 
+### Features
+
+* **generate:** Happy Wan takes MP4 files as motion references and bills their seconds ([e60d024](https://github.com/hemi1986/coreslopper/commit/e60d0241809e22cf79d1f561aa3922ba5e31e955))
+* **models:** add Muse Image 2.0 on Higgsfield to the catalog ([240e81b](https://github.com/hemi1986/coreslopper/commit/240e81b9669e8dbffebe0c2254289d81140acaee))
+* **queue:** queue add --no-review files results without the art director's verdict ([cfe2be2](https://github.com/hemi1986/coreslopper/commit/cfe2be25cc4339a39e6d7b8e9450699bce56d77c))
+* **render:** a footage shot plays its own file for a format when one lies beside it ([154fc45](https://github.com/hemi1986/coreslopper/commit/154fc4512bcb7859920f9e545ff8b53b6c8f7728))
+* **stage-runner:** hand a stage off to a fresh runner before 150,000 tokens ([00cbe92](https://github.com/hemi1986/coreslopper/commit/00cbe92ec79c40c7e78403d805388eb440f6d63d))
+* **thumbnail:** --look plain sets flat type on the picture and the tag as an ink stamp ([4929543](https://github.com/hemi1986/coreslopper/commit/4929543261ac32b48a98c2c6863308c889cb283c))
+
+
 ### Bug Fixes
 
 * canvas cut in release, spend of parallel processes, clip-audio on post-credits scenes ([a4541b0](https://github.com/hemi1986/coreslopper/commit/a4541b07fb930951350e5da3373967963ebe75a2))
 * **clip-audio:** work on a music video's post-credits scene ([e6ef499](https://github.com/hemi1986/coreslopper/commit/e6ef4999bf22033cb7ce948b504ce4e93d64e310))
 * **generate:** add a generation's spend to the state file's figure, not to the loaded one ([42ba941](https://github.com/hemi1986/coreslopper/commit/42ba9416c3266227487e2007e2e86f9f84b2962d))
 * **release:** cut the canvas with the canvas crossfade, not the true-peak target ([3738a92](https://github.com/hemi1986/coreslopper/commit/3738a924403dab3e7515d993e997c081e89916e2))
+
+
+### Performance Improvements
+
+* **render:** only the frames of 3D shots pay for software GL ([efef613](https://github.com/hemi1986/coreslopper/commit/efef613a7c58126ddbb3a3ba6f506d80c387594c))
 
 ## [0.28.0](https://github.com/hemi1986/coreslopper/compare/v0.27.0...v0.28.0) (2026-12-25)
 
