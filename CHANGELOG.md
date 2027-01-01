@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.28.1](https://github.com/hemi1986/coreslopper/compare/v0.28.0...v0.28.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* canvas cut in release, spend of parallel processes, clip-audio on post-credits scenes ([a4541b0](https://github.com/hemi1986/coreslopper/commit/a4541b07fb930951350e5da3373967963ebe75a2))
+* **clip-audio:** work on a music video's post-credits scene ([e6ef499](https://github.com/hemi1986/coreslopper/commit/e6ef4999bf22033cb7ce948b504ce4e93d64e310))
+* **generate:** add a generation's spend to the state file's figure, not to the loaded one ([42ba941](https://github.com/hemi1986/coreslopper/commit/42ba9416c3266227487e2007e2e86f9f84b2962d))
+* **release:** cut the canvas with the canvas crossfade, not the true-peak target ([3738a92](https://github.com/hemi1986/coreslopper/commit/3738a924403dab3e7515d993e997c081e89916e2))
+
 ## [0.28.0](https://github.com/hemi1986/coreslopper/compare/v0.27.0...v0.28.0) (2026-12-25)
 
 
