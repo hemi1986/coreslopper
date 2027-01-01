@@ -1,18 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BudgetError, loadModelsConfig } from '@coreslopper/core';
+import { BudgetError, loadModelsConfig, type LoadedProject } from '@coreslopper/core';
 import {
   GenerationRunner,
   MockProvider,
   type GenerationRequest,
   type Provider,
+  type ProviderInput,
   type ProviderKind,
+  type ProviderOutput,
 } from '@coreslopper/providers';
-import { BatchSchema, quoteRole, runBatch, type BatchTarget } from '../packages/cli/src/generate.js';
+import { BatchSchema, projectTarget, quoteRole, runBatch, type BatchTarget } from '../packages/cli/src/generate.js';
 
 // Characterization tests from the adoption of the generation slice (2026-11-21).
 // They pin what runBatch and the generation runner do today; they do not assert what they should do.
@@ -148,6 +150,28 @@ describe('generation characterization', () => {
         [true, 0, 'ok'],
       ]);
       expect(lines.reduce((sum, line) => sum + line.costUsd, 0)).toBe(project.state.budget.spentUsd);
+    } finally {
+      rmSync(project.paths.root, { recursive: true, force: true });
+    }
+  });
+
+  it('adds its spend to what another process saved while the generation ran', async () => {
+    const project = target({ image: 'fal', video: 'mock' }, { totalUsd: 1 });
+    const statePath = join(project.paths.root, 'state.json');
+    writeFileSync(statePath, JSON.stringify(project.state));
+    const batch: BatchTarget = {
+      ...projectTarget({ config: project.config, state: project.state, paths: { ...project.paths, state: statePath } } as unknown as LoadedProject),
+      saveState: async () => writeFileSync(statePath, JSON.stringify(project.state)),
+    };
+    const other = Object.assign(new MockProvider(), {
+      async generateImage(input: ProviderInput): Promise<ProviderOutput> {
+        writeFileSync(statePath, JSON.stringify({ ...project.state, budget: { ...project.state.budget, spentUsd: 0.4 } }));
+        return new MockProvider().generateImage(input);
+      },
+    });
+    try {
+      await runBatch(batch, keyframes(1), { log: false, providerFactory: () => other, cacheKey: { test: randomUUID() } });
+      expect(JSON.parse(readFileSync(statePath, 'utf8')).budget.spentUsd).toBe(0.45);
     } finally {
       rmSync(project.paths.root, { recursive: true, force: true });
     }
