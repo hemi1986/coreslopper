@@ -180,7 +180,7 @@ npm run schema
 | `npm run cli -- new <slug> --kind episode --series <s> --episode <n> --budget <usd>` | Create an episode of a series. |
 | `npm run cli -- voice-track <project> [--dry-run]` | Episode: generate missing or stale takes and scene ambience. |
 | `npm run cli -- import-takes <project> [--lines <ids>]` | Episode: register recordings in `audio/lines/` as takes. |
-| `npm run cli -- clip-audio <project> --line <id> [--shots <ids>]` | Episode: replace an `sfx` take with the sound of the clips that play during the line (cut at their on-screen position, levelled to -20 LUFS); then `episode-track`. |
+| `npm run cli -- clip-audio <project> --line <id> [--shots <ids>]` | Episode, meme, or a music video's post-credits scene: replace an `sfx` take with the sound of the clips that play during the line (cut at their on-screen position, levelled to -20 LUFS); then `episode-track` (the scene: `post-credits-track`). |
 | `npm run cli -- episode-track <project>` | Episode: place takes, write `timing.json`, mix the episode track and speaker stems. |
 | `npm run cli -- post-credits-track <project>` | Music video: build the post-credits scene's track from its takes, `audio/post-credits.wav` after the song at the song's loudness, and its speaker stems. |
 | `npm run cli -- post-credits remove <project>` | Music video: remove the post-credits scene (`script.yaml` and its two stages); every stage from `storyboard` on returns to pending. Refused once the release has started. |
